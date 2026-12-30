@@ -587,10 +587,11 @@ export function SupportTicketDetailScreen(props) {
 }
 
 // ---------------------------------------------------------------------------
-// 7. Voice-call history — GET /voice/calls?limit=50
-//     [{id, caller_id, callee_id, status, created_at, accepted_at, ended_at}]
-//     The endpoint returns ids only (no names), so rows show direction +
-//     status + time and open the chat thread with the other participant.
+// 7. Voice-call history — GET /voice/calls?limit=50 (Workers contract)
+//     {calls:[{id, state, direction, kind, peer_id, peer_name,
+//     answered_at, ended_at, duration_ms, created_at(epoch ms)}],
+//     missed_count}. The old array/status shape never matched, so
+//     history always rendered empty.
 // ---------------------------------------------------------------------------
 export function CallHistoryScreen(props) {
   const navigation = field(plainCopyOf(props), "navigation");
@@ -601,32 +602,27 @@ export function CallHistoryScreen(props) {
   const { rows, loading, error, load } = useListLoader(async () => {
     if (!user) return [];
     const res = await api.get("/voice/calls", { params: { limit: 50 } });
-    return field(res, "data");
+    const data = field(res, "data");
+    return Array.isArray(field(data, "calls")) ? field(data, "calls") : data;
   }, [idOf(field(user, "id"))]);
 
   if (!user) return <GuestGate testID="call-history-guest" returnTo="CallHistory" />;
 
   const statusLabel = (call, outgoing) => {
-    switch (textOf(field(call, "status"), 64)) {
+    switch (textOf(field(call, "state") || field(call, "status"), 64)) {
       case "missed": return outgoing ? t("لم يتم الرد") : t("مكالمة فائتة");
       case "rejected": return t("تم رفض المكالمة");
-      case "connected": return t("مكالمة جارية");
+      case "accepted": return t("مكالمة جارية");
       case "ended": return t("انتهت مكالمة صوتية");
-      case "ringing":
-      case "offered": return t("جاري الاتصال");
+      case "cancelled": return t("انتهت مكالمة صوتية");
+      case "ringing": return t("جاري الاتصال");
       default: return "";
     }
   };
   const durationLabel = (call) => {
-    const accepted = field(call, "accepted_at");
-    const ended = field(call, "ended_at");
-    if ((typeof accepted !== "string" && typeof accepted !== "number")
-      || (typeof ended !== "string" && typeof ended !== "number")) return "";
-    const acceptedMs = new Date(accepted).getTime();
-    const endedMs = new Date(ended).getTime();
-    if (!Number.isFinite(acceptedMs) || !Number.isFinite(endedMs)) return ""; // invalid date: no display
-    const secs = Math.min(86400, Math.max(0, Math.round((endedMs - acceptedMs) / 1000)));
-    if (!Number.isFinite(secs) || secs <= 0) return "";
+    const durMs = field(call, "duration_ms");
+    if (typeof durMs !== "number" || !Number.isFinite(durMs) || durMs <= 0) return "";
+    const secs = Math.min(86400, Math.round(durMs / 1000));
     return `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
   };
 
@@ -642,10 +638,14 @@ export function CallHistoryScreen(props) {
         onRefresh={load}
         ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={t("لا توجد مكالمات بعد")} onRetry={load} testID="call-history" />}
         renderItem={({ item }) => {
-          const outgoing = !!idOf(field(user, "id"))
-            && idOf(field(item, "caller_id")) === idOf(field(user, "id"));
-          const otherId = idOf(outgoing ? field(item, "callee_id") : field(item, "caller_id"));
-          const missed = ["missed", "rejected"].includes(textOf(field(item, "status"), 64));
+          const outgoing = textOf(field(item, "direction"), 16) === "outgoing"
+            || (!!idOf(field(user, "id"))
+              && idOf(field(item, "caller_id")) === idOf(field(user, "id")));
+          const otherId = idOf(field(item, "peer_id"))
+            || idOf(outgoing ? field(item, "callee_id") : field(item, "caller_id"));
+          const peerName = textOf(field(item, "peer_name"), 120);
+          const missed = ["missed", "rejected"].includes(
+            textOf(field(item, "state") || field(item, "status"), 64));
           const Icon = missed ? PhoneMissed : outgoing ? PhoneOutgoing : PhoneIncoming;
           const dur = durationLabel(item);
           return (
@@ -662,7 +662,7 @@ export function CallHistoryScreen(props) {
                 <Icon size={18} color={missed ? "#DC2626" : field(safeColors, "primary")} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[s.cardTitle, { color: field(palette, "text") }]}>{outgoing ? t("مكالمة صوتية صادرة") : t("مكالمة صوتية واردة")}</Text>
+                <Text style={[s.cardTitle, { color: field(palette, "text") }]}>{peerName || (outgoing ? t("مكالمة صوتية صادرة") : t("مكالمة صوتية واردة"))}</Text>
                 <Text style={[s.cardSub, { color: missed ? "#DC2626" : field(palette, "textMuted") }]}>
                   {statusLabel(item, outgoing)}{dur ? ` · ${dur}` : ""}
                 </Text>

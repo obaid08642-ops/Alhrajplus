@@ -43,4 +43,15 @@ assert.strictEqual(translateServerCallEvent({
 }), null);
 assert.strictEqual(callSignalRestRequest(
   { type: "call_mute", call_id: "bad id", data: {} }, "sig-1"), null);
+// S12 accept: outbound -> respond {action:"accept"}; inbound
+// call_state accepted -> call_accept.
+assert.deepStrictEqual(callSignalRestRequest(
+  { type: "call_accept", call_id: "call-1" }, "sig-1"), {
+  method: "post", path: "/voice/calls/call-1/respond",
+  body: { action: "accept" },
+});
+assert.strictEqual(translateServerCallEvent({
+  type: "call_state",
+  call: { id: "call-1", caller_id: "u1", state: "accepted" },
+}).type, "call_accept");
 console.log("test_call_signal_parity: ok");

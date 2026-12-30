@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { handlePhase4Route } from '../src/chat-routes.ts';
-import { handleRequest } from '../src/index.ts';
+import { handleRequest, handleScheduled } from '../src/index.ts';
 import { ChatDO, AuctionDO } from '../src/chat-do.ts';
 import { doName, normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
@@ -778,8 +778,10 @@ test('calls: start/dedupe/glare/signal/accept/end/history + ice honesty', async 
   const iceServers = await bodyOf(await call(
     env, '/api/voice/ice-servers', { headers: buyer },
   ));
+  // S12 direct-first default: STUN only, TURN on mode=relay only.
   assert.equal(iceServers.body.turn_configured, false);
-  assert.equal(iceServers.body.note, 'stun_only_turn_unproven');
+  assert.equal(iceServers.body.mode, 'direct');
+  assert.equal(iceServers.body.note, 'direct_first_relay_on_failure');
   const guestIce = await bodyOf(await call(env, '/api/voice/ice-servers'));
   assert.equal(guestIce.status, 401);
 });
@@ -832,6 +834,168 @@ test('calls: missed sweep + notification, reject, masked-call never reveals numb
     jsonInit(seller, { action: 'reject' }),
   ));
   assert.equal(rejected.body.call.state, 'rejected');
+});
+
+
+// --- S12 call lifecycle ---------------------------------------------------------
+test('S12: client-shaped signals, accept survives ring timeout, callee ends, busy no leak', async () => {
+  const db = makeDb();
+  const env = makeEnv(db);
+  const buyer = await auth('buyer-eg', 'EG');
+  const seller = await auth('seller-eg', 'EG');
+  const third = await auth('buyer-eg2', 'EG');
+  const start = await bodyOf(await call(env, '/api/voice/calls', jsonInit(buyer, {
+    receiver_id: 'seller-eg', listing_id: 'lst-eg-1',
+    kind: 'video', client_call_id: 'cc-s12-00001',
+  })));
+  assert.equal(start.status, 201);
+  const callId = start.body.call.id;
+  // Exact client wire shape: payload:{data:{...}} (was rejected
+  // sdp_required/candidate_invalid before S12).
+  const offer = await bodyOf(await call(env,
+    `/api/voice/calls/${callId}/signal`, jsonInit(buyer, {
+      type: 'offer', client_signal_id: 'cs-s12-00001',
+      payload: { data: { type: 'offer', sdp: 'v=0 offer' } },
+    })));
+  assert.equal(offer.status, 201, JSON.stringify(offer.body));
+  // Direction guard: callee cannot offer, caller cannot answer.
+  const badOffer = await bodyOf(await call(env,
+    `/api/voice/calls/${callId}/signal`, jsonInit(seller, {
+      type: 'offer', client_signal_id: 'cs-s12-00002',
+      payload: { data: { type: 'offer', sdp: 'v=0 x' } },
+    })));
+  assert.equal(badOffer.status, 409);
+  const accepted = await bodyOf(await call(env,
+    `/api/voice/calls/${callId}/respond`,
+    jsonInit(seller, { action: 'accept' })));
+  assert.equal(accepted.body.call.state, 'accepted');
+  assert.ok(accepted.body.call.answered_at > 0);
+  const answer = await bodyOf(await call(env,
+    `/api/voice/calls/${callId}/signal`, jsonInit(seller, {
+      type: 'answer', client_signal_id: 'cs-s12-00003',
+      payload: { data: { type: 'answer', sdp: 'v=0 answer' } },
+    })));
+  assert.equal(answer.status, 201);
+  const ice = await bodyOf(await call(env,
+    `/api/voice/calls/${callId}/signal`, jsonInit(buyer, {
+      type: 'ice', client_signal_id: 'cs-s12-00004',
+      payload: { data: { candidate: 'candidate:1 udp 1 1.2.3.4 9 typ srflx',
+        sdpMid: '0', sdpMLineIndex: 0 } },
+    })));
+  assert.equal(ice.status, 201, JSON.stringify(ice.body));
+  for (const [type, data] of [['mute', { muted: true }],
+    ['video_toggle', { camera_on: false }],
+    ['renegotiate', { reason: 'ice_restart_request' }]]) {
+    const sig = await bodyOf(await call(env,
+      `/api/voice/calls/${callId}/signal`, jsonInit(seller, {
+        type, client_signal_id: `cs-s12-${type}`,
+        payload: { data },
+      })));
+    assert.equal(sig.status, 201, type);
+  }
+  // Age past the 45s ring timeout: an accepted call must NOT be
+  // swept to missed and signals must keep working.
+  db.prepare('UPDATE calls SET created_at = ? WHERE id = ?')
+    .run(Date.now() - 120_000, callId);
+  const live = await bodyOf(await call(env, `/api/voice/calls/${callId}`,
+    { headers: seller }));
+  assert.equal(live.body.call.state, 'accepted');
+  const lateIce = await bodyOf(await call(env,
+    `/api/voice/calls/${callId}/signal`, jsonInit(seller, {
+      type: 'ice', client_signal_id: 'cs-s12-00005',
+      payload: { data: { candidate: 'candidate:2 udp' } },
+    })));
+  assert.equal(lateIce.status, 201);
+  assert.equal(db.prepare(
+    "SELECT COUNT(*) AS n FROM notifications WHERE kind = 'missed_call'",
+  ).get().n, 0);
+  // Busy: third party calling the callee mid-call gets a clean 409
+  // with no call/conversation leak and creates no ringing row.
+  const busy = await bodyOf(await call(env, '/api/voice/calls',
+    jsonInit(third, {
+      receiver_id: 'seller-eg', listing_id: 'lst-eg-1',
+      kind: 'audio', client_call_id: 'cc-s12-00002',
+    })));
+  assert.equal(busy.status, 409);
+  assert.equal(busy.body.code, 'call_peer_busy');
+  assert.equal(busy.body.call_id, undefined);
+  assert.equal(busy.body.conversation_id, undefined);
+  assert.equal(db.prepare(
+    "SELECT COUNT(*) AS n FROM calls WHERE state = 'ringing'",
+  ).get().n, 0);
+  // Callee ends server-side.
+  const ended = await bodyOf(await call(env,
+    `/api/voice/calls/${callId}/end`, jsonInit(seller, {})));
+  assert.equal(ended.body.call.state, 'ended');
+  assert.ok(ended.body.call.duration_ms >= 0);
+  // History contract: limit honored, peer name/direction/kind.
+  const hist = await bodyOf(await call(env, '/api/voice/calls?limit=1',
+    { headers: seller }));
+  assert.equal(hist.body.calls.length, 1);
+  assert.equal(hist.body.calls[0].state, 'ended');
+  assert.equal(hist.body.calls[0].direction, 'incoming');
+  assert.equal(hist.body.calls[0].kind, 'video');
+  assert.equal(hist.body.calls[0].peer_id, 'buyer-eg');
+  assert.equal(hist.body.calls[0].peer_name, 'مشتري مصري');
+  const badLimit = await bodyOf(await call(env,
+    '/api/voice/calls?limit=101', { headers: seller }));
+  assert.equal(badLimit.status, 400);
+});
+
+test('S12: ICE direct-first, relay only on request; missed notifies once; SDP/ICE retention', async () => {
+  const db = makeDb();
+  const env = makeEnv(db);
+  env.TURN_ICE_SERVERS_JSON = JSON.stringify([
+    { urls: 'turn:turn.example.com:3478', username: 'u1', credential: 'c1' },
+  ]);
+  const buyer = await auth('buyer-eg', 'EG');
+  const seller = await auth('seller-eg', 'EG');
+  const direct = await bodyOf(await call(env, '/api/voice/ice-servers',
+    { headers: buyer }));
+  assert.equal(direct.body.mode, 'direct');
+  assert.equal(direct.body.turn_configured, false);
+  assert.ok(!JSON.stringify(direct.body).includes('turn:'));
+  const relay = await bodyOf(await call(env,
+    '/api/voice/ice-servers?mode=relay', { headers: buyer }));
+  assert.equal(relay.body.mode, 'relay');
+  assert.equal(relay.body.turn_configured, true);
+  assert.ok(JSON.stringify(relay.body).includes('turn:turn.example.com'));
+  const badMode = await bodyOf(await call(env,
+    '/api/voice/ice-servers?mode=always', { headers: buyer }));
+  assert.equal(badMode.status, 400);
+  // Expired ring -> missed + exactly one notification across reads.
+  const start = await bodyOf(await call(env, '/api/voice/calls',
+    jsonInit(buyer, {
+      receiver_id: 'seller-eg', listing_id: 'lst-eg-1',
+      kind: 'audio', client_call_id: 'cc-s12-00010',
+    })));
+  const callId = start.body.call.id;
+  await call(env, `/api/voice/calls/${callId}/signal`, jsonInit(buyer, {
+    type: 'offer', client_signal_id: 'cs-s12-00010',
+    payload: { data: { type: 'offer', sdp: 'v=0 secret-sdp' } },
+  }));
+  db.prepare('UPDATE calls SET created_at = ? WHERE id = ?')
+    .run(Date.now() - 60_000, callId);
+  for (let i = 0; i < 2; i += 1) {
+    const hist = await bodyOf(await call(env, '/api/voice/calls',
+      { headers: seller }));
+    assert.equal(hist.body.calls[0].state, 'missed');
+    assert.equal(hist.body.missed_count, 1);
+  }
+  assert.equal(db.prepare(
+    "SELECT COUNT(*) AS n FROM notifications WHERE kind = 'missed_call'",
+  ).get().n, 1);
+  // Retention: terminal-call signals older than 1h are deleted by
+  // the hourly cron cleanup; fresh signals survive.
+  db.prepare('UPDATE calls SET ended_at = ? WHERE id = ?')
+    .run(Date.now() - 2 * 3600_000, callId);
+  db.exec(readFileSync(new URL(
+    '../migrations/0057_s12_call_signal_retention.sql', import.meta.url),
+  'utf8'));
+  await handleScheduled(env, '0 * * * *');
+  assert.equal(db.prepare(
+    'SELECT COUNT(*) AS n FROM call_signals WHERE call_id = ?',
+  ).get(callId).n, 0);
 });
 
 // --- auctions ---------------------------------------------------------------------

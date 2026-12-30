@@ -39,14 +39,14 @@ function normIceServers(raw) {
         if (!isRecord(entry)) continue;
         const urls = (Array.isArray(entry.urls) ? entry.urls : [entry.urls])
             .filter((u) => typeof u === "string" && u.trim())
-            .map((u) => u.trim().slice(0, 500)).slice(0, 5);
+            .map((u) => u.trim().slice(0, 500)).slice(0, 8);
         if (!urls.length) continue;
         const server = { urls: urls.length === 1 ? urls[0] : urls };
         if (typeof entry.username === "string" && entry.username) {
-            server.username = entry.username.slice(0, 256);
+            server.username = entry.username.slice(0, 512);
         }
         if (typeof entry.credential === "string" && entry.credential) {
-            server.credential = entry.credential.slice(0, 256);
+            server.credential = entry.credential.slice(0, 512);
         }
         out.push(server);
         if (out.length >= 10) break;
@@ -147,6 +147,11 @@ export default function VoiceCallModal(props) {
     const pendingOfferRef = useRef(null);
     const pendingIceRef = useRef([]);
     const iceServersRef = useRef(DEFAULT_ICE_SERVERS);
+    // S12 direct-first: TURN credentials are fetched/applied only
+    // after direct ICE fails (relayActiveRef), never up front.
+    const relayActiveRef = useRef(false);
+    const disconnectTimerRef = useRef(null);
+    const escalateRef = useRef(null);
     const ringContextRef = useRef(null);
     const ringTimerRef = useRef(null);
     const buildingRef = useRef(null);
@@ -228,6 +233,12 @@ export default function VoiceCallModal(props) {
         setQuality(null);
         roleRef.current = null;
         iceRestartsRef.current = 0;
+        relayActiveRef.current = false;
+        iceServersRef.current = DEFAULT_ICE_SERVERS;
+        if (disconnectTimerRef.current) {
+            clearTimeout(disconnectTimerRef.current);
+            disconnectTimerRef.current = null;
+        }
         callRef.current = null;
         startedAtRef.current = null;
         stopRing();
@@ -326,18 +337,24 @@ export default function VoiceCallModal(props) {
         }
         if (wantVideo && localVideoRef.current) localVideoRef.current.srcObject = stream;
         streamRef.current = stream;
-        if (iceServersRef.current === DEFAULT_ICE_SERVERS) {
-            try {
-                const { data } = await api.get("/voice/ice-servers");
-                const servers = normIceServers(
-                    isRecord(data) ? data.ice_servers : null);
-                if (gen === generationRef.current) {
-                    setIceResponse(servers.length
-                        ? { ice_servers: servers } : null);
-                }
-                if (servers.length) iceServersRef.current = servers;
-            } catch (_) { /* A direct STUN fallback remains available. */ }
-        }
+        // Direct first (S12): STUN-only config; TURN is requested
+        // with mode=relay only if direct ICE fails (see escalate).
+        // Fetched per call so credentials/config never go stale
+        // across calls in one session.
+        try {
+            const { data } = await api.get("/voice/ice-servers",
+                { params: { mode: "direct" } });
+            const servers = normIceServers(
+                isRecord(data) ? data.ice_servers : null)
+                .filter((srv) => (Array.isArray(srv.urls)
+                    ? srv.urls : [srv.urls])
+                    .every((u) => u.startsWith("stun:")));
+            if (servers.length) iceServersRef.current = servers;
+            if (gen === generationRef.current) {
+                setIceResponse({ ice_servers: iceServersRef.current,
+                    relay_configured: false });
+            }
+        } catch (_) { /* A direct STUN fallback remains available. */ }
         if (gen !== generationRef.current) {
             stream.getTracks().forEach((t) => t.stop());
             throw new Error("call-ended");
@@ -361,37 +378,95 @@ export default function VoiceCallModal(props) {
                 call_id: callInfo.call_id, data: event.candidate,
             });
         };
-        pc.onconnectionstatechange = async () => {
-            if (gen !== generationRef.current) return;
-            if (pc.connectionState === "connected") { setStatus("connected"); setError(""); iceRestartsRef.current = 0; }
-            if (pc.connectionState === "disconnected") setStatus("reconnecting");
-            if (pc.connectionState === "closed") setStatus("ended");
-            if (["disconnected", "failed"].includes(pc.connectionState)
-                && roleRef.current === "caller" && callRef.current
-                && iceRestartsRef.current < 3) {
-                // WhatsApp/FaceTime-style recovery: ICE restart offer
-                // instead of dropping the call on a network blip.
-                iceRestartsRef.current += 1;
-                setStatus("reconnecting");
-                try {
+        // Direct-failure escalation: fetch TURN (mode=relay, capped
+        // server-side at 995GB), apply it, then ICE-restart. The
+        // caller re-offers (audio+video); the receiver asks the
+        // caller to restart via call_renegotiate and applies relay
+        // config before answering the restart offer.
+        const escalate = async () => {
+            if (gen !== generationRef.current || !callRef.current) return;
+            if (iceRestartsRef.current >= 3) {
+                setStatus("failed");
+                setError(tr("تعذر إكمال المكالمة. تحقق من اتصال الإنترنت وحاول مرة أخرى."));
+                return;
+            }
+            iceRestartsRef.current += 1;
+            setStatus("reconnecting");
+            try {
+                if (!relayActiveRef.current) {
+                    const { data } = await api.get("/voice/ice-servers",
+                        { params: { mode: "relay" } });
+                    const servers = normIceServers(
+                        isRecord(data) ? data.ice_servers : null);
+                    const hasTurn = servers.some((srv) =>
+                        (Array.isArray(srv.urls) ? srv.urls : [srv.urls])
+                            .some((u) => u.startsWith("turn")));
+                    if (hasTurn && typeof pc.setConfiguration === "function") {
+                        pc.setConfiguration({ iceServers: servers });
+                        iceServersRef.current = servers;
+                        relayActiveRef.current = true;
+                        if (gen === generationRef.current) {
+                            setIceResponse({ ice_servers: servers,
+                                relay_configured: true });
+                        }
+                    }
+                }
+                if (gen !== generationRef.current || !callRef.current) return;
+                if (roleRef.current === "caller") {
                     pc.restartIce?.();
-                    const offer = await pc.createOffer({ iceRestart: true, offerToReceiveAudio: true });
+                    const offer = await pc.createOffer({
+                        iceRestart: true, offerToReceiveAudio: true,
+                        offerToReceiveVideo: callRef.current.video === true,
+                    });
                     await pc.setLocalDescription(offer);
                     if (gen !== generationRef.current) return;
                     sendSignal(socket, { type: "call_offer", to: callRef.current.peer_id, convo_id: callRef.current.convo_id, call_id: callRef.current.call_id, data: offer });
-                } catch (_) {}
-            } else if (pc.connectionState === "failed") {
-                setStatus("failed");
-                setError(tr("تعذر إكمال المكالمة. تحقق من اتصال الإنترنت وحاول مرة أخرى."));
+                } else {
+                    sendSignal(socket, { type: "call_renegotiate",
+                        to: callRef.current.peer_id,
+                        convo_id: callRef.current.convo_id,
+                        call_id: callRef.current.call_id,
+                        data: { reason: "ice_restart_request" } });
+                }
+            } catch (_) {
+                if (pc.connectionState === "failed") {
+                    setStatus("failed");
+                    setError(tr("تعذر إكمال المكالمة. تحقق من اتصال الإنترنت وحاول مرة أخرى."));
+                }
+            }
+        };
+        escalateRef.current = escalate;
+        pc.onconnectionstatechange = () => {
+            if (gen !== generationRef.current) return;
+            if (pc.connectionState === "connected") {
+                setStatus("connected"); setError("");
+                iceRestartsRef.current = 0;
+                if (disconnectTimerRef.current) {
+                    clearTimeout(disconnectTimerRef.current);
+                    disconnectTimerRef.current = null;
+                }
+            }
+            if (pc.connectionState === "closed") setStatus("ended");
+            if (pc.connectionState === "failed") { escalate(); return; }
+            if (pc.connectionState === "disconnected") {
+                // Grace period: a transient blip must not spend TURN.
+                setStatus("reconnecting");
+                if (!disconnectTimerRef.current) {
+                    disconnectTimerRef.current = setTimeout(() => {
+                        disconnectTimerRef.current = null;
+                        if (gen === generationRef.current
+                            && pc.connectionState !== "connected") {
+                            escalate();
+                        }
+                    }, 5000);
+                }
             }
         };
         pcRef.current = pc;
-        for (const candidate of pendingIceRef.current.splice(0, 50)) {
-            const norm = normCandidate(candidate);
-            if (norm) {
-                try { await pc.addIceCandidate(norm); } catch (_) {}
-            }
-        }
+        // Queued candidates are flushed by acceptIncoming/answer
+        // handling AFTER setRemoteDescription; flushing here (no
+        // remote description yet) silently dropped every early
+        // candidate on the callee side.
         if (gen !== generationRef.current) {
             try { pc.close(); } catch (_) {}
             stream.getTracks().forEach((t) => t.stop());
@@ -453,6 +528,11 @@ export default function VoiceCallModal(props) {
             sendSignal(socket, { type: "call_offer", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: offer });
         } catch (_) {
             if (callRef.current === callInfo) {
+                // Media/permission failure after the server call was
+                // created: cancel it so the callee stops ringing.
+                sendSignal(socket, { type: "call_hangup", to: other.id,
+                    convo_id: callInfo.convo_id,
+                    call_id: callInfo.call_id, data: {} });
                 setError(tr("تعذر الوصول إلى الميكروفون أو بدء المكالمة"));
                 setStatus("failed");
             }
@@ -493,15 +573,49 @@ export default function VoiceCallModal(props) {
                 setStatus("incoming");
                 setMinimized(false);
                 onActiveChange?.(true);
+            } else if (event.type === "call_accept"
+                && eventCallId === activeId) {
+                // Server accepted (callee answered): stop ringback.
+                if (roleRef.current === "caller") setStatus("connecting");
             } else if (event.type === "call_offer"
                 || event.type === "call_renegotiate") {
+                if (isRecord(event.data)
+                    && event.data.reason === "ice_restart_request") {
+                    // Receiver's direct path failed: caller escalates
+                    // to TURN + ICE restart offer.
+                    if (roleRef.current === "caller") {
+                        escalateRef.current?.();
+                    }
+                    return;
+                }
                 const sdp = normSdp(event.data);
                 if (!sdp || sdp.type !== "offer") return;
                 if (pcRef.current && activeId === eventCallId) {
                     // ICE-restart renegotiation from the caller.
                     roleRef.current = "receiver";
                     const pc = pcRef.current;
-                    pc.setRemoteDescription(sdp)
+                    (async () => {
+                        // Apply relay config before answering a
+                        // restart offer so our candidates can relay
+                        // too (direct already failed on one side).
+                        if (!relayActiveRef.current && pc.remoteDescription) {
+                            try {
+                                const { data } = await api.get(
+                                    "/voice/ice-servers",
+                                    { params: { mode: "relay" } });
+                                const servers = normIceServers(
+                                    isRecord(data) ? data.ice_servers : null);
+                                if (servers.some((srv) => (Array.isArray(srv.urls)
+                                    ? srv.urls : [srv.urls])
+                                    .some((u) => u.startsWith("turn")))
+                                    && typeof pc.setConfiguration === "function") {
+                                    pc.setConfiguration({ iceServers: servers });
+                                    relayActiveRef.current = true;
+                                }
+                            } catch (_) {}
+                        }
+                        return pc.setRemoteDescription(sdp);
+                    })()
                         .then(() => pc.createAnswer())
                         .then(async (answer) => {
                             await pc.setLocalDescription(answer);
@@ -527,7 +641,13 @@ export default function VoiceCallModal(props) {
                 if (!sdp || sdp.type !== "answer") return;
                 const pc = pcRef.current;
                 pc.setRemoteDescription(sdp)
-                    .then(() => {
+                    .then(async () => {
+                        for (const c of pendingIceRef.current.splice(0, 50)) {
+                            const norm = normCandidate(c);
+                            if (norm) {
+                                try { await pc.addIceCandidate(norm); } catch (_) {}
+                            }
+                        }
                         if (pcRef.current === pc) setStatus("connected");
                     }).catch(() => {});
             } else if (event.type === "call_mute"
@@ -583,15 +703,30 @@ export default function VoiceCallModal(props) {
                 if (state === "rejected") {
                     acceptEvent({ type: "call_reject", from: other.id,
                         call_id: activeId, convo_id: convoId, data: {} });
-                } else if (["cancelled", "ended", "failed", "missed"].includes(state)
-                    && roleRef.current === "receiver") {
-                    acceptEvent({ type: "call_hangup", from: other.id,
-                        call_id: activeId, convo_id: convoId, data: {} });
+                } else if (state === "accepted"
+                    && roleRef.current === "caller") {
+                    setStatus((prev) => (prev === "calling"
+                        ? "connecting" : prev));
+                } else if (["cancelled", "ended", "failed", "missed"].includes(state)) {
+                    // Both roles: an unanswered outgoing call ends as
+                    // missed at the ring timeout instead of ringing
+                    // forever on the caller's screen.
+                    if (state === "missed"
+                        && roleRef.current === "caller") {
+                        setError(tr("لم يتم الرد"));
+                        setStatus("failed");
+                        try { pcRef.current?.close(); } catch (_) {}
+                        streamRef.current?.getTracks?.()
+                            .forEach((track) => track.stop());
+                    } else {
+                        acceptEvent({ type: "call_hangup", from: other.id,
+                            call_id: activeId, convo_id: convoId, data: {} });
+                    }
                 }
             } catch (_) { /* next tick retries */ }
             polling = false;
         }, 1000);
-        const offs = ["call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup", "call_mute", "call_video_toggle", "call_renegotiate"]
+        const offs = ["call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup", "call_accept", "call_mute", "call_video_toggle", "call_renegotiate"]
             .map((type) => {
                 try { return socket.subscribe(type, acceptEvent); }
                 catch (_) { return null; }
@@ -604,21 +739,36 @@ export default function VoiceCallModal(props) {
     const acceptIncoming = async () => {
         if (!call || acceptingRef.current) return;
         if (callRef.current?.call_id !== call.call_id) return;
+        const offer = pendingOfferRef.current;
+        const sdp = isRecord(offer) && offer.call_id === call.call_id
+            ? normSdp(offer.data) : null;
+        if (!sdp || sdp.type !== "offer") {
+            setError(tr("انتظر عرض المكالمة ثم حاول مرة أخرى"));
+            setStatus("incoming");
+            return;
+        }
         acceptingRef.current = true;
         setStatus("connecting");
         setError("");
+        let serverAccepted = false;
         try {
+            // S12 P0: accept on the SERVER before answering. Without
+            // it the call stayed "ringing", was swept to missed at
+            // 45s mid-conversation, signals died with 409, busy
+            // guard dropped, and the callee could not end it.
+            await api.post(`/voice/calls/${call.call_id}/respond`,
+                { action: "accept" });
+            serverAccepted = true;
+            if (callRef.current?.call_id !== call.call_id) return;
             const pc = await buildPeer(call);
             if (callRef.current?.call_id !== call.call_id) return;
-            const offer = pendingOfferRef.current;
-            const sdp = isRecord(offer) && offer.call_id === call.call_id
-                ? normSdp(offer.data) : null;
-            if (!sdp || sdp.type !== "offer") {
-                setError(tr("انتظر عرض المكالمة ثم حاول مرة أخرى"));
-                setStatus("incoming");
-                return;
-            }
             await pc.setRemoteDescription(sdp);
+            for (const c of pendingIceRef.current.splice(0, 50)) {
+                const norm = normCandidate(c);
+                if (norm) {
+                    try { await pc.addIceCandidate(norm); } catch (_) {}
+                }
+            }
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             if (callRef.current?.call_id !== call.call_id) return;
@@ -627,6 +777,13 @@ export default function VoiceCallModal(props) {
             setStatus("connected");
         } catch (_) {
             if (callRef.current?.call_id === call.call_id) {
+                if (serverAccepted) {
+                    // End the accepted server call so neither side
+                    // stays busy on a dead peer.
+                    sendSignal(socket, { type: "call_hangup",
+                        to: call.peer_id, convo_id: call.convo_id,
+                        call_id: call.call_id, data: {} });
+                }
                 setError(tr("تعذر قبول المكالمة"));
                 setStatus("failed");
             }

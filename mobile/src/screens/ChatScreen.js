@@ -693,6 +693,11 @@ function ChatThread({
   const [outgoingCall, setOutgoingCall] = useState(null);
   const [activeCallSignal, setActiveCallSignal] = useState(null);
   const [nativeCallSignals, setNativeCallSignals] = useState([]);
+  // S12: system call-UI mute (CallKit/ConnectionService) bridged to
+  // NativeVoiceCall; it used to be dropped here so the mic stayed
+  // live while the system UI showed muted.
+  const [systemMute, setSystemMute] = useState(null);
+  const acceptingCallRef = useRef(null);
   const enqueueNativeCallSignal = useCallback((event) => {
     if (!event?.call_id || !event?.type) return;
     const key = `${event.type}:${event.call_id}:${JSON.stringify(event.data || {})}`;
@@ -969,7 +974,8 @@ function ChatThread({
               callId: incomingCallId,
               callerName: incomingCallerName || other.name || t("مكالمة صوتية"),
               handle: "Shaary",
-              payload: { to: session.caller_id, convo_id: convoId, call_id: incomingCallId },
+              payload: { to: callRow.caller_id, convo_id: convoId, call_id: incomingCallId },
+              hasVideo: callRow.kind === "video",
               labels: nativeCallLabels,
             });
           } catch (_) {}
@@ -997,6 +1003,7 @@ function ChatThread({
               callerName: event.data?.caller_name || other.name || t("مكالمة صوتية"),
               handle: "Shaary",
               payload: { to: event.from, convo_id: convoId, call_id: event.call_id },
+              hasVideo: Boolean(event.data?.video),
               labels: nativeCallLabels,
             });
           } catch (_) {}
@@ -1055,18 +1062,46 @@ function ChatThread({
   // Bridge CallKit / Android ConnectionService actions back to the secured
   // chat signaling channel. When a platform UI cannot be initialized the
   // existing in-app alert remains the safe fallback.
+  // S12 P0: accept on the SERVER (awaited) before the peer starts
+  // and answers. Without it the call stayed "ringing", was swept to
+  // missed at 45s mid-conversation, signals died, busy dropped, and
+  // the callee could not end it server-side. One path for the
+  // in-app button and the CallKit/ConnectionService answer.
+  const acceptIncomingCall = useCallback(async () => {
+    const active = incomingCall;
+    if (!active?.call_id || acceptingCallRef.current === active.call_id) return;
+    acceptingCallRef.current = active.call_id;
+    try { incomingRingtone.pause(); } catch (_) {}
+    try {
+      await api.post(`/voice/calls/${encId(active.call_id)}/respond`,
+        { action: "accept" });
+    } catch (_) {
+      acceptingCallRef.current = null;
+      Alert.alert(t("خطأ"), t("تعذر قبول المكالمة"));
+      return;
+    }
+    setIncomingCallAccepted(true);
+    setVoiceCallVisible(true);
+  }, [incomingCall, incomingRingtone, t]);
+
   useEffect(() => {
     ensureNativeCallSystem(nativeCallLabels).catch(() => {});
     return subscribeNativeCallEvents(event => {
       const active = incomingCall || outgoingCall;
       if (!active?.call_id || event.callId !== active.call_id) return;
       if (event.type === "answer") {
-        try { incomingRingtone.pause(); } catch (_) {}
-        setIncomingCallAccepted(true);
-        setVoiceCallVisible(true);
+        acceptIncomingCall();
+      } else if (event.type === "mute") {
+        setSystemMute({ call_id: active.call_id, muted: event.muted === true, nonce: Date.now() });
       } else if (event.type === "end" || event.type === "reset") {
-        const type = incomingCall && !voiceCallVisible ? "call_reject" : "call_hangup";
+        // Ringing + unanswered = reject; accepted = hangup (server
+        // end by callee). voiceCallVisible alone misclassified an
+        // open-but-unanswered incoming call as hangup -> 409.
+        const type = incomingCall && !incomingCallAccepted
+          ? "call_reject" : "call_hangup";
         wsSend({ type, to: incomingCall?.from || other.id, convo_id: convoId, call_id: active.call_id, data: {} });
+        acceptingCallRef.current = null;
+        setSystemMute(null);
         setVoiceCallVisible(false);
         setIncomingCallAccepted(false);
         setIncomingCall(null);
@@ -1075,7 +1110,7 @@ function ChatThread({
         setNativeCallSignals([]);
       }
     });
-  }, [convoId, incomingCall, incomingRingtone, nativeCallLabels, other.id, outgoingCall, voiceCallVisible, wsSend]);
+  }, [acceptIncomingCall, convoId, incomingCall, incomingCallAccepted, nativeCallLabels, other.id, outgoingCall, wsSend]);
 
   // Subscribe to WS events
   useEffect(() => {
@@ -1988,7 +2023,7 @@ function ChatThread({
 
             {/* Forward contact picker */}
             {forwardSrc && <ForwardPicker src={forwardSrc} onClose={() => setForwardSrc(null)} currentUser={user} onForwarded={() => { setForwardSrc(null); }} />}
-            <NativeVoiceCall visible={voiceCallVisible} video={callVideo} role={incomingCall ? "receiver" : "caller"} to={incomingCall?.from || other.id} convoId={convoId} callId={incomingCall?.call_id || outgoingCall?.call_id} signalingEvents={nativeCallSignals} name={other.name} incomingAccepted={incomingCallAccepted} onAcceptIncoming={() => { try { incomingRingtone.pause(); } catch (_) {} setIncomingCallAccepted(true); }} onRejectIncoming={() => { const activeCall = incomingCall; if (activeCall?.call_id) wsSend({ type: "call_reject", to: activeCall.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); endNativeCall(activeCall?.call_id, "local"); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} onSignal={wsSend} onClose={({ signalAlreadySent = false } = {}) => { const activeCall = incomingCall || outgoingCall; if (activeCall?.call_id) endNativeCall(activeCall.call_id, signalAlreadySent ? "local" : "remote"); if (!signalAlreadySent && activeCall?.call_id) wsSend({ type: "call_hangup", to: incomingCall?.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setOutgoingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} />
+            <NativeVoiceCall visible={voiceCallVisible} video={callVideo} role={incomingCall ? "receiver" : "caller"} to={incomingCall?.from || other.id} convoId={convoId} callId={incomingCall?.call_id || outgoingCall?.call_id} signalingEvents={nativeCallSignals} name={other.name} incomingAccepted={incomingCallAccepted} systemMute={systemMute} onAcceptIncoming={acceptIncomingCall} onRejectIncoming={() => { const activeCall = incomingCall; if (activeCall?.call_id) wsSend({ type: "call_reject", to: activeCall.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); endNativeCall(activeCall?.call_id, "local"); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} onSignal={wsSend} onClose={({ signalAlreadySent = false } = {}) => { const activeCall = incomingCall || outgoingCall; if (activeCall?.call_id) endNativeCall(activeCall.call_id, signalAlreadySent ? "local" : "remote"); if (!signalAlreadySent && activeCall?.call_id) wsSend({ type: "call_hangup", to: incomingCall?.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setOutgoingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} />
         </KeyboardAvoidingView>;
 }
 

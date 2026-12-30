@@ -2461,6 +2461,7 @@ module.exports = {
     "تصغير": "Minimize",
     "تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم أعد المحاولة.": "Could not reach the service. Check your internet connection and try again.",
     "تعذر بدء المكالمة": "Could not start the call",
+    "تعذر قبول المكالمة": "Could not accept the call",
     "هذا المستخدم في مكالمة أخرى الآن. حاول مرة أخرى بعد قليل.": "This user is on another call right now. Try again in a little while.",
     "أنت في مكالمة أخرى الآن. أنهِها أولًا ثم حاول مرة أخرى.": "You are on another call right now. End it first, then try again.",
     "توجد مكالمة جارية بالفعل في هذه المحادثة.": "A call is already in progress in this conversation.",
