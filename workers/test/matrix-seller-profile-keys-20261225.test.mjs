@@ -109,8 +109,10 @@ test('seller profile carries the 12 legacy keys with real values', async () => {
   assert.ok(!r.json.bio.includes('100 000'), 'bio phone masked');
   assert.equal(r.json.created_at,
     new Date(now - 400 * 86400000).toISOString());
+  // U-005 unified hours: legacy H:MM padded, explicit closed flag.
   assert.deepEqual(r.json.business_hours,
-    { sat: { open: '9:00', close: '21:00' }, sun: { closed: true } });
+    { sat: { closed: false, open: '09:00', close: '21:00' },
+      sun: { closed: true } });
   assert.equal(r.json.seller_type, 'trader');
   assert.deepEqual(r.json.seller_type_basis, ['account', 'storefront']);
   assert.equal(r.json.verified, false); // identity legally blocked (S09)

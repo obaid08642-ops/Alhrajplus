@@ -39,6 +39,7 @@ import {
 } from './logic.mjs';
 import { maskContact } from './groupa.mjs';
 import { economyGate } from './no-payments.ts';
+import { reportContextJson } from './report-context.mjs';
 import {
   exponentFor, majorToMinor as isoMajorToMinor, minorToMajor,
 } from './currency.mjs';
@@ -2044,12 +2045,32 @@ async function reportNoShow(actor: Actor, viewingId: string, body: Body): Promis
     viewingId, row.no_show_json).run();
   if (changesOf(claim) === 0) return err(409, 'no_show_already_reported');
   const reportId = crypto.randomUUID();
-  await actor.db.prepare(
-    'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
-    'target_id, reason, details, status, created_at) ' +
-    "VALUES (?, ?, ?, 'user', ?, 'other', ?, 'open', ?)",
-  ).bind(reportId, actor.country, actor.user.id, other,
-    `viewing_no_show:${viewingId}${note ? `:${maskSafe(note)}` : ''}`, now).run();
+  // U-017: snapshot the viewing context as it stood at report time.
+  const listingTitle = row.listing_title;
+  const contextJson = reportContextJson({
+    kind: 'viewing_no_show', target_id: other, author_id: other,
+    viewing_id: viewingId, listing_id: row.listing_id,
+    listing_title: listingTitle, title: listingTitle,
+    status: row.status, target_created_at: row.proposed_at,
+    text: note ? maskSafe(note) : '',
+  }, now);
+  try {
+    await actor.db.prepare(
+      'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
+      'target_id, reason, details, status, created_at, context_snapshot_json) ' +
+      "VALUES (?, ?, ?, 'user', ?, 'other', ?, 'open', ?, ?)",
+    ).bind(reportId, actor.country, actor.user.id, other,
+      `viewing_no_show:${viewingId}${note ? `:${maskSafe(note)}` : ''}`,
+      now, contextJson).run();
+  } catch (err) {
+    if (!/no such column|has no column/i.test(String(err))) throw err;
+    await actor.db.prepare(
+      'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
+      'target_id, reason, details, status, created_at) ' +
+      "VALUES (?, ?, ?, 'user', ?, 'other', ?, 'open', ?)",
+    ).bind(reportId, actor.country, actor.user.id, other,
+      `viewing_no_show:${viewingId}${note ? `:${maskSafe(note)}` : ''}`, now).run();
+  }
   const fresh = mustRow(await actor.db.prepare(
       'SELECT * FROM viewing_appointments WHERE id = ?',
     ).bind(viewingId).first<ViewingRow>(), true);
@@ -2321,6 +2342,19 @@ async function createDeliveryPin(actor: Actor, dealId: string): Promise<Response
   if ('error' in found) return found.error;
   const now = Date.now();
   if (deliveryState(found, now) === 'delivered') return err(409, 'already_delivered');
+  // P12 anti-abuse: re-minting an ACTIVE pin kills the code the other
+  // party may already hold and spams them a notification, so active
+  // re-mints are cooled down 60s from mint (created = expires - 72h).
+  // A locked/expired pin re-mints instantly: that is the recovery path.
+  if (deliveryState(found, now) === 'active' &&
+      found.delivery_pin_expires_at !== null) {
+    const mintedAt = found.delivery_pin_expires_at - 72 * HOUR;
+    if (now - mintedAt < 60 * 1000) {
+      return err(429, 'delivery_pin_cooldown', {
+        retry_after_seconds: Math.ceil((mintedAt + 60 * 1000 - now) / 1000),
+      });
+    }
+  }
   const pin = randomCode(6);
   const salt = crypto.randomUUID().replaceAll('-', '');
   const hash = await sha256Hex(`${salt}:${pin}`);
@@ -2356,12 +2390,18 @@ async function confirmDelivery(actor: Actor, dealId: string, body: Body): Promis
   if (found.delivery_pin_created_by === actor.user.id) {
     return err(403, 'counterparty_confirms_delivery');
   }
+  // P12: reserve the attempt atomically BEFORE comparing. Checking the
+  // counter then incrementing after a miss let N parallel guesses all
+  // pass the <5 gate; now at most 5 comparisons ever happen per pin
+  // (the successful one included), however they are parallelised.
+  const reserved = await actor.db.prepare(
+    'UPDATE deal_confirmations SET delivery_attempts = delivery_attempts + 1 ' +
+    'WHERE id = ? AND delivery_pin_hash = ? AND delivery_attempts < 5 ' +
+    'AND delivered_at IS NULL',
+  ).bind(dealId, found.delivery_pin_hash).run();
+  if (changesOf(reserved) === 0) return err(429, 'delivery_pin_locked');
   const actual = await sha256Hex(`${found.delivery_pin_salt ?? ''}:${pin}`);
   if (!found.delivery_pin_hash || !timingSafeEqual(found.delivery_pin_hash, actual)) {
-    await actor.db.prepare(
-      'UPDATE deal_confirmations SET delivery_attempts = delivery_attempts + 1 ' +
-      'WHERE id = ? AND delivery_pin_hash = ?',
-    ).bind(dealId, found.delivery_pin_hash).run();
     return invalid('delivery_pin_invalid');
   }
   const claim = await actor.db.prepare(
@@ -2396,6 +2436,8 @@ function blindRatingView(row: DealRatingRow, viewerId: string): Body {
     listing_title: row.listing_title, country_code: row.country_code,
     role: row.role, mine, status: row.status, created_at: row.created_at,
     revealed_at: row.revealed_at, window_closes_at: row.window_closes_at,
+    edited: row.updated_at > row.created_at &&
+      row.updated_at !== row.revealed_at,
   };
   if (mine || row.status === 'revealed') {
     view.stars = row.stars;
@@ -2493,6 +2535,78 @@ async function submitBlindRating(actor: Actor, dealId: string, body: Body): Prom
   if (!ratingRowSane(row) || row.id !== id ||
       row.country_code !== actor.country) throw new Error('internal_error');
   return jsonNoStore({ ...blindRatingView(row, actor.user.id), revealed_now: revealed });
+}
+
+// P12 U-021: the author may edit/delete their OWN rating. Editing a
+// hidden rating cannot break blindness (nobody has seen it); editing a
+// revealed one syncs the seller_ratings copy in the same request so
+// the public list and the deal_ratings aggregate never disagree.
+// Deleting removes the deal_ratings row (aggregate drops it) and
+// soft-deletes the public copy. Anyone else gets the same 404 as a
+// missing rating. No auto-ban, no payment surface is touched.
+async function ownBlindRating(actor: Actor, ratingId: string):
+  Promise<DealRatingRow | null> {
+  const row = await actor.db.prepare(
+    'SELECT * FROM deal_ratings WHERE id = ? AND country_code = ? ' +
+    'AND author_id = ?',
+  ).bind(ratingId, actor.country, actor.user.id).first<DealRatingRow>();
+  return row && ratingRowSane(row) && row.id === ratingId &&
+    row.country_code === actor.country &&
+    row.author_id === actor.user.id ? row : null;
+}
+
+async function editBlindRating(actor: Actor, ratingId: string, body: Body):
+  Promise<Response> {
+  const stars = body.stars;
+  const comment = cleanText(body.comment).replace(/\s+/g, ' ');
+  if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5) {
+    return invalid('stars_invalid');
+  }
+  if (comment.length > 500) return invalid('comment_too_long');
+  if (body.would_deal_again !== undefined && body.would_deal_again !== null
+    && typeof body.would_deal_again !== 'boolean') return invalid('would_deal_again_invalid');
+  const row = await ownBlindRating(actor, ratingId);
+  if (!row) return notFound('deal_rating');
+  const now = Date.now();
+  const masked = maskSafe(comment);
+  const claim = await actor.db.prepare(
+    'UPDATE deal_ratings SET stars = ?, comment = ?, would_deal_again = ?, ' +
+    'updated_at = ? WHERE id = ? AND author_id = ? AND country_code = ?',
+  ).bind(stars, masked,
+    body.would_deal_again === undefined || body.would_deal_again === null
+      ? row.would_deal_again : body.would_deal_again ? 1 : 0,
+    now, ratingId, actor.user.id, actor.country).run();
+  if (changesOf(claim) === 0) return notFound('deal_rating');
+  if (row.status === 'revealed') {
+    // Sync the public copy's content only: a moderator-hidden or
+    // author-deleted copy keeps its status (edit never resurrects).
+    await actor.db.prepare(
+      'UPDATE seller_ratings SET stars = ?, body = ?, updated_at = ? ' +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(stars, masked, now, ratingId, actor.country).run();
+  }
+  const fresh = mustRow(await actor.db.prepare(
+    'SELECT * FROM deal_ratings WHERE id = ?').bind(ratingId)
+    .first<DealRatingRow>(), true);
+  if (!ratingRowSane(fresh) || fresh.id !== ratingId) throw new Error('internal_error');
+  return jsonNoStore(blindRatingView(fresh, actor.user.id));
+}
+
+async function deleteBlindRating(actor: Actor, ratingId: string):
+  Promise<Response> {
+  const row = await ownBlindRating(actor, ratingId);
+  if (!row) return notFound('deal_rating');
+  const now = Date.now();
+  const claim = await actor.db.prepare(
+    'DELETE FROM deal_ratings WHERE id = ? AND author_id = ? ' +
+    'AND country_code = ?',
+  ).bind(ratingId, actor.user.id, actor.country).run();
+  if (changesOf(claim) === 0) return notFound('deal_rating');
+  await actor.db.prepare(
+    "UPDATE seller_ratings SET status = 'deleted', updated_at = ? " +
+    'WHERE id = ? AND country_code = ?',
+  ).bind(now, ratingId, actor.country).run();
+  return jsonNoStore({ success: true, id: ratingId, status: 'deleted' });
 }
 
 async function myBlindRatings(actor: Actor, url: URL): Promise<Response> {
@@ -3151,6 +3265,10 @@ const ROUTES: Route[] = [
     handler: (a, p, b) => submitBlindRating(a, decodeURIComponent(p[0] ?? ''), b) },
   { method: 'GET', pattern: /^\/api\/deal-ratings\/mine$/,
     handler: (a, _p, _b, url) => myBlindRatings(a, url) },
+  { method: 'PATCH', pattern: new RegExp(`^/api/deal-ratings/${id}$`),
+    handler: (a, p, b) => editBlindRating(a, decodeURIComponent(p[0] ?? ''), b) },
+  { method: 'DELETE', pattern: new RegExp(`^/api/deal-ratings/${id}$`),
+    handler: (a, p) => deleteBlindRating(a, decodeURIComponent(p[0] ?? '')) },
   { method: 'POST', pattern: new RegExp(`^/api/listings/${id}/deal-receipt$`),
     handler: (a, p, b) => createReceipt(a, decodeURIComponent(p[0] ?? ''), b) },
   { method: 'GET', pattern: /^\/api\/deal-receipts\/mine$/,
@@ -3190,6 +3308,8 @@ export const PHASE4_OFFERS_ROUTES = [
   'POST /api/deal-confirmations/{deal_id}/delivery-confirm',
   'POST /api/deal-confirmations/{deal_id}/blind-rating',
   'GET /api/deal-ratings/mine',
+  'PATCH /api/deal-ratings/{rating_id}',
+  'DELETE /api/deal-ratings/{rating_id}',
   'POST /api/listings/{listing_id}/deal-receipt',
   'GET /api/deal-receipts/mine',
   'POST /api/deal-receipts/{receipt_id}/confirm',
@@ -3232,6 +3352,7 @@ export async function handlePhase4OffersRoute(
           : url.pathname.startsWith('/api/viewings/') ? 'viewing'
           : url.pathname.startsWith('/api/deal-confirmations/')
             ? 'deal_confirmation'
+          : url.pathname.startsWith('/api/deal-ratings/') ? 'deal_rating'
           : url.pathname.startsWith('/api/deal-receipts/') ? 'deal_receipt'
           : 'listing';
         return notFound(family);
