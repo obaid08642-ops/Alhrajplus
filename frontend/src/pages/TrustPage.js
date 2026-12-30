@@ -105,7 +105,7 @@ function Card({ title, status, children, actions }) {
                 <h3 className="flex-1 min-w-0 font-black text-sm text-[var(--text)] line-clamp-1">
                     {safeStr(title, 500)}</h3>
                 {status && (
-                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 text-[11px] font-black">
+                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[11px] font-black">
                         {safeStr(status, 200)}</span>
                 )}
             </div>
@@ -282,7 +282,7 @@ export default function TrustPage() {
     return (
         <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24 font-arabic">
             <h1 className="flex items-center gap-2 text-xl font-black text-[var(--text)] mb-1">
-                <ShieldCheck className="w-6 h-6 text-[var(--primary)]" />
+                <ShieldCheck className="w-6 h-6 text-[var(--primary-text)]" />
                 {tr("مركز الثقة")}
             </h1>
             <p className="text-sm text-[var(--text-muted)] mb-4">
@@ -386,7 +386,7 @@ export default function TrustPage() {
                                                         onClick={() => setRatingForms(
                                                             (p) => ({ ...(isObj(p) ? p : {}), [item.deal_id]: { ...form, stars: n } }))}
                                                         className="min-w-11 min-h-11 flex items-center justify-center">
-                                                        <Star className={`w-6 h-6 ${n <= (form.stars || 5) ? "text-amber-500 fill-amber-500" : "text-[var(--text-muted)]"}`} />
+                                                        <Star className={`w-6 h-6 ${n <= (form.stars || 5) ? "text-[var(--warning)] fill-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
                                                     </button>
                                                 ))}
                                             </div>
@@ -427,7 +427,7 @@ export default function TrustPage() {
                                             ? tr("تقييمك للطرف الآخر")
                                             : tr("تقييم الطرف الآخر لك")}
                                             {item.stars != null
-                                                ? ` · ${item.stars} ★` : ""}</p>
+                                                ? <>{" · "}{item.stars}{" "}<Star aria-hidden="true" className="inline w-3.5 h-3.5 align-[-2px] fill-[var(--warning)] text-[var(--warning)]" /></> : ""}</p>
                                         {item.comment && <p>{item.comment}</p>}
                                     </Card>
                                 ))}

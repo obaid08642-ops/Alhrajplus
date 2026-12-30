@@ -159,7 +159,7 @@ function fmtWhen(value, lang) {
 }
 
 /** Shared loading/error/empty block. `error` is a message string or "". */
-function StateBlock(props) {
+function StateBlock(props) { const s = makeStyles_s(palette);
   const { t } = useI18nOf();
   const palette = usePaletteOf();
   const retryBusyRef = useRef(false);
@@ -174,7 +174,7 @@ function StateBlock(props) {
   if (error) {
     return (
       <View style={[s.stateCard, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`${testID}-error`}>
-        <Text style={[s.stateText, { color: "#DC2626" }]} accessibilityLiveRegion="polite">{error}</Text>
+        <Text style={[s.stateText, { color: palette.danger }]} accessibilityLiveRegion="polite">{error}</Text>
         <TouchableOpacity onPress={() => { // double-tap retry guard
           if (retryBusyRef.current) return;
           retryBusyRef.current = true;
@@ -197,7 +197,7 @@ function StateBlock(props) {
   return null;
 }
 
-function GuestGate(props) {
+function GuestGate(props) { const s = makeStyles_s(palette);
   const { t } = useI18nOf();
   const palette = usePaletteOf();
   const nav = useNavigation();
@@ -254,7 +254,7 @@ function useListLoader(loader, deps) {
 // 1. Price alerts — GET /price-alerts, DELETE /price-alerts/{listing_id}
 //    Creation lives on ListingDetail (POST /price-alerts/{listing_id}).
 // ---------------------------------------------------------------------------
-export function PriceAlertsScreen(props) {
+export function PriceAlertsScreen(props) { const s = makeStyles_s(palette);
   const navigation = field(plainCopyOf(props), "navigation");
   const navTo = useNavToOf(navigation, ["ListingDetail"]);
   const busyRef = useRef(new Set());
@@ -303,7 +303,7 @@ export function PriceAlertsScreen(props) {
         refreshing={loading}
         onRefresh={load}
         ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={`${t("لا توجد تنبيهات أسعار بعد")}\n${t("أنشئ تنبيهًا من صفحة الإعلان وسنعلمك عند انخفاض السعر")}`} onRetry={load} testID="price-alerts" />}
-        renderItem={({ item }) => {
+        renderItem={({ item }) => { const { palette } = useThemeMode();
           const listingId = idOf(field(item, "listing_id"));
           const title = textOf(field(item, "title"), 300) || t("إعلان");
           const created = fmtWhen(field(item, "created_at"), lang);
@@ -321,7 +321,7 @@ export function PriceAlertsScreen(props) {
               {!!created && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{created}</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => remove(item)} disabled={!listingId || busyId === listingId} style={s.iconBtn} testID={`price-alert-delete-${listingId}`} accessibilityRole="button" accessibilityLabel={t("حذف")} accessibilityState={{ disabled: !listingId || busyId === listingId, busy: busyId === listingId }}>
-              {busyId === listingId ? <ActivityIndicator size="small" color="#DC2626" /> : <Trash2 size={18} color="#DC2626" />}
+              {busyId === listingId ? <ActivityIndicator size="small" color={palette.danger} /> : <Trash2 size={18} color={palette.danger} />}
             </TouchableOpacity>
           </View>
           );
@@ -335,7 +335,7 @@ export function PriceAlertsScreen(props) {
 // 3a. Sessions — GET /auth/sessions, DELETE /auth/sessions/{id},
 //     POST /auth/sessions/logout-all
 // ---------------------------------------------------------------------------
-export function SessionsScreen(props) {
+export function SessionsScreen(props) { const s = makeStyles_s(palette);
   const navigation = field(plainCopyOf(props), "navigation");
   const navTo = useNavToOf(navigation, ["Main"]);
   const busyRef = useRef(new Set());
@@ -416,10 +416,10 @@ export function SessionsScreen(props) {
           <TouchableOpacity onPress={logoutAll} disabled={busyId === "all"} style={[s.dangerBtn, busyId === "all" && s.disabled]} testID="sessions-logout-all"
             accessibilityRole="button" accessibilityLabel={t("تسجيل الخروج من كل الأجهزة")}
             accessibilityState={{ disabled: busyId === "all", busy: busyId === "all" }}>
-            <LogOut size={16} color="#fff" /><Text style={s.dangerBtnText}>{t("تسجيل الخروج من كل الأجهزة")}</Text>
+            <LogOut size={16} color={palette.onMedia} /><Text style={s.dangerBtnText}>{t("تسجيل الخروج من كل الأجهزة")}</Text>
           </TouchableOpacity>
         ) : null}
-        renderItem={({ item }) => {
+        renderItem={({ item }) => { const { palette } = useThemeMode();
           const sessionId = idOf(field(item, "id"));
           const lastSeen = fmtWhen(field(item, "last_seen_at"), lang);
           const created = fmtWhen(field(item, "created_at"), lang);
@@ -440,7 +440,7 @@ export function SessionsScreen(props) {
             <TouchableOpacity onPress={() => revoke(item)} disabled={!sessionId || busyId === sessionId} style={s.revokeBtn} testID={`session-revoke-${sessionId}`}
               accessibilityRole="button" accessibilityLabel={t("إلغاء الجلسة")}
               accessibilityState={{ disabled: !sessionId || busyId === sessionId, busy: busyId === sessionId }}>
-              {busyId === sessionId ? <ActivityIndicator size="small" color="#DC2626" /> : <Text style={s.revokeText}>{t("إلغاء الجلسة")}</Text>}
+              {busyId === sessionId ? <ActivityIndicator size="small" color={palette.danger} /> : <Text style={s.revokeText}>{t("إلغاء الجلسة")}</Text>}
             </TouchableOpacity>
           </View>
           );
@@ -454,7 +454,7 @@ export function SessionsScreen(props) {
 // 5. Support ticket detail + replies —
 //    GET /support/tickets/{id}, POST /support/tickets/{id}/replies {message}
 // ---------------------------------------------------------------------------
-export function SupportTicketDetailScreen(props) {
+export function SupportTicketDetailScreen(props) { const s = makeStyles_s(palette);
   const route = field(plainCopyOf(props), "route");
   const aliveRef = useRef(true);
   const seqRef = useRef(0);
@@ -585,14 +585,14 @@ export function SupportTicketDetailScreen(props) {
               </View>
             )}
             ListEmptyComponent={<StateBlock loading={false} error="" empty emptyText={t("لا توجد ردود بعد")} onRetry={load} testID="support-replies" />}
-            renderItem={({ item }) => {
+            renderItem={({ item }) => { const { palette } = useThemeMode();
               const mine = !!idOf(field(user, "id"))
                 && idOf(field(item, "author_id")) === idOf(field(user, "id"));
               const created = fmtWhen(field(item, "created_at"), lang);
               return (
                 <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleOther, { backgroundColor: mine ? field(safeColors, "primary") : field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`support-msg-${idOf(field(item, "id"))}`}>
-                  <Text style={[s.bubbleText, { color: mine ? "#fff" : field(palette, "text") }]}>{textOf(field(item, "message"), 4000)}</Text>
-                  {!!created && <Text style={[s.bubbleTime, { color: mine ? "rgba(255,255,255,0.85)" : field(palette, "textMuted") }]}>{created}</Text>}
+                  <Text style={[s.bubbleText, { color: mine ? palette.surface : field(palette, "text") }]}>{textOf(field(item, "message"), 4000)}</Text>
+                  {!!created && <Text style={[s.bubbleTime, { color: mine ? palette.onMedia : field(palette, "textMuted") }]}>{created}</Text>}
                 </View>
               );
             }}
@@ -612,7 +612,7 @@ export function SupportTicketDetailScreen(props) {
             <TouchableOpacity onPress={sendReply} disabled={sending || !textOf(reply, 4000).trim()} style={[s.primaryBtn, (sending || !textOf(reply, 4000).trim()) && s.disabled]} testID="support-reply-send"
               accessibilityRole="button" accessibilityLabel={t("إرسال الرد")}
               accessibilityState={{ disabled: sending || !textOf(reply, 4000).trim(), busy: sending }}>
-              {sending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الرد")}</Text>}
+              {sending ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الرد")}</Text>}
             </TouchableOpacity>
           </View>}
         </>
@@ -628,7 +628,7 @@ export function SupportTicketDetailScreen(props) {
 //     missed_count}. The old array/status shape never matched, so
 //     history always rendered empty.
 // ---------------------------------------------------------------------------
-export function CallHistoryScreen(props) {
+export function CallHistoryScreen(props) { const s = makeStyles_s(palette);
   const navigation = field(plainCopyOf(props), "navigation");
   const navTo = useNavToOf(navigation, ["Chat"]);
   const { t, lang } = useI18nOf();
@@ -672,7 +672,7 @@ export function CallHistoryScreen(props) {
         refreshing={loading}
         onRefresh={load}
         ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={t("لا توجد مكالمات بعد")} onRetry={load} testID="call-history" />}
-        renderItem={({ item }) => {
+        renderItem={({ item }) => { const { palette } = useThemeMode();
           const outgoing = textOf(field(item, "direction"), 16) === "outgoing"
             || (!!idOf(field(user, "id"))
               && idOf(field(item, "caller_id")) === idOf(field(user, "id")));
@@ -693,12 +693,12 @@ export function CallHistoryScreen(props) {
               onPress={() => { if (otherId) navTo("Chat", { to: otherId }); }}
               testID={`call-history-${idOf(field(item, "id"))}`}
             >
-              <View style={[s.callIcon, { backgroundColor: missed ? "#FEE2E2" : "rgba(79,182,230,0.15)" }]}>
-                <Icon size={18} color={missed ? "#DC2626" : field(safeColors, "primary")} />
+              <View style={[s.callIcon, { backgroundColor: missed ? palette.dangerBg : palette.primaryTintBg }]}>
+                <Icon size={18} color={missed ? palette.danger : field(safeColors, "primary")} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { color: field(palette, "text") }]}>{peerName || (outgoing ? t("مكالمة صوتية صادرة") : t("مكالمة صوتية واردة"))}</Text>
-                <Text style={[s.cardSub, { color: missed ? "#DC2626" : field(palette, "textMuted") }]}>
+                <Text style={[s.cardSub, { color: missed ? palette.danger : field(palette, "textMuted") }]}>
                   {statusLabel(item, outgoing)}{dur ? ` · ${dur}` : ""}
                 </Text>
                 {!!fmtWhen(field(item, "created_at"), lang) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{fmtWhen(field(item, "created_at"), lang)}</Text>}
@@ -715,7 +715,7 @@ export function CallHistoryScreen(props) {
 // 7c. Seller storefront settings — PUT /users/me/storefront
 //     Prefill from GET /sellers/{own id} (public store fields).
 // ---------------------------------------------------------------------------
-export function StorefrontSettingsScreen(props) {
+export function StorefrontSettingsScreen(props) { const s = makeStyles_s(palette);
   const navigation = field(plainCopyOf(props), "navigation");
   const navTo = useNavToOf(navigation, ["SellerProfile"]);
   const aliveRef = useRef(true);
@@ -827,7 +827,7 @@ export function StorefrontSettingsScreen(props) {
         <View style={s.headRow}><Store size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("إعدادات واجهة المتجر")}</Text></View>
         {loading ? <ActivityIndicator color={field(safeColors, "primary")} style={{ padding: 36 }} testID="storefront-loading" /> : (
           <>
-            {!!textOf(error, 300) && <Text style={[s.cardSub, { color: "#DC2626", marginBottom: 10 }]} accessibilityLiveRegion="polite">{textOf(error, 300)}</Text>}
+            {!!textOf(error, 300) && <Text style={[s.cardSub, { color: palette.danger, marginBottom: 10 }]} accessibilityLiveRegion="polite">{textOf(error, 300)}</Text>}
             <Text style={[s.label, { color: field(palette, "text") }]}>{t("اسم المتجر")}</Text>
             {formField("store_name", t("اسم المتجر"), { maxLength: 100 })}
             <Text style={[s.label, { color: field(palette, "text") }]}>{t("وصف المتجر")}</Text>
@@ -841,7 +841,7 @@ export function StorefrontSettingsScreen(props) {
             <TouchableOpacity onPress={save} disabled={saving} style={[s.primaryBtn, s.saveBtn, saving && s.disabled]} testID="storefront-save"
               accessibilityRole="button" accessibilityLabel={t("حفظ إعدادات المتجر")}
               accessibilityState={{ disabled: saving, busy: saving }}>
-              {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>{t("حفظ إعدادات المتجر")}</Text>}
+              {saving ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Text style={s.primaryBtnText}>{t("حفظ إعدادات المتجر")}</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => { const ownId = idOf(field(user, "id")); if (ownId) navTo("SellerProfile", { sellerId: ownId }); }} style={s.linkBtn} testID="storefront-preview"
               accessibilityRole="button" accessibilityLabel={t("معاينة متجري")}>
@@ -859,7 +859,7 @@ export function StorefrontSettingsScreen(props) {
 // appeal-scoped token minted after identity proof at login. This is
 // NOT a session: the token is rejected by every access-token route.
 // ---------------------------------------------------------------------------
-export function BanAppealScreen() {
+export function BanAppealScreen() { const s = makeStyles_s(palette);
   const { t, lang } = useI18nOf();
   const palette = usePaletteOf();
   const [token, setToken] = useState("");
@@ -928,7 +928,7 @@ export function BanAppealScreen() {
         {loading ? <ActivityIndicator color={field(safeColors, "primary")} style={{ padding: 36 }} testID="ban-appeal-loading" /> : (
           <>
             {!!message && <Text accessibilityLiveRegion="polite" style={[s.cardSub, { color: field(safeColors, "primary"), paddingHorizontal: 14 }]}>{message}</Text>}
-            {!!error && <Text accessibilityLiveRegion="polite" style={[s.cardSub, { color: "#DC2626", paddingHorizontal: 14 }]}>{error}</Text>}
+            {!!error && <Text accessibilityLiveRegion="polite" style={[s.cardSub, { color: palette.danger, paddingHorizontal: 14 }]}>{error}</Text>}
             {!token && (
               <View style={[s.card, s.columnCard, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID="ban-appeal-no-token">
                 <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>
@@ -958,7 +958,7 @@ export function BanAppealScreen() {
                   testID="ban-appeal-submit" accessibilityRole="button"
                   accessibilityLabel={t("إرسال الاستئناف")}
                   accessibilityState={{ disabled: busy || textOf(reason, 2000).trim().length < 10, busy }}>
-                  {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الاستئناف")}</Text>}
+                  {busy ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الاستئناف")}</Text>}
                 </TouchableOpacity>
               </View>
             )}
@@ -977,7 +977,7 @@ export function BanAppealScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
   root: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 },
   content: { padding: 14, paddingBottom: 130 },
@@ -994,25 +994,25 @@ const s = StyleSheet.create({
   stateCard: { borderWidth: 1, borderRadius: 16, padding: 22, alignItems: "center", gap: 12 },
   stateText: { fontSize: 13, textAlign: "center", lineHeight: 20 },
   retryBtn: { backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
-  retryText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  retryText: { color: palette.onMedia, fontWeight: "800", fontSize: 12 },
   primaryBtn: {
     backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18,
     paddingVertical: 10, alignItems: "center", justifyContent: "center",
   },
-  primaryBtnText: { color: "#fff", fontWeight: "900", fontSize: 13 },
+  primaryBtnText: { color: palette.onMedia, fontWeight: "900", fontSize: 13 },
   dangerBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-    backgroundColor: "#DC2626", borderRadius: 16, paddingVertical: 14, marginTop: 6,
+    backgroundColor: palette.danger, borderRadius: 16, paddingVertical: 14, marginTop: 6,
   },
-  dangerBtnText: { color: "#fff", fontWeight: "900", fontSize: 14 },
+  dangerBtnText: { color: palette.onMedia, fontWeight: "900", fontSize: 14 },
   disabled: { opacity: 0.55 },
   revokeBtn: { paddingHorizontal: 10, paddingVertical: 8 },
-  revokeText: { color: "#DC2626", fontWeight: "800", fontSize: 12 },
+  revokeText: { color: palette.danger, fontWeight: "800", fontSize: 12 },
   bubble: { maxWidth: "85%", borderWidth: 1, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 10, marginBottom: 10 },
   bubbleMine: { alignSelf: "flex-end" },
   bubbleOther: { alignSelf: "flex-start" },
   bubbleText: { fontSize: 14, lineHeight: 20 },
-  bubbleTime: { fontSize: 10, marginTop: 4 },
+  bubbleTime: { fontSize: 11, marginTop: 4 },
   composer: {
     flexDirection: "row", alignItems: "flex-end", gap: 8, borderTopWidth: 1,
     padding: 10, paddingBottom: 18,

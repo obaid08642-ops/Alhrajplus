@@ -42,8 +42,10 @@ import NameOnboardingGate from "./src/components/NameOnboardingGate";
 import OfflineBanner from "./src/components/OfflineBanner";
 import ErrorBoundary from "./src/ErrorBoundary";
 import { I18nProvider } from "./src/I18nContext";
-import { CountryProvider } from "./src/CountryContext";
+import { CountryProvider, useCountry } from "./src/CountryContext";
+import { startSyncCoordinator, stopSyncCoordinator } from "./src/syncWiring";
 import { ThemeModeProvider, useThemeMode, GATE_BG } from "./src/ThemeContext";
+import { useShaaryFonts } from "./src/fonts";
 import HomeScreen from "./src/screens/HomeScreen";
 // Lazy screen loading (first-paint): only HomeScreen is imported eagerly.
 // Every other screen module is required on first navigation via
@@ -148,6 +150,19 @@ function TabsNavigator() {
             <Tab.Screen name="ProfileTab" getComponent={getProfileScreen} />
         </Tab.Navigator>
     );
+}
+
+// S21: global sync coordinator follows account + browsing country.
+function SyncBridge() {
+    const { user } = useAuth();
+    const { country } = useCountry();
+    const userId = user && typeof user === "object" ? user.id : null;
+    const cc = country || (user && user.country_code) || null;
+    useEffect(() => {
+        if (userId && cc) startSyncCoordinator({ userId, countryCode: cc });
+        else stopSyncCoordinator();
+    }, [userId, cc]);
+    return null;
 }
 
 function Navigation() {
@@ -457,6 +472,8 @@ function DirectionGate({ children }) {
 }
 
 export default function App() {
+    // Identity fonts load non-blocking; system fallback until ready.
+    useShaaryFonts();
     return (
         <ErrorBoundary>
             <SafeAreaProvider>
@@ -465,6 +482,7 @@ export default function App() {
                         <ThemeModeProvider>
                             <AuthProvider>
                                 <CountryProvider>
+                                    <SyncBridge />
                                     {/* Global offline signal: the banner
                                         existed but was only mounted inside
                                         the unregistered admin summary

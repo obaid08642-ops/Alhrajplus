@@ -84,7 +84,7 @@ export function TrustDetailBlocks({ listing }) {
             {possession && (
                 <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
                     <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)] mb-2">
-                        <Camera className="w-4 h-4 text-emerald-600" />
+                        <Camera className="w-4 h-4 text-[var(--success)]" />
                         {tr("صورة حيازة حديثة بتحدي رمز")}
                     </h3>
                     {possession.photo_url && (
@@ -104,7 +104,7 @@ export function TrustDetailBlocks({ listing }) {
             {minOffer && (
                 <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
                     <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)] mb-2">
-                        <Handshake className="w-4 h-4 text-[var(--primary)]" />
+                        <Handshake className="w-4 h-4 text-[var(--primary-text)]" />
                         {tr("الحد الأدنى للعروض")}
                     </h3>
                     <p className="text-sm text-[var(--text-muted)]">
@@ -119,7 +119,7 @@ export function TrustDetailBlocks({ listing }) {
             {verification && (
                 <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
                     <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)] mb-2">
-                        <ShieldCheck className="w-4 h-4 text-[var(--primary)]" />
+                        <ShieldCheck className="w-4 h-4 text-[var(--primary-text)]" />
                         {tr("مستويات توثيق البائع")}
                     </h3>
                     <ul className="text-sm space-y-1.5">
@@ -132,7 +132,7 @@ export function TrustDetailBlocks({ listing }) {
                                         level.key), 120) || level.key)}:
                                 </span>
                                 <span className={level.status === "verified"
-                                    ? "text-emerald-600 font-bold"
+                                    ? "text-[var(--success)] font-bold"
                                     : "text-[var(--text-muted)]"}>
                                     {tr(safeText(labelOf(
                                         VERIFICATION_STATUS_LABELS,
@@ -157,7 +157,7 @@ function Modal({ title, onClose, children }) {
     title = safeText(title, 200);
     const trapRef = useFocusTrap(onClose);
     return (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-3"
+        <div className="fixed inset-0 z-50 bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3"
             role="dialog" aria-modal="true" aria-label={title} ref={trapRef}
             onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
             <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
@@ -236,7 +236,7 @@ export function PossessionAction({ listing }) {
     return (
         <>
             <button type="button" onClick={() => setOpen(true)}
-                className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
+                className="bg-[var(--success)]/10 hover:bg-[var(--success)]/20 text-[var(--success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
                 <Camera className="w-3 h-3" />
                 {tr("تحدي الحيازة بالصورة")}
             </button>
@@ -257,7 +257,7 @@ export function PossessionAction({ listing }) {
                                 || tr("تعذر التحديث"));
                         } finally { busyRef.current = false; setBusy(false); }
                     }}
-                    className="bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
+                    className="bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
                     {tr("إلغاء شارة الحيازة")}
                 </button>
             )}
@@ -353,7 +353,7 @@ export function OfferToInterestedAction({ listing }) {
     return (
         <>
             <button type="button" onClick={() => setOpen(true)}
-                className="bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 text-[var(--primary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
+                className="bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 text-[var(--primary-text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
                 <Handshake className="w-3 h-3" />
                 {tr("عرض خاص للمهتمين")}
             </button>

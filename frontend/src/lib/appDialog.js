@@ -67,12 +67,12 @@ function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cance
         try { previouslyFocused = document.activeElement; } catch (_) {}
         const overlay = document.createElement("div");
         overlay.setAttribute("data-testid", "app-dialog-overlay");
-        overlay.style.cssText = "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55)";
+        overlay.style.cssText = "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--media-overlay)";
         const box = document.createElement("div");
         box.setAttribute("role", "alertdialog");
         box.setAttribute("aria-modal", "true");
         box.setAttribute("aria-label", safeMessage);
-        box.style.cssText = "background:var(--surface,#fff);color:var(--text,#111);border:1px solid var(--border,#ddd);border-radius:16px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.3)";
+        box.style.cssText = "background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 50px var(--media-overlay)";
         const text = document.createElement("p");
         text.textContent = safeMessage;
         text.style.cssText = "margin:0 0 16px;font-size:15px;line-height:1.6;white-space:pre-wrap;word-break:break-word";
@@ -86,7 +86,7 @@ function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cance
             input.maxLength = 1000;
             input.setAttribute("data-testid", "app-dialog-input");
             input.setAttribute("aria-label", safeMessage);
-            input.style.cssText = "width:100%;box-sizing:border-box;margin:0 0 16px;padding:10px 12px;border-radius:10px;border:1px solid var(--border,#ccc);background:var(--surface-elevated,#f6f6f6);color:var(--text,#111);font-size:15px";
+            input.style.cssText = "width:100%;box-sizing:border-box;margin:0 0 16px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-elevated);color:var(--text);font-size:15px";
             box.appendChild(input);
         }
 
@@ -101,10 +101,10 @@ function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cance
                 btn.setAttribute("data-testid",
                     `app-dialog-choice-${cleanLabel(choice?.value)}`);
                 btn.style.cssText = choice?.danger
-                    ? "padding:10px 18px;border-radius:10px;border:0;background:#c0392b;color:#fff;font-weight:700;cursor:pointer;min-height:44px"
+                    ? "padding:10px 18px;border-radius:10px;border:0;background:var(--danger);color:var(--on-danger);font-weight:700;cursor:pointer;min-height:44px"
                     : choice?.primary
-                      ? "padding:10px 18px;border-radius:10px;border:0;background:var(--primary,#0a7);color:var(--primary-fg,#fff);font-weight:700;cursor:pointer;min-height:44px"
-                      : "padding:10px 18px;border-radius:10px;border:1px solid var(--border,#ccc);background:transparent;color:var(--text,#111);font-weight:700;cursor:pointer;min-height:44px";
+                      ? "padding:10px 18px;border-radius:10px;border:0;background:var(--primary);color:var(--primary-fg);font-weight:700;cursor:pointer;min-height:44px"
+                      : "padding:10px 18px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font-weight:700;cursor:pointer;min-height:44px";
                 choiceBtns.push({ btn, value: choice?.value });
                 row.appendChild(btn);
             }
@@ -114,12 +114,12 @@ function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cance
         cancelBtn.type = "button";
         cancelBtn.textContent = safeCancelLabel || "إلغاء"; // i18n-data: canonical copy, caller may override translated
         cancelBtn.setAttribute("data-testid", "app-dialog-cancel");
-        cancelBtn.style.cssText = "padding:10px 18px;border-radius:10px;border:1px solid var(--border,#ccc);background:transparent;color:var(--text,#111);font-weight:700;cursor:pointer;min-height:44px";
+        cancelBtn.style.cssText = "padding:10px 18px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font-weight:700;cursor:pointer;min-height:44px";
         const confirmBtn = document.createElement("button");
         confirmBtn.type = "button";
         confirmBtn.textContent = safeConfirmLabel || "تأكيد"; // i18n-data: canonical copy, caller may override translated
         confirmBtn.setAttribute("data-testid", "app-dialog-confirm");
-        confirmBtn.style.cssText = "padding:10px 18px;border-radius:10px;border:0;background:var(--primary,#0a7);color:var(--primary-fg,#fff);font-weight:700;cursor:pointer;min-height:44px";
+        confirmBtn.style.cssText = "padding:10px 18px;border-radius:10px;border:0;background:var(--primary);color:var(--primary-fg);font-weight:700;cursor:pointer;min-height:44px";
         if (!Array.isArray(choices)) {
             row.append(cancelBtn, confirmBtn);
             box.appendChild(row);

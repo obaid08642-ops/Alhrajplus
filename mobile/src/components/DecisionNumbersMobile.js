@@ -14,6 +14,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { AlertTriangle, Calculator } from "lucide-react-native";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const own = (obj, key) => typeof key === "string"
@@ -158,7 +159,7 @@ export function useMoneyFormatter() {
     };
 }
 
-function FlagWarnings(props) {
+function FlagWarnings(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = safeTOf(i18nOf());
     const numbers = safeGet(props, "numbers");
     const keys = decisionFlagLabelKeys(numbers);
@@ -168,19 +169,19 @@ function FlagWarnings(props) {
         return (
             <View testID="decision-flags-compact" style={s.flagCompactRow}
                 accessible accessibilityRole="text" accessibilityLabel={text}>
-                <AlertTriangle size={11} color={colors.warning} />
+                <AlertTriangle size={11} color={palette.warning} />
                 <Text style={s.flagCompactText} numberOfLines={2}>{text}</Text>
             </View>
         );
     }
     return (
         <View testID="decision-flags" style={s.flagBox}>
-            {keys.map((key) => {
+            {keys.map((key) => { const { palette } = useThemeMode();
                 const text = t(key);
                 return (
                     <View key={key} style={s.flagRow} accessible
                         accessibilityRole="text" accessibilityLabel={text}>
-                        <AlertTriangle size={14} color={colors.warning} />
+                        <AlertTriangle size={14} color={palette.warning} />
                         <Text style={s.flagText}>{text}</Text>
                     </View>
                 );
@@ -190,7 +191,7 @@ function FlagWarnings(props) {
 }
 
 /** Compact summary for listing cards. */
-export function DecisionNumbersLineMobile(props) {
+export function DecisionNumbersLineMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = safeTOf(i18nOf());
     const fmt = useMoneyFormatter();
     const numbers = safeGet(props, "numbers");
@@ -224,7 +225,7 @@ export function DecisionNumbersLineMobile(props) {
         <View testID="decision-numbers-line">
             <View style={s.lineRow} accessible accessibilityRole="text"
                 accessibilityLabel={lineText.slice(0, 500)}>
-                <Calculator size={11} color={colors.primaryHover} />
+                <Calculator size={11} color={palette.primaryHover} />
                 <Text style={s.lineText} numberOfLines={1}>{lineText}</Text>
             </View>
             <FlagWarnings numbers={numbers} compact />
@@ -233,7 +234,7 @@ export function DecisionNumbersLineMobile(props) {
 }
 
 /** Full strip for the detail screen. */
-export default function DecisionNumbersMobile(props) {
+export default function DecisionNumbersMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = safeTOf(i18nOf());
     const fmt = useMoneyFormatter();
     const numbers = safeGet(props, "numbers");
@@ -254,7 +255,7 @@ export default function DecisionNumbersMobile(props) {
     return (
         <View testID="decision-numbers" style={s.block}>
             <View style={s.titleRow}>
-                <Calculator size={16} color={colors.primaryHover} />
+                <Calculator size={16} color={palette.primaryHover} />
                 <Text style={s.title} accessible accessibilityRole="text"
                     accessibilityLabel={title}>{title}</Text>
             </View>
@@ -286,34 +287,34 @@ export default function DecisionNumbersMobile(props) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     block: {
-        backgroundColor: colors.surfaceCard, borderRadius: 20, padding: 14,
-        borderWidth: 1, borderColor: colors.border, marginTop: 18,
+        backgroundColor: palette.surfaceCard, borderRadius: 20, padding: 14,
+        borderWidth: 1, borderColor: palette.border, marginTop: 18,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
-    title: { fontSize: 16, fontWeight: "900", color: colors.text },
+    title: { fontSize: 16, fontWeight: "900", color: palette.text },
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     cell: {
-        width: "48.5%", backgroundColor: colors.surfaceElevated, borderRadius: 12,
-        borderWidth: 1, borderColor: colors.border,
+        width: "48.5%", backgroundColor: palette.surfaceElevated, borderRadius: 12,
+        borderWidth: 1, borderColor: palette.border,
         paddingHorizontal: 10, paddingVertical: 8,
     },
-    cellEmphasis: { backgroundColor: "rgba(79,182,230,0.12)", borderColor: "rgba(79,182,230,0.35)" },
-    cellLabel: { fontSize: 11, color: colors.textMuted, marginBottom: 2 },
-    cellValue: { fontSize: 14, fontWeight: "900", color: colors.text },
-    cellValueEmphasis: { fontSize: 17, color: colors.primaryHover },
-    cellUnit: { fontSize: 11, fontWeight: "800", color: colors.textMuted },
+    cellEmphasis: { backgroundColor: palette.primaryTintBg, borderColor: palette.primaryTintBg },
+    cellLabel: { fontSize: 11, color: palette.textMuted, marginBottom: 2 },
+    cellValue: { fontSize: 14, fontWeight: "900", color: palette.text },
+    cellValueEmphasis: { fontSize: 17, color: palette.primaryHover },
+    cellUnit: { fontSize: 11, fontWeight: "800", color: palette.textMuted },
     flagBox: {
         marginTop: 10, borderRadius: 14, borderWidth: 1,
-        borderColor: "rgba(245,158,11,0.45)", backgroundColor: "rgba(245,158,11,0.12)",
+        borderColor: palette.warningBg, backgroundColor: palette.warningBg,
         paddingHorizontal: 10, paddingVertical: 8, gap: 4,
     },
     flagRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-    flagText: { flex: 1, fontSize: 12, color: colors.text, lineHeight: 17 },
-    disclaimer: { marginTop: 10, fontSize: 11, color: colors.textMuted, lineHeight: 16 },
+    flagText: { flex: 1, fontSize: 12, color: palette.text, lineHeight: 17 },
+    disclaimer: { marginTop: 10, fontSize: 11, color: palette.textMuted, lineHeight: 16 },
     lineRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-    lineText: { flex: 1, fontSize: 10, fontWeight: "800", color: colors.primaryHover },
+    lineText: { flex: 1, fontSize: 11, fontWeight: "800", color: palette.primaryHover },
     flagCompactRow: { flexDirection: "row", alignItems: "flex-start", gap: 4, marginTop: 2 },
-    flagCompactText: { flex: 1, fontSize: 9, fontWeight: "800", color: "#B45309", lineHeight: 12 },
+    flagCompactText: { flex: 1, fontSize: 11, fontWeight: "800", color: palette.warning, lineHeight: 12 },
 });

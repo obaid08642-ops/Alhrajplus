@@ -24,7 +24,7 @@ const safeScope = (v) => (/^[a-z][a-z0-9_]{0,31}$/.test(typeof v === "string" ? 
 
 const detailBtnCls = (active) =>
     `w-full min-h-[48px] mb-2.5 rounded-xl py-2.5 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-all disabled:opacity-50 ${active
-        ? "bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-300/50"
+        ? "bg-[var(--warning)]/10 text-[var(--warning)] border border-[var(--warning)]/50"
         : "bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)]"}`;
 
 /**
@@ -93,7 +93,7 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
             <button type="button" onClick={toggle} disabled={busy}
                 data-testid={`hide-btn-${listingId}`}
                 aria-label={tr("غير مهتم")} title={tr("غير مهتم")}
-                className="absolute top-16 end-2 w-12 h-12 rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur disabled:opacity-50">
+                className="absolute top-16 end-2 w-12 h-12 rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur disabled:opacity-50">
                 <EyeOff aria-hidden="true" className="w-4 h-4 text-[var(--secondary)]" />
             </button>
         );
@@ -162,7 +162,7 @@ export function MuteButton({ scope: rawScope, targetId: rawTargetId, label, unla
             <button type="button" onClick={toggle} disabled={busy}
                 data-testid={`mute-${scope}-${targetId}`}
                 aria-pressed={muted} aria-label={muted ? safeUnlabel : safeLabel}
-                className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${muted ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200" : "bg-[var(--primary)]/10 text-[var(--primary)]"}`}>
+                className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${muted ? "bg-[var(--warning)]/10 text-[var(--warning)] " : "bg-[var(--primary)]/10 text-[var(--primary-text)]"}`}>
                 <BellOff aria-hidden="true" className="w-3.5 h-3.5" />{muted ? safeUnlabel : safeLabel}
             </button>
         );

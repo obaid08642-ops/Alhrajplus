@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { Heart, MapPin, TrendingUp, Star, Camera, Sparkles, Scale } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
@@ -64,7 +65,9 @@ const safeDate=(v)=>(typeof v==="string"||typeof v==="number")
  * services and photo-less listings get a text cover instead of an
  * empty box.
  */
-export default function ListingCard({ listing, compact = true, showPriceAlert = false, eager = false, showHide = true, highlightQuery = "" }) {
+export default function ListingCard({ listing, compact = true, showPriceAlert = false, eager = false, showHide = true, highlightQuery = "", layout = "grid" }) {
+    const navigate = useNavigate();
+    const isList = layout === "list";
     listing = normListing(listing);
     highlightQuery = safeText(highlightQuery, 100);
     const { user } = useAuth();
@@ -101,14 +104,23 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
 
     const toggleFav = async (e) => {
         e.preventDefault(); e.stopPropagation();
-        if (!user || !listing.id || favBusyRef.current) return;
+        if (!listing.id || favBusyRef.current) return;
+        if (!user) {
+            navigate(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
+            return;
+        }
         favBusyRef.current = true;
+        const previous = fav;
+        setFav(!previous); // optimistic
         try {
             const { data } = await api.post(
                 `/favorites/${encodeURIComponent(listing.id)}/toggle`);
             setFav(Boolean(data?.favorited));
             setFavoriteCached(listing.id, Boolean(data?.favorited));
-        } catch (_) {} finally { favBusyRef.current = false; }
+        } catch (_) {
+            setFav(previous); // rollback
+            toast.error(tr("تعذر تنفيذ الإجراء"));
+        } finally { favBusyRef.current = false; }
     };
 
     const ts = safeDate(listing.created_at);
@@ -136,17 +148,17 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
     // One badge max over the cover (plus heart + type badge): the most
     // decision-relevant state wins instead of stacking four chips.
     const badge = listing.status === "sold"
-        ? { text: tr("تم البيع"), cls: "bg-emerald-600/95 text-white" }
+        ? { text: tr("تم البيع"), cls: "bg-[var(--success)]/95 text-[var(--on-success)]" }
         : listing.status === "paused"
-            ? { text: tr("موقوف مؤقتاً"), cls: "bg-amber-500/95 text-white" }
+            ? { text: tr("موقوف مؤقتاً"), cls: "bg-[var(--warning)]/95 text-[var(--on-warning)]" }
             : listing.status === "ended"
-                ? { text: tr("انتهى المزاد"), cls: "bg-slate-700/95 text-white" }
+                ? { text: tr("انتهى المزاد"), cls: "bg-[var(--secondary)]/95 text-[var(--secondary-fg)]" }
             : listing.status === "expired"
-                    ? { text: tr("إعلان منتهٍ"), cls: "bg-slate-700/95 text-white" }
+                    ? { text: tr("إعلان منتهٍ"), cls: "bg-[var(--secondary)]/95 text-[var(--secondary-fg)]" }
                 : listing.ai_badge === "good"
-                    ? { text: tr("صفقة"), cls: "bg-[var(--success)]/95 text-white", icon: <TrendingUp className="w-2.5 h-2.5" /> }
+                    ? { text: tr("صفقة"), cls: "bg-[var(--success)]/95 text-[var(--on-success)]", icon: <TrendingUp className="w-2.5 h-2.5" /> }
                     : availabilityFresh
-                        ? { text: tr("أكّد البائع التوفر"), cls: "bg-[var(--success)]/95 text-white", dot: true }
+                        ? { text: tr("أكّد البائع التوفر"), cls: "bg-[var(--success)]/95 text-[var(--on-success)]", dot: true }
                                 : null;
 
     return (
@@ -154,35 +166,35 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
             to={`/listing/${encodeURIComponent(listing.id)}`}
             onClick={() => { if (listing.id) api.post(`/listings/${encodeURIComponent(listing.id)}/click`).catch(() => {}); }}
             data-testid={`listing-card-${listing.id}`}
-            className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:-translate-y-1 hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 cursor-pointer flex flex-col"
+            className={`group bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 cursor-pointer flex ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}
         >
-            <div className={`relative overflow-hidden select-none ${compact ? "aspect-[4/3]" : "aspect-square"}`} style={cover ? { backgroundImage: `url(${lqipUrl(cover)})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
+            <div className={`relative overflow-hidden select-none ${isList ? "w-32 sm:w-44 shrink-0 aspect-[4/3] self-stretch" : compact ? "aspect-[4/3]" : "aspect-square"}`} style={cover ? { backgroundImage: `url(${lqipUrl(cover)})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
                 {cover ? (
                     <img src={optimizeImage(cover, { w: 480 })} srcSet={buildSrcSet(cover, [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 240px" alt={[listing.title, listing.category_name || listing.category_label, listing.city].filter(Boolean).join(" - ")} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" width={480} height={compact ? 360 : 480} onLoad={(e) => { e.currentTarget.style.opacity = 1; }} style={{ opacity: 0, transition: "opacity 280ms ease-out" }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 ) : (
-                    <div data-testid={`text-cover-${listing.id}`} className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-1.5 p-4 text-center">
-                        <span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={34} /></span>
-                        {coverLabel && <span className="text-xs font-arabic font-black text-[var(--primary)]">{coverLabel}</span>}
+                    <div data-testid={`text-cover-${listing.id}`} className="w-full h-full bg-[var(--category-bg)] flex flex-col items-center justify-center gap-1.5 p-4 text-center">
+                        <span className="text-[var(--primary-text)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={34} /></span>
+                        {coverLabel && <span className="text-xs font-arabic font-black text-[var(--primary-text)]">{coverLabel}</span>}
                         <span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-2"><HighlightedText text={listing.title} query={highlightQuery} /></span>
                         {company && <span className="text-xs font-arabic-body text-[var(--text-muted)] line-clamp-1">{company}</span>}
                     </div>
                 )}
                 {imageCount > 1 && (
-                    <span data-testid={`image-count-${listing.id}`} className="absolute bottom-2 start-2 bg-black/60 text-white rounded-full px-1.5 py-0.5 text-xs font-bold font-latin flex items-center gap-1 backdrop-blur">
+                    <span data-testid={`image-count-${listing.id}`} className="absolute bottom-2 start-2 bg-[var(--media-overlay)] text-[var(--on-media)] rounded-full px-1.5 py-0.5 text-xs font-bold font-latin flex items-center gap-1 backdrop-blur">
                         <Camera className="w-2.5 h-2.5" /> {imageCount}
                     </span>
                 )}
                 {showPriceAlert && <PriceAlertCardButton listing={listing} />}
                 {showHide && <HideListingButton listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />}
-                <button type="button" onClick={toggleCompare} data-testid={`compare-btn-${listing.id}`} aria-pressed={inCompare} aria-label={tr("أضف للمقارنة")} className={`absolute top-2 end-16 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center shadow-md backdrop-blur ${inCompare ? "bg-[var(--primary)] text-white" : "bg-white/85 hover:bg-white text-[var(--secondary)]"}`}>
+                <button type="button" onClick={toggleCompare} data-testid={`compare-btn-${listing.id}`} aria-pressed={inCompare} aria-label={tr("أضف للمقارنة")} className={`absolute top-2 end-16 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center shadow-md backdrop-blur ${inCompare ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface)]/85 hover:bg-[var(--surface)] text-[var(--secondary)]"}`}>
                     <Scale className="w-3.5 h-3.5" />
                 </button>
-                <button type="button" onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur">
-                    <Heart className={`w-3.5 h-3.5 ${fav ? "fill-red-500 text-red-500" : "text-[var(--secondary)]"}`} />
+                <button type="button" onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur">
+                    <Heart className={`w-5 h-5 ${fav ? "fill-[var(--notify)] text-[var(--notify)]" : "text-[var(--text-muted)]"}`} />
                 </button>
                 {badge && (
                     <span data-testid={`card-badge-${listing.id}`} className={`absolute top-2 start-2 ${badge.cls} rounded-full px-2 py-0.5 text-xs font-black font-arabic flex items-center gap-1`}>
-                        {badge.dot && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+                        {badge.dot && <span className="w-1.5 h-1.5 rounded-full bg-[var(--surface)] animate-pulse" />}
                         {badge.icon} {badge.text}
                     </span>
                 )}
@@ -198,13 +210,16 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     <ListingTypeBadge listing={listing} />
                 </div>
             </div>
-            <div className="p-2.5 flex-1 flex flex-col justify-between">
-                <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 mb-1.5 group-hover:text-[var(--primary)] transition-colors min-h-[2.5em]"><HighlightedText text={listing.title} query={highlightQuery} /></h3>
+            <div className="p-3.5 flex-1 flex flex-col justify-between min-w-0">
+                {/* Brief order: price (heading font) -> title (2 lines)
+                    -> city/time. Featured badge is prop/data-driven only;
+                    its free/fair criterion is the owner's open decision. */}
+                <div className="mb-1"><PriceDisplay listing={listing} /></div>
+                <h3 className="font-arabic-body font-bold text-[15px] text-[var(--text)] line-clamp-2 mb-1.5 min-h-[2.9em]"><HighlightedText text={listing.title} query={highlightQuery} /></h3>
                 <div>
                     {listing.seller_trust?.badge === true && <TrustMeaning trust={listing.seller_trust} compact />}
-                    <div className="mb-0.5"><PriceDisplay listing={listing} /></div>
                     {featuredState(listing).featured && (
-                        <span data-testid={`featured-badge-${listing.id}`} title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-arabic font-bold mb-0.5">
+                        <span data-testid={`featured-badge-${listing.id}`} title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-black)] text-[var(--on-media)] px-2 py-0.5 text-[11px] font-arabic font-bold mb-0.5">
                             <Sparkles className="w-3 h-3" />{featuredState(listing).until ? fill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}
                         </span>
                     )}
@@ -217,7 +232,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                         </div>
                     )}
                     <div className="flex items-center justify-between gap-1 text-xs text-[var(--text-muted)] font-arabic-body">
-                        <span className="flex items-center gap-0.5 truncate"><MapPin className="w-2.5 h-2.5 shrink-0" /> {place}</span>
+                        <span className="flex items-center gap-0.5 truncate"><MapPin className="w-3.5 h-3.5 shrink-0" /> {place}</span>
                         <SellerTypeBadge sellerType={listing.seller_type} />
                         <span className="shrink-0">{timeAgo}</span>
                     </div>

@@ -105,7 +105,7 @@ export default function AuctionsPage() {
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
             <PageSEO title={tr("المزادات الحية")} description={tr("مزادات حية على شاري: سيارات وعقارات ومقتنيات، ومزايدة فورية بين البائع والمشتري مباشرة")} path="/auctions" />
             {/* Hero */}
-            <div className="bg-gradient-to-br from-[var(--accent)]/15 via-[var(--primary)]/10 to-[var(--secondary)]/10 rounded-3xl p-5 sm:p-8 border border-[var(--accent)]/30 mb-5 relative overflow-hidden">
+            <div className="bg-[var(--primary-tint-bg)] rounded-3xl p-5 sm:p-8 border border-[var(--accent)]/30 mb-5 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-48 h-48 bg-[var(--accent)]/20 rounded-full blur-3xl"></div>
                 <div className="absolute bottom-0 left-0 w-64 h-64 bg-[var(--primary)]/15 rounded-full blur-3xl"></div>
                 <div className="relative flex items-center gap-4">
@@ -122,14 +122,14 @@ export default function AuctionsPage() {
                         <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" /> {tr("مزايدة فورية")}
                     </span>
                     <span className="inline-flex items-center gap-1.5 bg-[var(--surface)] rounded-full px-3 py-1.5 border border-[var(--primary)]/40 text-xs font-arabic font-bold text-[var(--text)]">
-                        <Users className="w-3.5 h-3.5 text-[var(--primary)]" /> {tr("مشاركة من الدولة المختارة")}
+                        <Users className="w-3.5 h-3.5 text-[var(--primary-text)]" /> {tr("مشاركة من الدولة المختارة")}
                     </span>
                 </div>
             </div>
 
             <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-[var(--primary)]" />
+                    <TrendingUp className="w-4 h-4 text-[var(--primary-text)]" />
                     <h2 className="font-arabic font-bold text-base text-[var(--text)]">{tr("المزادات النشطة ")}<span className="text-[var(--text-muted)] text-xs">({items.length})</span></h2>
                 </div>
                 <Link to="/post" data-testid="auction-create-btn" className="bg-[var(--primary)] text-[var(--primary-fg)] hover:bg-[var(--primary-hover)] rounded-full px-4 py-1.5 text-xs font-bold font-arabic">
@@ -142,8 +142,8 @@ export default function AuctionsPage() {
                     {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-64 rounded-2xl bg-[var(--surface-elevated)] animate-pulse"></div>)}
                 </div>
             ) : loadError ? (
-                <div className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-red-500/20">
-                    <WifiOff className="w-12 h-12 text-red-500 mx-auto mb-3" />
+                <div className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--danger)]/20">
+                    <WifiOff className="w-12 h-12 text-[var(--danger)] mx-auto mb-3" />
                     <p className="text-[var(--text)] font-arabic-body mb-4">{loadError}</p>
                     <button type="button" onClick={() => setRefreshKey((k) => k + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
                 </div>
@@ -177,10 +177,10 @@ function AuctionCard({ listing: rawListing, onBid }) {
                 ) : (
                     <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] font-arabic">{tr("لا توجد صورة")}</div>
                 )}
-                <span className="absolute top-2 start-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span> {tr("مباشر")}
+                <span className="absolute top-2 start-2 bg-[var(--danger)] text-[var(--on-danger)] text-xs font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 bg-[var(--surface)] rounded-full animate-pulse"></span> {tr("مباشر")}
                 </span>
-                <span className="absolute top-2 end-2 bg-black/70 backdrop-blur text-white text-xs font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
+                <span className="absolute top-2 end-2 bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] text-xs font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
                     <Clock className="w-3 h-3" /> {listing.bid_count} {tr("مزايدة")}
                 </span>
             </Link>
@@ -219,7 +219,7 @@ function AuctionCountdown({ iso: rawIso, compact = false }) {
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
     return (
-        <div data-testid="auction-countdown" className={`${compact ? "mb-2" : "mb-3"} text-xs font-arabic-body ${remaining ? "text-[var(--text-muted)]" : "text-red-600 font-bold"}`}>
+        <div data-testid="auction-countdown" className={`${compact ? "mb-2" : "mb-3"} text-xs font-arabic-body ${remaining ? "text-[var(--text-muted)]" : "text-[var(--danger)] font-bold"}`}>
             {remaining ? `${tr("متبقي")} ${days} ${tr("ي")} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}` : tr("انتهى المزاد — محفوظ في ملفك")}
         </div>
     );
@@ -301,12 +301,12 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3" onClick={onClose}>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-3" onClick={onClose}>
             <div data-testid="bid-dialog" ref={trapRef} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={tr("المزايدة على الإعلان")} className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[92dvh] overflow-y-auto border border-[var(--border)] shadow-2xl">
                 <div className="flex items-center justify-between p-4 border-b border-[var(--border)]">
-                    <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 min-w-0 truncate"><Gavel className="w-5 h-5 text-[var(--primary)]" /> {tr("المزايدة على")} {listing.title}</h3>
+                    <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 min-w-0 truncate"><Gavel className="w-5 h-5 text-[var(--primary-text)]" /> {tr("المزايدة على")} {listing.title}</h3>
                     <div className="flex items-center gap-1.5">
-                        <span data-testid="bid-live-status" title={liveConnected ? "Live updates ON" : "Reconnecting..."} className={`inline-flex items-center gap-1 text-xs font-arabic font-bold px-2 py-1 rounded-full ${liveConnected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
+                        <span data-testid="bid-live-status" title={liveConnected ? "Live updates ON" : "Reconnecting..."} className={`inline-flex items-center gap-1 text-xs font-arabic font-bold px-2 py-1 rounded-full ${liveConnected ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
                             {liveConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
                             {liveConnected ? tr("مباشر") : tr("جاري الاتصال")}
                         </span>
@@ -329,7 +329,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
                     <form onSubmit={submit} className="space-y-2">
                         <label className="block text-xs font-arabic font-bold text-[var(--text)]">{tr("مبلغ المزايدة ")}<span className="text-[var(--text-muted)] font-arabic-body">(الحد الأدنى: {minRequired.toLocaleString()})</span></label>
                         <input aria-label={tr("مبلغ المزايدة")} data-testid="bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${minRequired}`} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
-                        {err && <div className="text-xs text-red-600 font-arabic-body">{err}</div>}
+                        {err && <div className="text-xs text-[var(--danger)] font-arabic-body">{err}</div>}
                         <button type="submit" data-testid="bid-submit" disabled={busy || !amount} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Gavel className="w-4 h-4" /> {busy ? tr("جاري الإيداع...") : tr("أكد المزايدة")}
                         </button>
@@ -342,7 +342,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
                                 {bids.map((b, i) => (
                                     <div key={b.id} className={`flex items-center justify-between rounded-lg px-3 py-2 ${i === 0 ? "bg-[var(--primary)]/10 border border-[var(--primary)]/30" : "bg-[var(--surface-elevated)]"}`}>
                                         <div className="font-arabic-body text-xs text-[var(--text)]">
-                                            {b.bidder_name} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary)]" />} {i === 0 && <span className="text-[var(--primary)] font-bold">{tr("(الأعلى)")}</span>}
+                                            {b.bidder_name} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary-text)]" />} {i === 0 && <span className="text-[var(--primary-text)] font-bold">{tr("(الأعلى)")}</span>}
                                         </div>
                                         <div className="font-latin font-bold text-sm text-[var(--text)]">{safeNum(b.amount).toLocaleString()}</div>
                                     </div>

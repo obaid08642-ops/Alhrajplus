@@ -156,25 +156,25 @@ function ImageViewerDialog({ images = [], initialIndex = 0, onClose, alt = "" })
     const showNav = safeImages.length > 1;
 
     return (
-        <div ref={dialogRef} className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center" data-testid="image-viewer-overlay" role="dialog" aria-modal="true" aria-label={tr("عارض الصور")}>
-            <button type="button" data-testid="iv-close" onClick={safeOnClose} aria-label={tr("إغلاق")} className="absolute top-3 end-3 w-14 h-14 rounded-full bg-red-500/95 hover:bg-red-500 shadow-2xl text-white flex items-center justify-center z-[110] border-2 border-white/40"><X className="w-7 h-7" /></button>
+        <div ref={dialogRef} className="fixed inset-0 z-[100] bg-[var(--media-overlay)] flex items-center justify-center" data-testid="image-viewer-overlay" role="dialog" aria-modal="true" aria-label={tr("عارض الصور")}>
+            <button type="button" data-testid="iv-close" onClick={safeOnClose} aria-label={tr("إغلاق")} className="absolute top-3 end-3 w-14 h-14 rounded-full bg-[var(--danger)]/95 hover:bg-[var(--danger)] shadow-2xl text-[var(--on-danger)] flex items-center justify-center z-[110] border-2 border-[var(--border-strong)]"><X className="w-7 h-7" /></button>
 
-            <div className="absolute top-5 start-4 bg-white/15 backdrop-blur text-white rounded-full px-4 py-1.5 text-sm font-bold font-arabic-body shadow-lg z-[105]">
+            <div className="absolute top-5 start-4 bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] rounded-full px-4 py-1.5 text-sm font-bold font-arabic-body shadow-lg z-[105]">
                 {safeIdx + 1} / {safeImages.length}
             </div>
 
-            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex gap-2 items-center bg-white/15 backdrop-blur rounded-full p-1.5 z-[105] shadow-lg">
-                <button type="button" data-testid="iv-zoom-out" aria-label={tr("تصغير الصورة")} disabled={safeZoom <= 1} onClick={() => setZoom((z) => clampZoom(clampZoom(z) - 0.5))} className="w-12 h-12 rounded-full text-white hover:bg-white/25 disabled:opacity-40 flex items-center justify-center"><ZoomOut className="w-5 h-5" /></button>
-                <span className="text-white text-xs font-bold font-mono px-2 min-w-[3em] text-center">{Math.round(safeZoom * 100)}%</span>
-                <button type="button" data-testid="iv-zoom-in" aria-label={tr("تكبير الصورة")} disabled={safeZoom >= MAX_ZOOM} onClick={() => setZoom((z) => clampZoom(clampZoom(z) + 0.5))} className="w-12 h-12 rounded-full text-white hover:bg-white/25 disabled:opacity-40 flex items-center justify-center"><ZoomIn className="w-5 h-5" /></button>
+            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex gap-2 items-center bg-[var(--media-overlay)] backdrop-blur rounded-full p-1.5 z-[105] shadow-lg">
+                <button type="button" data-testid="iv-zoom-out" aria-label={tr("تصغير الصورة")} disabled={safeZoom <= 1} onClick={() => setZoom((z) => clampZoom(clampZoom(z) - 0.5))} className="w-12 h-12 rounded-full text-[var(--on-media)] hover:bg-[var(--media-overlay)] disabled:opacity-40 flex items-center justify-center"><ZoomOut className="w-5 h-5" /></button>
+                <span className="text-[var(--on-media)] text-xs font-bold font-mono px-2 min-w-[3em] text-center">{Math.round(safeZoom * 100)}%</span>
+                <button type="button" data-testid="iv-zoom-in" aria-label={tr("تكبير الصورة")} disabled={safeZoom >= MAX_ZOOM} onClick={() => setZoom((z) => clampZoom(clampZoom(z) + 0.5))} className="w-12 h-12 rounded-full text-[var(--on-media)] hover:bg-[var(--media-overlay)] disabled:opacity-40 flex items-center justify-center"><ZoomIn className="w-5 h-5" /></button>
             </div>
 
             {showNav && (
                 <>
                     {/* Previous (right side in RTL) */}
-                    <button type="button" data-testid="iv-prev" onClick={prev} aria-label={tr("السابق")} className="absolute end-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/15 hover:bg-white/30 active:bg-white/40 backdrop-blur text-white flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronRight className="w-6 h-6" /></button>
+                    <button type="button" data-testid="iv-prev" onClick={prev} aria-label={tr("السابق")} className="absolute end-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] active:bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronRight className="w-6 h-6" /></button>
                     {/* Next (left side in RTL) */}
-                    <button type="button" data-testid="iv-next" onClick={next} aria-label={tr("التالي")} className="absolute start-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/15 hover:bg-white/30 active:bg-white/40 backdrop-blur text-white flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronLeft className="w-6 h-6" /></button>
+                    <button type="button" data-testid="iv-next" onClick={next} aria-label={tr("التالي")} className="absolute start-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] active:bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronLeft className="w-6 h-6" /></button>
                 </>
             )}
 
@@ -187,7 +187,7 @@ function ImageViewerDialog({ images = [], initialIndex = 0, onClose, alt = "" })
                             data-testid={`iv-thumb-${i}`}
                             onClick={() => setIdx(i)}
                             aria-label={safeAlt ? `${safeAlt} ${i + 1}` : `${tr("صورة")} ${i + 1}`}
-                            className={`shrink-0 w-12 h-12 rounded-lg overflow-hidden border-2 transition-all ${i === safeIdx ? "border-[var(--primary)] scale-110" : "border-white/30 opacity-60 hover:opacity-100"}`}
+                            className={`shrink-0 w-12 h-12 rounded-lg overflow-hidden border-2 transition-all ${i === safeIdx ? "border-[var(--primary)] scale-110" : "border-[var(--border-strong)] opacity-60 hover:opacity-100"}`}
                         >
                             <img src={src} alt="" loading="lazy" decoding="async" width={48} height={48} className="w-full h-full object-cover" />
                         </button>

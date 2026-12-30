@@ -224,29 +224,29 @@ export default function SellerStorefrontPage() {
                     } : {}),
                 }} />
             <div className="relative overflow-hidden rounded-[2rem] border border-[var(--border)] bg-[var(--surface)] shadow-xl">
-                <div className="h-36 sm:h-52 bg-gradient-to-br from-[#102b3f] via-[#19556d] to-[var(--primary)]">
+                <div className="h-36 sm:h-52 bg-[var(--brand-black)]">
                     {seller.store_cover && <img src={optimizeImage(seller.store_cover, { w: 1024 })} srcSet={buildSrcSet(seller.store_cover, [480, 768, 1024, 1280])} sizes="100vw" alt={title || ""} loading="eager" fetchPriority="high" decoding="async" width={1024} height={208} className="w-full h-full object-cover opacity-70" />}
                 </div>
                 <div className="px-4 sm:px-8 pb-6 -mt-10 relative">
                     <div className="flex flex-wrap items-end gap-4">
-                        <div className="w-24 h-24 rounded-3xl bg-[var(--surface)] border-4 border-[var(--surface)] shadow-lg overflow-hidden flex items-center justify-center text-3xl font-black text-[var(--primary)]">
+                        <div className="w-24 h-24 rounded-3xl bg-[var(--surface)] border-4 border-[var(--surface)] shadow-lg overflow-hidden flex items-center justify-center text-3xl font-black text-[var(--primary-text)]">
                             {seller.store_logo || seller.avatar_url ? <img src={seller.store_logo || seller.avatar_url} alt={title || ""} width={96} height={96} decoding="async" className="w-full h-full object-cover" /> : (seller.name || "U")[0]}
                         </div>
-                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <span data-testid="seller-verified-badge" role="img" aria-label={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} title={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}><BadgeCheck className="w-5 h-5 text-emerald-600" /></span>}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers ?? "—"} {tr("متابع")}</span>{seller.created_at && <span>{tr("عضو منذ")} {new Date(seller.created_at).getFullYear()}</span>}<span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{seller.rating_avg ?? "—"} ({seller.rating_count ?? "—"})</span></div></div>
+                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <span data-testid="seller-verified-badge" role="img" aria-label={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} title={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}><BadgeCheck className="w-5 h-5 text-[var(--success)]" /></span>}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers ?? "—"} {tr("متابع")}</span>{seller.created_at && <span>{tr("عضو منذ")} {new Date(seller.created_at).getFullYear()}</span>}<span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-[var(--warning)] text-[var(--warning)]" />{seller.rating_avg ?? "—"} ({seller.rating_count ?? "—"})</span></div></div>
                         <Link to={`/chat?to=${encodeURIComponent(seller.id || "")}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link>{(!user || String(user.id) !== String(seller.id)) && <button type="button" onClick={toggleFollow} disabled={followBusy} data-testid="seller-follow-toggle" aria-pressed={following} className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm disabled:opacity-50">{following ? <UserCheck className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}{following ? tr("متابَع") : tr("متابعة")}</button>}<BlockToggleButton userId={seller.id} /><ReportUserButton userId={seller.id} />
                     </div>
                     {seller.seller_trust?.badge === true && <div className="mt-4"><TrustEarnedChips trust={seller.seller_trust} />{!(Array.isArray(seller.seller_trust.earned) && seller.seller_trust.earned.length) && <TrustMeaning trust={seller.seller_trust} />}</div>}
                     {seller.verification?.levels && (
                         <div className="mt-4 flex flex-wrap gap-2 font-arabic">
                             {seller.verification.levels.map((level) => (
-                                <span key={level.key} className={`rounded-full px-3 py-1 text-[11px] font-black ${level.status === "verified" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                                <span key={level.key} className={`rounded-full px-3 py-1 text-[11px] font-black ${level.status === "verified" ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                                     {tr(labelOf(VERIFICATION_LEVEL_LABELS, level.key) || level.key)}
                                     {": "}
                                     {tr(labelOf(VERIFICATION_STATUS_LABELS, level.status) || level.status)}
                                 </span>
                             ))}
                             {seller.seriousness?.available && (
-                                <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-3 py-1 text-[11px] font-black">
+                                <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-3 py-1 text-[11px] font-black">
                                     {tr("سجل الجدية")}: {seller.seriousness.score}/100
                                     {" · "}
                                     {tr(labelOf(SERIOUSNESS_LEVEL_LABELS, seller.seriousness.level) || "")}
@@ -261,7 +261,7 @@ export default function SellerStorefrontPage() {
             <BlockStatusBanner userId={seller.id} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={total || items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers ?? "—"} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg ?? "—"} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
             <section data-testid="store-share" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 flex flex-wrap items-center gap-4">
-                <div className="bg-white p-2 rounded-2xl">
+                <div className="bg-[var(--surface)] p-2 rounded-2xl">
                     <QRCodeSVG value={typeof window !== "undefined" ? window.location.href : ""} size={104} />
                 </div>
                 <div className="space-y-2">
@@ -284,7 +284,7 @@ export default function SellerStorefrontPage() {
                     ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تقييمات بعد")}</p>
                     : ratings.map((r) => (
                         <div key={r.id} className="border-b border-[var(--border)] pb-2">
-                            <p className="font-arabic font-bold text-sm text-[var(--text)]">{r.buyer?.display_name || tr("مستخدم")} <span className="text-amber-500" aria-label={`${r.stars}/5`}>{"★".repeat(r.stars)}</span></p>
+                            <p className="font-arabic font-bold text-sm text-[var(--text)]">{r.buyer?.display_name || tr("مستخدم")} <span className="inline-flex align-middle text-[var(--warning)]" role="img" aria-label={`${r.stars}/5`}>{Array.from({ length: Math.max(0, Math.min(5, r.stars || 0)) }).map((_, i) => <Star key={i} aria-hidden="true" className="w-3.5 h-3.5 fill-[var(--warning)]" />)}</span></p>
                             {r.body && <p className="text-sm text-[var(--text-muted)] font-arabic-body">{r.body}</p>}
                         </div>))}
                 {!!user && user.id !== seller.id && items.length > 0 && (
@@ -299,7 +299,7 @@ export default function SellerStorefrontPage() {
                             {[1, 2, 3, 4, 5].map((n) => (
                                 <button key={n} type="button" role="radio" aria-checked={stars === n}
                                     data-testid={`rate-star-${n}`} onClick={() => setStars(n)}
-                                    className={`text-2xl leading-none ${n <= stars ? "text-amber-500" : "text-[var(--text-muted)]"}`}>★</button>))}
+                                    className={`min-w-[44px] min-h-[44px] grid place-items-center ${n <= stars ? "text-[var(--warning)]" : "text-[var(--text-muted)]"}`}><Star aria-hidden="true" className={`w-6 h-6 ${n <= stars ? "fill-[var(--warning)]" : ""}`} /></button>))}
                         </div>
                         <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500}
                             placeholder={tr("اكتب تعليقك (اختياري)")} aria-label={tr("اكتب تعليقك (اختياري)")}
@@ -315,4 +315,4 @@ export default function SellerStorefrontPage() {
     );
 }
 
-function StoreStat({ label, value, icon }) { return <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 flex items-center gap-3"><div className="w-9 h-9 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center">{icon}</div><div><div className="font-black font-latin text-lg text-[var(--text)]">{value}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body">{label}</div></div></div>; }
+function StoreStat({ label, value, icon }) { return <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 flex items-center gap-3"><div className="w-9 h-9 rounded-xl bg-[var(--primary)]/10 text-[var(--primary-text)] flex items-center justify-center">{icon}</div><div><div className="font-black font-latin text-lg text-[var(--text)]">{value}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body">{label}</div></div></div>; }

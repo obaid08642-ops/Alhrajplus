@@ -10,6 +10,7 @@ import { buildSpecRows } from "./ListingSpecsMobile";
 import { thumbUrl } from "../imageUrl";
 import PriceDisplay from "./PriceDisplay";
 import { applicationPageParams, applicationPageState } from "../cursorPaging";
+import { useThemeMode } from "../ThemeContext";
 
 /**
  * Phase 4 slices 4J-2/4J-3 (mobile): job/seeker detail sections +
@@ -149,7 +150,7 @@ function chipsFrom(rows, key) {
     return splitChips(safeGet(recOf(row), "value"));
 }
 
-export function JobDetailSectionsMobile(props) {
+export function JobDetailSectionsMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const i18n = hookI18n();
     const tr = makeTr(i18n);
     const lang = strOf(safeGet(i18n, "lang"), 16) || "ar";
@@ -621,7 +622,7 @@ export function JobDetailSectionsMobile(props) {
     );
 }
 
-export function ApplyModalMobile(props) {
+export function ApplyModalMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const tr = makeTr(hookI18n());
     const user = safeGet(hookAuth(), "user");
     const p = recOf(props);
@@ -952,15 +953,15 @@ export function ApplyModalMobile(props) {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
     chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 },
-    badge: { backgroundColor: "rgba(79,182,230,0.12)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+    badge: { backgroundColor: palette.primaryTintBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
     badgeText: { color: safeGet(safeGet(theme, "colors"), "primaryHover"), fontWeight: "800", fontSize: 12 },
     sectorChip: { backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
     sectorText: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "700", fontSize: 12 },
-    deadlineChip: { backgroundColor: "#FEF3C7", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-    deadlineClosed: { backgroundColor: "#FEE2E2" },
-    deadlineText: { color: "#92400E", fontWeight: "800", fontSize: 12 },
+    deadlineChip: { backgroundColor: palette.warningBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+    deadlineClosed: { backgroundColor: palette.dangerBg },
+    deadlineText: { color: palette.warning, fontWeight: "800", fontSize: 12 },
     salaryBox: { backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 16, padding: 14, marginBottom: 12 },
     salaryNote: { color: safeGet(safeGet(theme, "colors"), "textMuted"), fontSize: 11, marginBottom: 2 },
     salaryIncludes: { color: safeGet(safeGet(theme, "colors"), "textMuted"), fontSize: 12, marginTop: 4 },
@@ -970,19 +971,19 @@ const styles = StyleSheet.create({
     factValue: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "800", fontSize: 13 },
     sectionTitle: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "900", fontSize: 16, marginTop: 14, marginBottom: 8 },
     subTitle: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "800", fontSize: 14, marginTop: 14, marginBottom: 6 },
-    skillChip: { backgroundColor: "rgba(79,182,230,0.12)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+    skillChip: { backgroundColor: palette.primaryTintBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
     skillText: { color: safeGet(safeGet(theme, "colors"), "primaryHover"), fontWeight: "700", fontSize: 12 },
-    benefitChip: { backgroundColor: "rgba(16,185,129,0.12)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-    benefitText: { color: "#047857", fontWeight: "700", fontSize: 12 },
+    benefitChip: { backgroundColor: palette.successBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+    benefitText: { color: palette.success, fontWeight: "700", fontSize: 12 },
     portfolioLink: { color: safeGet(safeGet(theme, "colors"), "primaryHover"), fontWeight: "800", fontSize: 14, marginTop: 6 },
     privacyNote: { color: safeGet(safeGet(theme, "colors"), "textMuted"), fontSize: 12, marginTop: 6 },
     applyBtn: { backgroundColor: safeGet(safeGet(theme, "colors"), "primary"), borderRadius: 16, paddingVertical: 14, alignItems: "center", marginTop: 12 },
-    applyBtnText: { color: "#fff", fontWeight: "900", fontSize: 15 },
+    applyBtnText: { color: palette.onMedia, fontWeight: "900", fontSize: 15 },
     noFeeNote: { color: safeGet(safeGet(theme, "colors"), "textMuted"), fontSize: 11, textAlign: "center", marginTop: 8 },
     employerCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 16, padding: 14 },
     employerAvatar: { width: 48, height: 48, borderRadius: 14 },
     employerAvatarFallback: { width: 48, height: 48, borderRadius: 14, backgroundColor: safeGet(safeGet(theme, "colors"), "primary"), alignItems: "center", justifyContent: "center" },
-    employerAvatarText: { color: "#fff", fontWeight: "900", fontSize: 18 },
+    employerAvatarText: { color: palette.onMedia, fontWeight: "900", fontSize: 18 },
     employerName: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "900", fontSize: 15 },
     employerMeta: { color: safeGet(safeGet(theme, "colors"), "textMuted"), fontSize: 12, marginTop: 2 },
     chevron: { color: safeGet(safeGet(theme, "colors"), "primary"), fontSize: 20 },
@@ -991,7 +992,7 @@ const styles = StyleSheet.create({
     input: { backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, color: safeGet(safeGet(theme, "colors"), "text"), fontSize: 14, marginBottom: 10 },
     secondaryBtn: { backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 12, paddingVertical: 11, alignItems: "center" },
     secondaryBtnText: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "800", fontSize: 13 },
-    modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
+    modalBg: { flex: 1, backgroundColor: palette.mediaOverlay, justifyContent: "flex-end" },
     sheet: { backgroundColor: safeGet(safeGet(theme, "colors"), "surface"), borderTopStartRadius: 24, borderTopEndRadius: 24, maxHeight: "92%" },
     sheetHeader: { flexDirection: "row", alignItems: "flex-start", marginBottom: 14 },
     sheetTitle: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "900", fontSize: 18 },
@@ -1000,5 +1001,5 @@ const styles = StyleSheet.create({
     fieldLabel: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "800", fontSize: 12, marginBottom: 6, marginTop: 8 },
     uploadBox: { borderWidth: 1, borderStyle: "dashed", borderColor: safeGet(safeGet(theme, "colors"), "border"), backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 12, paddingHorizontal: 12, paddingVertical: 14, marginBottom: 6 },
     uploadText: { color: safeGet(safeGet(theme, "colors"), "text"), fontSize: 13 },
-    errorText: { color: "#DC2626", fontSize: 12, marginVertical: 6 },
+    errorText: { color: palette.danger, fontSize: 12, marginVertical: 6 },
 });

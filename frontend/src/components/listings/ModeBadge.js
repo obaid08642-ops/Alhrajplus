@@ -19,7 +19,7 @@ export function ModeBadge({ listing }) {
     return (
         <span className="flex flex-wrap gap-1">
             {mode !== "standard" && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 text-[10px] font-black font-arabic">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[11px] font-black font-arabic">
                     {mode === "barter"
                         ? <ArrowLeftRight aria-hidden="true" className="w-3 h-3" />
                         : <CalendarClock aria-hidden="true" className="w-3 h-3" />}
@@ -27,17 +27,17 @@ export function ModeBadge({ listing }) {
                 </span>
             )}
             {isReserved(listing) && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-black font-arabic">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 text-[11px] font-black font-arabic">
                     <Lock aria-hidden="true" className="w-3 h-3" /> {tr("محجوز")}
                 </span>
             )}
             {hasShortVideo && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] px-2 py-0.5 text-[10px] font-black font-arabic">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] px-2 py-0.5 text-[11px] font-black font-arabic">
                     <Film aria-hidden="true" className="w-3 h-3" /> {tr("فيديو قصير")}
                 </span>
             )}
             {isLive && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-red-600 text-white px-2 py-0.5 text-[10px] font-black font-arabic">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-2 py-0.5 text-[11px] font-black font-arabic">
                     <Radio aria-hidden="true" className="w-3 h-3" /> {tr("غرفة مزاد مباشرة")}
                 </span>
             )}

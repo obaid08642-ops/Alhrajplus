@@ -133,7 +133,7 @@ export default function CoinsReferralsPanel() {
               : "—"],
         ].map(([label, value]) => (
           <div key={label} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5">
-            <div className="font-arabic font-black text-base text-[var(--primary)]">{value}</div>
+            <div className="font-arabic font-black text-base text-[var(--primary-text)]">{value}</div>
             <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{label}</div>
           </div>
         ))}

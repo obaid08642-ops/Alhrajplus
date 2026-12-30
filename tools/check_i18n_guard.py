@@ -24,6 +24,17 @@ CHUNK_FILE = re.compile(r"^frontend/src/i18n/auto_(?:en|ur|hi|bn|fr)\.json$")
 MOBILE_DICTIONARY_FILE = re.compile(r"^mobile/src/i18n/(?:en|ur|hi|bn|fr)\.js$")
 
 
+# Test fixtures assert on Arabic source copy; they are not shipped UI.
+TEST_FILE = re.compile(r"(?:^|/)(?:__tests__/[^/]+\.js|[^/]+\.test\.js)$")
+# Exact-path internal design-system showcases (web route is
+# /__design-preview with NoIndexSEO): their Arabic is sample data
+# demonstrating components, not product copy. A lookalike path is
+# not exempt.
+DESIGN_PREVIEW_FILE = re.compile(
+    r"^(?:frontend/src/pages/DesignPreviewPage\.js"
+    r"|mobile/src/components/ui/DesignPreviewScreen\.js)$")
+
+
 def is_dictionary_file(path: str) -> bool:
     return (
         path.endswith("I18nContext.js")
@@ -37,6 +48,8 @@ def is_violation(path: str, line: str) -> bool:
     return bool(
         ARABIC.search(line)
         and not is_dictionary_file(path)
+        and not TEST_FILE.search(path)
+        and not DESIGN_PREVIEW_FILE.search(path)
         and not TRANSLATED.search(line)
         and not ALLOW.search(line)
     )

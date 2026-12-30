@@ -3,9 +3,9 @@ import api from "@/lib/api";
 import { Sparkles } from "lucide-react";
 
 const COLORS = {
-    emerald: "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-400",
-    blue: "bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-400",
-    amber: "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-400",
+    emerald: "bg-[var(--success)]/15 border-[var(--success)]/40 text-[var(--success)]",
+    blue: "bg-[var(--primary)]/15 border-[var(--primary-text)]/40 text-[var(--primary-text)]",
+    amber: "bg-[var(--warning)]/15 border-[var(--warning)]/40 text-[var(--warning)]",
 };
 
 // The badge payload is server-controlled and listingId comes from route
@@ -59,7 +59,7 @@ export default function PriceBadge({ listingId, variant = "full" }) {
 
     if (variant === "chip") {
         return (
-            <span data-testid={`price-chip-${code}`} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-arabic font-black border ${color}`}>
+            <span data-testid={`price-chip-${code}`} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-arabic font-black border ${color}`}>
                 <span aria-hidden="true">{icon}</span>{label}
             </span>
         );

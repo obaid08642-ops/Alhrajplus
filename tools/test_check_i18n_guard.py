@@ -28,9 +28,24 @@ class DictionaryExemptionTest(unittest.TestCase):
     def test_lookalike_paths_are_not_exempt(self):
         for path in ("mobile/src/i18n/ar.js", "mobile/src/i18n/xx.js",
                      "mobile/src/screens/i18n/en.js",
-                     "mobile/src/i18n/en.test.js",
                      "frontend/src/i18n/auto_xx.json"):
             self.assertTrue(guard.is_violation(path, ARABIC_LINE), path)
+
+    def test_test_files_and_design_preview_are_exempt(self):
+        for path in ("frontend/src/__tests__/designSystemBatch1.test.js",
+                     "frontend/src/__tests__/offlineShell.test.js",
+                     "mobile/src/screens/HomeScreen.test.js",
+                     "frontend/src/pages/DesignPreviewPage.js",
+                     "mobile/src/components/ui/DesignPreviewScreen.js"):
+            self.assertFalse(
+                guard.is_violation(path, "<Text>مرحبا</Text>"), path)
+
+    def test_preview_lookalikes_are_not_exempt(self):
+        for path in ("frontend/src/pages/DesignPreviewPage2.js",
+                     "mobile/src/screens/DesignPreviewScreen.js",
+                     "frontend/src/pages/__tests__/HomePage.js.bak"):
+            self.assertTrue(
+                guard.is_violation(path, "<Text>مرحبا</Text>"), path)
 
     def test_new_untranslated_copy_still_fails(self):
         self.assertTrue(guard.is_violation(

@@ -22,11 +22,11 @@ import { toast } from "sonner";
  */
 
 export const APPLICATION_STATUS = {
-    submitted: { label: "تم الإرسال", cls: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-200" }, // i18n-data: source key rendered via tr()/t() or test fixture
-    viewed: { label: "تم الاطّلاع", cls: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-200" }, // i18n-data: source key rendered via tr()/t() or test fixture
-    shortlisted: { label: "القائمة المختصرة", cls: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200" }, // i18n-data: source key rendered via tr()/t() or test fixture
-    rejected: { label: "غير مختار", cls: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-200" }, // i18n-data: source key rendered via tr()/t() or test fixture
-    hired: { label: "تم القبول", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200" }, // i18n-data: source key rendered via tr()/t() or test fixture
+    submitted: { label: "تم الإرسال", cls: "bg-[var(--primary-tint-bg)] text-[var(--primary-text)] bg-[var(--primary)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
+    viewed: { label: "تم الاطّلاع", cls: "bg-[var(--primary-tint-bg)] text-[var(--primary-text)] bg-[var(--primary)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
+    shortlisted: { label: "القائمة المختصرة", cls: "bg-[var(--warning-bg)] text-[var(--warning)] bg-[var(--warning)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
+    rejected: { label: "غير مختار", cls: "bg-[var(--danger-bg)] text-[var(--danger)] bg-[var(--danger)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
+    hired: { label: "تم القبول", cls: "bg-[var(--success-bg)] text-[var(--success)] bg-[var(--success)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
 };
 
 // Malformed-payload guards: listing/category/API rows may be null,
@@ -224,13 +224,13 @@ export function JobDetailSections({ listing, category, onApply }) {
         <div data-testid="job-detail-sections" className="space-y-4">
             <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                 <div className="flex flex-wrap items-center gap-2 mb-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-3 py-1 text-xs font-arabic font-bold">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-3 py-1 text-xs font-arabic font-bold">
                         <Briefcase className="w-3.5 h-3.5" />
                         {seeker ? tr("باحث عن عمل") : tr("وظيفة شاغرة")}
                     </span>
                     {sector && <span className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-1 text-xs font-arabic font-bold text-[var(--text)]">{sector}</span>}
                     {deadline && (
-                        <span data-testid="job-deadline" className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-arabic font-bold ${deadline.closed ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-200" : "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200"}`}>
+                        <span data-testid="job-deadline" className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-arabic font-bold ${deadline.closed ? "bg-[var(--danger-bg)] text-[var(--danger)] bg-[var(--danger)]/30" : "bg-[var(--warning-bg)] text-[var(--warning)] bg-[var(--warning)]/30"}`}>
                             <CalendarClock className="w-3.5 h-3.5" /> {deadline.text}
                             {cf.application_deadline ? ` · ${new Date(cf.application_deadline).toLocaleDateString(lang === "ar" ? "ar" : "en")}` : ""}
                         </span>
@@ -255,7 +255,7 @@ export function JobDetailSections({ listing, category, onApply }) {
                     <div className="mb-4">
                         <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("المهارات")}</h3>
                         <div className="flex flex-wrap gap-1.5">
-                            {skills.map((s) => <span key={s} className="rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2.5 py-1 text-xs font-arabic font-bold">{s}</span>)}
+                            {skills.map((s) => <span key={s} className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2.5 py-1 text-xs font-arabic font-bold">{s}</span>)}
                         </div>
                     </div>
                 )}
@@ -263,12 +263,12 @@ export function JobDetailSections({ listing, category, onApply }) {
                     <div className="mb-2">
                         <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("المزايا")}</h3>
                         <div className="flex flex-wrap gap-1.5">
-                            {benefits.map((b) => <span key={b} className="rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 text-xs font-arabic font-bold">{b}</span>)}
+                            {benefits.map((b) => <span key={b} className="rounded-full bg-[var(--success)]/10 text-[var(--success)] px-2.5 py-1 text-xs font-arabic font-bold">{b}</span>)}
                         </div>
                     </div>
                 )}
                 {seeker && portfolioUrl && (
-                    <a href={portfolioUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-arabic font-bold text-[var(--primary)] underline underline-offset-2 min-h-12 px-2">
+                    <a href={portfolioUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-arabic font-bold text-[var(--primary-text)] underline underline-offset-2 min-h-12 px-2">
                         <FileText className="w-4 h-4" /> {tr("معرض الأعمال")}
                     </a>
                 )}
@@ -293,14 +293,14 @@ export function JobDetailSections({ listing, category, onApply }) {
             {!seeker && employer && (
                 <div data-testid="employer-card" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                     <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3 flex items-center gap-2">
-                        <Building2 className="w-4 h-4 text-[var(--primary)]" /> {tr("جهة التوظيف")}
+                        <Building2 className="w-4 h-4 text-[var(--primary-text)]" /> {tr("جهة التوظيف")}
                     </h2>
                     <div className="flex items-center gap-3">
                         {employer.avatar_url
                             ? <img src={employer.avatar_url} alt={employer.name} width={48} height={48} decoding="async" className="w-12 h-12 rounded-2xl object-cover" loading="lazy" />
                             : <div className="w-12 h-12 rounded-2xl bg-[var(--primary)] flex items-center justify-center text-[var(--primary-fg)] font-bold text-lg font-arabic">{(employer.name || "U")[0]}</div>}
                         <div className="flex-1 min-w-0">
-                            <Link to={`/company/${encodeURIComponent(ownerId)}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary)] hover:underline min-h-12 inline-flex items-center">
+                            <Link to={`/company/${encodeURIComponent(ownerId)}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary-text)] hover:underline min-h-12 inline-flex items-center">
                                 {employer.name}
                             </Link>
                             <div className="text-xs text-[var(--text-muted)] font-arabic-body flex flex-wrap gap-x-3 gap-y-1 mt-0.5">
@@ -328,8 +328,8 @@ export function JobDetailSections({ listing, category, onApply }) {
             {isOwner && !seeker && (
                 <div data-testid="job-owner-panel" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                     <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3 flex items-center gap-2">
-                        <Users className="w-4 h-4 text-[var(--primary)]" /> {tr("المتقدمون")}
-                        {applicants && <span className="text-xs rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 font-latin">{applicants.length}{applicantsHasMore ? "+" : ""}</span>}
+                        <Users className="w-4 h-4 text-[var(--primary-text)]" /> {tr("المتقدمون")}
+                        {applicants && <span className="text-xs rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 font-latin">{applicants.length}{applicantsHasMore ? "+" : ""}</span>}
                     </h2>
                     <Link to="/my-applications?tab=inbox" className="inline-flex items-center rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2.5 font-arabic font-bold text-sm mb-5 min-h-12">
                         {tr("إدارة المتقدمين")}
@@ -437,7 +437,7 @@ export function ApplyModal({ listing, onClose }) {
     };
 
     return (
-        <div className="fixed inset-0 z-[75] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدّم الآن")}>
+        <div className="fixed inset-0 z-[75] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدّم الآن")}>
             <form onSubmit={submit} className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                 <div className="flex items-start justify-between mb-4">
                     <div>
@@ -469,7 +469,7 @@ export function ApplyModal({ listing, onClose }) {
                             </p>
                         )}
                         <label className="flex items-center gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-3 cursor-pointer text-sm font-arabic-body text-[var(--text)] mb-4 min-h-12">
-                            <Upload className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                            <Upload className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
                             <span className="truncate">{file ? safeText(file.name, 200) : tr("ارفع سيرتك الذاتية (PDF)")}</span>
                             <input data-testid="apply-cv-input" type="file" accept=".pdf,.doc,.docx,application/pdf"
                                 className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
@@ -487,7 +487,7 @@ export function ApplyModal({ listing, onClose }) {
                             onChange={(e) => setCoverNote(e.target.value)}
                             placeholder={tr("عرّف بنفسك باختصار...")}
                             className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3 font-arabic-body" />
-                        {error && <p className="text-xs text-red-600 font-arabic-body mb-3">{error}</p>}
+                        {error && <p className="text-xs text-[var(--danger)] font-arabic-body mb-3">{error}</p>}
                         <button type="submit" data-testid="apply-submit" disabled={busy}
                             className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60 min-h-12">
                             {busy ? tr("جارٍ الإرسال...") : tr("إرسال الطلب")}

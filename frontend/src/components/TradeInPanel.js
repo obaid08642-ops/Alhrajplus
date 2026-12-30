@@ -70,15 +70,18 @@ export default function TradeInPanel({ listing, user, onLogin }) {
                 <form onSubmit={submit} className="mt-4 space-y-3">
                     <input data-testid="trade-in-title" value={title}
                         onChange={(e) => setTitle(e.target.value.slice(0, 120))}
+                        aria-label={tr("سيارتك الحالية (الماركة والموديل والسنة)")}
                         placeholder={tr("سيارتك الحالية (الماركة والموديل والسنة)")}
                         className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                     <input data-testid="trade-in-value" value={value} type="number"
                         min="0" step={step} inputMode="decimal"
                         onChange={(e) => setValue(e.target.value)}
+                        aria-label={tr("القيمة التي تقدّرها لسيارتك")}
                         placeholder={tr("القيمة التي تقدّرها لسيارتك")}
                         className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                     <textarea data-testid="trade-in-message" value={message} rows={2}
                         onChange={(e) => setMessage(e.target.value.slice(0, 1000))}
+                        aria-label={tr("رسالة اختيارية للبائع")}
                         placeholder={tr("رسالة اختيارية للبائع")}
                         className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                     <button data-testid="trade-in-submit" disabled={busy}

@@ -1,7 +1,6 @@
 // AuctionsScreen — mirrors web /app/frontend/src/pages/AuctionsPage.js
 import { useEffect, useState, useCallback, useRef } from "react";
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Alert, Image, KeyboardAvoidingView, Platform } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Plus, WifiOff, BadgeCheck } from "lucide-react-native";
@@ -135,7 +134,7 @@ function thumbOf(v) {
   try { return textOf(thumbUrl(uri, 800), 2000) || uri; } catch (_) { return uri; }
 }
 
-export default function AuctionsScreen(props) {
+export default function AuctionsScreen(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const route = plainCopyOf(field(props, "route"));
   const t = useSafeT();
   const safePalette = plainCopyOf(field(safeHookValue(useThemeMode), "palette"));
@@ -190,18 +189,12 @@ export default function AuctionsScreen(props) {
   }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
     setRefreshing(true);
     load();
-  }} tintColor={safeColors.primary} />}>
+  }} tintColor={palette.primary} />}>
             {/* Hero */}
             <View style={[styles.hero, shadowCard]}>
-                <LinearGradient colors={["rgba(255,209,102,0.18)", "rgba(137,207,240,0.10)", "rgba(15,26,53,0.05)"]} style={StyleSheet.absoluteFillObject} start={{
-        x: 0,
-        y: 0
-      }} end={{
-        x: 1,
-        y: 1
-      }} />
+                <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primaryTintBg }]} />
                 <View style={styles.heroRow}>
-                    <View style={styles.heroIconBox}><Gavel size={26} color={safeColors.secondary} /></View>
+                    <View style={styles.heroIconBox}><Gavel size={26} color={palette.secondary} /></View>
                     <View style={{
           flex: 1
         }}>
@@ -210,8 +203,8 @@ export default function AuctionsScreen(props) {
                     </View>
                 </View>
                 <View style={styles.chipsRow}>
-                    <View style={styles.chip}><Sparkles size={11} color={safeColors.accent} /><Text style={styles.chipText}>{t("مزايدة فورية")}</Text></View>
-                    <View style={styles.chip}><Users size={11} color={safeColors.primary} /><Text style={styles.chipText}>{t("من جميع الدول")}</Text></View>
+                    <View style={styles.chip}><Sparkles size={11} color={palette.accent} /><Text style={styles.chipText}>{t("مزايدة فورية")}</Text></View>
+                    <View style={styles.chip}><Users size={11} color={palette.primary} /><Text style={styles.chipText}>{t("من جميع الدول")}</Text></View>
                 </View>
             </View>
 
@@ -222,18 +215,18 @@ export default function AuctionsScreen(props) {
         alignItems: "center",
         gap: 6
       }}>
-                    <TrendingUp size={14} color={safeColors.primary} />
+                    <TrendingUp size={14} color={palette.primary} />
                     <Text style={styles.listTitle}>{t("المزادات النشطة")} <Text style={styles.muted}>({items.length})</Text></Text>
                 </View>
                 <TouchableOpacity testID="auctions-create" accessibilityRole="button" accessibilityLabel={t("أنشئ مزاد")} onPress={() => { const now = Date.now(); if (now - createRef.current < 600) return; createRef.current = now; navigateOf(nav, "Post"); }} style={styles.createBtn}>
-                    <Plus size={14} color="#fff" strokeWidth={2.8} /><Text style={styles.createBtnText}>{t("أنشئ مزاد")}</Text>
+                    <Plus size={14} color={palette.onMedia} strokeWidth={2.8} /><Text style={styles.createBtnText}>{t("أنشئ مزاد")}</Text>
                 </TouchableOpacity>
             </View>
 
             {loading ? <ActivityIndicator accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل...")} color={safePalette.primary} style={{
       marginTop: 30
-    }} /> : loadError ? <View style={styles.empty}><WifiOff size={40} color={safePalette.danger || safeColors.danger} /><Text accessibilityLiveRegion="polite" style={styles.emptyText}>{loadError}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} accessibilityState={{ disabled: loading, busy: loading }} disabled={loading} onPress={load} style={styles.createBtn}><Text style={styles.createBtnText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : items.length === 0 ? <View style={styles.empty}>
-                    <Gavel size={40} color={safeColors.textMuted} />
+    }} /> : loadError ? <View style={styles.empty}><WifiOff size={40} color={safePalette.danger || palette.danger} /><Text accessibilityLiveRegion="polite" style={styles.emptyText}>{loadError}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} accessibilityState={{ disabled: loading, busy: loading }} disabled={loading} onPress={load} style={styles.createBtn}><Text style={styles.createBtnText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : items.length === 0 ? <View style={styles.empty}>
+                    <Gavel size={40} color={palette.textMuted} />
                     <Text style={styles.emptyText}>{t("لا توجد مزادات نشطة الآن")}</Text>
                 </View> : items.map((l, index) => <AuctionCard key={listingIdOf(l) || idOf(field(l, "auction_id")) || `auction-${index}`} listing={l} onBid={() => { if (listingIdOf(l)) setActive(l); }} />)}
 
@@ -243,7 +236,7 @@ export default function AuctionsScreen(props) {
     }} />}
         </ScrollView>;
 }
-function AuctionCard(props) {
+function AuctionCard(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const listing = plainCopyOf(field(props, "listing"));
   const onBidRaw = field(props, "onBid");
   const t = useSafeT();
@@ -285,14 +278,14 @@ function AuctionCard(props) {
           height: "100%"
         }} /> : <View style={{
           flex: 1,
-          backgroundColor: safeColors.surfaceElevated
+          backgroundColor: palette.surfaceElevated
         }} />}
                     <View style={styles.liveBadge}>
                         <View style={styles.liveDot} />
                         <Text style={styles.liveText}>{t("مباشر")}</Text>
                     </View>
                     <View style={styles.bidsBadge}>
-                        <Clock size={10} color="#fff" />
+                        <Clock size={10} color={palette.onMedia} />
                         <Text style={styles.bidsText}>{numberTextOf(bidCount)} {t("مزايدة")}</Text>
                     </View>
                 </View>
@@ -309,14 +302,14 @@ function AuctionCard(props) {
                         <Text style={styles.cardPrice}>{numberTextOf(currentPrice)} <Text style={styles.cardCurrency}>{currency}</Text></Text>
                     </View>
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("زايد الآن")} accessibilityState={{ disabled: !listingId }} disabled={!listingId} onPress={() => { const now = Date.now(); if (now - bidRef.current < 600 || !listingId) return; bidRef.current = now; try { if (typeof onBidRaw === "function") onBidRaw(); } catch (_) {} }} style={styles.bidBtn}>
-                        <Gavel size={13} color="#fff" />
+                        <Gavel size={13} color={palette.onMedia} />
                         <Text style={styles.bidBtnText}>{t("زايد الآن")}</Text>
                     </TouchableOpacity>
                 </View>
             </View>
         </View>;
 }
-function AuctionCountdown(props) {
+function AuctionCountdown(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const rawIso = field(props, "iso");
   // ends_at is epoch ms (number); auction_end_at is ISO (string).
   const iso = typeof rawIso === "number" && Number.isFinite(rawIso) && rawIso > 0
@@ -345,7 +338,7 @@ function AuctionCountdown(props) {
   return <Text accessibilityLiveRegion="polite" style={[styles.countdown, !remaining && styles.countdownEnded]}>{remaining ? `${t("متبقي")} ${days} ${t("ي")} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}` : t("انتهى المزاد — محفوظ في ملفك")}</Text>;
 }
 
-function BidModal(props) {
+function BidModal(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const user = safeUserOf(field(props, "user"));
   const listing = plainCopyOf(field(props, "listing"));
   const onCloseRaw = field(props, "onClose");
@@ -461,10 +454,10 @@ function BidModal(props) {
             gap: 8,
             flex: 1
           }}>
-                            <Gavel size={18} color={safeColors.primary} />
+                            <Gavel size={18} color={palette.primary} />
                             <Text style={styles.modalTitle} numberOfLines={1}>{t("المزايدة على")} {title}</Text>
                         </View>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={() => { const now = Date.now(); if (now - closeRef.current < 600) return; closeRef.current = now; onClose(); }} style={styles.closeBtn}><X size={16} color={safeColors.textMuted} /></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={() => { const now = Date.now(); if (now - closeRef.current < 600) return; closeRef.current = now; onClose(); }} style={styles.closeBtn}><X size={16} color={palette.textMuted} /></TouchableOpacity>
                     </View>
                     <View style={{
           padding: 14,
@@ -484,11 +477,11 @@ function BidModal(props) {
                             </View>
                         </View>
                         <Text style={styles.label}>{t("مبلغ المزايدة")} <Text style={styles.muted}>({t("الحد الأدنى")}: {numberTextOf(minRequired)})</Text></Text>
-                        <TextInput accessibilityLabel={t("مبلغ المزايدة")} value={amount} onChangeText={(v) => setAmount(textOf(v, 30))} keyboardType="numeric" placeholder={String(minRequired)} placeholderTextColor={safeColors.textMuted} style={styles.bidInput} />
+                        <TextInput accessibilityLabel={t("مبلغ المزايدة")} value={amount} onChangeText={(v) => setAmount(textOf(v, 30))} keyboardType="numeric" placeholder={String(minRequired)} placeholderTextColor={palette.textMuted} style={styles.bidInput} />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("أكد المزايدة")} accessibilityState={{ disabled: busy || !amount.trim(), busy }} onPress={submit} disabled={busy || !amount.trim()} style={[styles.submitBtn, (busy || !amount) && {
             opacity: 0.5
           }]}>
-                            {busy ? <ActivityIndicator color="#fff" /> : <><Gavel size={14} color="#fff" /><Text style={styles.submitBtnText}>{t("أكد المزايدة")}</Text></>}
+                            {busy ? <ActivityIndicator color={palette.onMedia} /> : <><Gavel size={14} color={palette.onMedia} /><Text style={styles.submitBtnText}>{t("أكد المزايدة")}</Text></>}
                         </TouchableOpacity>
                         {sortedBids.length > 0 && <View style={{
             marginTop: 6
@@ -512,11 +505,11 @@ function BidModal(props) {
             </KeyboardAvoidingView>
         </Modal>;
 }
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   hero: {
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: "rgba(255,209,102,0.4)",
+    borderColor: palette.primaryTintBg,
     overflow: "hidden",
     padding: 16,
     marginBottom: 14
@@ -530,18 +523,18 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 16,
-    backgroundColor: safeColors.accent,
+    backgroundColor: palette.accent,
     alignItems: "center",
     justifyContent: "center"
   },
   heroTitle: {
     fontSize: 20,
     fontWeight: "900",
-    color: safeColors.text
+    color: palette.text
   },
   heroSub: {
     fontSize: 11,
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     marginTop: 2
   },
   chipsRow: {
@@ -554,17 +547,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: safeColors.border
+    borderColor: palette.border
   },
   chipText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800",
-    color: safeColors.text
+    color: palette.text
   },
   listHead: {
     flexDirection: "row",
@@ -575,55 +568,55 @@ const styles = StyleSheet.create({
   listTitle: {
     fontSize: 14,
     fontWeight: "800",
-    color: safeColors.text
+    color: palette.text
   },
   muted: {
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     fontWeight: "500",
     fontSize: 11
   },
   createBtn: {
-    backgroundColor: safeColors.primary,
+    backgroundColor: palette.primary,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 7
   },
   createBtnText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontSize: 11,
     fontWeight: "800"
   },
   empty: {
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: safeColors.border,
+    borderColor: palette.border,
     padding: 30,
     alignItems: "center",
     gap: 10
   },
   emptyText: {
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     fontSize: 12
   },
   card: {
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: safeColors.border,
+    borderColor: palette.border,
     overflow: "hidden",
     marginBottom: 12
   },
   cardImgBox: {
     aspectRatio: 5 / 3,
-    backgroundColor: safeColors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     position: "relative"
   },
   liveBadge: {
     position: "absolute",
     top: 8,
     start: 8,
-    backgroundColor: "#EF4444",
+    backgroundColor: palette.notify,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -635,18 +628,18 @@ const styles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 999,
-    backgroundColor: "#fff"
+    backgroundColor: palette.surface
   },
   liveText: {
-    color: "#fff",
-    fontSize: 10,
+    color: palette.onMedia,
+    fontSize: 11,
     fontWeight: "800"
   },
   bidsBadge: {
     position: "absolute",
     top: 8,
     end: 8,
-    backgroundColor: "rgba(0,0,0,0.7)",
+    backgroundColor: palette.mediaOverlay,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -655,29 +648,29 @@ const styles = StyleSheet.create({
     gap: 4
   },
   bidsText: {
-    color: "#fff",
-    fontSize: 10,
+    color: palette.onMedia,
+    fontSize: 11,
     fontWeight: "800"
   },
   cardTitle: {
     fontSize: 13.5,
     fontWeight: "800",
-    color: safeColors.text
+    color: palette.text
   },
   cardCity: {
     fontSize: 11,
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     marginTop: 2
   },
   countdown: {
-    fontSize: 10,
-    color: safeColors.textMuted,
+    fontSize: 11,
+    color: palette.textMuted,
     marginTop: 4,
     marginBottom: 6,
     textAlign: "left"
   },
   countdownEnded: {
-    color: safeColors.danger,
+    color: palette.danger,
     fontWeight: "800"
   },
   cardFoot: {
@@ -687,24 +680,24 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderColor: safeColors.border
+    borderColor: palette.border
   },
   cardLabel: {
-    fontSize: 9,
-    color: safeColors.textMuted
+    fontSize: 11,
+    color: palette.textMuted
   },
   cardPrice: {
     fontSize: 18,
     fontWeight: "900",
-    color: safeColors.accent
+    color: palette.accent
   },
   cardCurrency: {
-    fontSize: 10,
-    color: safeColors.textMuted,
+    fontSize: 11,
+    color: palette.textMuted,
     fontWeight: "600"
   },
   bidBtn: {
-    backgroundColor: safeColors.primary,
+    backgroundColor: palette.primary,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -713,17 +706,17 @@ const styles = StyleSheet.create({
     gap: 5
   },
   bidBtnText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "800",
     fontSize: 11
   },
   modalBg: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
+    backgroundColor: palette.mediaOverlay,
     justifyContent: "flex-end"
   },
   modalSheet: {
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     maxHeight: "85%"
@@ -733,24 +726,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 14,
     borderBottomWidth: 1,
-    borderColor: safeColors.border,
+    borderColor: palette.border,
     gap: 8
   },
   modalTitle: {
     fontSize: 14,
     fontWeight: "900",
-    color: safeColors.text
+    color: palette.text
   },
   closeBtn: {
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: safeColors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     alignItems: "center",
     justifyContent: "center"
   },
   topBidBox: {
-    backgroundColor: safeColors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderRadius: 18,
     padding: 12,
     flexDirection: "row",
@@ -760,32 +753,32 @@ const styles = StyleSheet.create({
   modalPrice: {
     fontSize: 24,
     fontWeight: "900",
-    color: safeColors.accent,
+    color: palette.accent,
     marginTop: 2
   },
   modalBidsCount: {
     fontSize: 20,
     fontWeight: "900",
-    color: safeColors.text
+    color: palette.text
   },
   label: {
     fontSize: 11,
     fontWeight: "800",
-    color: safeColors.text
+    color: palette.text
   },
   bidInput: {
-    backgroundColor: safeColors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
     fontWeight: "800",
-    color: safeColors.text,
+    color: palette.text,
     borderWidth: 1,
-    borderColor: safeColors.border
+    borderColor: palette.border
   },
   submitBtn: {
-    backgroundColor: safeColors.primary,
+    backgroundColor: palette.primary,
     borderRadius: 18,
     paddingVertical: 12,
     alignItems: "center",
@@ -794,7 +787,7 @@ const styles = StyleSheet.create({
     gap: 6
   },
   submitBtnText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontSize: 13,
     fontWeight: "900"
   },
@@ -805,20 +798,20 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 4,
     borderRadius: 16,
-    backgroundColor: safeColors.surfaceElevated
+    backgroundColor: palette.surfaceElevated
   },
   bidRowTop: {
-    backgroundColor: "rgba(137,207,240,0.10)",
+    backgroundColor: palette.primaryTintBg,
     borderWidth: 1,
-    borderColor: "rgba(137,207,240,0.3)"
+    borderColor: palette.primaryTintBg
   },
   bidName: {
     fontSize: 11.5,
-    color: safeColors.text
+    color: palette.text
   },
   bidAmount: {
     fontSize: 13,
     fontWeight: "800",
-    color: safeColors.text
+    color: palette.text
   }
 });

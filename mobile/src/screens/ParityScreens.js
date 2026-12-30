@@ -16,6 +16,7 @@ import ListingCard from "../components/ListingCard";
 import { setHiddenCached } from "../listingFlags";
 import ListingCompareMobile from "../components/ListingCompareMobile";
 import { loadCompareIds } from "../compareStore";
+import { useThemeMode } from "../ThemeContext";
 // FlatList perf defaults — defined once at module scope.
 const FLAT_PERF = {
   initialNumToRender: 8,
@@ -84,12 +85,12 @@ const colorOf = (key, fallback) => {
   const value = field(colors, key);
   return typeof value === "string" && value ? value : fallback;
 };
-const primaryColor = colorOf("primary", "#0B5FFF");
-const bgColor = colorOf("bg", "#FFFFFF");
-const surfaceColor = colorOf("surface", "#FFFFFF");
-const textColor = colorOf("text", "#111827");
-const textMutedColor = colorOf("textMuted", "#6B7280");
-const borderColor = colorOf("border", "#E5E7EB");
+const primaryColor = colorOf("primary", colors.primary);
+const bgColor = colorOf("bg", colors.surface);
+const surfaceColor = colorOf("surface", colors.surface);
+const textColor = colorOf("text", colors.brandBlack);
+const textMutedColor = colorOf("textMuted", colors.textMuted);
+const borderColor = colorOf("border", colors.border);
 const shadowCard = (() => {
   const card = field(shadow, "card");
   return card && typeof card === "object" && !Array.isArray(card) ? card : {};
@@ -125,7 +126,7 @@ function hiddenIdOf(row) {
 
 
 // ---------- HIDDEN LISTINGS (web AccountCollectionPage kind=hidden) ----------
-export function HiddenListingsScreen(props) {
+export function HiddenListingsScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const navigation = field(props, "navigation");
     const { t } = useSafeT();
     const rawUser = field(safeHookValue(useAuth), "user");
@@ -171,8 +172,8 @@ export function HiddenListingsScreen(props) {
     };
     if (!user) return (<View testID="hidden-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
       <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity testID="hidden-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => { const now = Date.now(); if (now - loginRef.current < 600) return; loginRef.current = now; navigateOf(navigation, "Login", { returnTo: "HiddenListings" }); }} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
-        <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+      <TouchableOpacity testID="hidden-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => { const now = Date.now(); if (now - loginRef.current < 600) return; loginRef.current = now; navigateOf(navigation, "Login", { returnTo: "HiddenListings" }); }} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+        <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
     if (loading) return <View style={s.center} testID="hidden-listings-screen" accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل…")}><ActivityIndicator color={primaryColor} size="large" /></View>;
@@ -208,7 +209,7 @@ export function HiddenListingsScreen(props) {
 }
 
 // ---------- VERIFY SELLER (web VerifySellerPage) ----------
-export function VerifySellerScreen() {
+export function VerifySellerScreen() { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const { t } = useSafeT();
     const { country } = countryOf();
     const aliveRef = useAlive();
@@ -265,7 +266,7 @@ export function VerifySellerScreen() {
 }
 
 // ---------- COMPARE (web ComparePage, GET /seo/compare) ----------
-export function CompareScreen(props) {
+export function CompareScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const { t, lang } = useSafeT();
     const params = plainCopyOf(field(field(props, "route"), "params"));
     const routeIds = textOf(field(params, "ids"), 500);
@@ -342,7 +343,7 @@ export function CompareScreen(props) {
 }
 
 // ---------- MARKET REPORT (web MarketReportPage, GET /seo/market-report) ----------
-export function MarketReportScreen(props) {
+export function MarketReportScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const { t } = useSafeT();
     const { country, dataVersion } = countryOf();
     const aliveRef = useAlive();
@@ -448,7 +449,7 @@ export function MarketReportScreen(props) {
 }
 
 // ---------- CAR REPORT (web CarReportPage, GET /cars/:id/report) ----------
-export function CarReportScreen(props) {
+export function CarReportScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const { t } = useSafeT();
     const params = plainCopyOf(field(field(props, "route"), "params"));
     const carId = idOf(field(params, "carId"));
@@ -482,7 +483,7 @@ export function CarReportScreen(props) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     wrap: { flex: 1, backgroundColor: bgColor },
     center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: bgColor },
     content: { padding: 16, gap: 12, paddingBottom: 40 },
@@ -491,11 +492,11 @@ const s = StyleSheet.create({
     cardTitle: { fontSize: 16, fontWeight: "800", color: textColor },
     body: { fontSize: 14, color: textColor },
     muted: { fontSize: 12, color: textMutedColor },
-    error: { fontSize: 14, color: "#DC2626", padding: 12 },
+    error: { fontSize: 14, color: palette.danger, padding: 12 },
     link: { fontSize: 12, color: primaryColor },
     input: { borderWidth: 1, borderColor: borderColor, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: textColor, backgroundColor: surfaceColor },
     btn: { backgroundColor: primaryColor, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
-    btnText: { color: "#fff", fontWeight: "800" },
+    btnText: { color: palette.onMedia, fontWeight: "800" },
     disabled: { opacity: 0.5 },
     unhideBtn: { marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: surfaceColor, alignItems: "center" },
     unhideText: { color: primaryColor, fontWeight: "800", fontSize: 12 },

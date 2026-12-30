@@ -10,6 +10,7 @@ import PriceDisplay from "../components/PriceDisplay";
 import EmployerProfilePanelMobile from "../components/EmployerProfilePanelMobile";
 import { thumbUrl } from "../imageUrl";
 import { applicationPageParams, applicationPageState, appendUniqueById } from "../cursorPaging";
+import { useThemeMode } from "../ThemeContext";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -118,7 +119,7 @@ const NEXT_STATUSES = {
     hired: [],
 };
 
-export function MyApplicationsScreen(props) {
+export function MyApplicationsScreen(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const route = plainCopyOf(field(props, "route"));
     const navigation = field(props, "navigation");
     const routeParams = plainCopyOf(field(route, "params"));
@@ -218,8 +219,8 @@ export function MyApplicationsScreen(props) {
 
     if (!user) return (<View testID="my-applications-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="my-applications-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => navigateOf(navigation, "Login", { returnTo: "MyApplications" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
-      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    <TouchableOpacity testID="my-applications-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => navigateOf(navigation, "Login", { returnTo: "MyApplications" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+      <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
     return (
@@ -339,7 +340,7 @@ export function MyApplicationsScreen(props) {
     );
 }
 
-export function CompanyScreen(props) {
+export function CompanyScreen(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const route = plainCopyOf(field(props, "route"));
     const navigation = field(props, "navigation");
     const employerId = idOf(field(plainCopyOf(field(route, "params")), "employerId"));
@@ -461,23 +462,23 @@ export function CompanyScreen(props) {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
     wrap: { flex: 1, backgroundColor: themeColors.bg },
     center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: themeColors.bg },
     tabRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
     tab: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: themeColors.surfaceElevated },
     tabActive: { backgroundColor: themeColors.primary },
     tabText: { color: themeColors.text, fontWeight: "800", fontSize: 13 },
-    tabTextActive: { color: "#fff" },
+    tabTextActive: { color: palette.onMedia },
     hint: { color: themeColors.textMuted, fontSize: 12, marginBottom: 12 },
-    errorText: { color: "#DC2626", fontSize: 12, marginBottom: 10 },
+    errorText: { color: palette.danger, fontSize: 12, marginBottom: 10 },
     empty: { color: themeColors.textMuted, textAlign: "center", paddingVertical: 36, fontSize: 13 },
     card: { backgroundColor: themeColors.surfaceElevated, borderRadius: 16, padding: 14, marginBottom: 10 },
     cardHeader: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
     cardTitle: { color: themeColors.text, fontWeight: "900", fontSize: 14 },
     linkText: { color: themeColors.primaryHover, fontSize: 13, marginTop: 2 },
     meta: { color: themeColors.textMuted, fontSize: 12, marginTop: 2 },
-    statusChip: { backgroundColor: "rgba(79,182,230,0.14)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+    statusChip: { backgroundColor: palette.primaryTintBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
     statusText: { color: themeColors.primaryHover, fontWeight: "800", fontSize: 11 },
     coverNote: { color: themeColors.text, fontSize: 13, marginTop: 10, lineHeight: 20 },
     qaBox: { backgroundColor: themeColors.surface, borderRadius: 12, padding: 10, marginTop: 8 },
@@ -489,11 +490,11 @@ const styles = StyleSheet.create({
     companyHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
     companyAvatar: { width: 64, height: 64, borderRadius: 18 },
     companyAvatarFallback: { width: 64, height: 64, borderRadius: 18, backgroundColor: themeColors.primary, alignItems: "center", justifyContent: "center" },
-    companyAvatarText: { color: "#fff", fontWeight: "900", fontSize: 24 },
+    companyAvatarText: { color: palette.onMedia, fontWeight: "900", fontSize: 24 },
     companyName: { color: themeColors.text, fontWeight: "900", fontSize: 19 },
     verifiedNote: { color: themeColors.primaryHover, fontWeight: "700", fontSize: 11, marginTop: 4 },
     contactBtn: { backgroundColor: themeColors.primary, borderRadius: 14, paddingVertical: 12, alignItems: "center", marginTop: 14 },
-    contactBtnText: { color: "#fff", fontWeight: "900", fontSize: 14 },
+    contactBtnText: { color: palette.onMedia, fontWeight: "900", fontSize: 14 },
     sectionTitle: { color: themeColors.text, fontWeight: "900", fontSize: 16, marginTop: 14, marginBottom: 10 },
     loadMoreBtn: { backgroundColor: themeColors.surfaceElevated, borderRadius: 14, paddingVertical: 12, alignItems: "center", marginTop: 4 },
     loadMoreText: { color: themeColors.text, fontWeight: "800", fontSize: 13 },

@@ -24,6 +24,7 @@ import {
     SUPPORTED_COUNTRIES, COUNTRY_NAMES_AR, normalizeProviders,
     normalizeDeletionStatus, maskEmail,
 } from "../accountJourney";
+import { useThemeMode } from "../ThemeContext";
 
 const PROVIDER_LABELS = {
     google: "Google", apple: "Apple", x: "X", snapchat: "Snapchat",
@@ -31,7 +32,7 @@ const PROVIDER_LABELS = {
     password: "كلمة المرور", // i18n-data: Arabic source key, translated via t()/tr() at render
 };
 
-function Section({ title, children }) {
+function Section({ title, children }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     return (
         <View style={styles.section}>
             <Text style={styles.sectionTitle}>{title}</Text>
@@ -40,7 +41,7 @@ function Section({ title, children }) {
     );
 }
 
-export default function AccountSettingsScreen({ navigation }) {
+export default function AccountSettingsScreen({ navigation }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const { t } = useI18n();
     const auth = useAuth();
     const user = auth.user && typeof auth.user === "object" ? auth.user : null;
@@ -669,46 +670,46 @@ export default function AccountSettingsScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
-    wrap: { flex: 1, backgroundColor: theme.colors.bg },
+const makeStyles_styles = (palette) => StyleSheet.create({
+    wrap: { flex: 1, backgroundColor: palette.bg },
     content: { padding: 16, paddingBottom: 48 },
     guestWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 },
-    pageTitle: { fontSize: 20, fontWeight: "900", color: theme.colors.text, marginBottom: 12 },
+    pageTitle: { fontSize: 20, fontWeight: "900", color: palette.text, marginBottom: 12 },
     section: {
-        backgroundColor: theme.colors.surface, borderRadius: theme.radius.xl,
-        borderWidth: 1, borderColor: theme.colors.border, padding: 16, marginBottom: 14,
+        backgroundColor: palette.surface, borderRadius: theme.radius.xl,
+        borderWidth: 1, borderColor: palette.border, padding: 16, marginBottom: 14,
     },
-    sectionTitle: { fontSize: 15, fontWeight: "900", color: theme.colors.text, marginBottom: 10 },
-    body: { fontSize: 13, color: theme.colors.textMuted, marginBottom: 10, lineHeight: 20 },
+    sectionTitle: { fontSize: 15, fontWeight: "900", color: palette.text, marginBottom: 10 },
+    body: { fontSize: 13, color: palette.textMuted, marginBottom: 10, lineHeight: 20 },
     notice: {
-        backgroundColor: "#DCFCE7", color: "#166534", padding: 10,
+        backgroundColor: palette.successBg, color: palette.success, padding: 10,
         borderRadius: theme.radius.md, marginBottom: 10, textAlign: "right",
     },
     error: {
-        backgroundColor: "#FEE2E2", color: "#B91C1C", padding: 10,
+        backgroundColor: palette.dangerBg, color: palette.danger, padding: 10,
         borderRadius: theme.radius.md, marginBottom: 10, textAlign: "right",
     },
     input: {
-        backgroundColor: theme.colors.surfaceElevated, borderRadius: theme.radius.md,
-        borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14,
-        paddingVertical: 12, fontSize: 14, color: theme.colors.text,
+        backgroundColor: palette.surfaceElevated, borderRadius: theme.radius.md,
+        borderWidth: 1, borderColor: palette.border, paddingHorizontal: 14,
+        paddingVertical: 12, fontSize: 14, color: palette.text,
         marginBottom: 10, textAlign: "right",
     },
     btn: {
-        backgroundColor: theme.colors.primary, paddingVertical: 13,
+        backgroundColor: palette.primary, paddingVertical: 13,
         borderRadius: theme.radius.md, alignItems: "center", marginBottom: 8,
     },
-    btnText: { color: theme.colors.primaryFg, fontWeight: "900", fontSize: 14 },
+    btnText: { color: palette.primaryFg, fontWeight: "900", fontSize: 14 },
     ghostBtn: {
-        borderWidth: 1, borderColor: theme.colors.border, paddingVertical: 12,
+        borderWidth: 1, borderColor: palette.border, paddingVertical: 12,
         borderRadius: theme.radius.md, alignItems: "center", marginBottom: 8,
     },
-    ghostText: { color: theme.colors.primary, fontWeight: "800", fontSize: 14 },
+    ghostText: { color: palette.primary, fontWeight: "800", fontSize: 14 },
     dangerBtn: {
-        backgroundColor: "#DC2626", paddingVertical: 13,
+        backgroundColor: palette.danger, paddingVertical: 13,
         borderRadius: theme.radius.md, alignItems: "center",
     },
-    dangerText: { color: "#DC2626", fontWeight: "800", fontSize: 13 },
+    dangerText: { color: palette.danger, fontWeight: "800", fontSize: 13 },
     disabledText: { opacity: 0.4 },
     row: {
         flexDirection: "row", justifyContent: "space-between",
@@ -716,10 +717,10 @@ const styles = StyleSheet.create({
     },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
     chip: {
-        borderWidth: 1, borderColor: theme.colors.border, borderRadius: 999,
+        borderWidth: 1, borderColor: palette.border, borderRadius: 999,
         paddingHorizontal: 12, paddingVertical: 7,
     },
-    chipActive: { backgroundColor: "rgba(137,207,240,0.18)", borderColor: theme.colors.primary },
-    chipText: { fontSize: 13, fontWeight: "700", color: theme.colors.text },
+    chipActive: { backgroundColor: palette.primaryTintBg, borderColor: palette.primary },
+    chipText: { fontSize: 13, fontWeight: "700", color: palette.text },
     avatar: { width: 72, height: 72, borderRadius: 36, marginBottom: 10 },
 });

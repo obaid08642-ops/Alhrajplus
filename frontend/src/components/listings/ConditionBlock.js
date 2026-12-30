@@ -178,7 +178,7 @@ function BadgeChip({ badge, countryCode, small = false }) {
     if (!labelKey) return null;
     return (
         <span data-testid={`condition-badge-${badge}`}
-            className={`inline-flex items-center rounded-full border border-[var(--primary)]/30 bg-[var(--primary)]/10 text-[var(--primary)] font-arabic font-bold ${small ? "px-1.5 py-px text-xs" : "px-2.5 py-1 text-xs"}`}>
+            className={`inline-flex items-center rounded-full border border-[var(--primary)]/30 bg-[var(--primary)]/10 text-[var(--primary-text)] font-arabic font-bold ${small ? "px-1.5 py-px text-xs" : "px-2.5 py-1 text-xs"}`}>
             {tr(labelKey)}
         </span>
     );

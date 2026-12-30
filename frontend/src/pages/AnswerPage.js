@@ -231,7 +231,7 @@ export default function AnswerPage() {
         || safeFill(
             tr("أحدث إعلانات {name} مع الصور والأسعار الحالية وروابط الإعلانات ذات الصلة."),
             { name: heading });
-    const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors";
+    const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary-text)] transition-colors";
 
     return (
         <>
@@ -250,12 +250,12 @@ export default function AnswerPage() {
                 data-testid={`answer-${safeKind}`}>
                 <nav aria-label={tr("مسار التنقل")}
                     className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)] mb-3">
-                    <Link to="/" className="hover:text-[var(--primary)]">
+                    <Link to="/" className="hover:text-[var(--primary-text)]">
                         {tr("الرئيسية")}
                     </Link>
                     <span aria-hidden="true">/</span>
                     <Link to={`/city/${enc(cityId)}/${enc(category)}`}
-                        className="hover:text-[var(--primary)]">
+                        className="hover:text-[var(--primary-text)]">
                         {safeFill(tr("إعلانات {city}"), { city: cityName })}
                     </Link>
                     <span aria-hidden="true">/</span>
@@ -335,7 +335,7 @@ export default function AnswerPage() {
                                     className="flex items-center justify-between gap-3 px-4 py-3">
                                     <Link
                                         to={`/listing/${enc(String(item.slug || item.id))}`}
-                                        className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] hover:text-[var(--primary)]">
+                                        className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] hover:text-[var(--primary-text)]">
                                         {item.title}
                                     </Link>
                                     <span className="shrink-0 font-arabic-body text-sm text-[var(--text-muted)]">
@@ -367,8 +367,8 @@ export default function AnswerPage() {
 
                 {state === "error" && (
                     <div data-testid="answer-error"
-                        className="mt-4 bg-[var(--surface)] rounded-2xl p-10 text-center border border-red-500/30">
-                        <p className="text-red-700 font-arabic-body mb-4">
+                        className="mt-4 bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--danger)]/30">
+                        <p className="text-[var(--danger)] font-arabic-body mb-4">
                             {tr("تعذر تحميل البيانات")}
                         </p>
                         <button data-testid="answer-retry"

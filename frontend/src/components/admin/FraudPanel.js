@@ -104,7 +104,7 @@ export default function FraudPanel({ country }) {
         <div className="space-y-4" data-testid="admin-fraud-panel">
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
                 <div className="flex items-center gap-2 font-arabic font-black">
-                    <ShieldAlert className="w-5 h-5 text-red-600" />
+                    <ShieldAlert className="w-5 h-5 text-[var(--danger)]" />
                     {tr("كشف الاحتيال")}
                 </div>
                 <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1">
@@ -122,7 +122,7 @@ export default function FraudPanel({ country }) {
                     <button
                         type="button" onClick={loadAlerts} disabled={busy}
                         data-testid="fraud-load-alerts"
-                        className="rounded-xl bg-red-600 text-white px-4 py-2.5 min-h-[48px] text-sm font-arabic font-bold disabled:opacity-50 inline-flex items-center gap-1.5"
+                        className="rounded-xl bg-[var(--danger)] text-[var(--on-danger)] px-4 py-2.5 min-h-[48px] text-sm font-arabic font-bold disabled:opacity-50 inline-flex items-center gap-1.5"
                     >
                         <Search className="w-4 h-4" /> {tr("قائمة تنبيهات الاحتيال")}
                     </button>
@@ -136,7 +136,7 @@ export default function FraudPanel({ country }) {
                     </div>
                     {(alerts.items || []).map((item) => (
                         <div key={item.user_id} className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--surface-elevated)] px-3 py-2 text-sm">
-                            <span className="font-arabic font-black text-red-600">{item.score}</span>
+                            <span className="font-arabic font-black text-[var(--danger)]">{item.score}</span>
                             <span className="font-arabic font-bold">{item.name || item.user_id}</span>
                             <span className="text-xs text-[var(--text-muted)]">{item.country_code || ""} · {item.level}</span>
                             <span className="text-xs font-arabic-body text-[var(--text-muted)]">
@@ -187,7 +187,7 @@ export default function FraudPanel({ country }) {
                         ))}
                     </div>
                     {(trace.appeals || []).filter((a) => ["pending", "open"].includes(a.status)).map((a) => (
-                        <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-arabic-body">
+                        <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--warning)]/10 px-3 py-2 text-xs font-arabic-body">
                             <span>{a.kind === "fraud" ? tr("اشتباه احتيال") : tr("طلب مراجعة حظر محادثة")}: {(a.codes || []).join(", ")}</span>
                             {a.kind === "fraud" && (
                             <label className="inline-flex items-center gap-1.5 min-h-[48px] font-arabic font-bold">
@@ -202,11 +202,11 @@ export default function FraudPanel({ country }) {
                             </label>
                             )}
                             <button type="button" disabled={busy} onClick={() => decideAppeal(a.id, "approve")}
-                                className="rounded-full bg-emerald-600 text-white px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">
+                                className="rounded-full bg-[var(--success)] text-[var(--on-success)] px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">
                                 {tr("قبول (خطأ إيجابي)")}
                             </button>
                             <button type="button" disabled={busy} onClick={() => decideAppeal(a.id, "reject")}
-                                className="rounded-full bg-red-600 text-white px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">
+                                className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">
                                 {tr("رفض")}
                             </button>
                         </div>

@@ -179,7 +179,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                     <Gavel className="w-5 h-5 text-[var(--accent)]" /> {tr("المزاد")}
                 </h2>
                 {!ended && (
-                    <span data-testid="auction-live-status" className={`inline-flex items-center gap-1 text-[10px] font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400"}`}>
+                    <span data-testid="auction-live-status" className={`inline-flex items-center gap-1 text-[11px] font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-[var(--success)]/15 text-[var(--success)] " : "bg-[var(--warning)]/15 text-[var(--warning)] "}`}>
                         {live.connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
                         {live.connected ? tr("مباشر") : tr("جاري الاتصال")}
                     </span>
@@ -207,7 +207,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
             </div>
 
             {state.has_reserve && !ended && (
-                <div data-testid="auction-reserve" className={`flex items-center gap-1.5 text-xs font-arabic font-bold mb-3 ${reserveMet ? "text-emerald-600" : "text-amber-600"}`}>
+                <div data-testid="auction-reserve" className={`flex items-center gap-1.5 text-xs font-arabic font-bold mb-3 ${reserveMet ? "text-[var(--success)]" : "text-[var(--warning)]"}`}>
                     {reserveMet ? <ShieldCheck className="w-4 h-4" /> : <ShieldAlert className="w-4 h-4" />}
                     {reserveMet ? tr("تم بلوغ السعر الاحتياطي") : tr("لم يُبلغ السعر الاحتياطي بعد")}
                 </div>
@@ -215,7 +215,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
 
             {ended ? (
                 <>
-                    <div data-testid="auction-ended" className="rounded-2xl bg-slate-700/10 border border-slate-400/30 px-4 py-3 text-center font-arabic font-black text-[var(--text)]">
+                    <div data-testid="auction-ended" className="rounded-2xl bg-[var(--secondary)]/10 border border-[var(--border)]/30 px-4 py-3 text-center font-arabic font-black text-[var(--text)]">
                         {cancelledLocal || state.status === "cancelled" ? `${tr("إلغاء")} ${tr("المزاد")}` : tr("انتهى المزاد")}
                         {topAmount > 0 && <span className="font-arabic-body font-bold text-[var(--text-muted)]"> — {tr("أعلى مزايدة")} {fmt(topAmount)} {currency}</span>}
                     </div>
@@ -232,7 +232,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                         {tr("هذا مزادك — تابع المزايدات هنا مباشرة")}
                     </div>
                     {bidCount === 0 && (
-                        <button data-testid="auction-cancel" onClick={submitCancel} disabled={busy} className="w-full mt-1 border border-red-500/40 text-red-600 py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button data-testid="auction-cancel" onClick={submitCancel} disabled={busy} className="w-full mt-1 border border-[var(--danger)]/40 text-[var(--danger)] py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Ban className="w-4 h-4" /> {busy ? tr("جاري التحميل...") : `${tr("إلغاء")} ${tr("المزاد")}`}
                         </button>
                     )}
@@ -251,7 +251,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                         </div>
                     </form>
                     {buyNow > 0 && topAmount < buyNow && (
-                        <button data-testid="auction-buy-now" onClick={submitBuyNow} disabled={busy} className="w-full mt-2 bg-[var(--accent)] hover:opacity-95 text-white py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button data-testid="auction-buy-now" onClick={submitBuyNow} disabled={busy} className="w-full mt-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Zap className="w-4 h-4" /> {tr("اشتر الآن")} — {fmt(buyNow)} {currency}
                         </button>
                     )}
@@ -279,8 +279,8 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                     )}
                 </div>
             )}
-            {err && <div data-testid="auction-error" className="text-xs text-red-600 font-arabic-body mt-2">{err}</div>}
-            {notice && <div data-testid="auction-notice" className="text-xs text-emerald-600 font-arabic font-bold mt-2">{notice}</div>}
+            {err && <div data-testid="auction-error" className="text-xs text-[var(--danger)] font-arabic-body mt-2">{err}</div>}
+            {notice && <div data-testid="auction-notice" className="text-xs text-[var(--success)] font-arabic font-bold mt-2">{notice}</div>}
 
             {bids.length > 0 && (
                 <div className="mt-4">
@@ -289,11 +289,11 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                         {bids.map((b, i) => (
                             <div key={b.id || i} className={`flex items-center justify-between rounded-lg px-3 py-2 ${i === 0 ? "bg-[var(--primary)]/10 border border-[var(--primary)]/30" : "bg-[var(--surface-elevated)]"}`}>
                                 <div className="font-arabic-body text-xs text-[var(--text)]">
-                                    {b.bidder_name || tr("مستخدم")} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary)]" />}
-                                    {i === 0 && <span className="text-[var(--primary)] font-bold"> {tr("(الأعلى)")}</span>}
+                                    {b.bidder_name || tr("مستخدم")} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary-text)]" />}
+                                    {i === 0 && <span className="text-[var(--primary-text)] font-bold"> {tr("(الأعلى)")}</span>}
                                     {b.kind === "buy_now" && <span className="text-[var(--accent)] font-bold"> <Zap className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("شراء فوري")}</span>}
                                 </div>
-                                <div className="font-latin font-bold text-sm text-[var(--text)]">{fmt(b.amount)} <span className="text-[10px] font-arabic">{currency}</span></div>
+                                <div className="font-latin font-bold text-sm text-[var(--text)]">{fmt(b.amount)} <span className="text-[11px] font-arabic">{currency}</span></div>
                             </div>
                         ))}
                     </div>
@@ -320,7 +320,7 @@ function AuctionCountdown({ iso, ended }) {
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
     return (
-        <div data-testid="auction-countdown" className={`flex items-center gap-1 text-xs font-arabic-body justify-end ${remaining && remaining < 3600e3 ? "text-red-600 font-bold" : "text-[var(--text-muted)]"}`}>
+        <div data-testid="auction-countdown" className={`flex items-center gap-1 text-xs font-arabic-body justify-end ${remaining && remaining < 3600e3 ? "text-[var(--danger)] font-bold" : "text-[var(--text-muted)]"}`}>
             <Clock className="w-3.5 h-3.5" />
             {remaining ? `${tr("متبقي")} ${days} ${tr("ي")} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}` : tr("انتهى المزاد")}
         </div>

@@ -17,7 +17,7 @@ import MyListingPicker from "@/components/MyListingPicker";
 const btn = "px-3 py-1.5 rounded-full text-xs font-arabic font-bold border transition-colors disabled:opacity-50 min-h-[48px]";
 const primaryBtn = `${btn} bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]`;
 const ghostBtn = `${btn} bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]`;
-const dangerBtn = `${btn} bg-red-500/10 text-red-600 border-red-500/40`;
+const dangerBtn = `${btn} bg-[var(--danger)]/10 text-[var(--danger)] border-[var(--danger)]/40`;
 const field = "min-h-[48px] px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-sm font-arabic-body text-[var(--text)] w-full";
 const card = "bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-3";
 const titleCls = "font-arabic font-bold text-[var(--text)] flex items-center gap-1.5";
@@ -235,7 +235,7 @@ export function PriceVotePanel(props) {
     return (
         <section data-testid="price-vote-panel" className={card}>
             <h3 className={titleCls}>
-                <Scale className="w-4 h-4 text-[var(--primary)]" />
+                <Scale className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("رأي المجتمع في السعر")}
             </h3>
             {data?.available ? (
@@ -333,7 +333,7 @@ export function HagglePanel(props) {
     return (
         <section data-testid="haggle-panel" className={card}>
             <h3 className={titleCls}>
-                <Handshake className="w-4 h-4 text-[var(--primary)]" />
+                <Handshake className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("التفاوض المنظم")}
             </h3>
             {!isOwner && (
@@ -434,7 +434,7 @@ export function HeatPanel(props) {
     return (
         <section data-testid="heat-panel" className={card}>
             <h3 className={titleCls}>
-                <Flame className="w-4 h-4 text-[var(--primary)]" />
+                <Flame className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("حرارة الطلب في الحي")}
             </h3>
             {data.available ? (
@@ -477,7 +477,7 @@ export function HeatTopPanel(props) {
     return (
         <section data-testid="heat-top-panel" className={card}>
             <h3 className={titleCls}>
-                <Flame className="w-4 h-4 text-[var(--primary)]" />
+                <Flame className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("الأكثر طلبًا في مدينتك")}
             </h3>
             <ul className="space-y-1 text-sm font-arabic-body text-[var(--text)]">
@@ -570,7 +570,7 @@ export function DealReceiptPanel(props) {
     return (
         <section data-testid="deal-receipt-panel" className={card}>
             <h3 className={titleCls}>
-                <QrCode className="w-4 h-4 text-[var(--primary)]" />
+                <QrCode className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("إيصال صفقة برمز QR")}
             </h3>
             <p className={muted}>
@@ -762,7 +762,7 @@ export function InspectionPanel(props) {
         <section data-testid="inspection-panel" className={card}>
             <h3 className={titleCls}>
                 <ClipboardCheck
-                    className="w-4 h-4 text-[var(--primary)]" />
+                    className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("قائمة فحص مشتركة موقّعة")}
             </h3>
             <p className={muted}>
@@ -900,7 +900,7 @@ export function Novel2Hub(props) {
             <section className={card}>
                 <h3 className={titleCls}>
                     <Handshake
-                        className="w-4 h-4 text-[var(--primary)]" />
+                        className="w-4 h-4 text-[var(--primary-text)]" />
                     {tr("أدوات الصفقة الآمنة")}
                 </h3>
                 <p className={muted}>

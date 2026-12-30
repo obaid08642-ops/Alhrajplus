@@ -107,9 +107,9 @@ export default function ControlsPanel() {
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("تحكمات الموقع")}</h2>
                 <button type="button" onClick={load} className="p-2 min-w-12 min-h-12 flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button>
             </div>
-            {error && <div className="p-3 rounded-xl bg-red-500/10 text-red-600 text-sm">{error}</div>}
+            {error && <div className="p-3 rounded-xl bg-[var(--danger)]/10 text-[var(--danger)] text-sm">{error}</div>}
             {loadError && loadedOnce && <AdminLoadError message={loadError} onRetry={load} testId="controls-load-error" />}
-            {saved && <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-600 text-sm">{saved}</div>}
+            {saved && <div className="p-3 rounded-xl bg-[var(--success)]/10 text-[var(--success)] text-sm">{saved}</div>}
 
             <section className={sectionCls}>
                 <h3 className="font-arabic font-bold text-[var(--text)]">{tr("إدارة الفئات")}</h3>

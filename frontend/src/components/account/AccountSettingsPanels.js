@@ -13,6 +13,7 @@ import { formatAuthError } from "@/lib/authErrors";
 import { cleanCapabilities } from "@/lib/authCapabilities";
 import { validateNewPassword, PASSWORD_MAX } from "@/lib/passwordPolicy";
 import { uploadSignedFile } from "@/lib/signedUpload";
+import { Skeleton } from "@/components/ui";
 
 // S10 (U-120): unified account settings. Each identity control lives
 // exactly once, here: name, avatar, email, password, linked login
@@ -20,14 +21,14 @@ import { uploadSignedFile } from "@/lib/signedUpload";
 // browsing-vs-account country, data export, and safe deletion
 // (server re-authentication + 48h cancel window). Profile: activity.
 
-const card = "bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-5 mb-6";
+const card = "bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-5 mb-6";
 const head = "flex items-center gap-2 mb-3";
 const title = "font-arabic font-black text-base text-[var(--text)]";
 const muted = "text-xs text-[var(--text-muted)] font-arabic-body";
 const btn = "bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-arabic font-bold disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
 const ghost = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold border border-[var(--border)] text-[var(--text-muted)] disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
-const danger = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold bg-red-50 dark:bg-red-900/20 text-red-600 disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
-const field = "w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] min-h-12";
+const danger = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold bg-[var(--danger)]/10  text-[var(--danger)] disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
+const field = "w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 min-h-12";
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const safeText = (v, cap) => (typeof v === "string" ? v.slice(0, cap) : "");
@@ -102,7 +103,7 @@ export function IdentityPanel() {
 
     return (
         <section className={card} data-testid="identity-panel" id="identity">
-            <div className={head}><User className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("الاسم والصورة")}</h3></div>
+            <div className={head}><User className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("الاسم والصورة")}</h3></div>
             <div className="flex items-center gap-4 mb-4">
                 {avatar ? (
                     <img src={avatar} alt="" className="w-16 h-16 rounded-full object-cover" data-testid="identity-avatar" />
@@ -166,7 +167,7 @@ export function EmailChangePanel() {
     if (!cap.emailOtp) {
         return (
             <section className={card} data-testid="email-change-unavailable" id="email">
-                <div className={head}><Mail className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("البريد الإلكتروني")}</h3></div>
+                <div className={head}><Mail className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("البريد الإلكتروني")}</h3></div>
                 <p className={muted}>
                     {tr("البريد الحالي")}: <span dir="ltr">{safeText(user.email, 254) || "—"}</span>
                 </p>
@@ -217,7 +218,7 @@ export function EmailChangePanel() {
 
     return (
         <section className={card} data-testid="email-change-panel" id="email">
-            <div className={head}><Mail className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("البريد الإلكتروني")}</h3></div>
+            <div className={head}><Mail className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("البريد الإلكتروني")}</h3></div>
             <p className={muted}>
                 {tr("البريد الحالي")}: <span dir="ltr">{safeText(user.email, 254) || "—"}</span>
                 {" · "}{user.email_verified === true ? tr("موثّق") : tr("غير موثّق")}
@@ -291,7 +292,7 @@ export function PasswordChangePanel() {
     if (!cap.passwordLogin || !hasPassword) {
         return (
             <section className={card} data-testid="password-change-unavailable" id="password">
-                <div className={head}><Lock className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("كلمة المرور")}</h3></div>
+                <div className={head}><Lock className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("كلمة المرور")}</h3></div>
                 <p className={muted}>{tr("الدخول بكلمة المرور غير مفعّل حالياً؛ حسابك يعمل برمز البريد ووسائل الدخول المرتبطة.")}</p>
             </section>
         );
@@ -314,7 +315,7 @@ export function PasswordChangePanel() {
     };
     return (
         <section className={card} data-testid="password-change-panel" id="password">
-            <div className={head}><Lock className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("كلمة المرور")}</h3></div>
+            <div className={head}><Lock className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("كلمة المرور")}</h3></div>
             <div className="space-y-2">
                 <input aria-label={tr("كلمة المرور الحالية")} data-testid="password-change-current"
                     type="password" autoComplete="current-password" value={current}
@@ -380,11 +381,11 @@ export function IdentitiesPanel() {
     };
     return (
         <section className={card} data-testid="identities-panel" id="identities">
-            <div className={head}><Link2 className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("طرق الدخول المرتبطة")}</h3></div>
-            {rows === null && !error && <p className={muted}>{tr("جاري التحميل...")}</p>}
+            <div className={head}><Link2 className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("طرق الدخول المرتبطة")}</h3></div>
+            {rows === null && !error && <div data-testid="settings-loading" role="status" aria-label={tr("جاري التحميل...")}><Skeleton variant="list" lines={3} /></div>}
             {error && (
                 <div className="flex items-center gap-2">
-                    <p className="text-xs font-arabic-body text-red-600 flex-1">{error}</p>
+                    <p className="text-xs font-arabic-body text-[var(--danger)] flex-1">{error}</p>
                     <button type="button" onClick={load} className={ghost}>{tr("إعادة المحاولة")}</button>
                 </div>
             )}
@@ -486,7 +487,7 @@ export function PrivacyPanel() {
 
     return (
         <section className={card} data-testid="privacy-panel" id="privacy">
-            <div className={head}><Shield className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("الخصوصية")}</h3></div>
+            <div className={head}><Shield className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("الخصوصية")}</h3></div>
             <label className={muted} htmlFor="presence-select">{tr("من يرى حضورك (متصل الآن)")}</label>
             <select id="presence-select" data-testid="presence-select" value={presence}
                 disabled={!!busy} onChange={(e) => setPresence(e.target.value)}
@@ -497,7 +498,7 @@ export function PrivacyPanel() {
             </select>
             <div className="flex items-center gap-3 mt-4">
                 {showPhone
-                    ? <Eye className="w-5 h-5 text-[var(--primary)]" />
+                    ? <Eye className="w-5 h-5 text-[var(--primary-text)]" />
                     : <EyeOff className="w-5 h-5 text-[var(--text-muted)]" />}
                 <div className="flex-1">
                     <p className="font-arabic font-bold text-sm text-[var(--text)]">
@@ -512,12 +513,12 @@ export function PrivacyPanel() {
             </div>
             <div className="mt-5">
                 <p className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-2">
-                    <Ban className="w-4 h-4 text-red-500" />{tr("المستخدمون المحظورون")}
+                    <Ban className="w-4 h-4 text-[var(--danger)]" />{tr("المستخدمون المحظورون")}
                 </p>
-                {blocked === null && !blockedError && <p className={muted}>{tr("جاري التحميل...")}</p>}
+                {blocked === null && !blockedError && <div data-testid="blocked-loading" role="status" aria-label={tr("جاري التحميل...")}><Skeleton variant="list" lines={2} /></div>}
                 {blockedError && (
                     <div className="flex items-center gap-2 mt-2">
-                        <p className="text-xs font-arabic-body text-red-600 flex-1">{blockedError}</p>
+                        <p className="text-xs font-arabic-body text-[var(--danger)] flex-1">{blockedError}</p>
                         <button type="button" onClick={loadBlocked} className={ghost}>{tr("إعادة المحاولة")}</button>
                     </div>
                 )}
@@ -585,7 +586,7 @@ export function CountriesPanel() {
 
     return (
         <section className={card} data-testid="countries-panel" id="countries">
-            <div className={head}><Globe className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("الدولة")}</h3></div>
+            <div className={head}><Globe className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("الدولة")}</h3></div>
             <label className={muted} htmlFor="browse-country-select">{tr("دولة التصفح")}</label>
             <select id="browse-country-select" data-testid="browse-country-select"
                 value={browseCountry || accountCountry}
@@ -651,7 +652,7 @@ export function ExportPanel() {
     };
     return (
         <section className={card} data-testid="export-panel" id="export">
-            <div className={head}><Download className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("نسخة من بياناتي")}</h3></div>
+            <div className={head}><Download className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("نسخة من بياناتي")}</h3></div>
             <p className={muted}>{tr("نزّل ملفاً مقروءاً فيه بيانات حسابك وإعلاناتك ومحادثاتك.")}</p>
             <button type="button" data-testid="export-data-btn" disabled={busy}
                 onClick={run} className={`${btn} mt-3`}>
@@ -837,7 +838,7 @@ export function DeleteAccountPanel({ onDeleted }) {
     if (pending) {
         return (
             <section className={card} data-testid="delete-pending-panel" id="delete">
-                <div className={head}><Trash2 className="w-5 h-5 text-red-600" /><h3 className={title}>{tr("طلب حذف قيد التنفيذ")}</h3></div>
+                <div className={head}><Trash2 className="w-5 h-5 text-[var(--danger)]" /><h3 className={title}>{tr("طلب حذف قيد التنفيذ")}</h3></div>
                 <p className={muted}>
                     {tr("حسابك مجدول للحذف. يمكنك إلغاء الطلب خلال نافذة 48 ساعة من تقديمه.")}
                     {pending.deadline && <> {tr("الموعد النهائي")}: {pending.deadline}</>}
@@ -857,7 +858,7 @@ export function DeleteAccountPanel({ onDeleted }) {
     const showCode = !proofs || proofs.otp || awaitingEmail === "email_code";
     return (
         <section className={card} data-testid="delete-account-panel" id="delete">
-            <div className={head}><Trash2 className="w-5 h-5 text-red-600" /><h3 className={title}>{tr("حذف الحساب")}</h3></div>
+            <div className={head}><Trash2 className="w-5 h-5 text-[var(--danger)]" /><h3 className={title}>{tr("حذف الحساب")}</h3></div>
             <p className={muted}>
                 {tr("يُعطَّل حسابك فوراً وتُنهى جلساتك، ثم تُحذف بياناتك الشخصية وإعلاناتك وصورك نهائياً بعد نافذة إلغاء مدتها 48 ساعة. قد تبقى سجلات محدودة يفرضها القانون. نزّل نسخة بياناتك أولاً إن أردت الاحتفاظ بها.")}
             </p>
@@ -903,7 +904,7 @@ export function DeleteAccountPanel({ onDeleted }) {
                 </label>
                 <button type="button" data-testid="delete-account-btn" disabled={busy}
                     onClick={submit}
-                    className="w-full bg-red-50 dark:bg-red-900/20 text-red-600 rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50">
+                    className="w-full bg-[var(--danger)]/10  text-[var(--danger)] rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50">
                     <Trash2 className="w-4 h-4" />{busy ? tr("جاري التحميل...") : tr("طلب حذف الحساب")}
                 </button>
             </div>
@@ -926,3 +927,4 @@ export function AccountSettingsPanels({ onDeleted }) {
         </>
     );
 }
+

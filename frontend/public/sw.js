@@ -135,12 +135,12 @@ function isPrivatePath(pathname) {
  * renders. Copy is static literals only — request data is never
  * interpolated into the page. */
 const OFFLINE_COPY = {
-    ar: { dir: "rtl", title: "شاري", heading: "لا يوجد اتصال", body: "تحقق من الإنترنت ثم أعد المحاولة." },
-    en: { dir: "ltr", title: "Shaary", heading: "No connection", body: "Check your internet connection, then try again." },
-    ur: { dir: "rtl", title: "شاری", heading: "کوئی کنکشن نہیں ہے", body: "اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔" },
-    hi: { dir: "ltr", title: "Shaary", heading: "कोई कनेक्शन नहीं है", body: "अपना इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें।" },
-    bn: { dir: "ltr", title: "Shaary", heading: "কোনো সংযোগ নেই", body: "আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।" },
-    fr: { dir: "ltr", title: "Shaary", heading: "Pas de connexion", body: "Vérifiez votre connexion Internet, puis réessayez." },
+    ar: { dir: "rtl", title: "شاري", heading: "لا يوجد اتصال", body: "تحقق من الإنترنت ثم أعد المحاولة.", retry: "إعادة المحاولة" },
+    en: { dir: "ltr", title: "Shaary", heading: "No connection", body: "Check your internet connection, then try again.", retry: "Retry" },
+    ur: { dir: "rtl", title: "شاری", heading: "کوئی کنکشن نہیں ہے", body: "اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔", retry: "دوبارہ کوشش کریں" },
+    hi: { dir: "ltr", title: "Shaary", heading: "कोई कनेक्शन नहीं है", body: "अपना इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें।", retry: "फिर कोशिश करें" },
+    bn: { dir: "ltr", title: "Shaary", heading: "কোনো সংযোগ নেই", body: "আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।", retry: "আবার চেষ্টা করুন" },
+    fr: { dir: "ltr", title: "Shaary", heading: "Pas de connexion", body: "Vérifiez votre connexion Internet, puis réessayez.", retry: "Réessayer" },
 };
 function normalizeOfflineLang(value) {
     if (typeof value !== "string" || value.length > 35) return "";
@@ -187,14 +187,78 @@ function offlineResponse(req) {
     return new Response(
         "<!doctype html><html lang=\"" + lang + "\" dir=\"" + copy.dir + "\"><meta charset=\"utf-8\">" +
         "<title>" + copy.title + "</title><body style=\"font-family:sans-serif;text-align:center;padding:3rem 1rem\">" +
-        "<h1>" + copy.heading + "</h1><p>" + copy.body + "</p></body></html>",
+        "<h1>" + copy.heading + "</h1><p>" + copy.body + "</p>" +
+        "<p><button type=\"button\" onclick=\"location.reload()\" " +
+        "style=\"padding:.75rem 1.5rem;font-size:1rem;cursor:pointer\">" +
+        copy.retry + "</button></p></body></html>",
         { status: 503, headers: { "content-type": "text/html; charset=utf-8", "content-language": lang } });
 }
+/* S21 public read cache + image cache.
+ * - Public API GETs (allowlist below, never auth/private, never a
+ *   request carrying an Authorization header) are network-first;
+ *   the last good copy is served offline with an x-shaary-cached-at
+ *   stamp so the UI can show "last updated". TTL 15min: older copies
+ *   are still served offline (stale beats blank) but stamped.
+ * - Images: cache-first with a hard entry cap and LRU trim, so the
+ *   cache cannot grow without bound (audit 06h gap 5).
+ * - Logout posts shaary:purge-private: every cache is dropped.
+ *   Private data was never cached, but the shell/read copies go too
+ *   so a shared device keeps nothing from the previous session. */
+const READ_CACHE = "shaary-read-v1";
+const IMAGE_CACHE = "shaary-images-v1";
+const READ_TTL_MS = 15 * 60 * 1000;
+const IMAGE_CACHE_MAX = 120;
+const READ_CACHE_MAX = 60;
+const PUBLIC_API_RE = /^\/api\/(listings(\/(trending|recent|recommended|discovery-preview|short-videos|stories|map\/nearby))?|search(\/(suggest|trending|multi-location))?|categories|cities|countries|taxonomy|home|discovery)(\/|\?|$)/;
+function isPublicApiGet(req, url) {
+    if (req.method !== "GET") return false;
+    try { if (req.headers.get("authorization")) return false; } catch (_) { return false; }
+    if (/[?#&](token|password|otp|secret)=/i.test(url.search)) return false;
+    return PUBLIC_API_RE.test(url.pathname);
+}
+async function trimCache(name, max) {
+    try {
+        const cache = await caches.open(name);
+        const keys = await cache.keys();
+        for (let i = 0; i < keys.length - max; i += 1) await cache.delete(keys[i]);
+    } catch (_) { /* trim is best-effort */ }
+}
+async function stampedCopy(res) {
+    try {
+        const headers = new Headers(res.headers);
+        headers.set("x-shaary-cached-at", String(Date.now()));
+        const body = await res.clone().arrayBuffer();
+        return new Response(body, { status: res.status, headers });
+    } catch (_) { return res.clone(); }
+}
+self.addEventListener("message", (event) => {
+    if (event.data && event.data.type === "shaary:purge-private") {
+        event.waitUntil((async () => {
+            const keys = await caches.keys();
+            await Promise.all(keys.filter((k) => k.startsWith("shaary-"))
+                .map((k) => caches.delete(k)));
+        })());
+    }
+});
+self.addEventListener("sync", (event) => {
+    if (event.tag === "shaary-sync") {
+        event.waitUntil((async () => {
+            const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+            for (const client of all) {
+                try { client.postMessage({ type: "shaary:sync-wake" }); } catch (_) {}
+            }
+        })());
+    }
+});
 self.addEventListener("activate", (event) => {
     event.waitUntil((async () => {
         const keys = await caches.keys();
-        await Promise.all(keys.filter((k) => k.startsWith("shaary-") && k !== SHELL_CACHE)
+        const keep = new Set([SHELL_CACHE, READ_CACHE, IMAGE_CACHE]);
+        await Promise.all(keys.filter((k) => k.startsWith("shaary-") && !keep.has(k))
             .map((k) => caches.delete(k)));
+        await trimCache(SHELL_CACHE, 80);
+        await trimCache(READ_CACHE, READ_CACHE_MAX);
+        await trimCache(IMAGE_CACHE, IMAGE_CACHE_MAX);
     })());
 });
 self.addEventListener("fetch", (event) => {
@@ -202,7 +266,23 @@ self.addEventListener("fetch", (event) => {
     if (!req || req.method !== "GET") return;
     let url;
     try { url = new URL(req.url); } catch (_) { return; }
-    if (url.origin !== self.location.origin) return;
+    if (url.origin !== self.location.origin) {
+        // Cross-origin listing/chat images only (media CDN): cached
+        // with the same cap; API/data cross-origin passes untouched.
+        if (req.destination === "image" && url.protocol === "https:") {
+            event.respondWith((async () => {
+                const cache = await caches.open(IMAGE_CACHE);
+                const hit = await cache.match(req, { ignoreVary: true });
+                if (hit) return hit;
+                const res = await fetch(req);
+                if (res && (res.ok || res.type === "opaque")) {
+                    cache.put(req, res.clone()).then(() => trimCache(IMAGE_CACHE, IMAGE_CACHE_MAX)).catch(() => {});
+                }
+                return res;
+            })());
+        }
+        return;
+    }
 
     if (url.pathname.startsWith("/static/")) {
         event.respondWith((async () => {
@@ -225,6 +305,38 @@ self.addEventListener("fetch", (event) => {
                 return res;
             }).catch(() => null);
             return hit || (await network) || Response.error();
+        })());
+        return;
+    }
+
+    if (isPublicApiGet(req, url)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(READ_CACHE);
+            try {
+                const res = await fetch(req);
+                if (res && res.ok) {
+                    cache.put(req, await stampedCopy(res)).then(() => trimCache(READ_CACHE, READ_CACHE_MAX)).catch(() => {});
+                }
+                return res;
+            } catch (_) {
+                const hit = await cache.match(req, { ignoreVary: true });
+                if (hit) return hit; // stamped x-shaary-cached-at; UI shows last-updated
+                throw _;
+            }
+        })());
+        return;
+    }
+
+    if (req.destination === "image" || /\.(webp|png|jpe?g|gif|avif)$/i.test(url.pathname)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(IMAGE_CACHE);
+            const hit = await cache.match(req, { ignoreVary: true });
+            if (hit) return hit;
+            const res = await fetch(req);
+            if (res && (res.ok || res.type === "opaque")) {
+                cache.put(req, res.clone()).then(() => trimCache(IMAGE_CACHE, IMAGE_CACHE_MAX)).catch(() => {});
+            }
+            return res;
         })());
         return;
     }

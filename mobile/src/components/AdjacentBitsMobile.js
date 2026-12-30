@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import {
     Repeat, CalendarDays, Lock, Palmtree, BadgeCheck, X, Send,
-    Pin, Radio,
+    Pin, Radio, Square, SquareCheck,
 } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
@@ -19,6 +19,7 @@ import {
     CASH_DIFFERENCE_LABELS, MODE_LABELS, bundleTotals, isReserved,
     labelOf, modeOf, rentalDays,
 } from "../adjacent";
+import { useThemeMode } from "../ThemeContext";
 
 
 // Malformed props/contexts/rows (throwing getters, null, huge or
@@ -127,7 +128,7 @@ const errOf = (detail, fallback) => {
         return typeof r === "string" && r ? r.slice(0, 500) : fallback;
     } catch { return fallback; }
 };
-export function ModeBadgeMobile(props) {
+export function ModeBadgeMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const listing = safeGet(recOf(props), "listing");
     const mode = strOf(callOf(modeOf, listing), 32);
@@ -151,7 +152,7 @@ export function ModeBadgeMobile(props) {
     );
 }
 
-export function AdjacentDetailBlocksMobile(props) {
+export function AdjacentDetailBlocksMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const listing = safeGet(recOf(props), "listing");
     if (!listing || typeof listing !== "object") return null;
@@ -291,7 +292,7 @@ export function AdjacentDetailBlocksMobile(props) {
     );
 }
 
-function ActionModal(props) {
+function ActionModal(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const p = recOf(props);
     const visible = safeGet(p, "visible") === true;
     const title = strOf(safeGet(p, "title"), 200);
@@ -335,7 +336,7 @@ function ActionModal(props) {
     );
 }
 
-export function ReserveActionMobile(props) {
+export function ReserveActionMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const listing = safeGet(p, "listing");
@@ -409,7 +410,7 @@ export function ReserveActionMobile(props) {
     );
 }
 
-export function RentalActionMobile(props) {
+export function RentalActionMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const listing = safeGet(p, "listing");
@@ -504,7 +505,7 @@ export function RentalActionMobile(props) {
     );
 }
 
-export function BundleActionMobile(props) {
+export function BundleActionMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const listing = safeGet(p, "listing");
@@ -649,10 +650,7 @@ export function BundleActionMobile(props) {
                                 checked: selectedSet.has(row.id) }}
                             onPress={() => toggle(row.id)}
                             style={s.checkRow}>
-                            <Text style={s.checkMark}
-                                accessibilityRole="text"
-                                accessibilityLabel={row.title}>
-                                {selectedSet.has(row.id) ? "☑" : "☐"}</Text>
+                            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{selectedSet.has(row.id) ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
                             <Text style={[s.body, { flex: 1 }]}
                                 accessibilityRole="text"
                                 accessibilityLabel={row.title}>
@@ -686,7 +684,7 @@ export function BundleActionMobile(props) {
     );
 }
 
-export function DealConfirmActionMobile(props) {
+export function DealConfirmActionMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const listing = safeGet(p, "listing");
@@ -781,9 +779,7 @@ export function DealConfirmActionMobile(props) {
                     accessibilityLabel={consentLabel}
                     accessibilityState={{ checked: cleanConsent }}
                     onPress={toggleConsent}>
-                    <Text style={s.checkMark} accessibilityRole="text"
-                        accessibilityLabel={consentLabel}>
-                        {cleanConsent ? "☑" : "☐"}</Text>
+                    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{cleanConsent ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
                     <Text style={[s.body, { flex: 1 }]}
                         accessibilityRole="text"
                         accessibilityLabel={consentLabel}>
@@ -795,7 +791,7 @@ export function DealConfirmActionMobile(props) {
     );
 }
 
-export function AuctionRoomPanelMobile(props) {
+export function AuctionRoomPanelMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const listing = safeGet(p, "listing");
@@ -1012,7 +1008,7 @@ export function AuctionRoomPanelMobile(props) {
     );
 }
 
-export function AdjacentModeFieldMobile(props) {
+export function AdjacentModeFieldMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const form = recOf(safeGet(p, "form"));
@@ -1229,9 +1225,7 @@ export function AdjacentModeFieldMobile(props) {
                                     1, 60, 30) },
                     };
                 })}>
-                <Text style={s.checkMark} accessibilityRole="text"
-                    accessibilityLabel={videoLabel}>
-                    {videoEnabled ? "☑" : "☐"}</Text>
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{videoEnabled ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
                 <Text style={[s.body, { flex: 1 }]}
                     accessibilityRole="text"
                     accessibilityLabel={videoLabel}>
@@ -1259,7 +1253,7 @@ export function AdjacentModeFieldMobile(props) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     badge: {
         flexDirection: "row", alignItems: "center", gap: 4,
         backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "full"),
@@ -1291,7 +1285,7 @@ const s = StyleSheet.create({
     },
     actionText: { fontSize: 14, fontWeight: "800", color: safeGet(colors, "text") },
     overlay: {
-        flex: 1, backgroundColor: "rgba(0,0,0,0.45)",
+        flex: 1, backgroundColor: palette.mediaOverlay,
         justifyContent: "flex-end",
     },
     sheet: {

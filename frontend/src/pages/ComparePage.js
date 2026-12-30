@@ -136,7 +136,7 @@ function ListingCompare({ ids, country }) {
                 {state === "ready" && (
                     <>
                         {missing.length > 0 && (
-                            <p className="text-xs font-arabic-body text-amber-600 mb-3">
+                            <p className="text-xs font-arabic-body text-[var(--warning)] mb-3">
                                 {tr("بعض الإعلانات لم تعد متاحة في هذه الدولة")}
                             </p>
                         )}
@@ -156,11 +156,11 @@ function ListingCompare({ ids, country }) {
                                                             className="w-full max-w-[180px] aspect-[4/3] object-cover rounded-xl mb-2" />
                                                     )}
                                                     <Link to={`/listing/${encodeURIComponent(id)}`}
-                                                        className="font-arabic font-bold text-[var(--primary)] hover:underline">
+                                                        className="font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                                         {cleanText(getField(item, "title"), 200)}
                                                     </Link>
                                                     {cleanText(getField(item, "status"), 32) === "sold" && (
-                                                        <span className="block text-emerald-600 font-bold mt-1">
+                                                        <span className="block text-[var(--success)] font-bold mt-1">
                                                             {tr("تم البيع")}
                                                         </span>
                                                     )}
@@ -345,7 +345,7 @@ export default function ComparePage() {
                                     {p.name}:{" "}
                                     <a href={p.source} rel="noopener noreferrer"
                                         target="_blank"
-                                        className="text-[var(--primary)] hover:underline break-all">
+                                        className="text-[var(--primary-text)] hover:underline break-all">
                                         {p.source}
                                     </a>
                                 </li>
@@ -358,7 +358,7 @@ export default function ComparePage() {
                             {Object.entries(intents).map(([channel, href]) => (
                                 <a key={channel} href={href} target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors">
+                                    className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary-text)] transition-colors">
                                     {tr("مشاركة")} · {channel}
                                 </a>
                             ))}

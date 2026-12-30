@@ -114,12 +114,12 @@ export default function ModerationPanel({ country = "ALL" }) {
                 <div key={l.id} className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] flex flex-col sm:flex-row sm:flex-wrap gap-3 items-start sm:items-center">
                     {l.image && <img src={l.image} alt={l.title} loading="lazy" decoding="async" width={80} height={80} className="w-20 h-20 rounded-xl object-cover shrink-0" />}
                     <div className="flex-1 min-w-0">
-                        <Link to={`/listing/${encodeURIComponent(l.id)}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block break-words">{l.title}</Link>
+                        <Link to={`/listing/${encodeURIComponent(l.id)}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary-text)] block break-words">{l.title}</Link>
                         <p className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 break-words">{l.description}</p>
                         {l.flags.length > 0 && (
                             <div className="flex flex-wrap gap-1 mt-2" data-testid={`flags-${l.id}`}>
                                 {l.flags.map((c) => (
-                                    <span key={c} className="inline-flex items-center gap-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 text-xs font-arabic-body font-bold px-2 py-0.5 rounded-full break-words">
+                                    <span key={c} className="inline-flex items-center gap-1 bg-[var(--danger)]/10 text-[var(--danger)] border border-[var(--danger)]/30 text-xs font-arabic-body font-bold px-2 py-0.5 rounded-full break-words">
                                         <Flag className="w-2.5 h-2.5" /> {flagLabel(c)}
                                     </span>
                                 ))}
@@ -127,9 +127,9 @@ export default function ModerationPanel({ country = "ALL" }) {
                         )}
                     </div>
                     <div className="flex gap-2 shrink-0 flex-wrap">
-                        <button type="button" disabled={busy} data-testid={`approve-${l.id}`} onClick={() => approve(l.id)} className="min-h-[48px] bg-[var(--success)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Check className="w-3 h-3" />{tr("موافقة")}</button>
-                        <button type="button" disabled={busy} data-testid={`reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="min-h-[48px] bg-[var(--warning)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><X className="w-3 h-3" />{tr("رفض")}</button>
-                        <button type="button" disabled={busy} data-testid={`delete-${l.id}`} onClick={() => del(l.id)} className="min-h-[48px] bg-[var(--danger)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Trash2 className="w-3 h-3" />{tr("حذف")}</button>
+                        <button type="button" disabled={busy} data-testid={`approve-${l.id}`} onClick={() => approve(l.id)} className="min-h-[48px] bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Check className="w-3 h-3" />{tr("موافقة")}</button>
+                        <button type="button" disabled={busy} data-testid={`reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="min-h-[48px] bg-[var(--warning)] text-[var(--on-warning)] px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><X className="w-3 h-3" />{tr("رفض")}</button>
+                        <button type="button" disabled={busy} data-testid={`delete-${l.id}`} onClick={() => del(l.id)} className="min-h-[48px] bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Trash2 className="w-3 h-3" />{tr("حذف")}</button>
                     </div>
                     {rejecting === l.id && (
                         <RejectListingForm listingId={l.id}

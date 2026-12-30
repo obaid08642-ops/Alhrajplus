@@ -4,11 +4,11 @@ import api from "@/lib/api";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
-import { Plus, Sparkles, ChevronDown, Flame, Gavel, Clapperboard, Search, MapPinned } from "lucide-react";
+import { Plus, ChevronDown, Flame, Gavel, Clapperboard, MapPinned } from "lucide-react";
+import { CategoryIcon } from "@/components/ui";
 import ListingCard from "@/components/listings/ListingCard";
 import PriceDisplay from "@/components/listings/PriceDisplay";
 import { StoryStrip, TrendingSection, RecommendedSection, RecentSection } from "@/components/discovery/HomeDiscovery";
-import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from "@/lib/imageOptimizer";
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
 import { PageSEO } from "@/components/SEO";
@@ -78,7 +78,10 @@ export default function HomePage() {
     // in rapid succession while the DOM settles. Skip if a fetch is in flight.
     const inflightRef = useRef(false);
     const lastLoadTsRef = useRef(0);
-    const safeCategories = cleanCategories(categories);
+    // Flight booking is removed from the home surface only (brief);
+    // the feature and its routes elsewhere are untouched.
+    const safeCategories = cleanCategories(categories)
+        .filter((c) => !["flights", "flight", "travel_tickets"].includes(c.key));
     const safeListings = cleanListings(listings);
     const safeLayout = layout === "wide" ? "wide" : "grid";
     const safeSetLayout = (v) => setLayout(v === "wide" ? "wide" : "grid");
@@ -206,18 +209,18 @@ export default function HomePage() {
                 description={tr("شاري - سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر. سيارات، عقارات، إلكترونيات، وظائف وخدمات.")}
                 path={homeCc ? `/${homeCc}` : "/"}
                 alternates={[...["sa", "ae", "kw", "qa", "bh", "om", "eg"].map((c) => ({ lang: `ar-${c.toUpperCase()}`, path: `/${c}` })), { lang: "x-default", path: "/" }]} />
-            <Hero t={t} />
-            <QuickActions country={homeCc} />
+            <HomeCarousel country={homeCc} />
             <CategoriesStrip categories={safeCategories} loading={catsLoading === true} t={t} pickName={pickName} expanded={safeShowAllCats} onToggle={() => setShowAllCats(!safeShowAllCats)} />
+            <HomeChips country={homeCc} />
             <StoryStrip />
             <TrendingSection />
             <RecommendedSection />
             <RecentSection />
             {safeLoadError && !safeLoading ? (
-                <section className="max-w-7xl mx-auto px-3 sm:px-6" data-testid="home-load-error">
-                    <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 text-center">
+                <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-load-error">
+                    <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-[20px] p-6 text-center">
                         <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-4">{tr("تعذر تحميل الإعلانات حالياً. تحقق من الاتصال وحاول مرة أخرى.")}</p>
-                        <button onClick={() => setReloadKey((k) => (safeInt(k, 1000000) % 1000000) + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
+                        <button onClick={() => setReloadKey((k) => (safeInt(k, 1000000) % 1000000) + 1)} className="min-h-[48px] bg-[var(--primary)] text-[var(--on-primary)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("إعادة المحاولة")}</button>
                     </div>
                 </section>
             ) : (
@@ -228,54 +231,117 @@ export default function HomePage() {
     );
 }
 
-function QuickActions({ country = "" }) {
-    const items = [
-        { to: country ? `/${country}/deals` : "/deals", Icon: Flame, label: tr("صفقات اليوم"), color: "from-emerald-100 to-red-50 dark:from-emerald-900/20 dark:to-red-900/10" },
-        { to: "/auctions", Icon: Gavel, label: tr("مزادات"), color: "from-amber-100 to-yellow-50 dark:from-amber-900/20 dark:to-yellow-900/10" },
-        { to: "/reels", Icon: Clapperboard, label: tr("قصص فيديو"), color: "from-pink-100 to-rose-50 dark:from-pink-900/20 dark:to-rose-900/10" },
-        { to: "/search", Icon: Search, label: tr("بحث"), color: "from-blue-100 to-sky-50 dark:from-blue-900/20 dark:to-sky-900/10" },
-        { to: "/map", Icon: MapPinned, label: tr("خريطة"), color: "from-emerald-100 to-green-50 dark:from-emerald-900/20 dark:to-green-900/10" },
+function HomeCarousel({ country = "" }) {
+    // Brief carousel: lime post card always; orange deals and black
+    // auctions cards ONLY when those surfaces actually have content
+    // (checked against the same endpoints their pages use). A failed
+    // or empty check shows the post card alone — no unbacked claim.
+    const [hasDeals, setHasDeals] = useState(false);
+    const [hasAuctions, setHasAuctions] = useState(false);
+    const [index, setIndex] = useState(0);
+    const [paused, setPaused] = useState(false);
+    const touchX = useRef(null);
+    useEffect(() => {
+        let cancelled = false;
+        const countOf = (data) => {
+            const rows = Array.isArray(data) ? data
+                : (Array.isArray(data?.items) ? data.items : []);
+            return rows.length;
+        };
+        api.get("/deals/today", { params: { limit: 1 } })
+            .then((r) => { if (!cancelled) setHasDeals(countOf(r && r.data) > 0); })
+            .catch(() => {});
+        api.get("/auctions/active", { params: { limit: 1 } })
+            .then((r) => { if (!cancelled) setHasAuctions(countOf(r && r.data) > 0); })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [country]);
+    const slides = [
+        { key: "post", to: "/post", title: tr("أضف إعلانك"), bg: "var(--lime)", fg: "var(--on-lime)", testid: "home-carousel-post" },
+        ...(hasDeals ? [{ key: "deals", to: country ? `/${country}/deals` : "/deals", title: tr("صفقات اليوم"), bg: "var(--primary)", fg: "var(--on-primary)", testid: "home-carousel-deals" }] : []),
+        ...(hasAuctions ? [{ key: "auctions", to: "/auctions", title: tr("المزادات"), bg: "var(--secondary)", fg: "var(--secondary-fg)", testid: "home-carousel-auctions" }] : []),
     ];
+    const safeIndex = slides.length ? Math.min(index, slides.length - 1) : 0;
+    useEffect(() => { if (index !== safeIndex) setIndex(safeIndex); }, [index, safeIndex]);
+    useEffect(() => {
+        if (paused || slides.length < 2) return undefined;
+        let reduced = false;
+        try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) {}
+        if (reduced) return undefined;
+        const id = setInterval(() => setIndex((i) => (i + 1) % slides.length), 4000);
+        return () => clearInterval(id);
+    }, [paused, slides.length]);
+    const go = (dir) => setIndex((i) => (i + dir + slides.length) % slides.length);
+    const onTouchStart = (e) => { setPaused(true); touchX.current = e.touches?.[0]?.clientX ?? null; };
+    const onTouchEnd = (e) => {
+        const start = touchX.current;
+        const end = e.changedTouches?.[0]?.clientX ?? null;
+        touchX.current = null;
+        setPaused(false);
+        if (start == null || end == null || Math.abs(end - start) < 40) return;
+        // Swipe follows the reading direction: in RTL a leftward swipe
+        // advances, in LTR a rightward one does.
+        const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
+        go((end < start) === rtl ? 1 : -1);
+    };
     return (
-        <section className="max-w-7xl mx-auto px-3 sm:px-6">
-            <div className="grid grid-cols-5 gap-1.5 sm:gap-3">
-                {items.map((it) => (
-                    <Link key={it.label} to={it.to} data-testid={`quick-${it.label}`} className={`relative bg-gradient-to-br ${it.color} rounded-2xl p-1.5 sm:p-4 border border-[var(--border)] hover:border-[var(--primary)] hover:-translate-y-0.5 transition-all flex flex-col items-center gap-1.5`}>
-                        <span className="w-8 h-8 sm:w-12 sm:h-12 rounded-2xl bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center"><it.Icon className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2.2} /></span>
-                        <span className="font-arabic font-bold text-xs sm:text-sm text-[var(--text)] text-center">{it.label}</span>
-                    </Link>
-                ))}
+        <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-carousel"
+            aria-roledescription="carousel" aria-label={tr("أضف إعلانك")}
+            onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+            onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
+            <div className="relative overflow-hidden rounded-[22px]" style={{ height: 148 }}
+                onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+                <div className="flex h-full transition-transform duration-300 motion-reduce:transition-none"
+                    style={{ transform: `translateX(${safeIndex * (typeof document !== "undefined" && document.documentElement.dir === "rtl" ? 100 : -100)}%)` }}>
+                    {slides.map((s, i) => (
+                        <Link key={s.key} to={s.to} data-testid={s.testid}
+                            aria-hidden={i !== safeIndex} tabIndex={i === safeIndex ? 0 : -1}
+                            className="flex h-full w-full shrink-0 flex-col items-start justify-center gap-2 px-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] sm:px-8"
+                            style={{ backgroundColor: s.bg, color: s.fg }}>
+                            <span className="font-arabic text-[24px] font-bold leading-tight">{s.title}</span>
+                            <span className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-current px-4 font-arabic text-[13px] font-bold">
+                                {s.key === "post" ? <Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : null}
+                                {s.key === "post" ? tr("أنشر مجاناً") : tr("عرض الكل")}
+                            </span>
+                        </Link>
+                    ))}
+                </div>
             </div>
+            {slides.length > 1 && (
+                <div className="flex items-center justify-center" data-testid="home-carousel-dots">
+                    {slides.map((s, i) => (
+                        <button key={s.key} type="button" data-testid={`home-carousel-dot-${s.key}`}
+                            aria-label={`${tr("الشريحة")} ${i + 1}`}
+                            aria-current={i === safeIndex ? "true" : undefined}
+                            onClick={() => setIndex(i)}
+                            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                            <span className="block h-2 rounded-full transition-all motion-reduce:transition-none"
+                                style={{ width: i === safeIndex ? 20 : 8, backgroundColor: i === safeIndex ? "var(--primary-strong)" : "var(--border-strong)" }} />
+                        </button>
+                    ))}
+                </div>
+            )}
         </section>
     );
 }
 
-function Hero({ t }) {
+function HomeChips({ country = "" }) {
+    const items = [
+        { to: country ? `/${country}/deals` : "/deals", Icon: Flame, label: tr("صفقات اليوم"), testid: "quick-deals" },
+        { to: "/auctions", Icon: Gavel, label: tr("مزادات"), testid: "quick-auctions" },
+        { to: "/reels", Icon: Clapperboard, label: tr("قصص"), testid: "quick-reels" },
+        { to: "/map", Icon: MapPinned, label: tr("الخريطة"), testid: "quick-map" },
+    ];
     return (
-        <section className="max-w-7xl mx-auto mt-3 px-3 sm:px-6">
-            <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[var(--secondary)] via-[#1A2952] to-[var(--secondary)] grain-overlay shadow-lg">
-                <div className="absolute top-0 right-0 w-72 h-72 bg-[var(--primary)]/20 rounded-full blur-3xl"></div>
-                <div className="absolute bottom-0 left-0 w-80 h-80 bg-[var(--accent)]/10 rounded-full blur-3xl"></div>
-                <div className="relative px-5 py-7 sm:px-12 sm:py-10 flex items-center gap-5">
-                    <picture className="hidden sm:block shrink-0"><source media="(min-width: 640px)" srcSet="/logo-haraj-320.png" /><img src="/logo-haraj-72.png" alt={tr("شاري")} width={128} height={128} fetchPriority="high" decoding="async" className="w-24 h-24 lg:w-32 lg:h-32 object-contain drop-shadow-2xl" /></picture>
-                    <div className="flex-1">
-                        <span className="inline-flex items-center gap-1.5 bg-[var(--primary)]/15 backdrop-blur-md border border-[var(--primary)]/30 text-[var(--primary)] rounded-full px-2.5 py-1 text-xs font-bold mb-2 font-arabic">
-                            <Sparkles className="w-3 h-3" /> {tr("مدعوم بالذكاء الاصطناعي")}
-                        </span>
-                        <h1 className="font-arabic font-black text-2xl sm:text-4xl text-white leading-tight tracking-tight mb-2">
-                            {tr("بيع، اشترِ، استأجر،")}<br className="sm:hidden"/> <span className="text-[var(--primary)]">{tr("وظّف")}</span>
-                        </h1>
-                        <p className="text-white/70 text-xs sm:text-sm font-arabic-body mb-4 max-w-md">{tr("أكبر سوق رقمي للخليج العربي — كل شيء في مكان واحد")}</p>
-                        <div className="flex gap-2">
-                            <Link to="/post" data-testid="hero-post-btn" className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-4 sm:px-5 py-2 sm:py-2.5 font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 font-arabic">
-                                <Plus className="w-4 h-4" /> {tr("أنشر مجاناً")}
-                            </Link>
-                            <Link to="/map" data-testid="hero-map-btn" className="bg-white/10 backdrop-blur border border-white/30 text-white rounded-full px-4 sm:px-5 py-2 sm:py-2.5 font-bold text-xs sm:text-sm hover:bg-white/20 transition-all font-arabic">
-                                <MapPinned className="w-4 h-4" /> {tr("خريطة قريبة منك")}
-                            </Link>
-                        </div>
-                    </div>
-                </div>
+        <section className="max-w-7xl mx-auto px-[14px] sm:px-6">
+            <div className="flex gap-2 overflow-x-auto pb-1" data-testid="home-chips">
+                {items.map((it) => (
+                    <Link key={it.testid} to={it.to} data-testid={it.testid}
+                        className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 font-arabic text-[13px] font-bold text-[var(--text)] transition-colors hover:border-[var(--primary-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                        <it.Icon className="h-4 w-4 text-[var(--primary-strong)]" aria-hidden="true" />
+                        {it.label}
+                    </Link>
+                ))}
             </div>
         </section>
     );
@@ -287,37 +353,35 @@ function CategoriesStrip({ categories, loading, t, pickName, expanded, onToggle 
     const safeT = (v) => { try { const r = typeof t === "function" ? t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
     const safePick = (c) => { try { const r = typeof pickName === "function" ? pickName(c) : ""; return safeStr(r, 300); } catch (_) { return ""; } };
     const safeToggle = () => { try { if (typeof onToggle === "function") onToggle(); } catch (_) {} };
-    const visibleCount = safeExpanded ? Math.min(safeCats.length, 200) : 7;
+    const visibleCount = safeExpanded ? Math.min(safeCats.length, 200) : 8;
     const visible = safeCats.slice(0, visibleCount);
     if (loading === true && safeCats.length === 0) {
         return (
-            <section className="max-w-7xl mx-auto px-3 sm:px-6" aria-busy="true" data-testid="categories-loading">
+            <section className="max-w-7xl mx-auto px-[14px] sm:px-6" aria-busy="true" data-testid="categories-loading">
                 <div className="h-6 w-32 rounded-lg bg-[var(--surface-elevated)] animate-pulse mb-3"></div>
-                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-7 gap-2 sm:gap-3">
-                    {Array.from({ length: 7 }).map((_, i) => <div key={i} className="h-20 rounded-2xl bg-[var(--surface-elevated)] animate-pulse"></div>)}
+                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-3">
+                    {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-[104px] rounded-[22px] bg-[var(--skeleton)] animate-pulse"></div>)}
                 </div>
             </section>
         );
     }
     if (safeCats.length === 0) return null;
     return (
-        <section className="max-w-7xl mx-auto px-3 sm:px-6">
+        <section className="max-w-7xl mx-auto px-[14px] sm:px-6">
             <div className="flex items-center justify-between mb-3">
-                <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{safeT("sec_categories")}</h2>
-                <button data-testid="toggle-categories" onClick={safeToggle} className="text-xs text-[var(--primary)] font-bold font-arabic flex items-center gap-1">
+                <h2 className="font-arabic font-bold text-[19px] text-[var(--text)]">{safeT("sec_categories")}</h2>
+                <button data-testid="toggle-categories" onClick={safeToggle} className="min-h-[48px] px-2 text-[13px] text-[var(--primary-text)] font-bold font-arabic flex items-center gap-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                     {safeExpanded ? tr("عرض أقل") : tr("عرض الكل")} <ChevronDown className={`w-3.5 h-3.5 transition-transform ${safeExpanded ? "rotate-180" : ""}`} />
                 </button>
             </div>
-            <div className={`grid ${safeExpanded ? "grid-cols-4 sm:grid-cols-6 lg:grid-cols-8" : "grid-cols-4 sm:grid-cols-6 lg:grid-cols-7"} gap-2 sm:gap-3`}>
+            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-3">
                 {visible.map((c, i) => {
                     return (
                         <Link key={c.key} to={`/category/${encodeURIComponent(c.key)}`} data-testid={`cat-${c.key}`}
-                            className="group flex flex-col items-center gap-1.5 p-2 sm:p-3 rounded-2xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-md hover:-translate-y-0.5 transition-all animate-fade-up"
+                            className="group flex min-h-[48px] flex-col items-center gap-1.5 rounded-[22px] p-1 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] animate-fade-up"
                             style={{ animationDelay: `${Math.min(i, 50) * 20}ms` }}>
-                            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[var(--primary)]/15 group-hover:bg-[var(--primary)]/25 flex items-center justify-center transition-all">
-                                <PremiumCategoryIcon categoryKey={c.key} size={24} className="text-[var(--primary)]" />
-                            </div>
-                            <span className="font-arabic font-bold text-xs sm:text-xs text-[var(--text)] text-center line-clamp-1">{safePick(c)}</span>
+                            <CategoryIcon category={c.key} size={64} />
+                            <span className="font-arabic font-bold text-[13px] text-[var(--text)] text-center line-clamp-1">{safePick(c)}</span>
                         </Link>
                     );
                 })}
@@ -335,28 +399,27 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
     const safeT = (v) => { try { const r = typeof t === "function" ? t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
     const safeSetLayout = (v) => { try { if (typeof setLayout === "function") setLayout(v === "wide" ? "wide" : "grid"); } catch (_) {} };
     return (
-        <section className="max-w-7xl mx-auto px-3 sm:px-6">
+        <section className="max-w-7xl mx-auto px-[14px] sm:px-6">
             <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
                 <div>
-                    <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{safeT("sec_nearby")}</h2>
-                    <p className="text-xs sm:text-xs text-[var(--text-muted)] font-arabic-body">{safeT("sec_nearby_sub")}</p>
+                    <h2 className="font-arabic font-bold text-[19px] text-[var(--text)]">{safeT("sec_nearby")}</h2>
+                    <p className="text-[13px] text-[var(--text-muted)] font-arabic-body">{safeT("sec_nearby_sub")}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <div className="bg-[var(--surface-elevated)] rounded-full p-1 flex border border-[var(--border)]">
-                        <button data-testid="safeLayout-grid" onClick={() => safeSetLayout("grid")} className={`px-2.5 py-1 rounded-full text-xs font-arabic font-bold ${safeLayout === "grid" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_grid")}</button>
-                        <button data-testid="safeLayout-wide" onClick={() => safeSetLayout("wide")} className={`px-2.5 py-1 rounded-full text-xs font-arabic font-bold ${safeLayout === "wide" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_wide")}</button>
+                    <div className="bg-[var(--surface)] rounded-full p-1 flex border border-[var(--border)]">
+                        <button data-testid="safeLayout-grid" onClick={() => safeSetLayout("grid")} className={`min-h-[44px] px-3 rounded-full text-[13px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "grid" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_grid")}</button>
+                        <button data-testid="safeLayout-wide" onClick={() => safeSetLayout("wide")} className={`min-h-[44px] px-3 rounded-full text-[13px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "wide" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_wide")}</button>
                     </div>
                 </div>
             </div>
             {safeLoading ? (
                 <div className={safeLayout === "wide" ? "space-y-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"}>
-                    {Array.from({ length: 8 }).map((_, i) => <div key={i} className={`${safeLayout === "wide" ? "h-28" : "aspect-[4/3]"} rounded-2xl bg-[var(--surface-elevated)] animate-pulse`}></div>)}
+                    {Array.from({ length: 8 }).map((_, i) => <div key={i} className={`${safeLayout === "wide" ? "h-28" : "aspect-[4/3]"} rounded-[20px] bg-[var(--skeleton)] animate-pulse`}></div>)}
                 </div>
             ) : safeListings.length === 0 ? (
-                <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)]" data-testid="home-empty">
-                    <p className="font-arabic font-black text-base text-[var(--text)] mb-1">{tr("السوق يبدأ بإعلانك")}</p>
-                    <p className="text-[var(--text-muted)] font-arabic-body text-sm mb-4">{tr("لا توجد إعلانات هنا بعد — انشر إعلانك مجانًا وكن أول من يبيع")}</p>
-                    <Link to="/post" data-testid="home-empty-post-btn" className="inline-flex items-center min-h-[48px] bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-6 py-2.5 font-bold text-sm hover:bg-[var(--primary-hover)] font-arabic">{tr("انشر إعلانك مجانًا")}</Link>
+                <div className="bg-[var(--surface)] rounded-[20px] p-8 text-center border border-[var(--border)]" data-testid="home-empty">
+                    <p className="font-arabic font-bold text-[19px] text-[var(--text)] mb-4">{tr("كن أول من يعلن في مدينتك")}</p>
+                    <Link to="/post" data-testid="home-empty-post-btn" className="inline-flex items-center gap-1 min-h-[48px] rounded-full px-6 py-2.5 font-bold text-sm font-arabic focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" style={{ backgroundColor: "var(--lime)", color: "var(--on-lime)" }}><Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" />{tr("أضف إعلانك")}</Link>
                 </div>
             ) : safeLayout === "wide" ? (
                 <div className="space-y-3">
@@ -382,7 +445,7 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
                     {safeLoadingMore && (
                         <div className={safeLayout === "wide" ? "space-y-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"}>
                             {Array.from({ length: 4 }).map((_, i) => (
-                                <div key={i} className={`${safeLayout === "wide" ? "h-28" : "aspect-[4/3]"} rounded-2xl bg-[var(--surface-elevated)] animate-pulse`}></div>
+                                <div key={i} className={`${safeLayout === "wide" ? "h-28" : "aspect-[4/3]"} rounded-[20px] bg-[var(--skeleton)] animate-pulse`}></div>
                             ))}
                         </div>
                     )}
@@ -398,15 +461,15 @@ function WideListingCard({ listing }) {
     if (!safeListing) return null;
     const safeImage = safeListing.images[0] || "";
     return (
-        <Link to={`/listing/${encodeURIComponent(safeListing.id)}`} className="group flex bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-lg transition-all">
-            <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-elevated)]">
+        <Link to={`/listing/${encodeURIComponent(safeListing.id)}`} className="group flex bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary-strong)] hover:shadow-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+            <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-sunken)]">
                 {safeImage ? (
                     <img src={optimizeImage(safeImage, { w: 480 })} srcSet={buildSrcSet(safeImage, [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt={safeListing.title} loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                ) : <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-2 p-3 text-center"><span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={safeListing.category} subcategoryKey={safeListing.subcategory} size={30} /></span><span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-3">{safeListing.title}</span></div>}
+                ) : <div className="w-full h-full bg-[var(--category-bg)] flex flex-col items-center justify-center gap-2 p-3 text-center"><CategoryIcon category={safeListing.category} size={56} /><span className="text-[13px] font-arabic font-bold text-[var(--text)] line-clamp-3">{safeListing.title}</span></div>}
             </div>
             <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">
                 <div>
-                    <h3 className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] line-clamp-2 mb-1 group-hover:text-[var(--primary)]">{safeListing.title}</h3>
+                    <h3 className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] line-clamp-2 mb-1 group-hover:text-[var(--primary-text)]">{safeListing.title}</h3>
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2">{safeListing.description}</p>
                 </div>
                 <div className="flex items-baseline justify-between mt-2 gap-2">
@@ -423,14 +486,10 @@ function CTASection({ t, user }) {
     const safeT = (v) => { try { const r = typeof t === "function" ? t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
     if (hasUser) return null;
     return (
-        <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-6">
-            <div className="rounded-3xl bg-gradient-to-r from-[var(--secondary)] to-[#1A2952] dark:from-[var(--surface)] dark:to-[var(--surface-elevated)] p-5 sm:p-10 border border-[var(--border)] relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-[var(--primary)]/10 rounded-full blur-3xl"></div>
-                <div className="relative">
-                    <h3 className="font-arabic font-black text-lg sm:text-2xl text-white dark:text-[var(--text)] mb-2">{tr("انضم اليوم — مجاناً تماماً")}</h3>
-                    <p className="text-white/80 dark:text-[var(--text-muted)] font-arabic-body mb-4 text-xs sm:text-sm">{tr("سجّل في دقيقة وابدأ البيع والشراء")}</p>
-                    <Link to="/register" data-testid="cta-register-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-5 py-2 font-bold text-xs sm:text-sm hover:bg-[var(--primary-hover)] font-arabic">{safeT("register")}</Link>
-                </div>
+        <section className="max-w-7xl mx-auto px-[14px] sm:px-6 mt-6">
+            <div className="rounded-[20px] bg-[var(--secondary)] p-5 sm:p-10">
+                <h3 className="font-arabic font-bold text-[19px] sm:text-[24px] text-[var(--secondary-fg)] mb-2">{tr("انضم اليوم — مجاناً تماماً")}</h3>
+                <Link to="/register" data-testid="cta-register-btn" className="mt-2 inline-flex min-h-[48px] items-center rounded-full bg-[var(--primary)] px-5 py-2 font-arabic text-sm font-bold text-[var(--on-primary)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{safeT("register")}</Link>
             </div>
         </section>
     );

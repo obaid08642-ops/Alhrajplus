@@ -477,7 +477,7 @@ export default function IntentLandingPage(props) {
     const otherCities = safeSiblingCities
         .filter((n) => String(n.id) !== String(effectiveCityId)).slice(0, 12);
     const safeOtherCities = otherCities;
-    const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors";
+    const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary-text)] transition-colors";
 
     const linkSection = (title, links) => {
         const safeTitle = safeStr(title, 300);
@@ -566,16 +566,16 @@ export default function IntentLandingPage(props) {
             />
             <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6" data-testid={`intent-${safeKind}`}>
                 <nav aria-label={tr("مسار التنقل")} className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)] mb-3">
-                    <Link to="/" className="hover:text-[var(--primary)]">{tr("الرئيسية")}</Link>
+                    <Link to="/" className="hover:text-[var(--primary-text)]">{tr("الرئيسية")}</Link>
                     {categoryKey && (<>
                         <span aria-hidden="true">/</span>
                         <Link
                             to={`/category/${enc(categoryKey)}${effectiveCountry ? `?country_code=${enc(effectiveCountry)}` : ""}`}
-                            className="hover:text-[var(--primary)]">{safeCategoryName}</Link>
+                            className="hover:text-[var(--primary-text)]">{safeCategoryName}</Link>
                     </>)}
                     {hasCity && safeCityName && safeKind !== "city" && (<>
                         <span aria-hidden="true">/</span>
-                        <Link to={`/city/${enc(effectiveCityId)}`} className="hover:text-[var(--primary)]">{safeCityName}</Link>
+                        <Link to={`/city/${enc(effectiveCityId)}`} className="hover:text-[var(--primary-text)]">{safeCityName}</Link>
                     </>)}
                     <span aria-hidden="true">/</span>
                     <span className="text-[var(--text)] font-bold">{safeHeading}</span>
@@ -623,8 +623,8 @@ export default function IntentLandingPage(props) {
                             ))}
                         </div>
                     ) : safeLoadError || gridEmptyButCounted ? (
-                        <div data-testid="intent-load-error" className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-red-500/30">
-                            <p className="text-red-700 font-arabic-body mb-4">{tr("تعذر تحميل البيانات")}</p>
+                        <div data-testid="intent-load-error" className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--danger)]/30">
+                            <p className="text-[var(--danger)] font-arabic-body mb-4">{tr("تعذر تحميل البيانات")}</p>
                             <button data-testid="intent-retry" onClick={() => setReloadTick((t) => (safeInt(t, 1000000) % 1000000) + 1)}
                                 className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">
                                 {tr("إعادة المحاولة")}

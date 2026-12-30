@@ -3,6 +3,7 @@ import api, { formatApiError, tokenStore } from "@/lib/api";
 import { unsubscribeWebPush } from "@/lib/webPush";
 import { syncProfileLanguage } from "@/contexts/I18nContext";
 import { classifySessionError, readCachedUser, writeCachedUser, clearCachedUser } from "@/lib/authSession";
+import { purgePrivateDataOnLogout } from "@/lib/syncWiring";
 
 const isRecord = (v) => {
     try { return !!v && typeof v === "object" && !Array.isArray(v); }
@@ -427,6 +428,9 @@ export function AuthProvider({ children }) {
             try { await withTimeout(api.post("/auth/logout"), 5000); } catch (_) {}
             try { tokenStore.clear(); } catch (_) {}
             clearCachedUser(sessionStore());
+            // S21 shared device: outbox/dead/chat queues/draft
+            // snapshots/media blobs must not survive logout.
+            try { await withTimeout(purgePrivateDataOnLogout(), 3000); } catch (_) {}
             // Invalidate any auth flight started DURING this logout too:
             // its late response must not resurrect a session (or a token)
             // after logout has already cleared both.

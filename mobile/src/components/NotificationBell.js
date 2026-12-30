@@ -10,6 +10,7 @@ import { useAuth } from "../AuthContext";
 import { onNotificationReceived } from "../notifications";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 
 
 // Unread count is a badge number, never a coerced guess: only a real
@@ -25,7 +26,7 @@ export function unreadCountOf(data) {
     return Math.min(n, 1000000);
 }
 
-export default function NotificationBell({ tintLight = false }) {
+export default function NotificationBell({ tintLight = false }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const nav = useNavigation();
     const { t } = useI18n();
     const navAtRef = useRef(0);
@@ -78,7 +79,7 @@ export default function NotificationBell({ tintLight = false }) {
             hitSlop={6}
             activeOpacity={0.8}
         >
-            <Bell size={20} color={light ? "#fff" : colors.text} />
+            <Bell size={20} color={light ? palette.surface : palette.text} />
             {count > 0 && (
                 <View style={styles.badge} testID="notification-bell-badge">
                     <Text style={styles.badgeText}>{count > 99 ? "99+" : count}</Text>
@@ -88,22 +89,22 @@ export default function NotificationBell({ tintLight = false }) {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
     btn: {
         width: 42, height: 42, borderRadius: 999,
-        backgroundColor: colors.surface,
-        borderWidth: 1, borderColor: colors.border,
+        backgroundColor: palette.surface,
+        borderWidth: 1, borderColor: palette.border,
         alignItems: "center", justifyContent: "center",
         position: "relative",
     },
-    btnLight: { backgroundColor: "rgba(255,255,255,0.15)", borderColor: "rgba(255,255,255,0.3)" },
+    btnLight: { backgroundColor: palette.onMediaSoft, borderColor: palette.onMediaSoft },
     badge: {
         position: "absolute", top: -3, right: -3,
         minWidth: 18, height: 18, borderRadius: 999,
-        backgroundColor: "#EF4444",
+        backgroundColor: palette.notify,
         paddingHorizontal: 5,
         alignItems: "center", justifyContent: "center",
-        borderWidth: 2, borderColor: colors.bg,
+        borderWidth: 2, borderColor: palette.bg,
     },
-    badgeText: { color: "#fff", fontSize: 9, fontWeight: "900" },
+    badgeText: { color: palette.onMedia, fontSize: 11, fontWeight: "900" },
 });

@@ -221,28 +221,28 @@ export default function UsersPanel({ country = "ALL" }) {
             <div className="flex flex-wrap items-center gap-1.5" data-testid="users-segments">
                 {USER_SEGMENTS.map((seg) => (
                     <button key={seg.key} type="button" data-testid={`users-segment-${seg.key}`} aria-pressed={segment === seg.key} onClick={() => setSegment(seg.key)}
-                        className={`min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold border ${segment === seg.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text-muted)]"}`}>
+                        className={`min-h-[44px] px-3 rounded-full text-xs font-arabic font-bold border ${segment === seg.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text-muted)]"}`}>
                         {tr(seg.label)} <span className="font-latin">({counts[seg.key] || 0})</span>
                     </button>
                 ))}
                 <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{scope === "ALL" ? tr("النطاق: كل الدول") : `${tr("معزول على دولة")}: ${scope}`}</span>
                 <span className="ms-auto flex flex-wrap gap-1.5">
-                    <button type="button" data-testid="users-export-csv" onClick={exportCsv} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] inline-flex items-center gap-1"><Download className="w-3.5 h-3.5" />CSV</button>
-                    <button type="button" data-testid="users-save-view" onClick={saveView} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] inline-flex items-center gap-1"><Bookmark className="w-3.5 h-3.5" />{tr("حفظ العرض")}</button>
+                    <button type="button" data-testid="users-export-csv" onClick={exportCsv} className="min-h-[44px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] inline-flex items-center gap-1"><Download className="w-3.5 h-3.5" />CSV</button>
+                    <button type="button" data-testid="users-save-view" onClick={saveView} className="min-h-[44px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] inline-flex items-center gap-1"><Bookmark className="w-3.5 h-3.5" />{tr("حفظ العرض")}</button>
                 </span>
             </div>
             {views.length > 0 && (
                 <div className="flex flex-wrap gap-1.5" data-testid="users-saved-views">
-                    {views.map((v) => <button key={v.name} type="button" onClick={() => applyView(v)} className="min-h-[36px] px-2.5 rounded-full text-[11px] font-arabic font-bold bg-[var(--surface-elevated)] text-[var(--text-muted)]">{v.name}</button>)}
+                    {views.map((v) => <button key={v.name} type="button" onClick={() => applyView(v)} className="min-h-[44px] px-2.5 rounded-full text-[11px] font-arabic font-bold bg-[var(--surface-elevated)] text-[var(--text-muted)]">{v.name}</button>)}
                 </div>
             )}
             {selected.size > 0 && (
                 <div className="flex flex-wrap items-center gap-2 bg-[var(--surface)] border border-[var(--border)] rounded-2xl px-3 py-2" data-testid="users-bulk-bar">
-                    <CheckSquare className="w-4 h-4 text-[var(--primary)]" />
+                    <CheckSquare className="w-4 h-4 text-[var(--primary-text)]" />
                     <span className="text-xs font-arabic font-bold text-[var(--text)]">{selected.size} {tr("محدد")}</span>
-                    <button type="button" data-testid="users-bulk-verify" onClick={() => runBulk("verify")} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--primary)]/15 text-[var(--primary)]">{tr("توثيق المحدد")}</button>
-                    <button type="button" data-testid="users-bulk-unban" onClick={() => runBulk("unban")} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--success)]/15 text-[var(--success)]">{tr("إلغاء حظر المحدد")}</button>
-                    <button type="button" onClick={() => setSelected(new Set())} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("إلغاء التحديد")}</button>
+                    <button type="button" data-testid="users-bulk-verify" onClick={() => runBulk("verify")} className="min-h-[44px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--primary)]/15 text-[var(--primary-text)]">{tr("توثيق المحدد")}</button>
+                    <button type="button" data-testid="users-bulk-unban" onClick={() => runBulk("unban")} className="min-h-[44px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--success)]/15 text-[var(--success)]">{tr("إلغاء حظر المحدد")}</button>
+                    <button type="button" onClick={() => setSelected(new Set())} className="min-h-[44px] px-3 rounded-full text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("إلغاء التحديد")}</button>
                     <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{tr("الحظر لا يكون جماعيًا ولا تلقائيًا أبدًا — قرار فردي مؤكد فقط.")}</span>
                 </div>
             )}
@@ -262,7 +262,7 @@ export default function UsersPanel({ country = "ALL" }) {
                         <span className="text-xs text-[var(--text-muted)] font-latin">{row.deleted_at ? new Date(row.deleted_at).toISOString().slice(0, 16).replace("T", " ") : "—"}</span>
                         <button type="button" disabled={busyId === row.id} data-testid={`user-erase-${row.id}`}
                             onClick={() => eraseAccount(row)}
-                            className="ms-auto bg-red-500/15 text-red-500 px-3 py-1 min-h-[48px] rounded-full text-xs font-arabic font-bold disabled:opacity-50">
+                            className="ms-auto bg-[var(--danger)]/15 text-[var(--danger)] px-3 py-1 min-h-[48px] rounded-full text-xs font-arabic font-bold disabled:opacity-50">
                             {tr("حذف")}
                         </button>
                     </div>
@@ -286,19 +286,19 @@ export default function UsersPanel({ country = "ALL" }) {
                                 <tr key={u.id} className="border-t border-[var(--border)] hover:bg-[var(--surface-elevated)]/50">
                                     <td className="p-3"><input type="checkbox" aria-label={tr("تحديد")} data-testid={`user-select-${u.id}`} checked={selected.has(u.id)} onChange={() => toggleSelect(u.id)} className="w-5 h-5 accent-[var(--primary)]" /></td>
                                     <td className="p-3 font-bold text-[var(--text)]">
-                                        <button type="button" data-testid={`user-open-${u.id}`} onClick={() => setActiveUserId(u.id)} className="text-start min-h-[48px] inline-flex items-center hover:text-[var(--primary)] hover:underline">{u.name}</button>
+                                        <button type="button" data-testid={`user-open-${u.id}`} onClick={() => setActiveUserId(u.id)} className="text-start min-h-[48px] inline-flex items-center hover:text-[var(--primary-text)] hover:underline">{u.name}</button>
                                     </td>
                                     <td className="p-3 text-[var(--text-muted)] hidden sm:table-cell text-xs">{u.email}</td>
                                     <td className="p-3 text-[var(--text-muted)]">{u.country_code}</td>
                                     <td className="p-3">
-                                        {u.banned ? <span className="text-red-500 font-bold">{tr("محظور")}</span> : u.verified ? <span className="text-[var(--success)] font-bold">{tr("موثّق")}</span> : <span className="text-[var(--text-muted)]">{tr("عادي")}</span>}
+                                        {u.banned ? <span className="text-[var(--danger)] font-bold">{tr("محظور")}</span> : u.verified ? <span className="text-[var(--success)] font-bold">{tr("موثّق")}</span> : <span className="text-[var(--text-muted)]">{tr("عادي")}</span>}
                                     </td>
                                     <td className="p-3 flex gap-1">
-                                        {!u.verified && <button type="button" disabled={busyId === u.id} data-testid={`user-verify-${u.id}`} onClick={() => actRow(u, "verify")} className="bg-[var(--primary)]/15 text-[var(--primary)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق")}</button>}
+                                        {!u.verified && <button type="button" disabled={busyId === u.id} data-testid={`user-verify-${u.id}`} onClick={() => actRow(u, "verify")} className="bg-[var(--primary)]/15 text-[var(--primary-text)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق")}</button>}
                                         {u.banned ? (
                                             <button type="button" disabled={busyId === u.id} data-testid={`user-unban-${u.id}`} onClick={() => actRow(u, "unban")} className="bg-[var(--success)]/15 text-[var(--success)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء حظر")}</button>
                                         ) : (
-                                            <button type="button" disabled={busyId === u.id} data-testid={`user-ban-${u.id}`} onClick={() => actRow(u, "ban")} className="bg-red-500/15 text-red-500 px-3 py-1 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("حظر")}</button>
+                                            <button type="button" disabled={busyId === u.id} data-testid={`user-ban-${u.id}`} onClick={() => actRow(u, "ban")} className="bg-[var(--danger)]/15 text-[var(--danger)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("حظر")}</button>
                                         )}
                                     </td>
                                 </tr>
@@ -374,20 +374,20 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
     };
 
     return (
-        <div className="fixed inset-0 z-[200] flex justify-end bg-black/50" data-testid="user-details-drawer" onClick={onClose}>
+        <div className="fixed inset-0 z-[200] flex justify-end bg-[var(--media-overlay)]" data-testid="user-details-drawer" onClick={onClose}>
             <div className="w-full sm:w-[480px] max-w-full h-full bg-[var(--bg)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
                 <div className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border)] flex items-center justify-between px-4 py-3">
                     <h3 className="font-arabic font-black text-lg text-[var(--text)]">{tr("تفاصيل المستخدم")}</h3>
                     <button type="button" data-testid="user-drawer-close" onClick={onClose} className="bg-[var(--surface-elevated)] rounded-full w-12 h-12 flex items-center justify-center" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
                 </div>
-                {!data ? <div className="p-8 text-center font-arabic">{tr("جاري التحميل...")}</div> : data.error ? <div className="p-8 text-center text-red-500 font-arabic-body">{tr("تعذر تحميل البيانات")}</div> : (
+                {!data ? <div className="p-8 text-center font-arabic">{tr("جاري التحميل...")}</div> : data.error ? <div className="p-8 text-center text-[var(--danger)] font-arabic-body">{tr("تعذر تحميل البيانات")}</div> : (
                     <div className="p-4 space-y-4">
                         {drawerError && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{drawerError}</p>}
                         <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] space-y-2">
                             <div className="flex items-center gap-3">
                                 {data.user?.avatar_url
                                     ? <img src={data.user.avatar_url} alt={data.user.name || ""} loading="lazy" decoding="async" width={56} height={56} className="w-14 h-14 rounded-full object-cover" />
-                                    : <div className="w-14 h-14 rounded-full bg-[var(--primary)]/15 flex items-center justify-center font-arabic font-black text-[var(--primary)] text-xl">{(data.user?.name || "?")[0]}</div>
+                                    : <div className="w-14 h-14 rounded-full bg-[var(--primary)]/15 flex items-center justify-center font-arabic font-black text-[var(--primary-text)] text-xl">{(data.user?.name || "?")[0]}</div>
                                 }
                                 <div className="min-w-0">
                                     <div className="font-arabic font-black text-lg text-[var(--text)] truncate">{data.user?.name}</div>
@@ -405,8 +405,8 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                             <div className="flex flex-wrap gap-2 pt-2">
                                 {!data.user?.verified && <button type="button" data-testid="drawer-verify" disabled={busy} onClick={() => act("verify")} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق الحساب")}</button>}
                                 {data.user?.banned
-                                    ? <button type="button" data-testid="drawer-unban" disabled={busy} onClick={() => act("unban")} className="bg-[var(--success)] text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء الحظر")}</button>
-                                    : <button type="button" data-testid="drawer-ban" disabled={busy} onClick={() => act("ban")} className="bg-red-500 text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("حظر")}</button>
+                                    ? <button type="button" data-testid="drawer-unban" disabled={busy} onClick={() => act("unban")} className="bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء الحظر")}</button>
+                                    : <button type="button" data-testid="drawer-ban" disabled={busy} onClick={() => act("ban")} className="bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("حظر")}</button>
                                 }
                             </div>
                         </div>
@@ -420,7 +420,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                             </div>
                             <div className="flex flex-wrap gap-2">
                                 <button type="button" data-testid="identity-verify" disabled={busy} onClick={() => actIdentity(true)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق الهوية")}</button>
-                                {data.user?.verified && <button type="button" data-testid="identity-revoke" disabled={busy} onClick={() => actIdentity(false)} className="bg-red-500 text-white px-3 py-2 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء التوثيق")}</button>}
+                                {data.user?.verified && <button type="button" data-testid="identity-revoke" disabled={busy} onClick={() => actIdentity(false)} className="bg-[var(--danger)] text-[var(--on-danger)] px-3 py-2 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء التوثيق")}</button>}
                             </div>
                         </div>
 
@@ -428,7 +428,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]" data-testid="user-review-flags">
                                 <h4 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("مؤشرات مراجعة (لا إجراء تلقائي)")}</h4>
                                 <div className="flex flex-wrap gap-1.5">{userReviewFlags(data.stats, data.user).map((f) => (
-                                    <span key={f.key} className={`px-2.5 py-1 rounded-full text-[11px] font-arabic font-bold ${f.level === "high" ? "bg-red-500/15 text-red-500" : f.level === "medium" ? "bg-amber-500/15 text-amber-600" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>{tr(f.label)}</span>
+                                    <span key={f.key} className={`px-2.5 py-1 rounded-full text-[11px] font-arabic font-bold ${f.level === "high" ? "bg-[var(--danger)]/15 text-[var(--danger)]" : f.level === "medium" ? "bg-[var(--warning)]/15 text-[var(--warning)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>{tr(f.label)}</span>
                                 ))}</div>
                                 <p className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-2">{tr("المؤشرات للمراجعة البشرية فقط — لا حظر ولا عقوبة تلقائية.")}</p>
                             </div>
@@ -456,7 +456,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                                 <div className="space-y-1.5">
                                     {(data.trust.criteria || []).map((c) => (
                                         <div key={c.key} className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs">
-                                            <span className={c.earned ? "text-emerald-600 font-bold" : "text-[var(--text-muted)]"}>{c.key}{c.value != null ? ` (${c.value})` : ""}</span>
+                                            <span className={c.earned ? "text-[var(--success)] font-bold" : "text-[var(--text-muted)]"}>{c.key}{c.value != null ? ` (${c.value})` : ""}</span>
                                             <span className="font-latin">{c.points}/{c.max_points}</span>
                                         </div>
                                     ))}
@@ -477,9 +477,9 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                                         <div key={l.id} className="bg-[var(--surface)] rounded-xl border border-[var(--border)] p-2 flex items-center gap-2">
                                             {l.images?.[0] && <img src={l.images[0]} alt={l.title || ""} loading="lazy" decoding="async" width={48} height={48} className="w-12 h-12 rounded-lg object-cover shrink-0" />}
                                             <div className="flex-1 min-w-0">
-                                                <Link to={`/listing/${encodeURIComponent(l.id)}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-xs text-[var(--text)] hover:text-[var(--primary)] block truncate">{l.title}</Link>
+                                                <Link to={`/listing/${encodeURIComponent(l.id)}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-xs text-[var(--text)] hover:text-[var(--primary-text)] block truncate">{l.title}</Link>
                                                 <div className="text-xs text-[var(--text-muted)] font-latin">{l.price} {l.currency} • {l.status} • {l.moderation}</div>
-                                                {l.moderation_flags?.length > 0 && <div className="text-xs text-red-500 font-arabic-body">{tr("علامات")}: {l.moderation_flags.join(", ")}</div>}
+                                                {l.moderation_flags?.length > 0 && <div className="text-xs text-[var(--danger)] font-arabic-body">{tr("علامات")}: {l.moderation_flags.join(", ")}</div>}
                                             </div>
                                         </div>
                                     ))}

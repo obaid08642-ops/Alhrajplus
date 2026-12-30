@@ -5,7 +5,8 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import api, { formatApiError } from "../api";
 import { SITE_URL } from "../siteConfig";
-import { theme } from "../theme";
+import { theme, colors, font } from "../theme";
+import { ErrorState, Skeleton } from "../components/ui";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { checkFavorite, setFavoriteCached } from "../listingFlags";
@@ -91,11 +92,7 @@ const tOf = (fn) => (typeof fn === "function"
 const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
 const labelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
   (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
-const paletteOf = (p) => ({ bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
-  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
-  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
-  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
-  success: "#059669", ...recOf(p) });
+const paletteOf = (p) => ({ ...recOf(colors), ...recOf(p) });
 const insetsOf = (v) => { const r = recOf(v); return {
   top: clampOf(r.top, 0, 200), bottom: clampOf(r.bottom, 0, 200),
   left: clampOf(r.left, 0, 200), right: clampOf(r.right, 0, 200) }; };
@@ -331,10 +328,10 @@ export default function ListingDetailScreen({
     hitSlop={8}
     activeOpacity={0.85}
   >
-    <ChevronRight size={22} color="#fff" strokeWidth={2.6} />
+    <ChevronRight size={22} color={palette.onMedia} strokeWidth={2.6} />
   </TouchableOpacity>;
-  if (!listing && loadError) return <View style={[styles.center, { backgroundColor: palette.bg }]} testID="listing-detail-error">{backButton}<Text>{t("تعذر تحميل الإعلان")}</Text><TouchableOpacity accessibilityRole="button" onPress={() => { setLoadError(false); setReloadKey(k => k + 1); }} testID="listing-detail-retry" style={{ marginTop: 16, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}><Text style={{ color: "#fff", fontWeight: "800" }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
-  if (!listing) return <View style={[styles.center, { backgroundColor: palette.bg }]} testID="listing-detail-loading">{backButton}<Text>{t("جاري التحميل...")}</Text></View>;
+  if (!listing && loadError) return <View style={{ flex: 1, backgroundColor: palette.bg, justifyContent: "center" }} testID="listing-detail-error">{backButton}<View testID="listing-detail-retry"><ErrorState title={t("تعذر تحميل الإعلان")} retryLabel={t("إعادة المحاولة")} onRetry={() => { setLoadError(false); setReloadKey(k => k + 1); }} /></View></View>;
+  if (!listing) return <View style={{ flex: 1, backgroundColor: palette.bg }} testID="listing-detail-loading-skeleton">{backButton}<View testID="listing-detail-loading"><Skeleton variant="card" /><View style={{ paddingHorizontal: 14, gap: 10 }}><Skeleton variant="text" lines={3} /><Skeleton variant="list" lines={2} /></View></View></View>;
   const isOwner = user && user.id === listing.user_id;
 
   // Phase 2 safety: ensure phone_full is a dial-coded international number
@@ -763,11 +760,12 @@ export default function ListingDetailScreen({
           width: SCREEN_W
         }]} resizeMode="cover" />
                             </TouchableOpacity>} testID="mobile-image-carousel" /> : <View style={[styles.mainImage, styles.ph]} testID="listing-text-cover"><Text style={styles.phLabel}>{typeBadge}</Text><Text style={styles.phTitle} numberOfLines={3}>{listing.title}</Text>{place ? <Text style={styles.phText}>{place}</Text> : null}</View>}
+                {listing.images?.length > 0 && <View testID="listing-image-counter" pointerEvents="none" style={{ position: "absolute", bottom: 10, insetInlineEnd: 12, backgroundColor: palette.mediaOverlay, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "800" }}>{Math.min(activeImg + 1, listing.images.length)} / {listing.images.length}</Text></View>}
                 {listing.images?.length > 1 && <View style={styles.dotsRow} pointerEvents="none">
                         {listing.images.map((_, i) => <View key={i} style={[styles.dot, i === activeImg && styles.dotActive]} />)}
                     </View>}
-                {listing.custom_fields?.model_3d_url && <TouchableOpacity onPress={() => setShow3D(true)} style={[styles.model3dBtn, { top: 54, backgroundColor: "#7C3AED" }]} testID="mobile-open-3d-btn" activeOpacity={0.85} accessibilityRole="button">
-                        <Box size={14} color="#fff" /><Text style={styles.model3dText}>3D</Text>
+                {listing.custom_fields?.model_3d_url && <TouchableOpacity onPress={() => setShow3D(true)} style={[styles.model3dBtn, { top: 54, backgroundColor: palette.primary }]} testID="mobile-open-3d-btn" activeOpacity={0.85} accessibilityRole="button">
+                        <Box size={14} color={palette.onPrimary} /><Text style={styles.model3dText}>3D</Text>
                     </TouchableOpacity>}
             </View>
 
@@ -796,7 +794,7 @@ export default function ListingDetailScreen({
                         <Text style={styles.smallBtnText}>{t("تعديل")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={togglePauseResume} style={[styles.smallBtn, {
-        backgroundColor: listing.status === "paused" ? "#10B981" : "#F59E0B"
+        backgroundColor: listing.status === "paused" ? palette.success : palette.warning
       }]} testID="owner-pause-resume-btn" accessibilityRole="button">
                         <Text style={styles.smallBtnText}>{listing.status === "paused" ? t("استئناف") : t("إيقاف مؤقت")}</Text>
                     </TouchableOpacity>
@@ -812,7 +810,7 @@ export default function ListingDetailScreen({
           color: palette.secondary
         }]}>{t("تم البيع")}</Text>
                     </TouchableOpacity>}
-                    {listing.status === "active" && <TouchableOpacity onPress={() => setShowUpgrade(true)} style={[styles.smallBtn, { backgroundColor: "#F59E0B" }]} testID="owner-upgrade-btn" accessibilityRole="button" accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}>
+                    {listing.status === "active" && <TouchableOpacity onPress={() => setShowUpgrade(true)} style={[styles.smallBtn, { backgroundColor: palette.brandBlack }]} testID="owner-upgrade-btn" accessibilityRole="button" accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}>
                         <Text style={styles.smallBtnText}>{featuredState(listing).featured ? t("إعلان مميز بالعملات المكتسبة") : t("ترقية الإعلان بالعملات المكتسبة")}</Text>
                     </TouchableOpacity>}
                     <TouchableOpacity onPress={async () => {
@@ -902,31 +900,31 @@ export default function ListingDetailScreen({
                         <Text style={styles.pausedBannerText}>{t("إعلان منتهٍ")}</Text>
                     </View>}
                 {!!typeBadge && <View style={styles.typeBadge} testID="listing-type-badge"><Text style={styles.typeBadgeText}>{typeBadge}</Text></View>}
+                <View style={styles.priceRow}>
+                    <PriceDisplay listing={listing} size="detail" />
+                    <PriceDropLabelMobile listing={listing} />
+                </View>
                 <View style={styles.titleRow}>
                     <Text style={[styles.title, { flex: 1 }]}>{listing.title}</Text>
                     <TouchableOpacity onPress={toggleFav} style={styles.favBtnDetail} hitSlop={8} testID="mobile-fav-btn" accessibilityLabel={t("حفظ في المفضلة")} accessibilityRole="button">
-                        <Heart size={20} color={fav ? "#EF4444" : palette.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
+                        <Heart size={20} color={fav ? palette.notify : palette.textMuted} fill={fav ? palette.notify : "transparent"} strokeWidth={2.4} />
                     </TouchableOpacity>
                 </View>
                 {!!(place || publishedRel) && <View style={styles.metaRow}>
                         <MapPin size={13} color={palette.textMuted} />
                         <Text style={styles.metaText}>{[place, publishedRel].filter(Boolean).join(" · ")}</Text>
                     </View>}
-                {featuredState(listing).featured && <View testID="listing-featured-badge" style={{ alignSelf: "flex-start", backgroundColor: "rgba(245,158,11,0.18)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginBottom: 8 }}><Text style={{ color: "#B45309", fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? coinsFill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
+                {featuredState(listing).featured && <View testID="listing-featured-badge" style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 12, minHeight: 26, justifyContent: "center", paddingVertical: 4, marginBottom: 8 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? coinsFill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
                 <EarnedCoinsUpgradeModal listing={listing} visible={showUpgrade} onClose={() => setShowUpgrade(false)}
                     onOpenCoins={() => { setShowUpgrade(false); goNav(navigation, "Coins"); }}
                     onDone={(result) => setListing((cur) => cur ? { ...cur, is_featured: true, featured_until: result.featuredUntil || cur.featured_until } : cur)} />
-                <View style={styles.priceRow}>
-                    <PriceDisplay listing={listing} size="detail" />
-                    <PriceDropLabelMobile listing={listing} />
-                </View>
                 {isOwner && listing.status === "active" && String(listing.category || "").toLowerCase() !== "jobs" && <PriceDropPanelMobile listing={listing} />}
                 {!!listing.price_percentile && <PricePercentileBadgeMobile block={listing.price_percentile} onPress={() => goNav(navigation, "StaticPage", { slug: "safety" })} />}
                 {canOfferOrAlert(listing) && <ValuationPanelMobile listingId={listing.id} currency={info.currency} />}
                 {badge?.badge && canOfferOrAlert(listing) && <View style={[styles.badge, {
         borderColor: palette.primary
       }]}>
-                        <Text style={styles.badgeIcon}>{badge.icon}</Text>
+                        <ShieldAlert size={24} color={palette.primaryStrong} />
                         <View style={{
           flex: 1
         }}>
@@ -950,9 +948,9 @@ export default function ListingDetailScreen({
                     <View style={{
           flex: 1
         }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.sellerName}>{listing.seller?.name}</Text>{listing.seller?.verified && <BadgeCheck size={15} color={palette.primary} />}</View>
-                        {listing.seller?.seller_trust?.badge === true && <><Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: "#059669", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text><TrustMeaningMobile trust={listing.seller.seller_trust} /></>}
-                        {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: "#B45309", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.sellerName}>{listing.seller?.name}</Text>{listing.seller?.verified && <BadgeCheck size={18} color={palette.primaryStrong} />}</View>
+                        {listing.seller?.seller_trust?.badge === true && <><Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: palette.success, fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text><TrustMeaningMobile trust={listing.seller.seller_trust} /></>}
+                        {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: palette.warning, fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
                         <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
                         {!!listing.seller?.created_at && <Text style={styles.sellerCity}>{`${t("انضم في")} ${dateTextOf(listing.seller?.created_at)}`}</Text>}
                         <SellerResponseTimeLineMobile data={sellerResponseTime} />
@@ -965,7 +963,7 @@ export default function ListingDetailScreen({
                             </Text>
                         </TouchableOpacity>}
                     <Text style={{
-          color: palette.primary,
+          color: palette.primaryText,
           fontSize: 18,
           marginStart: 4
         }}>›</Text>
@@ -973,14 +971,14 @@ export default function ListingDetailScreen({
 
                 {!isOwner && listing.seller?.id && <View style={styles.contactRow}>
                         <TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88} accessibilityRole="button">
-                            <MessageCircle size={18} color="#fff" strokeWidth={2.6} />
+                            <MessageCircle size={18} color={palette.onPrimary} strokeWidth={2.6} />
                             <Text style={styles.contactSellerText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
                         </TouchableOpacity>
                         {showPhone && <TouchableOpacity onPress={call} style={[styles.contactIconBtn, { backgroundColor: palette.success }]} testID="mobile-call-btn" accessibilityLabel={t("اتصال مباشر")} accessibilityRole="button">
-                                <Phone size={18} color="#fff" />
+                                <Phone size={18} color={palette.onSuccess} />
                             </TouchableOpacity>}
-                        {showPhone && <TouchableOpacity onPress={wa} style={[styles.contactIconBtn, { backgroundColor: "#25D366" }]} testID="mobile-wa-btn" accessibilityLabel={t("واتساب")} accessibilityRole="button">
-                                <MessageCircle size={18} color="#fff" />
+                        {showPhone && <TouchableOpacity onPress={wa} style={[styles.contactIconBtn, { backgroundColor: palette.success }]} testID="mobile-wa-btn" accessibilityLabel={t("واتساب")} accessibilityRole="button">
+                                <MessageCircle size={18} color={palette.onSuccess} />
                             </TouchableOpacity>}
                         <TouchableOpacity onPress={() => setMoreOpen(v => !v)} style={styles.contactMoreBtn} testID="mobile-more-btn" accessibilityLabel={t("المزيد")} accessibilityRole="button">
                             <MoreHorizontal size={18} color={palette.primary} />
@@ -990,8 +988,8 @@ export default function ListingDetailScreen({
                         <Phone size={14} color={palette.primary} />
                         <Text style={styles.moreBtnText}>{numberShown && _normalizedPhone ? _normalizedPhone : t("إظهار الرقم")}</Text>
                     </TouchableOpacity>}
-                {!isOwner && numberShown && _normalizedPhone && <View testID="mobile-payment-safety-warning" style={{ borderWidth: 1, borderColor: "#f59e0b", backgroundColor: "#fffbeb", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8 }}>
-                        <Text style={{ color: "#92400e", fontSize: 12, lineHeight: 18, fontWeight: "700" }}>{t("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</Text>
+                {!isOwner && numberShown && _normalizedPhone && <View testID="mobile-payment-safety-warning" style={{ borderWidth: 1, borderColor: palette.warning, backgroundColor: palette.primaryTintBg, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8 }}>
+                        <Text style={{ color: palette.warning, fontSize: 13, lineHeight: 18, fontWeight: "700" }}>{t("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</Text>
                     </View>}
                 {moreOpen && <View style={styles.moreRow}>
                         <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn" accessibilityRole="button">
@@ -1020,7 +1018,7 @@ export default function ListingDetailScreen({
                                 <ShieldAlert size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مركز السلامة")}</Text>
                             </TouchableOpacity>
                         {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })} style={styles.moreBtn} testID="mobile-report-btn" accessibilityRole="button">
-                                <Flag size={14} color="#DC2626" /><Text style={[styles.moreBtnText, { color: "#DC2626" }]}>{t("الإبلاغ")}</Text>
+                                <Flag size={14} color={palette.danger} /><Text style={[styles.moreBtnText, { color: palette.danger }]}>{t("الإبلاغ")}</Text>
                             </TouchableOpacity>}
                     </View>}
                 {isAuction && <AuctionPanelMobile
@@ -1112,7 +1110,7 @@ export default function ListingDetailScreen({
                 <SellerRatingsMobile listing={listing} navigation={navigation} />
                 <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}{(Number.isInteger(commentsTotal) ? commentsTotal : comments.length) ? ` (${Number.isInteger(commentsTotal) ? commentsTotal : comments.length})` : ""}</Text>
                 {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)} accessibilityRole="button"><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={(v) => setCommentText(textOf(v, 2000))} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={palette.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit" accessibilityRole="button"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError} accessibilityLiveRegion="polite"><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} accessibilityRole="button"><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => gateGuest("comment")} style={styles.commentLogin} testID="mobile-comment-login-btn" accessibilityRole="button"><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
-                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : rowsOf(comments).map(comment => { const parent = comment.parent_id ? rowsOf(comments).find(c => c.id === comment.parent_id) : null; return <View key={comment.id} style={[comment.parent_id ? styles.commentReply : styles.commentCard, recOf(recOf(route).params)?.commentId === comment.id && styles.commentFocused]}>{comment.parent_id ? <Text style={styles.commentDate}>{t("رد على")} {parent?.author?.name || t("تعليق سابق")}</Text> : null}<View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{dateTextOf(comment.created_at)}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction} accessibilityRole="button"><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction} accessibilityRole="button"><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction} accessibilityRole="button"><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>; })}
+                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : rowsOf(comments).map(comment => { const parent = comment.parent_id ? rowsOf(comments).find(c => c.id === comment.parent_id) : null; return <View key={comment.id} style={[comment.parent_id ? styles.commentReply : styles.commentCard, recOf(recOf(route).params)?.commentId === comment.id && styles.commentFocused]}>{comment.parent_id ? <Text style={styles.commentDate}>{t("رد على")} {parent?.author?.name || t("تعليق سابق")}</Text> : null}<View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{dateTextOf(comment.created_at)}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction} accessibilityRole="button"><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction} accessibilityRole="button"><Trash2 size={14} color={palette.danger} /><Text style={[styles.commentActionText, { color: palette.danger }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction} accessibilityRole="button"><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>; })}
                 {Number.isInteger(commentsTotal) && comments.length < commentsTotal && <TouchableOpacity onPress={loadMoreComments} disabled={commentsBusy} style={styles.moreBtn} testID="comments-load-more" accessibilityRole="button"><Text style={styles.moreBtnText}>{commentsBusy ? t("جارٍ التحميل...") : `${t("تحميل المزيد من التعليقات")} (${comments.length}/${commentsTotal})`}</Text></TouchableOpacity>}
             </View>
 
@@ -1187,16 +1185,16 @@ export default function ListingDetailScreen({
         {!isOwner && (isAuction || listing.seller?.id) && (
           <View style={[styles.stickyCta, styles.stickyRow, { paddingBottom: Math.max(insets.bottom, 10) }]}>
             <TouchableOpacity onPress={toggleFav} style={styles.stickyIconBtn} testID="listing-sticky-fav-btn" accessibilityLabel={t("حفظ في المفضلة")} accessibilityRole="button">
-              <Heart size={20} color={fav ? "#EF4444" : palette.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
+              <Heart size={20} color={fav ? palette.notify : palette.textMuted} fill={fav ? palette.notify : "transparent"} strokeWidth={2.4} />
             </TouchableOpacity>
             {!isAuction && showPhone && (
               <TouchableOpacity onPress={call} style={[styles.stickyIconBtn, { backgroundColor: palette.success }]} testID="listing-sticky-call-btn" accessibilityLabel={t("اتصال مباشر")} accessibilityRole="button">
-                <Phone size={19} color="#fff" />
+                <Phone size={19} color={palette.onSuccess} />
               </TouchableOpacity>
             )}
             {!isAuction && showPhone && (
-              <TouchableOpacity onPress={wa} style={[styles.stickyIconBtn, { backgroundColor: "#25D366" }]} testID="listing-sticky-wa-btn" accessibilityLabel={t("واتساب")} accessibilityRole="button">
-                <MessageCircle size={19} color="#fff" />
+              <TouchableOpacity onPress={wa} style={[styles.stickyIconBtn, { backgroundColor: palette.success }]} testID="listing-sticky-wa-btn" accessibilityLabel={t("واتساب")} accessibilityRole="button">
+                <MessageCircle size={19} color={palette.onSuccess} />
               </TouchableOpacity>
             )}
             {isJobListing(listing) && !isSeekerListing(listing) ? (
@@ -1205,7 +1203,7 @@ export default function ListingDetailScreen({
                 style={[styles.stickyBtnContact, { flex: 1 }]}
                 testID="listing-sticky-apply-btn"
                 activeOpacity={0.88} accessibilityRole="button">
-                <MessageCircle size={20} color="#fff" strokeWidth={2.4} />
+                <MessageCircle size={20} color={palette.onPrimary} strokeWidth={2.4} />
                 <Text style={styles.stickyBtnText}>{t("قدّم الآن")}</Text>
               </TouchableOpacity>
             ) : isAuction ? (
@@ -1216,13 +1214,13 @@ export default function ListingDetailScreen({
                 style={[styles.stickyBtnAuction, { flex: 1 }]}
                 testID="listing-sticky-bid-btn"
                 activeOpacity={0.88} accessibilityRole="button">
-                <Gavel size={20} color="#fff" strokeWidth={2.4} />
+                <Gavel size={20} color={palette.onLime} strokeWidth={2.4} />
                 <Text style={styles.stickyBtnText}>{t("مزايدة الآن")}</Text>
               </TouchableOpacity>
             ) : (
               listing.seller?.id && (
                 <TouchableOpacity onPress={openChat} style={[styles.stickyBtnContact, { flex: 1 }]} testID="listing-sticky-contact-btn" activeOpacity={0.88} accessibilityRole="button">
-                  <MessageCircle size={20} color="#fff" strokeWidth={2.4} />
+                  <MessageCircle size={20} color={palette.onPrimary} strokeWidth={2.4} />
                   <Text style={styles.stickyBtnText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
                 </TouchableOpacity>
               )
@@ -1244,10 +1242,10 @@ const makeStyles = (palette) => StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 999,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    backgroundColor: palette.mediaOverlay,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
+    shadowColor: palette.brandBlack,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.30,
     shadowRadius: 8,
@@ -1264,7 +1262,7 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: palette.border,
-    shadowColor: "#000",
+    shadowColor: palette.brandBlack,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.10,
     shadowRadius: 12,
@@ -1275,10 +1273,10 @@ const makeStyles = (palette) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: palette.accent,
-    paddingVertical: 15,
-    borderRadius: 20,
-    shadowColor: "#FF8C00",
+    backgroundColor: palette.lime,
+    minHeight: 52,
+    borderRadius: 999,
+    shadowColor: palette.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.30,
     shadowRadius: 10,
@@ -1290,16 +1288,16 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center",
     gap: 10,
     backgroundColor: palette.primary,
-    paddingVertical: 15,
-    borderRadius: 20,
-    shadowColor: "#89CFF0",
+    minHeight: 52,
+    borderRadius: 999,
+    shadowColor: palette.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.30,
     shadowRadius: 10,
     elevation: 6
   },
   stickyBtnText: {
-    color: "#fff",
+    color: palette.onPrimary,
     fontWeight: "900",
     fontSize: 15
   },
@@ -1309,7 +1307,7 @@ const makeStyles = (palette) => StyleSheet.create({
     alignItems: "center"
   },
   imageWrap: {
-    aspectRatio: 16 / 10,
+    aspectRatio: 4 / 3,
     backgroundColor: palette.surfaceElevated,
     position: "relative"
   },
@@ -1338,10 +1336,10 @@ const makeStyles = (palette) => StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "rgba(255,255,255,0.5)"
+    backgroundColor: palette.onMediaSoft, opacity: 0.55
   },
   dotActive: {
-    backgroundColor: "#fff",
+    backgroundColor: palette.primary,
     width: 18
   },
   thumbs: {
@@ -1351,7 +1349,7 @@ const makeStyles = (palette) => StyleSheet.create({
   thumb: {
     width: 64,
     height: 64,
-    borderRadius: 10,
+    borderRadius: 14,
     overflow: "hidden",
     borderWidth: 2,
     borderColor: "transparent",
@@ -1369,17 +1367,19 @@ const makeStyles = (palette) => StyleSheet.create({
     gap: 8
   },
   smallBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 16,
     borderRadius: safeRadius.full
   },
   smallBtnText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 12
   },
   body: {
-    padding: 16
+    paddingHorizontal: 14,
+    paddingVertical: 16
   },
   // Permanent "Contact Seller" CTA — primary blue, prominent, with soft shadow.
   contactSellerBtn: {
@@ -1391,20 +1391,21 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 20,
     marginTop: 14,
-    shadowColor: "#89CFF0",
+    shadowColor: palette.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 12,
     elevation: 6
   },
   contactSellerText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 15
   },
   title: {
-    fontSize: 20,
-    fontWeight: "900",
+    fontSize: 24,
+    fontFamily: font.headingFamily,
+    fontWeight: "700",
     color: palette.text,
     textAlign: "right"
   },
@@ -1424,7 +1425,7 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 8
   },
-  engagementBtnActive: { backgroundColor: "#FEE2E2" },
+  engagementBtnActive: { backgroundColor: palette.primaryTintBg },
   engagementText: { color: palette.textMuted, fontWeight: "800", fontSize: 12 },
   commentComposer: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginBottom: 12 },
   commentInput: { flex: 1, minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
@@ -1436,14 +1437,14 @@ const makeStyles = (palette) => StyleSheet.create({
   commentCard: { backgroundColor: palette.surfaceElevated, borderRadius: 14, padding: 12, marginBottom: 8 },
   commentMeta: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 5 },
   commentAuthor: { color: palette.text, fontWeight: "900", fontSize: 12 },
-  commentDate: { color: palette.textMuted, fontSize: 10, marginStart: "auto" },
+  commentDate: { color: palette.textMuted, fontSize: 11, marginStart: "auto" },
   commentBody: { color: palette.text, fontSize: 13, lineHeight: 20, textAlign: "right" },
-  replyBanner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8, backgroundColor: "#E0F2FE" },
+  replyBanner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8, backgroundColor: palette.primaryTintBg },
   replyBannerText: { color: palette.text, fontSize: 12, flex: 1, textAlign: "right" },
   replyCancel: { color: palette.primary, fontWeight: "800", fontSize: 12 },
-  commentError: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 10, padding: 9, marginBottom: 10, backgroundColor: "#FEE2E2" },
-  commentErrorText: { color: "#B91C1C", fontSize: 12, flex: 1, textAlign: "right" },
-  commentRetry: { color: "#B91C1C", fontWeight: "800", fontSize: 12 },
+  commentError: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 10, padding: 9, marginBottom: 10, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.danger },
+  commentErrorText: { color: palette.danger, fontSize: 12, flex: 1, textAlign: "right" },
+  commentRetry: { color: palette.danger, fontWeight: "800", fontSize: 12 },
   commentActions: { flexDirection: "row", gap: 14, marginTop: 9, justifyContent: "flex-start" },
   commentAction: { flexDirection: "row", alignItems: "center", gap: 4 },
   commentActionText: { color: palette.primary, fontWeight: "700", fontSize: 11 },
@@ -1457,7 +1458,7 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingVertical: 4,
     marginBottom: 8
   },
-  typeBadgeText: { fontSize: 11, fontWeight: "900", color: palette.primary },
+  typeBadgeText: { fontSize: 11, fontWeight: "900", color: palette.primaryText },
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   favBtnDetail: {
     width: 38, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center",
@@ -1470,11 +1471,11 @@ const makeStyles = (palette) => StyleSheet.create({
     flexGrow: 1, flexBasis: "30%", backgroundColor: palette.surfaceElevated,
     borderRadius: 14, paddingHorizontal: 10, paddingVertical: 8
   },
-  factLabel: { fontSize: 10, color: palette.textMuted, fontWeight: "700" },
+  factLabel: { fontSize: 11, color: palette.textMuted, fontWeight: "700" },
   factValue: { fontSize: 13, color: palette.text, fontWeight: "900", marginTop: 2 },
   locationText: { fontSize: 14, color: palette.text, fontWeight: "700", marginBottom: 4 },
   soldBanner: {
-    backgroundColor: "#ECFDF5", borderRadius: 14, padding: 12, marginBottom: 12,
+    backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.success, borderRadius: 20, padding: 12, marginBottom: 12,
     alignItems: "center"
   },
   contactRow: { flexDirection: "row", alignItems: "stretch", gap: 8, marginTop: 14 },
@@ -1496,7 +1497,7 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 9
   },
   moreBtnText: { fontSize: 12, fontWeight: "800", color: palette.text },
-  phLabel: { fontSize: 15, fontWeight: "900", color: palette.primary, marginBottom: 6 },
+  phLabel: { fontSize: 15, fontWeight: "900", color: palette.primaryText, marginBottom: 6 },
   phTitle: {
     fontSize: 18, fontWeight: "900", color: palette.text, textAlign: "center",
     paddingHorizontal: 24, marginBottom: 6
@@ -1532,7 +1533,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: safeRadius.lg,
     borderWidth: 1,
     marginTop: 10,
-    backgroundColor: "rgba(137,207,240,0.1)"
+    backgroundColor: palette.primaryTintBg
   },
   badgeIcon: {
     fontSize: 24
@@ -1605,7 +1606,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginTop: 8
   },
   ctaText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 14
   },
@@ -1636,12 +1637,12 @@ const makeStyles = (palette) => StyleSheet.create({
     padding: 10,
     borderRadius: safeRadius.md,
     borderWidth: 1,
-    borderColor: "#fca5a5",
+    borderColor: palette.danger,
     alignItems: "center",
-    backgroundColor: "#fee2e2"
+    backgroundColor: palette.surface
   },
   reportText: {
-    color: "#b91c1c",
+    color: palette.danger,
     fontWeight: "800",
     fontSize: 13
   },
@@ -1655,16 +1656,16 @@ const makeStyles = (palette) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: "rgba(137,207,240,0.1)"
+    backgroundColor: palette.primaryTintBg
   },
   priceAlertText: {
-    color: palette.primary,
+    color: palette.primaryText,
     fontWeight: "800",
     fontSize: 13
   },
   zoomBg: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.95)",
+    backgroundColor: palette.brandBlack,
     justifyContent: "center",
     alignItems: "center"
   },
@@ -1679,12 +1680,12 @@ const makeStyles = (palette) => StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.2)",
+    backgroundColor: palette.mediaOverlay,
     justifyContent: "center",
     alignItems: "center"
   },
   zoomCloseText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontSize: 24,
     fontWeight: "900",
     lineHeight: 28
@@ -1696,11 +1697,11 @@ const makeStyles = (palette) => StyleSheet.create({
     position: "absolute",
     top: 54,
     right: 12,
-    backgroundColor: "#7C3AED",
+    backgroundColor: palette.primary,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: safeRadius.full,
-    shadowColor: "#000",
+    shadowColor: palette.brandBlack,
     shadowOpacity: 0.25,
     shadowRadius: 6,
     shadowOffset: {
@@ -1710,13 +1711,13 @@ const makeStyles = (palette) => StyleSheet.create({
     elevation: 4
   },
   model3dText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 12
   },
   pausedBanner: {
-    backgroundColor: "#FEF3C7",
-    borderColor: "#F59E0B",
+    backgroundColor: palette.primaryTintBg,
+    borderColor: palette.warning,
     borderWidth: 1,
     padding: 10,
     borderRadius: safeRadius.md,
@@ -1724,7 +1725,7 @@ const makeStyles = (palette) => StyleSheet.create({
     alignItems: "center"
   },
   pausedBannerText: {
-    color: "#92400E",
+    color: palette.warning,
     fontWeight: "900",
     fontSize: 13
   },
@@ -1740,13 +1741,13 @@ const makeStyles = (palette) => StyleSheet.create({
     borderColor: palette.border
   },
   followBtnText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 11
   },
   priceAlertBtnActive: {
-    backgroundColor: "#F59E0B",
-    borderColor: "#F59E0B"
+    backgroundColor: palette.warning,
+    borderColor: palette.warning
   },
   openMapsBtn: {
     marginTop: 8,
@@ -1764,7 +1765,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   priceModalBg: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    backgroundColor: palette.mediaOverlay,
     justifyContent: "center",
     paddingHorizontal: 24
   },
@@ -1827,7 +1828,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontSize: 13
   },
   priceModalBtnTextOk: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 13
   }

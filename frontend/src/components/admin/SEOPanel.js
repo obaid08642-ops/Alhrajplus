@@ -47,7 +47,7 @@ export default function SEOPanel() {
         : <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
     return (
         <form onSubmit={save} className="bg-[var(--surface)] rounded-2xl p-5 border border-[var(--border)] space-y-3">
-            <h3 className="font-arabic font-black text-lg text-[var(--text)] mb-2 flex items-center gap-2"><SearchIcon className="w-5 h-5 text-[var(--primary)]" /> {tr("إعدادات SEO ومحركات البحث")}</h3>
+            <h3 className="font-arabic font-black text-lg text-[var(--text)] mb-2 flex items-center gap-2"><SearchIcon className="w-5 h-5 text-[var(--primary-text)]" /> {tr("إعدادات SEO ومحركات البحث")}</h3>
             <SEOField label={tr("عنوان الموقع (Title)")} value={seo.site_title} onChange={(v) => edit({ site_title: v.slice(0, 200) })} testid="seo-title" />
             <SEOField label={tr("الوصف (Meta Description)")} value={seo.site_description} onChange={(v) => edit({ site_description: v.slice(0, 500) })} testid="seo-description" textarea />
             <SEOField label={tr("الكلمات المفتاحية")} value={seo.meta_keywords} onChange={(v) => edit({ meta_keywords: v.slice(0, 500) })} testid="seo-keywords" />
@@ -92,7 +92,7 @@ function KeywordEvidence() {
                     placeholder="SA" dir="ltr"
                     className="w-24 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm" />
                 <button type="button" onClick={load} data-testid="keyword-evidence-load"
-                    className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 min-h-[48px] inline-flex items-center rounded-xl font-arabic font-bold text-sm border border-[var(--border)] min-h-[48px]">
+                    className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 min-h-[48px] inline-flex items-center rounded-xl font-arabic font-bold text-sm border border-[var(--border)]">
                     {tr("تحديث")}
                 </button>
             </div>
@@ -166,7 +166,7 @@ function DealPostGenerator() {
                                     await navigator.clipboard.writeText(post.text || "");
                                 } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
                             }}
-                            className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 min-h-[48px] inline-flex items-center rounded-xl font-arabic font-bold text-sm border border-[var(--border)] min-h-[48px]">
+                            className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 min-h-[48px] inline-flex items-center rounded-xl font-arabic font-bold text-sm border border-[var(--border)]">
                             {tr("نسخ النص")}
                         </button>
                         {Object.entries(post.share_intents || {}).map(([name, url]) => (

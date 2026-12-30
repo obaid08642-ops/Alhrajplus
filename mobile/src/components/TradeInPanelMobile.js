@@ -6,11 +6,12 @@ import {
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { colors as palette } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
 // S17 trade-in on car detail (mobile). Declared value is the buyer's
 // own number; the difference is an estimate, never a valuation --
 // the server label is shown verbatim.
-export default function TradeInPanelMobile({ listing, user, onLogin }) {
+export default function TradeInPanelMobile({ listing, user, onLogin }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -74,7 +75,7 @@ export default function TradeInPanelMobile({ listing, user, onLogin }) {
             style={styles.btn} testID="trade-in-submit"
             accessibilityRole="button">
             {busy
-              ? <ActivityIndicator color="#fff" />
+              ? <ActivityIndicator color={palette.onMedia} />
               : <Text style={styles.btnText}>{t("إرسال طلب الاستبدال")}</Text>}
           </TouchableOpacity>
         </View>
@@ -98,7 +99,7 @@ export default function TradeInPanelMobile({ listing, user, onLogin }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   card: {
     backgroundColor: palette.surface, borderRadius: 16, padding: 16,
     marginVertical: 8, borderWidth: 1, borderColor: palette.border,
@@ -115,5 +116,5 @@ const styles = StyleSheet.create({
     backgroundColor: palette.primary, borderRadius: 12,
     paddingVertical: 12, alignItems: "center", marginTop: 12,
   },
-  btnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  btnText: { color: palette.onMedia, fontWeight: "800", fontSize: 14 },
 });

@@ -1,8 +1,9 @@
 // Reusable ListingCard for mobile — mirrors web /app/frontend/src/components/listings/ListingCard.js
-import { View, Text, Image, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, Image, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Heart, MapPin, BadgeCheck, Flame, Camera, Store, User, Scale } from "lucide-react-native";
-import { colors, radius, shadow } from "../theme";
+import { colors, radius, shadow, font } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 import { memo, useEffect, useRef, useState } from "react";
 import api from "../api";
 import { useAuth } from "../AuthContext";
@@ -125,17 +126,20 @@ export function SellerTypeBadgeMobile(props) {
   const sellerType = field(props, "sellerType");
   const tFn = field(safeHookValue(useI18n), "t");
   const t = (v) => { try { const r = typeof tFn === "function" ? tFn(v) : v; return typeof r === "string" && r ? r.slice(0, 500) : v; } catch (_) { return v; } };
+  const palette = { ...colors, ...(field(safeHookValue(useThemeMode), "palette") || {}) };
   if (sellerType !== "trader" && sellerType !== "individual") return null;
   const trader = sellerType === "trader";
   const Icon = trader ? Store : User;
-  return <View testID={`seller-type-${sellerType}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trader ? "rgba(245,158,11,0.16)" : colorOf("surfaceElevated", "#F1F5F9"), borderWidth: 1, borderColor: trader ? "rgba(245,158,11,0.5)" : colorOf("border", "#E2E8F0"), borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
-            <Icon size={10} color={trader ? "#B45309" : colorOf("textMuted", "#64748B")} />
-            <Text style={{ color: trader ? "#B45309" : colorOf("textMuted", "#64748B"), fontSize: 8, fontWeight: "900" }}>{trader ? t("تاجر") : t("فرد")}</Text>
+  return <View testID={`seller-type-${sellerType}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trader ? palette.primaryTintBg : palette.surfaceElevated, borderWidth: 1, borderColor: trader ? palette.primaryTint : palette.border, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
+            <Icon size={12} color={trader ? palette.warning : palette.textMuted} />
+            <Text style={{ color: trader ? palette.warning : palette.textMuted, fontSize: 11, fontWeight: "900" }}>{trader ? t("تاجر") : t("فرد")}</Text>
         </View>;
 }
 function ListingCard(props) {
   const listing = plainCopyOf(field(props, "listing"));
-  const wide = field(props, "wide") === true;
+  const wide = field(props, "wide") === true || field(props, "layout") === "list";
+  const palette = { ...colors, ...(field(safeHookValue(useThemeMode), "palette") || {}) };
+  const styles = makeStyles(palette);
   const highlightQuery = cardTextOf(field(props, "highlightQuery"), 100);
   const i18n = safeHookValue(useI18n);
   const tFn = field(i18n, "t");
@@ -199,10 +203,17 @@ function ListingCard(props) {
         return;
       }
       if (!listingId) return;
-      const { data } = await api.post(`/favorites/${encodeURIComponent(listingId)}/toggle`);
-      const next = data?.favorited === true;
-      if (aliveRef.current) setFav(next);
-      setFavoriteCached(userId, listingId, next);
+      const previous = fav;
+      if (aliveRef.current) setFav(!previous); // optimistic
+      try {
+        const { data } = await api.post(`/favorites/${encodeURIComponent(listingId)}/toggle`);
+        const next = data?.favorited === true;
+        if (aliveRef.current) setFav(next);
+        setFavoriteCached(userId, listingId, next);
+      } catch (_) {
+        if (aliveRef.current) setFav(previous); // rollback
+        try { Alert.alert(t("تعذر تحديث المفضلة، حاول مرة أخرى")); } catch (_) {}
+      }
     } catch (_) {} finally {
       favRef.current = false;
       if (aliveRef.current) setFavBusy(false);
@@ -229,29 +240,29 @@ function ListingCard(props) {
                     {img ? <Image source={{
           uri: thumbUrl(img, 600)
         }} style={styles.wideImg} /> : textCover}
-                    {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
+                    {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={12} color={palette.onMedia} /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
                     <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav, disabled: favBusy, busy: favBusy }} disabled={favBusy} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
-                        <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
+                        <Heart size={16} color={fav ? palette.notify : palette.onMedia} fill={fav ? palette.notify : "transparent"} strokeWidth={2.5} />
                     </TouchableOpacity>
                     <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: compareIds.includes(String(listingId)) }} accessibilityLabel={t("أضف للمقارنة")} onPress={async (e) => { try { e?.stopPropagation?.(); } catch (_) {} await toggleCompare(listingId); }} style={[styles.favBtn, styles.compareBtn, compareIds.includes(String(listingId)) && styles.compareBtnOn]} hitSlop={12} testID={`compare-btn-${listing.id}`}>
-                        <Scale size={16} color="#fff" strokeWidth={2.5} />
+                        <Scale size={16} color={palette.onMedia} strokeWidth={2.5} />
                     </TouchableOpacity>
                     <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 </View>
                 <View style={styles.wideBody}>
+                    <PriceDisplay listing={listing} />
                     <HighlightedText text={title} query={highlightQuery} style={styles.title} />
                 <ModeBadgeMobile listing={listing} />
                 <PossessionBadgeMobile listing={listing} />
                     {facts.length > 0 ? <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text> : null}
-                    {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: "rgba(245,158,11,0.18)", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: "#B45309", fontSize: 9, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
+                    {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 9, minHeight: 22, justifyContent: "center", paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
                     <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
                     <DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
                     <ConfirmedAvailableBadgeMobile listing={listing} compact />
                     {description ? <Text style={styles.desc} numberOfLines={2}>{description}</Text> : null}
                     <View style={styles.wideFoot}>
-                        <PriceDisplay listing={listing} />
                         <View style={styles.cityRow}>
-                            <MapPin size={11} color={colorOf("textMuted", "#64748B")} />
+                            <MapPin size={12} color={palette.textMuted} />
                             <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
                             <SellerTypeBadgeMobile sellerType={listing.seller_type} />
                         </View>
@@ -264,61 +275,59 @@ function ListingCard(props) {
                 {img ? <Image source={{
           uri: thumbUrl(img, 600)
         }} style={styles.img} /> : textCover}
-                {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
+                {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={12} color={palette.onMedia} /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
                 <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav, disabled: favBusy, busy: favBusy }} disabled={favBusy} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
-                    <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
+                    <Heart size={16} color={fav ? palette.notify : palette.onMedia} fill={fav ? palette.notify : "transparent"} strokeWidth={2.5} />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: compareIds.includes(String(listingId)) }} accessibilityLabel={t("أضف للمقارنة")} onPress={async (e) => { try { e?.stopPropagation?.(); } catch (_) {} await toggleCompare(listingId); }} style={[styles.favBtn, styles.compareBtn, compareIds.includes(String(listingId)) && styles.compareBtnOn]} hitSlop={12} testID={`compare-btn-${listing.id}`}>
-                    <Scale size={16} color="#fff" strokeWidth={2.5} />
+                    <Scale size={16} color={palette.onMedia} strokeWidth={2.5} />
                 </TouchableOpacity>
                 <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 {isOwner && status === "paused" && <View style={[styles.statusBadge, {
-        backgroundColor: "#F59E0B"
+        backgroundColor: palette.warning
       }]} testID={`badge-paused-${listing.id}`}>
-                        <Text style={styles.statusText}>{t("⏸ موقوف")}</Text>
+                        <Text style={styles.statusText}>{t("موقوف مؤقتاً")}</Text>
                     </View>}
                 {status === "sold" && <View style={[styles.statusBadge, {
-        backgroundColor: "#10B981"
+        backgroundColor: palette.success
       }]} testID={`badge-sold-${listing.id}`}>
-                        <Text style={styles.statusText}>{t("✓ تم البيع")}</Text>
+                        <Text style={styles.statusText}>{t("تم البيع")}</Text>
                     </View>}
                 {status === "ended" && <View style={[styles.statusBadge, {
-        backgroundColor: "#334155"
+        backgroundColor: palette.secondary
       }]} testID={`badge-ended-${listing.id}`}>
                         <Text style={styles.statusText}>{t("انتهى المزاد")}</Text>
                     </View>}
                 {status === "expired" && <View style={[styles.statusBadge, {
-        backgroundColor: "#334155"
+        backgroundColor: palette.secondary
       }]} testID={`badge-expired-${listing.id}`}>
                         <Text style={styles.statusText}>{t("إعلان منتهٍ")}</Text>
                     </View>}
             </View>
             <View style={styles.body}>
+                <PriceDisplay listing={listing} />
                 <HighlightedText text={title} query={highlightQuery} style={styles.title} />
                 {trustTier && <TrustMeaningMobile trust={listing.seller_trust} compact />}
-                <View style={styles.footer}>
-                    <PriceDisplay listing={listing} />
-                </View>
-                {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: "rgba(245,158,11,0.18)", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: "#B45309", fontSize: 9, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
+                {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 9, minHeight: 22, justifyContent: "center", paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
                     <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
                 <DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
                 <ConfirmedAvailableBadgeMobile listing={listing} compact />
                 {facts.length > 0 && <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text>}
                 <View style={styles.cityRow}>
-                    <MapPin size={10} color={colorOf("textMuted", "#64748B")} />
+                    <MapPin size={12} color={palette.textMuted} />
                     <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
-                    {trustTier && <View testID={`trust-badge-${trustTier}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trustTier === "trusted" ? "#059669" : colorOf("primary", "#0F766E"), borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
-                        <BadgeCheck size={10} color="#fff" />
-                        <Text style={{ color: "#fff", fontSize: 8, fontWeight: "900" }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[trustTier])}</Text>
+                    {trustTier && <View testID={`trust-badge-${trustTier}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trustTier === "trusted" ? palette.success : palette.primary, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
+                        <BadgeCheck size={10} color={palette.onMedia} />
+                        <Text style={{ color: trustTier === "trusted" ? palette.onSuccess : palette.onPrimary, fontSize: 11, fontWeight: "900" }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[trustTier])}</Text>
                     </View>}
                     <SellerTypeBadgeMobile sellerType={listing.seller_type} />
                 </View>
             </View>
         </TouchableOpacity>;
 }
-const styles = StyleSheet.create({
+const makeStyles = (palette) => StyleSheet.create({
   card: {
-    backgroundColor: colorOf("surfaceCard", "#FFFFFF"),
+    backgroundColor: palette.surface,
     borderRadius: 20,
     overflow: "hidden",
     flex: 1,
@@ -328,7 +337,7 @@ const styles = StyleSheet.create({
   },
   imgBox: {
     aspectRatio: 4 / 3,
-    backgroundColor: colorOf("surfaceElevated", "#F1F5F9"),
+    backgroundColor: palette.surfaceElevated,
     position: "relative",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
@@ -341,7 +350,7 @@ const styles = StyleSheet.create({
   imgPlaceholder: {
     width: "100%",
     height: "100%",
-    backgroundColor: colorOf("surfaceElevated", "#F1F5F9")
+    backgroundColor: palette.surfaceElevated
   },
   imageCount: {
     position: "absolute",
@@ -350,61 +359,61 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: palette.mediaOverlay,
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
   imageCountText: {
-    color: "#fff",
-    fontSize: 9,
+    color: palette.onMedia,
+    fontSize: 11,
     fontWeight: "800",
   },
   facts: {
-    fontSize: 10,
-    color: colorOf("textMuted", "#64748B"),
+    fontSize: 11,
+    color: palette.textMuted,
     fontWeight: "600",
     marginTop: 2,
   },
   favBtn: {
     position: "absolute",
-    top: 8,
-    end: 8,
-    width: 30,
-    height: 30,
+    top: 6,
+    end: 6,
+    width: 44,
+    height: 44,
     borderRadius: 999,
-    backgroundColor: "rgba(0,0,0,0.35)",
+    backgroundColor: palette.mediaOverlay,
     alignItems: "center",
     justifyContent: "center"
   },
-  compareBtn: { top: 44 },
-  compareBtnOn: { backgroundColor: "rgba(37,99,235,0.85)" },
+  compareBtn: { top: 56 },
+  compareBtnOn: { backgroundColor: palette.primary },
   statusBadge: {
     position: "absolute",
     top: 8,
-    end: 44,
+    end: 56,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 3
   },
   statusText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "900",
-    color: "#fff"
+    color: palette.onMedia
   },
   body: {
     padding: 10
   },
   title: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "700",
-    color: colorOf("text", "#0F172A"),
+    color: palette.text,
     marginBottom: 4,
     lineHeight: 18
   },
   desc: {
     fontSize: 11,
-    color: colorOf("textMuted", "#64748B"),
+    color: palette.textMuted,
     lineHeight: 16,
     marginTop: 2
   },
@@ -415,18 +424,19 @@ const styles = StyleSheet.create({
     marginTop: 2
   },
   price: {
-    fontSize: 15,
-    fontWeight: "900",
-    color: colorOf("primary", "#0F766E")
+    fontSize: 19,
+    fontFamily: font.headingFamily,
+    fontWeight: "700",
+    color: palette.text
   },
   currency: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "600",
-    color: colorOf("primary", "#0F766E")
+    color: palette.textMuted
   },
   muted: {
-    fontSize: 10,
-    color: colorOf("textMuted", "#64748B"),
+    fontSize: 11,
+    color: palette.textMuted,
     fontWeight: "500"
   },
   cityRow: {
@@ -437,7 +447,7 @@ const styles = StyleSheet.create({
   },
   wide: {
     flexDirection: "row",
-    backgroundColor: colorOf("surfaceCard", "#FFFFFF"),
+    backgroundColor: palette.surface,
     borderRadius: 20,
     overflow: "hidden",
     marginBottom: 10,
@@ -446,7 +456,7 @@ const styles = StyleSheet.create({
   wideImgBox: {
     width: 120,
     height: 120,
-    backgroundColor: colorOf("surfaceElevated", "#F1F5F9"),
+    backgroundColor: palette.surfaceElevated,
     position: "relative"
   },
   textCover: {
@@ -458,13 +468,13 @@ const styles = StyleSheet.create({
   textCoverLabel: {
     fontSize: 13,
     fontWeight: "900",
-    color: colorOf("primary", "#0F766E"),
+    color: palette.primaryText,
     textAlign: "center"
   },
   textCoverTitle: {
     fontSize: 11,
     fontWeight: "600",
-    color: colorOf("textMuted", "#64748B"),
+    color: palette.textMuted,
     textAlign: "center"
   },
   wideImg: {

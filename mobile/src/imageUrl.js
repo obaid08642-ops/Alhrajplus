@@ -6,6 +6,9 @@
 // returned untouched — never guess at a provider we do not own.
 const _TRANSFORM_SEG = /^(?:w|h|c|q|f|ar|g|x|y|z|r|e|l|u|t|dpr|fl|so|eo|du|vc|ac|br|fps|ki|sp|dn|pg|bo|bg|cs|dl|fn|im|ls|oc|oh|ow|pa|pr|rt|sk|vs|if)_[^/]+$/;
 
+// S21 data saver flag, set by syncWiring from NetInfo/manual toggle.
+let _dataSaver = false;
+export function setImageDataSaver(on) { _dataSaver = on === true; }
 export function thumbUrl(uri, width = 600) {
   if (!uri || typeof uri !== "string") return uri;
   // Malformed/hostile strings are returned untouched, never scanned or
@@ -55,10 +58,11 @@ export function thumbUrl(uri, width = 600) {
   // Bool/string widths are malformed (true became w_80, "600" was
   // coerced); only a finite positive number sizes the thumb, else
   // default (a negative width used to clamp to the 80px floor).
-  const w = typeof width === "number" && Number.isFinite(width) && width > 0
+  let w = typeof width === "number" && Number.isFinite(width) && width > 0
     ? Math.max(80, Math.min(1600, Math.round(width) || 600))
     : 600;
-  parts.splice(3, 0, `w_${w},c_limit,q_auto,f_auto`);
+  if (_dataSaver) w = Math.min(w, 400);
+  parts.splice(3, 0, `w_${w},c_limit,${_dataSaver ? "q_auto:low" : "q_auto"},f_auto`);
   parsed.pathname = "/" + parts.join("/");
   return parsed.toString();
 }

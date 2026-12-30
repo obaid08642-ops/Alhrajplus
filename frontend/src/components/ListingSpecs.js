@@ -27,8 +27,8 @@ export default function ListingSpecs({ category, subcategory, customFields, lang
     const categoryKey = category && typeof category === "object" ? category.key : undefined;
     const safeTitle = safeDisplay(title, 200);
     return (
-        <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]" data-testid="listing-specs">
-            {safeTitle ? <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3 break-words">{safeTitle}</h2> : null}
+        <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]" data-testid="listing-specs">
+            {safeTitle ? <h2 className="font-heading font-bold text-[19px] text-[var(--text)] mb-3 break-words">{safeTitle}</h2> : null}
             {sections.map((section) => (
                 <div key={section.key} data-testid={`spec-section-${section.key}`} className="mb-4 last:mb-0">
                     {sections.length > 1 && (
@@ -38,7 +38,7 @@ export default function ListingSpecs({ category, subcategory, customFields, lang
                     )}
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-arabic-body">
                         {section.rows.map((row) => (
-                            <div key={row.key} className="bg-[var(--surface-elevated)] rounded-xl p-3 border border-[var(--border)]">
+                            <div key={row.key} className="bg-[var(--surface-sunken)] rounded-[20px] p-3 border border-[var(--border)]">
                                 <div className="text-xs text-[var(--text-muted)] mb-1 break-words">{safeDisplay(row.label, 120)}</div>
                                 <div className="text-sm font-bold text-[var(--text)] break-words">{safeDisplay(row.value, 500)}</div>
                             </div>

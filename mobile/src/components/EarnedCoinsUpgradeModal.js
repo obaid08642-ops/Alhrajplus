@@ -11,13 +11,14 @@ import {
   fill, featuredState, newIdempotencyKey, normalizeCoinsMe,
   normalizeEconomyConfig, normalizeSpendResult, spendPayload,
 } from "../earnedCoins";
+import { colors } from "../theme";
 
 // Upgrade/featuring modal paid ONLY with referral-earned coins (mobile
 // twin of web EarnedCoinsUpgradeDialog): pick a server package, see
 // cost + balance before/after + feature end, confirm with a stable
 // idempotency key per attempt. No buy/top-up path; insufficient
 // balance points at the Coins (invite) screen.
-export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onDone, onOpenCoins }) {
+export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onDone, onOpenCoins }) { const styles = makeStyles_styles(palette);
   const { t, lang } = useI18n();
   const { palette } = useThemeMode();
   const locale = { ar: "ar-SA", en: "en-US", fr: "fr-FR", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD" }[lang] || "en-US";
@@ -109,7 +110,7 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
         <View style={[styles.sheet, { backgroundColor: palette.surface }]} testID="earned-coins-upgrade-modal">
           <ScrollView>
             <View style={styles.headerRow}>
-              <Sparkles size={20} color="#D97706" />
+              <Sparkles size={20} color={palette.warning} />
               <Text style={[styles.title, { color: palette.text }]}>{t("ترقية الإعلان بالعملات المكتسبة")}</Text>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={styles.iconBtn}>
                 <X size={18} color={palette.textMuted} />
@@ -167,8 +168,8 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
                       testID={`earned-coins-package-${p.id}`}
                       onPress={() => { setProductId(p.id); keyRef.current = ""; setError(""); }}
                       style={[styles.packageBtn,
-                        { borderColor: productId === p.id ? "#F59E0B" : palette.border,
-                          backgroundColor: productId === p.id ? "rgba(245,158,11,0.12)" : palette.surfaceElevated }]}>
+                        { borderColor: productId === p.id ? colors.warning : palette.border,
+                          backgroundColor: productId === p.id ? colors.warningBg : palette.surfaceElevated }]}>
                       <Text style={[styles.packageName, { color: palette.text }]}>
                         {p.name || `${p.kind === "boost" ? t("ترقية الظهور") : p.kind === "feature" ? t("تمييز الإعلان") : ""}${p.kind ? " · " : ""}${durationLabel(p.duration_hours)}`}
                       </Text>
@@ -228,7 +229,7 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
                   style={[styles.confirmBtn,
                     (busy || loading || !product || insufficient || balance === null) && { opacity: 0.5 }]}>
                   {busy
-                    ? <ActivityIndicator color="#fff" />
+                    ? <ActivityIndicator color={palette.onMedia} />
                     : <Text style={styles.confirmText}>{t("أكّد الترقية")}</Text>}
                 </TouchableOpacity>
               )}
@@ -240,16 +241,16 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end", padding: 12 },
+const makeStyles_styles = (palette) => StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: palette.mediaOverlay, justifyContent: "flex-end", padding: 12 },
   sheet: { borderRadius: 24, padding: 20, maxHeight: "92%" },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
   title: { flex: 1, fontSize: 16, fontWeight: "900" },
   iconBtn: { padding: 6 },
   sub: { fontSize: 12, lineHeight: 18, marginBottom: 14 },
   notice: {
-    borderRadius: 16, borderWidth: 1, borderColor: "rgba(245,158,11,0.5)",
-    backgroundColor: "rgba(245,158,11,0.1)", padding: 12, marginBottom: 12,
+    borderRadius: 16, borderWidth: 1, borderColor: palette.warningBg,
+    backgroundColor: palette.warningBg, padding: 12, marginBottom: 12,
   },
   noticeText: { fontSize: 12, lineHeight: 18 },
   sectionLabel: { fontSize: 13, fontWeight: "800", marginBottom: 8 },
@@ -260,8 +261,8 @@ const styles = StyleSheet.create({
   },
   packageName: { fontSize: 14, fontWeight: "900" },
   packageCost: { fontSize: 11, marginTop: 2, textAlign: "center" },
-  doneTitle: { color: "#059669", fontWeight: "900", fontSize: 15 },
-  error: { color: "#DC2626", fontSize: 12, marginTop: 10 },
+  doneTitle: { color: palette.success, fontWeight: "900", fontSize: 15 },
+  error: { color: palette.danger, fontSize: 12, marginTop: 10 },
   actions: { flexDirection: "row", gap: 8, marginTop: 18 },
   cancelBtn: {
     flex: 1, borderWidth: 1, borderRadius: 999, paddingVertical: 12,
@@ -269,7 +270,7 @@ const styles = StyleSheet.create({
   },
   confirmBtn: {
     flex: 2, borderRadius: 999, paddingVertical: 12, alignItems: "center",
-    backgroundColor: "#F59E0B",
+    backgroundColor: palette.warning,
   },
-  confirmText: { color: "#fff", fontWeight: "900", fontSize: 14 },
+  confirmText: { color: palette.onMedia, fontWeight: "900", fontSize: 14 },
 });

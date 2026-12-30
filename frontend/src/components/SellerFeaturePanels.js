@@ -155,7 +155,7 @@ export default function SellerFeaturePanels({ country, userId }) {
 
     return (
         <div className="space-y-5">
-            {error && <div role="alert" className="text-sm text-red-600 font-arabic-body">{error}</div>}
+            {error && <div role="alert" className="text-sm text-[var(--danger)] font-arabic-body">{error}</div>}
 
             <Panel title={tr("جدولة تخفيض السعر تلقائيًا")} testId="dashboard-price-drops">
                 {drops === null ? <p className={muted}>{tr("جاري التحميل...")}</p>
@@ -164,7 +164,7 @@ export default function SellerFeaturePanels({ country, userId }) {
                         <div key={`${safeId(d.id) || "drop"}-${i}`} className={rowCls}>
                             {safeId(d.listing_id) ? (
                                 <Link to={`/listing/${encodeURIComponent(safeId(d.listing_id))}`}
-                                    className="inline-flex min-h-12 items-center font-bold text-[var(--primary)] hover:underline">
+                                    className="inline-flex min-h-12 items-center font-bold text-[var(--primary-text)] hover:underline">
                                     {tr("إعلان")}
                                 </Link>
                             ) : (
@@ -223,7 +223,7 @@ export default function SellerFeaturePanels({ country, userId }) {
                             {sh.active && safeId(sh.sender_id) && safeId(sh.sender_id) === safeId(userId) && safeId(sh.id) && (
                                 <button type="button" onClick={() => stopShare(sh.id)}
                                     data-testid={`stop-share-${safeId(sh.id)}`}
-                                    className="min-h-12 rounded-xl border border-red-300 px-4 py-2 text-xs font-bold text-red-600">
+                                    className="min-h-12 rounded-xl border border-[var(--danger)] px-4 py-2 text-xs font-bold text-[var(--danger)]">
                                     {tr("إيقاف المشاركة")}
                                 </button>
                             )}

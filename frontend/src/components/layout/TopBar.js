@@ -1,6 +1,6 @@
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Search, Globe, Moon, Sun, Mic, Clock, TrendingUp, X, Loader2, Flame, Monitor } from "lucide-react";
-import { useTheme } from "@/contexts/ThemeContext";
+import { Search, Mic, Clock, TrendingUp, X, Loader2, Flame, Plus } from "lucide-react";
+import { ShaaryMark } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import { loginUrlFor } from "@/lib/guestGate";
 import { formatAuthError } from "@/lib/authErrors";
@@ -60,24 +60,13 @@ function normHistory(data) {
     }
     return out;
 }
-const KNOWN_LANGS = ["auto", "ar", "en", "ur", "hi", "bn", "fr"];
-function normLangs(available) {
-    const seen = new Set(); const out = [];
-    for (const l of Array.isArray(available) ? available : []) {
-        if (typeof l !== "string" || !KNOWN_LANGS.includes(l) || seen.has(l)) continue;
-        seen.add(l); out.push(l);
-    }
-    return out;
-}
 const errText = (e, fallback) => formatAuthError(e, tr, fallback);
 
 export default function TopBar() {
-    const { isDark, themeMode, setThemeMode } = useTheme();
     const { user } = useAuth();
-    const { t, lang, setLang, available, isRTL } = useI18n();
+    const { t, lang, isRTL } = useI18n();
     const nav = useNavigate();
     const location = useLocation();
-    const [openMenu, setOpenMenu] = useState(null);
     const [showSugg, setShowSugg] = useState(false);
     const [searchVal, setSearchVal] = useState("");
     const [trending, setTrending] = useState([]);
@@ -95,9 +84,7 @@ export default function TopBar() {
     const voiceRef = useRef(false);
     const historyBusyRef = useRef(new Set());
     const clearBusyRef = useRef(false);
-    const langs = normLangs(available);
     const rtl = isRTL === true;
-    const dark = isDark === true;
     const signedIn = isRecord(user);
     const userKey = signedIn ? safeText(user.id, 128) : "";
 
@@ -118,7 +105,6 @@ export default function TopBar() {
 
     useEffect(() => {
         const close = (e) => {
-            if (!ref.current?.contains(e.target)) setOpenMenu(null);
             if (!searchRef.current?.contains(e.target)) setShowSugg(false);
         };
         document.addEventListener("mousedown", close);
@@ -153,7 +139,7 @@ export default function TopBar() {
     };
 
     const handleSearchKey = (e) => {
-        if (e?.key === "Escape") { setShowSugg(false); setOpenMenu(null); return; }
+        if (e?.key === "Escape") { setShowSugg(false); return; }
         if (e?.key === "Enter") submitSearch(searchVal || e.target?.value);
     };
 
@@ -215,18 +201,25 @@ export default function TopBar() {
         r.onend = () => { voiceRef.current = false; setVoicePhase((p) => p === "listening" ? "success" : p); };
         try { r.start(); } catch (_) { voiceRef.current = false; setVoicePhase("error"); setVoiceStatus(startError); }
     };
-
+    // Batch 2 header (brief): background-colored, brand mark + name
+    // + sign-in, full-width search below on mobile. Language and dark
+    // mode live in the account/settings surface, not here. Desktop is
+    // a recorded derivation (brief is phone-first): one top row with
+    // the search inline and the primary destinations + lime add
+    // action, since the floating bottom bar is mobile-only.
     return (
-        <header className="sticky top-0 z-40 backdrop-blur-xl bg-[var(--primary)] dark:bg-[var(--primary)] border-b border-[var(--primary-hover)]/45 dark:border-white/10 shadow-md">
-            <div className="max-w-7xl mx-auto px-2 sm:px-6 py-2 flex flex-nowrap items-center gap-1.5 sm:gap-2" ref={ref} dir={rtl ? "rtl" : "ltr"}>
-                <Link to="/" className="flex items-center justify-center gap-1 select-none shrink-0 min-w-[48px] min-h-[48px]" data-testid="logo-link">
-                    <img src="/logo-haraj-72.png" alt={tr("شاري")} width={36} height={36} decoding="async" className="w-8 h-8 sm:w-9 sm:h-9 object-contain drop-shadow-md" />
+        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}>
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-[14px] py-2 sm:px-6" ref={ref} dir={rtl ? "rtl" : "ltr"}>
+                <Link to="/" className="flex min-h-[48px] shrink-0 select-none items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" data-testid="logo-link" aria-label={tr("شاري")}>
+                    <ShaaryMark size={36} />
+                    <span className="font-arabic text-[19px] font-bold leading-none text-[var(--text)]">{tr("شاري")}</span>
                 </Link>
 
-                {/* Search with suggestions */}
-                <div className="relative flex-1 min-w-0 max-w-[620px]" ref={searchRef}>
-                    <div className={`flex items-center bg-white/95 dark:bg-[var(--surface)]/90 rounded-full px-2 sm:px-2.5 py-1.5 min-h-[48px] border border-white/30 dark:border-white/10 shadow-sm hover:shadow-md focus-within:shadow-md focus-within:border-white transition-all`}>
-                        <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                {/* Search with suggestions: full width below the brand
+                    row on mobile, inline and flexible on desktop. */}
+                <div className="relative order-3 w-full min-w-0 lg:order-none lg:w-auto lg:max-w-[620px] lg:flex-1" ref={searchRef}>
+                    <div className="flex min-h-[48px] items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 shadow-sm transition-shadow focus-within:border-[var(--primary-strong)] focus-within:shadow-md">
+                        <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                         <input
                             ref={inputRef}
                             data-testid="search-input"
@@ -235,61 +228,60 @@ export default function TopBar() {
                             onFocus={onSearchFocus}
                             placeholder={safeText(t("search_placeholder"), 120)} aria-label={tr("بحث")}
                             onKeyDown={handleSearchKey}
-                            className="bg-transparent flex-1 mx-2 outline-none text-xs sm:text-sm placeholder:text-[var(--text-muted)] text-[var(--text)] font-arabic-body min-w-0"
+                            className="mx-2 min-w-0 flex-1 bg-transparent font-arabic-body text-[15px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
                         />
-                        {typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" data-testid="voice-search-btn" onClick={startVoice} title={tr("بحث صوتي")} aria-label={tr("بحث صوتي")} className="p-2 -my-1 min-w-[48px] min-h-[48px] items-center justify-center text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors shrink-0 hidden min-[400px]:flex">
-                            <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        {typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" data-testid="voice-search-btn" onClick={startVoice} title={tr("بحث صوتي")} aria-label={tr("بحث صوتي")} className="-my-1 hidden min-h-[48px] min-w-[48px] shrink-0 items-center justify-center text-[var(--text-muted)] transition-colors hover:text-[var(--primary-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] min-[400px]:flex">
+                            <Mic className="h-4 w-4" aria-hidden="true" />
                         </button>}
-                        {voiceStatus && <div className="absolute top-full mt-1 start-0 end-0 z-50 rounded-xl bg-black/85 text-white text-xs px-3 py-2 shadow-lg flex items-center gap-2" role="status" aria-live="polite">{(voicePhase === "listening" || voicePhase === "transcribing") && <Loader2 className="inline-block w-3.5 h-3.5 animate-spin shrink-0" />}{voiceStatus}</div>}
+                        {voiceStatus && <div className="absolute start-0 end-0 top-full z-50 mt-1 flex items-center gap-2 rounded-xl bg-[var(--secondary)] px-3 py-2 text-xs text-[var(--secondary-fg)] shadow-lg" role="status" aria-live="polite">{(voicePhase === "listening" || voicePhase === "transcribing") && <Loader2 className="inline-block h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />}{voiceStatus}</div>}
                     </div>
 
                     {/* Suggestions dropdown */}
                     {showSugg && (
-                        <div data-testid="search-suggestions" className="absolute top-12 inset-x-0 bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] py-2 z-50 max-h-[70vh] overflow-y-auto font-arabic-body">
-                            {/* Live autocomplete (typo-tolerant suggestions from active listings) */}
+                        <div data-testid="search-suggestions" className="absolute inset-x-0 top-full z-50 mt-2 max-h-[70vh] overflow-y-auto rounded-[20px] border border-[var(--border)] bg-[var(--surface)] py-2 font-arabic-body shadow-2xl">
                             {autoSugg.length > 0 && (
                                 <div>
-                                    <div className="px-4 py-2 text-xs text-[var(--text-muted)] flex items-center gap-1.5">
-                                        <Search className="w-3.5 h-3.5" /> {tr("اقتراحات")}
+                                    <div className="flex items-center gap-1.5 px-4 py-2 text-xs text-[var(--text-muted)]">
+                                        <Search className="h-3.5 w-3.5" aria-hidden="true" /> {tr("اقتراحات")}
                                     </div>
                                     {autoSugg.map((s, idx) => (
                                         <button type="button"
                                             key={`as-${idx}`}
                                             data-testid={`search-autosuggest-${idx}`}
                                             onClick={() => submitSearch(s)}
-                                            className="w-full flex items-center gap-2 px-4 py-2 min-h-[48px] text-start text-sm hover:bg-[var(--primary)]/10 text-[var(--text)] truncate"
+                                            className="flex min-h-[48px] w-full items-center gap-2 truncate px-4 py-2 text-start text-sm text-[var(--text)] hover:bg-[var(--primary-tint-bg)]"
                                         >
-                                            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                                            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                                             <HighlightedText text={s} query={searchVal} className="truncate" />
                                         </button>
                                     ))}
                                 </div>
                             )}
                             {history.length > 0 && (
-                                <div className={autoSugg.length > 0 ? "border-t border-[var(--border)] mt-1 pt-1" : ""}>
+                                <div className={autoSugg.length > 0 ? "mt-1 border-t border-[var(--border)] pt-1" : ""}>
                                     <div className="flex items-center justify-between px-4 py-2 text-xs text-[var(--text-muted)]">
-                                        <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> {tr("آخر بحوثاتك")}</span>
-                                        <button type="button" data-testid="search-history-clear-all" onClick={clearAllHistory} className="text-red-500 hover:underline min-h-[48px] px-2">{tr("مسح الكل")}</button>
+                                        <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" aria-hidden="true" /> {tr("آخر بحوثاتك")}</span>
+                                        <button type="button" data-testid="search-history-clear-all" onClick={clearAllHistory} className="min-h-[48px] px-2 text-[var(--danger)] hover:underline">{tr("مسح الكل")}</button>
                                     </div>
                                     {history.map((h) => (
-                                        <div key={h.id} data-testid={`search-history-${h.id}`} className="flex items-center group hover:bg-[var(--primary)]/10 px-4 py-2 cursor-pointer">
-                                            <button type="button" onClick={() => submitSearch(h.query)} className="flex-1 text-start text-sm text-[var(--text)] truncate min-h-[48px]">{h.query}</button>
-                                            <button type="button" data-testid={`search-history-del-${h.id}`} onClick={(e) => removeHistoryItem(h.id, e)} aria-label={tr("حذف")} className="p-1.5 min-w-[48px] min-h-[48px] flex items-center justify-center text-[var(--text-muted)] hover:text-red-500 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition">
-                                                <X className="w-3.5 h-3.5" />
+                                        <div key={h.id} data-testid={`search-history-${h.id}`} className="group flex items-center px-4 py-2 hover:bg-[var(--primary-tint-bg)]">
+                                            <button type="button" onClick={() => submitSearch(h.query)} className="min-h-[48px] flex-1 truncate text-start text-sm text-[var(--text)]">{h.query}</button>
+                                            <button type="button" data-testid={`search-history-del-${h.id}`} onClick={(e) => removeHistoryItem(h.id, e)} aria-label={tr("حذف")} className="flex min-h-[48px] min-w-[48px] items-center justify-center p-1.5 text-[var(--text-muted)] opacity-70 transition hover:text-[var(--danger)] focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                                                <X className="h-3.5 w-3.5" aria-hidden="true" />
                                             </button>
                                         </div>
                                     ))}
                                 </div>
                             )}
                             {trending.length > 0 && (
-                                <div className={history.length > 0 ? "border-t border-[var(--border)] mt-1 pt-1" : ""}>
-                                    <div className="px-4 py-2 text-xs text-[var(--text-muted)] flex items-center gap-1.5">
-                                        <TrendingUp className="w-3.5 h-3.5" /> {tr("الأكثر بحثاً")}
+                                <div className={history.length > 0 ? "mt-1 border-t border-[var(--border)] pt-1" : ""}>
+                                    <div className="flex items-center gap-1.5 px-4 py-2 text-xs text-[var(--text-muted)]">
+                                        <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" /> {tr("الأكثر بحثاً")}
                                     </div>
                                     {trending.map((trd) => (
-                                        <button type="button" key={trd.query} data-testid={`search-trending-${trd.query.replace(/\s/g, '_')}`} onClick={() => submitSearch(trd.query)} className="w-full flex items-center justify-between px-4 py-2 min-h-[48px] text-start text-sm hover:bg-[var(--primary)]/10 text-[var(--text)]">
+                                        <button type="button" key={trd.query} data-testid={`search-trending-${trd.query.replace(/\s/g, '_')}`} onClick={() => submitSearch(trd.query)} className="flex min-h-[48px] w-full items-center justify-between px-4 py-2 text-start text-sm text-[var(--text)] hover:bg-[var(--primary-tint-bg)]">
                                             <span className="truncate">{trd.query}</span>
-                                            <span className="text-xs text-[var(--text-muted)] shrink-0 ms-2 flex items-center gap-0.5"><Flame className="w-3 h-3" /> {trd.count}</span>
+                                            <span className="ms-2 flex shrink-0 items-center gap-0.5 text-xs text-[var(--text-muted)]"><Flame className="h-3 w-3" aria-hidden="true" /> {trd.count}</span>
                                         </button>
                                     ))}
                                 </div>
@@ -303,56 +295,29 @@ export default function TopBar() {
                     )}
                 </div>
 
-                {/* Country switcher lives on the Profile page only (per UX spec). */}
+                {/* Desktop derivation: primary destinations in the top
+                    header (the floating bottom bar is mobile-only). */}
+                <nav className="ms-auto hidden items-center gap-1 lg:flex" aria-label={tr("الرئيسية")}>
+                    <Link to="/reels" data-testid="top-nav-reels" className="flex min-h-[48px] items-center rounded-full px-3 font-arabic text-sm font-bold text-[var(--text)] hover:bg-[var(--primary-tint-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("قصص")}</Link>
+                    <Link to="/chat" data-testid="top-nav-messages" className="flex min-h-[48px] items-center rounded-full px-3 font-arabic text-sm font-bold text-[var(--text)] hover:bg-[var(--primary-tint-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("رسائلي")}</Link>
+                    <Link to="/profile" data-testid="top-nav-profile" className="flex min-h-[48px] items-center rounded-full px-3 font-arabic text-sm font-bold text-[var(--text)] hover:bg-[var(--primary-tint-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("حسابي")}</Link>
+                    <Link to="/post" data-testid="top-nav-post" className="ms-1 flex min-h-[48px] items-center gap-1 rounded-full px-4 font-arabic text-sm font-bold transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" style={{ backgroundColor: "var(--lime)", color: "var(--on-lime)" }}>
+                        <Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> {tr("أضف إعلان")}
+                    </Link>
+                </nav>
 
                 {/* Notifications bell (signed-in only; lazy chunk) */}
                 {signedIn && (
-                    <Suspense fallback={<span aria-hidden="true" className="w-12 h-12 shrink-0" />}>
-                        <NotificationBell />
-                    </Suspense>
+                    <span className="ms-auto lg:ms-0">
+                        <Suspense fallback={<span aria-hidden="true" className="block h-12 w-12 shrink-0" />}>
+                            <NotificationBell />
+                        </Suspense>
+                    </span>
                 )}
 
-                {/* Language */}
-                <div className="relative">
-                    <button type="button" data-testid="lang-btn" aria-label={tr("اللغة")} aria-haspopup="menu" aria-expanded={openMenu === "lang"} onClick={() => setOpenMenu(openMenu === "lang" ? null : "lang")} className="w-12 h-12 shrink-0 rounded-full bg-white/15 hover:bg-white/30 dark:bg-white/10 dark:hover:bg-white/20 flex items-center justify-center border border-white/25 dark:border-white/15 transition-all backdrop-blur">
-                        <Globe className="w-4 h-4 text-white" />
-                    </button>
-                    {openMenu === "lang" && (
-                        <div className="absolute top-12 end-0 bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] py-2 min-w-[150px] z-50">
-                            {langs.map((l) => (
-                                <button type="button" key={l} onClick={() => { if (typeof setLang === "function") setLang(l); setOpenMenu(null); }} data-testid={`lang-opt-${l}`}
-                                    className={`w-full px-4 py-2 min-h-[48px] text-sm text-start hover:bg-[var(--primary)]/10 ${l === "auto" ? "text-[var(--text)]" : (lang === l ? "text-[var(--primary)] font-bold" : "text-[var(--text)]")}`}>
-                                    {l === "auto" && <span className="flex items-center gap-1.5"><Monitor className="w-4 h-4" /> {tr("تلقائي (لغة الجهاز)")}</span>}
-                                    {l === "ar" && "🇸🇦 العربية"}
-                                    {l === "en" && "🇬🇧 English"}
-                                    {l === "ur" && "🇵🇰 اردو"}
-                                    {l === "hi" && "🇮🇳 हिन्दी"}
-                                    {l === "bn" && "🇧🇩 বাংলা"}
-                                    {l === "fr" && "🇫🇷 Français"}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                <div className="relative hidden min-[400px]:block">
-                    <button type="button" data-testid="theme-toggle-btn" onClick={() => setOpenMenu(openMenu === "theme" ? null : "theme")} aria-label={dark ? tr("فاتح") : tr("داكن")} aria-haspopup="menu" aria-expanded={openMenu === "theme"} className="w-12 h-12 shrink-0 rounded-full bg-white/15 hover:bg-white/30 dark:bg-white/10 dark:hover:bg-white/20 flex items-center justify-center border border-white/25 dark:border-white/15 transition-all backdrop-blur">
-                        {dark ? <Sun className="w-4 h-4 text-[var(--accent)]" /> : <Moon className="w-4 h-4 text-white" />}
-                    </button>
-                    {openMenu === "theme" && (
-                        <div className="absolute top-12 end-0 bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] py-2 min-w-[150px] z-50">
-                            {[["light", tr("فاتح")], ["dark", tr("داكن")]].map(([mode, label]) => (
-                                <button type="button" key={mode} onClick={() => { if (typeof setThemeMode === "function") setThemeMode(mode); setOpenMenu(null); }} className={`w-full px-4 py-2 min-h-[48px] text-sm text-start hover:bg-[var(--primary)]/10 ${(themeMode === mode || (themeMode === "system" && (dark ? mode === "dark" : mode === "light"))) ? "text-[var(--primary)] font-bold" : "text-[var(--text)]"}`}>{label}</button>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                {/* Profile access is intentionally kept in BottomNav → More */}
                 {!signedIn && (
-                    <Link to={loginUrlFor(`${location.pathname || "/"}${location.search || ""}`)} data-testid="login-cta" className="bg-[var(--secondary)] dark:bg-[var(--accent)] text-white dark:text-[var(--brand-navy)] px-2.5 sm:px-4 py-1.5 min-h-[48px] inline-flex items-center rounded-full font-bold text-xs hover:scale-105 hover:shadow-lg transition-all font-arabic shrink-0 border border-white/15 whitespace-nowrap">
-                        <span className="sm:hidden">{tr("دخول")}</span>
-                        <span className="hidden sm:inline">{safeText(t("login"), 60)}</span>
+                    <Link to={loginUrlFor(`${location.pathname || "/"}${location.search || ""}`)} data-testid="login-cta" className="ms-auto inline-flex min-h-[48px] shrink-0 items-center whitespace-nowrap rounded-full bg-[var(--primary)] px-4 py-1.5 font-arabic text-sm font-bold text-[var(--on-primary)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] lg:ms-0">
+                        {safeText(t("login"), 60) || tr("دخول")}
                     </Link>
                 )}
             </div>

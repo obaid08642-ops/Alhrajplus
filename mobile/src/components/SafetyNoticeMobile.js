@@ -2,6 +2,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { ShieldAlert } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 
 // Task B: canonical safety warning (detail / chat / posting).
 // Mirrors backend/safety_copy.py NOTICE.
@@ -37,7 +38,7 @@ function safeT(useI18nFn, cap) {
         }
     };
 }
-export default function SafetyNoticeMobile(props) {
+export default function SafetyNoticeMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   // A throwing testID getter, a missing/throwing i18n context, or
   // rendering outside a NavigationContainer (useNavigation throws)
   // must never take the canonical safety warning itself down: the
@@ -57,7 +58,7 @@ export default function SafetyNoticeMobile(props) {
   };
   return (
     <View style={styles.box} testID={testID}>
-      <ShieldAlert size={16} color="#D97706" />
+      <ShieldAlert size={16} color={palette.warning} />
       <View style={{ flex: 1 }}>
         <Text style={styles.text}>{t(SAFETY_NOTICE_AR)}</Text>
         <TouchableOpacity
@@ -75,13 +76,13 @@ export default function SafetyNoticeMobile(props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   box: {
     flexDirection: "row", gap: 8, marginHorizontal: 12, marginTop: 10,
     padding: 12, borderRadius: 16, borderWidth: 1,
-    borderColor: "rgba(217,119,6,0.45)",
-    backgroundColor: "rgba(245,158,11,0.12)",
+    borderColor: palette.primaryTintBg,
+    backgroundColor: palette.warningBg,
   },
-  text: { fontSize: 11, color: "#57534E", lineHeight: 16, textAlign: "right" },
-  link: { color: "#B45309", fontSize: 11, fontWeight: "800", textDecorationLine: "underline", marginTop: 4, textAlign: "right" },
+  text: { fontSize: 11, color: palette.textMuted, lineHeight: 16, textAlign: "right" },
+  link: { color: palette.warning, fontSize: 11, fontWeight: "800", textDecorationLine: "underline", marginTop: 4, textAlign: "right" },
 });

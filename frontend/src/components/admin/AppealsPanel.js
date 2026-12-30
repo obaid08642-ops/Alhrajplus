@@ -105,7 +105,7 @@ function AppealRow({ appeal, onDone }) {
                     </div>
                     {a.listing_id ? (
                         <Link to={`/listing/${encodeURIComponent(a.listing_id)}`} target="_blank" rel="noopener noreferrer"
-                            className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] flex items-center min-h-12 truncate">
+                            className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary-text)] flex items-center min-h-12 truncate">
                             {listing.title || a.listing_id}
                         </Link>
                     ) : (
@@ -151,12 +151,12 @@ function AppealRow({ appeal, onDone }) {
                     <div className="flex flex-wrap gap-2">
                         <button type="button" data-testid={`appeal-approve-${a.id}`}
                             disabled={!!busy} onClick={() => decide("approve")}
-                            className="rounded-full bg-[var(--success)] text-white px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
+                            className="rounded-full bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
                             <Check className="w-3 h-3" />{tr("قبول وإعادة المراجعة")}
                         </button>
                         <button type="button" data-testid={`appeal-deny-${a.id}`}
                             disabled={!!busy || !denyCode} onClick={() => decide("reject")}
-                            className="rounded-full bg-[var(--danger)] text-white px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
+                            className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
                             <X className="w-3 h-3" />{tr("رفض الاستئناف")}
                         </button>
                     </div>
@@ -255,12 +255,12 @@ function ChatAppealRow({ appeal, onDone }) {
                     <div className="flex flex-wrap gap-2">
                         <button type="button" data-testid={`chat-appeal-approve-${a.id}`}
                             disabled={!!busy} onClick={() => resolve("approve")}
-                            className="rounded-full bg-[var(--success)] text-white px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
+                            className="rounded-full bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
                             <Check className="w-3 h-3" />{tr("قبول الاستئناف")}
                         </button>
                         <button type="button" data-testid={`chat-appeal-reject-${a.id}`}
                             disabled={!!busy} onClick={() => resolve("reject")}
-                            className="rounded-full bg-[var(--danger)] text-white px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
+                            className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
                             <X className="w-3 h-3" />{tr("رفض الاستئناف")}
                         </button>
                     </div>

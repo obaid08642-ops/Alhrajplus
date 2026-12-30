@@ -104,7 +104,7 @@ export default function ListingsPanel({ country = "ALL" }) {
                 </select>
                 <input aria-label={tr("الدولة (SA)")} data-testid="filter-country" placeholder={tr("الدولة (SA)")} value={filters.country_code} onChange={(e) => { setSkip(0); setFilters({ ...filters, country_code: e.target.value.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() }); }} className="min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm uppercase" />
                 <div className="col-span-2 sm:col-span-5 flex flex-wrap items-center gap-2">
-                    <button type="button" data-testid="filter-flagged-toggle" onClick={() => { setSkip(0); setFilters({ ...filters, flagged: !filters.flagged }); }} className={`px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1.5 border ${filters.flagged ? "bg-red-500 text-white border-red-600" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                    <button type="button" data-testid="filter-flagged-toggle" onClick={() => { setSkip(0); setFilters({ ...filters, flagged: !filters.flagged }); }} className={`px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1.5 border ${filters.flagged ? "bg-[var(--danger)] text-[var(--on-danger)] border-[var(--danger)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
                         <Flag className="w-3 h-3" /> {tr("الإعلانات المرفوع عنها علامات فقط")}
                     </button>
                     <select aria-label={tr("نوع العلامة")} data-testid="filter-flag-kind" value={filters.flag_kind} onChange={(e) => { setSkip(0); setFilters({ ...filters, flag_kind: FLAG_KINDS.includes(e.target.value) ? e.target.value : "" }); }} className="min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-3 py-1.5 text-xs font-arabic font-bold">
@@ -139,10 +139,10 @@ export default function ListingsPanel({ country = "ALL" }) {
                                 {items.map((l) => (
                                     <tr key={l.id} className="border-t border-[var(--border)]" data-testid={`row-${l.id}`}>
                                         <td className="p-2">
-                                            <Link to={`/listing/${encodeURIComponent(l.id)}`} target="_blank" rel="noreferrer" className="font-bold text-[var(--text)] hover:text-[var(--primary)] text-xs">{l.title.slice(0, 50)}</Link>
+                                            <Link to={`/listing/${encodeURIComponent(l.id)}`} target="_blank" rel="noreferrer" className="font-bold text-[var(--text)] hover:text-[var(--primary-text)] text-xs">{l.title.slice(0, 50)}</Link>
                                             {l.risk_level && (
                                                 <div className="flex flex-wrap gap-1 mt-1" data-testid={`risk-${l.id}`}>
-                                                    <span className={`inline-flex items-center gap-0.5 border text-xs font-arabic-body font-bold px-1.5 py-0.5 rounded-full ${l.risk_level === "high" ? "bg-red-500/10 text-red-600 border-red-500/30" : l.risk_level === "medium" ? "bg-amber-500/10 text-amber-700 border-amber-500/40" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border-[var(--border)]"}`}>
+                                                    <span className={`inline-flex items-center gap-0.5 border text-xs font-arabic-body font-bold px-1.5 py-0.5 rounded-full ${l.risk_level === "high" ? "bg-[var(--danger)]/10 text-[var(--danger)] border-[var(--danger)]/30" : l.risk_level === "medium" ? "bg-[var(--warning)]/10 text-[var(--warning)] border-[var(--warning)]/40" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border-[var(--border)]"}`}>
                                                         {tr("مخاطر الثقة")}: {l.risk_level}{l.risk_score != null ? ` (${l.risk_score})` : ""}
                                                     </span>
                                                     {l.risk_reasons.map((r) => (
@@ -155,7 +155,7 @@ export default function ListingsPanel({ country = "ALL" }) {
                                             {l.moderation_flags.length > 0 && (
                                                 <div className="flex flex-wrap gap-1 mt-1">
                                                     {l.moderation_flags.slice(0, 3).map((c) => (
-                                                        <span key={c} className="inline-flex items-center gap-0.5 bg-red-500/10 text-red-600 border border-red-500/30 text-xs font-arabic-body font-bold px-1.5 py-0.5 rounded-full">
+                                                        <span key={c} className="inline-flex items-center gap-0.5 bg-[var(--danger)]/10 text-[var(--danger)] border border-[var(--danger)]/30 text-xs font-arabic-body font-bold px-1.5 py-0.5 rounded-full">
                                                             <Flag className="w-2 h-2" /> {flagLabel(c)}
                                                         </span>
                                                     ))}
@@ -169,7 +169,7 @@ export default function ListingsPanel({ country = "ALL" }) {
                                             {l.moderation === "pending" && (
                                                 <button type="button" data-testid={`row-approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)]/15 text-[var(--success)] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 min-h-[48px]"><Check className="w-3 h-3" />{tr("موافقة")}</button>
                                             )}
-                                            <button type="button" data-testid={`row-del-${l.id}`} onClick={() => del(l.id)} className="bg-red-500/15 text-red-500 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 min-h-[48px]"><Trash2 className="w-3 h-3" />{tr("حذف")}</button>
+                                            <button type="button" data-testid={`row-del-${l.id}`} onClick={() => del(l.id)} className="bg-[var(--danger)]/15 text-[var(--danger)] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 min-h-[48px]"><Trash2 className="w-3 h-3" />{tr("حذف")}</button>
                                         </td>
                                     </tr>
                                 ))}

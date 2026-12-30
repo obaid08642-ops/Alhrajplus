@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { tr, useI18n } from "@/contexts/I18nContext";
+import { ShaaryMark } from "@/components/ui";
 
 /**
  * Desktop footer (batch-4 design proposal, implemented): on large
@@ -61,8 +62,8 @@ export default function Footer() {
         >
             <div className="mx-auto max-w-7xl px-6 py-10 grid grid-cols-5 gap-8">
                 <div className="col-span-1">
-                    <Link to="/" className="flex min-h-[48px] items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]" data-testid="footer-logo">
-                        <img src="/logo-haraj-72.png" alt={tr("شاري")} width={36} height={36} loading="lazy" decoding="async" className="w-9 h-9 object-contain" />
+                    <Link to="/" className="flex min-h-[48px] items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" data-testid="footer-logo">
+                        <ShaaryMark size={36} />
                         <span className="font-arabic font-black text-lg text-[var(--text)]">{tr("شاري")}</span>
                     </Link>
                     <p className="mt-3 text-xs leading-relaxed font-arabic-body text-[var(--text-muted)]">
@@ -77,7 +78,7 @@ export default function Footer() {
                                 <li key={to}>
                                     <Link
                                         to={to}
-                                        className="flex min-h-[48px] items-center rounded-lg text-sm font-arabic-body text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                                        className="flex min-h-[48px] items-center rounded-lg text-sm font-arabic-body text-[var(--text-muted)] hover:text-[var(--primary-text)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                                     >
                                         {tr(label)}
                                     </Link>

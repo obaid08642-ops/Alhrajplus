@@ -88,13 +88,13 @@ export default function BannedWordsPanel() {
                 <div className="flex items-center justify-between mb-3">
                     <div>
                         <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2">
-                            <Flag className="w-4 h-4 text-red-500" /> {tr("الكلمات المحظورة")}
+                            <Flag className="w-4 h-4 text-[var(--danger)]" /> {tr("الكلمات المحظورة")}
                         </h3>
                         <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">
                             {tr("أي إعلان يحتوي هذه الكلمات يُحفَظ كـ «بانتظار المراجعة» تلقائياً")}
                         </p>
                     </div>
-                    <div className="bg-[var(--primary)]/10 text-[var(--primary)] rounded-full px-3 py-1 text-xs font-bold font-latin">{activeCount} {tr("نشطة")}</div>
+                    <div className="bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-full px-3 py-1 text-xs font-bold font-latin">{activeCount} {tr("نشطة")}</div>
                 </div>
                 <form onSubmit={add} className="flex gap-2 mb-3">
                     <input aria-label={tr("أضف كلمة محظورة جديدة...")} data-testid="bw-new" placeholder={tr("أضف كلمة محظورة جديدة...")} value={newWord} onChange={(e) => setNewWord(cleanText(e.target.value, 60))} maxLength={60} className="flex-1 min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body" />
@@ -120,12 +120,12 @@ export default function BannedWordsPanel() {
                         <div key={it.word} data-testid={`bw-row-${it.word}`} className="grid grid-cols-12 gap-2 px-3 py-2 text-xs border-b border-[var(--border)]/40 items-center">
                             <div className="col-span-7 font-arabic font-bold text-[var(--text)] break-words">{it.word}</div>
                             <div className="col-span-3">
-                                <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${it.source === "admin" ? "bg-[var(--primary)]/15 text-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                                <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${it.source === "admin" ? "bg-[var(--primary)]/15 text-[var(--primary-text)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                                     {it.source === "admin" ? tr("أدمن") : tr("افتراضية")}
                                 </span>
                             </div>
                             <div className="col-span-2 text-center">
-                                <button type="button" aria-label={tr("حذف الكلمة")} data-testid={`bw-del-${it.word}`} onClick={() => remove(it.word)} disabled={busy} className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center text-red-500 hover:bg-red-500/10 p-1.5 rounded-full disabled:opacity-50"><Trash2 className="w-3.5 h-3.5" /></button>
+                                <button type="button" aria-label={tr("حذف الكلمة")} data-testid={`bw-del-${it.word}`} onClick={() => remove(it.word)} disabled={busy} className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center text-[var(--danger)] hover:bg-[var(--danger)]/10 p-1.5 rounded-full disabled:opacity-50"><Trash2 className="w-3.5 h-3.5" /></button>
                             </div>
                         </div>
                     ))}

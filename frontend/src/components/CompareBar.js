@@ -21,7 +21,7 @@ export default function CompareBar() {
     return (
         <div data-testid="compare-bar"
             className="fixed bottom-20 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:end-6 z-40 flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xl px-3 py-2">
-            <Scale className="w-4 h-4 text-[var(--primary)]" />
+            <Scale className="w-4 h-4 text-[var(--primary-text)]" />
             <span className="text-xs font-arabic font-bold text-[var(--text)]">
                 {tr("المقارنة")} ({ids.length}/4)
             </span>

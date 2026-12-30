@@ -620,7 +620,7 @@ async function aiAssistant(
     return errorJson(429, 'rate_limited', 'rate_limited',
       { manual_available: true });
   }
-  // Durable daily quota + idempotency (0061), hashes only.
+  // Durable daily quota + idempotency (0058), hashes only.
   const reserved = await reserveAiCall(db, {
     country, actorId, feature: 'ai_assistant',
     dailyQuota: actor !== null ? AI_ASSISTANT_DAILY_QUOTA_USER

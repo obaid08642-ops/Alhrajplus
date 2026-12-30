@@ -168,7 +168,7 @@ export function AppealBlock({ listing, onDone }) {
                 <p className="text-xs font-arabic-body text-[var(--text)]">{reasonNote}</p>
             )}
             {appealKey && (
-                <p className="text-xs font-arabic font-bold text-[var(--primary)]" data-testid={`appeal-status-${lid}`}>
+                <p className="text-xs font-arabic font-bold text-[var(--primary-text)]" data-testid={`appeal-status-${lid}`}>
                     {tr(appealKey)}
                     {denyKey ? ` — ${tr(denyKey)}` : ""}
                 </p>
@@ -267,7 +267,7 @@ export function ReconfirmPrompt({ item, onDone }) {
             <div className="flex flex-wrap gap-2">
                 <button type="button" data-testid={`reconfirm-available-${itemId}`}
                     disabled={!!busy} onClick={() => act("still_available")}
-                    className="rounded-xl bg-[var(--success)] text-white px-3 py-2 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
+                    className="rounded-xl bg-[var(--success)] text-[var(--on-success)] px-3 py-2 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
                     {tr("ما زال متاحًا")}
                 </button>
                 <button type="button" data-testid={`reconfirm-sold-${itemId}`}

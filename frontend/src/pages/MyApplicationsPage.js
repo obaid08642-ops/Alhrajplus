@@ -194,7 +194,7 @@ export default function MyApplicationsPage() {
         <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-28">
             <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center">
+                    <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center">
                         <Briefcase className="w-5 h-5" />
                     </div>
                     <div>
@@ -221,7 +221,7 @@ export default function MyApplicationsPage() {
                     </button>
                 ))}
             </div>
-            {error && <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 text-sm font-arabic-body text-red-700 dark:text-red-200">{error}</div>}
+            {error && <div className="mb-4 p-3 rounded-xl bg-[var(--danger-bg)] bg-[var(--danger)]/20 border border-[var(--danger)] text-sm font-arabic-body text-[var(--danger)]">{error}</div>}
             <div className="space-y-3">
                 {!loading && rows.length === 0 && (
                     <div className="text-center py-10 text-[var(--text-muted)] font-arabic-body">
@@ -235,16 +235,16 @@ export default function MyApplicationsPage() {
                                 {tab === "inbox" ? (
                                     <>
                                         <h2 className="font-arabic font-bold text-[var(--text)] flex items-center gap-2">
-                                            <Users className="w-4 h-4 text-[var(--primary)]" />
+                                            <Users className="w-4 h-4 text-[var(--primary-text)]" />
                                             {row.applicant?.name || tr("مستخدم")}
                                         </h2>
-                                        {row.listing_id ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} className="text-sm text-[var(--primary)] hover:underline font-arabic-body">
+                                        {row.listing_id ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} className="text-sm text-[var(--primary-text)] hover:underline font-arabic-body">
                                             {row.listing?.title || tr("وظيفة")}
                                         </Link> : <span className="text-sm font-arabic-body">{row.listing?.title || tr("وظيفة")}</span>}
                                     </>
                                 ) : (
                                     <>
-                                        {row.listing_id ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary)] hover:underline">
+                                        {row.listing_id ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary-text)] hover:underline">
                                             {row.listing?.title || tr("وظيفة")}
                                         </Link> : <span className="font-arabic font-bold text-[var(--text)]">{row.listing?.title || tr("وظيفة")}</span>}
                                         <div className="text-sm text-[var(--text-muted)] font-arabic-body">
@@ -274,7 +274,7 @@ export default function MyApplicationsPage() {
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                             {row.resume_url && (
                                 <a href={row.resume_url} target="_blank" rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)]">
+                                    className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary-text)]">
                                     <FileText className="w-3.5 h-3.5" /> {tr("السيرة الذاتية")}
                                 </a>
                             )}

@@ -158,14 +158,14 @@ export default function KycPanel() {
     const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm min-h-12";
 
     return (
-        <section data-testid="kyc-panel" className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] mb-6">
+        <section data-testid="kyc-panel" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] mb-6">
             <div className="flex items-center gap-3 mb-2">
-                <ShieldCheck className="w-6 h-6 text-emerald-600" />
+                <ShieldCheck className="w-6 h-6 text-[var(--success)]" />
                 <h3 className="font-arabic font-black text-base text-[var(--text)]">
                     {tr("توثيق الهوية بالمستند")}
                 </h3>
                 {status.badge_active && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 text-xs font-arabic font-black">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success)]/15 text-[var(--success)]  px-2.5 py-1 text-xs font-arabic font-black">
                         <BadgeCheck className="w-3.5 h-3.5" />
                         {tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}
                     </span>
@@ -175,7 +175,7 @@ export default function KycPanel() {
                 {tr("الشارة الخضراء تعني أن فريق المنصة راجع مستند هوية يطابق اسم الحساب وقت المراجعة فقط، وليست ضمانًا للبائع أو لأي تعامل. تُحذف صور المستند بعد ٣٠ يومًا من القرار، ولا يُحفظ رقم المستند كاملًا.")}
             </p>
             {lock.locked && (
-                <div data-testid="kyc-locked" role="note" className="mb-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3">
+                <div data-testid="kyc-locked" role="note" className="mb-3 rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-3">
                     <p className="text-sm font-arabic font-black text-[var(--text)]">{tr(KYC_LOCKED_TITLE_KEY)}</p>
                     <p className="text-xs leading-6 font-arabic-body text-[var(--text-muted)] mt-1">{tr(KYC_LOCKED_REASON_KEY)}</p>
                     <p className="text-xs leading-6 font-arabic-body text-[var(--text-muted)] mt-1">{tr(IDENTITY_BLOCKED_MEANING_KEY)}</p>
@@ -188,7 +188,7 @@ export default function KycPanel() {
                     {status.badge_expires_at ? ` · ${tr("سارٍ حتى")} ${status.badge_expires_at}` : ""}
                 </p>
             )}
-            {error && <div role="alert" className="mb-3 p-3 rounded-xl bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-sm font-arabic-body">{safeText(error, 300)}</div>}
+            {error && <div role="alert" className="mb-3 p-3 rounded-xl bg-[var(--danger)]/10  text-[var(--danger)]  text-sm font-arabic-body">{safeText(error, 300)}</div>}
             {canSubmit && (
                 <form onSubmit={submit} className="space-y-3">
                     <div className="grid sm:grid-cols-2 gap-3">
@@ -239,14 +239,14 @@ export default function KycPanel() {
                         <span>{tr("أوافق صراحةً على معالجة صورة مستند هويتي ورقمه لغرض مراجعة التوثيق فقط، وأعلم أنه يمكنني سحب الموافقة وحذف المستندات في أي وقت.")}</span>
                     </label>
                     <button type="submit" disabled={busy || !front || !consent} data-testid="kyc-submit"
-                        className="rounded-xl bg-emerald-600 text-white px-5 py-2.5 font-arabic font-bold text-sm disabled:opacity-50 min-h-12">
+                        className="rounded-xl bg-[var(--success)] text-[var(--on-success)] px-5 py-2.5 font-arabic font-bold text-sm disabled:opacity-50 min-h-12">
                         {busy ? tr("جاري التحميل...") : tr("إرسال للمراجعة")}
                     </button>
                 </form>
             )}
             {(status.status === "pending" || status.badge_active) && (
                 <button type="button" onClick={withdraw} disabled={busy} data-testid="kyc-withdraw"
-                    className="mt-3 text-xs font-arabic font-bold text-red-600 hover:underline disabled:opacity-50 min-h-12 inline-flex items-center">
+                    className="mt-3 text-xs font-arabic font-bold text-[var(--danger)] hover:underline disabled:opacity-50 min-h-12 inline-flex items-center">
                     {tr("سحب الموافقة وحذف المستندات")}
                 </button>
             )}

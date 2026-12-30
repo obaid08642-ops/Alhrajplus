@@ -1,8 +1,9 @@
 import { currencyLabelFor } from "../lib/currency";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
-import { Flame, TrendingDown, Sparkles, ArrowLeft } from "lucide-react";
+import { Flame, TrendingDown, LayoutGrid, List } from "lucide-react";
+import { EmptyState, ErrorState, ListingCardSkeleton } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
@@ -63,10 +64,21 @@ const sanitizeDeals = (raw) => {
 
 export default function DealsPage() {
     const { user } = useAuth();
+    const navigate = useNavigate();
     const { country } = useCountry();
     const [deals, setDeals] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [retryTick, setRetryTick] = useState(0);
+    const [sortBy, setSortBy] = useState("discount");
+    const [viewMode, setViewModeState] = useState(() => {
+        try { return window.localStorage.getItem("shaary_view_mode") === "list" ? "list" : "grid"; }
+        catch (_) { return "grid"; }
+    });
+    const setViewMode = (mode) => {
+        setViewModeState(mode);
+        try { window.localStorage.setItem("shaary_view_mode", mode); } catch (_) {}
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -81,57 +93,70 @@ export default function DealsPage() {
             .catch(() => { if (!cancelled) { setDeals([]); setError(tr("تعذر تحميل الصفقات الحالية")); } })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
-    }, [country]);
+    }, [country, retryTick]);
 
     const cc = typeof country === "string" && /^[A-Za-z]{2}$/.test(country.trim())
         ? country.trim().toLowerCase() : "";
+    const sortedDeals = [...deals].sort((a, b) => {
+        if (sortBy === "price_asc") return (a.price ?? Infinity) - (b.price ?? Infinity);
+        if (sortBy === "savings") return (b.savings ?? 0) - (a.savings ?? 0);
+        return (b.discount_pct ?? 0) - (a.discount_pct ?? 0);
+    });
     return (
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
+        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 pb-28">
             <PageSEO title={tr("صفقات اليوم الذهبية")}
                 description={tr("أفضل الأسعار تحت متوسط السوق — صفقات اليوم على شاري، بيع وشراء مباشر بدون وسيط")}
                 path={cc ? `/${cc}/deals` : "/deals"}
                 alternates={["sa", "ae", "kw", "qa", "bh", "om", "eg"].map((c) => ({ lang: `ar-${c.toUpperCase()}`, path: `/${c}/deals` }))} />
-            <div className="bg-gradient-to-br from-emerald-500/20 via-[var(--primary)]/10 to-red-500/10 rounded-3xl p-5 sm:p-8 border border-emerald-500/30 mb-5 relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/20 rounded-full blur-3xl"></div>
-                <div className="absolute bottom-0 left-0 w-80 h-80 bg-red-500/10 rounded-full blur-3xl"></div>
-                <div className="relative flex items-center gap-4">
-                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center shrink-0 shadow-xl">
-                        <Flame className="w-7 h-7 sm:w-8 sm:h-8 text-white" />
+            <div className="bg-[var(--primary)] rounded-[20px] p-5 sm:p-8 mb-4">
+                <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-[22px] bg-[var(--brand-black)] flex items-center justify-center shrink-0">
+                        <Flame className="w-7 h-7 sm:w-8 sm:h-8 text-[var(--lime)]" />
                     </div>
                     <div>
-                        <h1 className="font-arabic font-black text-xl sm:text-3xl text-[var(--text)]">{tr("صفقات اليوم الذهبية")}</h1>
-                        <p className="text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">
-                            <Sparkles className="inline w-3 h-3 text-[var(--primary)]" /> {tr("أفضل الأسعار تحت متوسط السوق — مختارة بذكاء اصطناعي")}
+                        <h1 className="font-heading font-bold text-[24px] text-[var(--on-primary)]">{tr("صفقات اليوم")}</h1>
+                        <p className="text-[13px] text-[var(--on-primary)] font-arabic-body">
+                            {tr("أفضل الأسعار تحت متوسط السوق — مختارة بذكاء اصطناعي")}
                         </p>
                     </div>
                 </div>
             </div>
+            <div className="flex flex-wrap items-center gap-2 mb-4">
+                <span data-testid="deals-count" className="text-[13px] font-arabic font-bold text-[var(--text-muted)]">{deals.length.toLocaleString()} {tr("نتيجة")}</span>
+                <select aria-label={tr("ترتيب النتائج")} data-testid="deals-sort" value={sortBy} onChange={(e) => setSortBy(["discount", "savings", "price_asc"].includes(e.target.value) ? e.target.value : "discount")} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[13px] text-[var(--text)] font-arabic">
+                    <option value="discount">{tr("الأعلى خصمًا")}</option>
+                    <option value="savings">{tr("الأكبر توفيرًا")}</option>
+                    <option value="price_asc">{tr("الأرخص")}</option>
+                </select>
+                <span className="ms-auto inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label={tr("عرض شبكة")}>
+                    <button type="button" data-testid="view-grid-btn" aria-pressed={viewMode === "grid"} aria-label={tr("عرض شبكة")} onClick={() => setViewMode("grid")} className={`min-w-11 min-h-11 rounded-full inline-flex items-center justify-center ${viewMode === "grid" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}><LayoutGrid className="w-5 h-5" /></button>
+                    <button type="button" data-testid="view-list-btn" aria-pressed={viewMode === "list"} aria-label={tr("عرض قائمة")} onClick={() => setViewMode("list")} className={`min-w-11 min-h-11 rounded-full inline-flex items-center justify-center ${viewMode === "list" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}><List className="w-5 h-5" /></button>
+                </span>
+            </div>
 
-            {error ? (
-                <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 p-8 text-center font-arabic-body">{error}</div>
-            ) : loading ? (
-                <div role="status" aria-busy="true" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                    {Array.from({ length: 8 }).map((_, i) => <div key={i} className="aspect-[4/3] rounded-2xl bg-[var(--surface-elevated)] animate-pulse"></div>)}
+            {loading ? (
+                <div data-testid="deals-loading-skeleton" role="status" aria-busy="true" className={viewMode === "list" ? "grid grid-cols-1 gap-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"}>
+                    {Array.from({ length: 8 }).map((_, i) => <ListingCardSkeleton key={i} />)}
+                </div>
+            ) : error ? (
+                <div data-testid="deals-error">
+                    <ErrorState title={error} retryLabel={tr("إعادة المحاولة")} onRetry={() => setRetryTick((n) => n + 1)} />
                 </div>
             ) : deals.length === 0 ? (
-                <div className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--border)]">
-                    <Flame className="w-12 h-12 text-[var(--text-muted)] mx-auto mb-3 opacity-40" />
-                    <p className="text-[var(--text-muted)] font-arabic-body mb-2">{tr("لا توجد صفقات بارزة الآن")}</p>
-                    <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-4">{tr("نحتاج المزيد من الإعلانات لمقارنة الأسعار")}</p>
-                    <Link to="/" className="inline-flex min-h-[44px] items-center bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-arabic font-bold text-sm">
-                        <ArrowLeft className="inline w-4 h-4" /> {tr("العودة للرئيسية")}
-                    </Link>
+                <div data-testid="deals-empty" className="bg-[var(--surface)] rounded-[20px] border border-[var(--border)]">
+                    <EmptyState icon="tag" title={tr("لا توجد صفقات بارزة الآن")} message={tr("نحتاج المزيد من الإعلانات لمقارنة الأسعار")} actionLabel={tr("العودة للرئيسية")} onAction={() => navigate("/")} />
                 </div>
             ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                    {(Array.isArray(deals) ? deals : []).map((d) => <DealCard key={d.id} deal={d} />)}
+                <div data-testid="deals-results" className={viewMode === "list" ? "grid grid-cols-1 lg:grid-cols-2 gap-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"}>
+                    {sortedDeals.map((d) => <DealCard key={d.id} deal={d} layout={viewMode} />)}
                 </div>
             )}
         </div>
     );
 }
 
-function DealCard({ deal }) {
+function DealCard({ deal, layout = "grid" }) {
+    const isList = layout === "list";
     // Keep the deal's country in the link: the canonical listing URL is
     // /{cc}/listing/{id}; a bare /listing/{id} resolves country from
     // IP/default and 404s when that differs from the deal's country.
@@ -139,34 +164,34 @@ function DealCard({ deal }) {
         ? deal.country_code.trim().toLowerCase() : "";
     const href = cc ? `/${cc}/listing/${encodeURIComponent(deal.id)}` : `/listing/${encodeURIComponent(deal.id)}`;
     return (
-        <Link to={href} data-testid={`deal-card-${deal.id}`} className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-emerald-500/30 hover:border-emerald-500 hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-500/20 transition-all flex flex-col relative">
+        <Link to={href} data-testid={`deal-card-${deal.id}`} className={`group bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl transition-all flex relative ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}>
             {deal.discount_pct != null && deal.discount_pct > 0 && (
-            <div className="absolute top-2 start-2 z-10 bg-gradient-to-br from-red-500 to-red-700 text-white rounded-full px-2.5 py-1 text-[10px] font-black font-arabic flex items-center gap-1 shadow-lg">
+            <div className="absolute top-2 start-2 z-10 bg-[var(--danger)] text-[var(--on-danger)] rounded-full px-2.5 py-1 text-[11px] font-black font-arabic flex items-center gap-1 shadow-lg">
                 <TrendingDown className="w-3 h-3" /> -{deal.discount_pct}%
             </div>
             )}
-            <div className="absolute top-2 end-2 z-10 bg-emerald-500 text-white rounded-full px-2 py-0.5 text-[9px] font-black font-arabic flex items-center gap-1">
+            <div className="absolute top-2 end-2 z-10 bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-2 py-0.5 text-[11px] font-black font-arabic flex items-center gap-1">
                 <Flame className="w-3 h-3" /> {tr("صفقة")}
             </div>
-            <div className="aspect-[4/3] overflow-hidden bg-[var(--surface-elevated)]">
+            <div className={`${isList ? "w-32 sm:w-44 shrink-0" : ""} aspect-[4/3] overflow-hidden bg-[var(--surface-sunken)]`}>
                 {(Array.isArray(deal.images) && deal.images[0]) ? (
                     <img src={optimizeImage(deal.images[0], { w: 480 })} srcSet={buildSrcSet(deal.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={deal.title} loading="lazy" decoding="async" width={480} height={360} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 ) : (
                     <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] text-xs font-arabic">{tr("لا توجد صورة")}</div>
                 )}
             </div>
-            <div className="p-2.5 flex-1 flex flex-col">
-                <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-[2.5em] mb-2 group-hover:text-emerald-600">{deal.title}</h3>
+            <div className="p-3.5 flex-1 flex flex-col min-w-0">
+                <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-[2.5em] mb-2 ">{deal.title}</h3>
                 <div className="mt-auto">
                     <div className="flex items-baseline gap-1.5">
-                        <span className="font-latin font-black text-base text-emerald-600">{safeMoney(deal.price)}</span>
-                        <span className="text-[10px] text-[var(--text-muted)] font-arabic-body">{currencyLabelFor(deal)}</span>
+                        <span className="font-heading font-bold text-[19px] text-[var(--text)]">{safeMoney(deal.price)}</span>
+                        <span className="text-[11px] text-[var(--text-muted)] font-arabic-body">{currencyLabelFor(deal)}</span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] font-arabic-body mt-0.5">
+                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] font-arabic-body mt-0.5">
                         <span className="line-through">{safeMoney(deal.market_median)}</span>
-                        <span className="text-emerald-600 font-bold">{tr("وفّر")} {safeMoney(deal.savings)}</span>
+                        <span className="text-[var(--success)] font-bold">{tr("وفّر")} {safeMoney(deal.savings)}</span>
                     </div>
-                    <div className="text-[10px] text-[var(--text-muted)] font-arabic-body mt-1 truncate">{deal.city}</div>
+                    <div className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1 truncate">{deal.city}</div>
                 </div>
             </div>
         </Link>

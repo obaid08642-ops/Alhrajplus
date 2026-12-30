@@ -1,4 +1,4 @@
-// S16 durable AI quota + usage + idempotency (migration 0061).
+// S16 durable AI quota + usage + idempotency (migration 0058).
 // Free for users: this caps platform provider cost, never charges.
 // Stored rows carry hashes + operational metadata only -- never the
 // photo, message, title or any other sensitive content.

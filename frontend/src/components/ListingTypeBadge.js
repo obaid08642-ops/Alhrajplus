@@ -72,14 +72,14 @@ export default function ListingTypeBadge({ listing, className = "", size = "sm" 
 
     const Icon = ICONS[iconKind];
     const toneCls = tone === "offer"
-        ? "bg-emerald-500 text-white"
+        ? "bg-[var(--success)] text-[var(--on-success)]"
         : tone === "request"
-            ? "bg-sky-500 text-white"
-            : "bg-amber-500 text-white";
+            ? "bg-[var(--primary)] text-[var(--on-primary)]"
+            : "bg-[var(--warning)] text-[var(--on-warning)]";
 
     const sizeCls = size === "lg"
         ? "text-xs px-2.5 py-1"
-        : "text-[10px] px-1.5 py-0.5";
+        : "text-[11px] px-1.5 py-0.5";
 
     return (
         <span

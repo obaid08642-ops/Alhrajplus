@@ -15,6 +15,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Sparkles, X } from "lucide-react-native";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 
 const POS_KEY = "hp_ai_fab_pos_mobile";
 const HIDDEN_KEY = "hp_ai_fab_hidden_mobile";
@@ -117,7 +118,7 @@ export function fabReleaseOf(g, W, H) {
     });
 }
 
-export default function AIAssistantFab(props = {}) {
+export default function AIAssistantFab(props = {}) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     // Null props / throwing prop, i18n or dims getters degrade to
     // defaults instead of crashing the host screen.
     const navRef = field(props, "navRef");
@@ -238,7 +239,7 @@ export default function AIAssistantFab(props = {}) {
     if (hidden) {
         return (
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إظهار المساعد الذكي")} onPress={() => { setHidden(false); persist(() => AsyncStorage.removeItem(HIDDEN_KEY)); }} style={styles.restorePill} testID="ai-fab-restore">
-                    <Sparkles size={14} color="#fff" />
+                    <Sparkles size={14} color={palette.onMedia} />
                     <Text style={styles.restorePillText}>{t("إظهار المساعد الذكي")}</Text>
             </TouchableOpacity>
         );
@@ -251,7 +252,7 @@ export default function AIAssistantFab(props = {}) {
             testID="ai-fab-mobile-wrap"
         >
             <View style={styles.fab} accessible accessibilityRole="button" accessibilityLabel={t("فتح المساعد الذكي")} onAccessibilityTap={openAssistant}>
-                <Sparkles size={22} color="#fff" strokeWidth={2.4} />
+                <Sparkles size={22} color={palette.onMedia} strokeWidth={2.4} />
                 <View style={styles.aiBadge}><Text style={styles.aiBadgeText}>AI</Text></View>
             </View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إخفاء المساعد")}
@@ -260,13 +261,13 @@ export default function AIAssistantFab(props = {}) {
                 testID="ai-fab-mobile-close"
                 hitSlop={12}
             >
-                <X size={11} color="#EF4444" strokeWidth={3} />
+                <X size={11} color={palette.notify} strokeWidth={3} />
             </TouchableOpacity>
         </Animated.View>
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
     fabWrap: {
         position: "absolute",
         top: 0,
@@ -280,22 +281,22 @@ const styles = StyleSheet.create({
         width: FAB_SIZE,
         height: FAB_SIZE,
         borderRadius: 999,
-        backgroundColor: theme.colors.primary,
+        backgroundColor: palette.primary,
         alignItems: "center",
         justifyContent: "center",
-        shadowColor: "#89CFF0",
+        shadowColor: palette.primaryTint,
         shadowOffset: { width: 0, height: 6 },
         shadowOpacity: 0.45,
         shadowRadius: 14,
         elevation: 12,
         borderWidth: 2,
-        borderColor: "rgba(255,255,255,0.9)"
+        borderColor: palette.onMediaSoft
     },
     aiBadge: {
         position: "absolute",
         bottom: -4,
         right: -6,
-        backgroundColor: "#EF4444",
+        backgroundColor: palette.notify,
         paddingHorizontal: 6,
         paddingVertical: 1.5,
         borderRadius: 999,
@@ -303,8 +304,8 @@ const styles = StyleSheet.create({
         alignItems: "center"
     },
     aiBadgeText: {
-        color: "#fff",
-        fontSize: 9,
+        color: palette.onMedia,
+        fontSize: 11,
         fontWeight: "900"
     },
     closeBtn: {
@@ -314,12 +315,12 @@ const styles = StyleSheet.create({
         width: 22,
         height: 22,
         borderRadius: 999,
-        backgroundColor: "#fff",
+        backgroundColor: palette.surface,
         borderWidth: 1,
-        borderColor: theme.colors.border,
+        borderColor: palette.border,
         alignItems: "center",
         justifyContent: "center",
-        shadowColor: "#000",
+        shadowColor: palette.brandBlack,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.15,
         shadowRadius: 4,
@@ -332,14 +333,14 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
-        backgroundColor: theme.colors.primary,
+        backgroundColor: palette.primary,
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 999,
         zIndex: 1000
     },
     restorePillText: {
-        color: "#fff",
+        color: palette.onMedia,
         fontWeight: "900",
         fontSize: 12
     }

@@ -75,11 +75,14 @@ describe("formerly hardcoded labels go through tr()", () => {
     }
     expect(visitors).not.toContain(">Mobile<");
   });
-  test("topbar automatic language row (autonyms stay native)", () => {
+  test("language row lives in account settings, not the header (batch 2)", () => {
+    // Brief: language/dark move from the header to the account.
     const topbar = read("components/layout/TopBar.js");
-    expect(topbar).toContain('{tr("تلقائي (لغة الجهاز)")}');
-    expect(topbar).toContain("العربية"); // i18n-data: dictionary keys / language autonyms under test, not UI copy
-    expect(topbar).toContain("اردو"); // i18n-data: dictionary keys / language autonyms under test, not UI copy
+    expect(topbar).not.toContain("lang-btn");
+    const settings = read("pages/StaticPages.js");
+    expect(settings).toContain('tr("تلقائي حسب الجهاز")');
+    expect(settings).toContain("العربية"); // i18n-data: dictionary keys / language autonyms under test, not UI copy
+    expect(settings).toContain("اردو"); // i18n-data: dictionary keys / language autonyms under test, not UI copy
   });
   test("seller dashboard guest login keeps returnTo", () => {
     const src = read("pages/SellerDashboardPage.js");

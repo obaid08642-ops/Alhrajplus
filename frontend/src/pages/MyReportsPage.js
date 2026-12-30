@@ -90,7 +90,7 @@ const strictTotal = (v, fallback) => {
         : typeof v === "string" && /^\d{1,15}$/.test(v.trim()) ? Number(v.trim()) : NaN;
     return Number.isFinite(n) && n >= 0 ? Math.min(1000000000, Math.floor(n)) : fallback;
 };
-const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-arabic font-bold";
+const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-arabic font-bold";
 
 export default function MyReportsPage() {
     const { user, loading } = useAuth();
@@ -141,7 +141,7 @@ export default function MyReportsPage() {
         <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-28" data-testid="my-reports">
             <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center shrink-0">
+                    <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center shrink-0">
                         <Flag className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
@@ -190,7 +190,7 @@ export default function MyReportsPage() {
                                     <span className={`${chip} ${terminal ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
                                         {statusKey ? tr(statusKey) : tr("تم الاستلام")}
                                     </span>
-                                    {categoryKey && <span className={`${chip} bg-[var(--primary)]/12 text-[var(--primary)]`}>{tr(categoryKey)}</span>}
+                                    {categoryKey && <span className={`${chip} bg-[var(--primary)]/12 text-[var(--primary-text)]`}>{tr(categoryKey)}</span>}
                                     {severityKey && (
                                         <span className={`${chip} bg-[var(--surface-elevated)] text-[var(--text-muted)]`}>
                                             {tr("الخطورة")}: {tr(severityKey)}
@@ -212,7 +212,7 @@ export default function MyReportsPage() {
                                 <ReportTimeline report={r} />
                                 {r.listing_id && (
                                     <Link to={`/listing/${encodeURIComponent(r.listing_id)}`}
-                                        className="inline-block text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                                        className="inline-block text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                         {tr("فتح الإعلان")}
                                     </Link>
                                 )}

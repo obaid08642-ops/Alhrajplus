@@ -8,6 +8,8 @@ import { useI18n } from "../I18nContext";
 import {
     ratingIdOf, normRatingsPage, ratingPayload, ownRatingFor, mergeRatingItems,
 } from "../sellerRatings";
+import { colors } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
 // Seller ratings on the listing screen (mobile parity with web
 // SellerRatings): aggregate + distribution + list from the backend,
@@ -24,7 +26,7 @@ const errText = (e, fallback) => {
     return msg || fallback;
 };
 
-export default function SellerRatingsMobile(props) {
+export default function SellerRatingsMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const listing = recordOf(props && props.listing);
     const navigation = props && props.navigation;
     const { t: tFn } = useI18n();
@@ -185,9 +187,9 @@ export default function SellerRatingsMobile(props) {
                                 testID={`mobile-seller-rate-star-${n}`}
                                 style={styles.starBtn}>
                                 <Star size={28}
-                                    color={n <= stars ? "#F59E0B"
+                                    color={n <= stars ? colors.warning
                                         : theme.colors.textMuted}
-                                    fill={n <= stars ? "#F59E0B" : "transparent"} />
+                                    fill={n <= stars ? colors.warning : "transparent"} />
                             </TouchableOpacity>
                         ))}
                     </View>
@@ -196,7 +198,7 @@ export default function SellerRatingsMobile(props) {
                             typeof v === "string" ? v.slice(0, 1000) : "")}
                         placeholder={t("اكتب تعليقك (اختياري)")}
                         accessibilityLabel={t("اكتب تعليقك (اختياري)")}
-                        placeholderTextColor={theme.colors.textMuted}
+                        placeholderTextColor={palette.textMuted}
                         style={styles.input} testID="mobile-seller-rating-body" />
                     <View style={styles.formActions}>
                         <TouchableOpacity onPress={submit} disabled={busy}
@@ -216,7 +218,7 @@ export default function SellerRatingsMobile(props) {
                                 accessibilityLabel={t("حذف")}
                                 style={[styles.deleteBtn, busy && { opacity: 0.5 }]}
                                 testID="mobile-seller-rating-delete">
-                                <Trash2 size={14} color="#DC2626" />
+                                <Trash2 size={14} color={palette.danger} />
                                 <Text style={styles.deleteText}>{t("حذف")}</Text>
                             </TouchableOpacity>
                         )}
@@ -256,10 +258,7 @@ export default function SellerRatingsMobile(props) {
                                 <Text style={styles.author}>
                                     {r.buyer.display_name || t("مستخدم")}
                                 </Text>
-                                <Text style={styles.starsText}
-                                    accessibilityLabel={`${r.stars}/5`}>
-                                    {"★".repeat(r.stars)}
-                                </Text>
+                                <View style={{ flexDirection: "row", gap: 1 }} accessibilityRole="image" accessibilityLabel={`${r.stars}/5`}>{Array.from({ length: Math.max(0, Math.min(5, r.stars || 0)) }).map((_, i) => <Star key={i} size={13} color={palette.warning} fill={palette.warning} />)}</View>
                             </View>
                             {r.body ? (
                                 <Text style={styles.body}>{r.body}</Text>
@@ -285,35 +284,35 @@ export default function SellerRatingsMobile(props) {
     );
 }
 
-const styles = StyleSheet.create({
-    sectionTitle: { marginTop: 18, marginBottom: 8, color: theme.colors.text, fontWeight: "900", fontSize: 16 },
+const makeStyles_styles = (palette) => StyleSheet.create({
+    sectionTitle: { marginTop: 18, marginBottom: 8, color: palette.text, fontWeight: "900", fontSize: 16 },
     distribution: { marginBottom: 12, gap: 4 },
     distRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-    distStar: { width: 14, color: theme.colors.textMuted, fontSize: 12 },
-    distTrack: { flex: 1, height: 8, borderRadius: 999, backgroundColor: theme.colors.surfaceElevated, overflow: "hidden" },
-    distFill: { height: "100%", backgroundColor: "#F59E0B" },
-    distCount: { width: 32, color: theme.colors.textMuted, fontSize: 12 },
+    distStar: { width: 14, color: palette.textMuted, fontSize: 12 },
+    distTrack: { flex: 1, height: 8, borderRadius: 999, backgroundColor: palette.surfaceElevated, overflow: "hidden" },
+    distFill: { height: "100%", backgroundColor: palette.warning },
+    distCount: { width: 32, color: palette.textMuted, fontSize: 12 },
     form: { marginBottom: 12, gap: 8 },
-    formTitle: { color: theme.colors.text, fontWeight: "800", fontSize: 14 },
+    formTitle: { color: palette.text, fontWeight: "800", fontSize: 14 },
     starsRow: { flexDirection: "row", gap: 4 },
     starBtn: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
-    input: { minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.colors.surfaceElevated, color: theme.colors.text, textAlign: "right" },
+    input: { minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
     formActions: { flexDirection: "row", gap: 8 },
-    submit: { minHeight: 48, borderRadius: 14, paddingHorizontal: 20, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.primary },
-    submitText: { color: theme.colors.primaryFg, fontWeight: "900" },
-    deleteBtn: { minHeight: 48, borderRadius: 14, paddingHorizontal: 16, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.surfaceElevated },
-    deleteText: { color: "#DC2626", fontWeight: "800" },
-    login: { minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.surfaceElevated, marginBottom: 12 },
-    loginText: { color: theme.colors.primary, fontWeight: "800" },
+    submit: { minHeight: 48, borderRadius: 14, paddingHorizontal: 20, alignItems: "center", justifyContent: "center", backgroundColor: palette.primary },
+    submitText: { color: palette.primaryFg, fontWeight: "900" },
+    deleteBtn: { minHeight: 48, borderRadius: 14, paddingHorizontal: 16, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", backgroundColor: palette.surfaceElevated },
+    deleteText: { color: palette.danger, fontWeight: "800" },
+    login: { minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: palette.surfaceElevated, marginBottom: 12 },
+    loginText: { color: palette.primary, fontWeight: "800" },
     errorRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-    errorText: { flex: 1, color: "#DC2626", fontSize: 12 },
-    retry: { color: theme.colors.primary, fontWeight: "800", padding: 12 },
-    empty: { color: theme.colors.textMuted, fontSize: 13 },
-    card: { borderRadius: 16, padding: 12, marginBottom: 8, backgroundColor: theme.colors.surfaceElevated },
+    errorText: { flex: 1, color: palette.danger, fontSize: 12 },
+    retry: { color: palette.primary, fontWeight: "800", padding: 12 },
+    empty: { color: palette.textMuted, fontSize: 13 },
+    card: { borderRadius: 16, padding: 12, marginBottom: 8, backgroundColor: palette.surfaceElevated },
     meta: { flexDirection: "row", alignItems: "center", gap: 8 },
-    author: { color: theme.colors.text, fontWeight: "800", fontSize: 12 },
-    starsText: { color: "#F59E0B", fontSize: 12 },
-    body: { marginTop: 4, color: theme.colors.text, fontSize: 13 },
-    more: { minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.surfaceElevated },
-    moreText: { color: theme.colors.primary, fontWeight: "800" },
+    author: { color: palette.text, fontWeight: "800", fontSize: 12 },
+    starsText: { color: palette.warning, fontSize: 12 },
+    body: { marginTop: 4, color: palette.text, fontSize: 13 },
+    more: { minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: palette.surfaceElevated },
+    moreText: { color: palette.primary, fontWeight: "800" },
 });

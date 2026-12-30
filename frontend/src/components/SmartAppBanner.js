@@ -109,24 +109,24 @@ export default function SmartAppBanner() {
                     : tr("اعرف المزيد");
 
     return (
-        <div data-testid="smart-app-banner" className="relative bg-gradient-to-r from-[var(--primary)] to-[var(--primary-hover)] text-white shadow-md">
+        <div data-testid="smart-app-banner" className="relative bg-[var(--primary)] text-[var(--on-primary)] shadow-md">
             <div className="max-w-7xl mx-auto flex items-center gap-2 px-3 py-2">
-                <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center shrink-0">
                     <Smartphone aria-hidden="true" className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-[12px] sm:text-sm truncate">{tr("تطبيق شاري — أسرع وأفضل 🚀")}</div>
-                    <div className="font-arabic-body text-[10px] sm:text-xs text-white/85 truncate">{tr("إشعارات فورية، بحث أسرع، وتجربة متكاملة على جوالك")}</div>
+                    <div className="font-arabic-body text-[11px] sm:text-xs text-[var(--on-primary)] truncate">{tr("إشعارات فورية، بحث أسرع، وتجربة متكاملة على جوالك")}</div>
                 </div>
-                <button onClick={openApp} data-testid="app-banner-open" className="shrink-0 min-h-12 bg-white text-[#1F7BBF] font-bold text-[11px] sm:text-xs rounded-full px-4 py-1.5 flex items-center gap-1.5 hover:scale-105 transition-transform shadow">
+                <button onClick={openApp} data-testid="app-banner-open" className="shrink-0 min-h-12 bg-[var(--surface)] text-[var(--primary-text)] font-bold text-[11px] sm:text-xs rounded-full px-4 py-1.5 flex items-center gap-1.5 hover:scale-105 transition-transform shadow">
                     <Download aria-hidden="true" className="w-3.5 h-3.5" /> {ctaLabel}
                 </button>
                 {storeUrl && (
-                    <a href={storeUrl} target="_blank" rel="noopener noreferrer" data-testid="app-banner-store" onClick={dismiss} className="hidden sm:inline-flex min-h-12 items-center px-2 shrink-0 underline text-white/90 text-[11px]">
+                    <a href={storeUrl} target="_blank" rel="noopener noreferrer" data-testid="app-banner-store" onClick={dismiss} className="hidden sm:inline-flex min-h-12 items-center px-2 shrink-0 underline text-[var(--on-primary)] text-[11px]">
                         {tr("تثبيت")}
                     </a>
                 )}
-                <button data-testid="app-banner-dismiss" onClick={dismiss} aria-label={tr("إغلاق")} className="shrink-0 w-12 h-12 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition">
+                <button data-testid="app-banner-dismiss" onClick={dismiss} aria-label={tr("إغلاق")} className="shrink-0 w-12 h-12 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] flex items-center justify-center transition">
                     <X aria-hidden="true" className="w-4 h-4" />
                 </button>
             </div>

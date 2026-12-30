@@ -231,7 +231,7 @@ export default function AdminNotificationsPanel() {
         <div className="space-y-4">
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]">
                 <div className="flex items-center gap-2 mb-3">
-                    <Bell className="w-5 h-5 text-[var(--primary)]" />
+                    <Bell className="w-5 h-5 text-[var(--primary-text)]" />
                     <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("إرسال إشعار جماعي")}</h3>
                 </div>
                 {result && (
@@ -302,10 +302,10 @@ export default function AdminNotificationsPanel() {
                         <button type="button" data-testid="notif-send" onClick={send} disabled={busy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 min-h-[48px] rounded-full font-arabic font-bold text-sm flex items-center gap-2 disabled:opacity-50">
                             <Bell className="w-4 h-4" /> {busy ? tr("جاري الإرسال...") : tr("إرسال للجميع")}
                         </button>
-                        <button type="button" data-testid="notif-ai-suggest" onClick={suggest} disabled={suggesting} className="bg-gradient-to-r from-[var(--primary)] to-[var(--accent)] text-white px-5 py-2.5 min-h-[48px] rounded-full font-arabic font-bold text-sm flex items-center gap-2 disabled:opacity-50">
+                        <button type="button" data-testid="notif-ai-suggest" onClick={suggest} disabled={suggesting} className="bg-[var(--primary)] text-[var(--on-primary)] px-5 py-2.5 min-h-[48px] rounded-full font-arabic font-bold text-sm flex items-center gap-2 disabled:opacity-50">
                             <Sparkles className="w-4 h-4" /> {suggesting ? tr("AI يفكر...") : tr("اقتراحات AI")}
                         </button>
-                        <button type="button" data-testid="notif-test-btn" onClick={sendTest} disabled={testing} className="bg-[var(--success)] text-white px-5 py-2.5 min-h-[48px] rounded-full font-arabic font-bold text-sm flex items-center gap-2 disabled:opacity-50" title={tr("إرسال إشعار تجريبي لحسابك فقط")}>
+                        <button type="button" data-testid="notif-test-btn" onClick={sendTest} disabled={testing} className="bg-[var(--success)] text-[var(--on-success)] px-5 py-2.5 min-h-[48px] rounded-full font-arabic font-bold text-sm flex items-center gap-2 disabled:opacity-50" title={tr("إرسال إشعار تجريبي لحسابك فقط")}>
                             <Bell className="w-4 h-4" /> {testing ? tr("جاري...") : tr("إشعار تجريبي")}
                         </button>
                         <div className="flex items-center gap-2 ms-auto">
@@ -321,7 +321,7 @@ export default function AdminNotificationsPanel() {
                                 <option value="daily">{tr("يومي")}</option>
                                 <option value="weekly">{tr("أسبوعي")}</option>
                             </select>
-                            <button type="button" data-testid="notif-schedule-btn" onClick={scheduleSend} disabled={schedBusy} className="bg-amber-500 text-white px-4 py-2 min-h-[48px] rounded-full font-arabic font-bold text-xs flex items-center gap-1.5 disabled:opacity-50">
+                            <button type="button" data-testid="notif-schedule-btn" onClick={scheduleSend} disabled={schedBusy} className="bg-[var(--warning)] text-[var(--on-warning)] px-4 py-2 min-h-[48px] rounded-full font-arabic font-bold text-xs flex items-center gap-1.5 disabled:opacity-50">
                                 <Clock className="w-3.5 h-3.5 inline-block align-[-2px]" /> {schedBusy ? tr("جاري...") : editingScheduleId ? tr("حفظ التعديل") : tr("جدولة")}
                             </button>
                             {editingScheduleId && (
@@ -350,9 +350,9 @@ export default function AdminNotificationsPanel() {
             </div>
 
             {suggestions.length > 0 && (
-                <div className="bg-gradient-to-br from-[var(--primary)]/10 to-[var(--accent)]/10 rounded-2xl p-4 border border-[var(--primary)]/30">
+                <div className="bg-[var(--primary)] rounded-2xl p-4 border border-[var(--primary)]/30">
                     <h3 className="font-arabic font-black text-base text-[var(--text)] mb-2 flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-[var(--primary)]" /> {tr("اقتراحات الذكاء الاصطناعي")}
+                        <Sparkles className="w-4 h-4 text-[var(--primary-text)]" /> {tr("اقتراحات الذكاء الاصطناعي")}
                     </h3>
                     <div className="space-y-2">
                         {suggestions.map((s, i) => (
@@ -370,7 +370,7 @@ export default function AdminNotificationsPanel() {
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]">
                 <div className="flex items-center justify-between mb-3">
                     <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("قوالب الإشعارات")} <span className="text-xs text-[var(--text-muted)]">({templates.length})</span></h3>
-                    <button type="button" onClick={loadTemplates} className="text-xs text-[var(--primary)] font-arabic font-bold hover:underline min-h-[48px] min-w-[48px] px-2">{tr("تحديث")}</button>
+                    <button type="button" onClick={loadTemplates} className="text-xs text-[var(--primary-text)] font-arabic font-bold hover:underline min-h-[48px] min-w-[48px] px-2">{tr("تحديث")}</button>
                 </div>
                 {templatesError ? (
                     <AdminLoadError message={templatesError} onRetry={loadTemplates} testId="templates-load-error" />
@@ -384,15 +384,15 @@ export default function AdminNotificationsPanel() {
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{t.name}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 mt-0.5">{t.title} — {t.body}</div>
                                     <div className="flex items-center gap-2 mt-2 flex-wrap text-xs font-arabic-body">
-                                        <span className="bg-[var(--primary)]/15 text-[var(--primary)] px-2 py-0.5 rounded-full font-bold">{t.target}{t.country_code ? ` • ${t.country_code}` : ""}</span>
-                                        {t.recurrence && t.recurrence !== "none" && <span className="bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">{t.recurrence === "daily" ? tr("يومي") : tr("أسبوعي")}</span>}
+                                        <span className="bg-[var(--primary)]/15 text-[var(--primary-text)] px-2 py-0.5 rounded-full font-bold">{t.target}{t.country_code ? ` • ${t.country_code}` : ""}</span>
+                                        {t.recurrence && t.recurrence !== "none" && <span className="bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 rounded-full font-bold">{t.recurrence === "daily" ? tr("يومي") : tr("أسبوعي")}</span>}
                                         {t.builtin && <span className="bg-[var(--surface)] px-2 py-0.5 rounded-full font-bold text-[var(--text-muted)]">{tr("جاهز")}</span>}
                                     </div>
                                 </div>
                                 <div className="flex gap-1 shrink-0">
                                     <button type="button" data-testid={`template-apply-${t.id}`} onClick={() => applyTemplate(t)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold font-arabic">{tr("استخدم هذا")}</button>
                                     {!t.builtin && (
-                                        <button type="button" data-testid={`template-delete-${t.id}`} onClick={() => deleteTemplate(t)} className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 p-1.5 rounded-lg min-h-[48px] min-w-[48px] inline-flex items-center justify-center" title={tr("حذف")}><X className="w-4 h-4" /></button>
+                                        <button type="button" data-testid={`template-delete-${t.id}`} onClick={() => deleteTemplate(t)} className="text-[var(--danger)] hover:bg-[var(--danger-bg)] hover:bg-[var(--danger)]/20 p-1.5 rounded-lg min-h-[48px] min-w-[48px] inline-flex items-center justify-center" title={tr("حذف")}><X className="w-4 h-4" /></button>
                                     )}
                                 </div>
                             </div>
@@ -407,7 +407,7 @@ export default function AdminNotificationsPanel() {
                     <h3 className="font-arabic font-black text-base text-[var(--text)] flex items-center gap-2">
                         <Clock className="w-4 h-4 inline-block align-[-2px]" /> {tr("الإشعارات المجدولة")} <span className="text-xs text-[var(--text-muted)]">({schedules.length})</span>
                     </h3>
-                    <button type="button" onClick={loadSchedules} className="text-xs text-[var(--primary)] font-arabic font-bold hover:underline min-h-[48px] min-w-[48px] px-2">{tr("تحديث")}</button>
+                    <button type="button" onClick={loadSchedules} className="text-xs text-[var(--primary-text)] font-arabic font-bold hover:underline min-h-[48px] min-w-[48px] px-2">{tr("تحديث")}</button>
                 </div>
                 {schedulesError ? (
                     <AdminLoadError message={schedulesError} onRetry={loadSchedules} testId="schedules-load-error" />
@@ -421,14 +421,14 @@ export default function AdminNotificationsPanel() {
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{s.title}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 mt-0.5">{s.body}</div>
                                     <div className="flex items-center gap-2 mt-2 flex-wrap text-xs font-arabic-body">
-                                        <span className="bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold"><Clock className="w-3 h-3 inline-block align-[-1px]" /> {s.send_at ? new Date(s.send_at).toLocaleString("ar") : ""}</span>
-                                        <span className="bg-[var(--primary)]/15 text-[var(--primary)] px-2 py-0.5 rounded-full font-bold"><Target className="w-3 h-3 inline-block align-[-1px]" /> {s.target}{s.country_code ? ` • ${s.country_code}` : ""}</span>
-                                        {s.recurrence && s.recurrence !== "none" && <span className="bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">{s.recurrence === "daily" ? tr("يومي") : tr("أسبوعي")}</span>}
+                                        <span className="bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 rounded-full font-bold"><Clock className="w-3 h-3 inline-block align-[-1px]" /> {s.send_at ? new Date(s.send_at).toLocaleString("ar") : ""}</span>
+                                        <span className="bg-[var(--primary)]/15 text-[var(--primary-text)] px-2 py-0.5 rounded-full font-bold"><Target className="w-3 h-3 inline-block align-[-1px]" /> {s.target}{s.country_code ? ` • ${s.country_code}` : ""}</span>
+                                        {s.recurrence && s.recurrence !== "none" && <span className="bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 rounded-full font-bold">{s.recurrence === "daily" ? tr("يومي") : tr("أسبوعي")}</span>}
                                     </div>
                                 </div>
                                 <div className="flex gap-1 shrink-0">
                                     <button type="button" data-testid={`edit-scheduled-${s.id}`} onClick={() => editSchedule(s)} className="bg-[var(--surface)] border border-[var(--border)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold font-arabic text-[var(--text)]">{tr("تعديل")}</button>
-                                    <button type="button" data-testid={`cancel-scheduled-${s.id}`} onClick={() => cancelSchedule(s.id)} className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 p-1.5 rounded-lg min-h-[48px] min-w-[48px] inline-flex items-center justify-center" title={tr("إلغاء")}><X className="w-4 h-4" /></button>
+                                    <button type="button" data-testid={`cancel-scheduled-${s.id}`} onClick={() => cancelSchedule(s.id)} className="text-[var(--danger)] hover:bg-[var(--danger-bg)] hover:bg-[var(--danger)]/20 p-1.5 rounded-lg min-h-[48px] min-w-[48px] inline-flex items-center justify-center" title={tr("إلغاء")}><X className="w-4 h-4" /></button>
                                 </div>
                             </div>
                         ))}

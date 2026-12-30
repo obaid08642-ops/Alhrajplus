@@ -42,7 +42,7 @@ function Section({ title, children }) {
 function Stat({ label, value }) {
     return (
         <div className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5">
-            <div className="font-latin font-black text-xl text-[var(--primary)]">{safeCount(value).toLocaleString()}</div>
+            <div className="font-latin font-black text-xl text-[var(--primary-text)]">{safeCount(value).toLocaleString()}</div>
             <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{label}</div>
         </div>
     );
@@ -55,7 +55,7 @@ function Chips({ map }) {
         <div className="flex flex-wrap gap-1.5">
             {entries.map(([k, v]) => (
                 <span key={k} className="inline-flex items-center gap-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-2.5 py-1 text-xs font-arabic-body text-[var(--text)]">
-                    <span className="font-latin">{k}</span><b className="font-latin text-[var(--primary)]">{v.toLocaleString()}</b>
+                    <span className="font-latin">{k}</span><b className="font-latin text-[var(--primary-text)]">{v.toLocaleString()}</b>
                 </span>
             ))}
         </div>
@@ -111,7 +111,7 @@ export default function ReportsCenterPanel({ country = "ALL" }) {
                         {tr("مقارنة النصف الحالي بالنصف السابق من الفترة")}:{" "}
                         <b className="font-latin text-[var(--text)]">{compareDailySeries(daily).current.toLocaleString()}</b>{" "}
                         {tr("مقابل")} <b className="font-latin text-[var(--text)]">{compareDailySeries(daily).previous.toLocaleString()}</b>{" "}
-                        <span className={compareDailySeries(daily).direction === "up" ? "text-emerald-600 font-bold" : compareDailySeries(daily).direction === "down" ? "text-red-500 font-bold" : "font-bold"}>
+                        <span className={compareDailySeries(daily).direction === "up" ? "text-[var(--success)] font-bold" : compareDailySeries(daily).direction === "down" ? "text-[var(--danger)] font-bold" : "font-bold"}>
                             {compareDailySeries(daily).pct == null ? "—" : `${compareDailySeries(daily).delta >= 0 ? "+" : ""}${compareDailySeries(daily).pct}%`}
                         </span>
                     </p>

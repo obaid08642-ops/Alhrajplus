@@ -317,7 +317,7 @@ export function Novel3Hub({ user, countryCode }) {
                 {guard?.risk && (
                     <div className="space-y-2">
                         {guard.patterns.map((p) => (
-                            <p key={p.code} className="text-sm text-red-600">
+                            <p key={p.code} className="text-sm text-[var(--danger)]">
                                 {tr(p.warning_ar)}
                             </p>
                         ))}

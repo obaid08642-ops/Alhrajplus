@@ -70,8 +70,8 @@ export default function DownloadPage() {
             sub: "iOS",
             url: readStoreUrl("appstore"),
             icon: Apple,
-            color: "from-black to-neutral-700",
-            fg: "text-white",
+            color: " ",
+            fg: "text-[var(--on-media)]",
         },
         {
             key: "playstore",
@@ -79,8 +79,8 @@ export default function DownloadPage() {
             sub: "Android",
             url: readStoreUrl("playstore"),
             icon: Smartphone,
-            color: "from-emerald-500 to-emerald-700",
-            fg: "text-white",
+            color: " ",
+            fg: "text-[var(--on-media)]",
         },
         {
             key: "appgallery",
@@ -88,8 +88,8 @@ export default function DownloadPage() {
             sub: "Huawei",
             url: readStoreUrl("appgallery"),
             icon: Globe,
-            color: "from-red-500 to-red-700",
-            fg: "text-white",
+            color: " ",
+            fg: "text-[var(--on-media)]",
         },
     ]), []);
 
@@ -98,13 +98,13 @@ export default function DownloadPage() {
             <PageSEO title={tr("حمّل التطبيق")} description={tr("حمّل تطبيق شاري: تجربة أسرع، إشعارات فورية، ودردشة لحظية على جوالك")} path="/download" />
             <div className="w-full max-w-4xl">
                 {redirectAttempted && (
-                    <div data-testid="redirect-notice" className="bg-[var(--primary)]/10 border border-[var(--primary)]/30 text-[var(--primary)] rounded-2xl p-3 text-center font-arabic-body text-sm mb-4">
+                    <div data-testid="redirect-notice" className="bg-[var(--primary)]/10 border border-[var(--primary)]/30 text-[var(--primary-text)] rounded-2xl p-3 text-center font-arabic-body text-sm mb-4">
                         {tr("جاري تحويلك إلى المتجر...")} <a className="font-bold underline" href={resolveStoreUrl(platform)}>{tr("اضغط هنا إن لم يتم التحويل")}</a>
                     </div>
                 )}
 
                 <div className="text-center mb-8">
-                    <div className="inline-flex items-center gap-2 bg-[var(--primary)]/10 text-[var(--primary)] rounded-full px-4 py-1.5 text-xs font-arabic font-bold mb-3">
+                    <div className="inline-flex items-center gap-2 bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-full px-4 py-1.5 text-xs font-arabic font-bold mb-3">
                         <DownloadIcon className="w-3.5 h-3.5" /> {tr("التطبيق الرسمي")}
                     </div>
                     <h1 className="font-arabic font-black text-3xl sm:text-5xl text-[var(--text)] mb-2">{tr("حمّل التطبيق")}</h1>
@@ -140,18 +140,18 @@ function StoreCard({ store }) {
             className={`relative bg-[var(--surface)] border ${available ? "border-[var(--border)]" : "border-dashed border-[var(--text-muted)]/40"} rounded-3xl p-5 flex flex-col items-center text-center ${!available ? "opacity-70" : ""}`}
         >
             {!available && (
-                <span data-testid={`badge-soon-${store.key}`} className="absolute top-3 start-3 bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded-full px-2 py-0.5 font-arabic-body">
+                <span data-testid={`badge-soon-${store.key}`} className="absolute top-3 start-3 bg-[var(--warning)]/15 text-[var(--warning)] text-[11px] font-bold rounded-full px-2 py-0.5 font-arabic-body">
                     {tr("قريباً")}
                 </span>
             )}
 
-            <div className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${store.color} ${store.fg} flex items-center justify-center mb-3 shadow-lg`}>
+            <div className={`w-14 h-14 rounded-2xl bg-[var(--brand-black)] ${store.color} ${store.fg} flex items-center justify-center mb-3 shadow-lg`}>
                 <Icon className="w-7 h-7" />
             </div>
             <div className="font-arabic font-black text-lg text-[var(--text)] leading-tight">{store.label}</div>
             <div className="font-latin text-xs text-[var(--text-muted)] mb-3">{store.sub}</div>
 
-            <div className="bg-white p-2 rounded-xl mb-3 shadow-sm border border-[var(--border)]" data-testid={`qr-${store.key}`}>
+            <div className="bg-[var(--surface)] p-2 rounded-xl mb-3 shadow-sm border border-[var(--border)]" data-testid={`qr-${store.key}`}>
                 {available ? (
                     <QRCodeSVG value={url} size={140} level="M" includeMargin={false} />
                 ) : (

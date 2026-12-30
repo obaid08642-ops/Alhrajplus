@@ -12,7 +12,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
-    ShieldCheck, ShieldAlert, TriangleAlert, CalendarClock, X,
+    ShieldCheck, ShieldAlert, TriangleAlert, CalendarClock, X, Square, SquareCheck,
 } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
@@ -23,6 +23,7 @@ import {
     trustMeaningLines, SAFE_MEETING_CHECKLIST_CODES,
     safeMeetingChecked, safeMeetingToggle,
 } from "../trust";
+import { useThemeMode } from "../ThemeContext";
 
 
 // Malformed props/contexts/rows (throwing getters, null, huge or
@@ -131,7 +132,7 @@ const errOf = (detail, fallback) => {
         return typeof r === "string" && r ? r.slice(0, 500) : fallback;
     } catch { return fallback; }
 };
-export function DisclosureFieldMobile(props) {
+export function DisclosureFieldMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const category = safeGet(p, "category");
@@ -259,7 +260,7 @@ export function DisclosureFieldMobile(props) {
     );
 }
 
-export function IdentifierFieldMobile(props) {
+export function IdentifierFieldMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const kind = strOf(safeGet(p, "kind"), 32);
@@ -303,7 +304,7 @@ export function IdentifierFieldMobile(props) {
                         accessibilityRole="button"
                         accessibilityLabel={clearLabel}
                         onPress={() => callbackOf(onClearExisting)}>
-                        <Text style={[s.hint, { color: "#DC2626", fontWeight: "800" }]}
+                        <Text style={[s.hint, { color: palette.danger, fontWeight: "800" }]}
                             accessibilityRole="text"
                             accessibilityLabel={clearLabel}>
                             {clearLabel}
@@ -319,7 +320,7 @@ export function IdentifierFieldMobile(props) {
     );
 }
 
-export function RiskPreviewMobile(props) {
+export function RiskPreviewMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const draft = safeGet(p, "draft");
@@ -390,7 +391,7 @@ export function RiskPreviewMobile(props) {
             </View>
             {reasonTexts.length > 0 ? reasonTexts.map((text, i) => (
                 <View key={text + "-" + i} style={s.tipRow}>
-                    <TriangleAlert size={13} color="#B45309" />
+                    <TriangleAlert size={13} color={colors.warning} />
                     <Text style={[s.tipText, { flex: 1 }]}
                         accessibilityRole="text"
                         accessibilityLabel={text}>{text}</Text>
@@ -405,7 +406,7 @@ export function RiskPreviewMobile(props) {
                 <Text testID="risk-review-note"
                     accessibilityRole="alert"
                     accessibilityLabel={reviewText}
-                    style={[s.hint, { color: "#B45309", fontWeight: "800" }]}>
+                    style={[s.hint, { color: palette.warning, fontWeight: "800" }]}>
                     {reviewText}
                 </Text>
             )}
@@ -413,7 +414,7 @@ export function RiskPreviewMobile(props) {
     );
 }
 
-export function DisclosureBlockMobile(props) {
+export function DisclosureBlockMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const disclosure = safeGet(recOf(props), "disclosure");
     const clean = recOf(disclosure);
@@ -448,7 +449,7 @@ export function DisclosureBlockMobile(props) {
                 <Text testID="disclosure-not-declared"
                     accessibilityRole="alert"
                     accessibilityLabel={notDeclaredText}
-                    style={[s.body, { color: "#B45309", fontWeight: "800" }]}>
+                    style={[s.body, { color: palette.warning, fontWeight: "800" }]}>
                     {notDeclaredText}
                 </Text>
             )}
@@ -480,7 +481,7 @@ export function DisclosureBlockMobile(props) {
     );
 }
 
-export function IdentifiersBlockMobile(props) {
+export function IdentifiersBlockMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const identifiers = safeGet(recOf(props), "identifiers");
     const rows = ["imei", "vin"]
@@ -519,7 +520,7 @@ export function IdentifiersBlockMobile(props) {
     );
 }
 
-export function PricePercentileBadgeMobile(props) {
+export function PricePercentileBadgeMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const block = safeGet(p, "block");
@@ -557,11 +558,11 @@ export function PricePercentileBadgeMobile(props) {
             </Text>
             {!!warning && (
                 <View style={s.tipRow}>
-                    <TriangleAlert size={14} color="#B45309" />
+                    <TriangleAlert size={14} color={palette.warning} />
                     <Text testID="price-percentile-warning"
                         accessibilityRole="alert"
                         accessibilityLabel={warningText}
-                        style={[s.tipText, { flex: 1, color: "#B45309", fontWeight: "800" }]}>
+                        style={[s.tipText, { flex: 1, color: palette.warning, fontWeight: "800" }]}>
                         {warningText}
                     </Text>
                 </View>
@@ -579,7 +580,7 @@ export function PricePercentileBadgeMobile(props) {
     );
 }
 
-export function SafetyTipsMobile(props) {
+export function SafetyTipsMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const tips = safeGet(recOf(props), "tips");
     const rows = listOf(tips, 200, 50)
@@ -613,7 +614,7 @@ export function SafetyTipsMobile(props) {
     );
 }
 
-export function ViewingProposeModal(props) {
+export function ViewingProposeModal(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const visible = safeGet(p, "visible") === true;
@@ -814,20 +815,20 @@ export function ViewingProposeModal(props) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     card: {
         backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
-        borderColor: safeGet(colors, "border") || "#DCE6EF",
+        borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         borderRadius: safeGet(radius, "lg"), padding: 12, marginTop: 12, gap: 8,
     },
     detailCard: {
         backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
-        borderColor: safeGet(colors, "border") || "#DCE6EF",
+        borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         borderRadius: safeGet(radius, "lg"), padding: 14, marginTop: 12, gap: 4,
     },
     cardWarn: {
-        borderColor: "rgba(245,158,11,0.6)",
-        backgroundColor: "rgba(245,158,11,0.08)",
+        borderColor: palette.warningBg,
+        backgroundColor: palette.warningBg,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     title: { fontSize: 14, fontWeight: "900", color: safeGet(colors, "text") },
@@ -835,11 +836,11 @@ const s = StyleSheet.create({
     label: { fontSize: 12, fontWeight: "800", color: safeGet(colors, "text") },
     hint: { fontSize: 11, color: safeGet(colors, "textMuted"), lineHeight: 16 },
     body: { fontSize: 13, color: safeGet(colors, "text"), lineHeight: 19 },
-    error: { fontSize: 12, fontWeight: "800", color: "#DC2626" },
+    error: { fontSize: 12, fontWeight: "800", color: palette.danger },
     radioRow: { flexDirection: "row", gap: 8 },
     radio: {
         flex: 1, paddingVertical: 10, borderRadius: safeGet(radius, "md"),
-        borderWidth: 1, borderColor: safeGet(colors, "border") || "#DCE6EF",
+        borderWidth: 1, borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         backgroundColor: safeGet(colors, "surfaceElevated"), alignItems: "center",
     },
     radioActive: {
@@ -851,18 +852,18 @@ const s = StyleSheet.create({
     chip: {
         paddingHorizontal: 10, paddingVertical: 6,
         borderRadius: safeGet(radius, "full"), borderWidth: 1,
-        borderColor: safeGet(colors, "border") || "#DCE6EF",
+        borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         backgroundColor: safeGet(colors, "surfaceElevated"),
     },
     chipActive: {
-        backgroundColor: "rgba(245,158,11,0.15)",
-        borderColor: "rgba(245,158,11,0.55)",
+        backgroundColor: palette.warningBg,
+        borderColor: palette.warningBg,
     },
     chipText: { fontSize: 12, fontWeight: "800", color: safeGet(colors, "text") },
-    chipTextActive: { color: "#B45309" },
+    chipTextActive: { color: palette.warning },
     input: {
         backgroundColor: safeGet(colors, "surfaceElevated"), borderWidth: 1,
-        borderColor: safeGet(colors, "border") || "#DCE6EF",
+        borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         borderRadius: safeGet(radius, "md"), paddingHorizontal: 12,
         paddingVertical: 10, fontSize: 14, color: safeGet(colors, "text"),
     },
@@ -872,7 +873,7 @@ const s = StyleSheet.create({
     },
     tipText: { fontSize: 11, color: safeGet(colors, "text"), lineHeight: 16 },
     modalBg: {
-        flex: 1, backgroundColor: "rgba(0,0,0,0.5)",
+        flex: 1, backgroundColor: palette.mediaOverlay,
         justifyContent: "flex-end",
     },
     modalSheet: {
@@ -889,7 +890,7 @@ const s = StyleSheet.create({
     },
     meaningText: { fontSize: 11, color: safeGet(colors, "textMuted"), lineHeight: 17, marginTop: 2 },
     checklistCard: {
-        borderWidth: 1, borderColor: safeGet(colors, "border") || "#DCE6EF",
+        borderWidth: 1, borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         borderRadius: safeGet(radius, "lg"), padding: 12, marginTop: 8, gap: 4,
         backgroundColor: safeGet(colors, "surface"),
     },
@@ -899,7 +900,7 @@ const s = StyleSheet.create({
     checklistBox: { fontSize: 16, color: safeGet(colors, "primary") },
     checklistActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
     checklistBtn: {
-        borderWidth: 1, borderColor: safeGet(colors, "border") || "#DCE6EF",
+        borderWidth: 1, borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         borderRadius: safeGet(radius, "md"), paddingHorizontal: 14,
         paddingVertical: 10, minHeight: 44, justifyContent: "center",
     },
@@ -909,7 +910,7 @@ const s = StyleSheet.create({
 // S09: written honest meaning beside every badge/level (mobile twin
 // of web TrustMeaning): phone confirmed != identity, confirmed
 // deals N != guarantee, official identity legally blocked.
-export function TrustMeaningMobile(props) {
+export function TrustMeaningMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const lines = listOf(callOf(trustMeaningLines, safeGet(p, "trust")), 12, 8);
@@ -933,7 +934,7 @@ export function TrustMeaningMobile(props) {
 
 // S09: interactive safe-meeting checklist, synced to the account
 // (GET/PUT /trust/safe-meeting-checklist) with AsyncStorage fallback.
-export function SafeMeetingChecklistMobile(props) {
+export function SafeMeetingChecklistMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const tr = makeTr(hookI18n());
     const p = recOf(props);
     const scope = strOf(safeGet(p, "scope"), 64).replace(/[^A-Za-z0-9_-]/g, "") || "general";
@@ -1008,7 +1009,7 @@ export function SafeMeetingChecklistMobile(props) {
                         accessibilityState={{ checked: active }}
                         onPress={() => persist(safeMeetingToggle(checked, code))}
                         style={s.checklistRow}>
-                        <Text style={s.checklistBox}>{active ? "☑" : "☐"}</Text>
+                        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{active ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
                         <Text style={[s.tipText, { flex: 1 }]}>{label}</Text>
                     </TouchableOpacity>
                 );
@@ -1017,7 +1018,7 @@ export function SafeMeetingChecklistMobile(props) {
                 <TouchableOpacity testID="safe-meeting-share" onPress={share}
                     accessibilityRole="button" accessibilityLabel={tr("مشاركة تفاصيل اللقاء")}
                     style={[s.checklistBtn, { backgroundColor: safeGet(colors, "primary") }]}>
-                    <Text style={[s.checklistBtnText, { color: "#fff" }]}>{tr("مشاركة تفاصيل اللقاء")}</Text>
+                    <Text style={[s.checklistBtnText, { color: palette.onMedia }]}>{tr("مشاركة تفاصيل اللقاء")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity testID="safe-meeting-reset"
                     onPress={() => persist([])}

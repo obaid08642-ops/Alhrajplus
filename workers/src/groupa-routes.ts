@@ -1461,7 +1461,7 @@ async function publishDraft(
   let publishPriorFlagsJson: string | null = null;
   let publishRiskFields: { score: number | null;
     level: string | null; reasonsJson: string | null;
-    contentChecked?: boolean } =
+    contentChecked?: boolean | undefined } =
     { score: null, level: null, reasonsJson: null };
   let publishRiskSignalsJson: string | null = null;
   if (isEdit) {

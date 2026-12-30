@@ -13,8 +13,9 @@ import { SITE_URL } from "../siteConfig";
 import {
     loadCompareIds, setCompareIds, clearCompare, syncCompareFromAccount,
 } from "../compareStore";
+import { useThemeMode } from "../ThemeContext";
 
-export default function ListingCompareMobile({ navigation, routeIds, routeCountry }) {
+export default function ListingCompareMobile({ navigation, routeIds, routeCountry }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const { t } = useI18n();
     const { country } = useCountry();
     const cc = /^[A-Z]{2}$/.test(routeCountry || "") ? routeCountry : country;
@@ -45,7 +46,7 @@ export default function ListingCompareMobile({ navigation, routeIds, routeCountr
     }, [routeIds, cc]);
     useEffect(() => { load(); }, [load]);
 
-    if (state === "loading") return <ActivityIndicator color={colors.primary} />;
+    if (state === "loading") return <ActivityIndicator color={palette.primary} />;
     if (state === "empty") {
         return <Text style={s.hint} testID="compare-empty">
             {t("اختر إعلانين إلى أربعة للمقارنة من زر المقارنة على البطاقة أو صفحة الإعلان")}
@@ -119,21 +120,21 @@ export default function ListingCompareMobile({ navigation, routeIds, routeCountr
     );
 }
 
-const s = StyleSheet.create({
-    hint: { textAlign: "center", padding: 24, color: colors.textMuted, lineHeight: 20 },
-    error: { color: "#DC2626", textAlign: "center", padding: 16 },
+const makeStyles_s = (palette) => StyleSheet.create({
+    hint: { textAlign: "center", padding: 24, color: palette.textMuted, lineHeight: 20 },
+    error: { color: palette.danger, textAlign: "center", padding: 16 },
     headRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
     headCell: { flex: 1 },
     img: { width: "100%", height: 90, borderRadius: 12, marginBottom: 6 },
-    headTitle: { fontSize: 13, fontWeight: "800", color: colors.text },
-    sold: { fontSize: 11, fontWeight: "800", color: "#DC2626" },
-    missing: { fontSize: 12, color: "#DC2626", marginBottom: 8 },
-    row: { flexDirection: "row", gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: colors.border },
-    label: { width: 84, fontSize: 12, fontWeight: "800", color: colors.textMuted },
-    cell: { flex: 1, fontSize: 12, color: colors.text },
+    headTitle: { fontSize: 13, fontWeight: "800", color: palette.text },
+    sold: { fontSize: 11, fontWeight: "800", color: palette.danger },
+    missing: { fontSize: 12, color: palette.danger, marginBottom: 8 },
+    row: { flexDirection: "row", gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border },
+    label: { width: 84, fontSize: 12, fontWeight: "800", color: palette.textMuted },
+    cell: { flex: 1, fontSize: 12, color: palette.text },
     actions: { flexDirection: "row", gap: 8, marginTop: 14 },
-    btn: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
-    btnText: { color: "#fff", fontWeight: "800" },
-    btnGhost: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
-    btnGhostText: { color: colors.text, fontWeight: "700" },
+    btn: { backgroundColor: palette.primary, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
+    btnText: { color: palette.onMedia, fontWeight: "800" },
+    btnGhost: { borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
+    btnGhostText: { color: palette.text, fontWeight: "700" },
 });

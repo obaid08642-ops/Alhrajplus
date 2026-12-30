@@ -4,6 +4,7 @@ import api from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
+import { useThemeMode } from "../ThemeContext";
 
 // Mobile mirror of web MyListingPicker: choose from my listings
 // instead of typing a listing_id.
@@ -83,7 +84,7 @@ export function listingPickerSelectedOf(value, id) {
     return selected !== null && selected === id;
 }
 
-export default function MyListingPickerMobile(props = {}) {
+export default function MyListingPickerMobile(props = {}) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     // Omitted/null props, throwing prop getters, and a missing or
     // throwing i18n/auth context are a malformed payload (picker
     // still renders its rows / stays hidden), not a crash.
@@ -156,16 +157,16 @@ const colorOf = (key, fallback) =>
 const pillRadius = typeof radius?.pill === "number"
     && Number.isFinite(radius.pill) && radius.pill > 0 ? radius.pill : 999;
 
-const s = StyleSheet.create({
-    label: { fontSize: 12, fontWeight: "800", color: colorOf("textMuted", "#64748B"), marginBottom: 6 },
+const makeStyles_s = (palette) => StyleSheet.create({
+    label: { fontSize: 12, fontWeight: "800", color: colorOf("textMuted", palette.textMuted), marginBottom: 6 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 },
     chip: {
         minHeight: 44, justifyContent: "center", paddingHorizontal: 12,
         borderRadius: pillRadius, borderWidth: 1,
-        borderColor: colorOf("border", "#E2E8F0"), backgroundColor: colorOf("surfaceElevated", colorOf("surface", "#FFFFFF")),
+        borderColor: colorOf("border", palette.border), backgroundColor: colorOf("surfaceElevated", colorOf("surface", palette.surface)),
         maxWidth: "100%",
     },
-    chipActive: { backgroundColor: colorOf("primary", "#0F766E"), borderColor: colorOf("primary", "#0F766E") },
-    chipText: { fontSize: 12, fontWeight: "700", color: colorOf("text", "#0F172A") },
-    chipTextActive: { color: colorOf("primaryFg", "#fff") },
+    chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
+    chipText: { fontSize: 12, fontWeight: "700", color: colorOf("text", palette.brandBlack) },
+    chipTextActive: { color: colorOf("primaryFg", palette.surface) },
 });

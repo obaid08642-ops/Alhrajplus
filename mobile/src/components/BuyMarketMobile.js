@@ -10,8 +10,9 @@ import api, { formatApiError } from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
-export default function BuyMarketMobile({ navigation }) {
+export default function BuyMarketMobile({ navigation }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const { t } = useI18n();
     const { country } = useCountry();
     const [rows, setRows] = useState(null);
@@ -63,7 +64,7 @@ export default function BuyMarketMobile({ navigation }) {
         } finally { setBusy(false); }
     };
 
-    if (rows === null) return <ActivityIndicator color={colors.primary} />;
+    if (rows === null) return <ActivityIndicator color={palette.primary} />;
     return (
         <View testID="buy-market">
             {!!error && <Text style={s.error}>{error}</Text>}
@@ -127,22 +128,22 @@ export default function BuyMarketMobile({ navigation }) {
     );
 }
 
-const s = StyleSheet.create({
-    card: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 14, marginBottom: 10, backgroundColor: colors.surface },
-    title: { fontSize: 16, fontWeight: "800", color: colors.text },
-    meta: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
-    body: { fontSize: 13, color: colors.textMuted, marginTop: 6, lineHeight: 19 },
-    hint: { textAlign: "center", padding: 24, color: colors.textMuted },
-    error: { color: "#DC2626", textAlign: "center", padding: 12 },
-    done: { color: "#059669", fontWeight: "800", marginTop: 8 },
-    input: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 10, minHeight: 70, marginTop: 10, color: colors.text, textAlignVertical: "top" },
+const makeStyles_s = (palette) => StyleSheet.create({
+    card: { borderWidth: 1, borderColor: palette.border, borderRadius: 16, padding: 14, marginBottom: 10, backgroundColor: palette.surface },
+    title: { fontSize: 16, fontWeight: "800", color: palette.text },
+    meta: { fontSize: 12, color: palette.textMuted, marginTop: 4 },
+    body: { fontSize: 13, color: palette.textMuted, marginTop: 6, lineHeight: 19 },
+    hint: { textAlign: "center", padding: 24, color: palette.textMuted },
+    error: { color: palette.danger, textAlign: "center", padding: 12 },
+    done: { color: palette.success, fontWeight: "800", marginTop: 8 },
+    input: { borderWidth: 1, borderColor: palette.border, borderRadius: 12, padding: 10, minHeight: 70, marginTop: 10, color: palette.text, textAlignVertical: "top" },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
-    chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, maxWidth: "100%" },
-    chipOn: { backgroundColor: colors.primary },
-    chipText: { fontSize: 12, color: colors.text },
+    chip: { borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, maxWidth: "100%" },
+    chipOn: { backgroundColor: palette.primary },
+    chipText: { fontSize: 12, color: palette.text },
     row: { flexDirection: "row", gap: 8, marginTop: 10 },
-    btn: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, marginTop: 10, alignItems: "center" },
-    btnText: { color: "#fff", fontWeight: "800" },
-    btnGhost: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, marginTop: 10 },
-    btnGhostText: { color: colors.text, fontWeight: "700" },
+    btn: { backgroundColor: palette.primary, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, marginTop: 10, alignItems: "center" },
+    btnText: { color: palette.onMedia, fontWeight: "800" },
+    btnGhost: { borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, marginTop: 10 },
+    btnGhostText: { color: palette.text, fontWeight: "700" },
 });

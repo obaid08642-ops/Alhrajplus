@@ -72,9 +72,9 @@ function useCapabilities() {
 function CapabilitiesNotice({ failed, retry }) {
     if (!failed) return null;
     return (
-        <div data-testid="providers-error" className="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300/40 p-3 text-xs text-[var(--text)] font-arabic-body mb-3 flex items-center gap-2">
+        <div data-testid="providers-error" className="rounded-xl bg-[var(--warning)]/10  border border-[var(--warning)]/40 p-3 text-xs text-[var(--text)] font-arabic-body mb-3 flex items-center gap-2">
             <span className="flex-1">{tr("تعذر التحقق من وسائل الدخول المتاحة حالياً.")}</span>
-            <button type="button" data-testid="providers-retry" onClick={retry} className="font-bold text-[var(--primary)]">{tr("إعادة المحاولة")}</button>
+            <button type="button" data-testid="providers-retry" onClick={retry} className="font-bold text-[var(--primary-text)]">{tr("إعادة المحاولة")}</button>
         </div>
     );
 }
@@ -144,7 +144,7 @@ function LangButton() {
                             type="button"
                             data-testid={`auth-lang-opt-${l}`}
                             onClick={() => { safeSetLang(l); setOpen(false); }}
-                            className={`w-full px-4 py-2 text-sm text-start hover:bg-[var(--primary)]/10 ${(l === "auto" ? safeIsAuto : safeLang === l) ? "text-[var(--primary)] font-bold" : "text-[var(--text)]"}`}
+                            className={`w-full px-4 py-2 text-sm text-start hover:bg-[var(--primary)]/10 ${(l === "auto" ? safeIsAuto : safeLang === l) ? "text-[var(--primary-text)] font-bold" : "text-[var(--text)]"}`}
                         >
                             {hasOwn(labels, l) ? labels[l] : l}
                         </button>
@@ -271,9 +271,10 @@ function SocialLoginButtons({ cap }) {
                 disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "google"}
                 onClick={startGoogleLogin}
                 style={{ display: safeProviders.google ? undefined : "none" }}
-                className="w-full bg-white hover:bg-gray-50 text-gray-800 border border-[var(--border)] py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
+                className="w-full bg-[var(--surface)] hover:bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border-strong)] min-h-[48px] py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
             >
-                <svg className="w-5 h-5" viewBox="0 0 24 24">
+                {/* Google provider mark: brand colors required by Google sign-in guidelines; the only hex left in this surface. */}
+                <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
                     <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                     <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
@@ -287,7 +288,7 @@ function SocialLoginButtons({ cap }) {
                 disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "apple"}
                 onClick={startApple}
                 style={{ display: safeProviders.apple ? undefined : "none" }}
-                className="w-full bg-black hover:bg-gray-900 text-white border border-black py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
+                className="w-full bg-[var(--brand-black)] hover:bg-[var(--brand-black)]/90 text-[var(--on-media)] border border-[var(--brand-black)] min-h-[48px] py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
             >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M17.04 12.65c-.02-2.18 1.78-3.23 1.86-3.28-1.02-1.49-2.6-1.69-3.16-1.71-1.34-.14-2.62.79-3.31.79-.68 0-1.74-.77-2.86-.75-1.47.02-2.83.85-3.59 2.17-1.53 2.65-.39 6.58 1.1 8.73.73 1.05 1.59 2.24 2.72 2.2 1.09-.04 1.51-.71 2.83-.71 1.32 0 1.69.71 2.85.69 1.18-.02 1.92-1.07 2.63-2.13.83-1.22 1.18-2.4 1.2-2.46-.03-.01-2.3-.88-2.32-3.5zM14.97 6.16c.6-.73 1-1.74.89-2.74-.86.04-1.9.57-2.52 1.29-.56.64-1.05 1.67-.92 2.65.96.08 1.94-.49 2.55-1.2z" />
@@ -301,7 +302,7 @@ function SocialLoginButtons({ cap }) {
                     disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "x"}
                     onClick={startX}
                     style={{ display: safeProviders.x ? undefined : "none" }}
-                    className="bg-black hover:bg-gray-900 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
+                    className="bg-[var(--brand-black)] hover:bg-[var(--brand-black)]/90 text-[var(--on-media)] py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
                 >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2H21.5l-7.55 8.625L23 22h-6.844l-5.36-7.005L4.62 22H1.36l8.07-9.225L1 2h7l4.846 6.405L18.244 2zm-1.197 18h1.86L7.04 4H5.07l11.977 16z"/></svg>
                     {safeOauthBusy === "x" ? tr("جاري التحميل...") : tr("متابعة بـ X")}
@@ -312,7 +313,7 @@ function SocialLoginButtons({ cap }) {
                     disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "snapchat"}
                     onClick={startSnap}
                     style={{ display: safeProviders.snapchat ? undefined : "none" }}
-                    className="bg-yellow-400 hover:bg-yellow-500 text-black py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
+                    className="bg-[var(--surface)] hover:bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text)] py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
                 >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12.166.34c2.853-.04 5.49 1.92 6.34 4.6.31 1.05.21 2.18.21 3.27 0 .85-.21 1.7-.07 2.55.31 0 .61-.07.92-.13.21-.04.42-.07.62-.04.42.07.85.21.92.71.07.55-.42.85-.85.99-.42.21-.92.28-1.34.42-.42.21-.71.55-.85.99-.07.21-.07.42 0 .62.42 1.27 1.34 2.4 2.55 3.06.42.21.92.42 1.41.42.21 0 .42-.07.62.07.21.21.21.55 0 .78-.34.42-.85.71-1.34.99-.71.34-1.55.42-2.33.42-.42 0-.85.13-1.2.42-.42.34-.62.85-.92 1.27-.34.42-.78.55-1.27.55-.42 0-.85-.13-1.27-.21-.42-.07-.85-.07-1.27 0-.55.07-1.06.34-1.55.42-.21.07-.42.07-.62 0-.42-.13-.71-.42-.92-.78-.34-.42-.62-.85-1.06-1.13-.42-.28-.99-.34-1.48-.42-.71-.07-1.41-.13-2.05-.42-.55-.21-.99-.55-1.34-.99-.21-.21-.21-.55-.07-.78.21-.21.42-.13.62-.13.42 0 .85-.13 1.27-.34 1.27-.62 2.26-1.84 2.69-3.21.07-.21 0-.42-.07-.62-.21-.42-.55-.78-.99-.92-.42-.13-.85-.21-1.27-.42-.42-.13-.92-.42-.85-.99 0-.42.42-.62.85-.71.21-.07.42 0 .62.04.34.07.62.13.92.13.13-.85-.07-1.7-.07-2.55 0-1.06-.07-2.18.21-3.21C6.747 2.18 9.319.3 12.166.34z"/></svg>
                     {safeOauthBusy === "snapchat" ? tr("جاري التحميل...") : "Snapchat"}
@@ -324,7 +325,7 @@ function SocialLoginButtons({ cap }) {
                 disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "telegram"}
                 onClick={startTelegram}
                 style={{ display: safeProviders.telegram ? undefined : "none" }}
-                className="w-full bg-[#229ED9] hover:bg-[#1b8ac0] text-white py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
+                className="w-full bg-[var(--surface)] hover:bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text)] py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
             >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.4 19 19.1c-.2 1-.8 1.2-1.6.8l-4.5-3.3-2.2 2.1c-.2.2-.4.4-.9.4l.3-4.6 8.4-7.6c.4-.3-.1-.5-.6-.2L7.6 13.2 3.1 11.8c-1-.3-1-1 .2-1.4l17.5-6.8c.8-.3 1.5.2 1.1.8Z"/></svg>
                 {safeOauthBusy === "telegram" ? tr("افتح تيليجرام واضغط بدء…") : tr("متابعة بتيليجرام بضغطة واحدة")}
@@ -446,31 +447,31 @@ export function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4 py-10">
-            <div className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
+            <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
                 <div className="flex items-center justify-between mb-3">
-                    <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4" />{tr(" الرئيسية")}</Link>
+                    <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4" />{tr(" الرئيسية")}</Link>
                     <LangButton />
                 </div>
                 <div className="flex items-baseline gap-1.5 justify-center mb-2 select-none">
-                    <span className="font-arabic font-black text-3xl tracking-tight text-[var(--secondary)] dark:text-white">{tr("شاري")}</span>
-                    <span className="font-arabic font-bold text-base text-[var(--primary)]">{".net"}</span>
+                    <span className="font-arabic font-black text-3xl tracking-tight text-[var(--text)] ">{tr("شاري")}</span>
+                    <span className="font-arabic font-bold text-base text-[var(--primary-text)]">{".net"}</span>
                 </div>
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("login")}</h1>
-                <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("مرحباً بعودتك 👋")}</p>
+                <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("مرحباً بعودتك")}</p>
 
-                {(safeErr || callbackError) && <div data-testid="login-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr || tr(callbackErrorKey(callbackError))}{showAppealLink && <> <Link to="/ban-appeal" data-testid="ban-appeal-link" className="font-bold underline">{tr("استئناف حظر الحساب")}</Link></>}</div>}
+                {(safeErr || callbackError) && <div data-testid="login-error" className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr || tr(callbackErrorKey(callbackError))}{showAppealLink && <> <Link to="/ban-appeal" data-testid="ban-appeal-link" className="font-bold underline">{tr("استئناف حظر الحساب")}</Link></>}</div>}
                 <CapabilitiesNotice failed={capFailed} retry={retryCap} />
-                {cap.loaded && !anySignIn(cap) && <div data-testid="no-signin-methods" className="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300/40 p-3 text-sm text-[var(--text)] font-arabic-body mb-4">{tr("لا توجد وسيلة دخول مهيأة حالياً. حاول لاحقاً أو تواصل مع الدعم.")}</div>}
+                {cap.loaded && !anySignIn(cap) && <div data-testid="no-signin-methods" className="rounded-xl bg-[var(--warning)]/10  border border-[var(--warning)]/40 p-3 text-sm text-[var(--text)] font-arabic-body mb-4">{tr("لا توجد وسيلة دخول مهيأة حالياً. حاول لاحقاً أو تواصل مع الدعم.")}</div>}
 
                 {safeMfaChallenge ? <form onSubmit={submitMfa} className="space-y-3" data-testid="mfa-login-form">
-                    <div className="rounded-xl bg-[var(--accent)]/10 border border-[var(--accent)]/30 p-3 text-xs text-[var(--text)] font-arabic-body">{tr("أدخل رمز تطبيق المصادقة المكوّن من 6 أرقام أو أحد رموز الاسترداد. ينتهي الطلب خلال 5 دقائق.")}</div>
-                    <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" autoFocus required value={safeMfaCode} onChange={(e) => setMfaCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                    <button data-testid="mfa-login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("تأكيد التحقق")}</button>
+                    <div className="rounded-xl bg-[var(--primary-tint-bg)] border border-[var(--border)] p-3 text-xs text-[var(--text)] font-arabic-body">{tr("أدخل رمز تطبيق المصادقة المكوّن من 6 أرقام أو أحد رموز الاسترداد. ينتهي الطلب خلال 5 دقائق.")}</div>
+                    <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" autoFocus required value={safeMfaCode} onChange={(e) => setMfaCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />
+                    <button data-testid="mfa-login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("تأكيد التحقق")}</button>
                     <button type="button" onClick={() => { safeClearMfa(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
                 </form> : <>{!cap.loaded && !capFailed ? <p data-testid="providers-loading" className="text-sm text-center text-[var(--text-muted)] font-arabic-body py-4">{t("loading")}</p> : effectiveOtpMode ? <form onSubmit={safeOtpSent ? submitOtp : requestOtp} className="space-y-3" data-testid="email-otp-form">
                     <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => { setEmail(safeStr(v, 254)); setOtpSent(false); setOtpCode(""); }} testid="otp-email" />
-                    <select aria-label={tr("الدولة")} data-testid="otp-country" value={safeOtpCountry} onChange={(e) => { otpCountryTouchedRef.current = true; setOtpCountry(eventValue(e)); setOtpSent(false); setOtpCode(""); }} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)]">
+                    <select aria-label={tr("الدولة")} data-testid="otp-country" value={safeOtpCountry} onChange={(e) => { otpCountryTouchedRef.current = true; setOtpCountry(eventValue(e)); setOtpSent(false); setOtpCode(""); }} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30">
                         <option value="EG">{tr("مصر")}</option>
                         <option value="SA">{tr("السعودية")}</option>
                         <option value="AE">{tr("الإمارات")}</option>
@@ -479,10 +480,10 @@ export function LoginPage() {
                         <option value="BH">{tr("البحرين")}</option>
                         <option value="OM">{tr("عُمان")}</option>
                     </select>
-                    {safeOtpSent && <input aria-label={tr("رمز التحقق المرسل إلى بريدك")} data-testid="otp-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" autoFocus required value={safeOtpCode} onChange={(e) => setOtpCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق المرسل إلى بريدك")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />}
-                    <button data-testid="otp-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : safeOtpSent ? tr("تأكيد الرمز والدخول") : tr("إرسال رمز الدخول إلى بريدي")}</button>
+                    {safeOtpSent && <input aria-label={tr("رمز التحقق المرسل إلى بريدك")} data-testid="otp-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" autoFocus required value={safeOtpCode} onChange={(e) => setOtpCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق المرسل إلى بريدك")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />}
+                    <button data-testid="otp-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : safeOtpSent ? tr("تأكيد الرمز والدخول") : tr("إرسال رمز الدخول إلى بريدي")}</button>
                     {safeOtpSent && <p data-testid="otp-sent-to" className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("أُرسل رمز الدخول إلى")} <span dir="ltr">{maskEmail(safeEmailInput)}</span></p>}
-                    {safeOtpSent && <button type="button" data-testid="otp-resend" disabled={otpCooldown > 0 || safeBusy} onClick={requestOtp} className="w-full text-xs text-[var(--primary)] font-bold font-arabic-body disabled:opacity-50">{otpCooldown > 0 ? `${tr("إعادة إرسال الرمز")} (${otpCooldown})` : tr("إعادة إرسال الرمز")}</button>}
+                    {safeOtpSent && <button type="button" data-testid="otp-resend" disabled={otpCooldown > 0 || safeBusy} onClick={requestOtp} className="w-full text-xs text-[var(--primary-text)] font-bold font-arabic-body disabled:opacity-50">{otpCooldown > 0 ? `${tr("إعادة إرسال الرمز")} (${otpCooldown})` : tr("إعادة إرسال الرمز")}</button>}
                     <p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("بدون كلمة مرور: يصلك رمز دخول على بريدك، والحساب الجديد يُنشأ تلقائياً عند أول دخول.")}</p>
                 </form> : showPassword ? <form onSubmit={submit} className="space-y-3">
                     <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="login-email" />
@@ -491,14 +492,14 @@ export function LoginPage() {
                         <input aria-label={t("password")} data-testid="login-password" name="password" autoComplete="current-password" type={safeShowPw ? "text" : "password"} required value={safePassword} onChange={(e) => { const v = eventValue(e); setPassword(v); }} placeholder={t("password")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         <button type="button" onClick={() => setShowPw(!safeShowPw)} aria-label={tr(safeShowPw ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={safeShowPw} className="text-[var(--text-muted)] p-2 -m-1">{safeShowPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                     </div>
-                    {cap.passwordReset && <div className="flex justify-end"><Link to="/forgot-password" data-testid="forgot-password-link" className="text-xs text-[var(--primary)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>}
-                    <button data-testid="login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : t("login")}</button>
+                    {cap.passwordReset && <div className="flex justify-end"><Link to="/forgot-password" data-testid="forgot-password-link" className="text-xs text-[var(--primary-text)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>}
+                    <button data-testid="login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : t("login")}</button>
                 </form> : null}
-                {showOtp && showPassword && <button type="button" data-testid="auth-mode-toggle" onClick={() => { setOtpMode(!effectiveOtpMode); setErr(""); }} className="w-full mt-3 text-xs text-[var(--primary)] font-bold font-arabic-body">{effectiveOtpMode ? tr("الدخول بكلمة المرور بدلاً من ذلك") : tr("الدخول برمز يصلك على البريد بدلاً من ذلك")}</button>}
+                {showOtp && showPassword && <button type="button" data-testid="auth-mode-toggle" onClick={() => { setOtpMode(!effectiveOtpMode); setErr(""); }} className="w-full mt-3 text-xs text-[var(--primary-text)] font-bold font-arabic-body">{effectiveOtpMode ? tr("الدخول بكلمة المرور بدلاً من ذلك") : tr("الدخول برمز يصلك على البريد بدلاً من ذلك")}</button>}
                 <SocialLoginButtons cap={cap} /></>}
 
                 <div className="text-center mt-5 text-sm font-arabic-body text-[var(--text-muted)]">
-                    {t("no_account")} <Link to={returnTo !== "/" ? `/register?returnTo=${encodeURIComponent(returnTo)}` : "/register"} data-testid="goto-register" className="text-[var(--primary)] font-bold">{t("register")}</Link>
+                    {t("no_account")} <Link to={returnTo !== "/" ? `/register?returnTo=${encodeURIComponent(returnTo)}` : "/register"} data-testid="goto-register" className="text-[var(--primary-text)] font-bold">{t("register")}</Link>
                 </div>
             </div>
         </div>
@@ -632,27 +633,27 @@ export function RegisterPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4 py-10">
-            <div className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
+            <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
                 <div className="flex items-center justify-between mb-3">
-                    <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4" />{tr(" الرئيسية")}</Link>
+                    <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4" />{tr(" الرئيسية")}</Link>
                     <LangButton />
                 </div>
                 <div className="flex items-baseline gap-1.5 justify-center mb-2 select-none">
-                    <span className="font-arabic font-black text-3xl tracking-tight text-[var(--secondary)] dark:text-white">{tr("شاري")}</span>
-                    <span className="font-arabic font-bold text-base text-[var(--primary)]">{".net"}</span>
+                    <span className="font-arabic font-black text-3xl tracking-tight text-[var(--text)] ">{tr("شاري")}</span>
+                    <span className="font-arabic font-bold text-base text-[var(--primary-text)]">{".net"}</span>
                 </div>
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("register")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("انضم لمجتمع الخليج 🇸🇦🇦🇪🇰🇼🇶🇦🇧🇭🇴🇲")} 🇪🇬</p>
 
-                {safeErr && <div data-testid="register-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr}</div>}
+                {safeErr && <div data-testid="register-error" className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr}</div>}
                 <CapabilitiesNotice failed={capFailed} retry={retryCap} />
-                {countriesFailed && <div data-testid="countries-error" className="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300/40 p-3 text-xs text-[var(--text)] font-arabic-body mb-3 flex items-center gap-2"><span className="flex-1">{tr("تعذر تحميل قائمة الدول والمدن؛ يمكنك اختيار دولتك من القائمة الأساسية.")}</span><button type="button" data-testid="countries-retry" onClick={() => setCountriesNonce((n) => n + 1)} className="font-bold text-[var(--primary)]">{tr("إعادة المحاولة")}</button></div>}
+                {countriesFailed && <div data-testid="countries-error" className="rounded-xl bg-[var(--warning)]/10  border border-[var(--warning)]/40 p-3 text-xs text-[var(--text)] font-arabic-body mb-3 flex items-center gap-2"><span className="flex-1">{tr("تعذر تحميل قائمة الدول والمدن؛ يمكنك اختيار دولتك من القائمة الأساسية.")}</span><button type="button" data-testid="countries-retry" onClick={() => setCountriesNonce((n) => n + 1)} className="font-bold text-[var(--primary-text)]">{tr("إعادة المحاولة")}</button></div>}
                 {!cap.loaded && !capFailed ? <p data-testid="providers-loading" className="text-sm text-center text-[var(--text-muted)] font-arabic-body py-4">{t("loading")}</p>
                 : cap.loaded && !cap.passwordRegister ? (
                     <div data-testid="register-password-unavailable" className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-4 text-sm text-[var(--text)] font-arabic-body space-y-3">
                         <p>{tr("إنشاء الحساب بكلمة مرور غير مفعّل حالياً. أنشئ حسابك برمز يصلك على بريدك أو بإحدى وسائل الدخول التالية.")}</p>
-                        {cap.emailOtp && <Link to={returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"} data-testid="register-otp-cta" className="block text-center bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic">{tr("إنشاء حساب برمز البريد")}</Link>}
+                        {cap.emailOtp && <Link to={returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"} data-testid="register-otp-cta" className="block text-center bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("إنشاء حساب برمز البريد")}</Link>}
                     </div>
                 ) : (
                 <form onSubmit={submit} className="space-y-3">
@@ -675,7 +676,7 @@ export function RegisterPage() {
                             <input aria-label={tr("رقم الجوال")} data-testid="reg-phone" name="phone" autoComplete="tel-national" type="tel" inputMode="tel" value={safeForm.phone} onChange={(e) => updForm({ phone: normalizePhoneInput(eventValue(e), cur.phone_code, cur.phone_length) })} placeholder={tr("رقم الجوال")} maxLength={clampPhoneLen(cur.phone_length) + 8}
                                 className="flex-1 bg-transparent outline-none px-2 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         </div>
-                        <p className="text-[10px] text-[var(--text-muted)] mt-1 font-arabic-body">{phoneHint} · {tr("اختياري؛ يمكنك إضافته وتوثيقه لاحقاً من حسابك.")}</p>
+                        <p className="text-[11px] text-[var(--text-muted)] mt-1 font-arabic-body">{phoneHint} · {tr("اختياري؛ يمكنك إضافته وتوثيقه لاحقاً من حسابك.")}</p>
                     </div>
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
@@ -695,9 +696,9 @@ export function RegisterPage() {
 
                     <label className="flex items-start gap-2 text-xs text-[var(--text-muted)] font-arabic-body">
                         <input type="checkbox" data-testid="reg-consent" checked={consent === true} onChange={(e) => setConsent(e.target.checked === true)} className="mt-0.5" />
-                        <span>{tr("أوافق على")} <Link to="/terms" className="text-[var(--primary)] font-bold">{tr("الشروط والأحكام")}</Link> {tr("و")} <Link to="/privacy" className="text-[var(--primary)] font-bold">{tr("سياسة الخصوصية")}</Link></span>
+                        <span>{tr("أوافق على")} <Link to="/terms" className="text-[var(--primary-text)] font-bold">{tr("الشروط والأحكام")}</Link> {tr("و")} <Link to="/privacy" className="text-[var(--primary-text)] font-bold">{tr("سياسة الخصوصية")}</Link></span>
                     </label>
-                    <button data-testid="reg-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
+                    <button data-testid="reg-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
                         {safeBusy ? t("loading") : t("register")}
                     </button>
                 </form>
@@ -706,7 +707,7 @@ export function RegisterPage() {
                 <SocialLoginButtons cap={cap} />
 
                 <div className="text-center mt-5 text-sm font-arabic-body text-[var(--text-muted)]">
-                    {t("already_have_account")} <Link to={returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"} data-testid="goto-login" className="text-[var(--primary)] font-bold">{t("login")}</Link>
+                    {t("already_have_account")} <Link to={returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"} data-testid="goto-login" className="text-[var(--primary-text)] font-bold">{t("login")}</Link>
                 </div>
             </div>
         </div>
@@ -741,20 +742,20 @@ export function ForgotPasswordPage() {
         } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
     };
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4 py-10">
-            <div className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
+            <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
                 <div className="flex items-center justify-between mb-3">
-                    <Link to="/login" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
+                    <Link to="/login" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
                     <LangButton />
                 </div>
                 <h1 className="font-arabic font-black text-2xl text-center text-[var(--text)] mb-1">{t("forgot_password")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("سنرسل لك رابط إعادة التعيين على بريدك الإلكتروني")}</p>
                 <CapabilitiesNotice failed={capFailed} retry={retryCap} />
-                {err && <div data-testid="forgot-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeStr(err, 500)}</div>}
+                {err && <div data-testid="forgot-error" className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeStr(err, 500)}</div>}
                 {cap.loaded && !cap.passwordReset ? (
                     <div data-testid="forgot-unavailable" className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-4 text-sm text-[var(--text)] font-arabic-body space-y-3">
                         <p>{tr("استعادة كلمة المرور غير مفعّلة حالياً. ادخل برمز يصلك على بريدك بدلاً من ذلك.")}</p>
-                        <Link to="/login" data-testid="forgot-otp-cta" className="block text-center bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic">{tr("الدخول برمز البريد")}</Link>
+                        <Link to="/login" data-testid="forgot-otp-cta" className="block text-center bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("الدخول برمز البريد")}</Link>
                     </div>
                 ) : safeSent ? (
                     <div className="space-y-3">
@@ -762,12 +763,12 @@ export function ForgotPasswordPage() {
                             <div className="text-base font-bold mb-1">{tr("إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين")}</div>
                             <p className="text-xs text-[var(--text-muted)] mt-2">{tr("تحقق من صندوق البريد الوارد ومجلد الـ Spam. الرابط صالح لمدة ساعة.")}</p>
                         </div>
-                        <button type="button" data-testid="forgot-correct-email" onClick={() => setSent(false)} className="w-full text-xs text-[var(--primary)] font-bold font-arabic-body">{tr("تصحيح البريد أو إعادة الإرسال")}</button>
+                        <button type="button" data-testid="forgot-correct-email" onClick={() => setSent(false)} className="w-full text-xs text-[var(--primary-text)] font-bold font-arabic-body">{tr("تصحيح البريد أو إعادة الإرسال")}</button>
                     </div>
                 ) : (
                     <form onSubmit={submit} className="space-y-3">
                         <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="forgot-email" />
-                        <button data-testid="forgot-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
+                        <button data-testid="forgot-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
                             {safeBusy ? t("loading") : tr("إرسال رابط الاستعادة")}
                         </button>
                     </form>
@@ -804,7 +805,7 @@ function PasswordFieldWithStrength(props) {
                     <div className="flex-1 h-1 bg-[var(--surface-elevated)] rounded-full overflow-hidden">
                         <div className={`${s.color} ${s.width} h-full transition-all`}></div>
                     </div>
-                    <span className="text-[10px] font-arabic-body text-[var(--text-muted)]">{tr(s.label)}</span>
+                    <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{tr(s.label)}</span>
                 </div>
             )}
         </div>
@@ -848,30 +849,30 @@ export function ResetPasswordPage() {
         } finally { setBusy(false); submitRef.current = false; }
     };
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4 py-10">
-            <div className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
+            <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
                 <div className="flex justify-end mb-2"><LangButton /></div>
                 <h1 className="font-arabic font-black text-2xl text-center text-[var(--text)] mb-2">{t("reset_password")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("اختر كلمة مرور قوية وآمنة")}</p>
                 <CapabilitiesNotice failed={capFailed} retry={retryCap} />
                 {safeSuccess ? (
-                    <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-4 text-sm font-arabic-body text-center">{tr("✅ تم تغيير كلمة المرور بنجاح! جاري تحويلك...")}</div>
+                    <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-4 text-sm font-arabic-body text-center">{tr("تم تغيير كلمة المرور بنجاح! جاري تحويلك...")}</div>
                 ) : !token ? (
                     <div data-testid="reset-no-token" className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-4 text-sm text-[var(--text)] font-arabic-body space-y-3 text-center">
                         <p>{tr("رابط إعادة التعيين غير صالح أو منتهٍ. اطلب رابطاً جديداً.")}</p>
-                        <Link to="/forgot-password" data-testid="reset-request-new" className="block bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic">{tr("طلب رابط جديد")}</Link>
+                        <Link to="/forgot-password" data-testid="reset-request-new" className="block bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("طلب رابط جديد")}</Link>
                     </div>
                 ) : cap.loaded && !cap.passwordReset ? (
                     <div data-testid="reset-unavailable" className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-4 text-sm text-[var(--text)] font-arabic-body space-y-3 text-center">
                         <p>{tr("استعادة كلمة المرور غير مفعّلة حالياً. ادخل برمز يصلك على بريدك بدلاً من ذلك.")}</p>
-                        <Link to="/login" className="block bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic">{tr("الدخول برمز البريد")}</Link>
+                        <Link to="/login" className="block bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("الدخول برمز البريد")}</Link>
                     </div>
                 ) : (
                     <form onSubmit={submit} className="space-y-3">
-                        {safeErr && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 font-arabic-body">{safeErr}</div>}
+                        {safeErr && <div className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 font-arabic-body">{safeErr}</div>}
                         <PasswordFieldWithStrength value={password} onChange={setPassword} placeholder={tr("كلمة المرور الجديدة")} testid="reset-password" />
                         <PasswordFieldWithStrength value={safeConfirmPw} onChange={setConfirmPw} placeholder={tr("تأكيد كلمة المرور")} testid="reset-confirm-password" />
-                        <button data-testid="reset-submit" disabled={safeBusy || !token} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("حفظ كلمة المرور الجديدة")}</button>
+                        <button data-testid="reset-submit" disabled={safeBusy || !token} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("حفظ كلمة المرور الجديدة")}</button>
                     </form>
                 )}
             </div>

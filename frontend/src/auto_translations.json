@@ -30245,5 +30245,306 @@
     "ur": "حذف شدہ",
     "hi": "हटाए गए",
     "bn": "মুছে ফেলা"
+  },
+  "اتصال ضعيف — فعّلنا توفير البيانات وتأجيل الرفع الثقيل": {
+    "en": "Weak connection — data saver on, heavy uploads deferred",
+    "ur": "کمزور کنکشن — ڈیٹا سیور آن ہے، بھاری اپ لوڈ مؤخر",
+    "hi": "कमज़ोर कनेक्शन — डेटा सेवर चालू, भारी अपलोड टाले गए",
+    "bn": "দুর্বল সংযোগ — ডেটা সেভার চালু, ভারী আপলোড স্থগিত",
+    "fr": "Connexion faible — économiseur de données activé, envois lourds reportés"
+  },
+  "جارٍ مزامنة {n} عنصر…": {
+    "en": "Syncing {n} item(s)…",
+    "ur": "{n} آئٹم ہم آہنگ ہو رہے ہیں…",
+    "hi": "{n} आइटम सिंक हो रहे हैं…",
+    "bn": "{n}টি আইটেম সিঙ্ক হচ্ছে…",
+    "fr": "Synchronisation de {n} élément(s)…"
+  },
+  "بانتظار المزامنة: {n} عنصر": {
+    "en": "Waiting to sync: {n} item(s)",
+    "ur": "ہم آہنگی کے منتظر: {n} آئٹم",
+    "hi": "सिंक की प्रतीक्षा: {n} आइटम",
+    "bn": "সিঙ্কের অপেক্ষায়: {n}টি আইটেম",
+    "fr": "En attente de synchronisation : {n} élément(s)"
+  },
+  "تعذّر إرسال {n} عنصر — راجعه وأعد المحاولة أو احذفه": {
+    "en": "{n} item(s) could not be sent — retry or delete",
+    "ur": "{n} آئٹم نہیں بھیجے جا سکے — دوبارہ کوشش کریں یا حذف کریں",
+    "hi": "{n} आइटम नहीं भेजे जा सके — फिर कोशिश करें या हटाएँ",
+    "bn": "{n}টি আইটেম পাঠানো যায়নি — আবার চেষ্টা করুন বা মুছুন",
+    "fr": "{n} élément(s) n'ont pas pu être envoyés — réessayez ou supprimez"
+  },
+  "مساحة التخزين ممتلئة — لم يُحفظ آخر عنصر على الجهاز": {
+    "en": "Storage is full — the last item was not saved on this device",
+    "ur": "اسٹوریج بھری ہوئی ہے — آخری آئٹم اس ڈیوائس پر محفوظ نہیں ہوا",
+    "hi": "स्टोरेज भर गया है — आखिरी आइटम इस डिवाइस पर सेव नहीं हुआ",
+    "bn": "স্টোরেজ পূর্ণ — শেষ আইটেমটি এই ডিভাইসে সংরক্ষিত হয়নি",
+    "fr": "Stockage plein — le dernier élément n'a pas été enregistré sur cet appareil"
+  },
+  "مزامنة الآن": {
+    "en": "Sync now",
+    "ur": "ابھی ہم آہنگ کریں",
+    "hi": "अभी सिंक करें",
+    "bn": "এখনই সিঙ্ক করুন",
+    "fr": "Synchroniser"
+  },
+  "حُفظ على الجهاز وسيُرسل عند عودة الاتصال": {
+    "en": "Saved on this device; will send when connection returns",
+    "ur": "اس ڈیوائس پر محفوظ ہے؛ کنکشن واپس آنے پر بھیجا جائے گا",
+    "hi": "इस डिवाइस पर सेव है; कनेक्शन लौटने पर भेजा जाएगा",
+    "bn": "এই ডিভাইসে সংরক্ষিত; সংযোগ ফিরলে পাঠানো হবে",
+    "fr": "Enregistré sur cet appareil ; envoi dès le retour de la connexion"
+  },
+  "آخر تحديث: {n}": {
+    "en": "Last updated: {n}",
+    "ur": "آخری تازہ کاری: {n}",
+    "hi": "अंतिम अपडेट: {n}",
+    "bn": "সর্বশেষ হালনাগাদ: {n}",
+    "fr": "Dernière mise à jour : {n}"
+  },
+  "توفير البيانات": {
+    "en": "Data saver",
+    "ur": "ڈیٹا سیور",
+    "hi": "डेटा सेवर",
+    "bn": "ডেটা সেভার",
+    "fr": "Économiseur de données"
+  },
+  "سيارتك الحالية": {
+    "en": "Your current car",
+    "ur": "آپ کی موجودہ گاڑی",
+    "hi": "आपकी वर्तमान कार",
+    "bn": "আপনার বর্তমান গাড়ি",
+    "fr": "Votre voiture actuelle"
+  },
+  "كن أول من يعلن في مدينتك": {
+    "en": "Be the first to post in your city",
+    "ur": "اپنے شہر میں سب سے پہلے اشتہار لگائیں",
+    "hi": "अपने शहर में सबसे पहले विज्ञापन डालें",
+    "bn": "আপনার শহরে প্রথম বিজ্ঞাপন দিন",
+    "fr": "Soyez le premier à publier dans votre ville"
+  },
+  "أضف إعلانك": {
+    "en": "Add your listing",
+    "ur": "اپنا اشتہار شامل کریں",
+    "hi": "अपना विज्ञापन जोड़ें",
+    "bn": "আপনার বিজ্ঞাপন যোগ করুন",
+    "fr": "Ajoutez votre annonce"
+  },
+  "المزادات": {
+    "en": "Auctions",
+    "ur": "نیلامیاں",
+    "hi": "नीलामी",
+    "bn": "নিলাম",
+    "fr": "Enchères"
+  },
+  "الخريطة": {
+    "en": "Map",
+    "ur": "نقشہ",
+    "hi": "नक्शा",
+    "bn": "মানচিত্র",
+    "fr": "Carte"
+  },
+  "أضف": {
+    "en": "Add",
+    "ur": "شامل کریں",
+    "hi": "जोड़ें",
+    "bn": "যোগ করুন",
+    "fr": "Ajouter"
+  },
+  "الشريحة": {
+    "en": "Slide",
+    "ur": "سلائیڈ",
+    "hi": "स्लाइड",
+    "bn": "স্লাইড",
+    "fr": "Diapositive"
+  },
+  "عرض شبكة": {
+    "en": "Grid view",
+    "ur": "گرڈ منظر",
+    "hi": "ग्रिड दृश्य",
+    "bn": "গ্রিড ভিউ",
+    "fr": "Vue grille"
+  },
+  "عرض قائمة": {
+    "en": "List view",
+    "ur": "فہرست منظر",
+    "hi": "सूची दृश्य",
+    "bn": "তালিকা ভিউ",
+    "fr": "Vue liste"
+  },
+  "تطبيق الفلاتر": {
+    "en": "Apply filters",
+    "ur": "فلٹرز لاگو کریں",
+    "hi": "फ़िल्टर लागू करें",
+    "bn": "ফিল্টার প্রয়োগ করুন",
+    "fr": "Appliquer les filtres"
+  },
+  "الأعلى خصمًا": {
+    "en": "Highest discount",
+    "ur": "سب سے زیادہ رعایت",
+    "hi": "सबसे अधिक छूट",
+    "bn": "সর্বোচ্চ ছাড়",
+    "fr": "Plus grosse remise"
+  },
+  "الأكبر توفيرًا": {
+    "en": "Biggest savings",
+    "ur": "سب سے زیادہ بچت",
+    "hi": "सबसे बड़ी बचत",
+    "bn": "সবচেয়ে বড় সাশ্রয়",
+    "fr": "Plus grosses économies"
+  },
+  "الصورة السابقة": {
+    "en": "Previous image",
+    "ur": "پچھلی تصویر",
+    "hi": "पिछली छवि",
+    "bn": "আগের ছবি",
+    "fr": "Image précédente"
+  },
+  "الصورة التالية": {
+    "en": "Next image",
+    "ur": "اگلی تصویر",
+    "hi": "अगली छवि",
+    "bn": "পরের ছবি",
+    "fr": "Image suivante"
+  },
+  "نتيجة": {
+    "en": "results",
+    "ur": "نتائج",
+    "hi": "परिणाम",
+    "bn": "ফলাফল",
+    "fr": "résultats"
+  },
+  "تعذر تحديث المفضلة، حاول مرة أخرى": {
+    "en": "Could not update favorites, please try again",
+    "ur": "پسندیدہ اپ ڈیٹ نہیں ہو سکا، دوبارہ کوشش کریں",
+    "hi": "पसंदीदा अपडेट नहीं हो सका, फिर से प्रयास करें",
+    "bn": "পছন্দ আপডেট করা যায়নি, আবার চেষ্টা করুন",
+    "fr": "Impossible de mettre à jour les favoris, réessayez"
+  },
+  "تم تفعيل تنبيه الأسعار. ستتلقى إشعاراً عند تخفيض السعر.": {
+    "en": "Price alert enabled. You will be notified when the price drops.",
+    "ur": "قیمت الرٹ فعال ہو گیا۔ قیمت کم ہونے پر آپ کو اطلاع ملے گی۔",
+    "hi": "मूल्य अलर्ट चालू हो गया। कीमत घटने पर आपको सूचना मिलेगी।",
+    "bn": "মূল্য সতর্কতা চালু হয়েছে। দাম কমলে আপনাকে জানানো হবে।",
+    "fr": "Alerte prix activée. Vous serez averti en cas de baisse."
+  },
+  "تم تحديد الإعلان كمباع. شكراً لاستخدامك شاري!": {
+    "en": "Listing marked as sold. Thanks for using Shaary!",
+    "ur": "اشتہار فروخت شدہ نشان زد ہو گیا۔ شاری استعمال کرنے کا شکریہ!",
+    "hi": "विज्ञापन बिका हुआ चिह्नित हो गया। शारी उपयोग करने के लिए धन्यवाद!",
+    "bn": "বিজ্ঞাপন বিক্রিত হিসেবে চিহ্নিত হয়েছে। শারি ব্যবহারের জন্য ধন্যবাদ!",
+    "fr": "Annonce marquée comme vendue. Merci d'utiliser Shaary !"
+  },
+  "شكراً، نتمنى لك بيعاً موفقاً دائماً!": {
+    "en": "Thank you, wishing you successful sales always!",
+    "ur": "شکریہ، ہمیشہ کامیاب فروخت کی خواہش!",
+    "hi": "धन्यवाद, हमेशा सफल बिक्री की शुभकामनाएँ!",
+    "bn": "ধন্যবাদ, সবসময় সফল বিক্রয়ের শুভেচ্ছা!",
+    "fr": "Merci, nous vous souhaitons toujours de bonnes ventes !"
+  },
+  "تم استئناف الإعلان": {
+    "en": "Listing resumed",
+    "ur": "اشتہار دوبارہ شروع ہو گیا",
+    "hi": "विज्ञापन फिर से शुरू हो गया",
+    "bn": "বিজ্ঞাপন আবার চালু হয়েছে",
+    "fr": "Annonce reprise"
+  },
+  "تم إيقاف الإعلان مؤقتاً": {
+    "en": "Listing paused",
+    "ur": "اشتہار عارضی طور پر روک دیا گیا",
+    "hi": "विज्ञापन अस्थायी रूप से रोका गया",
+    "bn": "বিজ্ঞাপন সাময়িকভাবে বন্ধ করা হয়েছে",
+    "fr": "Annonce mise en pause"
+  },
+  "تم نسخ رابط الإعلان": {
+    "en": "Listing link copied",
+    "ur": "اشتہار کا لنک کاپی ہو گیا",
+    "hi": "विज्ञापन लिंक कॉपी हो गया",
+    "bn": "বিজ্ঞাপনের লিঙ্ক কপি হয়েছে",
+    "fr": "Lien de l'annonce copié"
+  },
+  "أدخل سعرًا صحيحًا أكبر من صفر": {
+    "en": "Enter a valid price greater than zero",
+    "ur": "صفر سے زیادہ درست قیمت درج کریں",
+    "hi": "शून्य से अधिक सही कीमत डालें",
+    "bn": "শূন্যের বেশি সঠিক দাম দিন",
+    "fr": "Saisissez un prix valide supérieur à zéro"
+  },
+  "تصفح الإعلانات": {
+    "en": "Browse listings",
+    "ur": "اشتہارات دیکھیں",
+    "hi": "विज्ञापन देखें",
+    "bn": "বিজ্ঞাপন দেখুন",
+    "fr": "Parcourir les annonces"
+  },
+  "تعذر تحميل المحادثات": {
+    "en": "Could not load conversations",
+    "ur": "گفتگو لوڈ نہیں ہو سکی",
+    "hi": "बातचीत लोड नहीं हो सकी",
+    "bn": "কথোপকথন লোড করা যায়নি",
+    "fr": "Impossible de charger les conversations"
+  },
+  "تعذّر الاتصال بخدمة الموقع. حاول لاحقاً.": {
+    "en": "Could not reach the location service. Try again later.",
+    "ur": "مقام کی سروس سے رابطہ نہیں ہو سکا۔ بعد میں کوشش کریں۔",
+    "hi": "स्थान सेवा से संपर्क नहीं हो सका। बाद में प्रयास करें।",
+    "bn": "অবস্থান পরিষেবার সাথে যোগাযোগ করা যায়নি। পরে চেষ্টা করুন।",
+    "fr": "Impossible de joindre le service de localisation. Réessayez plus tard."
+  },
+  "تعذّر الوصول للموقع. تأكد من تفعيل GPS.": {
+    "en": "Could not access your location. Make sure GPS is on.",
+    "ur": "آپ کے مقام تک رسائی نہیں ہو سکی۔ GPS آن ہونے کی تصدیق کریں۔",
+    "hi": "आपके स्थान तक पहुँच नहीं हो सकी। GPS चालू होना सुनिश्चित करें।",
+    "bn": "আপনার অবস্থানে পৌঁছানো যায়নি। GPS চালু আছে কিনা নিশ্চিত করুন।",
+    "fr": "Impossible d'accéder à votre position. Vérifiez que le GPS est activé."
+  },
+  "تعذّر تحديد المدينة من موقعك. اختر يدوياً من القائمة.": {
+    "en": "Could not determine the city from your location. Choose manually from the list.",
+    "ur": "آپ کے مقام سے شہر معلوم نہیں ہو سکا۔ فہرست سے خود منتخب کریں۔",
+    "hi": "आपके स्थान से शहर पता नहीं चल सका। सूची से स्वयं चुनें।",
+    "bn": "আপনার অবস্থান থেকে শহর জানা যায়নি। তালিকা থেকে নিজে বেছে নিন।",
+    "fr": "Impossible de déterminer la ville depuis votre position. Choisissez-la manuellement dans la liste."
+  },
+  "تم تحديد الموقع": {
+    "en": "Location set",
+    "ur": "مقام مقرر ہو گیا",
+    "hi": "स्थान तय हो गया",
+    "bn": "অবস্থান নির্ধারিত হয়েছে",
+    "fr": "Position définie"
+  },
+  "تم تغيير كلمة المرور بنجاح! جاري تحويلك...": {
+    "en": "Password changed successfully! Redirecting you...",
+    "ur": "پاس ورڈ کامیابی سے بدل گیا! آپ کو منتقل کیا جا رہا ہے...",
+    "hi": "पासवर्ड सफलतापूर्वक बदल गया! आपको भेजा जा रहा है...",
+    "bn": "পাসওয়ার্ড সফলভাবে বদলানো হয়েছে! আপনাকে পাঠানো হচ্ছে...",
+    "fr": "Mot de passe modifié avec succès ! Redirection en cours..."
+  },
+  "خطوات إضافة الإعلان": {
+    "en": "Steps to post a listing",
+    "ur": "اشتہار لگانے کے مراحل",
+    "hi": "विज्ञापन लगाने के चरण",
+    "bn": "বিজ্ঞাপন দেওয়ার ধাপসমূহ",
+    "fr": "Étapes pour publier une annonce"
+  },
+  "رفضت الإذن للوصول للموقع. فعّل الموقع من إعدادات المتصفح ثم حاول مرة أخرى.": {
+    "en": "You denied location access. Enable location in your browser settings, then try again.",
+    "ur": "آپ نے مقام کی رسائی سے انکار کیا۔ براؤزر کی ترتیبات میں مقام فعال کریں، پھر دوبارہ کوشش کریں۔",
+    "hi": "आपने स्थान की अनुमति नहीं दी। ब्राउज़र सेटिंग में स्थान चालू करें, फिर फिर प्रयास करें।",
+    "bn": "আপনি অবস্থানের অনুমতি দেননি। ব্রাউজার সেটিংসে অবস্থান চালু করে আবার চেষ্টা করুন।",
+    "fr": "Vous avez refusé l'accès à la position. Activez la localisation dans les réglages du navigateur, puis réessayez."
+  },
+  "مرحباً بعودتك": {
+    "en": "Welcome back",
+    "ur": "واپسی پر خوش آمدید",
+    "hi": "वापसी पर स्वागत है",
+    "bn": "ফিরে আসায় স্বাগতম",
+    "fr": "Bon retour"
+  },
+  "موقعك خارج المنطقة المدعومة (الخليج + مصر). يرجى اختيار المدينة يدوياً.": {
+    "en": "Your location is outside the supported region (Gulf + Egypt). Please choose the city manually.",
+    "ur": "آپ کا مقام معاون علاقے (خلیج + مصر) سے باہر ہے۔ براہ کرم شہر خود منتخب کریں۔",
+    "hi": "आपका स्थान समर्थित क्षेत्र (खाड़ी + मिस्र) से बाहर है। कृपया शहर स्वयं चुनें।",
+    "bn": "আপনার অবস্থান সমর্থিত অঞ্চলের (উপসাগর + মিশর) বাইরে। অনুগ্রহ করে শহর নিজে বেছে নিন।",
+    "fr": "Votre position est hors de la zone prise en charge (Golfe + Égypte). Veuillez choisir la ville manuellement."
   }
 }

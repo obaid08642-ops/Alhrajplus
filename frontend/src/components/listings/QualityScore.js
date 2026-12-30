@@ -67,7 +67,7 @@ export default function QualityScorePanel({ draft, countryCode }) {
         <div data-testid="quality-score-panel"
             className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-                <Gauge className="w-4 h-4 text-[var(--primary)] shrink-0" aria-hidden="true" />
+                <Gauge className="w-4 h-4 text-[var(--primary-text)] shrink-0" aria-hidden="true" />
                 <span className="font-arabic font-bold text-sm text-[var(--text)]">
                     {tr("جودة الإعلان")}
                 </span>
@@ -75,7 +75,7 @@ export default function QualityScorePanel({ draft, countryCode }) {
                     {score}/100
                 </span>
                 {gradeKey && (
-                    <span className="text-xs font-arabic font-bold text-[var(--primary)]">
+                    <span className="text-xs font-arabic font-bold text-[var(--primary-text)]">
                         {tr(gradeKey)}
                     </span>
                 )}

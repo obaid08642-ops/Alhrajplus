@@ -152,7 +152,7 @@ export default function AuthCallback() {
         return (
             <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4" dir="rtl" data-testid="auth-callback-error">
                 <div className="max-w-md w-full text-center bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6">
-                    <TriangleAlert className="w-12 h-12 mx-auto mb-3 text-amber-500" />
+                    <TriangleAlert className="w-12 h-12 mx-auto mb-3 text-[var(--warning)]" />
                     <h1 className="font-arabic font-bold text-xl text-[var(--text)] mb-2">
                         {tr("تعذر إتمام تسجيل الدخول")}
                     </h1>
@@ -162,7 +162,7 @@ export default function AuthCallback() {
                     <button
                         onClick={() => nav("/login", { replace: true })}
                         data-testid="auth-callback-retry"
-                        className="w-full py-3 rounded-2xl bg-[var(--primary)] text-white font-bold font-arabic"
+                        className="w-full py-3 rounded-2xl bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic"
                     >
                         {tr("العودة لتسجيل الدخول")}
                     </button>

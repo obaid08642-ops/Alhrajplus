@@ -4,6 +4,9 @@ import { useNavigate as rawUseNavigate, useSearchParams as rawUseSearchParams } 
 import { compressImageFile as rawCompressImageFile, captureVideoPoster as rawCaptureVideoPoster, validateVideo as rawValidateVideo } from "@/lib/mediaCompression";
 import api, { formatApiError as rawFormatApiError, API_BASE as RAW_API_BASE, tokenStore as rawTokenStore } from "@/lib/api";
 import { uploadSignedFile as rawUploadSignedFile } from "@/lib/signedUpload";
+import { enqueueSyncTask } from "@/lib/syncWiring";
+import { putMediaBlob } from "@/lib/mediaBlobStore";
+import { makeIdempotencyKey } from "@/lib/syncEngine";
 import TaxonomyFields, { missingRequiredFields as rawMissingRequiredFields, visibleFields as rawVisibleFields } from "@/components/TaxonomyFields";
 import { trackEvent as rawTrackEvent } from "@/lib/analytics";
 import {
@@ -267,6 +270,7 @@ export default function PostListing() {
     const [rawLocationOpen, setLocationOpen] = useState(false);
     const [rawContactOpen, setContactOpen] = useState(false);
     const [rawShowPreview, setShowPreview] = useState(false);
+    const [keyboardOpen, setKeyboardOpen] = useState(false);
     // Phase 3 (3F): AI suggestions are reviewed, never auto-applied.
     const [rawAiReview, setRawAiReview] = useState(null);
     const [rawCatSuggestion, setCatSuggestion] = useState(null);
@@ -386,6 +390,15 @@ export default function PostListing() {
     const isAuction = listingFormat === "auction";
     useEffect(() => { formRef.current = form; }, [form]);
     useEffect(() => { stepRef.current = step; }, [step]);
+    // Batch 4: sticky next/publish bar sits above the keyboard
+    // (bottom nav hides then) and respects the safe area.
+    useEffect(() => {
+        const vv = typeof window !== "undefined" ? window.visualViewport : null;
+        if (!vv) return undefined;
+        const onResize = () => setKeyboardOpen(window.innerHeight - vv.height > 140);
+        vv.addEventListener("resize", onResize);
+        return () => vv.removeEventListener("resize", onResize);
+    }, []);
     useEffect(() => { draftMetaRef.current = draftMeta; }, [draftMeta]);
     useEffect(() => { aiReviewRef.current = aiReview; }, [aiReview]);
     useEffect(() => {
@@ -539,7 +552,25 @@ export default function PostListing() {
                             ? f : { ...f, location: cleanSelection(selection) }));
                     }
                 }).catch(() => {});
-            } catch (_) { if (alive) toast.error(tr("تعذر تحميل الإعلان")); }
+            } catch (_) {
+                // S21: edit draft resumes from the local snapshot
+                // offline instead of dead-ending on the fetch.
+                let local = null;
+                try {
+                    local = cleanLocalSnapshot(JSON.parse(localStorage.getItem(
+                        `hp_post_draft:${user.id}:${activeCountryCode || "SA"}:edit:${editId}`) || "null"));
+                } catch (_) { /* storage unavailable */ }
+                if (alive && local && isMeaningfulDraft(local.form)) {
+                    setForm((f) => ({ ...f, ...local.form }));
+                    if (local.meta) { setDraftMeta(local.meta); draftMetaRef.current = local.meta; }
+                    publishKeyRef.current = local.publishKey;
+                    if (local.aiReview) setAiReview(local.aiReview);
+                    setDraftState("error");
+                    hydratedRef.current = true;
+                    setStep(2);
+                    funnel("draft_resumed", local.form.category);
+                } else if (alive) toast.error(tr("تعذر تحميل الإعلان"));
+            }
         })();
         return () => { alive = false; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -902,7 +933,27 @@ export default function PostListing() {
                 setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, progress: 100, status: "done", url } : it));
                 return url;
             } catch (e) {
-                setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, status: "error", error: safeStr(e && e.message, 300) || "failed" } : it));
+                // S21: keep the picked file durably (IndexedDB) and
+                // queue the upload — closing the tab no longer loses it.
+                let queued = false;
+                try {
+                    const blobId = makeIdempotencyKey("blob");
+                    const stored = await putMediaBlob(blobId, file, { name: file.name });
+                    if (stored.ok) {
+                        const r = await enqueueSyncTask({
+                            kind: "media_upload",
+                            lane: `draft:${localDraftKey || "create"}`,
+                            blob_ref: blobId,
+                            payload: {
+                                kind: type === "video" ? "video" : type === "model" ? "document" : "image",
+                                scope: "listing",
+                                local_draft_key: localDraftKey,
+                            },
+                        });
+                        queued = r.ok === true;
+                    }
+                } catch (_) { queued = false; }
+                setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, status: "error", error: queued ? tr("حُفظ على الجهاز وسيُرسل عند عودة الاتصال") : (safeStr(e && e.message, 300) || "failed") } : it));
                 return null;
             }
         }));
@@ -1250,6 +1301,25 @@ export default function PostListing() {
                     setDraftState("conflict");
                 } else {
                     setDraftState("error");
+                    // S21: transient failure queues a coalesced
+                    // draft_save in the global outbox (newest snapshot
+                    // wins) so closing the page cannot strand edits.
+                    const status = e && e.response ? e.response.status : null;
+                    if (!status || status >= 500 || status === 408 || status === 429) {
+                        enqueueSyncTask({
+                            kind: "draft_save",
+                            lane: `draft:${localDraftKey || "create"}`,
+                            payload: {
+                                draft_id: existingMeta ? existingMeta.id : null,
+                                base_version: existingMeta ? existingMeta.version : null,
+                                kind: editId ? "edit" : "create",
+                                listing_id: editId || null,
+                                country_code: activeCountryCode || null,
+                                draft_payload: buildDraftPayload(currentForm, stepRef.current),
+                                local_draft_key: localDraftKey,
+                            },
+                        }).catch(() => {});
+                    }
                     if (opts.throwOnError) throw e;
                 }
                 return null;
@@ -1311,6 +1381,28 @@ export default function PostListing() {
                 setDraftConflict(conflictDraft);
                 setDraftState("conflict");
             }
+            // S21: offline/weak publish queues behind the draft_save
+            // in the same lane, same idempotency key — reconnect
+            // publishes exactly once without reopening this page.
+            const pubStatus = e && e.response ? e.response.status : null;
+            if (!conflictDraft && (!pubStatus || pubStatus >= 500 || pubStatus === 408 || pubStatus === 429)
+                && safeStr(publishKeyRef.current, 128)) {
+                const metaNow = cleanDraftMeta(draftMetaRef.current);
+                const queued = await enqueueSyncTask({
+                    kind: "publish",
+                    lane: `draft:${localDraftKey || "create"}`,
+                    idempotency_key: publishKeyRef.current,
+                    payload: {
+                        draft_id: metaNow ? metaNow.id : null,
+                        local_draft_key: localDraftKey,
+                        defects_declaration: form.defects_declaration || null,
+                    },
+                }).catch(() => null);
+                if (queued && queued.ok) {
+                    setErr(tr("حُفظ على الجهاز وسيُرسل عند عودة الاتصال"));
+                    return;
+                }
+            }
             setErr(errorDetail(e, safeStr(e && e.message, 500) || tr("فشل النشر")));
         } finally { setBusy(false); }
     };
@@ -1326,7 +1418,7 @@ export default function PostListing() {
                     step, meta: cleanDraftMeta(draftMetaRef.current),
                     publishKey: safeStr(publishKeyRef.current, 128) || null, aiReview: cleanAiReview(aiReviewRef.current),
                 }));
-            } catch (_) { /* storage unavailable */ }
+            } catch (_) { setDraftState("error"); }
         }, 250);
         return () => clearTimeout(tid);
     }, [form, step, user && user.id, localDraftKey]);
@@ -1518,13 +1610,13 @@ export default function PostListing() {
     // Fallback: legacy /geo/reverse (city/district strings only).
     const geoLocateAndFill = () => {
         if (rawGeoBusy === true || !claimAction("geo")) return;
-        if (typeof navigator === "undefined" || !navigator.geolocation) { releaseAction("geo"); setGeoMsg(tr("❌ المتصفح لا يدعم تحديد الموقع")); return; }
+        if (typeof navigator === "undefined" || !navigator.geolocation) { releaseAction("geo"); setGeoMsg(tr("المتصفح لا يدعم تحديد الموقع")); return; }
         setGeoBusy(true); setGeoMsg("");
         navigator.geolocation.getCurrentPosition(
             async (pos) => {
                 const lat = safeLat(pos && pos.coords && pos.coords.latitude);
                 const lng = safeLng(pos && pos.coords && pos.coords.longitude);
-                if (lat == null || lng == null) { setGeoBusy(false); releaseAction("geo"); setGeoMsg(tr("⚠️ تعذّر الوصول للموقع. تأكد من تفعيل GPS.")); return; }
+                if (lat == null || lng == null) { setGeoBusy(false); releaseAction("geo"); setGeoMsg(tr("تعذّر الوصول للموقع. تأكد من تفعيل GPS.")); return; }
                 // 1) Try Geonames cascading reverse-geocode.
                 try {
                     const { data } = await api.get("/locations/locate", {
@@ -1549,9 +1641,9 @@ export default function PostListing() {
                 try {
                     const { data } = await api.get("/geo/reverse", { params: { lat, lng, lang: "ar" } });
                     if (isObj(data) && data.out_of_area === true) {
-                        setGeoMsg(tr("⚠️ موقعك خارج المنطقة المدعومة (الخليج + مصر). يرجى اختيار المدينة يدوياً."));
+                        setGeoMsg(tr("موقعك خارج المنطقة المدعومة (الخليج + مصر). يرجى اختيار المدينة يدوياً."));
                     } else if (!isObj(data) || !safeStr(data.city, 200)) {
-                        setGeoMsg(tr("⚠️ تعذّر تحديد المدينة من موقعك. اختر يدوياً من القائمة."));
+                        setGeoMsg(tr("تعذّر تحديد المدينة من موقعك. اختر يدوياً من القائمة."));
                     } else {
                         pinManualRef.current = true;
                         setForm((f) => ({
@@ -1564,14 +1656,14 @@ export default function PostListing() {
                         setGeoMsg(`${tr("تم اقتراح:")} ${safeStr(data.city, 200)}${safeStr(data.district, 200) ? " — " + safeStr(data.district, 200) : ""} ${tr("(يمكنك تغييرها)")}`);
                     }
                 } catch (_) {
-                    setGeoMsg(tr("⚠️ تعذّر الاتصال بخدمة الموقع. حاول لاحقاً."));
+                    setGeoMsg(tr("تعذّر الاتصال بخدمة الموقع. حاول لاحقاً."));
                 } finally { setGeoBusy(false); releaseAction("geo"); }
             },
             (err) => {
                 setGeoBusy(false); releaseAction("geo");
                 const msg = err && err.code === 1
-                    ? tr("⚠️ رفضت الإذن للوصول للموقع. فعّل الموقع من إعدادات المتصفح ثم حاول مرة أخرى.")
-                    : tr("⚠️ تعذّر الوصول للموقع. تأكد من تفعيل GPS.");
+                    ? tr("رفضت الإذن للوصول للموقع. فعّل الموقع من إعدادات المتصفح ثم حاول مرة أخرى.")
+                    : tr("تعذّر الوصول للموقع. تأكد من تفعيل GPS.");
                 setGeoMsg(msg);
             },
             { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
@@ -1863,26 +1955,26 @@ export default function PostListing() {
             } finally { releaseAction("ai-accept-all"); }
         };
         return (
-            <div data-testid="ai-review-panel" className="p-3 rounded-2xl bg-violet-50 dark:bg-violet-900/20 border border-violet-300 dark:border-violet-700 space-y-2">
+            <div data-testid="ai-review-panel" className="p-3 rounded-2xl bg-[var(--primary)]/10  border border-[var(--primary)]/40  space-y-2">
                 <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-violet-600" />
+                    <Sparkles className="w-4 h-4 text-[var(--primary-text)]" />
                     <span className="font-arabic font-black text-sm text-[var(--text)]">{tr("اقتراحات الذكاء الاصطناعي")}</span>
                     <button type="button" data-testid="ai-accept-all" onClick={acceptAll}
-                        className="ms-auto px-2.5 py-1 rounded-full bg-violet-600 text-white text-[11px] font-arabic font-bold">{tr("قبول الكل")}</button>
+                        className="ms-auto px-2.5 py-1 rounded-full bg-[var(--primary)] text-[var(--on-primary)] text-[11px] font-arabic font-bold">{tr("قبول الكل")}</button>
                     <button type="button" data-testid="ai-review-dismiss" onClick={() => setAiReview(null)}
                         className="text-[11px] font-arabic font-bold text-[var(--text-muted)] hover:underline">{tr("إغلاق")}</button>
                 </div>
                 <p className="text-[11px] font-arabic-body text-[var(--text-muted)]">{tr("اضغط أي اقتراح لتطبيقه — لن يُستبدل ما كتبته دون اختيارك")}</p>
                 <div className="flex flex-wrap gap-1.5">
                     {chips.map((chip) => (
-                        <span key={chip.id} className="inline-flex items-center gap-1 ps-2.5 pe-1 py-1 rounded-full text-[11px] font-arabic font-bold border border-violet-300 bg-white/70 dark:bg-black/20 text-[var(--text)]">
+                        <span key={chip.id} className="inline-flex items-center gap-1 ps-2.5 pe-1 py-1 rounded-full text-[11px] font-arabic font-bold border border-[var(--primary)]/40 bg-[var(--surface)]/70  text-[var(--text)]">
                             <button type="button" data-testid={chip.testid} onClick={chip.apply} className="text-start hover:underline">
                                 {chip.label}
                             </button>
                             <button type="button" data-testid={`${chip.testid}-reject`}
                                 onClick={() => rejectAiSuggestion(chip.id)}
                                 aria-label={tr("رفض الاقتراح")}
-                                className="w-5 h-5 rounded-full text-[var(--danger)] hover:bg-red-50 flex items-center justify-center">
+                                className="w-5 h-5 rounded-full text-[var(--danger)] hover:bg-[var(--danger)]/10 flex items-center justify-center">
                                 <X className="w-3 h-3" />
                             </button>
                         </span>
@@ -1924,7 +2016,7 @@ export default function PostListing() {
                         ? ["job_title", "salary_currency"] : []),
                     ...(isAuction ? ["starting_bid", "end_date", "min_increment"] : []),
                 ]}
-                icon={<PremiumCategoryIcon categoryKey={form.category} subcategoryKey={form.subcategory} size={16} className="text-[var(--primary)]" />}
+                icon={<PremiumCategoryIcon categoryKey={form.category} subcategoryKey={form.subcategory} size={16} className="text-[var(--primary-text)]" />}
                 title={titleKey || pickName(cat)}
                 errors={Object.fromEntries(Object.entries(fieldErrors)
                     .filter(([k]) => k.startsWith("cf_"))
@@ -1992,24 +2084,24 @@ export default function PostListing() {
         const buyNowBelowStart = buyNowNum > 0 && startNum > 0 && buyNowNum <= startNum;
         const numCell = (label, key, hint) => (
             <label className="block">
-                <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">{label}</span>
+                <span className="block text-[11px] font-arabic font-bold text-[var(--text-muted)] mb-1">{label}</span>
                 <div className="relative">
                     <input
                         type="number" inputMode="numeric" value={cf[key] != null ? String(cf[key]) : ""}
                         onChange={(e) => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, [key]: safeStr(e && e.target ? e.target.value : "", 64) } }))}
                         data-testid={`field-${key}`}
-                        className="w-full bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin pe-10"
+                        className="w-full bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-latin pe-10"
                     />
-                    <span className="absolute end-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--primary)] pointer-events-none">{(country && country.currency) || form.currency || ""}</span>
+                    <span className="absolute end-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[var(--primary-text)] pointer-events-none">{(country && country.currency) || form.currency || ""}</span>
                 </div>
-                {hint && <span className="block text-[9px] font-arabic-body text-[var(--text-muted)] mt-1">{hint}</span>}
+                {hint && <span className="block text-[11px] font-arabic-body text-[var(--text-muted)] mt-1">{hint}</span>}
             </label>
         );
         const suggestedIncrement = startNum > 0 ? Math.max(1, Math.round(startNum * 0.01)) : 0;
         return (
             <>
                 <div className="col-span-2">
-                    <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">{tr("مدة المزاد")}</span>
+                    <span className="block text-[11px] font-arabic font-bold text-[var(--text-muted)] mb-1">{tr("مدة المزاد")}</span>
                     <div className="flex flex-wrap gap-1.5" data-testid="auction-duration-selector">
                         {[["3_days", tr("3 أيام")], ["5_days", tr("5 أيام")],
                           ["7_days", tr("7 أيام")], ["custom_date", tr("تاريخ مخصص")]].map(([mode, label]) => (
@@ -2028,7 +2120,7 @@ export default function PostListing() {
                         <input aria-label={tr("تاريخ الانتهاء")} type="datetime-local" data-testid="field-end_date"
                             value={safeStr(cf.end_date, 32).slice(0, 16)}
                             onChange={(e) => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, end_date: safeStr(e && e.target ? e.target.value : "", 32), end_time: undefined } }))}
-                            className="mt-2 w-full bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                            className="mt-2 w-full bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />
                     )}
                 </div>
                 {numCell(tr("أقل زيادة"), "min_increment",
@@ -2042,7 +2134,7 @@ export default function PostListing() {
                     <div className="col-span-2 text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.cf_min_increment}</div>
                 )}
                 {(incrementTooLow || buyNowBelowStart) && (
-                    <div className="col-span-2 text-[10px] font-arabic-body text-amber-700 dark:text-amber-400 space-y-0.5" data-testid="auc-validation">
+                    <div className="col-span-2 text-[11px] font-arabic-body text-[var(--warning)]  space-y-0.5" data-testid="auc-validation">
                         {incrementTooLow && <div><TriangleAlert className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</div>}
                         {buyNowBelowStart && <div><TriangleAlert className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</div>}
                     </div>
@@ -2091,25 +2183,25 @@ export default function PostListing() {
         <div data-testid="media-strip" className="space-y-2">
             <div className="flex flex-wrap gap-2">
                 <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
-                    <ImageIcon className="w-4 h-4 text-[var(--primary)]" /> {t("gallery")}
+                    <ImageIcon className="w-4 h-4 text-[var(--primary-text)]" /> {t("gallery")}
                     <input data-testid="upload-images" type="file" accept="image/*" multiple className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "image")} disabled={busy} />
                 </label>
                 <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
-                    <CameraIcon className="w-4 h-4 text-[var(--primary)]" /> {t("camera")}
+                    <CameraIcon className="w-4 h-4 text-[var(--primary-text)]" /> {t("camera")}
                     <input data-testid="capture-camera" type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "image")} disabled={busy} />
                 </label>
                 <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
-                    <Video className="w-4 h-4 text-[var(--accent)]" /> {tr("فيديو")}
+                    <Video className="w-4 h-4 text-[var(--primary-text)]" /> {tr("فيديو")}
                     <input data-testid="upload-videos" type="file" accept="video/*" className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "video")} disabled={busy} />
                 </label>
-                {include3d && (<label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-cyan-500/40 hover:border-cyan-500 text-xs font-arabic font-bold text-[var(--text)]">
-                    <Box className="w-4 h-4 text-[var(--primary)]" /> {form.custom_fields.model_3d_url ? tr("استبدال نموذج 3D") : tr("نموذج 3D")}
+                {include3d && (<label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--primary)]/40 hover:border-[var(--primary)]/60 text-xs font-arabic font-bold text-[var(--text)]">
+                    <Box className="w-4 h-4 text-[var(--primary-text)]" /> {form.custom_fields.model_3d_url ? tr("استبدال نموذج 3D") : tr("نموذج 3D")}
                     <input data-testid="upload-model-3d" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "model")} disabled={busy} />
                 </label>)}
                 {form.custom_fields.model_3d_url && (
                     <button type="button" data-testid="remove-model-3d"
                         onClick={() => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, model_3d_url: "" } }))}
-                        className="px-3 py-2 rounded-full border border-red-300 text-red-600 font-arabic font-bold text-xs hover:bg-red-50">
+                        className="px-3 py-2 rounded-full border border-[var(--danger)]/40 text-[var(--danger)] font-arabic font-bold text-xs hover:bg-[var(--danger)]/10">
                         {tr("إزالة نموذج 3D")}
                     </button>
                 )}
@@ -2117,16 +2209,16 @@ export default function PostListing() {
             {uploads.length > 0 && (
                 <div data-testid="upload-progress-list" className="space-y-1.5">
                     {uploads.map((u) => (
-                        <div key={u.id} className={`bg-[var(--surface-elevated)] rounded-xl px-3 py-2 border ${u.status === "error" ? "border-red-300" : u.status === "done" ? "border-emerald-300" : "border-[var(--border)]"}`}>
+                        <div key={u.id} className={`bg-[var(--surface-elevated)] rounded-xl px-3 py-2 border ${u.status === "error" ? "border-[var(--danger)]/40" : u.status === "done" ? "border-[var(--success)]/40" : "border-[var(--border)]"}`}>
                             <div className="flex items-center gap-2 mb-1">
                                 {u.type === "image" ? <ImageIcon className="w-3.5 h-3.5 text-[var(--text-muted)]" /> : <Video className="w-3.5 h-3.5 text-[var(--text-muted)]" />}
                                 <span className="font-arabic-body text-xs text-[var(--text)] truncate flex-1">{u.name}</span>
-                                <span className="font-latin font-bold text-[10px] tabular-nums" data-testid={`progress-${u.id}`}>
+                                <span className="font-latin font-bold text-[11px] tabular-nums" data-testid={`progress-${u.id}`}>
                                     {u.status === "error" ? tr("فشل") : u.status === "done" ? <Check className="w-3.5 h-3.5 inline-block" /> : `${u.progress}%`}
                                 </span>
                                 {u.status === "error" && u.file && (
                                     <button type="button" data-testid={`upload-retry-${u.id}`} onClick={() => retryUpload(u)}
-                                        className="text-[11px] font-arabic font-bold text-[var(--primary)] hover:underline">
+                                        className="text-[11px] font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                         {tr("إعادة المحاولة")}
                                     </button>
                                 )}
@@ -2135,7 +2227,7 @@ export default function PostListing() {
                                 <div className={`h-full rounded-full transition-all duration-200 ${u.status === "error" ? "bg-[var(--danger)]" : u.status === "done" ? "bg-[var(--success)]" : "bg-[var(--primary)]"}`}
                                     style={{ width: `${u.status === "error" ? 100 : u.progress}%` }} />
                             </div>
-                            {u.error && <div className="text-[10px] text-[var(--danger)] mt-1 font-arabic-body">{u.error}</div>}
+                            {u.error && <div className="text-[11px] text-[var(--danger)] mt-1 font-arabic-body">{u.error}</div>}
                         </div>
                     ))}
                 </div>
@@ -2146,12 +2238,12 @@ export default function PostListing() {
                         {form.images.map((src, i) => (
                             <div key={`${src}-${i}`} className="relative aspect-square rounded-xl overflow-hidden border border-[var(--border)]">
                                 <img src={src} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                                {i === 0 && <span className="absolute bottom-1 start-1 bg-[var(--primary)] text-[var(--primary-fg)] text-[9px] font-arabic font-bold px-1.5 py-0.5 rounded-full">{tr("الغلاف")}</span>}
-                                <button type="button" data-testid={`remove-img-${i}`} onClick={() => setForm({ ...form, images: form.images.filter((_, idx) => idx !== i) })} aria-label={tr("حذف")} className="absolute top-1 right-1 w-8 h-8 bg-[var(--danger)] text-white rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
+                                {i === 0 && <span className="absolute bottom-1 start-1 bg-[var(--primary)] text-[var(--primary-fg)] text-[11px] font-arabic font-bold px-1.5 py-0.5 rounded-full">{tr("الغلاف")}</span>}
+                                <button type="button" data-testid={`remove-img-${i}`} onClick={() => setForm({ ...form, images: form.images.filter((_, idx) => idx !== i) })} aria-label={tr("حذف")} className="absolute top-1 end-1 w-11 h-11 bg-[var(--danger)] text-[var(--on-danger)] rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
                                 <div className="absolute bottom-1 end-1 flex gap-1">
-                                    <button type="button" data-testid={`img-cover-${i}`} onClick={() => makeCover(i)} aria-label={tr("اجعلها الغلاف")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px] flex items-center justify-center"><Star className="w-3.5 h-3.5" /></button>
-                                    <button type="button" data-testid={`img-move-prev-${i}`} onClick={() => moveImage(i, -1)} aria-label={tr("نقل للأمام")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px]">‹</button>
-                                    <button type="button" data-testid={`img-move-next-${i}`} onClick={() => moveImage(i, 1)} aria-label={tr("نقل للخلف")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px]">›</button>
+                                    <button type="button" data-testid={`img-cover-${i}`} onClick={() => makeCover(i)} aria-label={tr("اجعلها الغلاف")} className="w-11 h-11 bg-[var(--media-overlay)] text-[var(--on-media)] rounded-full text-[11px] flex items-center justify-center"><Star className="w-3.5 h-3.5" /></button>
+                                    <button type="button" data-testid={`img-move-prev-${i}`} onClick={() => moveImage(i, -1)} aria-label={tr("نقل للأمام")} className="w-11 h-11 bg-[var(--media-overlay)] text-[var(--on-media)] rounded-full text-[11px]">‹</button>
+                                    <button type="button" data-testid={`img-move-next-${i}`} onClick={() => moveImage(i, 1)} aria-label={tr("نقل للخلف")} className="w-11 h-11 bg-[var(--media-overlay)] text-[var(--on-media)] rounded-full text-[11px]">›</button>
                                 </div>
                             </div>
                         ))}
@@ -2162,9 +2254,9 @@ export default function PostListing() {
             {form.videos.length > 0 && (
                 <div className="grid grid-cols-2 gap-2">
                     {form.videos.map((src, i) => (
-                        <div key={`${src}-${i}`} className="relative aspect-video rounded-xl overflow-hidden border border-[var(--border)] bg-black">
+                        <div key={`${src}-${i}`} className="relative aspect-video rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--brand-black)]">
                             <video src={src} controls className="w-full h-full object-cover" />
-                            <button type="button" data-testid={`remove-vid-${i}`} onClick={() => setForm({ ...form, videos: form.videos.filter((_, idx) => idx !== i) })} className="absolute top-1 right-1 w-6 h-6 bg-[var(--danger)] text-white rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
+                            <button type="button" data-testid={`remove-vid-${i}`} onClick={() => setForm({ ...form, videos: form.videos.filter((_, idx) => idx !== i) })} className="absolute top-1 end-1 w-11 h-11 bg-[var(--danger)] text-[var(--on-danger)] rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
                         </div>
                     ))}
                 </div>
@@ -2172,6 +2264,36 @@ export default function PostListing() {
         </div>
     ); };
 
+    // Batch 4 identity: one posting journey, six visible steps
+    // (category, photos, details, price, location, review) derived
+    // from the real readiness state — no duplicated screen, button
+    // or field; the stored draft step (1/2) is unchanged.
+    const readyDone = (key) => readiness.some((r) => r.key === key && r.done);
+    const postSegments = [
+        { key: "category", label: tr("الفئة"), done: readyDone("category") },
+        { key: "media", label: tr("الصور"), done: readyDone("media"), optional: true },
+        { key: "details", label: tr("التفاصيل"), done: readyDone("title") && readyDone("description") },
+        { key: "price", label: tr("السعر"), done: readyDone("price") },
+        { key: "location", label: tr("الموقع"), done: readyDone("city") },
+        { key: "review", label: tr("المراجعة"), done: readiness.every((r) => r.optional || r.done) },
+    ];
+    const currentSegment = (postSegments.find((x) => !x.done && !x.optional)
+        || postSegments.find((x) => !x.done) || postSegments[5]).key;
+    const goToSection = (key) => {
+        if (key !== "category" && step === 1) {
+            if (!form.category) return;
+            setStep(2);
+        }
+        if (key === "location") setLocationOpen(true);
+        const target = key === "category" && step === 2 ? "post-section-category" : `post-section-${key}`;
+        window.setTimeout(() => {
+            try {
+                const el = document.querySelector(`[data-testid="${target}"]`)
+                    || document.querySelector(`[data-testid="${key === "media" ? "media-section" : key === "price" ? "price-section" : key === "review" ? "readiness-card" : key === "category" ? "category-summary" : "category-grid"}"]`);
+                if (el) el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+            } catch (_) {}
+        }, 60);
+    };
     const draftStatusText = {
         saving: tr("جارٍ حفظ المسودة..."),
         saved: tr("حُفظت المسودة تلقائيًا"),
@@ -2183,19 +2305,22 @@ export default function PostListing() {
         <div className="max-w-4xl mx-auto px-3 sm:px-6 py-6 pb-24">
             <div className="mb-6">
                 <h1 className="font-arabic font-black text-2xl sm:text-3xl text-[var(--text)] mb-2">{t("post_title")}</h1>
-                <div className="flex items-center gap-2">
-                    {[1, 2].map((n) => (
-                        <div key={n} className="flex-1 flex items-center gap-2">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs font-arabic transition-all ${step >= n ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
-                                {step > n ? <Check className="w-4 h-4" /> : n}
-                            </div>
-                            <span className="text-xs font-arabic font-bold text-[var(--text)]">
-                                {n === 1 ? tr("ابدأ") : tr("أكمل وانشر")}
-                            </span>
-                            {n < 2 && <div className={`flex-1 h-0.5 transition-all ${step > n ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}></div>}
-                        </div>
+                <ol data-testid="post-progress" className="flex items-stretch gap-1" aria-label={tr("خطوات إضافة الإعلان")}>
+                    {postSegments.map((seg, i) => (
+                        <li key={seg.key} className="flex-1 min-w-0">
+                            <button type="button" data-testid={`post-step-${seg.key}`}
+                                aria-current={currentSegment === seg.key ? "step" : undefined}
+                                onClick={() => goToSection(seg.key)}
+                                className="w-full min-h-11 flex flex-col items-stretch justify-center gap-1 rounded-xl px-0.5">
+                                <span className={`h-1.5 rounded-full ${seg.done ? "bg-[var(--primary)]" : currentSegment === seg.key ? "bg-[var(--primary-tint)]" : "bg-[var(--border)]"}`} />
+                                <span className={`flex items-center justify-center gap-0.5 text-[11px] font-arabic font-bold truncate ${currentSegment === seg.key ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
+                                    {seg.done ? <Check className="w-3 h-3 shrink-0" aria-hidden="true" /> : <span aria-hidden="true">{i + 1}</span>}
+                                    <span className="truncate">{seg.label}</span>
+                                </span>
+                            </button>
+                        </li>
                     ))}
-                </div>
+                </ol>
                 <div className="text-xs text-[var(--text-muted)] mt-2 font-arabic-body flex items-center justify-between gap-2">
                     <span>{step === 1
                         ? tr("صورة أو كلمة واحدة تكفي للبدء")
@@ -2204,9 +2329,9 @@ export default function PostListing() {
                 </div>
             </div>
 
-            {err && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{err}</div>}
+            {err && <div className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">{err}</div>}
             {draftConflict && (
-                <div data-testid="draft-conflict" className="bg-amber-50 dark:bg-amber-900/20 border border-amber-300 rounded-xl p-3 mb-4 font-arabic-body text-sm text-[var(--text)]">
+                <div data-testid="draft-conflict" className="bg-[var(--warning)]/10  border border-[var(--warning)]/40 rounded-xl p-3 mb-4 font-arabic-body text-sm text-[var(--text)]">
                     <div className="font-arabic font-bold mb-1">{tr("تغيّرت هذه المسودة من جهاز آخر")}</div>
                     <div className="text-xs text-[var(--text-muted)] mb-2">
                         {tr("نسخة الخادم:")} {draftConflict.title || tr("بدون عنوان")}
@@ -2221,11 +2346,11 @@ export default function PostListing() {
 
             {/* Step 1: Category */}
             {step === 1 && (
-                <div className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)]">
+                <div className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)]">
                     {drafts.length > 0 && (
                         <div data-testid="draft-resume-list" className="mb-5 space-y-2">
                             <div className="font-arabic font-black text-sm text-[var(--text)] flex items-center gap-1.5">
-                                <History className="w-4 h-4 text-[var(--primary)]" /> {tr("مسوداتك المحفوظة")}
+                                <History className="w-4 h-4 text-[var(--primary-text)]" /> {tr("مسوداتك المحفوظة")}
                             </div>
                             {drafts.map((d) => (
                                 <div key={d.id} className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3">
@@ -2240,7 +2365,7 @@ export default function PostListing() {
                                             {d.updated_at ? ` • ${new Date(d.updated_at).toLocaleDateString()}` : ""}
                                         </div>
                                     </button>
-                                    <span className="text-[11px] font-arabic font-bold text-[var(--primary)]">{tr("استئناف")}</span>
+                                    <span className="text-[11px] font-arabic font-bold text-[var(--primary-text)]">{tr("استئناف")}</span>
                                     <button type="button" data-testid={`draft-discard-${d.id}`} onClick={async () => { if (await confirmDialog(tr("هل تريد حذف المسودة الحالية نهائيًا؟"))) discardDraft(d); }} className="p-1.5 text-[var(--danger)]" aria-label={tr("حذف المسودة")}>
                                         <Trash2 className="w-4 h-4" />
                                     </button>
@@ -2257,7 +2382,7 @@ export default function PostListing() {
                             value={catQuery}
                             onChange={(e) => setCatQuery(safeStr(e && e.target ? e.target.value : "", 200))}
                             placeholder={tr("ما الذي تريد نشره؟ اكتب كلمة واحدة…")}
-                            className="w-full bg-[var(--surface-elevated)] rounded-2xl ps-10 pe-3 py-3 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body"
+                            className="w-full bg-[var(--surface-elevated)] rounded-2xl ps-10 pe-3 py-3 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-arabic-body"
                         />
                     </div>
                     {catQuery.trim().length >= 2 && (
@@ -2274,7 +2399,7 @@ export default function PostListing() {
                                         { stayStage1: !sub || ["jobs", "services"].includes(c.key) })}
                                     className="px-3 py-2 rounded-full border border-[var(--primary)]/40 bg-[var(--primary)]/5 text-sm font-arabic font-bold text-[var(--text)] hover:bg-[var(--primary)]/15 inline-flex items-center gap-1.5"
                                 >
-                                    <PremiumCategoryIcon categoryKey={c.key} subcategoryKey={sub?.key} size={15} className="text-[var(--primary)] shrink-0" />
+                                    <PremiumCategoryIcon categoryKey={c.key} subcategoryKey={sub?.key} size={15} className="text-[var(--primary-text)] shrink-0" />
                                     {sub ? `${pickName(c)} › ${pickName(sub)}` : pickName(c)}
                                 </button>
                             ))}
@@ -2286,13 +2411,13 @@ export default function PostListing() {
                             data-testid="last-category"
                             onClick={() => chooseCategory(lastCategory.category, lastCategory.subcategory || "", {},
                                 { stayStage1: ["jobs", "services"].includes(lastCategory.category) })}
-                            className="mb-5 flex items-center gap-2 text-xs font-arabic font-bold text-[var(--primary)] hover:underline"
+                            className="mb-5 flex items-center gap-2 text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline"
                         >
                             <History className="w-3.5 h-3.5" />
                             {tr("آخر فئة استخدمتها:")} {pickName(safeCategories.find((c) => c.key === lastCategory.category))}
                         </button>
                     )}
-                    <h2 className="font-arabic font-black text-lg text-[var(--text)] mb-3 flex items-center gap-2"><Sparkles className="w-4 h-4 text-[var(--accent)]" /> {tr("ماذا تريد أن تنشر؟")}</h2>
+                    <h2 className="font-arabic font-black text-lg text-[var(--text)] mb-3 flex items-center gap-2"><Sparkles className="w-4 h-4 text-[var(--primary-text)]" /> {tr("ماذا تريد أن تنشر؟")}</h2>
                     <div data-testid="category-grid" className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-5">
                             {safeCategories.filter((c) => !["all", "auctions"].includes(c.key)).map((c) => (
                                 <button
@@ -2302,7 +2427,7 @@ export default function PostListing() {
                                     onClick={() => chooseCategory(c.key, "", {}, { stayStage1: true })}
                                     className={`rounded-2xl border px-3 py-3 text-start font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] flex items-center gap-2 ${form.category === c.key ? "border-[var(--primary)] bg-[var(--primary)]/10" : "border-[var(--border)] bg-[var(--surface-elevated)]"}`}
                                 >
-                                    <PremiumCategoryIcon categoryKey={c.key} size={20} className="text-[var(--primary)] shrink-0" />
+                                    <PremiumCategoryIcon categoryKey={c.key} size={20} className="text-[var(--primary-text)] shrink-0" />
                                     {pickName(c)}
                                 </button>
                             ))}
@@ -2315,11 +2440,11 @@ export default function PostListing() {
                         <div className="flex flex-wrap gap-2 mt-2">
                             <label data-testid="sell-with-ai-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--primary)] bg-[var(--primary)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
                                 <input type="file" accept="image/*" className="hidden" onChange={(e) => sellWithAI(e && e.target && e.target.files ? e.target.files[0] : null)} />
-                                <Sparkle className="w-4 h-4 text-[var(--primary)]" /> {aiBusy ? tr("جارٍ تحليل الصورة...") : tr("تعبئة ذكية من صورة")}
+                                <Sparkle className="w-4 h-4 text-[var(--primary-text)]" /> {aiBusy ? tr("جارٍ تحليل الصورة...") : tr("تعبئة ذكية من صورة")}
                             </label>
                             <label data-testid="sell-with-ai-video-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--accent)] bg-[var(--accent)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
                                 <input type="file" accept="video/*" className="hidden" onChange={(e) => sellWithAIVideo(e && e.target && e.target.files ? e.target.files[0] : null)} />
-                                <Video className="w-4 h-4 text-[var(--accent)]" /> {aiBusy ? tr("جارٍ تحليل الفيديو...") : tr("تعبئة ذكية من فيديو")}
+                                <Video className="w-4 h-4 text-[var(--primary-text)]" /> {aiBusy ? tr("جارٍ تحليل الفيديو...") : tr("تعبئة ذكية من فيديو")}
                             </label>
                         </div>
                     </div>
@@ -2359,7 +2484,7 @@ export default function PostListing() {
                             {fieldErrors.category && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.category}</p>}
                             {["jobs", "services"].includes(form.category) && (
                                 <div data-testid="intent-panel" tabIndex={-1}
-                                    className={`rounded-2xl border-2 p-3 ${fieldErrors.intent ? "border-red-400" : "border-[var(--border)]"}`}>
+                                    className={`rounded-2xl border-2 p-3 ${fieldErrors.intent ? "border-[var(--danger)]/40" : "border-[var(--border)]"}`}>
                                     <div className="text-sm font-arabic font-black text-[var(--text)] mb-2">{tr("نية النشر")} *</div>
                                     <div className="grid grid-cols-2 gap-2">
                                         {(form.category === "jobs"
@@ -2382,14 +2507,14 @@ export default function PostListing() {
                             )}
                             {cat?.subcategories?.length > 0 && (
                                 <div data-testid="subcategory-panel" tabIndex={-1}
-                                    className={`rounded-2xl border-2 p-3 ${fieldErrors.subcategory ? "border-red-400" : "border-[var(--border)]"}`}>
+                                    className={`rounded-2xl border-2 p-3 ${fieldErrors.subcategory ? "border-[var(--danger)]/40" : "border-[var(--border)]"}`}>
                                     <div className="text-sm font-arabic font-black text-[var(--text)] mb-2">{tr("الفئة الفرعية")} *</div>
                                     {cat.subcategories.length > 8 && (
                                         <input data-testid="subcategory-search" value={subQuery}
                                             onChange={(e) => setSubQuery(safeStr(e && e.target ? e.target.value : "", 200))}
                                             placeholder={tr("ابحث في التصنيفات الفرعية...")}
                                             aria-label={tr("ابحث في التصنيفات الفرعية...")}
-                                            className="w-full mb-2 bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                                            className="w-full mb-2 bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-arabic-body" />
                                     )}
                                     <div className="flex flex-wrap gap-1.5">
                                         {cat.subcategories.filter((sub) => !subQuery.trim()
@@ -2421,11 +2546,11 @@ export default function PostListing() {
 
             {/* Step 2: Details */}
             {step === 2 && (
-                <div className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] space-y-4">
+                <div data-testid="post-section-details" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 scroll-mt-24">
                     {/* Mode banners */}
                     {form.custom_fields?.is_story && (
-                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-pink-50 dark:bg-pink-900/20 border border-pink-300 dark:border-pink-700">
-                            <Film className="w-5 h-5 text-pink-600 shrink-0" />
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--danger)]/10  border border-[var(--danger)]/40 ">
+                            <Film className="w-5 h-5 text-[var(--danger)] shrink-0" />
                             <div className="flex-1">
                                 <div className="font-arabic font-black text-sm text-[var(--text)]">{tr("وضع الستوري — فيديو قصير مطلوب")}</div>
                                 <div className="font-arabic-body text-[11px] text-[var(--text-muted)]">{tr("ارفع فيديو + عنوان + سعر + مدينة. لا حاجة لتفاصيل كثيرة.")}</div>
@@ -2433,8 +2558,8 @@ export default function PostListing() {
                         </div>
                     )}
                     {form.custom_fields?.is_auction && (
-                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700">
-                            <Gavel className="w-5 h-5 text-amber-600 shrink-0" />
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--warning)]/10  border border-[var(--warning)]/40 ">
+                            <Gavel className="w-5 h-5 text-[var(--warning)] shrink-0" />
                             <div className="flex-1">
                                 <div className="font-arabic font-black text-sm text-[var(--text)]">{tr("وضع المزاد")}</div>
                                 <div className="font-arabic-body text-[11px] text-[var(--text-muted)]">{tr("السعر الذي تضعه هنا = السعر الابتدائي للمزايدة.")}</div>
@@ -2442,8 +2567,8 @@ export default function PostListing() {
                         </div>
                     )}
                     {form.custom_fields?.is_deal && (
-                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-300 dark:border-red-700">
-                            <Tag className="w-5 h-5 text-red-600 shrink-0" />
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--danger)]/10  border border-[var(--danger)]/40 ">
+                            <Tag className="w-5 h-5 text-[var(--danger)] shrink-0" />
                             <div className="flex-1">
                                 <div className="font-arabic font-black text-sm text-[var(--text)]">{tr("وضع صفقة اليوم")}</div>
                                 <div className="font-arabic-body text-[11px] text-[var(--text-muted)]">{tr("يظهر إعلانك في قسم صفقات اليوم بسعر منافس — مجاناً وبنفس قواعد الظهور العادل.")}</div>
@@ -2477,7 +2602,7 @@ export default function PostListing() {
                             )}
                         </div>
                         <button type="button" data-testid="change-category" onClick={() => setStep(1)}
-                            className="shrink-0 px-3 py-1.5 rounded-full border border-[var(--primary)] text-[var(--primary)] text-xs font-arabic font-bold">
+                            className="shrink-0 px-3 py-1.5 rounded-full border border-[var(--primary)] text-[var(--primary-text)] text-xs font-arabic font-bold">
                             {tr("تغيير")}
                         </button>
                     </div>
@@ -2493,8 +2618,8 @@ export default function PostListing() {
                                   ...(form.custom_fields?.is_auction ? { is_auction: true } : {}) },
                                 { stayStage1: ["jobs", "services"].includes(catSuggestion.category) });
                                 setCatSuggestion(null); }}
-                            className="px-2.5 py-1.5 rounded-full text-[11px] font-arabic font-bold border border-violet-300 bg-violet-50 dark:bg-violet-900/20 text-[var(--text)] flex items-center gap-1">
-                            <Sparkles className="w-3 h-3 text-violet-600" />
+                            className="px-2.5 py-1.5 rounded-full text-[11px] font-arabic font-bold border border-[var(--primary)]/40 bg-[var(--primary)]/10  text-[var(--text)] flex items-center gap-1">
+                            <Sparkles className="w-3 h-3 text-[var(--primary-text)]" />
                             {tr("التصنيف")}: {pickName(safeCategories.find((c) => c.key === catSuggestion.category))}
                             {catSuggestion.confidence != null ? ` · ${Math.round(catSuggestion.confidence * 100)}%` : ""}
                         </button>
@@ -2511,10 +2636,10 @@ export default function PostListing() {
                         <div className="grid grid-cols-2 gap-3" data-testid="auction-extras">{auctionExtras()}</div>
                     )}
                     {isAuction && (
-                        <p className="text-[10px] font-arabic-body text-[var(--text-muted)]">{tr("مدة المزاد من يوم إلى 7 أيام كحد أقصى؛ وينتهي تلقائيًا ويُنقل إلى ملفك الشخصي.")}</p>
+                        <p className="text-[11px] font-arabic-body text-[var(--text-muted)]">{tr("مدة المزاد من يوم إلى 7 أيام كحد أقصى؛ وينتهي تلقائيًا ويُنقل إلى ملفك الشخصي.")}</p>
                     )}
                     {qualityWarnings.length > 0 && (
-                        <p data-testid="quality-warnings" className="text-[11px] text-amber-700 dark:text-amber-400 font-arabic-body">
+                        <p data-testid="quality-warnings" className="text-[11px] text-[var(--warning)]  font-arabic-body">
                             {tr("تنبيه جودة — حقول ناقصة من الإعلان الأصلي:")} {qualityWarnings.join("، ")}
                         </p>
                     )}
@@ -2522,10 +2647,10 @@ export default function PostListing() {
                     {/* Title after specs; suggestion updates live */}
                     <div>
                         <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{form.category === "jobs" ? tr("المسمى الوظيفي") : t("title")} *</label>
-                        <input aria-label={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: safeStr(e && e.target ? e.target.value : "", 1000), custom_fields: f.category === "jobs" ? { ...f.custom_fields, job_title: safeStr(e && e.target ? e.target.value : "", 1000) } : f.custom_fields }))} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
+                        <input aria-label={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => { const v = safeStr(e && e.target ? e.target.value : "", 1000); setForm((f) => ({ ...f, title: v, custom_fields: f.category === "jobs" ? { ...f.custom_fields, job_title: v } : f.custom_fields })); setFieldErrors((er) => ({ ...er, title: v.trim() && v.trim().length < 4 ? tr("أدخل عنوانًا من 4 أحرف على الأقل") : undefined })); }} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-arabic-body`} placeholder={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
                         {fieldErrors.title && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.title}</p>}
                         {form.category !== "jobs" && titleSuggestion && form.title !== titleSuggestion && (
-                            <button type="button" data-testid="title-suggestion" onClick={() => setForm({ ...form, title: titleSuggestion })} className="text-[11px] text-[var(--primary)] font-arabic-body mt-1 flex items-center gap-1 hover:underline">
+                            <button type="button" data-testid="title-suggestion" onClick={() => setForm({ ...form, title: titleSuggestion })} className="text-[11px] text-[var(--primary-text)] font-arabic-body mt-1 flex items-center gap-1 hover:underline">
                                 <Sparkles className="w-3 h-3" /> {tr("العنوان المقترح:")} {titleSuggestion}
                             </button>
                         )}
@@ -2536,11 +2661,11 @@ export default function PostListing() {
                         <div className="flex items-center justify-between gap-2 mb-1.5">
                             <label className="block text-sm font-arabic font-bold text-[var(--text)]">{t("description")} *</label>
                             <button type="button" data-testid="generate-description" onClick={generateDescription}
-                                className="text-[11px] font-arabic font-bold text-[var(--primary)] hover:underline flex items-center gap-1">
+                                className="text-[11px] font-arabic font-bold text-[var(--primary-text)] hover:underline flex items-center gap-1">
                                 <Sparkles className="w-3 h-3" /> {tr("توليد الوصف من المواصفات")}
                             </button>
                         </div>
-                        <textarea aria-label={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} data-testid="post-description" maxLength={4000} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: safeStr(e && e.target ? e.target.value : "", 20000) }))} onBlur={() => setFieldErrors((e) => ({ ...e, description: form.description.trim().length >= 5 ? undefined : tr("أدخل وصفًا من 5 أحرف على الأقل") }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
+                        <textarea aria-label={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} data-testid="post-description" maxLength={4000} value={form.description} onChange={(e) => { const v = safeStr(e && e.target ? e.target.value : "", 20000); setForm((f) => ({ ...f, description: v })); setFieldErrors((er) => ({ ...er, description: v.trim() && v.trim().length < 5 ? tr("أدخل وصفًا من 5 أحرف على الأقل") : undefined })); }} onBlur={() => setFieldErrors((e) => ({ ...e, description: form.description.trim().length >= 5 ? undefined : tr("أدخل وصفًا من 5 أحرف على الأقل") }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
                         {fieldErrors.description && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.description}</p>}
                     </div>
 
@@ -2554,7 +2679,7 @@ export default function PostListing() {
                         </p>
                     )}
                     {![ "jobs", "services"].includes(form.category) && form.category && (
-                        <div data-testid="price-section">
+                        <div data-testid="price-section" className="scroll-mt-24">
                             <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">
                                 {isAuction ? tr("سعر البداية") : t("price")}
                                 {country?.currency ? ` (${country.currency})` : ""}
@@ -2578,9 +2703,10 @@ export default function PostListing() {
                             {(isAuction || ["fixed", "negotiable"].includes(priceMode)) && (
                                 <div className="relative">
                                     <input aria-label={tr("أدخل السعر")} data-testid="post-price" type="number" inputMode="numeric" value={form.price}
-                                        onChange={(e) => setForm((f) => ({ ...f, price: safeStr(e && e.target ? e.target.value : "", 64),
-                                            custom_fields: { ...f.custom_fields, starting_bid: undefined, starting_price: undefined } }))}
-                                        className={`w-full bg-[var(--surface-elevated)] rounded-xl px-4 py-3 text-base border ${fieldErrors.price ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin font-bold tracking-wider`}
+                                        onChange={(e) => { const v = safeStr(e && e.target ? e.target.value : "", 64); setForm((f) => ({ ...f, price: v,
+                                            custom_fields: { ...f.custom_fields, starting_bid: undefined, starting_price: undefined } }));
+                                            setFieldErrors((er) => ({ ...er, price: v && !(strictPrice(v) && Number(strictPrice(v)) > 0) ? tr("أدخل سعرًا صحيحًا أكبر من صفر") : undefined })); }}
+                                        className={`w-full bg-[var(--surface-elevated)] rounded-xl px-4 py-3 text-base border ${fieldErrors.price ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-latin font-bold tracking-wider`}
                                         placeholder={tr("أدخل السعر")} style={{ minHeight: "48px" }} />
                                 </div>
                             )}
@@ -2595,7 +2721,7 @@ export default function PostListing() {
                                                 {" "}({tr("الوسيط")} {(priceHint.median || 0).toLocaleString()}{"\u060c"} {priceHint.sample_size} {tr("إعلان")}
                                                 {priceHint.confidence ? `، ${tr("الثقة")}: ${priceHint.confidence}` : ""})
                                             </span>
-                                            <button type="button" data-testid="price-hint-apply" onClick={() => { if (priceHint.median) setForm((f) => ({ ...f, price: String(Math.round(priceHint.median)) })); }} className="ms-2 font-arabic font-bold text-[var(--primary)] hover:underline">
+                                            <button type="button" data-testid="price-hint-apply" onClick={() => { if (priceHint.median) setForm((f) => ({ ...f, price: String(Math.round(priceHint.median)) })); }} className="ms-2 font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                                 {tr("استخدم الوسيط")}
                                             </button>
                                         </>
@@ -2620,7 +2746,7 @@ export default function PostListing() {
 
             {/* Stage 2 media: same strip as stage 1, add-more inside it */}
             {step === 2 && (
-                <div data-testid="media-section" tabIndex={-1} className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] space-y-4 mt-4">
+                <div data-testid="media-section" tabIndex={-1} className="bg-[var(--surface)] rounded-[20px] scroll-mt-24 p-5 border border-[var(--border)] space-y-4 mt-4">
                     {form.images.length + form.videos.length > 0 && !form.custom_fields?.is_story ? (
                         <details data-testid="media-summary-details">
                             <summary className="font-arabic font-bold text-base text-[var(--text)] cursor-pointer">
@@ -2641,10 +2767,10 @@ export default function PostListing() {
 
             {/* Stage 2 location + contact summary cards (asked once) */}
             {step === 2 && (
-                <div className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] space-y-4 mt-4">
+                <div data-testid="post-section-location" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24">
                     <button type="button" data-testid="location-summary" onClick={() => setLocationOpen((v) => v !== true)} className="w-full flex items-center justify-between gap-2 text-start">
                         <span className="font-arabic font-bold text-base text-[var(--text)] flex items-center gap-2">
-                            <MapPin className="w-4 h-4 text-[var(--primary)]" /> {tr("الموقع")}
+                            <MapPin className="w-4 h-4 text-[var(--primary-text)]" /> {tr("الموقع")}
                             <span className="text-sm font-arabic-body font-normal text-[var(--text-muted)]">
                                 {form.city ? `${form.city}${form.district ? ` — ${form.district}` : ""}` : tr("اختر المدينة")}
                             </span>
@@ -2654,7 +2780,7 @@ export default function PostListing() {
                     {fieldErrors.city && !form.city && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.city}</p>}
                     {locationOpen && (<>
                     <div className="flex items-center justify-between gap-2">
-                        <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary)]" />{tr(" حدد الموقع")}</h2>
+                        <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary-text)]" />{tr(" حدد الموقع")}</h2>
                     </div>
                                         <div>
                         <div className="flex items-center justify-between mb-1.5 gap-2 flex-wrap">
@@ -2667,16 +2793,16 @@ export default function PostListing() {
                                 data-testid="post-geo-locate-btn"
                                 onClick={geoLocateAndFill}
                                 disabled={geoBusy === true}
-                                className="text-[11px] font-arabic font-bold text-emerald-600 hover:underline flex items-center gap-1 disabled:opacity-50"
+                                className="text-[11px] font-arabic font-bold text-[var(--success)] hover:underline flex items-center gap-1 disabled:opacity-50"
                                 title={tr("اقترح المدينة والحي من موقعك الحالي")}
                             >
                                 {geoBusy
-                                    ? <><span className="inline-block w-3 h-3 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></span> {tr("جاري التحديد...")}</>
+                                    ? <><span className="inline-block w-3 h-3 border-2 border-[var(--success)]/60 border-t-transparent rounded-full animate-spin"></span> {tr("جاري التحديد...")}</>
                                     : <><Locate className="w-3 h-3" /> {tr("استخدم موقعي")}</>}
                             </button>
                         </div>
                         {geoMsg && (
-                            <div className="text-[11px] font-arabic-body mb-2 px-2 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            <div className="text-[11px] font-arabic-body mb-2 px-2 py-1.5 rounded-lg bg-[var(--success)]/10  text-[var(--success)]  border border-[var(--success)]/40 ">
                                 {geoMsg}
                             </div>
                         )}
@@ -2698,7 +2824,7 @@ export default function PostListing() {
                     </div>
 
                     <details data-testid="location-pin-details">
-                        <summary className="text-xs font-arabic font-bold text-[var(--primary)] cursor-pointer">{tr("تحديد أدق على الخريطة (اختياري)")}</summary>
+                        <summary className="text-xs font-arabic font-bold text-[var(--primary-text)] cursor-pointer">{tr("تحديد أدق على الخريطة (اختياري)")}</summary>
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-2">{tr("الدبوس اختياري: اضغط على الخريطة أو استخدم زر الموقع الحالي")}</p>
                     <div className="h-64 sm:h-80 rounded-2xl overflow-hidden border border-[var(--border)] mt-2">
                         <Suspense fallback={<div className="w-full h-full" aria-busy="true" />}>
@@ -2711,12 +2837,12 @@ export default function PostListing() {
                                 onMapClick={(latlng) => { const lat = safeLat(latlng && latlng.lat), lng = safeLng(latlng && latlng.lng); if (lat == null || lng == null) return; pinManualRef.current = true; setForm((f) => ({ ...f, lat, lng })); }} />
                         </Suspense>
                     </div>
-                    {form.lat != null && <div className="text-xs text-[var(--success)] font-arabic-body">{tr("✓ تم تحديد الموقع")}</div>}
+                    {form.lat != null && <div className="text-xs text-[var(--success)] font-arabic-body">{tr("تم تحديد الموقع")}</div>}
                     </details>
                     </>)}
                     <button type="button" data-testid="contact-summary" onClick={() => setContactOpen((v) => v !== true)} className="w-full flex items-center justify-between gap-2 text-start pt-2 border-t border-[var(--border)]">
                         <span className="font-arabic font-bold text-base text-[var(--text)] flex items-center gap-2">
-                            <Phone className="w-4 h-4 text-[var(--primary)]" /> {tr("التواصل")}
+                            <Phone className="w-4 h-4 text-[var(--primary-text)]" /> {tr("التواصل")}
                             <span className="text-sm font-arabic-body font-normal text-[var(--text-muted)]">
                                 {form.show_phone
                                     ? (form.contact_phone_source === "custom"
@@ -2767,8 +2893,8 @@ export default function PostListing() {
                                         className={`rounded-xl py-2.5 px-3 text-xs font-arabic font-bold border-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${!usingOther && canUseAccountPhone ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
                                     >
                                         <Check className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("استخدم رقم حسابي")}
-                                        {accountPhone && <div className="text-[10px] font-normal opacity-80 mt-0.5" dir="ltr">{accountPhone}</div>}
-                                        {!canUseAccountPhone && <div className="text-[10px] font-normal opacity-80 mt-0.5">{tr("يلزم توثيق رقم الحساب أولاً")}</div>}
+                                        {accountPhone && <div className="text-[11px] font-normal opacity-80 mt-0.5" dir="ltr">{accountPhone}</div>}
+                                        {!canUseAccountPhone && <div className="text-[11px] font-normal opacity-80 mt-0.5">{tr("يلزم توثيق رقم الحساب أولاً")}</div>}
                                     </button>
                                     <button
                                         type="button"
@@ -2779,7 +2905,7 @@ export default function PostListing() {
                                         <Pencil className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("استخدم رقم آخر")}
                                     </button>
                                 </div>
-                                {!canUseAccountPhone && !usingOther && <p className="text-xs font-arabic-body text-amber-700 dark:text-amber-300 mb-2">{tr("وثّق رقمك من الملف الشخصي أو اختر رقمًا مخصصًا لهذا الإعلان")}</p>}
+                                {!canUseAccountPhone && !usingOther && <p className="text-xs font-arabic-body text-[var(--warning)]  mb-2">{tr("وثّق رقمك من الملف الشخصي أو اختر رقمًا مخصصًا لهذا الإعلان")}</p>}
                                 {usingOther && (
                                     <div className="flex items-stretch gap-0">
                                         <select
@@ -2790,7 +2916,7 @@ export default function PostListing() {
                                                 const rest = (form.contact_phone || "").split(" ").slice(1).join(" ");
                                                 setForm((f) => ({ ...f, contact_phone: `${newDial} ${safeStr(rest, 20).replace(/[^\d]/g, "")}`.trim() }));
                                             }}
-                                            className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-s-xl px-2 py-3 text-sm font-arabic-body cursor-pointer outline-none focus:border-[var(--primary)]"
+                                            className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-s-xl px-2 py-3 text-sm font-arabic-body cursor-pointer outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30"
                                             dir="ltr"
                                         >
                                             {Object.entries(DIAL_BY_CC).map(([cc, d]) => (
@@ -2808,7 +2934,7 @@ export default function PostListing() {
                                                 const d = (form.contact_phone || "").split(" ")[0] || dial;
                                                 setForm((f) => ({ ...f, contact_phone: `${Object.values(DIAL_BY_CC).includes(d) ? d : dial} ${safeStr(e && e.target ? e.target.value : "", 20).replace(/[^\d]/g, "")}`.trim() }));
                                             }}
-                                            className="flex-1 px-4 py-3 rounded-e-xl bg-[var(--surface-elevated)] border border-s-0 border-[var(--border)] font-arabic-body text-sm outline-none focus:border-[var(--primary)]"
+                                            className="flex-1 px-4 py-3 rounded-e-xl bg-[var(--surface-elevated)] border border-s-0 border-[var(--border)] font-arabic-body text-sm outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30"
                                         />
                                     </div>
                                 )}
@@ -2836,7 +2962,7 @@ export default function PostListing() {
                         <button type="button" data-testid="price-more-toggle"
                             aria-expanded={priceMoreOpen || form.listing_mode !== "standard" || Boolean(form.min_offer_amount) || Boolean(form.short_video && form.short_video.enabled)}
                             onClick={() => setPriceMoreOpen((v) => v !== true)}
-                            className="mt-4 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                            className="mt-4 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
                             <ChevronDown className={`w-4 h-4 transition-transform ${(priceMoreOpen || form.listing_mode !== "standard" || Boolean(form.min_offer_amount) || Boolean(form.short_video && form.short_video.enabled)) ? "rotate-180" : ""}`} />
                             {tr("خيارات إضافية")} — {tr("مقايضة / إيجار / حد أدنى للعروض / فيديو قصير")}
                         </button>
@@ -2980,13 +3106,13 @@ export default function PostListing() {
                                 }} />
                         </div>
                     )}
-                    <div data-testid="readiness-card" className="bg-[var(--surface-elevated)] rounded-xl p-4 mt-4">
+                    <div data-testid="readiness-card" className="bg-[var(--surface-elevated)] rounded-[20px] p-4 mt-4 scroll-mt-24">
                         <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">
                             {tr("جاهزية الإعلان")} — {readiness.filter((r) => r.done && !r.optional).length}/{readiness.filter((r) => !r.optional).length} {tr("عناصر مطلوبة")}
                         </h3>
                         <ul className="text-sm font-arabic-body space-y-1">
                             {readiness.map((r) => (
-                                <li key={r.key} className={r.done ? "text-emerald-600" : "text-[var(--text-muted)]"}>
+                                <li key={r.key} className={r.done ? "text-[var(--success)]" : "text-[var(--text-muted)]"}>
                                     {r.done ? <Check className="w-3.5 h-3.5 inline-block align-[-2px]" /> : <Circle className="w-3.5 h-3.5 inline-block align-[-2px]" />} {r.label}
                                     {r.detail ? ` (${r.detail})` : ""}
                                     {r.optional && !r.done ? ` — ${tr("اختياري")}` : ""}
@@ -3000,12 +3126,12 @@ export default function PostListing() {
                         )}
                         <button type="button" data-testid="readiness-more-toggle" aria-expanded={readinessMoreOpen}
                             onClick={() => setReadinessMoreOpen((v) => v !== true)}
-                            className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                            className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
                             <ChevronDown className={`w-4 h-4 transition-transform ${readinessMoreOpen ? "rotate-180" : ""}`} />
                             {tr("تفاصيل الظهور والجودة والمخاطر")}
                         </button>
                         {readinessMoreOpen && (<>
-                        <button type="button" data-testid="post-discovery-preview" disabled={discoveryBusy || busy} onClick={previewDiscovery} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline disabled:opacity-50">
+                        <button type="button" data-testid="post-discovery-preview" disabled={discoveryBusy || busy} onClick={previewDiscovery} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline disabled:opacity-50">
                             {discoveryBusy ? tr("جاري التقييم...") : discovery ? tr("تحديث تقييم الظهور") : tr("تقييم ظهور الإعلان")}
                         </button>
                         {discovery && (
@@ -3051,7 +3177,7 @@ export default function PostListing() {
                             ...(editId ? { listing_id: editId } : {}),
                         }} />
                         </>)}
-                        <button type="button" data-testid="preview-toggle" onClick={() => setShowPreview((v) => v !== true)} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                        <button type="button" data-testid="preview-toggle" onClick={() => setShowPreview((v) => v !== true)} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
                             <Eye className="w-3.5 h-3.5" /> {showPreview ? tr("إخفاء المعاينة") : tr("معاينة الإعلان قبل النشر")}
                         </button>
                         {showPreview && (
@@ -3062,7 +3188,7 @@ export default function PostListing() {
                                     <div className="text-sm font-arabic-body text-[var(--text-muted)]">
                                         {pickName(cat)}{form.city ? ` • ${form.city}` : ""}
                                     </div>
-                                    <div className="font-arabic font-black text-[var(--primary)]">
+                                    <div className="font-arabic font-black text-[var(--primary-text)]">
                                         {form.category === "jobs"
                                             ? (form.custom_fields?.salary_min || form.custom_fields?.salary_max
                                                 ? `${form.custom_fields.salary_min || ""} – ${form.custom_fields.salary_max || ""} ${country?.currency || ""}`
@@ -3086,7 +3212,7 @@ export default function PostListing() {
 
             <div className="mt-6"><SafetyNotice testId="posting-safety-notice" /></div>
             {/* Sticky stage bar: readiness + publish (stage 2) */}
-            <div className="flex justify-between items-center gap-2 mt-6 sticky bottom-20 sm:bottom-6 bg-[var(--bg)]/80 backdrop-blur p-2 -mx-3 sm:mx-0 z-10">
+            <div data-testid="post-sticky-bar" className={`flex justify-between items-center gap-2 mt-6 sticky ${keyboardOpen ? "bottom-2" : "bottom-20 sm:bottom-6"} bg-[var(--bg)]/80 backdrop-blur p-2 -mx-3 sm:mx-0 z-10`} style={{ paddingBottom: "calc(8px + var(--safe-bottom))" }}>
                 {step === 1 ? (
                     <>
                         <span className="text-xs text-[var(--text-muted)] font-arabic-body">
@@ -3098,23 +3224,29 @@ export default function PostListing() {
                                 || (["jobs", "services"].includes(form.category) && !form.custom_fields?.post_type)
                                 || (!form.custom_fields?.is_story && cat?.subcategories?.length && !form.subcategory)}
                             onClick={() => setStep(2)}
-                            className="px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm hover:bg-[var(--primary-hover)]"
+                            className="min-h-11 px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm hover:bg-[var(--primary-hover)]"
                         >
-                            {tr("متابعة بلا صور")} <ChevronLeft className="w-4 h-4" />
+                            {tr("متابعة بلا صور")} <ChevronLeft className="w-4 h-4 ltr:rotate-180" />
                         </button>
                     </>
                 ) : (
                     <>
                         {!editId ? (
-                            <button data-testid="step-back-btn" onClick={() => setStep(1)} className="px-5 py-2.5 rounded-full bg-[var(--surface-elevated)] text-[var(--text)] font-bold font-arabic flex items-center gap-1.5 text-sm">
-                                <ChevronRight className="w-4 h-4" /> {t("back")}
+                            <button data-testid="step-back-btn" onClick={() => setStep(1)} className="min-h-11 px-4 py-2.5 rounded-full bg-[var(--surface)] border border-[var(--border-strong)] text-[var(--text)] font-bold font-arabic flex items-center gap-1.5 text-sm">
+                                <ChevronRight className="w-4 h-4 ltr:rotate-180" /> {t("back")}
                             </button>
                         ) : <span />}
-                        <span data-testid="readiness-count" className="text-xs font-arabic-body text-[var(--text-muted)]">
+                        <span data-testid="readiness-count" className="hidden sm:inline text-xs font-arabic-body text-[var(--text-muted)]">
                             {readiness.filter((r) => r.done && !r.optional).length}/{readiness.filter((r) => !r.optional).length} {tr("عناصر مطلوبة")}
                         </span>
+                        {currentSegment !== "review" && (
+                            <button type="button" data-testid="post-next-btn" onClick={() => goToSection(currentSegment)}
+                                className="min-h-11 px-5 py-2.5 rounded-full bg-[var(--surface)] border border-[var(--border-strong)] text-[var(--text)] font-bold font-arabic flex items-center gap-1.5 text-sm">
+                                {tr("التالي")} <ChevronLeft className="w-4 h-4 ltr:rotate-180" />
+                            </button>
+                        )}
                         <div className="flex items-center gap-2">
-                            <button data-testid="submit-listing-btn" disabled={busy} onClick={submit} className="px-6 py-2.5 rounded-full bg-[var(--success)] text-white font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm hover:opacity-90">
+                            <button data-testid="submit-listing-btn" disabled={busy} onClick={submit} className="min-h-11 px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm hover:bg-[var(--primary-hover)]">
                                 <Check className="w-4 h-4" /> {busy ? t("loading") : (editId ? tr("حفظ التعديلات") : t("publish"))}
                             </button>
                         </div>
@@ -3131,9 +3263,9 @@ function EntryCard({ icon: Icon, label, sub, color, accent, border, onClick, tes
             type="button"
             data-testid={testId}
             onClick={onClick}
-            className={`relative overflow-hidden rounded-2xl border-2 ${border} bg-gradient-to-br ${color} p-4 text-start aspect-[5/4] flex flex-col justify-between hover:scale-[1.02] hover:shadow-lg transition-all`}
+            className={`relative overflow-hidden rounded-2xl border-2 ${border} bg-[var(--primary-tint-bg)] ${color} p-4 text-start aspect-[5/4] flex flex-col justify-between hover:scale-[1.02] hover:shadow-lg transition-all`}
         >
-            <div className={`w-11 h-11 rounded-2xl bg-white/70 dark:bg-black/30 flex items-center justify-center shadow-sm`}>
+            <div className={`w-11 h-11 rounded-2xl bg-[var(--surface)]/70  flex items-center justify-center shadow-sm`}>
                 <Icon className={`w-6 h-6 ${accent}`} />
             </div>
             <div>

@@ -4,11 +4,10 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useI18n } from "../I18nContext";
 import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, ActivityIndicator, StatusBar, Alert } from "react-native";
 import Constants from "expo-constants";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
-import { Platform, Linking } from "react-native";
-import { User, Heart, ListIcon, LogOut, Settings, Info, FileText, Mail, Shield, ChevronLeft, Sparkles, Bell, Bookmark, Users as UsersIcon, Award, MapPin, Gavel, Flame, Tag, Download, Apple, Smartphone, LayoutDashboard, Flag, CalendarClock, BookOpen } from "lucide-react-native";
+import { Platform, Linking, I18nManager } from "react-native";
+import { User, Heart, ListIcon, LogOut, Settings, Info, FileText, Mail, Shield, ChevronLeft, ChevronRight, Sparkles, Bell, Bookmark, Users as UsersIcon, Award, MapPin, Gavel, Flame, Tag, Download, Apple, Smartphone, LayoutDashboard, Flag, CalendarClock, BookOpen } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
 import api, { formatApiError } from "../api";
 import { useThemeMode } from "../ThemeContext";
@@ -17,6 +16,7 @@ import CountrySwitcher from "../components/CountrySwitcher";
 import KycPanelMobile from "../components/KycPanelMobile";
 import MyTrustDataPanelMobile from "../components/MyTrustDataPanelMobile";
 import { thumbUrl } from "../imageUrl";
+import { Skeleton } from "../components/ui";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -38,6 +38,7 @@ function recordOrNull(v) {
 function safeHookValue(fn) {
   try { return fn(); } catch (_) { return null; }
 }
+const paletteOf = (p) => ({ ...colors, ...recordOf(p) });
 function textOf(v, max = 500) {
   if (typeof v === "string") return v.slice(0, max);
   if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
@@ -93,7 +94,6 @@ function alertOf(title, message, buttons) {
   try { Alert.alert(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
 }
 
-const safeColors = plainCopyOf(colors);
 const shadowCard = recordOf(field(shadow, "card"));
 const shadowSoft = recordOf(field(shadow, "soft"));
 function dateTextOf(v) {
@@ -127,7 +127,7 @@ export default function ProfileScreen() {
   const t = useTOf(field(i18n, "t"));
   const themeMode = plainCopyOf(safeHookValue(useThemeMode));
   const isDark = field(themeMode, "isDark") === true;
-  const safePalette = plainCopyOf(field(themeMode, "palette"));
+  const palette = paletteOf(field(themeMode, "palette")); const s = makeStyles(palette);
   const auth = plainCopyOf(safeHookValue(useAuth));
   const user = safeUserOf(field(auth, "user"));
   const logout = field(auth, "logout");
@@ -179,15 +179,15 @@ export default function ProfileScreen() {
   if (!user) {
     return <View style={{
       flex: 1,
-      backgroundColor: safePalette.bg
+      backgroundColor: palette.bg
     }}>
-                <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={safePalette.bg} />
+                <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={palette.bg} />
                 <View testID="profile-guest" style={[s.guestWrap, {
         paddingTop: topInset + 60
       }]}>
                     <View style={s.guestAvatar}>
-                        <LinearGradient colors={[safeColors.primary, "#7CCAEC"]} style={StyleSheet.absoluteFillObject} />
-                        <User size={36} color="#fff" />
+                        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primary }]} />
+                        <User size={36} color={palette.onPrimary} />
                     </View>
                     <Text style={s.guestTitle}>{sessionState === "unverified" ? t("تعذر التحقق من جلستك") : t("مرحباً بك في شاري")}</Text>
                     <Text style={s.guestSub}>{sessionState === "unverified" ? t("حسابك ما زال مسجلًا على هذا الجهاز. تحقق من الاتصال ثم أعد المحاولة.") : t("سجّل دخولك لإدارة إعلاناتك ومفضلتك")}</Text>
@@ -274,32 +274,26 @@ export default function ProfileScreen() {
     || textOf(field(plainCopyOf(field(Constants, "manifest")), "version"), 30) || "1.0.0";
   return <ScrollView style={{
     flex: 1,
-    backgroundColor: safePalette.bg
+    backgroundColor: palette.bg
   }} contentContainerStyle={{
     paddingBottom: 130
   }} showsVerticalScrollIndicator={false}>
-            <StatusBar barStyle="light-content" backgroundColor={safeColors.secondary} />
+            <StatusBar barStyle="light-content" backgroundColor={palette.brandBlack} />
 
             {/* Hero / Profile header */}
             <View style={[s.heroWrap, {
       paddingTop: topInset + 14
     }]}>
-                <LinearGradient colors={[safeColors.secondary, "#1A2952", safeColors.secondary]} style={StyleSheet.absoluteFillObject} start={{
-        x: 1,
-        y: 0
-      }} end={{
-        x: 0,
-        y: 1
-      }} />
+                <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.brandBlack }]} />
                 <View style={[s.heroBlob, {
         top: -50,
         right: -50,
-        backgroundColor: "rgba(137,207,240,0.25)"
+        backgroundColor: palette.primaryTintBg
       }]} />
                 <View style={[s.heroBlob, {
         bottom: -50,
         left: -50,
-        backgroundColor: "rgba(255,209,102,0.15)"
+        backgroundColor: palette.primaryTintBg
       }]} />
 
                 <View style={s.heroInner}>
@@ -309,15 +303,16 @@ export default function ProfileScreen() {
                     <View style={s.avatarBox}>
                         {avatarUri ? <Image accessibilityLabel={userName || t("مستخدم")} source={{
             uri: avatarUri
-          }} style={s.avatarImg} /> : <LinearGradient colors={[safeColors.primary, "#7CCAEC"]} style={s.avatarImg}>
+          }} style={s.avatarImg} /> : <View style={[s.avatarImg, { backgroundColor: palette.primary, alignItems: "center", justifyContent: "center" }]}>
                                 <Text style={s.avatarTxt}>{(userName || "U").slice(0, 1).toUpperCase()}</Text>
-                            </LinearGradient>}
-                        {field(user, "verified") === true && <View style={s.verifiedBadge}><Award size={11} color="#fff" /></View>}
+                            </View>}
+                        {field(user, "verified") === true && <View style={s.verifiedBadge}><Award size={11} color={palette.onPrimary} /></View>}
                     </View>
                     <Text style={s.heroName} numberOfLines={1}>{userName || t("مستخدم")}</Text>
                     <Text style={s.heroEmail} numberOfLines={1}>{userEmail}</Text>
 
                     {/* Stats */}
+                    {!stats && <View testID="profile-stats-skeleton" style={{ marginTop: 14, width: "80%" }}><Skeleton variant="list" lines={1} /></View>}
                     <View style={s.statsRow}>
                         <Stat label={t("إعلانات")} value={stats ? numberTextOf(field(stats, "total_listings")) : "—"} />
                         <View style={s.statDivider} />
@@ -329,7 +324,7 @@ export default function ProfileScreen() {
             </View>
 
             {verification && <View style={[s.infoCard, shadowCard]} testID="profile-verification-card">
-                    <View style={s.infoIcon}><Shield size={22} color={safeColors.primary} /></View>
+                    <View style={s.infoIcon}><Shield size={22} color={palette.primary} /></View>
                     <View style={{ flex: 1 }}>
                         <Text style={s.infoLabel}>{t("مستوى التوثيق")}</Text>
                         <Text style={s.infoSub}>
@@ -344,14 +339,14 @@ export default function ProfileScreen() {
 
             {/* Quick actions grid */}
             <View style={s.quickGrid}>
-                <QuickTile icon={ListIcon} label={t("إعلاناتي")} tint="#3B82F6" tintBg="#DBEAFE" onPress={() => go("MyListings")} />
-                <QuickTile icon={Heart} label={t("المفضلة")} tint="#EF4444" tintBg="#FEE2E2" onPress={() => go("Favorites")} />
-                <QuickTile icon={Sparkles} label={t("المساعد")} tint={safeColors.primary} tintBg="rgba(137,207,240,0.18)" onPress={() => go("AIAssistant")} />
-                <QuickTile icon={Gavel} label={t("المزادات")} tint="#F59E0B" tintBg="#FEF3C7" onPress={() => go("Auctions")} />
-                <QuickTile icon={Tag} label={t("العروض")} tint="#0EA5E9" tintBg="#E0F2FE" onPress={() => go("Offers")} />
-                <QuickTile icon={Flame} label={t("الصفقات")} tint="#EF4444" tintBg="#FEE2E2" onPress={() => go("Deals")} />
-                <QuickTile icon={MapPin} label={t("الخريطة")} tint="#10B981" tintBg="#D1FAE5" onPress={() => go("Map")} />
-                <QuickTile icon={Bookmark} label={t("محفوظات")} tint="#8B5CF6" tintBg="#EDE9FE" onPress={() => go("SavedSearches")} />
+                <QuickTile icon={ListIcon} label={t("إعلاناتي")} tint={palette.primaryText} tintBg={palette.primaryTintBg} onPress={() => go("MyListings")} />
+                <QuickTile icon={Heart} label={t("المفضلة")} tint={palette.primaryText} tintBg={palette.primaryTintBg} onPress={() => go("Favorites")} />
+                <QuickTile icon={Sparkles} label={t("المساعد")} tint={palette.primaryText} tintBg={palette.primaryTintBg} onPress={() => go("AIAssistant")} />
+                <QuickTile icon={Gavel} label={t("المزادات")} tint={palette.primaryText} tintBg={palette.primaryTintBg} onPress={() => go("Auctions")} />
+                <QuickTile icon={Tag} label={t("العروض")} tint={palette.primaryText} tintBg={palette.primaryTintBg} onPress={() => go("Offers")} />
+                <QuickTile icon={Flame} label={t("الصفقات")} tint={palette.primaryText} tintBg={palette.primaryTintBg} onPress={() => go("Deals")} />
+                <QuickTile icon={MapPin} label={t("الخريطة")} tint={palette.primaryText} tintBg={palette.primaryTintBg} onPress={() => go("Map")} />
+                <QuickTile icon={Bookmark} label={t("محفوظات")} tint={palette.primaryText} tintBg={palette.primaryTintBg} onPress={() => go("SavedSearches")} />
             </View>
 
             {/* Menu list */}
@@ -383,17 +378,17 @@ export default function ProfileScreen() {
                 <MenuRow icon={Settings} label={t("إعدادات واجهة المتجر")} onPress={() => go("StorefrontSettings")} testID="profile-storefront" />
                 <MenuRow icon={Mail} label={t("الدعم والمساعدة")} onPress={() => go("Support")} testID="profile-support" />
                 {field(user, "email_verified") !== true && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال بريد التحقق")} accessibilityState={{ disabled: verifyBusy, busy: verifyBusy }} onPress={resendVerification} activeOpacity={0.65} disabled={verifyBusy} style={[s.menuRow, s.menuRowBorder]} testID="profile-resend-verification">
-                    <Mail size={18} color={safeColors.primary} />
+                    <Mail size={18} color={palette.primary} />
                     <Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
-                    {verifyBusy ? <ActivityIndicator size="small" color={safeColors.primary} /> : <ChevronLeft size={14} color={safeColors.textMuted} />}
+                    {verifyBusy ? <ActivityIndicator size="small" color={palette.primary} /> : (I18nManager.isRTL ? <ChevronLeft size={14} color={palette.textMuted} /> : <ChevronRight size={14} color={palette.textMuted} />)}
                 </TouchableOpacity>}
                 <MenuRow icon={Smartphone} label={field(user, "phone_verified") === true ? t("رقم الهاتف موثّق") : t("إضافة وتوثيق رقم الهاتف")} onPress={() => go("PhoneVerification")} testID="profile-phone-verification" />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={field(user, "show_phone") === false ? t("إظهار رقم جوالي للمشترين") : t("إخفاء رقم جوالي عن المشترين")} accessibilityState={{ disabled: phoneBusy, busy: phoneBusy }} onPress={togglePhoneVisibility} activeOpacity={0.65} disabled={phoneBusy} style={[s.menuRow, s.menuRowBorder]} testID="profile-toggle-phone">
-                    <MapPin size={18} color={safeColors.primary} />
+                    <MapPin size={18} color={palette.primary} />
                     <Text style={s.menuLabel}>
                         {field(user, "show_phone") === false ? t("إظهار رقم جوالي للمشترين") : t("إخفاء رقم جوالي عن المشترين")}
                     </Text>
-                    {phoneBusy ? <ActivityIndicator size="small" color={safeColors.primary} /> : <ChevronLeft size={14} color={safeColors.textMuted} />}
+                    {phoneBusy ? <ActivityIndicator size="small" color={palette.primary} /> : (I18nManager.isRTL ? <ChevronLeft size={14} color={palette.textMuted} /> : <ChevronRight size={14} color={palette.textMuted} />)}
                 </TouchableOpacity>
                 <MenuRow icon={Info} label={t("عن التطبيق")} onPress={() => go("StaticPage", {
         slug: "about"
@@ -410,7 +405,7 @@ export default function ProfileScreen() {
                 <MenuRow icon={Mail} label={t("تواصل معنا")} onPress={() => go("StaticPage", {
         slug: "contact"
       })} />
-                <MenuRow icon={LogOut} label={t("تسجيل الخروج")} tint="#EF4444" onPress={onLogout} last />
+                <MenuRow icon={LogOut} label={t("تسجيل الخروج")} tint={palette.danger} danger onPress={onLogout} last />
             </View>
 
             {/* Download App card — mobile users see their store as primary, others secondary */}
@@ -421,6 +416,7 @@ export default function ProfileScreen() {
 }
 
 function DownloadAppCardMobile(props) {
+  const palette = paletteOf(field(safeHookValue(useThemeMode), "palette")); const s = makeStyles(palette);
     const i18n = plainCopyOf(safeHookValue(useI18n));
     const t = useTOf(field(i18n, "t") || field(props, "t"));
     const openRef = useRef(0);
@@ -449,13 +445,13 @@ function DownloadAppCardMobile(props) {
     return (
         <View style={s.dlCard} testID="profile-download-card">
             <View style={s.dlHeader}>
-                <Download size={18} color={safeColors.primary} strokeWidth={2.4} />
+                <Download size={18} color={palette.primary} strokeWidth={2.4} />
                 <Text style={s.dlTitle}>{t("حمّل التطبيق")}</Text>
             </View>
             <Text style={s.dlSub}>{t("تجربة أسرع، إشعارات فورية، ومميزات حصرية على الجوال.")}</Text>
             {primary && (
                 <TouchableOpacity accessibilityRole="link" accessibilityLabel={`${t("نزّل من")} ${primary.label}`} onPress={() => open(primary.url)} style={s.dlPrimary} activeOpacity={0.85} testID={`download-primary-${primary.key}`}>
-                    <PrimaryIcon size={20} color="#fff" strokeWidth={2.4} />
+                    <PrimaryIcon size={20} color={palette.onPrimary} strokeWidth={2.4} />
                     <Text style={s.dlPrimaryText}>{`${t("نزّل من")} ${primary.label}`}</Text>
                 </TouchableOpacity>
             )}
@@ -474,8 +470,8 @@ function DownloadAppCardMobile(props) {
                         testID={`download-store-${st.key}`}
                         activeOpacity={0.75}
                     >
-                        <StoreIcon size={18} color={st.url ? safeColors.text : safeColors.textMuted} />
-                        <Text style={[s.dlOtherLabel, !st.url && { color: safeColors.textMuted }]}>{st.label}</Text>
+                        <StoreIcon size={18} color={st.url ? palette.text : palette.textMuted} />
+                        <Text style={[s.dlOtherLabel, !st.url && { color: palette.textMuted }]}>{st.label}</Text>
                         <Text style={s.dlOtherSub}>{st.url ? st.sub : t("قريباً")}</Text>
                     </TouchableOpacity>
                     );
@@ -485,6 +481,7 @@ function DownloadAppCardMobile(props) {
     );
 }
 function Stat(props) {
+  const palette = paletteOf(field(safeHookValue(useThemeMode), "palette")); const s = makeStyles(palette);
   const label = textOf(field(props, "label"), 200);
   const value = textOf(field(props, "value"), 100) || "—";
   return <View accessibilityLabel={`${label}: ${value}`} style={{
@@ -496,10 +493,11 @@ function Stat(props) {
         </View>;
 }
 function QuickTile(props) {
+  const palette = paletteOf(field(safeHookValue(useThemeMode), "palette")); const s = makeStyles(palette);
   const Icon = typeof field(props, "icon") === "function" ? field(props, "icon") : User;
   const label = textOf(field(props, "label"), 200);
-  const tint = textOf(field(props, "tint"), 40) || safeColors.primary;
-  const tintBg = textOf(field(props, "tintBg"), 60) || "rgba(137,207,240,0.18)";
+  const tint = textOf(field(props, "tint"), 40) || palette.primary;
+  const tintBg = textOf(field(props, "tintBg"), 60) || palette.primaryTintBg;
   const onPress = field(props, "onPress");
   const pressRef = useRef(0);
   const press = () => {
@@ -518,10 +516,11 @@ function QuickTile(props) {
         </TouchableOpacity>;
 }
 function MenuRow(props) {
+  const palette = paletteOf(field(safeHookValue(useThemeMode), "palette")); const s = makeStyles(palette);
   const Icon = typeof field(props, "icon") === "function" ? field(props, "icon") : Info;
   const label = textOf(field(props, "label"), 300);
   const onPress = field(props, "onPress");
-  const tint = textOf(field(props, "tint"), 40) || safeColors.primary;
+  const tint = textOf(field(props, "tint"), 40) || palette.primary;
   const last = field(props, "last") === true;
   const testID = textOf(field(props, "testID"), 100) || undefined;
   const pressRef = useRef(0);
@@ -533,13 +532,13 @@ function MenuRow(props) {
   };
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={press} activeOpacity={0.65} style={[s.menuRow, !last && s.menuRowBorder]} testID={testID}>
             <Icon size={18} color={tint} />
-            <Text style={[s.menuLabel, tint === "#EF4444" && {
-      color: "#EF4444"
+            <Text style={[s.menuLabel, field(props, "danger") === true && {
+      color: palette.danger
     }]}>{label}</Text>
-            <ChevronLeft size={14} color={safeColors.textMuted} />
+            {I18nManager.isRTL ? <ChevronLeft size={14} color={palette.textMuted} /> : <ChevronRight size={14} color={palette.textMuted} />}
         </TouchableOpacity>;
 }
-const s = StyleSheet.create({
+const makeStyles = (palette) => StyleSheet.create({
   // Guest
   guestWrap: {
     alignItems: "center",
@@ -557,35 +556,35 @@ const s = StyleSheet.create({
   guestTitle: {
     fontSize: 18,
     fontWeight: "900",
-    color: safeColors.text
+    color: palette.text
   },
   guestSub: {
     fontSize: 12,
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     textAlign: "center",
     marginTop: 4
   },
   guestPrimaryBtn: {
-    backgroundColor: safeColors.primary,
+    backgroundColor: palette.primary,
     borderRadius: 999,
     paddingHorizontal: 22,
     paddingVertical: 10
   },
   guestPrimaryText: {
-    color: "#fff",
+    color: palette.onPrimary,
     fontSize: 13,
     fontWeight: "800"
   },
   guestSecondaryBtn: {
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 999,
     paddingHorizontal: 22,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: safeColors.border
+    borderColor: palette.border
   },
   guestSecondaryText: {
-    color: safeColors.text,
+    color: palette.text,
     fontSize: 13,
     fontWeight: "800"
   },
@@ -623,10 +622,10 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 3,
-    borderColor: "rgba(255,255,255,0.5)"
+    borderColor: palette.border
   },
   avatarTxt: {
-    color: "#fff",
+    color: palette.onPrimary,
     fontSize: 38,
     fontWeight: "900"
   },
@@ -637,20 +636,20 @@ const s = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 999,
-    backgroundColor: "#10B981",
+    backgroundColor: palette.success,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
-    borderColor: safeColors.secondary
+    borderColor: palette.secondary
   },
   heroName: {
-    color: "#fff",
+    color: palette.onMedia,
     fontSize: 18,
     fontWeight: "900",
     marginTop: 10
   },
   heroEmail: {
-    color: "rgba(255,255,255,0.7)",
+    color: palette.onMedia,
     fontSize: 11.5,
     marginTop: 2
   },
@@ -658,26 +657,26 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     marginTop: 16,
-    backgroundColor: "rgba(255,255,255,0.10)",
+    backgroundColor: palette.surfaceElevated,
     borderRadius: 16,
     paddingVertical: 10,
     paddingHorizontal: 20,
     alignSelf: "stretch"
   },
   statValue: {
-    color: "#fff",
+    color: palette.onMedia,
     fontSize: 16,
     fontWeight: "900"
   },
   statLabel: {
-    color: "rgba(255,255,255,0.65)",
-    fontSize: 10,
+    color: palette.onMedia,
+    fontSize: 11,
     marginTop: 2
   },
   statDivider: {
     width: 1,
     height: 24,
-    backgroundColor: "rgba(255,255,255,0.2)"
+    backgroundColor: palette.surfaceElevated
   },
   // Verification info card
   infoCard: {
@@ -687,21 +686,21 @@ const s = StyleSheet.create({
     padding: 14,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFF8E1",
+    backgroundColor: palette.primaryTintBg,
     borderWidth: 1,
-    borderColor: "#F6D365"
+    borderColor: palette.warning
   },
   infoIcon: {
     width: 42,
     height: 42,
     borderRadius: 14,
-    backgroundColor: "#FDE68A",
+    backgroundColor: palette.primaryTintBg,
     alignItems: "center",
     justifyContent: "center",
     marginEnd: 10
   },
-  infoLabel: { fontSize: 15, fontWeight: "900", color: "#7C4A03" },
-  infoSub: { fontSize: 11, color: "#9A6B24", marginTop: 2 },
+  infoLabel: { fontSize: 15, fontWeight: "900", color: palette.warning },
+  infoSub: { fontSize: 11, color: palette.warning, marginTop: 2 },
   // Quick grid
   quickGrid: {
     flexDirection: "row",
@@ -712,6 +711,7 @@ const s = StyleSheet.create({
   },
   tileBtn: {
     width: "25%",
+    minHeight: 64,
     alignItems: "center",
     paddingVertical: 10,
     gap: 5
@@ -726,17 +726,17 @@ const s = StyleSheet.create({
   tileLabel: {
     fontSize: 11,
     fontWeight: "800",
-    color: safeColors.text
+    color: palette.text
   },
   // Menu
   menuCard: {
-    backgroundColor: safeColors.surface,
-    borderRadius: 18,
-    marginHorizontal: 12,
+    backgroundColor: palette.surface,
+    borderRadius: 20,
+    marginHorizontal: 14,
     marginTop: 14,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: safeColors.border,
+    borderColor: palette.border,
     ...shadowSoft
   },
   menuRow: {
@@ -744,33 +744,34 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     paddingHorizontal: 14,
-    paddingVertical: 13
+    paddingVertical: 13,
+    minHeight: 52
   },
   menuRowBorder: {
     borderBottomWidth: 1,
-    borderColor: safeColors.border
+    borderColor: palette.border
   },
   menuLabel: {
     flex: 1,
     fontSize: 13.5,
     fontWeight: "700",
-    color: safeColors.text
+    color: palette.text
   },
   versionText: {
     textAlign: "center",
-    color: safeColors.textMuted,
-    fontSize: 10.5,
+    color: palette.textMuted,
+    fontSize: 11,
     marginTop: 20
   },
   // Download App card
   dlCard: {
-    backgroundColor: safeColors.surfaceCard,
+    backgroundColor: palette.surfaceCard,
     borderRadius: 20,
     marginHorizontal: 12,
     marginTop: 14,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(137,207,240,0.30)",
+    borderColor: palette.primaryTintBg,
     ...shadowCard
   },
   dlHeader: {
@@ -782,11 +783,11 @@ const s = StyleSheet.create({
   dlTitle: {
     fontSize: 15,
     fontWeight: "900",
-    color: safeColors.text
+    color: palette.text
   },
   dlSub: {
     fontSize: 11.5,
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     marginBottom: 12,
     lineHeight: 17
   },
@@ -795,18 +796,18 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: safeColors.primary,
+    backgroundColor: palette.primary,
     paddingVertical: 14,
     borderRadius: 16,
     marginBottom: 10,
-    shadowColor: "#89CFF0",
+    shadowColor: palette.brandBlack,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 10,
     elevation: 6
   },
   dlPrimaryText: {
-    color: "#fff",
+    color: palette.onPrimary,
     fontWeight: "900",
     fontSize: 14
   },
@@ -819,10 +820,10 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     paddingVertical: 12,
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: safeColors.border
+    borderColor: palette.border
   },
   dlOtherDisabled: {
     opacity: 0.55
@@ -830,10 +831,10 @@ const s = StyleSheet.create({
   dlOtherLabel: {
     fontSize: 11,
     fontWeight: "800",
-    color: safeColors.text
+    color: palette.text
   },
   dlOtherSub: {
-    fontSize: 9.5,
-    color: safeColors.textMuted
+    fontSize: 11,
+    color: palette.textMuted
   }
 });

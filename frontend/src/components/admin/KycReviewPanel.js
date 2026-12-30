@@ -126,7 +126,7 @@ function KycRow({ item, onDone }) {
                     {item.country_code} · {item.document_type} · <span dir="ltr">{item.document_number_masked}</span>
                 </span>
                 {item.duplicate_suspect && (
-                    <span className="rounded-full bg-red-500/15 text-red-600 px-2 py-0.5 text-xs font-arabic font-bold">
+                    <span className="rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5 text-xs font-arabic font-bold">
                         {tr("مستند مكرر محتمل")}
                     </span>
                 )}
@@ -153,7 +153,7 @@ function KycRow({ item, onDone }) {
                     {detail.reason_code ? ` · ${detail.reason_code}` : ""}
                 </p>
             )}
-            {error && <div role="alert" className="text-sm text-red-600 font-arabic-body">{error}</div>}
+            {error && <div role="alert" className="text-sm text-[var(--danger)] font-arabic-body">{error}</div>}
             <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={loadDetail} disabled={!!busy}
                     data-testid={`kyc-detail-btn-${item.id}`}
@@ -180,7 +180,7 @@ function KycRow({ item, onDone }) {
                     <>
                         <button type="button" onClick={() => decide("approve")} disabled={!!busy}
                             data-testid={`kyc-approve-${item.id}`}
-                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 text-white px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
+                            className="inline-flex items-center gap-1 rounded-xl bg-[var(--success)] text-[var(--on-success)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
                             <BadgeCheck className="w-4 h-4" />{tr("اعتماد التوثيق")}
                         </button>
                         <select aria-label={tr("سبب الرفض")} value={reason}
@@ -192,7 +192,7 @@ function KycRow({ item, onDone }) {
                         </select>
                         <button type="button" onClick={() => decide("reject")} disabled={!!busy}
                             data-testid={`kyc-reject-${item.id}`}
-                            className="inline-flex items-center gap-1 rounded-xl bg-red-600 text-white px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
+                            className="inline-flex items-center gap-1 rounded-xl bg-[var(--danger)] text-[var(--on-danger)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
                             <X className="w-4 h-4" />{tr("رفض")}
                         </button>
                     </>
@@ -200,7 +200,7 @@ function KycRow({ item, onDone }) {
                 {item.status === "approved" && (
                     <button type="button" onClick={revoke} disabled={!!busy}
                         data-testid={`kyc-revoke-${item.id}`}
-                        className="rounded-xl bg-red-600 text-white px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
+                        className="rounded-xl bg-[var(--danger)] text-[var(--on-danger)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
                         {tr("إلغاء شارة التوثيق")}
                     </button>
                 )}
@@ -236,7 +236,7 @@ export default function KycReviewPanel({ country }) {
     return (
         <section data-testid="kyc-review-panel" className="space-y-3">
             {enabled === false && (
-                <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm font-arabic-body text-[var(--text)]">
+                <div className="rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-4 text-sm font-arabic-body text-[var(--text)]">
                     {tr("ميزة توثيق الهوية بالمستند مغلقة حاليًا بانتظار الاعتماد القانوني من المالك.")}
                 </div>
             )}

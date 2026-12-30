@@ -89,7 +89,7 @@ export default function RejectListingForm({ listingId, onDone, onCancel }) {
             <div className="flex flex-wrap gap-2">
                 <button type="button" data-testid={`reject-submit-${id}`}
                     disabled={busy || !valid} aria-busy={busy} onClick={submit}
-                    className="min-h-[48px] rounded-full bg-[var(--warning)] text-white px-4 py-2 text-xs font-arabic font-bold disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--primary)]">
+                    className="min-h-[48px] rounded-full bg-[var(--warning)] text-[var(--on-warning)] px-4 py-2 text-xs font-arabic font-bold disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--primary)]">
                     {busy ? tr("جاري التحميل...") : tr("تأكيد الرفض")}
                 </button>
                 <button type="button" disabled={busy}

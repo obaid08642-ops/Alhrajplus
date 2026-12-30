@@ -200,7 +200,7 @@ export default function PublicReplies({ listing }) {
         if (qid) setReportTarget({ id: qid, target });
     };
 
-    const actionBtn = "inline-flex items-center gap-1 min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--text-muted)] hover:text-[var(--primary)]";
+    const actionBtn = "inline-flex items-center gap-1 min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--text-muted)] hover:text-[var(--primary-text)]";
 
     return (
         <div ref={sectionRef} id="questions" data-testid="public-replies"
@@ -225,13 +225,13 @@ export default function PublicReplies({ listing }) {
                 </form>
             ) : (
                 <button type="button" onClick={() => nav(loginUrlFor(listingId ? `/listing/${listingId}?resume=comment#comments` : "/"))}
-                    className="w-full mb-4 rounded-xl py-2.5 min-h-[48px] bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">
+                    className="w-full mb-4 rounded-xl py-2.5 min-h-[48px] bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm">
                     {tr("سجل الدخول لطرح سؤال")}
                 </button>
             ))}
 
             {error ? (
-                <div className="text-xs text-red-600 font-arabic-body flex justify-between gap-2">
+                <div className="text-xs text-[var(--danger)] font-arabic-body flex justify-between gap-2">
                     <span>{error}</span>
                     <button type="button" onClick={() => load()} className="underline font-bold min-h-[48px] px-2">{tr("إعادة المحاولة")}</button>
                 </div>
@@ -246,17 +246,17 @@ export default function PublicReplies({ listing }) {
                             className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${focusQuestion === q.id ? "ring-2 ring-[var(--primary)]" : ""}`}>
                             <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] font-arabic">
                                 <span className="font-bold text-[var(--text)]">{q.author?.name || tr("مستخدم")}</span>
-                                {q.author?.verified && <CheckCircle2 className="w-3.5 h-3.5 text-[var(--primary)]" />}
-                                {q.status === "pending" && <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 font-bold">{tr("بانتظار المراجعة")}</span>}
+                                {q.author?.verified && <CheckCircle2 className="w-3.5 h-3.5 text-[var(--primary-text)]" />}
+                                {q.status === "pending" && <span className="rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 font-bold">{tr("بانتظار المراجعة")}</span>}
                                 {q.status === "hidden" && <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 font-bold">{tr("سؤال مخفي")}</span>}
                             </div>
                             <p className="mt-1 text-sm text-[var(--text)] font-arabic-body">{q.text}</p>
 
                             {q.answer?.text ? (
                                 <div className="mt-2 ms-4 border-s-2 border-[var(--primary)]/30 ps-3">
-                                    <div className="flex items-center gap-2 text-xs font-arabic font-bold text-[var(--primary)]">
+                                    <div className="flex items-center gap-2 text-xs font-arabic font-bold text-[var(--primary-text)]">
                                         {tr("إجابة البائع")}
-                                        {q.answer.status === "pending" && <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5">{tr("بانتظار المراجعة")}</span>}
+                                        {q.answer.status === "pending" && <span className="rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5">{tr("بانتظار المراجعة")}</span>}
                                     </div>
                                     <p className="mt-0.5 text-sm text-[var(--text)] font-arabic-body">{q.answer.text}</p>
                                 </div>
@@ -289,10 +289,10 @@ export default function PublicReplies({ listing }) {
                                         <button type="button" onClick={() => unhide(q)} className={actionBtn}><Eye className="w-3.5 h-3.5" /> {tr("إظهار السؤال")}</button>
                                     )}
                                     {isSeller && q.answer?.text && (
-                                        <button type="button" onClick={() => removeAnswer(q)} className={`${actionBtn} hover:text-red-600`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف")}</button>
+                                        <button type="button" onClick={() => removeAnswer(q)} className={`${actionBtn} hover:text-[var(--danger)]`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف")}</button>
                                     )}
                                     {safeId(user.id) === q.asker_id && (
-                                        <button type="button" onClick={() => remove(q)} className={`${actionBtn} hover:text-red-600`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف السؤال")}</button>
+                                        <button type="button" onClick={() => remove(q)} className={`${actionBtn} hover:text-[var(--danger)]`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف السؤال")}</button>
                                     )}
                                     {safeId(user.id) !== q.asker_id && q.status === "approved" && (
                                         <button type="button" onClick={() => report(q, "question")} className={actionBtn}><Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن السؤال")}</button>
@@ -307,7 +307,7 @@ export default function PublicReplies({ listing }) {
                     {hasMore && (
                         <button type="button" onClick={loadMore} disabled={loadingMore}
                             data-testid="listing-questions-more"
-                            className="w-full rounded-xl py-2.5 min-h-[48px] bg-[var(--surface)] text-[var(--primary)] font-arabic font-bold text-sm disabled:opacity-50">
+                            className="w-full rounded-xl py-2.5 min-h-[48px] bg-[var(--surface)] text-[var(--primary-text)] font-arabic font-bold text-sm disabled:opacity-50">
                             {loadingMore ? tr("جارٍ النشر...") : tr("عرض المزيد")}
                         </button>
                     )}

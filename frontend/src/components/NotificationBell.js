@@ -18,70 +18,70 @@ import { notificationUrl } from "@/lib/notificationLinks";
  */
 
 const TYPE_ICONS = {
-    new_message: { Icon: MessageCircle, color: "text-blue-500" },
-    listing_offer: { Icon: Tag, color: "text-amber-500" },
-    listing_offer_update: { Icon: CheckCircle2, color: "text-emerald-500" },
-    listing_approved: { Icon: CheckCircle2, color: "text-emerald-500" },
-    listing_rejected: { Icon: XCircle, color: "text-red-500" },
-    price_drop: { Icon: Tag, color: "text-orange-500" },
-    auction: { Icon: Hammer, color: "text-purple-500" },
-    comment: { Icon: MessageCircle, color: "text-cyan-500" },
-    comment_reply: { Icon: MessageCircle, color: "text-cyan-500" },
-    search_alert: { Icon: Bell, color: "text-indigo-500" },
-    saved_search: { Icon: Bell, color: "text-indigo-500" },
-    new_follower: { Icon: Megaphone, color: "text-pink-500" },
-    admin_broadcast: { Icon: Megaphone, color: "text-amber-500" },
-    deal_confirmation: { Icon: CheckCircle2, color: "text-emerald-500" },
-    deal_rating: { Icon: Tag, color: "text-amber-500" },
-    seller_offer: { Icon: Tag, color: "text-emerald-500" },
-    seriousness_appeal: { Icon: Bell, color: "text-indigo-500" },
-    licence: { Icon: CheckCircle2, color: "text-emerald-500" },
-    bundle_offer: { Icon: Tag, color: "text-amber-500" },
-    reservation: { Icon: Bell, color: "text-indigo-500" },
-    rental_request: { Icon: Bell, color: "text-indigo-500" },
-    chat_message: { Icon: MessageCircle, color: "text-blue-500" },
-    missed_call: { Icon: MessageCircle, color: "text-red-500" },
-    incoming_call: { Icon: MessageCircle, color: "text-blue-500" },
-    listing_removed: { Icon: XCircle, color: "text-red-500" },
-    listing_expiring: { Icon: Bell, color: "text-amber-500" },
-    listing_expired: { Icon: XCircle, color: "text-red-500" },
-    seller_offer_update: { Icon: Tag, color: "text-emerald-500" },
-    follower_offer: { Icon: Tag, color: "text-pink-500" },
-    viewing: { Icon: Bell, color: "text-indigo-500" },
-    delivery_pin: { Icon: CheckCircle2, color: "text-emerald-500" },
-    delivery_confirmed: { Icon: CheckCircle2, color: "text-emerald-500" },
-    blind_rating_submitted: { Icon: Tag, color: "text-amber-500" },
-    blind_rating_revealed: { Icon: Tag, color: "text-amber-500" },
-    deal_receipt: { Icon: Tag, color: "text-emerald-500" },
-    inspection_checklist: { Icon: CheckCircle2, color: "text-indigo-500" },
-    buy_request_response: { Icon: Tag, color: "text-amber-500" },
-    bundle_update: { Icon: Tag, color: "text-amber-500" },
-    rental_update: { Icon: Bell, color: "text-indigo-500" },
-    reservation_update: { Icon: Bell, color: "text-indigo-500" },
-    listing_question: { Icon: MessageCircle, color: "text-cyan-500" },
-    question_answered: { Icon: MessageCircle, color: "text-cyan-500" },
-    question_rejected: { Icon: XCircle, color: "text-red-500" },
-    listing_comment: { Icon: MessageCircle, color: "text-cyan-500" },
-    comment_rejected: { Icon: XCircle, color: "text-red-500" },
-    appeal_approved: { Icon: CheckCircle2, color: "text-emerald-500" },
-    appeal_rejected: { Icon: XCircle, color: "text-red-500" },
-    report_resolved: { Icon: CheckCircle2, color: "text-indigo-500" },
-    verification_approved: { Icon: CheckCircle2, color: "text-emerald-500" },
-    verification_rejected: { Icon: XCircle, color: "text-red-500" },
-    account_unbanned: { Icon: CheckCircle2, color: "text-emerald-500" },
-    auction_outbid: { Icon: Hammer, color: "text-purple-500" },
-    auction_won: { Icon: Hammer, color: "text-purple-500" },
-    auction_ended: { Icon: Hammer, color: "text-purple-500" },
-    auction_sold: { Icon: Hammer, color: "text-purple-500" },
-    auction_bid: { Icon: Hammer, color: "text-purple-500" },
-    saved_search: { Icon: Bell, color: "text-indigo-500" },
-    moderation_flagged: { Icon: Megaphone, color: "text-red-500" },
-    ai_moderation_flagged: { Icon: Megaphone, color: "text-red-500" },
-    broadcast: { Icon: Megaphone, color: "text-amber-500" },
-    digest: { Icon: Megaphone, color: "text-indigo-500" },
-    price_drop_digest: { Icon: Tag, color: "text-orange-500" },
-    seller_demand: { Icon: Bell, color: "text-indigo-500" },
-    car_document_expiry: { Icon: Bell, color: "text-amber-500" },
+    new_message: { Icon: MessageCircle, color: "text-[var(--primary-text)]" },
+    listing_offer: { Icon: Tag, color: "text-[var(--warning)]" },
+    listing_offer_update: { Icon: CheckCircle2, color: "text-[var(--success)]" },
+    listing_approved: { Icon: CheckCircle2, color: "text-[var(--success)]" },
+    listing_rejected: { Icon: XCircle, color: "text-[var(--danger)]" },
+    price_drop: { Icon: Tag, color: "text-[var(--primary-text)]" },
+    auction: { Icon: Hammer, color: "text-[var(--primary-text)]" },
+    comment: { Icon: MessageCircle, color: "text-[var(--primary-text)]" },
+    comment_reply: { Icon: MessageCircle, color: "text-[var(--primary-text)]" },
+    search_alert: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    saved_search: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    new_follower: { Icon: Megaphone, color: "text-[var(--primary-text)]" },
+    admin_broadcast: { Icon: Megaphone, color: "text-[var(--warning)]" },
+    deal_confirmation: { Icon: CheckCircle2, color: "text-[var(--success)]" },
+    deal_rating: { Icon: Tag, color: "text-[var(--warning)]" },
+    seller_offer: { Icon: Tag, color: "text-[var(--success)]" },
+    seriousness_appeal: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    licence: { Icon: CheckCircle2, color: "text-[var(--success)]" },
+    bundle_offer: { Icon: Tag, color: "text-[var(--warning)]" },
+    reservation: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    rental_request: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    chat_message: { Icon: MessageCircle, color: "text-[var(--primary-text)]" },
+    missed_call: { Icon: MessageCircle, color: "text-[var(--danger)]" },
+    incoming_call: { Icon: MessageCircle, color: "text-[var(--primary-text)]" },
+    listing_removed: { Icon: XCircle, color: "text-[var(--danger)]" },
+    listing_expiring: { Icon: Bell, color: "text-[var(--warning)]" },
+    listing_expired: { Icon: XCircle, color: "text-[var(--danger)]" },
+    seller_offer_update: { Icon: Tag, color: "text-[var(--success)]" },
+    follower_offer: { Icon: Tag, color: "text-[var(--primary-text)]" },
+    viewing: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    delivery_pin: { Icon: CheckCircle2, color: "text-[var(--success)]" },
+    delivery_confirmed: { Icon: CheckCircle2, color: "text-[var(--success)]" },
+    blind_rating_submitted: { Icon: Tag, color: "text-[var(--warning)]" },
+    blind_rating_revealed: { Icon: Tag, color: "text-[var(--warning)]" },
+    deal_receipt: { Icon: Tag, color: "text-[var(--success)]" },
+    inspection_checklist: { Icon: CheckCircle2, color: "text-[var(--primary-text)]" },
+    buy_request_response: { Icon: Tag, color: "text-[var(--warning)]" },
+    bundle_update: { Icon: Tag, color: "text-[var(--warning)]" },
+    rental_update: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    reservation_update: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    listing_question: { Icon: MessageCircle, color: "text-[var(--primary-text)]" },
+    question_answered: { Icon: MessageCircle, color: "text-[var(--primary-text)]" },
+    question_rejected: { Icon: XCircle, color: "text-[var(--danger)]" },
+    listing_comment: { Icon: MessageCircle, color: "text-[var(--primary-text)]" },
+    comment_rejected: { Icon: XCircle, color: "text-[var(--danger)]" },
+    appeal_approved: { Icon: CheckCircle2, color: "text-[var(--success)]" },
+    appeal_rejected: { Icon: XCircle, color: "text-[var(--danger)]" },
+    report_resolved: { Icon: CheckCircle2, color: "text-[var(--primary-text)]" },
+    verification_approved: { Icon: CheckCircle2, color: "text-[var(--success)]" },
+    verification_rejected: { Icon: XCircle, color: "text-[var(--danger)]" },
+    account_unbanned: { Icon: CheckCircle2, color: "text-[var(--success)]" },
+    auction_outbid: { Icon: Hammer, color: "text-[var(--primary-text)]" },
+    auction_won: { Icon: Hammer, color: "text-[var(--primary-text)]" },
+    auction_ended: { Icon: Hammer, color: "text-[var(--primary-text)]" },
+    auction_sold: { Icon: Hammer, color: "text-[var(--primary-text)]" },
+    auction_bid: { Icon: Hammer, color: "text-[var(--primary-text)]" },
+    saved_search: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    moderation_flagged: { Icon: Megaphone, color: "text-[var(--danger)]" },
+    ai_moderation_flagged: { Icon: Megaphone, color: "text-[var(--danger)]" },
+    broadcast: { Icon: Megaphone, color: "text-[var(--warning)]" },
+    digest: { Icon: Megaphone, color: "text-[var(--primary-text)]" },
+    price_drop_digest: { Icon: Tag, color: "text-[var(--primary-text)]" },
+    seller_demand: { Icon: Bell, color: "text-[var(--primary-text)]" },
+    car_document_expiry: { Icon: Bell, color: "text-[var(--warning)]" },
 };
 
 // Malformed-payload guards: API rows/counts are not trusted shapes.
@@ -137,7 +137,7 @@ const safeDateLabel = (v, locale) => {
 const iconMeta = (type) => (
     typeof type === "string" && Object.prototype.hasOwnProperty.call(TYPE_ICONS, type)
         ? TYPE_ICONS[type]
-        : { Icon: Bell, color: "text-[var(--primary)]" }
+        : { Icon: Bell, color: "text-[var(--primary-text)]" }
 );
 // notificationUrl output is payload-influenced: only same-origin
 // absolute paths may reach <Link>; protocol-relative ("//host"),
@@ -293,12 +293,12 @@ export default function NotificationBell() {
             <button type="button"
                 data-testid="notif-bell-btn"
                 onClick={() => nav("/notifications")}
-                className="relative w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-white/15 hover:bg-white/30 dark:bg-white/10 dark:hover:bg-white/20 border border-white/25 dark:border-white/15 flex items-center justify-center transition-all backdrop-blur"
+                className="relative w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] border border-[var(--border-strong)] flex items-center justify-center transition-all backdrop-blur"
                 aria-label={tr("الإشعارات")}
             >
-                <Bell className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-white" />
+                <Bell className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-[var(--on-media)]" />
                 {unread > 0 && (
-                    <span data-testid="notif-badge" className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-xs font-bold flex items-center justify-center border border-white/40">
+                    <span data-testid="notif-badge" className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--danger)] text-[var(--on-danger)] text-xs font-bold flex items-center justify-center border border-[var(--border-strong)]">
                         {unread > 99 ? "99+" : unread}
                     </span>
                 )}
@@ -309,7 +309,7 @@ export default function NotificationBell() {
                     <div className="flex items-center justify-between gap-2 p-3 border-b border-[var(--border)] min-w-0">
                         <h3 className="font-arabic font-bold text-sm text-[var(--text)] flex-1">{tr("الإشعارات")}</h3>
                         {unread > 0 && (
-                            <button type="button" data-testid="notif-mark-all" onClick={markAllRead} className="text-xs text-[var(--primary)] hover:underline font-bold min-h-[48px] px-2">
+                            <button type="button" data-testid="notif-mark-all" onClick={markAllRead} className="text-xs text-[var(--primary-text)] hover:underline font-bold min-h-[48px] px-2">
                                 {tr("تعليم الكل كمقروء")}
                             </button>
                         )}

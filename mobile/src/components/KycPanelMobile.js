@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { BadgeCheck, ShieldCheck } from "lucide-react-native";
+import { BadgeCheck, ShieldCheck, Square, SquareCheck } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { useI18n, tr as globalTr } from "../I18nContext";
 import { useAuth } from "../AuthContext";
@@ -132,7 +132,7 @@ function kycColorOf(v) {
     && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : undefined;
 }
 
-export default function KycPanelMobile() {
+export default function KycPanelMobile() { const s = makeStyles_s(palette);
   const t = safeGet(hookOf(useI18n), "t");
   const tr = (key) => kycTextTranslateOf(t, key);
   const user = kycRecordOf(safeGet(hookOf(useAuth), "user"));
@@ -267,10 +267,10 @@ export default function KycPanelMobile() {
   return (
     <View style={[s.card, safeGet(shadow, "card"), { backgroundColor: kycColorOf(safeGet(palette, "surface")) }]} testID="kyc-panel">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <ShieldCheck size={22} color="#059669" />
+        <ShieldCheck size={22} color={palette.success} />
         <Text style={[s.title, { color: kycColorOf(safeGet(palette, "text")) }]}
           accessibilityRole="text" accessibilityLabel={titleText}>{titleText}</Text>
-        {badgeActive ? <BadgeCheck size={18} color="#059669" testID="kyc-badge-active" /> : null}
+        {badgeActive ? <BadgeCheck size={18} color={palette.success} testID="kyc-badge-active" /> : null}
       </View>
       <Text style={[s.body, { color: kycColorOf(safeGet(palette, "textMuted")) }]}
         accessibilityRole="text" accessibilityLabel={bodyText}>
@@ -301,7 +301,7 @@ export default function KycPanelMobile() {
       {canSubmit ? (
         <View style={{ gap: 10, marginTop: 10 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {docTypes.map((d) => {
+            {docTypes.map((d) => { const { palette } = useThemeMode();
               const chipLabel = tr(kycDocLabelKeyOf(d));
               return (
               <TouchableOpacity key={d} disabled={!!busy} onPress={() => safeSet(setDocType, d)}
@@ -309,7 +309,7 @@ export default function KycPanelMobile() {
                 accessibilityRole="button" accessibilityLabel={chipLabel}
                 accessibilityState={{ selected: docType === d, disabled: !!busy }}
                 style={[s.chip, docType === d && s.chipActive]}>
-                <Text style={[s.chipText, docType === d && { color: "#fff" }]}>
+                <Text style={[s.chipText, docType === d && { color: palette.onMedia }]}>
                   {chipLabel}
                 </Text>
               </TouchableOpacity>
@@ -331,23 +331,23 @@ export default function KycPanelMobile() {
           <TouchableOpacity onPress={() => safeSet(setConsent, (prev) => prev !== true)} disabled={!!busy} testID="kyc-consent"
             accessibilityRole="checkbox" accessibilityLabel={consentText}
             accessibilityState={{ checked: consent === true, disabled: !!busy }}>
-            <Text style={[s.body, { color: kycColorOf(safeGet(palette, "textMuted")) }]}>
-              {consent ? "☑ " : "☐ "}
-              {consentText}
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
+              {consent ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}
+              <Text style={[s.body, { flex: 1, color: kycColorOf(safeGet(palette, "textMuted")) }]}>{consentText}</Text>
+            </View>
           </TouchableOpacity>
           <TouchableOpacity onPress={submit} disabled={submitDisabled}
             accessibilityRole="button" accessibilityLabel={submitLabel}
             accessibilityState={{ disabled: submitDisabled, busy: !!busy }}
-            testID="kyc-submit" style={[s.btn, { backgroundColor: "#059669", opacity: busy || !front || !consent ? 0.5 : 1 }]}>
-            <Text style={[s.btnText, { color: "#fff" }]}>{submitLabel}</Text>
+            testID="kyc-submit" style={[s.btn, { backgroundColor: palette.success, opacity: busy || !front || !consent ? 0.5 : 1 }]}>
+            <Text style={[s.btnText, { color: palette.onMedia }]}>{submitLabel}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
       {(statusName === "pending" || badgeActive) ? (
         <TouchableOpacity onPress={withdraw} testID="kyc-withdraw" style={{ marginTop: 10 }}
           accessibilityRole="button" accessibilityLabel={withdrawLabel}>
-          <Text style={{ color: "#DC2626", fontWeight: "800", fontSize: 12 }}>
+          <Text style={{ color: palette.danger, fontWeight: "800", fontSize: 12 }}>
             {tr("سحب الموافقة وحذف المستندات")}
           </Text>
         </TouchableOpacity>
@@ -356,15 +356,15 @@ export default function KycPanelMobile() {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
   card: { borderRadius: (Number.isFinite(safeGet(radius, "lg")) && safeGet(radius, "lg") > 0 ? safeGet(radius, "lg") : 20), padding: 16, marginHorizontal: 16, marginBottom: 14 },
   title: { fontSize: 15, fontWeight: "900" },
   body: { fontSize: 12, lineHeight: 20, marginTop: 8 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
   chip: { borderWidth: 1, borderColor: kycColorOf(safeGet(colors, "border")), borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipActive: { backgroundColor: "#059669", borderColor: "#059669" },
+  chipActive: { backgroundColor: palette.success, borderColor: palette.success },
   chipText: { fontSize: 12, fontWeight: "800", color: kycColorOf(safeGet(colors, "text")) },
   btn: { borderRadius: 12, paddingVertical: 12, alignItems: "center" },
   btnText: { fontSize: 13, fontWeight: "900" },
-  lockedBox: { borderWidth: 1, borderColor: "rgba(245,158,11,0.55)", backgroundColor: "rgba(245,158,11,0.10)", borderRadius: 14, padding: 10, marginTop: 10 },
+  lockedBox: { borderWidth: 1, borderColor: palette.warningBg, backgroundColor: palette.warningBg, borderRadius: 14, padding: 10, marginTop: 10 },
 });

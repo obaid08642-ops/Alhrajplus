@@ -100,7 +100,7 @@ export function FeatureFlagsPanel() {
     return (
         <div className={card} data-testid="admin-feature-flags-panel">
             <div className="flex items-center gap-2 mb-1">
-                <Flag className="w-5 h-5 text-[var(--primary)]" />
+                <Flag className="w-5 h-5 text-[var(--primary-text)]" />
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("أعلام تشغيل الميزات")}</h2>
                 <button type="button" onClick={load} className={`${ghost} ms-auto`}><RefreshCw className="w-3.5 h-3.5" /> {tr("تحديث")}</button>
             </div>
@@ -116,7 +116,7 @@ export function FeatureFlagsPanel() {
                 </p>
             )}
             {error ? (
-                <div role="alert" className="flex items-center gap-3"><p className="flex-1 text-xs font-arabic-body text-red-600">{error}</p>
+                <div role="alert" className="flex items-center gap-3"><p className="flex-1 text-xs font-arabic-body text-[var(--danger)]">{error}</p>
                     <button type="button" onClick={load} className={ghost}>{tr("إعادة المحاولة")}</button></div>
             ) : flags === null ? <p className={muted}>{tr("جاري التحميل...")}</p>
             : Object.keys(flags).length === 0 ? <p className={muted}>{tr("لا توجد بيانات بعد")}</p>
@@ -125,7 +125,7 @@ export function FeatureFlagsPanel() {
                     {Object.entries(flags).map(([name, value]) => (
                         <div key={name} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] p-3" data-testid={`feature-flag-${name}`}>
                             <span className="flex-1 font-mono text-sm text-[var(--text)]" dir="ltr">{name}</span>
-                            <span className={`text-xs font-arabic font-bold rounded-full px-2 py-1 ${value ? "bg-emerald-500/15 text-emerald-600" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>{value ? tr("مفعّل") : tr("معطّل")}</span>
+                            <span className={`text-xs font-arabic font-bold rounded-full px-2 py-1 ${value ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>{value ? tr("مفعّل") : tr("معطّل")}</span>
                             <button type="button" disabled={busy === name} onClick={() => toggle(name)} className={ghost} data-testid={`feature-flag-toggle-${name}`}>
                                 {value ? tr("تعطيل") : tr("تفعيل")}
                             </button>
@@ -188,13 +188,13 @@ export function MediaCleanupPanel() {
     return (
         <div className={`${card} mt-4`} data-testid="admin-media-cleanup-panel">
             <div className="flex items-center gap-2 mb-3">
-                <ImageOff className="w-5 h-5 text-[var(--primary)]" />
+                <ImageOff className="w-5 h-5 text-[var(--primary-text)]" />
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("تنظيف الوسائط")}</h2>
                 <button type="button" disabled={busy === "scan"} onClick={runScan} className={`${btn} ms-auto`} data-testid="media-cleanup-scan">
                     <ScanSearch className="w-4 h-4" /> {busy === "scan" ? tr("جاري التحميل...") : tr("فحص")}
                 </button>
             </div>
-            {error && <div role="alert" className="flex items-center gap-3 mb-3"><p className="flex-1 text-xs font-arabic-body text-red-600">{error}</p>
+            {error && <div role="alert" className="flex items-center gap-3 mb-3"><p className="flex-1 text-xs font-arabic-body text-[var(--danger)]">{error}</p>
                 <button type="button" onClick={runScan} className={ghost}>{tr("إعادة المحاولة")}</button></div>}
             {scan && (
                 <div data-testid="media-cleanup-result">
@@ -213,7 +213,7 @@ export function MediaCleanupPanel() {
                                 ))}
                             </div>
                             <button type="button" disabled={busy === "delete" || chosen.length === 0} onClick={deleteChosen}
-                                className="mt-3 bg-red-600 text-white rounded-full px-4 py-2 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50 inline-flex items-center gap-1.5" data-testid="media-cleanup-delete">
+                                className="mt-3 bg-[var(--danger)] text-[var(--on-danger)] rounded-full px-4 py-2 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50 inline-flex items-center gap-1.5" data-testid="media-cleanup-delete">
                                 <Trash2 className="w-3.5 h-3.5" /> {tr("حذف المحدد")} ({chosen.length})
                             </button>
                         </>
@@ -266,7 +266,7 @@ export function AdminToolsPanel() {
     return (
         <div className={`${card} mt-4`} data-testid="admin-tools-panel">
             <div className="flex items-center gap-2 mb-3">
-                <Flag className="w-5 h-5 text-[var(--primary)]" />
+                <Flag className="w-5 h-5 text-[var(--primary-text)]" />
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("أدوات الإدارة")}</h2>
             </div>
             <div className="flex flex-wrap gap-2 mt-4">
@@ -274,7 +274,7 @@ export function AdminToolsPanel() {
                     <Mail className="w-3.5 h-3.5" /> {busy === "digest" ? tr("جاري التحميل...") : tr("إرسال ملخص يومي تجريبي")}
                 </button>
                 <button type="button" disabled={busy === "demo"} onClick={deleteDemo}
-                    className="rounded-full px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold border border-red-500/40 text-red-600 disabled:opacity-50 inline-flex items-center gap-1"
+                    className="rounded-full px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold border border-[var(--danger)]/40 text-[var(--danger)] disabled:opacity-50 inline-flex items-center gap-1"
                     data-testid="admin-demo-listings-delete">
                     <Trash2 className="w-3.5 h-3.5" /> {busy === "demo" ? tr("جاري التحميل...") : tr("حذف الإعلانات التجريبية")}
                 </button>

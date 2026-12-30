@@ -325,6 +325,15 @@ test('import 200 rows preview+commit, persisted error report, images moderated',
   const runs = await res.json();
   assert.equal(runs.items.length, 2);
   assert.ok(runs.template_csv.includes('external_id'));
+  // External image URL is a per-row error (S17), never imported.
+  res = await post(env, '/api/seller/bulk-import/preview', 'seller-eg', 'EG',
+    { rows: [{ external_id: 'SKU-ext', title: 'سيارة مستعملة خارجية',
+      description: 'وصف تفصيلي للحالة والمواصفات كاملة', price: 100000,
+      category: 'sedan', city: 'cairo',
+      images: ['https://example.com/car.jpg'] }] });
+  assert.equal(res.status, 200, await res.clone().text());
+  data = await res.json();
+  assert.equal(data.invalid, 1);
   // 201 rows hard-rejected, never truncated.
   res = await post(env, '/api/seller/bulk-import/preview', 'seller-eg', 'EG',
     { rows: [...rows, { external_id: 'SKU-x' }] });

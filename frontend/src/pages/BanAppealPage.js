@@ -80,7 +80,7 @@ export default function BanAppealPage() {
     return (
         <main className="max-w-3xl mx-auto px-4 py-8 pb-24" data-testid="ban-appeal-page">
             <h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">
-                <LifeBuoy className="w-6 h-6 text-[var(--primary)]" />
+                <LifeBuoy className="w-6 h-6 text-[var(--primary-text)]" />
                 {t("استئناف حظر الحساب")}
             </h1>
             <p className="text-sm text-[var(--text-muted)] font-arabic-body mt-2">
@@ -92,7 +92,7 @@ export default function BanAppealPage() {
                 </div>
             )}
             {message && <div role="status" className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm font-arabic-body">{message}</div>}
-            {error && <div role="alert" className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 font-arabic-body">{error}</div>}
+            {error && <div role="alert" className="mt-4 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 p-3 text-sm text-[var(--danger)] font-arabic-body">{error}</div>}
             {token && status === "active" && (
                 <div className="mt-6 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-sm font-arabic-body">
                     {t("حسابك نشط ولا يحتاج إلى استئناف.")}
@@ -122,7 +122,7 @@ export default function BanAppealPage() {
                     {items.map((a) => (
                         <article key={a.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
                             <div className="flex justify-between gap-3">
-                                <span className="text-xs rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary)] font-bold">
+                                <span className="text-xs rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary-text)] font-bold">
                                     {statusLabel(a.status)}
                                 </span>
                                 <time className="text-xs text-[var(--text-muted)]">{a.created_at || ""}</time>

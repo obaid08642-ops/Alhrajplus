@@ -6,11 +6,12 @@ import { useI18n } from "../I18nContext";
 import {
   REPORT_REASONS, REPORT_REASON_LABELS, normalizeReportReason,
 } from "../reportReasons";
+import { useThemeMode } from "../ThemeContext";
 
 // S08-C: one confirm + canonical reason + optional details dialog for
 // every mobile report entry point. onSubmit(reason, details) must
 // throw on failure: the dialog stays open and shows the error.
-export default function ReportDialogMobile(props) {
+export default function ReportDialogMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const visible = props?.visible === true;
   const title = typeof props?.title === "string" ? props.title : "";
   const initialReason = props?.initialReason;
@@ -79,7 +80,7 @@ export default function ReportDialogMobile(props) {
           <TextInput value={details} maxLength={1000} multiline
             onChangeText={(v) => setDetails(String(v).slice(0, 1000))}
             accessibilityLabel={t("تفاصيل")} placeholder={t("تفاصيل")}
-            placeholderTextColor="#94A3B8" testID="report-details-input"
+            placeholderTextColor={palette.textMuted} testID="report-details-input"
             style={styles.input} />
           {!!error && (
             <Text style={styles.error} accessibilityRole="alert"
@@ -107,43 +108,43 @@ export default function ReportDialogMobile(props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   backdrop: {
-    flex: 1, backgroundColor: "rgba(0,0,0,0.55)",
+    flex: 1, backgroundColor: palette.mediaOverlay,
     alignItems: "center", justifyContent: "center", padding: 16,
   },
   card: {
-    width: "100%", maxWidth: 440, backgroundColor: "#fff",
+    width: "100%", maxWidth: 440, backgroundColor: palette.surface,
     borderRadius: 24, padding: 20,
   },
-  title: { fontSize: 18, fontWeight: "900", color: "#111827", textAlign: "right" },
+  title: { fontSize: 18, fontWeight: "900", color: palette.brandBlack, textAlign: "right" },
   label: {
-    fontSize: 12, fontWeight: "800", color: "#374151",
+    fontSize: 12, fontWeight: "800", color: palette.textMuted,
     textAlign: "right", marginTop: 14, marginBottom: 8,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     minHeight: 44, justifyContent: "center", borderRadius: 999,
-    borderWidth: 1, borderColor: "#D1D5DB", paddingHorizontal: 12,
+    borderWidth: 1, borderColor: palette.border, paddingHorizontal: 12,
   },
-  chipActive: { backgroundColor: "#DC2626", borderColor: "#DC2626" },
-  chipText: { fontSize: 12, fontWeight: "800", color: "#111827" },
-  chipTextActive: { color: "#fff" },
+  chipActive: { backgroundColor: palette.danger, borderColor: palette.danger },
+  chipText: { fontSize: 12, fontWeight: "800", color: palette.brandBlack },
+  chipTextActive: { color: palette.onMedia },
   input: {
-    borderWidth: 1, borderColor: "#D1D5DB", borderRadius: 12,
+    borderWidth: 1, borderColor: palette.border, borderRadius: 12,
     paddingHorizontal: 12, paddingVertical: 10, minHeight: 72,
-    color: "#111827", textAlign: "right",
+    color: palette.brandBlack, textAlign: "right",
   },
-  error: { color: "#DC2626", fontSize: 12, fontWeight: "700", marginTop: 10, textAlign: "right" },
+  error: { color: palette.danger, fontSize: 12, fontWeight: "700", marginTop: 10, textAlign: "right" },
   actions: { flexDirection: "row", gap: 10, marginTop: 16 },
   submit: {
-    flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: "#DC2626",
+    flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: palette.danger,
     alignItems: "center", justifyContent: "center",
   },
-  submitText: { color: "#fff", fontWeight: "900" },
+  submitText: { color: palette.onMedia, fontWeight: "900" },
   cancel: {
-    minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: "#D1D5DB",
+    minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: palette.border,
     paddingHorizontal: 18, alignItems: "center", justifyContent: "center",
   },
-  cancelText: { color: "#111827", fontWeight: "800" },
+  cancelText: { color: palette.brandBlack, fontWeight: "800" },
 });

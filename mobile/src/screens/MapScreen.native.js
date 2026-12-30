@@ -4,7 +4,8 @@ import { Camera, GeoJSONSource, Layer, Map } from "@maplibre/maplibre-react-nati
 import { Search as SearchIcon } from "lucide-react-native";
 import * as Location from "expo-location";
 import api from "../api";
-import { theme } from "../theme";
+import { useThemeMode } from "../ThemeContext";
+import { font } from "../theme";
 import { useNavigation } from "@react-navigation/native";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
@@ -24,6 +25,8 @@ function coordOf(v, min, max) {
 }
 
 export default function MapScreen() {
+  const { palette } = useThemeMode();
+  const styles = makeStyles(palette);
   const { t } = useI18n();
   const nav = useNavigation();
   const countryCtx = useCountry();
@@ -208,7 +211,7 @@ export default function MapScreen() {
 
   if (loading) {
     return <View style={styles.center} testID="map-screen">
-      <ActivityIndicator size="large" color={theme.colors.primary} />
+      <ActivityIndicator size="large" color={palette.primary} />
       <Text style={styles.loadingText}>{t("جاري تحميل الخريطة...")}</Text>
     </View>;
   }
@@ -245,8 +248,8 @@ export default function MapScreen() {
         </Text>
       ) : null}
       <View style={styles.searchRow}>
-        <SearchIcon size={16} color={theme.colors.primary} />
-        <TextInput value={query} onChangeText={(v) => setQuery(typeof v === "string" ? v.slice(0, 120) : "")} placeholder={t("ابحث في الخريطة...")} placeholderTextColor="#94A3B8" style={styles.searchInput} testID="map-search-input" returnKeyType="search" maxLength={120} accessibilityLabel={t("ابحث في الخريطة...")} />
+        <SearchIcon size={16} color={palette.primary} />
+        <TextInput value={query} onChangeText={(v) => setQuery(typeof v === "string" ? v.slice(0, 120) : "")} placeholder={t("ابحث في الخريطة...")} placeholderTextColor={palette.textMuted} style={styles.searchInput} testID="map-search-input" returnKeyType="search" maxLength={120} accessibilityLabel={t("ابحث في الخريطة...")} />
       </View>
       {chipRow(categories, categoryId, setCategoryId, t("كل الفئات"), "map-category")}
       {chipRow(cities, cityId, setCityId, t("كل المدن"), "map-city")}
@@ -281,17 +284,17 @@ export default function MapScreen() {
             cluster clusterRadius={48} clusterMaxZoomLevel={13}
             hitbox={{ top: 24, right: 24, bottom: 24, left: 24 }}>
             <Layer id="listing-cluster" type="circle" filter={["has", "point_count"]}
-              paint={{ "circle-radius": ["step", ["get", "point_count"], 16, 10, 20, 50, 26], "circle-color": theme.colors.brandSky, "circle-opacity": 0.9, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2 }} />
+              paint={{ "circle-radius": ["step", ["get", "point_count"], 16, 10, 20, 50, 26], "circle-color": palette.primary, "circle-opacity": 0.9, "circle-stroke-color": palette.surface, "circle-stroke-width": 2 }} />
             <Layer id="listing-cluster-count" type="symbol" filter={["has", "point_count"]}
               layout={{ "text-field": ["get", "point_count_abbreviated"], "text-size": 12 }}
-              paint={{ "text-color": "#FFFFFF" }} />
+              paint={{ "text-color": palette.onPrimary }} />
             <Layer id="listing-core" type="circle" filter={["!", ["has", "point_count"]]}
-              paint={{ "circle-radius": 9, "circle-color": theme.colors.brandSky, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2 }} />
+              paint={{ "circle-radius": 9, "circle-color": palette.primary, "circle-stroke-color": palette.surface, "circle-stroke-width": 2 }} />
             <Layer id="listing-price" type="symbol" filter={["!", ["has", "point_count"]]}
               layout={{ "text-field": ["get", "price_label"], "text-size": 11, "text-offset": [0, 1.4], "text-anchor": "top" }}
-              paint={{ "text-color": "#0B3D91", "text-halo-color": "#FFFFFF", "text-halo-width": 1.5 }} />
+              paint={{ "text-color": palette.primaryText, "text-halo-color": palette.surface, "text-halo-width": 1.5 }} />
           </GeoJSONSource>
-          {myPos && <GeoJSONSource id="my-location" data={{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [myPos.lng, myPos.lat] } }}><Layer id="my-location-ring" type="circle" paint={{ "circle-radius": 15, "circle-color": theme.colors.brandSky, "circle-opacity": 0.22 }} /><Layer id="my-location-core" type="circle" paint={{ "circle-radius": 7, "circle-color": theme.colors.brandSky, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 3 }} /></GeoJSONSource>}
+          {myPos && <GeoJSONSource id="my-location" data={{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [myPos.lng, myPos.lat] } }}><Layer id="my-location-ring" type="circle" paint={{ "circle-radius": 15, "circle-color": palette.primary, "circle-opacity": 0.22 }} /><Layer id="my-location-core" type="circle" paint={{ "circle-radius": 7, "circle-color": palette.primary, "circle-stroke-color": palette.surface, "circle-stroke-width": 3 }} /></GeoJSONSource>}
         </Map>
       ) : (
         <View style={styles.center} testID="map-tiles-blocked">
@@ -306,30 +309,32 @@ export default function MapScreen() {
         </Text>
         <TouchableOpacity onPress={() => { setErr(null); setReloadTick((n) => n + 1); }} accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} testID="map-retry-btn"><Text style={styles.errorText}>{t("إعادة المحاولة")}</Text></TouchableOpacity>
       </View>
-      : items.length === 0 ? <View style={styles.error} testID="map-empty"><Text style={styles.errorText}>{emptyText}</Text></View> : null}
+      : items.length === 0 ? <View style={styles.empty} testID="map-empty"><Text style={styles.emptyText}>{emptyText}</Text></View> : null}
     </View>
     <StandaloneFloatingTabBar />
   </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: theme.colors.bg },
-  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: theme.colors.bg },
-  loadingText: { marginTop: 10, color: theme.colors.textMuted },
-  header: { padding: 12, backgroundColor: theme.colors.surface, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
-  title: { fontSize: 16, fontWeight: "900", color: theme.colors.text, textAlign: "right" },
-  sub: { fontSize: 11, color: theme.colors.textMuted, textAlign: "right", marginTop: 2 },
-  searchRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F1F5F9", borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8 },
-  searchInput: { flex: 1, fontSize: 13, color: theme.colors.text, textAlign: "right", paddingVertical: 0 },
+const makeStyles = (palette) => StyleSheet.create({
+  wrap: { flex: 1, backgroundColor: palette.bg },
+  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: palette.bg },
+  loadingText: { marginTop: 10, color: palette.textMuted },
+  header: { paddingHorizontal: 14, paddingVertical: 12, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border },
+  title: { fontSize: 19, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text, textAlign: "right" },
+  sub: { fontSize: 11, color: palette.textMuted, textAlign: "right", marginTop: 2 },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999, paddingHorizontal: 16, minHeight: 52, marginTop: 8 },
+  searchInput: { flex: 1, fontSize: 13, color: palette.text, textAlign: "right", paddingVertical: 0 },
   chipsRow: { flexDirection: "row", gap: 6, paddingVertical: 6, paddingEnd: 12 },
-  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: theme.colors.surfaceElevated, borderWidth: 1, borderColor: theme.colors.border },
-  chipActive: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
-  chipText: { fontSize: 10, color: theme.colors.textMuted, fontWeight: "700" },
-  chipTextActive: { color: theme.colors.primaryFg },
+  chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: palette.surfaceElevated, borderWidth: 1, borderColor: palette.border },
+  chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
+  chipText: { fontSize: 13, color: palette.textMuted, fontWeight: "700" },
+  chipTextActive: { color: palette.primaryFg },
   filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 4 },
-  priceInput: { minWidth: 84, backgroundColor: "#F1F5F9", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, fontSize: 12, color: theme.colors.text, textAlign: "right" },
+  priceInput: { minWidth: 84, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 14, minHeight: 44, fontSize: 13, color: palette.text, textAlign: "right" },
   mapWrap: { flex: 1, overflow: "hidden" },
   map: { flex: 1 },
-  error: { position: "absolute", top: 12, alignSelf: "center", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: "rgba(127,29,29,0.92)", flexDirection: "row", gap: 10 },
-  errorText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  error: { position: "absolute", top: 12, alignSelf: "center", maxWidth: "92%", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: palette.danger, flexDirection: "row", alignItems: "center", gap: 10 },
+  empty: { position: "absolute", top: 12, alignSelf: "center", maxWidth: "92%", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
+  emptyText: { color: palette.text, fontSize: 13, fontWeight: "700", textAlign: "center" },
+  errorText: { color: palette.onDanger, fontSize: 13, fontWeight: "700" },
 });

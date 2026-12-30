@@ -62,7 +62,7 @@ export default function AdminBuyRequestsPanel() {
                     <article key={rowKey(r, i)} className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)]">
                         <div className="flex justify-between gap-3">
                             <h3 className="font-arabic font-bold text-[var(--text)] break-words min-w-0">{cleanText(r.title, 200) || "—"}</h3>
-                            <span className="text-xs text-[var(--primary)] shrink-0">{cleanText(r.status, 64)}</span>
+                            <span className="text-xs text-[var(--primary-text)] shrink-0">{cleanText(r.status, 64)}</span>
                         </div>
                         <p className="text-sm text-[var(--text-muted)] mt-1 break-words">{cleanText(r.description, 1000)}</p>
                         <div className="text-xs text-[var(--text-muted)] mt-2 break-words">

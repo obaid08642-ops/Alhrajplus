@@ -8,7 +8,7 @@ import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet,
     ActivityIndicator, RefreshControl, Alert, TextInput,
 } from "react-native";
-import { Camera, Palmtree } from "lucide-react-native";
+import { Camera, Palmtree, Square, SquareCheck } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
 import { useAuth } from "../AuthContext";
@@ -21,6 +21,7 @@ import {
     BUNDLE_STATUS_LABELS, DEAL_STATUS_LABELS, MATCH_REASON_LABELS,
     RENTAL_STATUS_LABELS, RESERVATION_STATUS_LABELS, labelOf,
 } from "../adjacent";
+import { useThemeMode } from "../ThemeContext";
 
 const TABS = [
     ["bundles", "عروض الحزم"], // i18n-data: t() key
@@ -126,7 +127,7 @@ function labelTextOf(labels, status) {
   catch (_) { return ""; }
 }
 
-export function AdjacentScreen(props) {
+export function AdjacentScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const safeProps = plainCopyOf(props);
     const navigation = field(safeProps, "navigation");
     const route = field(safeProps, "route");
@@ -490,7 +491,7 @@ export function AdjacentScreen(props) {
             )}
 
             {endpoint && user && (items === null ? (
-                <ActivityIndicator color={safeColors.primary} />
+                <ActivityIndicator color={palette.primary} />
             ) : rowsOf(items).length === 0 ? (
                 <Text style={s.body} accessibilityLiveRegion="polite">{t("لا عناصر هنا بعد")}</Text>
             ) : (
@@ -704,7 +705,7 @@ export function AdjacentScreen(props) {
             {tab === "vacation" && user && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <Palmtree size={18} color={safeColors.primary} />
+                        <Palmtree size={18} color={palette.primary} />
                         <Text style={s.cardTitle}>{t("وضع الإجازة")}</Text>
                     </View>
                     <Text style={s.body}>
@@ -746,8 +747,7 @@ export function AdjacentScreen(props) {
                                 accessibilityState={{ checked: vacPauseNotifs === true }}
                                 onPress={() => setVacPauseNotifs(
                                     (v) => v !== true)}>
-                                <Text style={s.checkMark}>
-                                    {vacPauseNotifs ? "☑" : "☐"}</Text>
+                                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{vacPauseNotifs ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
                                 <Text style={[s.body, { flex: 1 }]}>
                                     {t("إيقاف الإشعارات غير الأساسية أثناء الإجازة")}
                                 </Text>
@@ -798,7 +798,7 @@ export function AdjacentScreen(props) {
                     <Text style={[s.cardTitle, { marginTop: 16 }]}>
                         {t("أحدث إعلانات المقايضة")}</Text>
                     {barterItems === null ? (
-                        <ActivityIndicator color={safeColors.primary} />
+                        <ActivityIndicator color={palette.primary} />
                     ) : rowsOf(barterItems).length === 0 ? (
                         <Text style={s.body}>
                             {t("لا إعلانات مقايضة بعد في دولتك")}</Text>
@@ -812,58 +812,58 @@ export function AdjacentScreen(props) {
     );
 }
 
-const s = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: safeColors.bg },
+const makeStyles_s = (palette) => StyleSheet.create({
+    screen: { flex: 1, backgroundColor: palette.bg },
     content: { padding: 16, paddingBottom: 48 },
-    h1: { fontSize: 20, fontWeight: "900", color: safeColors.text },
-    body: { fontSize: 13, color: safeColors.textMuted, marginTop: 4 },
+    h1: { fontSize: 20, fontWeight: "900", color: palette.text },
+    body: { fontSize: 13, color: palette.textMuted, marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "800", color: safeColors.text,
+        fontSize: 13, fontWeight: "800", color: palette.text,
         marginTop: 10, marginBottom: 4,
     },
     chipsRow: { gap: 8, paddingVertical: 10 },
     chip: {
-        borderWidth: 1, borderColor: safeColors.border,
+        borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 14,
         paddingVertical: 9, minHeight: 44, justifyContent: "center",
-        backgroundColor: safeColors.surface,
+        backgroundColor: palette.surface,
     },
-    chipActive: { backgroundColor: safeColors.primary, borderColor: safeColors.primary },
-    chipText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
-    chipTextActive: { color: safeColors.primaryFg },
+    chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
+    chipText: { fontSize: 13, fontWeight: "800", color: palette.text },
+    chipTextActive: { color: palette.primaryFg },
     card: {
-        backgroundColor: safeColors.surface, borderWidth: 1,
-        borderColor: safeColors.border, borderRadius: safeRadius.lg,
+        backgroundColor: palette.surface, borderWidth: 1,
+        borderColor: palette.border, borderRadius: safeRadius.lg,
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    cardTitle: { fontSize: 15, fontWeight: "900", color: safeColors.text },
+    cardTitle: { fontSize: 15, fontWeight: "900", color: palette.text },
     statusPill: {
-        fontSize: 11, fontWeight: "900", color: safeColors.primary,
-        backgroundColor: safeColors.surfaceElevated, borderRadius: safeRadius.full,
+        fontSize: 11, fontWeight: "900", color: palette.primary,
+        backgroundColor: palette.surfaceElevated, borderRadius: safeRadius.full,
         paddingHorizontal: 8, paddingVertical: 3, overflow: "hidden",
     },
     actionsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10,
     },
     btn: {
-        borderWidth: 1, borderColor: safeColors.border,
+        borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.md, paddingHorizontal: 14,
         paddingVertical: 10, minHeight: 44, justifyContent: "center",
     },
-    btnText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
+    btnText: { fontSize: 13, fontWeight: "800", color: palette.text },
     primaryBtn: {
-        backgroundColor: safeColors.primary, borderRadius: safeRadius.md,
+        backgroundColor: palette.primary, borderRadius: safeRadius.md,
         paddingHorizontal: 14, paddingVertical: 10, minHeight: 44,
         justifyContent: "center",
     },
     primaryBtnText: {
-        fontSize: 13, fontWeight: "900", color: safeColors.primaryFg,
+        fontSize: 13, fontWeight: "900", color: palette.primaryFg,
     },
     input: {
-        backgroundColor: safeColors.surfaceElevated, borderWidth: 1,
-        borderColor: safeColors.border, borderRadius: safeRadius.md,
-        paddingHorizontal: 12, paddingVertical: 10, color: safeColors.text,
+        backgroundColor: palette.surfaceElevated, borderWidth: 1,
+        borderColor: palette.border, borderRadius: safeRadius.md,
+        paddingHorizontal: 12, paddingVertical: 10, color: palette.text,
     },
     counterRow: {
         flexDirection: "row", gap: 8, marginTop: 10,
@@ -873,5 +873,5 @@ const s = StyleSheet.create({
         flexDirection: "row", alignItems: "center", gap: 8,
         paddingVertical: 8,
     },
-    checkMark: { fontSize: 18, color: safeColors.primary },
+    checkMark: { fontSize: 18, color: palette.primary },
 });

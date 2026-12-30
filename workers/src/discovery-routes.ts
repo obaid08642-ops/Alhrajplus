@@ -1328,6 +1328,7 @@ async function addCollectionItem(
 // delete, leave, remove item/member. Joining by bare id is closed:
 // a non-member needs the owner's current invite token (hash only
 // stored; rotating revokes every previously shared invite).
+// sha256HexText: imported from ai-usage.ts (S16); S15 local copy removed at phase3 gate (identical impl).
 async function loadCollectionFor(
   actor: Actor, collectionId: string, need: 'owner' | 'member' | 'any',
 ): Promise<Record<string, unknown> | null> {

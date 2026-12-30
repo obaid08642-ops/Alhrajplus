@@ -1,6 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { X } from "lucide-react-native";
 import { useI18n, tr as globalTr } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 // --- watch-0527 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -50,7 +51,7 @@ export function modelCloseOf(onClose) {
   return typeof onClose === "function" ? onClose : undefined;
 }
 
-export default function Model3DViewerMobileWeb(props) {
+export default function Model3DViewerMobileWeb(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   let onClose;
   try { onClose = recOf(props).onClose; } catch (_) { onClose = undefined; }
   let i18n = null;
@@ -63,13 +64,13 @@ export default function Model3DViewerMobileWeb(props) {
   return <View style={styles.root}>
     <Text style={styles.title}>{t("نموذج ثلاثي الأبعاد")}</Text>
     <Text style={styles.text} accessibilityLiveRegion="polite">{t("عرض النموذج ثلاثي الأبعاد متاح في تطبيق الجوال الأصلي.")}</Text>
-    <TouchableOpacity onPress={closeOnce} style={styles.close} accessibilityRole="button" accessibilityLabel={t("إغلاق")}><X size={20} color="#FFFFFF" /></TouchableOpacity>
+    <TouchableOpacity onPress={closeOnce} style={styles.close} accessibilityRole="button" accessibilityLabel={t("إغلاق")}><X size={20} color={palette.onMedia} /></TouchableOpacity>
   </View>;
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#111827", alignItems: "center", justifyContent: "center", padding: 28 },
-  title: { color: "#FFFFFF", fontSize: 20, fontWeight: "800" },
-  text: { color: "#CBD5E1", marginTop: 10, textAlign: "center" },
-  close: { position: "absolute", top: 48, right: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(0,0,0,.65)", alignItems: "center", justifyContent: "center" },
+const makeStyles_styles = (palette) => StyleSheet.create({
+  root: { flex: 1, backgroundColor: palette.brandBlack, alignItems: "center", justifyContent: "center", padding: 28 },
+  title: { color: palette.onMedia, fontSize: 20, fontWeight: "800" },
+  text: { color: palette.borderStrong, marginTop: 10, textAlign: "center" },
+  close: { position: "absolute", top: 48, right: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: palette.mediaOverlay, alignItems: "center", justifyContent: "center" },
 });

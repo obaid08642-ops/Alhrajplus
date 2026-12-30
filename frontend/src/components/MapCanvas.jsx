@@ -111,15 +111,15 @@ export default function MapCanvas(props) {
           ? `${it.price.toLocaleString()} ${it.currency_code}` : "•";
         el.textContent = priceText;
         el.style.cssText =
-          "background:#0b5fff;color:#fff;border:2px solid #fff;" +
+          "background:var(--primary);color:var(--on-primary);border:2px solid var(--surface);" +
           "border-radius:9999px;padding:4px 10px;font-weight:800;" +
-          "font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer";
+          "font-size:12px;box-shadow:0 4px 14px var(--media-overlay);cursor:pointer";
         const dist = it.distance_km !== null
           ? `<div>${escapeHtml(it.distance_km)} ${escapeHtml(tr("كم"))}</div>` : "";
         const popup = new maplibregl.Popup({ offset: 18 }).setHTML(
           `<div dir="auto"><div style="font-weight:700">${escapeHtml(it.title)}</div>` +
           (it.price !== null && it.price > 0
-            ? `<div style="color:#0b5fff;font-weight:800">${escapeHtml(it.price.toLocaleString())} ${escapeHtml(it.currency_code)}</div>` : "") +
+            ? `<div style="color:var(--primary-text);font-weight:800">${escapeHtml(it.price.toLocaleString())} ${escapeHtml(it.currency_code)}</div>` : "") +
           (it.city ? `<div>${escapeHtml(it.city)}</div>` : "") + dist +
           `<a href="/listing/${encodeURIComponent(it.id)}">${escapeHtml(tr("عرض الإعلان"))}</a></div>`);
         const marker = new maplibregl.Marker({ element: el })
@@ -129,8 +129,8 @@ export default function MapCanvas(props) {
       if (myPos) {
         const el = document.createElement("div");
         el.style.cssText =
-          "width:16px;height:16px;border-radius:9999px;background:#2563eb;" +
-          "border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.25)";
+          "width:16px;height:16px;border-radius:9999px;background:var(--primary);" +
+          "border:3px solid var(--surface);box-shadow:0 0 0 6px var(--primary-tint)";
         const marker = new maplibregl.Marker({ element: el })
           .setLngLat(myPos)
           .setPopup(new maplibregl.Popup({ offset: 14 })
@@ -164,7 +164,7 @@ export default function MapCanvas(props) {
       <div ref={containerRef} className="w-full h-full" data-testid="map-canvas" />
       {mapError && (
         <div className="absolute top-3 inset-x-0 flex justify-center pointer-events-none">
-          <span className="rounded-full bg-red-600/90 text-white px-3 py-1.5 text-xs font-arabic shadow" role="alert">
+          <span className="rounded-full bg-[var(--danger)]/90 text-[var(--on-danger)] px-3 py-1.5 text-xs font-arabic shadow" role="alert">
             {tr("تعذر تحميل بلاطات الخريطة")}
           </span>
         </div>

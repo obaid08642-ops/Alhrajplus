@@ -5,6 +5,7 @@ import { Flag, ShieldAlert, X } from "lucide-react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { parseChatBlockedError, chatAppealPayload } from "../reportReasons";
+import { useThemeMode } from "../ThemeContext";
 
 // Slice B (competitor gap batch 1): chat scam-warning banner —
 // mobile mirror of web ChatSafetyBanner.js. Server flags risky
@@ -86,7 +87,7 @@ export function flaggedSafetyOf(messages, currentUserId) {
   return { latest, latestId: plainMessageIdOf(safeGet(latest, "id")), codes };
 }
 
-export default function ChatSafetyBannerMobile(props) {
+export default function ChatSafetyBannerMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const messages = safeGet(props, "messages");
   const currentUserId = safeGet(props, "currentUserId");
   const t = safeTOf(i18nOf());
@@ -120,7 +121,7 @@ export default function ChatSafetyBannerMobile(props) {
 
   return (
     <View style={styles.banner} testID="chat-safety-banner">
-      <ShieldAlert size={20} color="#D97706" />
+      <ShieldAlert size={20} color={palette.warning} />
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>
           {t("تحذير سلامة: قد تكون هذه المحادثة محاولة احتيال")}
@@ -142,7 +143,7 @@ export default function ChatSafetyBannerMobile(props) {
             accessibilityRole="button" accessibilityLabel={t("إبلاغ عن الرسالة")}
             accessibilityState={{ disabled: busy || reportedFor === flagged.latestId }}
             testID="chat-safety-report-btn">
-            <Flag size={14} color="#fff" />
+            <Flag size={14} color={palette.onMedia} />
             <Text style={styles.reportText}>{t("إبلاغ عن الرسالة")}</Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -157,13 +158,13 @@ export default function ChatSafetyBannerMobile(props) {
         accessibilityRole="button"
         accessibilityLabel={t("إخفاء التحذير")}
         testID="chat-safety-dismiss-btn" hitSlop={8}>
-        <X size={16} color="#78716C" />
+        <X size={16} color={palette.textMuted} />
       </TouchableOpacity>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   banner: {
     flexDirection: "row",
     gap: 8,
@@ -172,26 +173,26 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(217,119,6,0.45)",
-    backgroundColor: "rgba(245,158,11,0.12)",
+    borderColor: palette.primaryTintBg,
+    backgroundColor: palette.warningBg,
   },
-  title: { fontSize: 14, fontWeight: "800", color: "#92400E", textAlign: "right" },
-  body: { fontSize: 12, color: "#57534E", marginTop: 2, textAlign: "right" },
+  title: { fontSize: 14, fontWeight: "800", color: palette.warning, textAlign: "right" },
+  body: { fontSize: 12, color: palette.textMuted, marginTop: 2, textAlign: "right" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   chip: {
-    fontSize: 11, fontWeight: "700", color: "#92400E",
-    backgroundColor: "rgba(245,158,11,0.18)",
+    fontSize: 11, fontWeight: "700", color: palette.warning,
+    backgroundColor: palette.warningBg,
     borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2,
     overflow: "hidden",
   },
   actions: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 10 },
   reportBtn: {
     flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: "#DC2626", borderRadius: 999,
+    backgroundColor: palette.danger, borderRadius: 999,
     paddingHorizontal: 12, paddingVertical: 6,
   },
-  reportText: { color: "#fff", fontSize: 12, fontWeight: "800" },
-  link: { color: "#B45309", fontSize: 12, fontWeight: "800", textDecorationLine: "underline" },
+  reportText: { color: palette.onMedia, fontSize: 12, fontWeight: "800" },
+  link: { color: palette.warning, fontSize: 12, fontWeight: "800", textDecorationLine: "underline" },
 });
 
 // Task B: hard-block verdict + appeal-safe notice (mobile mirror).
@@ -218,7 +219,7 @@ const BLOCK_LABELS = {
   otp_code: (t) => t("رمز تحقق"),
 };
 
-export function ChatBlockedNoticeMobile(props) {
+export function ChatBlockedNoticeMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const blocked = safeGet(props, "blocked");
   const draftText = safeGet(props, "draftText");
   const receiverId = safeGet(props, "receiverId");
@@ -240,11 +241,11 @@ export function ChatBlockedNoticeMobile(props) {
     }
   };
   return (
-    <View style={[styles.banner, { borderColor: "rgba(220,38,38,0.45)", backgroundColor: "rgba(220,38,38,0.10)" }]}
+    <View style={[styles.banner, { borderColor: palette.dangerBg, backgroundColor: palette.dangerBg }]}
       testID="chat-blocked-notice">
-      <ShieldAlert size={20} color="#DC2626" />
+      <ShieldAlert size={20} color={palette.danger} />
       <View style={{ flex: 1 }}>
-        <Text style={[styles.title, { color: "#991B1B" }]}>
+        <Text style={[styles.title, { color: palette.danger }]}>
           {t("لم تُرسل الرسالة: محتوى محظور في المحادثة")}
         </Text>
         <Text style={styles.body}>
@@ -253,13 +254,13 @@ export function ChatBlockedNoticeMobile(props) {
             : t("عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.")}
         </Text>
         {appealState === "sent" ? (
-          <Text style={[styles.body, { color: "#047857", fontWeight: "800" }]}
+          <Text style={[styles.body, { color: palette.success, fontWeight: "800" }]}
             accessibilityRole="text" testID="chat-blocked-appeal-result">
             {t("تم إرسال طلب المراجعة — لم تُرسل الرسالة")}
           </Text>
         ) : null}
         {appealState === "error" ? (
-          <Text style={[styles.body, { color: "#DC2626", fontWeight: "800" }]}
+          <Text style={[styles.body, { color: palette.danger, fontWeight: "800" }]}
             accessibilityRole="alert" testID="chat-blocked-appeal-error">
             {t("تعذر إرسال طلب المراجعة")}
           </Text>
@@ -295,7 +296,7 @@ export function ChatBlockedNoticeMobile(props) {
         accessibilityRole="button"
         accessibilityLabel={t("إخفاء التحذير")}
         testID="chat-blocked-dismiss-btn" hitSlop={8}>
-        <X size={16} color="#78716C" />
+        <X size={16} color={palette.textMuted} />
       </TouchableOpacity>
     </View>
   );

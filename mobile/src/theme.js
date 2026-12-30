@@ -1,116 +1,214 @@
-// Design tokens — Phase 6 slice 6A: values unified with web
-// frontend/src/index.css (:root light / .dark). Parity is enforced by
-// tools/check_design_tokens.py; change both sides together.
-// Primary = web-parity medium sky-blue (#4FB6E6 → #2196D9 hover) applied
-// across BOTH top header AND bottom tab bar. FAB stays brand gold so
-// the central "create listing" CTA pops against the primary blue surface.
+// Shaary identity tokens — batch 1 (Phase 4 S22/S23).
+// Values mirror web frontend/src/index.css (:root light; dark overrides
+// in ThemeContext.js darkColors). Parity + contrast enforced by
+// tools/check_design_tokens.py. Brief: docs/design/shaary-design-brief.md
+// + owner decisions 2026-12-30 (active icon darker orange #C24E00,
+// notify count black text, category background very light orange).
+// Legacy keys (brandNavy/brandGold/brandSky/accent/primaryDeep) are
+// aliases onto identity values so old screens recolor, not break.
 export const colors = {
-    // PRIMARY — medium sky blue (matches web's --primary).
-    primary: "#4FB6E6",
-    primaryHover: "#2196D9",   // deeper hover state — used by gradient & pressed.
-    primaryDeep: "#0F1B3A",    // navy text/icon on light surfaces (AAA contrast).
-    primaryFg: "#FFFFFF",      // text/icons sitting ON the primary surface.
-
-    // ACCENT — brand gold. RESERVED for the central "create listing" FAB
-    // in the tab bar and tiny attention dots. Do NOT use anywhere else.
-    accent: "#D4AF37",
-    // Fixed brand identity (same in both themes; web --brand-*).
-    brandNavy: "#0A1128",
-    brandGold: "#D4AF37",
-    brandSky: "#4FB6E6",
-    accentHover: "#B8941F",
-    accentFg: "#FFFFFF",
-    info: "#2563EB",
-    focusRing: "#0F1B3A",
-
-    // Surfaces — pure white background + soft off-white card surface.
-    bg: "#F1F6FA",
+    primary: "#FF6A00",
+    primaryHover: "#E65F00",
+    primaryStrong: "#C24E00",
+    primaryText: "#B34700",
+    primaryTint: "#FFB88A",
+    primaryTintBg: "#FFF1E6",
+    categoryBg: "#FFF1E6",
+    primaryFg: "#161616",
+    onPrimary: "#161616",
+    primaryDeep: "#C24E00",
+    lime: "#C6F432",
+    onLime: "#161616",
+    notify: "#F4544A",
+    onNotify: "#161616",
+    accent: "#C6F432",
+    accentHover: "#C6F432",
+    accentFg: "#161616",
+    info: "#B34700",
+    focusRing: "#C24E00",
+    bg: "#F5F5F7",
     surface: "#FFFFFF",
-    surfaceCard: "#FFFFFF",    // cards sit on the tinted bg
-    surfaceElevated: "#E8F2FA",
-
-    // Text — deep navy on white passes AAA.
-    text: "#0F172A",
-    textMuted: "#475569",
-    textSubtle: "#64748B",
-
-    // Border — kept very light so soft shadows do the work.
-    border: "#CBD5E1",
-    borderSubtle: "#E2E8F0",
-
-    // Semantics
-    success: "#10B981",
-    danger:  "#EF4444",
-    warning: "#F59E0B",
-
-    // Bottom nav — when tab bar background is primary blue, active=white
-    // (high-contrast pill highlight) and inactive=white at 70% opacity.
-    navActive: "#FFFFFF",
-    navInactive: "rgba(255,255,255,0.72)",
-    navBg: "#4FB6E6",
-
-    // Legacy alias kept so older screens compile until migration finishes.
-    secondary: "#0A1128",
+    surfaceCard: "#FFFFFF",
+    surfaceElevated: "#FFFFFF",
+    surfaceSunken: "#ECECF0",
+    text: "#161616",
+    textMuted: "#5F5F66",
+    textSubtle: "#5F5F66",
+    border: "#E5E5EA",
+    borderSubtle: "#EFEFF2",
+    borderStrong: "#C9C9D1",
+    success: "#1B7F4B",
+    danger: "#C62828",
+    onDanger: "#FFFFFF",
+    onSuccess: "#FFFFFF",
+    onWarning: "#FFFFFF",
+    onMedia: "#FFFFFF",
+    dangerBg: "#FDECEA",
+    successBg: "#EAF6EF",
+    warningBg: "#FFF4D6",
+    mediaOverlay: "rgba(22,22,22,0.60)",
+    onMediaSoft: "rgba(255,255,255,0.16)",
+    warning: "#B45309",
+    navActive: "#C24E00",
+    navInactive: "#5F5F66",
+    navBg: "#FFFFFF",
+    navFg: "#161616",
+    navActiveBg: "#FFF1E6",
+    secondary: "#161616",
+    secondaryFg: "#FFFFFF",
+    bubbleOwn: "#FFB88A",
+    onBubbleOwn: "#161616",
+    bubbleOther: "#FFFFFF",
+    onBubbleOther: "#161616",
+    skeleton: "#E9E9EE",
+    skeletonHighlight: "#F5F5F7",
+    brandNavy: "#161616",
+    brandGold: "#C6F432",
+    brandSky: "#FF6A00",
+    brandOrange: "#FF6A00",
+    brandBlack: "#161616",
+    brandLime: "#C6F432",
 };
 
-// Unified radius scale — Phase 4 mandate: every card / button / image in 16-24.
-// `sm` is reserved for chips/badges; full=pill.
-export const radius = { sm: 12, md: 16, lg: 20, xl: 24, "2xl": 28, "3xl": 32, full: 999 };
+export const darkColors = {
+    primary: "#FF7A1A",
+    primaryHover: "#FF8A33",
+    primaryStrong: "#FF7A1A",
+    primaryText: "#FF7A1A",
+    primaryTint: "#7A3D12",
+    primaryTintBg: "#2A1A0E",
+    categoryBg: "#2A1A0E",
+    primaryFg: "#161616",
+    onPrimary: "#161616",
+    primaryDeep: "#FF7A1A",
+    lime: "#C6F432",
+    onLime: "#161616",
+    notify: "#F4544A",
+    onNotify: "#161616",
+    accent: "#C6F432",
+    accentHover: "#C6F432",
+    accentFg: "#161616",
+    info: "#FF7A1A",
+    focusRing: "#FF7A1A",
+    bg: "#0F0F10",
+    surface: "#1C1C1E",
+    surfaceCard: "#1C1C1E",
+    surfaceElevated: "#242426",
+    surfaceSunken: "#161618",
+    text: "#F5F5F7",
+    textMuted: "#A1A1A8",
+    textSubtle: "#A1A1A8",
+    border: "#2C2C2E",
+    borderSubtle: "#242426",
+    borderStrong: "#3A3A3C",
+    success: "#4CC38A",
+    danger: "#FF6B6B",
+    onDanger: "#161616",
+    onSuccess: "#161616",
+    onWarning: "#161616",
+    onMedia: "#FFFFFF",
+    dangerBg: "#3A1714",
+    successBg: "#12301F",
+    warningBg: "#33270A",
+    mediaOverlay: "rgba(22,22,22,0.60)",
+    onMediaSoft: "rgba(255,255,255,0.16)",
+    warning: "#F5B544",
+    navActive: "#FF7A1A",
+    navInactive: "#A1A1A8",
+    navBg: "#1C1C1E",
+    navFg: "#F5F5F7",
+    navActiveBg: "#2A1A0E",
+    secondary: "#F5F5F7",
+    secondaryFg: "#161616",
+    bubbleOwn: "#7A3D12",
+    onBubbleOwn: "#F5F5F7",
+    bubbleOther: "#1C1C1E",
+    onBubbleOther: "#F5F5F7",
+    skeleton: "#242426",
+    skeletonHighlight: "#2C2C2E",
+    brandNavy: "#161616",
+    brandGold: "#C6F432",
+    brandSky: "#FF6A00",
+    brandOrange: "#FF6A00",
+    brandBlack: "#161616",
+    brandLime: "#C6F432",
+};
 
-// Spacing scale: fail closed to 0 for non-number/non-finite input (a
-// throwing valueOf must not crash layout) and clamp to a sane layout range
-// instead of emitting NaN/Infinity/huge dimensions.
+// Brief radii: cards 20, category squares 22, buttons/fields pill.
+export const radius = { sm: 12, md: 16, lg: 20, card: 20, category: 22, xl: 24, "2xl": 28, "3xl": 32, full: 999 };
+
 export const space = (n) => {
     if (typeof n !== "number" || !Number.isFinite(n)) return 0;
     const clamped = Math.min(64, Math.max(-16, n)) * 4;
     return clamped === 0 ? 0 : clamped;
 };
 
+export const PAGE_MARGIN = 14;
+export const TOUCH_MIN = 44;
+
+// Identity fonts. Files ship in mobile/assets/fonts/ and load through
+// expo-font in src/fonts.js; until loaded (or if loading fails) the
+// family names below simply fall back to the system font — no crash,
+// no blank text. Urdu/Hindi/Bengali glyphs are not covered by
+// Readex/Plex Arabic: scriptFontFamily names the system script fonts.
 export const font = {
-    family: "System",
-    arabic:      { fontWeight: "700" },
-    arabicBlack: { fontWeight: "900" },
-    body:        { fontWeight: "400" },
-    caption:     { fontSize: 13, fontWeight: "600" },
-    label:       { fontSize: 12, fontWeight: "700" },
-    title:       { fontSize: 22, fontWeight: "800" },
+    family: "IBMPlexSansArabic_400Regular",
+    headingFamily: "ReadexPro_700Bold",
+    bodyFamily: "IBMPlexSansArabic_400Regular",
+    bodyBoldFamily: "IBMPlexSansArabic_700Bold",
+    scriptFontFamily: {
+        ur: "NotoNastaliqUrdu",
+        hi: "NotoSansDevanagari",
+        bn: "NotoSansBengali",
+    },
+    arabic: { fontFamily: "ReadexPro_700Bold", fontWeight: "700" },
+    arabicBlack: { fontFamily: "ReadexPro_700Bold", fontWeight: "700" },
+    body: { fontFamily: "IBMPlexSansArabic_400Regular", fontWeight: "400", fontSize: 15 },
+    bodyBold: { fontFamily: "IBMPlexSansArabic_700Bold", fontWeight: "700", fontSize: 15 },
+    h1: { fontFamily: "ReadexPro_700Bold", fontWeight: "700", fontSize: 24 },
+    h2: { fontFamily: "ReadexPro_700Bold", fontWeight: "700", fontSize: 19 },
+    caption: { fontFamily: "IBMPlexSansArabic_400Regular", fontSize: 13, fontWeight: "400" },
+    label: { fontFamily: "IBMPlexSansArabic_700Bold", fontSize: 11, fontWeight: "700" },
+    title: { fontFamily: "ReadexPro_700Bold", fontSize: 19, fontWeight: "700" },
 };
 
-// Soft, blurred shadows — replace hard borders. All shadows tinted with the
-// primary baby blue so cards feel cohesive.
+export const motion = {
+    standard: 220,
+    spring: { damping: 18, stiffness: 220, mass: 0.9 },
+};
+
+// Neutral soft shadows (identity black), no colored glow.
 export const shadow = {
     card: {
-        // Owner-mandated card shadow — soft, diffused, primary-blue tinted.
-        shadowColor: "#01c9ff",
+        shadowColor: "#161616",
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.08,
+        shadowOpacity: 0.06,
         shadowRadius: 12,
         elevation: 3,
     },
     cardLarge: {
-        shadowColor: "#0F1B3A",
+        shadowColor: "#161616",
         shadowOffset: { width: 0, height: 12 },
         shadowOpacity: 0.10,
         shadowRadius: 28,
         elevation: 8,
     },
     fab: {
-        // Gold-tinted glow for the central create-listing FAB.
-        shadowColor: "#D4AF37",
+        shadowColor: "#161616",
         shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.40,
+        shadowOpacity: 0.22,
         shadowRadius: 24,
         elevation: 14,
     },
     nav: {
-        shadowColor: "#0F1B3A",
+        shadowColor: "#161616",
         shadowOffset: { width: 0, height: 10 },
         shadowOpacity: 0.10,
         shadowRadius: 30,
         elevation: 10,
     },
     soft: {
-        shadowColor: "#0F1B3A",
+        shadowColor: "#161616",
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.05,
         shadowRadius: 8,
@@ -118,29 +216,25 @@ export const shadow = {
     },
 };
 
-// Backwards-compat: many screens import `theme.colors`, `theme.radius`, etc.
 export const theme = {
     colors: {
         ...colors,
-        primaryDark: colors.primaryDeep,
-        bgDark: "#0A1128",
-        surfaceDark: "#151E32",
-        surfaceElevatedDark: "#1E293B",
-        textDark: "#F8FAFC",
-        textMutedDark: "#94A3B8",
-        borderDark: "#334155",
-        info: colors.info,
-        focusRing: colors.focusRing,
+        primaryDark: colors.primaryStrong,
+        bgDark: darkColors.bg,
+        surfaceDark: darkColors.surface,
+        surfaceElevatedDark: darkColors.surfaceElevated,
+        textDark: darkColors.text,
+        textMutedDark: darkColors.textMuted,
+        borderDark: darkColors.border,
     },
     radius,
     font,
     space,
     spacing: space,
     shadow,
+    motion,
 };
 
-// Design tokens are shared by every screen: freeze them (deep) so one
-// screen accidentally mutating a token cannot pollute the whole app.
 function deepFreeze(value) {
     if (value && (typeof value === "object" || typeof value === "function")
         && !Object.isFrozen(value)) {
@@ -150,8 +244,10 @@ function deepFreeze(value) {
     return value;
 }
 deepFreeze(colors);
+deepFreeze(darkColors);
 deepFreeze(radius);
 deepFreeze(space);
 deepFreeze(font);
 deepFreeze(shadow);
+deepFreeze(motion);
 deepFreeze(theme);

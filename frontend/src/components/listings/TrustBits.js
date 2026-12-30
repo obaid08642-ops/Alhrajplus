@@ -119,7 +119,7 @@ export function DisclosureField({ category, declaration, onChange, error }) {
             className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-3">
             <div>
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[var(--primary)]" />
+                    <ShieldCheck className="w-4 h-4 text-[var(--primary-text)]" />
                     {tr("الإفصاح عن العيوب")}
                 </h3>
                 <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1">
@@ -141,7 +141,7 @@ export function DisclosureField({ category, declaration, onChange, error }) {
                                     aria-pressed={active}
                                     onClick={() => toggle(code)}
                                     className={`px-3 py-1.5 rounded-full border text-xs font-arabic font-bold transition-colors min-h-12 ${active
-                                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/50"
+                                        ? "bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/50"
                                         : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
                                     {tr(DEFECT_LABELS[code])}
                                 </button>
@@ -257,13 +257,13 @@ export function RiskPreviewPanel({ draft, countryCode }) {
     if (!state) return null;
     const { levelKey, reasons } = state;
     const tone = state.scored && result.level === "high"
-        ? "border-amber-500/50 bg-amber-500/5"
+        ? "border-[var(--warning)]/50 bg-[var(--warning)]/5"
         : "border-[var(--border)] bg-[var(--surface)]";
     return (
         <div data-testid="risk-preview-panel"
             className={`mt-3 rounded-2xl border p-3 space-y-2 ${tone}`}>
             <div className="flex flex-wrap items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                <ShieldAlert className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
                 <span className="font-arabic font-bold text-sm text-[var(--text)]">
                     {tr("فحص الثقة قبل النشر")}
                 </span>
@@ -284,7 +284,7 @@ export function RiskPreviewPanel({ draft, countryCode }) {
                     {reasons.map((key) => (
                         <li key={key}
                             className="text-xs font-arabic-body text-[var(--text)] flex gap-1.5">
-                            <TriangleAlert className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400 mt-px" />
+                            <TriangleAlert className="w-3.5 h-3.5 shrink-0 text-[var(--warning)] mt-px" />
                             {tr(key)}
                         </li>
                     ))}
@@ -304,7 +304,7 @@ export function RiskPreviewPanel({ draft, countryCode }) {
             )}
             {state.routesToReview && (
                 <p data-testid="risk-review-note"
-                    className="text-xs font-arabic-body font-bold text-amber-700 dark:text-amber-300">
+                    className="text-xs font-arabic-body font-bold text-[var(--warning)] ">
                     {tr("قد يحتاج إعلانك مراجعة يدوية قبل النشر — عدّل النقاط أعلاه لتسريع النشر. المراجعة ليست رفضًا.")}
                 </p>
             )}
@@ -322,7 +322,7 @@ export function DisclosureBlock({ disclosure }) {
     return (
         <section data-testid="disclosure-block" className={cardCls}>
             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-1 flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[var(--primary)]" />
+                <ShieldCheck className="w-5 h-5 text-[var(--primary-text)]" />
                 {tr("الإفصاح عن العيوب")}
             </h2>
             <p className="text-xs font-arabic-body text-[var(--text-muted)] mb-3">
@@ -330,7 +330,7 @@ export function DisclosureBlock({ disclosure }) {
             </p>
             {disclosure.status === "not_declared" && (
                 <p data-testid="disclosure-not-declared"
-                    className="text-sm font-arabic-body font-bold text-amber-700 dark:text-amber-300">
+                    className="text-sm font-arabic-body font-bold text-[var(--warning)] ">
                     {tr("لم يُفصح البائع عن العيوب — اسأله عن حالة السلعة قبل الشراء.")}
                 </p>
             )}
@@ -347,7 +347,7 @@ export function DisclosureBlock({ disclosure }) {
                         return (
                             <li key={item.code}
                                 className="flex flex-wrap items-baseline gap-2 text-sm font-arabic-body">
-                                <span className="inline-flex px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                                <span className="inline-flex px-2.5 py-1 rounded-full bg-[var(--warning)]/10 border border-[var(--warning)]/40 text-[var(--warning)] text-xs font-bold">
                                     {key ? tr(key) : safeText(item.code, 64)}
                                 </span>
                                 {item.note && (
@@ -426,7 +426,7 @@ export function PricePercentileBadge({ block }) {
         </>
     );
     const cls = norm.warning
-        ? "block rounded-2xl border border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-200 p-3"
+        ? "block rounded-2xl border border-[var(--warning)]/60 bg-[var(--warning)]/10 text-[var(--warning)] p-3"
         : "block rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] p-3";
     return norm.warning ? (
         <Link to="/safety" data-testid="price-percentile-badge" className={cls}>
@@ -452,7 +452,7 @@ export function SafetyTipsList({ tips }) {
             {shown.map((key) => (
                 <li key={key}
                     className="text-xs font-arabic-body text-[var(--text)] flex gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[var(--primary)] mt-px" />
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[var(--primary-text)] mt-px" />
                     {tr(key)}
                 </li>
             ))}
@@ -508,12 +508,12 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3"
+        <div className="fixed inset-0 z-50 bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3"
             role="dialog" aria-modal="true" aria-label={tr("موعد معاينة آمن")} ref={trapRef} data-testid="viewing-dialog">
             <div className="bg-[var(--surface)] rounded-3xl border border-[var(--border)] w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                     <h2 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2">
-                        <CalendarClock className="w-5 h-5 text-[var(--primary)]" />
+                        <CalendarClock className="w-5 h-5 text-[var(--primary-text)]" />
                         {tr("موعد معاينة آمن")}
                     </h2>
                     <button type="button"
@@ -557,7 +557,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                 </label>
                 <SafeMeetingChecklist scope={safeId(listing?.id) || "general"} place={place} when={when} title={safeText(listing?.title, 200)} />
                 <Link to="/safety"
-                    className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline inline-flex items-center min-h-12">
+                    className="text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline inline-flex items-center min-h-12">
                     {tr("مركز السلامة")}
                 </Link>
                 {err && (
@@ -616,7 +616,7 @@ export function SafeMeetingChecklist({ scope = "general", place = "", when = "",
         if (cleanPlace) lines.push(`${tr("مكان عام للمقابلة")}: ${cleanPlace}`);
         if (cleanWhen) lines.push(`${tr("موعد المعاينة")}: ${cleanWhen}`);
         for (const code of SAFE_MEETING_CHECKLIST_CODES) {
-            lines.push(`${checked.includes(code) ? "☑" : "☐"} ${tr(SAFETY_TIP_LABELS[code])}`);
+            lines.push(`${checked.includes(code) ? "[x]" : "[ ]"} ${tr(SAFETY_TIP_LABELS[code])}`);
         }
         const text = lines.join("\n");
         try {
@@ -640,7 +640,7 @@ export function SafeMeetingChecklist({ scope = "general", place = "", when = "",
         <section data-testid="safe-meeting-checklist" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[var(--primary)]" />
+                    <ShieldCheck className="w-4 h-4 text-[var(--primary-text)]" />
                     {tr("قائمة اللقاء الآمن")}
                 </h3>
                 <span data-testid="safe-meeting-progress" className="text-xs font-arabic-body text-[var(--text-muted)]">

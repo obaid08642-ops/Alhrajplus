@@ -148,6 +148,16 @@ function _cleanQuality(value) {
  * @param {string} url  Original image URL.
  * @param {object} opts { w?: number, h?: number, q?: string|number, dpr?: number|"auto", crop?: string }
  */
+// S21 data saver: manual toggle, Save-Data, or 2g/3g effective type
+// caps width/quality so weak networks download thumbs, not originals.
+export function dataSaverActive() {
+    try {
+        if (localStorage.getItem("hp_data_saver") === "1") return true;
+        const c = navigator.connection;
+        if (c && (c.saveData === true || ["slow-2g", "2g", "3g"].includes(c.effectiveType))) return true;
+    } catch (_) {}
+    return false;
+}
 export function optimizeImage(url, opts = {}) {
     if (!url || typeof url !== "string") return url;
     const u = _cloudinaryUrl(url);
@@ -158,13 +168,15 @@ export function optimizeImage(url, opts = {}) {
     const info = _uploadInfo(u);
     if (_alreadyTransformed(u) || !info || info.signed) return _stripCreds(u, url);
     const options = opts && typeof opts === "object" ? opts : {};
-    const w = _cleanDim(_field(options, "w"));
+    const saver = dataSaverActive();
+    let w = _cleanDim(_field(options, "w"));
+    if (saver) w = Math.min(w || 400, 400);
     const h = _cleanDim(_field(options, "h"));
     const crop = _field(options, "crop");
     // The documented q option was silently ignored (always q_auto).
-    const parts = ["f_auto", _cleanQuality(_field(options, "q"))];
+    const parts = ["f_auto", saver && !_field(options, "q") ? "q_auto:low" : _cleanQuality(_field(options, "q"))];
     // dpr_auto lets Cloudinary pick the right resolution for retina/2x/3x displays.
-    parts.push(_cleanDpr(_field(options, "dpr")));
+    parts.push(saver ? "dpr_1" : _cleanDpr(_field(options, "dpr")));
     if (w) parts.push(`w_${w}`);
     if (h) parts.push(`h_${h}`);
     if (typeof crop === "string" && _CROP_MODES.has(crop)) {

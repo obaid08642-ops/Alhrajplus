@@ -9,6 +9,7 @@ import { Globe2, Check, X } from "lucide-react-native";
 import { useCountry } from "../CountryContext";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 
 // Malformed-context guards: only real country records with a plain
 // string code may render or be picked — never an object/array code
@@ -87,7 +88,7 @@ export function currentCountryOf(current) {
     return Object.freeze({ code: /^[A-Za-z0-9_-]+$/.test(code) ? code : "", flag });
 }
 
-export default function CountrySwitcher(props = {}) {
+export default function CountrySwitcher(props = {}) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   // Omitted/null props, throwing prop getters, and a missing or
   // throwing i18n/country context render the pill with no rows
   // instead of crashing the host screen.
@@ -110,8 +111,8 @@ export default function CountrySwitcher(props = {}) {
   return <>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("اختر الدولة")} onPress={() => setOpen(true)} style={[styles.btn, light && styles.btnLight]} testID="country-switcher-btn" activeOpacity={0.85} hitSlop={6}>
                 {cur?.flag ? <Text style={[styles.flag, light && {
-        color: "#fff"
-      }]}>{cur.flag}</Text> : <Globe2 size={18} color={light ? "#fff" : colors.text} />}
+        color: palette.onMedia
+      }]}>{cur.flag}</Text> : <Globe2 size={18} color={light ? palette.surface : palette.text} />}
                 {/* Show country name only when there's room — compact pill in tight headers */}
             </TouchableOpacity>
 
@@ -121,12 +122,12 @@ export default function CountrySwitcher(props = {}) {
                         <View style={styles.sheetHead}>
                             <Text style={styles.sheetTitle}>{t("اختر الدولة")}</Text>
                             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={closeSheet} accessibilityState={{ disabled: picking }} disabled={picking} hitSlop={8} testID="country-switcher-close">
-                                <X size={20} color={colors.textMuted} />
+                                <X size={20} color={palette.textMuted} />
                             </TouchableOpacity>
                         </View>
                         <FlatList data={rows} keyExtractor={c => c.code} renderItem={({
             item
-          }) => {
+          }) => { const { palette } = useThemeMode();
             const isCur = !!cur?.code && cur.code.toUpperCase() === item.code.toUpperCase();
             return <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name_ar} accessibilityState={{ selected: isCur, disabled: picking }} disabled={picking} onPress={async () => {
               if (pickingRef.current || typeof setCountry !== "function") return;
@@ -147,12 +148,12 @@ export default function CountrySwitcher(props = {}) {
                 flex: 1
               }}>
                                             <Text style={[styles.rowName, isCur && {
-                  color: colors.primary,
+                  color: palette.primary,
                   fontWeight: "900"
                 }]}>{item.name_ar}</Text>
                                             <Text style={styles.rowSub}>{item.currency_code} • {item.code}</Text>
                                         </View>
-                                        {isCur && <Check size={18} color={colors.primary} />}
+                                        {isCur && <Check size={18} color={palette.primary} />}
                                     </TouchableOpacity>;
           }} style={{
             maxHeight: 420
@@ -162,21 +163,21 @@ export default function CountrySwitcher(props = {}) {
             </Modal>
         </>;
 }
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   btn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: colors.surface,
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: palette.border,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 7
   },
   btnLight: {
-    backgroundColor: "rgba(255,255,255,0.15)",
-    borderColor: "rgba(255,255,255,0.3)"
+    backgroundColor: palette.onMediaSoft,
+    borderColor: palette.onMediaSoft
   },
   flag: {
     fontSize: 16
@@ -184,22 +185,22 @@ const styles = StyleSheet.create({
   code: {
     fontSize: 11,
     fontWeight: "800",
-    color: colors.text,
+    color: palette.text,
     maxWidth: 80
   },
   sheetBg: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.40)",
+    backgroundColor: palette.mediaOverlay,
     justifyContent: "center",
     alignItems: "stretch",
     paddingHorizontal: 20
   },
   sheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 20,
     padding: 14,
     maxHeight: "75%",
-    shadowColor: "#89CFF0",
+    shadowColor: palette.primaryTint,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.18,
     shadowRadius: 24,
@@ -215,7 +216,7 @@ const styles = StyleSheet.create({
   sheetTitle: {
     fontSize: 16,
     fontWeight: "900",
-    color: colors.text
+    color: palette.text
   },
   row: {
     flexDirection: "row",
@@ -224,10 +225,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 8,
     borderBottomWidth: 1,
-    borderColor: colors.border
+    borderColor: palette.border
   },
   rowActive: {
-    backgroundColor: "rgba(137,207,240,0.08)"
+    backgroundColor: palette.primaryTintBg
   },
   rowFlag: {
     fontSize: 26
@@ -235,11 +236,11 @@ const styles = StyleSheet.create({
   rowName: {
     fontSize: 14,
     fontWeight: "700",
-    color: colors.text
+    color: palette.text
   },
   rowSub: {
     fontSize: 11,
-    color: colors.textMuted,
+    color: palette.textMuted,
     marginTop: 1
   }
 });

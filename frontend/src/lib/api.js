@@ -352,6 +352,17 @@ function configUrl(config) {
 }
 api.interceptors.response.use(
     (res) => {
+        // S21: public read-cache stamp from the service worker —
+        // surface "last updated" instead of pretending stale is live.
+        try {
+            const cachedAt = res?.headers?.["x-shaary-cached-at"];
+            if (cachedAt && typeof window !== "undefined") {
+                window.__shaaryCachedAt = Number(cachedAt) || null;
+                window.dispatchEvent(new CustomEvent("shaary:cached-data", {
+                    detail: { cachedAt: window.__shaaryCachedAt },
+                }));
+            }
+        } catch (_) {}
         try {
             // Capture tokens ONLY from auth endpoints (login, register,
             // refresh, google/oauth callback): any other response carrying

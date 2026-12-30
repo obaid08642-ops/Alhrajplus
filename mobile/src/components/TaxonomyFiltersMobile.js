@@ -12,7 +12,9 @@ import { X } from "lucide-react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
-import { colors } from "../theme";
+import { colors, font } from "../theme";
+import { useThemeMode } from "../ThemeContext";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // FlatList perf defaults — defined once at module scope.
 const FLAT_PERF = Object.freeze({
@@ -174,6 +176,11 @@ function fetchCatalog(rawName, rawLang, rawCountry) {
 }
 
 export default function TaxonomyFiltersMobile(props) {
+  let palette = colors;
+  try { palette = { ...colors, ...(useThemeMode()?.palette || {}) }; } catch (_) {}
+  const s = makeStyles(palette);
+  let bottomInset = 20;
+  try { bottomInset = Math.max(20, useSafeAreaInsets()?.bottom || 0); } catch (_) {}
   const category = safeGet(props, "category");
   const subcategory = safeGet(props, "subcategory");
   const value = safeGet(props, "value");
@@ -407,7 +414,7 @@ export default function TaxonomyFiltersMobile(props) {
               onChangeText={(text) => setField(field,
                 { ...range, min: textOf(text, 32) })}
               placeholder={ftype === "date" ? "YYYY-MM-DD" : minLabel}
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={palette.textMuted}
               keyboardType={ftype === "number" ? "numeric" : "default"}
               style={s.input} maxLength={32}
               accessibilityLabel={`${label}: ${minLabel}`}
@@ -419,7 +426,7 @@ export default function TaxonomyFiltersMobile(props) {
               onChangeText={(text) => setField(field,
                 { ...range, max: textOf(text, 32) })}
               placeholder={ftype === "date" ? "YYYY-MM-DD" : maxLabel}
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={palette.textMuted}
               keyboardType={ftype === "number" ? "numeric" : "default"}
               style={s.input} maxLength={32}
               accessibilityLabel={`${label}: ${maxLabel}`}
@@ -437,7 +444,7 @@ export default function TaxonomyFiltersMobile(props) {
           <TextInput
             value={textValue}
             onChangeText={(text) => setField(field, textOf(text, 500))}
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             style={s.input} maxLength={500}
             accessibilityLabel={label}
             testID={`filter-${fieldKey}-input`}
@@ -495,14 +502,14 @@ export default function TaxonomyFiltersMobile(props) {
               <TouchableOpacity key={fKey} onPress={() => setField(f, undefined)}
                 accessibilityRole="button" accessibilityLabel={chipText}
                 style={[s.tag, s.tagActive, { flexDirection: "row", alignItems: "center", gap: 4 }]} testID={`filter-chip-${fKey}`}>
-                <Text style={[s.tagText, s.tagTextActive]}>{chipText}</Text><X size={12} color="#fff" />
+                <Text style={[s.tagText, s.tagTextActive]}>{chipText}</Text><X size={12} color={palette.onPrimary} />
               </TouchableOpacity>
             );
           })}
           <TouchableOpacity onPress={() => emitChange({})} style={s.tag}
             accessibilityRole="button" accessibilityLabel={clearLabel}
             testID="filter-clear-all">
-            <Text style={[s.tagText, { color: colors.danger || "#EF4444" }]}>{clearLabel}</Text>
+            <Text style={[s.tagText, { color: palette.danger }]}>{clearLabel}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -511,13 +518,14 @@ export default function TaxonomyFiltersMobile(props) {
       <Modal visible={!!picker} animationType="slide" transparent
         onRequestClose={() => safeCall(() => setPicker(null))}>
         <View style={s.modalBg}>
-          <View style={s.modalSheet}>
+          <View style={[s.modalSheet, { paddingBottom: bottomInset }]}>
+            <View style={{ alignSelf: "center", width: 44, height: 5, borderRadius: 999, backgroundColor: palette.borderStrong, marginTop: 10 }} />
             <View style={s.modalHead}>
               <Text style={s.modalTitle}>{pickerField ? labelOf(pickerField) : ""}</Text>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel={closeLabel}
                 onPress={() => safeCall(() => setPicker(null))}
                 style={s.modalCloseX} testID="filter-picker-close">
-                <X size={18} color={colors.text} />
+                <X size={18} color={palette.text} />
               </TouchableOpacity>
             </View>
             {allPickerOptions.length > 12 && (
@@ -525,7 +533,7 @@ export default function TaxonomyFiltersMobile(props) {
                 value={textOf(pickerQuery, 200)}
                 onChangeText={(text) => safeCall(() => setPickerQuery(textOf(text, 200)))}
                 placeholder={searchLabel}
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={palette.textMuted}
                 style={[s.input, { margin: 14, marginBottom: 4 }]}
                 maxLength={200} accessibilityLabel={searchLabel}
                 testID="filter-picker-search"
@@ -560,47 +568,47 @@ export default function TaxonomyFiltersMobile(props) {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (palette) => StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   cell: { width: "48.5%" },
   cellFull: { width: "100%" },
-  label: { fontSize: 11, fontWeight: "800", color: colors.textMuted, marginBottom: 4 },
+  label: { fontSize: 13, fontWeight: "800", color: palette.textMuted, marginBottom: 4 },
   input: {
-    flex: 1, backgroundColor: colors.surfaceCard, borderRadius: 14,
-    paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: colors.text,
+    flex: 1, backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999,
+    paddingHorizontal: 16, minHeight: 52, fontSize: 15, color: palette.text,
   },
   rangeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  dash: { color: colors.textMuted, fontSize: 14 },
+  dash: { color: palette.textMuted, fontSize: 14 },
   pickerBtn: {
-    backgroundColor: colors.surfaceCard, borderRadius: 14,
-    paddingHorizontal: 12, paddingVertical: 11,
+    backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999,
+    paddingHorizontal: 16, minHeight: 52, justifyContent: "center",
   },
-  pickerText: { fontSize: 13, fontWeight: "700", color: colors.text },
+  pickerText: { fontSize: 13, fontWeight: "700", color: palette.text },
   tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 },
   tag: {
-    backgroundColor: colors.surfaceCard, paddingHorizontal: 12,
-    paddingVertical: 7, borderRadius: 999,
+    backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, paddingHorizontal: 14,
+    minHeight: 44, justifyContent: "center", borderRadius: 999,
   },
-  tagActive: { backgroundColor: colors.primary },
-  tagText: { fontSize: 12, fontWeight: "700", color: colors.text },
-  tagTextActive: { color: "#fff" },
-  modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
+  tagActive: { backgroundColor: palette.primary },
+  tagText: { fontSize: 12, fontWeight: "700", color: palette.text },
+  tagTextActive: { color: palette.onPrimary },
+  modalBg: { flex: 1, backgroundColor: palette.mediaOverlay, justifyContent: "flex-end" },
   modalSheet: {
-    backgroundColor: colors.surface, borderTopLeftRadius: 28,
+    backgroundColor: palette.surface, borderTopLeftRadius: 28,
     borderTopRightRadius: 28, maxHeight: "80%", paddingBottom: 20,
   },
   modalHead: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    padding: 16, borderBottomWidth: 1, borderColor: colors.border,
+    padding: 16, borderBottomWidth: 1, borderColor: palette.border,
   },
-  modalTitle: { fontSize: 16, fontWeight: "900", color: colors.text },
+  modalTitle: { fontSize: 19, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
   modalCloseX: {
     width: 44, height: 44, borderRadius: 999,
-    backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center",
+    backgroundColor: palette.surfaceElevated, alignItems: "center", justifyContent: "center",
   },
   pickerRow: {
-    paddingHorizontal: 18, paddingVertical: 13,
-    borderBottomWidth: 1, borderColor: colors.border,
+    paddingHorizontal: 18, minHeight: 52, justifyContent: "center",
+    borderBottomWidth: 1, borderColor: palette.border,
   },
-  pickerRowText: { fontSize: 14, fontWeight: "600", color: colors.text },
+  pickerRowText: { fontSize: 14, fontWeight: "600", color: palette.text },
 });

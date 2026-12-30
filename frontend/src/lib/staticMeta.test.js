@@ -11,7 +11,7 @@ function seedHead() {
         '<meta property="og:title" content="home">',
         '<meta property="og:url" content="https://www.shaary.net/">',
         '<meta name="twitter:card" content="summary_large_image">',
-        '<meta name="theme-color" content="#4FB6E6">',
+        '<meta name="theme-color" content="var(--primary)">',
         '<link rel="manifest" href="/manifest.webmanifest">',
         '<script type="application/ld+json">{"@type":"Organization"}</script>',
         // Helmet-owned tags must survive.

@@ -4,25 +4,26 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
-import { useFeatureFlag } from "@/contexts/FeatureFlagsContext";
-
-const FLOATING_FAB_COLOR = "#B7F20A";
-const FLOATING_FAB_FOREGROUND = "#062C1F";
-const TRANSPARENT_NOTCH_MASK = "radial-gradient(circle 46px at 50% 0, transparent 0 44px, #000 46px)";
 
 /**
- * BottomNav — web counterpart of the mobile FloatingTabBar.
- * The bar surface uses --nav-bg, which the administrator can control
- * independently. The publication FAB intentionally keeps its approved
- * lime-green identity and floats over a fully transparent notch.
+ * BottomNav — Shaary identity batch 2 (brief + owner-approved values
+ * 2026-12-30): floating bar, 12px side margin, 68px tall, radius 30,
+ * surface at 82% with blur 16 (solid surface fallback where
+ * backdrop-filter is unsupported), safe-area aware. Center add button
+ * is the approved vertical lime capsule 52x76 protruding 24px above
+ * the bar with a 7px page-background ring. Active icon uses the
+ * darker orange token (--nav-active #C24E00 in light), the unread
+ * count is notify coral with BLACK text (--on-notify). Hidden inside
+ * chat, above the virtual keyboard, and on reels/listing/auction
+ * surfaces that carry their own bottom action bar.
  */
 export default function BottomNav() {
     const { pathname } = useLocation();
     const { isRTL } = useI18n();
     const { user } = useAuth();
-    const premiumNavigationEnabled = useFeatureFlag("premium_navigation");
     const [unread, setUnread] = useState(0);
     const [aiOpen, setAiOpen] = useState(false);
+    const [keyboardOpen, setKeyboardOpen] = useState(false);
 
     useEffect(() => {
         const update = () => setAiOpen(document.body.classList.contains("ai-panel-open"));
@@ -30,6 +31,32 @@ export default function BottomNav() {
         const obs = new MutationObserver(update);
         obs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
         return () => obs.disconnect();
+    }, []);
+
+    // Hide above the virtual keyboard: a focused text field on a
+    // coarse pointer, or a visual-viewport shrink (keyboard opening),
+    // both mean the bar would float over the keyboard.
+    useEffect(() => {
+        const isField = (el) => !!el && (el.tagName === "INPUT"
+            || el.tagName === "TEXTAREA" || el.isContentEditable === true);
+        const coarse = () => typeof window !== "undefined"
+            && typeof window.matchMedia === "function"
+            && window.matchMedia("(pointer: coarse)").matches;
+        const onFocusIn = (e) => { if (coarse() && isField(e.target)) setKeyboardOpen(true); };
+        const onFocusOut = () => setKeyboardOpen(false);
+        const vv = typeof window !== "undefined" ? window.visualViewport : null;
+        const onViewport = () => {
+            if (!vv) return;
+            setKeyboardOpen(window.innerHeight - vv.height > 150);
+        };
+        document.addEventListener("focusin", onFocusIn);
+        document.addEventListener("focusout", onFocusOut);
+        if (vv) vv.addEventListener("resize", onViewport);
+        return () => {
+            document.removeEventListener("focusin", onFocusIn);
+            document.removeEventListener("focusout", onFocusOut);
+            if (vv) vv.removeEventListener("resize", onViewport);
+        };
     }, []);
 
     useEffect(() => {
@@ -48,16 +75,15 @@ export default function BottomNav() {
             } catch (_) {}
         };
         fetchUnread();
-        // No polling from a hidden tab: unread refreshes on return
-        // via the next tick once visible again.
         const id = setInterval(() => { if (!document.hidden) fetchUnread(); }, 15000);
         return () => clearInterval(id);
     }, [user]);
 
     const onReels = pathname.startsWith("/reels");
+    const onChat = pathname.startsWith("/chat");
     const onListing = /^\/listing\/[^/]+/.test(pathname);
     const onAuction = /^\/auctions?\/[^/]+/.test(pathname);
-    if (onReels || onListing || onAuction || aiOpen) return null;
+    if (onReels || onChat || onListing || onAuction || aiOpen || keyboardOpen) return null;
 
     const isActive = (to) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
     const SideItem = ({ to, icon: Icon, label, navKey: key, badge }) => {
@@ -68,26 +94,26 @@ export default function BottomNav() {
                 data-testid={`nav-${key}`}
                 aria-label={label}
                 aria-current={active ? "page" : undefined}
-                className="relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 transition-all duration-200 active:scale-95"
+                className="relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 transition-transform duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-3xl"
             >
                 <div
                     data-testid={`nav-icon-${key}`}
-                    className="relative flex h-7 min-w-7 items-center justify-center rounded-2xl px-2 transition-[background-color,transform] duration-200"
-                    style={{ backgroundColor: active && premiumNavigationEnabled ? "color-mix(in srgb, var(--nav-fg) 16%, transparent)" : "transparent" }}
+                    className="relative flex h-7 min-w-7 items-center justify-center rounded-2xl px-2 transition-colors duration-200"
+                    style={{ backgroundColor: active ? "var(--nav-active-bg)" : "transparent" }}
                 >
                     <Icon
-                        className="h-[18px] w-[18px] sm:h-5 sm:w-5"
-                        style={{ color: active ? "var(--nav-fg)" : "var(--nav-inactive-fg)" }}
+                        className="h-5 w-5"
+                        style={{ color: active ? "var(--nav-active)" : "var(--nav-inactive-fg)" }}
                         strokeWidth={active ? 2.6 : 2}
                         fill="none"
                     />
                     {badge > 0 && (
-                        <span data-testid={`nav-badge-${key}`} className="absolute -end-2 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#EF4444] px-1 text-xs font-bold leading-none text-white ring-2 ring-[var(--nav-bg)]">
-                            {badge > 9 ? "9+" : badge}
+                        <span data-testid={`nav-badge-${key}`} className="absolute -end-2 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none ring-2 ring-[var(--surface)]" style={{ backgroundColor: "var(--notify)", color: "var(--on-notify)" }}>
+                            {badge > 99 ? "99+" : badge}
                         </span>
                     )}
                 </div>
-                <span className="font-arabic text-xs font-bold leading-tight" style={{ color: active ? "var(--nav-fg)" : "var(--nav-inactive-fg)" }}>
+                <span className="font-arabic text-[11px] font-bold leading-tight" style={{ color: active ? "var(--nav-active)" : "var(--nav-inactive-fg)" }}>
                     {label}
                 </span>
             </Link>
@@ -95,40 +121,40 @@ export default function BottomNav() {
     };
 
     return (
-        <nav data-testid="bottom-nav-pill" className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-xl lg:hidden" dir={isRTL ? "rtl" : "ltr"}>
-            <div className="relative" style={{ height: "calc(54px + env(safe-area-inset-bottom, 0px))" }}>
-                {/* This masked surface is the bar itself. The notch has no background layer,
-                    so cards, maps, or any page content visibly pass through the cut-out. */}
+        <nav data-testid="bottom-nav-pill" className="fixed inset-x-3 z-50 mx-auto w-auto max-w-xl lg:hidden" dir={isRTL ? "rtl" : "ltr"}
+            style={{ bottom: "calc(12px + env(safe-area-inset-bottom, 0px))" }}>
+            <div className="relative">
                 <div
                     data-testid="bottom-nav-surface"
-                    className="absolute inset-x-0 bottom-0 flex items-center justify-around px-2 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-7px_24px_-12px_rgba(15,27,58,0.32)]"
-                    style={{
-                        height: "calc(54px + env(safe-area-inset-bottom, 0px))",
-                        backgroundColor: "var(--nav-bg)",
-                        borderTop: "1px solid color-mix(in srgb, var(--nav-fg) 26%, transparent)",
-                        maskImage: TRANSPARENT_NOTCH_MASK,
-                        WebkitMaskImage: TRANSPARENT_NOTCH_MASK,
-                    }}
+                    className="shaary-bottom-bar flex h-[68px] items-center justify-around px-2"
                 >
                     <SideItem to="/" icon={Home} label={tr("الرئيسية")} navKey="home" />
                     <SideItem to="/reels" icon={Film} label={tr("قصص")} navKey="reels" />
-                    <div className="relative z-0 w-16 shrink-0" aria-hidden="true" />
+                    <div className="relative z-0 w-[60px] shrink-0" aria-hidden="true" />
                     <SideItem to="/chat" icon={MessageCircle} label={tr("رسائلي")} navKey="messages" badge={unread} />
                     <SideItem to="/profile" icon={User} label={tr("حسابي")} navKey="more" />
                 </div>
 
+                {/* Approved add capsule: 52x76, protrudes 24px above the
+                    68px bar (bottom offset 68-76+24 = 16), 7px ring in
+                    the page background color. */}
                 <Link
                     to="/post"
                     data-testid="nav-post-fab"
-                    aria-label={tr("نشر إعلان")}
-                    className="group absolute left-1/2 top-0 z-20 flex h-[74px] w-[68px] -translate-x-1/2 -translate-y-[52%] flex-col items-center justify-center rounded-full px-1 transition-transform duration-200 hover:scale-105 active:scale-95"
+                    aria-label={tr("أضف إعلان")}
+                    className="absolute left-1/2 z-20 flex h-[76px] w-[52px] -translate-x-1/2 flex-col items-center justify-center rounded-full transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     style={{
-                        backgroundColor: FLOATING_FAB_COLOR,
-                        boxShadow: "0 8px 20px -6px rgba(2, 32, 26, 0.38)",
+                        bottom: 16,
+                        backgroundColor: "var(--lime)",
+                        color: "var(--on-lime)",
+                        boxShadow: "0 0 0 7px var(--bg), 0 10px 22px -8px var(--media-overlay)",
                     }}
                 >
-                    <Plus className="relative z-10 h-6 w-6" style={{ color: FLOATING_FAB_FOREGROUND }} strokeWidth={3.2} />
-                    <span className="relative z-10 mt-0.5 whitespace-nowrap font-arabic text-xs font-black leading-none" style={{ color: FLOATING_FAB_FOREGROUND }}>{tr("أضف إعلان")}</span>
+                    <Plus className="h-6 w-6" strokeWidth={3} aria-hidden="true" />
+                    <span className="mt-0.5 flex flex-col items-center font-arabic text-[11px] font-bold leading-[1.15]">
+                        <span>{tr("أضف")}</span>
+                        <span>{tr("إعلان")}</span>
+                    </span>
                 </Link>
             </div>
         </nav>

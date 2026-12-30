@@ -70,7 +70,7 @@ export default function VerifySellerPage() {
     return (
         <main className="max-w-2xl mx-auto px-3 sm:px-6 py-6 pb-28">
             <div className="flex items-center gap-3 mb-2">
-                <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center">
                     <ShieldCheck className="w-5 h-5" />
                 </div>
                 <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)]">{t("التحقق من البائع")}</h1>
@@ -89,12 +89,12 @@ export default function VerifySellerPage() {
                 </button>
             </form>
 
-            {error && <div className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-sm font-arabic-body">{error}</div>}
+            {error && <div className="mt-4 p-3 rounded-xl bg-[var(--danger-bg)] bg-[var(--danger)]/30 text-[var(--danger)] text-sm font-arabic-body">{error}</div>}
 
             {result && (result.found ? (
-                <div data-testid="verify-result-found" className="mt-5 rounded-3xl border border-emerald-500/40 bg-emerald-500/10 p-5">
+                <div data-testid="verify-result-found" className="mt-5 rounded-3xl border border-[var(--success)]/40 bg-[var(--success)]/10 p-5">
                     <div className="flex items-center gap-2 font-arabic font-black text-[var(--text)]">
-                        <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                        <ShieldCheck className="w-5 h-5 text-[var(--success)]" />
                         {result.phone_verified ? t("حساب مسجل وموثّق") : t("حساب مسجل — الجوال غير موثّق")}
                     </div>
                     <div className="mt-3 text-sm text-[var(--text-muted)] font-arabic-body flex flex-wrap gap-x-4 gap-y-1">
@@ -103,9 +103,9 @@ export default function VerifySellerPage() {
                     </div>
                 </div>
             ) : (
-                <div data-testid="verify-result-missing" className="mt-5 rounded-3xl border border-amber-500/40 bg-amber-500/10 p-5">
+                <div data-testid="verify-result-missing" className="mt-5 rounded-3xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-5">
                     <div className="flex items-center gap-2 font-arabic font-black text-[var(--text)]">
-                        <ShieldAlert className="w-5 h-5 text-amber-600" />
+                        <ShieldAlert className="w-5 h-5 text-[var(--warning)]" />
                         {t("لا يوجد حساب مسجل بهذا الرقم")}
                     </div>
                     <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{t("disclaimer_text")}</p>

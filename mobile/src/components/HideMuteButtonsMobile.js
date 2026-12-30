@@ -7,6 +7,7 @@ import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { theme } from "../theme";
 import { checkHidden, setHiddenCached } from "../listingFlags";
+import { useThemeMode } from "../ThemeContext";
 
 
 // --- malformed-input guards (pure, harness-tested) ---
@@ -91,7 +92,7 @@ function goLogin(nav) { callSafely(field(nav, "navigate"), "Login"); }
  * variant="detail": chip in the detail "more" row that first
  * reads the current hidden state.
  */
-export function HideListingButtonMobile(props = {}) {
+export function HideListingButtonMobile(props = {}) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   // Omitted/null props, throwing prop getters, and missing or
   // throwing i18n/auth/navigation contexts hide the button or
   // degrade its label, never crash the host screen.
@@ -169,7 +170,7 @@ export function HideListingButtonMobile(props = {}) {
         accessibilityRole="button"
         accessibilityState={{ disabled: busy }}
         accessibilityLabel={t("غير مهتم")}>
-        <EyeOff size={16} color="#fff" strokeWidth={2.5} />
+        <EyeOff size={16} color={palette.onMedia} strokeWidth={2.5} />
       </TouchableOpacity>
     );
   }
@@ -181,8 +182,8 @@ export function HideListingButtonMobile(props = {}) {
       accessibilityLabel={hidden ? t("إظهار الإعلان") : t("غير مهتم")}
       testID="mobile-hide-listing-btn">
       {hidden
-        ? <Eye size={14} color={theme.colors.primary} />
-        : <EyeOff size={14} color={theme.colors.primary} />}
+        ? <Eye size={14} color={palette.primary} />
+        : <EyeOff size={14} color={palette.primary} />}
       <Text style={styles.chipText}>
         {hidden ? t("إظهار الإعلان") : t("غير مهتم")}
       </Text>
@@ -195,7 +196,7 @@ export function HideListingButtonMobile(props = {}) {
  * search. Pass initialMuted when the parent already fetched
  * /notification-mutes (saved-search list).
  */
-export function MuteButtonMobile(props = {}) {
+export function MuteButtonMobile(props = {}) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const user = field(safeHook(useAuth), "user");
   const nav = safeHook(useNavigation);
   const view = muteViewOf(field(props, "scope"), field(props, "targetId"), field(props, "label"), field(props, "unlabel"), field(props, "initialMuted"));
@@ -243,23 +244,23 @@ export function MuteButtonMobile(props = {}) {
       accessibilityState={{ disabled: busy, selected: muted }}
       accessibilityLabel={muted ? unlabel : label}
       testID={`mobile-mute-${scope}-btn`}>
-      <BellOff size={14} color={theme.colors.primary} />
+      <BellOff size={14} color={palette.primary} />
       <Text style={styles.chipText}>{muted ? unlabel : label}</Text>
     </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   cardBtn: {
     position: "absolute", top: 44, end: 8, width: 32, height: 32,
-    borderRadius: 16, backgroundColor: "rgba(0,0,0,0.45)",
+    borderRadius: 16, backgroundColor: palette.mediaOverlay,
     alignItems: "center", justifyContent: "center", zIndex: 2,
   },
   chip: {
     flexDirection: "row", alignItems: "center", gap: 6,
     borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8,
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
   },
-  chipActive: { backgroundColor: "#FEF3C7" },
-  chipText: { fontSize: 12, fontWeight: "800", color: theme.colors.text },
+  chipActive: { backgroundColor: palette.warningBg },
+  chipText: { fontSize: 12, fontWeight: "800", color: palette.text },
 });

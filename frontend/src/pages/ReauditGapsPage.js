@@ -67,7 +67,7 @@ function Section({ title, children, testId }) {
 }
 
 const inputCls = "w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]";
-const btnCls = "rounded-xl bg-[var(--primary)] text-white px-4 py-2 text-sm font-bold disabled:opacity-50";
+const btnCls = "rounded-xl bg-[var(--primary)] text-[var(--on-primary)] px-4 py-2 text-sm font-bold disabled:opacity-50";
 
 export default function ReauditGapsPage() {
     const { user } = useAuth();
@@ -273,8 +273,8 @@ export default function ReauditGapsPage() {
     return (
         <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24 space-y-4">
             <h1 className="font-arabic font-black text-xl text-[var(--text)]">{tr("أدوات البائع والبحث")}</h1>
-            {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
-            {notice ? <p className="text-sm text-green-700">{notice}</p> : null}
+            {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
+            {notice ? <p className="text-sm text-[var(--success)]">{notice}</p> : null}
 
             {user ? (
                 <Section title={tr("استيراد إعلانات جماعي للمعارض")} testId="bulk-import">
@@ -314,7 +314,7 @@ export default function ReauditGapsPage() {
                     </div>
                     <p className="text-xs text-[var(--text-muted)]">{tr("حتى 200 صف في المرة؛ صور الاستيراد روابط HTTPS وتظهر بعد إشراف الإعلان")}</p>
                     {preview?.rows?.filter((r) => r && Array.isArray(r.errors) && r.errors.length).slice(0, 20).map((r, i) => (
-                        <p key={i} className="text-xs text-red-600" dir="ltr">
+                        <p key={i} className="text-xs text-[var(--danger)]" dir="ltr">
                             {safeStr(r.external_id, 80)}: {r.errors.map((e) => safeStr(e, 80)).join(", ")}
                         </p>
                     ))}

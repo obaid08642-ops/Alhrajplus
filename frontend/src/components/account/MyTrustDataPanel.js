@@ -78,9 +78,9 @@ export default function MyTrustDataPanel({ user, verification }) {
     };
 
     return (
-        <section data-testid="my-trust-data-panel" className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] mb-6">
+        <section data-testid="my-trust-data-panel" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] mb-6">
             <div className="flex items-center gap-3 mb-1">
-                <ShieldCheck className="w-6 h-6 text-[var(--primary)]" />
+                <ShieldCheck className="w-6 h-6 text-[var(--primary-text)]" />
                 <h3 className="font-arabic font-black text-base text-[var(--text)]">
                     {tr("بياناتي وشاراتي وخصوصيتي")}
                 </h3>
@@ -133,8 +133,8 @@ export default function MyTrustDataPanel({ user, verification }) {
                     cancel={tr("حذف الحساب وكل بياناته: من الإعدادات ← طلب حذف الحساب، ويُراجع الطلب قبل التنفيذ.")} />
             </div>
             <p className="mt-3 flex flex-wrap gap-3 text-xs font-arabic font-bold">
-                <Link to="/settings" className="text-[var(--primary)] hover:underline inline-flex items-center min-h-12">{tr("الإعدادات")}</Link>
-                <Link to="/privacy" className="text-[var(--primary)] hover:underline inline-flex items-center min-h-12">{tr("سياسة الخصوصية")}</Link>
+                <Link to="/settings" className="text-[var(--primary-text)] hover:underline inline-flex items-center min-h-12">{tr("الإعدادات")}</Link>
+                <Link to="/privacy" className="text-[var(--primary-text)] hover:underline inline-flex items-center min-h-12">{tr("سياسة الخصوصية")}</Link>
             </p>
         </section>
     );

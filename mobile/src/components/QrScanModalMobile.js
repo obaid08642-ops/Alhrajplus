@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Modal, StyleSheet } from "react-native";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 
 // QR scanner for the deal-receipt code (payload:
 // shaary://deal-receipt/{id}?code={code}). expo-camera is
@@ -78,7 +79,7 @@ export function qrScanEventCodeOf(event) {
 }
 
 
-function ScannerInner(props = {}) {
+function ScannerInner(props = {}) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     // Omitted/null props, throwing prop getters, a missing/throwing
     // i18n context, and a throwing or non-function permission hook
     // (or throwing entries in its result) degrade to the permission
@@ -162,7 +163,7 @@ function ScannerInner(props = {}) {
     );
 }
 
-export default function QrScanModalMobile(props = {}) {
+export default function QrScanModalMobile(props = {}) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     // Omitted/null props, throwing prop getters, and a missing or
     // throwing i18n context are a hidden modal or the manual-entry
     // fallback with the source Arabic copy, not a crash. A throwing
@@ -214,11 +215,11 @@ export default function QrScanModalMobile(props = {}) {
 const colorOf = (key, fallback) =>
     typeof colors?.[key] === "string" && colors[key] ? colors[key] : fallback;
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     fill: { flex: 1 },
-    center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12, backgroundColor: colorOf("bg", "#FFFFFF") },
-    body: { fontSize: 14, color: colorOf("text", "#0F172A"), textAlign: "center" },
-    btn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: colorOf("border", "#E2E8F0"), backgroundColor: colorOf("surface", "#FFFFFF") },
-    btnText: { fontSize: 13, fontWeight: "800", color: colorOf("text", "#0F172A") },
+    center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12, backgroundColor: colorOf("bg", palette.surface) },
+    body: { fontSize: 14, color: colorOf("text", palette.brandBlack), textAlign: "center" },
+    btn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: colorOf("border", palette.border), backgroundColor: colorOf("surface", palette.surface) },
+    btnText: { fontSize: 13, fontWeight: "800", color: colorOf("text", palette.brandBlack) },
     close: { position: "absolute", bottom: 32, alignSelf: "center" },
 });

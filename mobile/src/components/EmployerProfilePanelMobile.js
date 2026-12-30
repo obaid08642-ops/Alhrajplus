@@ -6,6 +6,7 @@ import {
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { colors as palette } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
 // S17 employer profile (mobile), wired to GET/PUT/DELETE
 // /users/me/employer. Declared company card only -- saving never
@@ -22,7 +23,7 @@ const EMPTY = {
   sector: "", logo_url: "", city_id: "",
 };
 
-export default function EmployerProfilePanelMobile() {
+export default function EmployerProfilePanelMobile() { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const { t } = useI18n();
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -108,19 +109,19 @@ export default function EmployerProfilePanelMobile() {
       <TouchableOpacity onPress={save} disabled={busy}
         style={styles.btn} testID="employer-save" accessibilityRole="button">
         {busy
-          ? <ActivityIndicator color="#fff" />
+          ? <ActivityIndicator color={palette.onMedia} />
           : <Text style={styles.btnText}>{t("حفظ الملف")}</Text>}
       </TouchableOpacity>
       <TouchableOpacity onPress={remove} disabled={busy}
         style={[styles.btn, styles.btnDanger]} testID="employer-delete"
         accessibilityRole="button">
-        <Text style={[styles.btnText, { color: "#DC2626" }]}>{t("حذف الملف")}</Text>
+        <Text style={[styles.btnText, { color: palette.danger }]}>{t("حذف الملف")}</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   card: {
     backgroundColor: palette.surface, borderRadius: 16, padding: 16,
     margin: 12, borderWidth: 1, borderColor: palette.border,
@@ -138,6 +139,6 @@ const styles = StyleSheet.create({
     backgroundColor: palette.primary, borderRadius: 12,
     paddingVertical: 12, alignItems: "center", marginTop: 14,
   },
-  btnDanger: { backgroundColor: "#FEF2F2", marginTop: 8 },
-  btnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  btnDanger: { backgroundColor: palette.dangerBg, marginTop: 8 },
+  btnText: { color: palette.onMedia, fontWeight: "800", fontSize: 14 },
 });

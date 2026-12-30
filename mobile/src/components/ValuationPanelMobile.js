@@ -261,6 +261,6 @@ const s = StyleSheet.create({
         borderRadius: 999, borderWidth: 1, borderColor: safeGet(colors, "border"),
         backgroundColor: safeGet(colors, "surfaceCard"), paddingHorizontal: 8, paddingVertical: 1,
     },
-    confidenceText: { fontSize: 10, fontWeight: "800", color: safeGet(colors, "textMuted") },
+    confidenceText: { fontSize: 11, fontWeight: "800", color: safeGet(colors, "textMuted") },
     daysRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
 });

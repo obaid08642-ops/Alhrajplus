@@ -19,6 +19,8 @@ import {
     TRANSPARENCY_METRIC_LABELS, VERIFICATION_LEVEL_LABELS,
     VERIFICATION_STATUS_LABELS, VERIFICATION_TIER_LABELS, labelOf,
 } from "../trustSweep";
+import { useThemeMode } from "../ThemeContext";
+import { Star } from "lucide-react-native";
 
 // --- watch-0427 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -54,9 +56,9 @@ const errorTextOf = (e, fallback) => {
   try { const m = formatApiError(e); if (typeof m === "string" && m.trim()) return textOf(m, 300); } catch {}
   return fallback;
 };
-const safeColors = { background: "#FFFFFF", surface: "#FFFFFF", surfaceElevated: "#F3F4F6",
-  border: "#E5E7EB", text: "#111827", textMuted: "#6B7280", primary: "#0F766E",
-  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
+const safeColors = { background: colors.surface, surface: colors.surface, surfaceElevated: colors.surfaceSunken,
+  border: colors.border, text: colors.brandBlack, textMuted: colors.textMuted, primary: colors.success,
+  primaryFg: colors.surface, accent: colors.warning, secondary: colors.brandBlack, danger: colors.danger,
   ...(colors && typeof colors === "object" ? colors : {}) };
 
 const safeRadius = { lg: 16, md: 12, full: 999,
@@ -86,7 +88,7 @@ const COUNT_LABELS = {
     closed_reports: "بلاغات أُغلقت", // i18n-data: t() key
 };
 
-export function TrustSweepScreen(props) {
+export function TrustSweepScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const safeProps = recOf(props);
     const navigation = recOf(safeProps.navigation);
     const route = recOf(safeProps.route);
@@ -188,7 +190,7 @@ export function TrustSweepScreen(props) {
 
     let body = null;
     if (data === null) {
-        body = <ActivityIndicator color={safeColors.primary}
+        body = <ActivityIndicator color={palette.primary}
             style={{ marginTop: 32 }} />;
     } else if (!user && tab !== "transparency") {
         body = card("login", (
@@ -296,7 +298,7 @@ export function TrustSweepScreen(props) {
                                         <Text style={[s.chipText,
                                             stars[item.deal_id] === value
                                                 && s.chipTextActive]}>
-                                            {`${value} ★`}</Text>
+                                            {value}{" "}<Star size={12} color={palette.warning} fill={palette.warning} /></Text>
                                     </TouchableOpacity>
                                 ))}
                             </View>
@@ -332,7 +334,7 @@ export function TrustSweepScreen(props) {
                                 {textOf(rating.listing_title, 160)}</Text>
                             <Text style={s.body}>
                                 {rating.status === "revealed"
-                                    ? `${Math.round(clampOf(rating.stars, 0, 5))} ★ ${textOf(rating.comment, 500)}`
+                                    ? `${Math.round(clampOf(rating.stars, 0, 5))}/5 · ${textOf(rating.comment, 500)}`
                                     : t("تقييم مخفي — يظهر عند تقييم الطرفين أو انتهاء المهلة")}
                             </Text>
                         </View>
@@ -650,67 +652,67 @@ export function TrustSweepScreen(props) {
     );
 }
 
-const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: safeColors.background },
+const makeStyles_s = (palette) => StyleSheet.create({
+    root: { flex: 1, backgroundColor: palette.bg },
     content: { padding: 16, paddingBottom: 40 },
     intro: {
-        fontSize: 13, color: safeColors.textMuted, marginTop: 8,
+        fontSize: 13, color: palette.textMuted, marginTop: 8,
         lineHeight: 20,
     },
     empty: {
-        fontSize: 14, color: safeColors.textMuted, marginTop: 24,
+        fontSize: 14, color: palette.textMuted, marginTop: 24,
         textAlign: "center",
     },
     card: {
-        backgroundColor: safeColors.surface, borderWidth: 1,
-        borderColor: safeColors.border, borderRadius: safeRadius.lg,
+        backgroundColor: palette.surface, borderWidth: 1,
+        borderColor: palette.border, borderRadius: safeRadius.lg,
         padding: 14, marginTop: 12,
     },
-    title: { fontSize: 15, fontWeight: "900", color: safeColors.text },
+    title: { fontSize: 15, fontWeight: "900", color: palette.text },
     body: {
-        fontSize: 13, color: safeColors.textMuted, marginTop: 4,
+        fontSize: 13, color: palette.textMuted, marginTop: 4,
         lineHeight: 19,
     },
     pin: {
-        fontSize: 32, fontWeight: "900", color: safeColors.text,
+        fontSize: 32, fontWeight: "900", color: palette.text,
         textAlign: "center", letterSpacing: 8, marginVertical: 10,
     },
     input: {
-        backgroundColor: safeColors.surfaceElevated, borderWidth: 1,
-        borderColor: safeColors.border, borderRadius: safeRadius.md,
+        backgroundColor: palette.surfaceElevated, borderWidth: 1,
+        borderColor: palette.border, borderRadius: safeRadius.md,
         paddingHorizontal: 12, paddingVertical: 10,
-        color: safeColors.text, marginTop: 8,
+        color: palette.text, marginTop: 8,
     },
     actionBtn: {
         alignItems: "center", justifyContent: "center",
-        backgroundColor: safeColors.surfaceElevated,
+        backgroundColor: palette.surfaceElevated,
         borderRadius: safeRadius.md, paddingVertical: 12,
         paddingHorizontal: 16, marginTop: 8, minHeight: 44,
     },
     actionText: {
-        fontSize: 14, fontWeight: "800", color: safeColors.text,
+        fontSize: 14, fontWeight: "800", color: palette.text,
     },
     primaryBtn: {
-        backgroundColor: safeColors.primary, borderRadius: safeRadius.md,
+        backgroundColor: palette.primary, borderRadius: safeRadius.md,
         paddingVertical: 13, alignItems: "center", marginTop: 12,
         minHeight: 48,
     },
     primaryBtnText: {
-        color: safeColors.primaryFg, fontSize: 15, fontWeight: "900",
+        color: palette.primaryFg, fontSize: 15, fontWeight: "900",
     },
     chipsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
         paddingVertical: 8,
     },
     chip: {
-        borderWidth: 1, borderColor: safeColors.border,
+        borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 12,
         paddingVertical: 8, minHeight: 44, justifyContent: "center",
     },
     chipActive: {
-        backgroundColor: safeColors.primary,
-        borderColor: safeColors.primary,
+        backgroundColor: palette.primary,
+        borderColor: palette.primary,
     },
-    chipText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
-    chipTextActive: { color: safeColors.primaryFg },
+    chipText: { fontSize: 13, fontWeight: "800", color: palette.text },
+    chipTextActive: { color: palette.primaryFg },
 });

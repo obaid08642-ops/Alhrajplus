@@ -138,10 +138,10 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
         <div
             role="alert"
             data-testid="chat-safety-banner"
-            className="mx-3 mt-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-[var(--text)]"
+            className="mx-3 mt-3 rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-3 text-[var(--text)]"
         >
             <div className="flex items-start gap-2">
-                <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <ShieldAlert className="w-5 h-5 text-[var(--warning)] shrink-0 mt-0.5" />
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm">
                         {tr("تحذير سلامة: قد تكون هذه المحادثة محاولة احتيال")}
@@ -154,7 +154,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                             <span
                                 key={code}
                                 data-testid={`chat-safety-flag-${code}`}
-                                className="text-[12px] font-arabic font-bold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5"
+                                className="text-[12px] font-arabic font-bold rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5"
                             >
                                 {WARNING_LABELS[code]()}
                             </span>
@@ -167,7 +167,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                             aria-busy={busy}
                             disabled={busy || latestId === null || reportedFor === latestId}
                             data-testid="chat-safety-report-btn"
-                            className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-red-600 text-white text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
+                            className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-[var(--danger)] text-[var(--on-danger)] text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
                         >
                             <Flag className="w-3.5 h-3.5" />
                             {tr("إبلاغ عن الرسالة")}
@@ -175,7 +175,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                         <Link
                             to="/safety"
                             data-testid="chat-safety-centre-link"
-                            className="inline-flex min-h-12 items-center text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2"
+                            className="inline-flex min-h-12 items-center text-xs font-arabic font-bold text-[var(--primary-text)] underline underline-offset-2"
                         >
                             {tr("اقرأ إرشادات السلامة")}
                         </Link>
@@ -260,10 +260,10 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
         <div
             role="alert"
             data-testid="chat-blocked-notice"
-            className="mx-3 mt-3 rounded-2xl border border-red-500/40 bg-red-500/10 p-3 text-[var(--text)]"
+            className="mx-3 mt-3 rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-3 text-[var(--text)]"
         >
             <div className="flex items-start gap-2">
-                <ShieldAlert className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                <ShieldAlert className="w-5 h-5 text-[var(--danger)] shrink-0 mt-0.5" />
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm">
                         {tr("لم تُرسل الرسالة: محتوى محظور في المحادثة")}
@@ -278,7 +278,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                             <span
                                 key={code}
                                 data-testid={`chat-blocked-code-${code}`}
-                                className="text-[12px] font-arabic font-bold rounded-full bg-red-500/15 text-red-700 dark:text-red-300 px-2 py-0.5"
+                                className="text-[12px] font-arabic font-bold rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5"
                             >
                                 {BLOCK_LABELS[code]()}
                             </span>
@@ -291,7 +291,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                             aria-busy={appealState === "busy"}
                             disabled={appealState === "busy" || appealState === "sent" || !safeDraft.trim()}
                             data-testid="chat-blocked-appeal-btn"
-                            className="inline-flex min-h-12 items-center rounded-full bg-[var(--surface-elevated)] border border-red-500/40 text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
+                            className="inline-flex min-h-12 items-center rounded-full bg-[var(--surface-elevated)] border border-[var(--danger)]/40 text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
                         >
                             {appealState === "sent"
                                 ? tr("تم إرسال طلب المراجعة")
@@ -299,7 +299,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                         </button>
                         <Link
                             to="/safety"
-                            className="inline-flex min-h-12 items-center text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2"
+                            className="inline-flex min-h-12 items-center text-xs font-arabic font-bold text-[var(--primary-text)] underline underline-offset-2"
                         >
                             {tr("اقرأ إرشادات السلامة")}
                         </Link>

@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Alert, Modal } from "react-native";
 import { ChevronLeft, Globe, Fingerprint } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
-import { theme, shadow } from "../theme";
+import { colors, radius, shadow } from "../theme";
 import { useThemeMode } from "../ThemeContext";
 import api, { formatApiError } from "../api";
 import { signInWithGoogle, signInWithApple, signInWithX, signInWithSnapchat, signInWithTelegram } from "../socialAuth";
@@ -93,8 +93,8 @@ function alertOf(title, message, buttons) {
   try { Alert.alert(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
 }
 
-const safeThemeColors = plainCopyOf(field(theme, "colors"));
-const safeThemeRadius = plainCopyOf(field(theme, "radius"));
+const paletteOf = (p) => ({ ...colors, ...recordOf(p) });
+const safeThemeRadius = radius;
 const shadowSoft = recordOf(field(shadow, "soft"));
 function platformOSOf() { return textOf(field(Platform, "OS"), 20); }
 function routeNameOf(v) {
@@ -204,6 +204,7 @@ async function resumeOrHome(navigation, user, routeParams) {
 
 // Top header for auth screens — RIGHT: back-to-home, LEFT: language picker pill.
 function AuthHeader(props) {
+  const palette = paletteOf(field(safeHookValue(useThemeMode), "palette")); const styles = makeStyles(palette);
   const navigation = field(props, "navigation");
   const i18n = plainCopyOf(safeHookValue(useI18n));
   const t = useTOf(field(i18n, "t"));
@@ -234,11 +235,11 @@ function AuthHeader(props) {
   return (
     <View style={styles.authHeader} testID="auth-header">
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الرئيسية")} onPress={go} style={styles.headerHomeBtn} testID="auth-header-home-btn" hitSlop={6}>
-        <ChevronLeft size={18} color={safeThemeColors.primary} strokeWidth={2.6} />
+        <ChevronLeft size={18} color={palette.primary} strokeWidth={2.6} />
         <Text style={styles.headerHomeText}>{t("الرئيسية")}</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("اختر اللغة")} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.headerLangPill} testID="auth-header-lang-btn" hitSlop={6}>
-        <Globe size={14} color={safeThemeColors.primaryDeep} strokeWidth={2.4} />
+        <Globe size={14} color={palette.primaryDeep} strokeWidth={2.4} />
         <Text style={styles.headerLangText}>{LANG_LABELS[lang] || lang}</Text>
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -247,7 +248,7 @@ function AuthHeader(props) {
             <Text style={styles.langSheetTitle}>{t("اختر اللغة")}</Text>
             {supported.map(code => (
               <TouchableOpacity accessibilityRole="button" accessibilityLabel={LANG_LABELS[code]} accessibilityState={{ selected: code === lang }} key={code} onPress={() => pick(code)} style={[styles.langRow, code === lang && styles.langRowActive]} testID={`auth-lang-opt-${code}`}>
-                <Text style={[styles.langRowText, code === lang && { color: safeThemeColors.primary, fontWeight: "900" }]}>{LANG_LABELS[code]}</Text>
+                <Text style={[styles.langRowText, code === lang && { color: palette.primaryText, fontWeight: "900" }]}>{LANG_LABELS[code]}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -300,6 +301,7 @@ function useProviders() {
 }
 
 function ProvidersNotice(props) {
+  const palette = paletteOf(field(safeHookValue(useThemeMode), "palette")); const styles = makeStyles(palette);
   const i18n = plainCopyOf(safeHookValue(useI18n));
   const t = useTOf(field(i18n, "t"));
   const state = textOf(field(props, "state"), 20);
@@ -323,6 +325,7 @@ function ProvidersNotice(props) {
 }
 
 function SocialButtons(props) {
+  const palette = paletteOf(field(safeHookValue(useThemeMode), "palette")); const styles = makeStyles(palette);
   const navigation = field(props, "navigation");
   const onSuccess = field(props, "onSuccess");
   const providers = plainCopyOf(field(props, "providers"));
@@ -388,7 +391,7 @@ export function LoginScreen(props) {
   const i18n = plainCopyOf(safeHookValue(useI18n));
   const t = useTOf(field(i18n, "t"));
   const themeMode = plainCopyOf(safeHookValue(useThemeMode));
-  const safePalette = plainCopyOf(field(themeMode, "palette"));
+  const palette = paletteOf(field(themeMode, "palette")); const styles = makeStyles(palette);
   const auth = plainCopyOf(safeHookValue(useAuth));
   const user = safeUserOf(field(auth, "user"));
   const userId = idOf(field(user, "id"));
@@ -609,7 +612,7 @@ export function LoginScreen(props) {
       if (aliveRef.current) setBusy(false);
     }
   };
-  return <KeyboardAvoidingView behavior={platformOSOf() === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: safePalette.bg, paddingTop: topInset }]}>
+  return <KeyboardAvoidingView behavior={platformOSOf() === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: palette.bg, paddingTop: topInset }]}>
             <ScrollView contentContainerStyle={styles.scroll}>
                 <AuthHeader navigation={navigation} />
                 <View style={styles.card}>
@@ -622,19 +625,19 @@ export function LoginScreen(props) {
                     {err ? <View accessibilityLiveRegion="polite" style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
 
                     {mfaChallenge ? <><Text style={[styles.enableBioText, { textAlign: "center", marginBottom: 10 }]}>{t("أدخل رمز تطبيق المصادقة أو أحد رموز الاسترداد لإتمام تسجيل الدخول")}</Text>
-                        <TextInput placeholder={t("رمز التحقق أو رمز الاسترداد")} placeholderTextColor={safeThemeColors.textMuted} value={mfaCode} maxLength={64} onChangeText={(v) => setMfaCode(textOf(v, 64))} autoCapitalize="characters" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق أو رمز الاسترداد")} style={styles.input} testID="mobile-mfa-code" />
+                        <TextInput placeholder={t("رمز التحقق أو رمز الاسترداد")} placeholderTextColor={palette.textMuted} value={mfaCode} maxLength={64} onChangeText={(v) => setMfaCode(textOf(v, 64))} autoCapitalize="characters" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق أو رمز الاسترداد")} style={styles.input} testID="mobile-mfa-code" />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تأكيد التحقق")} accessibilityState={{ disabled: busy, busy }} onPress={submitMfa} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-mfa-submit"><Text style={styles.btnText}>{busy ? "..." : t("تأكيد التحقق")}</Text></TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة إلى تسجيل الدخول")} onPress={() => { try { callOf(clearMfaChallenge); } catch (_) {} setMfaCode(""); }} style={styles.linkWrap} testID="mobile-mfa-back"><Text style={styles.linkText}>{t("العودة إلى تسجيل الدخول")}</Text></TouchableOpacity>
                     </> : <><ProvidersNotice state={providersState} providers={providers} onRetry={reloadProviders} />
-                    {(passwordAvailable || emailOtpAvailable) && <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(textOf(v, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email" />}
-                    {passwordAvailable && !otpMode && <><TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={password} maxLength={256} onChangeText={(v) => setPassword(textOf(v, 256))} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password" />
+                    {(passwordAvailable || emailOtpAvailable) && <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(textOf(v, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email" />}
+                    {passwordAvailable && !otpMode && <><TextInput placeholder={t("كلمة المرور")} placeholderTextColor={palette.textMuted} value={password} maxLength={256} onChangeText={(v) => setPassword(textOf(v, 256))} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password" />
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></TouchableOpacity></>}
                     {emailOtpAvailable && otpMode ? <>{otpSent && <Text style={styles.enableBioText} testID="mobile-otp-destination">{t("أرسلنا رمزًا إلى")} {maskEmail(email)}</Text>}
-                    {otpSent && <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={safeThemeColors.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="mobile-otp-code" />}
+                    {otpSent && <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={palette.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="mobile-otp-code" />}
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")} accessibilityState={{ disabled: busy, busy }} onPress={submitOtp} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-otp-submit"><Text style={styles.btnText}>{busy ? "..." : otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")}</Text></TouchableOpacity>
                     {otpSent && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="mobile-otp-resend"><Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text></TouchableOpacity>}</> : null}
                     {passwordAvailable && emailOtpAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")} onPress={() => { setOtpMode(!otpMode); setOtpSent(false); setOtpCode(""); setErr(""); }} style={styles.linkWrap} testID="mobile-otp-toggle"><Text style={styles.linkText}>{otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")}</Text></TouchableOpacity>}
-                    {passwordAvailable && bioEnabled && bioAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={safeThemeColors.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
+                    {passwordAvailable && bioEnabled && bioAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={palette.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
 
                     {askEnable && <View style={styles.enableBioBox}>
                             <Text style={styles.enableBioText}>{t("تفعيل الدخول بـ")}{bioLabel}{t("في المرات القادمة؟")}</Text>
@@ -673,7 +676,7 @@ export function RegisterScreen(props) {
   const i18n = plainCopyOf(safeHookValue(useI18n));
   const t = useTOf(field(i18n, "t"));
   const themeMode = plainCopyOf(safeHookValue(useThemeMode));
-  const safePalette = plainCopyOf(field(themeMode, "palette"));
+  const palette = paletteOf(field(themeMode, "palette")); const styles = makeStyles(palette);
   const auth = plainCopyOf(safeHookValue(useAuth));
   const user = safeUserOf(field(auth, "user"));
   const userId = idOf(field(user, "id"));
@@ -869,7 +872,7 @@ export function RegisterScreen(props) {
       if (aliveRef.current) setBusy(false);
     }
   };
-  return <KeyboardAvoidingView behavior={platformOSOf() === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: safePalette.bg }]}>
+  return <KeyboardAvoidingView behavior={platformOSOf() === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: palette.bg }]}>
             <ScrollView contentContainerStyle={styles.scroll}>
                 <AuthHeader navigation={navigation} />
                 <View style={styles.card}>
@@ -882,28 +885,28 @@ export function RegisterScreen(props) {
                     {err ? <View accessibilityLiveRegion="polite" style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
                     <ProvidersNotice state={providersState} providers={providers} onRetry={reloadProviders} />
 
-                    <TextInput placeholder={t("الاسم الكامل")} placeholderTextColor={safeThemeColors.textMuted} value={form.name} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), name: textOf(v, 100) }))} autoComplete="name" textContentType="name" accessibilityLabel={t("الاسم الكامل")} style={styles.input} />
-                    <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={form.email} maxLength={254} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), email: textOf(v, 254) }))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} />
+                    <TextInput placeholder={t("الاسم الكامل")} placeholderTextColor={palette.textMuted} value={form.name} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), name: textOf(v, 100) }))} autoComplete="name" textContentType="name" accessibilityLabel={t("الاسم الكامل")} style={styles.input} />
+                    <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={form.email} maxLength={254} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), email: textOf(v, 254) }))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} />
                     <Text style={styles.enableBioText}>{t("دولة الحساب")}</Text>
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 }} testID="register-country-picker">
                         {SUPPORTED_COUNTRIES.map((code) => (
-                            <TouchableOpacity key={code} accessibilityRole="button" accessibilityLabel={t(COUNTRY_NAMES_AR[code])} accessibilityState={{ selected: form.country_code === code }} onPress={() => setForm((prev) => ({ ...plainCopyOf(prev), country_code: code, countryTouched: "1", phone: "" }))} style={[styles.langRow, form.country_code === code && styles.langRowActive, { borderWidth: 1, borderColor: safeThemeColors.border }]} testID={`register-country-${code}`}>
-                                <Text style={[styles.langRowText, form.country_code === code && { color: safeThemeColors.primary, fontWeight: "900" }]}>{t(COUNTRY_NAMES_AR[code])}</Text>
+                            <TouchableOpacity key={code} accessibilityRole="button" accessibilityLabel={t(COUNTRY_NAMES_AR[code])} accessibilityState={{ selected: form.country_code === code }} onPress={() => setForm((prev) => ({ ...plainCopyOf(prev), country_code: code, countryTouched: "1", phone: "" }))} style={[styles.langRow, form.country_code === code && styles.langRowActive, { borderWidth: 1, borderColor: palette.border }]} testID={`register-country-${code}`}>
+                                <Text style={[styles.langRowText, form.country_code === code && { color: palette.primaryText, fontWeight: "900" }]}>{t(COUNTRY_NAMES_AR[code])}</Text>
                             </TouchableOpacity>
                         ))}
                     </View>
-                    <TextInput placeholder={t("المدينة (اختياري)")} placeholderTextColor={safeThemeColors.textMuted} value={form.city} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), city: textOf(v, 100) }))} autoComplete="address-level2" accessibilityLabel={t("المدينة (اختياري)")} style={styles.input} testID="register-city-input" />
-                    {passwordAvailable && <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={form.password} maxLength={256} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), password: textOf(v, 256) }))} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="register-password-input" />}
+                    <TextInput placeholder={t("المدينة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.city} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), city: textOf(v, 100) }))} autoComplete="address-level2" accessibilityLabel={t("المدينة (اختياري)")} style={styles.input} testID="register-city-input" />
+                    {passwordAvailable && <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={palette.textMuted} value={form.password} maxLength={256} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), password: textOf(v, 256) }))} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="register-password-input" />}
                     {!passwordAvailable && emailOtpAvailable && otpSent && <>
                         <Text style={styles.enableBioText} testID="register-otp-destination">{t("أرسلنا رمزًا إلى")} {maskEmail(form.email)}</Text>
-                        <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={safeThemeColors.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="register-otp-code" />
+                        <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={palette.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="register-otp-code" />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendRegisterOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="register-otp-resend">
                             <Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text>
                         </TouchableOpacity>
                     </>}
-                    <TextInput placeholder={t("رقم الجوال (اختياري)") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={safeThemeColors.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال (اختياري)")} style={styles.input} testID="register-phone-input" />
+                    <TextInput placeholder={t("رقم الجوال (اختياري)") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={palette.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال (اختياري)")} style={styles.input} testID="register-phone-input" />
 
-                    <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={safeThemeColors.textMuted} value={form.referral_code} maxLength={64} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 64).trim() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" />
+                    <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.referral_code} maxLength={64} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 64).trim() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" />
 
                     {(passwordAvailable || emailOtpAvailable) && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="register-submit">
                         <Text style={styles.btnText}>{busy ? "..." : (!passwordAvailable && emailOtpAvailable && !otpSent ? t("إرسال رمز إنشاء الحساب إلى بريدي") : t("إنشاء حساب"))}</Text>
@@ -919,15 +922,15 @@ export function RegisterScreen(props) {
             </ScrollView>
         </KeyboardAvoidingView>;
 }
-const styles = StyleSheet.create({
+const makeStyles = (palette) => StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: safeThemeColors.bg
+    backgroundColor: palette.bg
   },
   scroll: {
     flexGrow: 1,
     justifyContent: "center",
-    padding: 16
+    padding: 14
   },
   // Auth header — RIGHT: back-to-home; LEFT: language pill.
   authHeader: {
@@ -946,7 +949,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6
   },
   headerHomeText: {
-    color: safeThemeColors.primary,
+    color: palette.primaryText,
     fontWeight: "900",
     fontSize: 14
   },
@@ -954,24 +957,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: safeThemeColors.surfaceCard,
+    backgroundColor: palette.surfaceCard,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    shadowColor: "#89CFF0",
+    shadowColor: palette.brandBlack,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.10,
     shadowRadius: 6,
     elevation: 2
   },
   headerLangText: {
-    color: safeThemeColors.primaryDeep,
+    color: palette.primaryDeep,
     fontWeight: "800",
     fontSize: 12.5
   },
   langSheetBg: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.40)",
+    backgroundColor: palette.mediaOverlay,
     justifyContent: "center",
     alignItems: "center",
     padding: 24
@@ -979,10 +982,10 @@ const styles = StyleSheet.create({
   langSheet: {
     width: "100%",
     maxWidth: 420,
-    backgroundColor: "#fff",
+    backgroundColor: palette.surface,
     borderRadius: 20,
     padding: 16,
-    shadowColor: "#89CFF0",
+    shadowColor: palette.brandBlack,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.18,
     shadowRadius: 24,
@@ -991,7 +994,7 @@ const styles = StyleSheet.create({
   langSheetTitle: {
     fontSize: 16,
     fontWeight: "900",
-    color: safeThemeColors.text,
+    color: palette.text,
     textAlign: "center",
     marginBottom: 12
   },
@@ -1002,20 +1005,20 @@ const styles = StyleSheet.create({
     marginVertical: 2
   },
   langRowActive: {
-    backgroundColor: "rgba(137,207,240,0.12)"
+    backgroundColor: palette.primaryTintBg
   },
   langRowText: {
     fontSize: 15,
-    color: safeThemeColors.text,
-    textAlign: "right",
+    color: palette.text,
+    textAlign: "auto",
     fontWeight: "700"
   },
   card: {
-    backgroundColor: safeThemeColors.surface,
-    borderRadius: safeThemeRadius.xl,
+    backgroundColor: palette.surface,
+    borderRadius: 20,
     padding: 20,
     borderWidth: 1,
-    borderColor: safeThemeColors.border,
+    borderColor: palette.border,
     ...shadowSoft
   },
   logo: {
@@ -1027,48 +1030,50 @@ const styles = StyleSheet.create({
   logoMain: {
     fontSize: 30,
     fontWeight: "900",
-    color: safeThemeColors.secondary
+    color: palette.secondary
   },
   logoSub: {
     fontSize: 16,
     fontWeight: "700",
-    color: safeThemeColors.primary,
+    color: palette.primaryText,
     marginStart: 6
   },
   title: {
     fontSize: 18,
     fontWeight: "800",
     textAlign: "center",
-    color: safeThemeColors.text,
+    color: palette.text,
     marginBottom: 16
   },
   errorBox: {
-    backgroundColor: "#FEE2E2",
+    backgroundColor: palette.surfaceElevated,
     padding: 10,
     borderRadius: safeThemeRadius.md,
     marginBottom: 10
   },
   errorText: {
-    color: "#B91C1C",
-    textAlign: "right",
+    color: palette.danger,
+    textAlign: "auto",
     fontSize: 13
   },
   input: {
-    backgroundColor: safeThemeColors.surfaceElevated,
-    borderRadius: safeThemeRadius.md,
+    backgroundColor: palette.surfaceElevated,
+    borderRadius: 999,
+    minHeight: 52,
     borderWidth: 1,
-    borderColor: safeThemeColors.border,
+    borderColor: palette.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
-    color: safeThemeColors.text,
+    color: palette.text,
     marginBottom: 10,
-    textAlign: "right"
+    textAlign: "auto"
   },
   btn: {
-    backgroundColor: safeThemeColors.primary,
-    paddingVertical: 14,
-    borderRadius: safeThemeRadius.md,
+    backgroundColor: palette.primary,
+    minHeight: 48,
+    paddingVertical: 12,
+    borderRadius: 999,
     alignItems: "center",
     marginTop: 6
   },
@@ -1076,7 +1081,7 @@ const styles = StyleSheet.create({
     opacity: 0.6
   },
   btnText: {
-    color: safeThemeColors.primaryFg,
+    color: palette.primaryFg,
     fontWeight: "900",
     fontSize: 15
   },
@@ -1085,9 +1090,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: safeThemeColors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderWidth: 2,
-    borderColor: safeThemeColors.primary,
+    borderColor: palette.primary,
     borderRadius: safeThemeRadius.md,
     paddingVertical: 12,
     marginTop: 8
@@ -1096,20 +1101,20 @@ const styles = StyleSheet.create({
     fontSize: 18
   },
   bioText: {
-    color: safeThemeColors.primary,
+    color: palette.primaryText,
     fontWeight: "800",
     fontSize: 14
   },
   enableBioBox: {
-    backgroundColor: "#E8F2FA",
+    backgroundColor: palette.primaryTintBg,
     borderRadius: safeThemeRadius.md,
     padding: 12,
     marginTop: 10,
     borderWidth: 1,
-    borderColor: safeThemeColors.primary + "40"
+    borderColor: palette.borderStrong
   },
   enableBioText: {
-    color: safeThemeColors.text,
+    color: palette.text,
     fontSize: 13,
     textAlign: "center",
     marginBottom: 10,
@@ -1121,13 +1126,13 @@ const styles = StyleSheet.create({
   },
   enableBioYes: {
     flex: 1,
-    backgroundColor: safeThemeColors.primary,
+    backgroundColor: palette.primary,
     paddingVertical: 10,
     borderRadius: safeThemeRadius.md,
     alignItems: "center"
   },
   enableBioYesText: {
-    color: safeThemeColors.primaryFg,
+    color: palette.primaryFg,
     fontWeight: "900",
     fontSize: 13
   },
@@ -1138,10 +1143,10 @@ const styles = StyleSheet.create({
     borderRadius: safeThemeRadius.md,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: safeThemeColors.border
+    borderColor: palette.border
   },
   enableBioNoText: {
-    color: safeThemeColors.textMuted,
+    color: palette.textMuted,
     fontWeight: "700",
     fontSize: 13
   },
@@ -1150,11 +1155,11 @@ const styles = StyleSheet.create({
     alignItems: "center"
   },
   linkText: {
-    color: safeThemeColors.textMuted,
+    color: palette.textMuted,
     fontSize: 13
   },
   linkStrong: {
-    color: safeThemeColors.primary,
+    color: palette.primaryText,
     fontWeight: "700"
   },
   divider: {
@@ -1166,10 +1171,10 @@ const styles = StyleSheet.create({
   line: {
     flex: 1,
     height: 1,
-    backgroundColor: safeThemeColors.border
+    backgroundColor: palette.border
   },
   dividerText: {
-    color: safeThemeColors.textMuted,
+    color: palette.textMuted,
     fontSize: 11
   },
   googleBtn: {
@@ -1177,25 +1182,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: "#fff",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: safeThemeColors.border,
+    borderColor: palette.borderStrong,
+    minHeight: 48,
     paddingVertical: 12,
-    borderRadius: safeThemeRadius.md
+    borderRadius: 999
   },
   googleIcon: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#4285F4",
-    color: "#fff",
+    backgroundColor: palette.surface,
+    color: palette.primaryText,
     textAlign: "center",
     lineHeight: 24,
     fontWeight: "900",
     fontSize: 14
   },
   googleText: {
-    color: "#222",
+    color: palette.text,
     fontWeight: "800",
     fontSize: 14
   },
@@ -1204,51 +1210,59 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#000",
+    backgroundColor: palette.brandBlack,
+    minHeight: 48,
     paddingVertical: 12,
-    borderRadius: safeThemeRadius.md
+    borderRadius: 999
   },
   appleIcon: {
-    color: "#fff",
+    color: palette.onMedia,
     fontSize: 16
   },
   appleText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "800",
     fontSize: 14
   },
   xBtn: {
     flex: 1,
-    backgroundColor: "#000",
-    paddingVertical: 11,
-    borderRadius: safeThemeRadius.md,
+    backgroundColor: palette.brandBlack,
+    minHeight: 48,
+    paddingVertical: 12,
+    borderRadius: 999,
     alignItems: "center"
   },
   xText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 14
   },
   snapBtn: {
     flex: 1,
-    backgroundColor: "#FFFC00",
-    paddingVertical: 11,
-    borderRadius: safeThemeRadius.md,
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.borderStrong,
+    minHeight: 48,
+    paddingVertical: 12,
+    borderRadius: 999,
     alignItems: "center"
   },
   snapText: {
-    color: "#000",
+    color: palette.text,
     fontWeight: "900",
     fontSize: 14
   },
   telegramBtn: {
-    backgroundColor: "#229ED9",
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.borderStrong,
+    minHeight: 48,
     paddingVertical: 12,
-    borderRadius: safeThemeRadius.md,
+    borderRadius: 999,
     alignItems: "center"
   },
   telegramText: {
-    color: "#fff",
+    color: palette.text,
     fontWeight: "800",
     fontSize: 14
   }

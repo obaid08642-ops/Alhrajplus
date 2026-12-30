@@ -5,6 +5,7 @@ import { theme, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { normalizeProviders, resendOutcome } from "../accountJourney";
+import { useThemeMode } from "../ThemeContext";
 
 // Password capability gate (S10/U-119): forgot/reset are dead ends
 // when the server runs otp_only, so a deep link into them shows an
@@ -20,7 +21,7 @@ function usePasswordCapability() {
   }, []);
   return state;
 }
-function PasswordUnavailable({ navigation }) {
+function PasswordUnavailable({ navigation }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const { t } = useI18n();
   return <View style={[styles.scroll, { justifyContent: "center" }]} testID="password-unavailable"><View style={styles.card}>
     <Text style={styles.title}>{t("كلمة المرور غير مفعّلة")}</Text>
@@ -42,10 +43,10 @@ function errText(e, fallback) {
 }
 export function ForgotPasswordScreen({
   navigation
-}) {
+}) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const { t } = useI18n();
   const passwordCapability = usePasswordCapability();
-  
+
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -82,7 +83,7 @@ export function ForgotPasswordScreen({
                             <Text style={styles.btnText}>{t("إعادة تعيين كلمة المرور")}</Text>
                         </TouchableOpacity>
                     </> : <>
-                        <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" />
+                        <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال رابط الاستعادة")} accessibilityState={{ disabled: busy || !email.trim(), busy }} onPress={submit} disabled={busy || !email.trim()} style={[styles.btn, (busy || !email.trim()) && styles.btnDisabled]} testID="mobile-forgot-submit">
                             <Text style={styles.btnText}>{busy ? "..." : t("إرسال رابط الاستعادة")}</Text>
                         </TouchableOpacity>
@@ -92,7 +93,7 @@ export function ForgotPasswordScreen({
         alignItems: "center"
       }}>
                     <Text style={{
-          color: theme.colors.primary,
+          color: palette.primary,
           fontWeight: "700"
         }}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
@@ -102,7 +103,7 @@ export function ForgotPasswordScreen({
 export function ResetPasswordScreen({
   navigation,
   route
-}) {
+}) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const { t } = useI18n();
   const passwordCapability = usePasswordCapability();
   const [token, setToken] = useState(String(route?.params?.token || "")); // deep-link ?token= was dropped
@@ -137,8 +138,8 @@ export function ResetPasswordScreen({
             <View style={styles.card}>
                 <Text style={styles.title}>{t("إعادة تعيين كلمة المرور")}</Text>
                 {err ? <Text style={styles.err}>{err}</Text> : null}
-                <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={theme.colors.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" textContentType="oneTimeCode" style={styles.input} testID="mobile-reset-token" />
-                <TextInput accessibilityLabel={t("كلمة المرور الجديدة")} placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={theme.colors.textMuted} value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" textContentType="newPassword" style={styles.input} maxLength={128} testID="mobile-reset-password" />
+                <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={palette.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" textContentType="oneTimeCode" style={styles.input} testID="mobile-reset-token" />
+                <TextInput accessibilityLabel={t("كلمة المرور الجديدة")} placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={palette.textMuted} value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" textContentType="newPassword" style={styles.input} maxLength={128} testID="mobile-reset-password" />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy || !token.trim() || pw.length < 8, busy }} onPress={submit} disabled={busy || !token.trim() || pw.length < 8} style={[styles.btn, (busy || !token.trim() || pw.length < 8) && styles.btnDisabled]} testID="mobile-reset-submit">
                     <Text style={styles.btnText}>{busy ? "..." : t("حفظ")}</Text>
                 </TouchableOpacity>
@@ -163,7 +164,7 @@ function safeVerifyMsg(v, fallback) {
   const clean = v.replace(VERIFY_BAD_CHARS, "").trim().slice(0, 300);
   return clean || fallback;
 }
-export function VerifyEmailScreen({ navigation, route }) {
+export function VerifyEmailScreen({ navigation, route }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const { t } = useI18n();
   const auth = useAuth();
   const accountEmail = typeof auth?.user?.email === "string" ? auth.user.email : "";
@@ -221,7 +222,7 @@ export function VerifyEmailScreen({ navigation, route }) {
     {state === "loading" ? <Text style={styles.success}>{t("جاري تأكيد بريدك الإلكتروني...")}</Text>
       : <Text style={state === "ok" ? styles.success : styles.err}>{msg}</Text>}
     {state === "err" && <>
-      {!accountEmail && <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" maxLength={254} style={styles.input} testID="verify-email-resend-email" />}
+      {!accountEmail && <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" maxLength={254} style={styles.input} testID="verify-email-resend-email" />}
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال بريد التحقق")} accessibilityState={{ disabled: resendBusy, busy: resendBusy }} onPress={resend} disabled={resendBusy} style={[styles.btn, resendBusy && styles.btnDisabled]} testID="verify-email-resend-btn">
         <Text style={styles.btnText}>{resendBusy ? "..." : t("إعادة إرسال بريد التحقق")}</Text>
       </TouchableOpacity>
@@ -232,42 +233,42 @@ export function VerifyEmailScreen({ navigation, route }) {
     </TouchableOpacity>
   </View></View>;
 }
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   scroll: {
     flexGrow: 1,
     justifyContent: "center",
     padding: 16,
-    backgroundColor: theme.colors.bg
+    backgroundColor: palette.bg
   },
   card: {
-    backgroundColor: theme.colors.surface,
+    backgroundColor: palette.surface,
     borderRadius: theme.radius.xl,
     padding: 20,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: palette.border,
     ...shadow.soft
   },
   title: {
     fontSize: 18,
     fontWeight: "800",
     textAlign: "center",
-    color: theme.colors.text,
+    color: palette.text,
     marginBottom: 16
   },
   input: {
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: palette.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
-    color: theme.colors.text,
+    color: palette.text,
     marginBottom: 10,
     textAlign: "right"
   },
   btn: {
-    backgroundColor: theme.colors.primary,
+    backgroundColor: palette.primary,
     paddingVertical: 14,
     borderRadius: theme.radius.md,
     alignItems: "center",
@@ -277,21 +278,21 @@ const styles = StyleSheet.create({
     opacity: 0.6
   },
   btnText: {
-    color: theme.colors.primaryFg,
+    color: palette.primaryFg,
     fontWeight: "900",
     fontSize: 15
   },
   err: {
-    backgroundColor: "#FEE2E2",
-    color: "#B91C1C",
+    backgroundColor: palette.dangerBg,
+    color: palette.danger,
     padding: 10,
     borderRadius: theme.radius.md,
     marginBottom: 10,
     textAlign: "right"
   },
   success: {
-    backgroundColor: "#DCFCE7",
-    color: "#166534",
+    backgroundColor: palette.successBg,
+    color: palette.success,
     padding: 10,
     borderRadius: theme.radius.md,
     marginBottom: 10,
