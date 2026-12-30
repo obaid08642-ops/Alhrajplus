@@ -1,9 +1,9 @@
 import { useEffect, useState, useRef, useCallback, useLayoutEffect } from "react";
 import { SITE_URL } from "../siteConfig";
-import { View, Text, FlatList, StyleSheet, useWindowDimensions, Image, TouchableOpacity, ActivityIndicator, Share, Alert, StatusBar, PanResponder } from "react-native";
+import { View, Text, FlatList, ScrollView, StyleSheet, useWindowDimensions, Image, TouchableOpacity, ActivityIndicator, Share, Alert, StatusBar, PanResponder } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { VideoView, useVideoPlayer } from "expo-video";
-import { Volume2, VolumeX, Play, Film, Heart, Share2, MapPin, X } from "lucide-react-native";
+import { Volume2, VolumeX, Play, Film, Heart, Share2, MapPin, X, Flag, Ban, Eye } from "lucide-react-native";
 import api from "../api";
 import { theme } from "../theme";
 import { useNavigation, useFocusEffect, useIsFocused } from "@react-navigation/native";
@@ -14,6 +14,8 @@ import { useCountry } from "../CountryContext";
 import PriceDisplay from "../components/PriceDisplay";
 import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "../cursorPaging";
 import { setFavoriteCached } from "../listingFlags";
+import { cleanReels, isTimeoutError, reelReportPayload, REEL_REPORT_REASONS } from "../reelsMap";
+import { REPORT_REASON_LABELS } from "../reportReasons";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -70,13 +72,8 @@ const colorOf = (key, fallback) => {
 const primaryColor = colorOf("primary", "#0B5FFF");
 const accentColor = colorOf("accent", "#0B5FFF");
 function reelRowsOf(data, withVideosOnly) {
-  return itemsOf(data).map((i) => {
-    const rawVideos = field(i, "videos");
-    const videos = (Array.isArray(rawVideos) ? rawVideos : [])
-      .map((v) => textOf(v, 2000)).filter(Boolean).slice(0, 20);
-    const fallback = textOf(field(i, "video_url"), 2000) || textOf(field(i, "video"), 2000);
-    return { ...i, videos: videos.length ? videos : (fallback ? [fallback] : []) };
-  }).filter((i) => !withVideosOnly || i.videos.length > 0);
+  const rows = cleanReels(itemsOf(data));
+  return withVideosOnly ? rows.filter((i) => i.videos.length > 0) : rows;
 }
 function pageItemsOf(data) {
   try {
@@ -113,6 +110,12 @@ export default function ReelsScreen() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(false);
   const [nextCursor, setNextCursor] = useState(null);
+  const [categoryId, setCategoryId] = useState("");
+  const [cityId, setCityId] = useState("");
+  const [categories, setCategories] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [viewCounts, setViewCounts] = useState({});
+  const viewedRef = useRef(new Set());
   const [loadingMore, setLoadingMore] = useState(false);
   const feedGenRef = useRef(0);
   const countryRef = useRef("");
@@ -129,80 +132,59 @@ export default function ReelsScreen() {
 
   // Tab bar is hidden permanently via `Tab.Screen options` in App.js — no
   // need for runtime focus-effect hacks here. Reels screen is full-immersive.
+  useEffect(() => {
+    let alive = true;
+    const cc = country || "";
+    api.get("/meta/categories", { params: cc ? { country_code: cc } : {} })
+      .then(({ data }) => {
+        if (!alive) return;
+        const rows = itemsOf(data);
+        setCategories(rows.filter((c) => idOf(field(c, "id"))).slice(0, 50)
+          .map((c) => ({ id: idOf(field(c, "id")), name: textOf(field(c, "name_ar") || field(c, "name"), 60) })));
+      }).catch(() => { if (alive) setCategories([]); });
+    api.get("/locations/children", { params: { ...(cc ? { country: cc } : {}), level: "adm2", limit: 200 } })
+      .then(({ data }) => {
+        if (!alive) return;
+        const rows = itemsOf(data);
+        setCities(rows.filter((c) => idOf(field(c, "id"))).slice(0, 100)
+          .map((c) => ({ id: idOf(field(c, "id")), name: textOf(field(c, "name_ar") || field(c, "name"), 60) })));
+      }).catch(() => { if (alive) setCities([]); });
+    return () => { alive = false; };
+  }, [country]);
+
   const loadItems = useCallback(async () => {
-    const loadKey = country || "";
-    if (loadKeyRef.current === loadKey) return; // double-tap retry guard
+    const loadKey = `${country || ""}|${categoryId}|${cityId}`;
+    if (loadKeyRef.current === loadKey) return;
     loadKeyRef.current = loadKey;
     const seq = ++loadSeqRef.current;
     const current = () => aliveRef.current && loadSeqRef.current === seq;
     if (aliveRef.current) { setLoading(true); setLoadError(""); }
     try {
-        // STRICT country isolation: use CountryContext as the source of truth;
-        // AsyncStorage fallback keeps cold start compatible with older builds.
         const cc = country || textOf(await AsyncStorage.getItem("hp_country").catch(() => null), 20) || "";
-        const baseParams = {
-          limit: LISTINGS_PAGE_LIMIT, // backend hard-caps /listings at 20
-          sort: "newest"
-        };
-        if (cc) baseParams.country_code = cc;
-        // Final sweep A: declared short-videos lead the feed.
         feedGenRef.current += 1;
-        let shortItems = [];
-        try {
-          const response = await api.get("/listings/short-videos", {
-            params: { limit: LISTINGS_PAGE_LIMIT, ...(cc ? { country_code: cc } : {}) }
-          });
-          const first = pageItemsOf(field(response, "data"));
-          shortItems = first.items.filter(i => Array.isArray(field(i, "videos")) && field(i, "videos").length > 0);
-          if (current()) setNextCursor(first.nextCursor);
-        } catch (_) { if (current()) setNextCursor(null); }
-        // Prefer real stories (subcategory=story).
-        let storyItems = [];
-        try {
-          const response = await api.get("/listings", {
-            params: {
-              ...baseParams,
-              subcategory: "story"
-            }
-          });
-          storyItems = reelRowsOf(field(response, "data"), true);
-        } catch (_) {}
-        let withVideos = [];
-        try {
-          const response = await api.get("/listings", {
-            params: baseParams
-          });
-          withVideos = reelRowsOf(field(response, "data"), true).filter(i => field(i, "subcategory") !== "story");
-        } catch (_) {}
-        let imageOnly = [];
-        try {
-          const response = await api.get("/listings", {
-            params: {
-              ...baseParams,
-              limit: 20
-            }
-          });
-          imageOnly = itemsOf(field(response, "data")).filter(i => !(Array.isArray(field(i, "videos")) && field(i, "videos").length > 0) && Array.isArray(field(i, "images")) && field(i, "images").length >= 1);
-        } catch (_) {}
-        const seen = new Set();
-        const merged = [];
-        for (const arr of [shortItems, storyItems, withVideos, imageOnly]) {
-          for (const it of arr) {
-            const key = idOf(field(it, "id"));
-            if (key && !seen.has(key)) {
-              seen.add(key);
-              merged.push(it);
-            }
-          }
+        const params = { limit: LISTINGS_PAGE_LIMIT };
+        if (cc) params.country_code = cc;
+        if (categoryId) params.category_id = categoryId;
+        if (cityId) params.city_id = cityId;
+        const response = await api.get("/listings/short-videos", { params, timeout: 15000 });
+        const first = pageItemsOf(field(response, "data"));
+        if (current()) {
+          setItems(cleanReels(first.items));
+          setNextCursor(first.nextCursor);
+          setActiveIndex(0);
         }
-        if (current()) setItems(merged);
-      } catch (_) {
-        if (current()) { setItems([]); setLoadError(t("تعذر تحميل الفيديوهات")); }
+      } catch (err) {
+        if (current()) {
+          setItems([]);
+          setLoadError(isTimeoutError(err)
+            ? t("انتهت مهلة تحميل الفيديوهات، تحقق من الاتصال وحاول مجددًا")
+            : t("تعذر تحميل الفيديوهات"));
+        }
       } finally {
         if (loadKeyRef.current === loadKey) loadKeyRef.current = null;
         if (current()) setLoading(false);
       }
-  }, [country, t]);
+  }, [country, categoryId, cityId, t]);
 
   useEffect(() => { loadItems(); }, [loadItems]);
   const loadMoreReels = useCallback(async () => {
@@ -213,12 +195,13 @@ export default function ReelsScreen() {
     const current = () => aliveRef.current && gen === feedGenRef.current;
     try {
       const cc = countryRef.current;
-      const response = await api.get("/listings/short-videos", {
-        params: { limit: LISTINGS_PAGE_LIMIT, cursor: nextCursor, ...(cc ? { country_code: cc } : {}) }
-      });
+      const params = { limit: LISTINGS_PAGE_LIMIT, cursor: nextCursor, ...(cc ? { country_code: cc } : {}) };
+      if (categoryId) params.category_id = categoryId;
+      if (cityId) params.city_id = cityId;
+      const response = await api.get("/listings/short-videos", { params, timeout: 15000 });
       if (!current()) return;
       const next = pageItemsOf(field(response, "data"));
-      const fresh = next.items.filter(i => Array.isArray(field(i, "videos")) && field(i, "videos").length > 0);
+      const fresh = cleanReels(next.items);
       setItems(prev => { try { const merged = appendUniqueById(Array.isArray(prev) ? prev : [], fresh); return Array.isArray(merged) ? merged : prev; } catch (_) { return prev; } });
       setNextCursor(next.nextCursor);
     } catch (_) {
@@ -227,7 +210,7 @@ export default function ReelsScreen() {
       loadMoreRef.current = false;
       if (aliveRef.current) setLoadingMore(false);
     }
-  }, [nextCursor, loadingMore]);
+  }, [nextCursor, loadingMore, categoryId, cityId]);
   const onViewable = useCallback((event) => {
     const viewableItems = field(event, "viewableItems");
     if (Array.isArray(viewableItems) && viewableItems.length > 0) {
@@ -238,6 +221,34 @@ export default function ReelsScreen() {
   const viewConfig = useRef({
     itemVisiblePercentThreshold: 70
   }).current;
+  useEffect(() => {
+    const reel = items[activeIndex];
+    const id = idOf(field(reel, "id"));
+    if (!id || viewedRef.current.has(id)) return;
+    viewedRef.current.add(id);
+    (async () => {
+      let deviceId = "";
+      try {
+        deviceId = textOf(await AsyncStorage.getItem("shaary_reel_device"), 128);
+        if (!/^[A-Za-z0-9_-]{8,128}$/.test(deviceId)) {
+          deviceId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+          await AsyncStorage.setItem("shaary_reel_device", deviceId);
+        }
+      } catch (_) {}
+      try {
+        const cc = countryRef.current;
+        const { data } = await api.post(
+          `/listings/${encodeURIComponent(id)}/reel-view`,
+          { device_id: deviceId || undefined },
+          { params: cc ? { country_code: cc } : {}, timeout: 10000 });
+        const count = field(data, "reel_view_count");
+        if (typeof count === "number" && Number.isFinite(count) && aliveRef.current) {
+          setViewCounts((v) => ({ ...v, [id]: count }));
+        }
+      } catch (_) {}
+    })();
+  }, [activeIndex, items]);
+
   // Horizontal-swipe-to-exit gesture (YouTube Shorts / FB Reels style).
   // CRITICAL: useRef must be called BEFORE any conditional early return
   // (loading / empty state) otherwise hook count changes between renders.
@@ -258,6 +269,25 @@ export default function ReelsScreen() {
       if (Math.abs(finiteOf(field(g, "dx"))) > 70 && Math.abs(finiteOf(field(g, "dy"))) < 50) exitOnce();
     },
   })).current;
+  const chipRow = (rows, value, setter, allLabel, testPrefix) => (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipRowContent}>
+      {[{ id: "", name: allLabel }, ...rows].map((c) => (
+        <TouchableOpacity key={c.id || "all"} testID={`${testPrefix}-${c.id || "all"}`}
+          onPress={() => setter(c.id)} accessibilityRole="button" accessibilityLabel={c.name}
+          accessibilityState={{ selected: value === c.id }}
+          style={[styles.chip, value === c.id && styles.chipActive]}>
+          <Text style={[styles.chipText, value === c.id && styles.chipTextActive]}>{c.name}</Text>
+        </TouchableOpacity>
+      ))}
+    </ScrollView>
+  );
+  const filters = (
+    <View style={styles.filters} testID="reels-filters">
+      {chipRow(categories, categoryId, setCategoryId, t("كل الفئات"), "reels-category")}
+      {chipRow(cities, cityId, setCityId, t("كل المدن"), "reels-city")}
+    </View>
+  );
+
   if (loading) {
     return <View style={styles.center} testID="reels-screen" accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل…")}><ActivityIndicator color="#fff" /></View>;
   }
@@ -273,7 +303,8 @@ export default function ReelsScreen() {
   if (items.length === 0) {
     return <View style={styles.center} testID="reels-screen">
                 <Film size={48} color="rgba(255,255,255,0.6)" />
-                <Text style={styles.emptyText}>{t("لا توجد قصص بعد")}</Text>
+                <Text style={styles.emptyText}>{(categoryId || cityId) ? t("لا توجد فيديوهات مطابقة لهذه الفلاتر") : t("لا توجد فيديوهات بعد")}</Text>
+                {filters}
                 <TouchableOpacity onPress={() => { const now = Date.now(); if (now - exitRef.current < 600) return; exitRef.current = now; navigateOf(nav, "Post"); }} accessibilityRole="button" accessibilityLabel={t("انشر أول ستوري")} style={styles.postCta} testID="reels-empty-post-btn">
                     <Text style={styles.postCtaText}>{t("انشر أول ستوري")}</Text>
                 </TouchableOpacity>
@@ -293,6 +324,7 @@ export default function ReelsScreen() {
             >
               <X size={22} color="#fff" strokeWidth={3} />
             </TouchableOpacity>
+            <View style={styles.filtersOverlay}>{filters}</View>
             <FlatList
               data={items}
               keyExtractor={(x, index) => idOf(field(x, "id")) || `reel-${index}`}
@@ -315,7 +347,7 @@ export default function ReelsScreen() {
                 offset: REEL_H * index,
                 index
               })}
-              renderItem={({ item, index }) => <ReelItem item={item} height={REEL_H} width={SCREEN_W} active={index === activeIndex} muted={muted} onToggleMute={() => setMuted(m => !m)} onOpen={() => navigateOf(nav, "ListingDetail", { id: idOf(field(item, "id")) })} user={user} />}
+              renderItem={({ item, index }) => <ReelItem item={item} height={REEL_H} width={SCREEN_W} active={index === activeIndex} muted={muted} onToggleMute={() => setMuted(m => !m)} onOpen={() => navigateOf(nav, "ListingDetail", { id: idOf(field(item, "id")) })} user={user} viewCount={viewCounts[idOf(field(item, "id"))]} onBlock={(sellerId) => setItems((prev) => prev.filter((r) => (idOf(field(r, "seller_id")) || idOf(field(r, "user_id"))) !== sellerId))} />}
             />
         </View>;
 }
@@ -337,7 +369,10 @@ function ReelItem(props) {
   const currency = textOf(field(item, "currency"), 20);
   const price = finiteOf(field(item, "price"), 0);
   const seller = plainCopyOf(field(item, "seller"));
-  const sellerId = idOf(field(seller, "id"));
+  const sellerId = idOf(field(seller, "id")) || idOf(field(item, "seller_id")) || idOf(field(item, "user_id"));
+  const onBlock = field(props, "onBlock");
+  const viewCountProp = field(props, "viewCount");
+  const [reportOpen, setReportOpen] = useState(false);
   const tRaw = field(safeHookValue(useI18n), "t");
   const t = useCallback((v) => { try { const r = typeof tRaw === "function" ? tRaw(v) : v; return typeof r === "string" && r ? r.slice(0, 500) : v; } catch (_) { return v; } }, [tRaw]);
   const nav = safeHookValue(useNavigation);
@@ -366,7 +401,10 @@ function ReelItem(props) {
   const rawVideos = field(item, "videos");
   const videoUrl = Array.isArray(rawVideos) ? textOf(rawVideos[0], 2000) : "";
   const rawImages = field(item, "images");
-  const imageUrl = Array.isArray(rawImages) ? textOf(rawImages[0], 2000) : "";
+  const imageUrl = textOf(field(item, "poster_url"), 2000) ||
+    (Array.isArray(rawImages) ? textOf(rawImages[0], 2000) : "");
+  const viewCount = typeof viewCountProp === "number" && Number.isFinite(viewCountProp)
+    ? viewCountProp : Math.max(0, Math.floor(finiteOf(field(item, "reel_view_count"), 0)));
   const player = useVideoPlayer(videoUrl || null, p => {
     if (!p) return;
     try { p.loop = true; p.muted = false; } catch (_) {}
@@ -457,12 +495,31 @@ function ReelItem(props) {
     }
   };
 
+  const onReport = async (reason) => {
+    const payload = reelReportPayload(itemId, reason);
+    if (!payload) return;
+    if (!user) { navigateOf(nav, "Login", { returnTo: "Reels" }); return; }
+    try {
+      await api.post("/reports", payload);
+      setReportOpen(false);
+      Alert.alert(t("تم إرسال البلاغ"));
+    } catch (_) { Alert.alert(t("تعذر إرسال البلاغ")); }
+  };
+  const onBlockSeller = async () => {
+    if (!sellerId) return;
+    if (!user) { navigateOf(nav, "Login", { returnTo: "Reels" }); return; }
+    try {
+      await api.post(`/blocks/${encodeURIComponent(sellerId)}`);
+      Alert.alert(t("تم حظر البائع"));
+      if (typeof onBlock === "function") onBlock(sellerId);
+    } catch (_) { Alert.alert(t("تعذر حظر البائع")); }
+  };
+
   return <TouchableOpacity activeOpacity={0.95} onPress={onTapVideo} style={[styles.reel, { width, height }]} testID={`reel-${itemId}`} accessibilityRole="button" accessibilityLabel={title || t("إعلان")} accessibilityState={{ disabled: !videoUrl && !itemId, selected: userPaused }}>
-            {videoUrl ? <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} /> : imageUrl ? <Image source={{
-      uri: imageUrl
-    }} style={styles.media} resizeMode="cover" /> : <View style={[styles.media, {
+            {imageUrl ? <Image source={{ uri: imageUrl }} style={[styles.media, styles.poster]} resizeMode="cover" /> : null}
+            {videoUrl ? <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} /> : !imageUrl ? <View style={[styles.media, {
       backgroundColor: "#111"
-    }]} />}
+    }]} /> : null}
 
             <View style={[styles.overlay, { paddingTop: Math.max(insetTop, 16) + 8, paddingBottom: Math.max(insetBottom, 12) + 12 }]} pointerEvents="box-none">
                 <View style={styles.topBar}>
@@ -489,6 +546,29 @@ function ReelItem(props) {
                         <Share2 size={24} color="#fff" strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{t("شارك")}</Text>
                     </TouchableOpacity>
+                    <View style={styles.sideBtn} testID={`reel-views-${itemId}`}>
+                        <Eye size={22} color="#fff" strokeWidth={2.4} />
+                        <Text style={styles.sideTxt}>{viewCount}</Text>
+                    </View>
+                    <TouchableOpacity onPress={() => user ? setReportOpen((v) => !v) : navigateOf(nav, "Login", { returnTo: "Reels" })} accessibilityRole="button" accessibilityLabel={t("إبلاغ")} style={styles.sideBtn} testID={`reel-report-${itemId}`}>
+                        <Flag size={22} color="#fff" strokeWidth={2.4} />
+                        <Text style={styles.sideTxt}>{t("إبلاغ")}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={onBlockSeller} accessibilityRole="button" accessibilityLabel={t("حظر")} style={styles.sideBtn} testID={`reel-block-${itemId}`}>
+                        <Ban size={22} color="#fff" strokeWidth={2.4} />
+                        <Text style={styles.sideTxt}>{t("حظر")}</Text>
+                    </TouchableOpacity>
+                    {reportOpen && (
+                      <View style={styles.reportMenu} testID={`reel-report-menu-${itemId}`}>
+                        {REEL_REPORT_REASONS.map((reason) => (
+                          <TouchableOpacity key={reason} onPress={() => onReport(reason)}
+                            accessibilityRole="button" testID={`reel-report-${itemId}-${reason}`}
+                            style={styles.reportItem}>
+                            <Text style={styles.reportItemText}>{t(REPORT_REASON_LABELS[reason] || reason)}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
                     {price > 0 ? <View style={[styles.sideBtn, styles.pricePill]}>
                         <Text style={styles.priceChip}>{numberTextOf(price)}</Text>
                         <Text style={styles.sideTxt}>{currency || t("ر.س")}</Text>
@@ -539,6 +619,18 @@ function ReelItem(props) {
         </TouchableOpacity>;
 }
 const styles = StyleSheet.create({
+  filters: { gap: 6, paddingHorizontal: 12 },
+  filtersOverlay: { position: "absolute", top: 96, left: 0, right: 0, zIndex: 40 },
+  chipRow: { flexGrow: 0 },
+  chipRowContent: { gap: 6, paddingEnd: 12 },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
+  chipActive: { backgroundColor: primaryColor, borderColor: primaryColor },
+  chipText: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  chipTextActive: { color: "#fff" },
+  poster: { position: "absolute", top: 0, left: 0 },
+  reportMenu: { position: "absolute", end: 56, bottom: 0, width: 180, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.88)", padding: 6, gap: 2 },
+  reportItem: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
+  reportItemText: { color: "#fff", fontSize: 12, fontWeight: "700", textAlign: "right" },
   wrap: {
     flex: 1,
     backgroundColor: "#000"

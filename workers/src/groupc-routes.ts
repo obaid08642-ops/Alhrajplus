@@ -40,6 +40,7 @@ import {
   validateListingMediaRefs,
 } from './listings-routes.ts';
 import { majorToMinor, minorToMajor } from './currency.mjs';
+import { MEDIA_CAPS, mediaPublicUrl } from './media.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import { economyGate } from './no-payments.ts';
 import {
@@ -2501,7 +2502,7 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const { country, explicit } = resolved;
-  if (dupQuery(url, ['limit', 'cursor', 'category'])) {
+  if (dupQuery(url, ['limit', 'cursor', 'category', 'category_id', 'city_id'])) {
     return errorJson(400, 'param_duplicate', 'param_duplicate');
   }
   const limitRaw = url.searchParams.get('limit');
@@ -2517,7 +2518,16 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
   if (cursorRaw && !cursor) return errorJson(400, 'cursor_invalid', 'cursor_invalid');
   const db = dbForCountry(env, country);
   if (!dbOk(db)) return dbNotConfigured();
+  // Filters: category_id (canonical; parent includes descendants),
+  // category (legacy slug/id, resolved honestly), city_id.
   let categoryId: string | null = null;
+  const categoryIdRaw = url.searchParams.get('category_id');
+  if (categoryIdRaw !== null && categoryIdRaw.trim() !== '') {
+    if (!cleanId(categoryIdRaw)) {
+      return errorJson(400, 'category_id_invalid', 'category_id_invalid');
+    }
+    categoryId = categoryIdRaw;
+  }
   const category = url.searchParams.get('category');
   if (category !== null && category.trim() !== '') {
     if (category.length > 80 || category !== category.trim() ||
@@ -2532,27 +2542,89 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
       return errorJson(400, 'category_not_in_country', 'category_not_in_country');
     }
     if (!isRow(row) || !cleanId(row.id)) return internalError();
+    if (categoryId !== null && categoryId !== row.id) {
+      return errorJson(400, 'category_conflict', 'category_conflict');
+    }
     categoryId = row.id;
+  }
+  if (categoryId !== null && category === null) {
+    const row = await db.prepare(
+      'SELECT id FROM categories WHERE id = ? AND country_code = ? AND is_active = 1',
+    ).bind(categoryId, country).first<{ id: string }>();
+    if (!row || !isRow(row) || row.id !== categoryId) {
+      return errorJson(400, 'category_not_in_country', 'category_not_in_country');
+    }
+  }
+  let cityId: string | null = null;
+  const cityIdRaw = url.searchParams.get('city_id');
+  if (cityIdRaw !== null && cityIdRaw.trim() !== '') {
+    if (!cleanId(cityIdRaw)) {
+      return errorJson(400, 'city_id_invalid', 'city_id_invalid');
+    }
+    const row = await db.prepare(
+      'SELECT id FROM locations WHERE id = ? AND country_code = ? AND is_active = 1',
+    ).bind(cityIdRaw, country).first<{ id: string }>();
+    if (!row || !isRow(row) || row.id !== cityIdRaw) {
+      return errorJson(400, 'city_not_in_country', 'city_not_in_country');
+    }
+    cityId = cityIdRaw;
   }
   const viewerId = await optionalViewerId(request, env);
   const { blockedSellers, hiddenIds } = await viewerExclusions(db, country, viewerId);
-  const binds: unknown[] = [country, Date.now()];
+  // Bind order follows SQL text: duration subqueries, then the
+  // public predicate (country, now), then the EXISTS duration.
+  const binds: unknown[] = [];
+  // S19: one duration law everywhere -- MEDIA_CAPS.videoMaxDurationMs
+  // (60s), the same cap upload intent and both clients enforce. A
+  // declared short_video flag no longer admits longer videos, and a
+  // video with unknown duration is not a reel.
+  const maxDurationMs = MEDIA_CAPS.videoMaxDurationMs;
   let sql =
-    `SELECT ${LISTING_COLUMNS}, ` +
+    `SELECT ${LISTING_COLUMNS}, l.reel_view_count, ` +
+    'cat.slug AS category_slug, loc.name_ar AS city_name, ' +
     '(SELECT m.id FROM media_assets m WHERE m.listing_id = l.id ' +
     "AND m.country_code = l.country_code AND m.kind = 'video' AND m.status = 'ready' " +
-    'AND m.deleted_at IS NULL ORDER BY m.sort_order ASC, m.created_at ASC LIMIT 1) AS video_media_id, ' +
+    'AND m.deleted_at IS NULL AND m.duration_ms BETWEEN 1 AND ? ' +
+    'ORDER BY m.sort_order ASC, m.created_at ASC LIMIT 1) AS video_media_id, ' +
+    '(SELECT m.r2_key FROM media_assets m WHERE m.listing_id = l.id ' +
+    "AND m.country_code = l.country_code AND m.kind = 'video' AND m.status = 'ready' " +
+    'AND m.deleted_at IS NULL AND m.duration_ms BETWEEN 1 AND ? ' +
+    'ORDER BY m.sort_order ASC, m.created_at ASC LIMIT 1) AS video_r2_key, ' +
+    '(SELECT m.thumb_r2_key FROM media_assets m WHERE m.listing_id = l.id ' +
+    "AND m.country_code = l.country_code AND m.kind = 'video' AND m.status = 'ready' " +
+    'AND m.deleted_at IS NULL AND m.duration_ms BETWEEN 1 AND ? ' +
+    'ORDER BY m.sort_order ASC, m.created_at ASC LIMIT 1) AS video_thumb_key, ' +
     '(SELECT m.duration_ms FROM media_assets m WHERE m.listing_id = l.id ' +
     "AND m.country_code = l.country_code AND m.kind = 'video' AND m.status = 'ready' " +
-    'AND m.deleted_at IS NULL ORDER BY m.sort_order ASC, m.created_at ASC LIMIT 1) AS video_duration_ms ' +
+    'AND m.deleted_at IS NULL AND m.duration_ms BETWEEN 1 AND ? ' +
+    'ORDER BY m.sort_order ASC, m.created_at ASC LIMIT 1) AS video_duration_ms, ' +
+    '(SELECT m.r2_key FROM media_assets m WHERE m.listing_id = l.id ' +
+    "AND m.country_code = l.country_code AND m.kind = 'image' AND m.status = 'ready' " +
+    'AND m.deleted_at IS NULL ORDER BY m.sort_order ASC, m.created_at ASC ' +
+    'LIMIT 1) AS poster_image_key ' +
     'FROM listings l JOIN users u ON u.id = l.seller_id ' +
-    `WHERE ${PUBLIC_PREDICATE} AND EXISTS (` +
+    'LEFT JOIN categories cat ON cat.id = l.category_id ' +
+    'AND cat.country_code = l.country_code ' +
+    'LEFT JOIN locations loc ON loc.id = l.city_id ' +
+    'AND loc.country_code = l.country_code ' +
+    `WHERE ${PUBLIC_PREDICATE} AND u.status = 'active' ` +
+    'AND u.deleted_at IS NULL AND EXISTS (' +
     'SELECT 1 FROM media_assets m WHERE m.listing_id = l.id ' +
     "AND m.country_code = l.country_code AND m.kind = 'video' AND m.status = 'ready' " +
-    'AND m.deleted_at IS NULL AND (' +
-    "json_extract(l.attrs_json, '$.short_video.enabled') = 1 OR " +
-    '(m.duration_ms IS NOT NULL AND m.duration_ms BETWEEN 1 AND 90000))) ';
-  if (categoryId) { sql += 'AND l.category_id = ? '; binds.push(categoryId); }
+    'AND m.deleted_at IS NULL AND m.duration_ms BETWEEN 1 AND ?) ';
+  binds.push(maxDurationMs, maxDurationMs, maxDurationMs, maxDurationMs,
+    country, Date.now(), maxDurationMs);
+  if (categoryId) {
+    sql += 'AND l.category_id IN (WITH RECURSIVE sub(id) AS (' +
+      'SELECT id FROM categories WHERE id = ? AND country_code = ? ' +
+      'UNION ALL SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id ' +
+      'WHERE c.country_code = ?) SELECT id FROM sub) ';
+    binds.push(categoryId, country, country);
+  }
+  if (cityId) {
+    sql += 'AND (l.city_id = ? OR l.region_id = ? OR l.district_id = ?) ';
+    binds.push(cityId, cityId, cityId);
+  }
   if (blockedSellers.length) {
     sql += `AND l.seller_id NOT IN (${blockedSellers.map(() => '?').join(', ')}) `;
     binds.push(...blockedSellers);
@@ -2569,22 +2641,63 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
   binds.push(limit + 1);
   const results = rowsOf<ListingDbRow & {
     country_code: string;
+    reel_view_count: number;
+    category_slug: string | null;
+    city_name: string | null;
     video_media_id: string | null;
+    video_r2_key: string | null;
+    video_thumb_key: string | null;
     video_duration_ms: number | null;
+    poster_image_key: string | null;
   }>(await db.prepare(sql).bind(...binds).all());
   if (!results || results.some((r) => !validListingRow(r, country) ||
+      !cleanInt(r.reel_view_count, 0, 1000000000) ||
       !(r.video_media_id === null || cleanId(r.video_media_id)) ||
       !(r.video_duration_ms === null ||
-        cleanInt(r.video_duration_ms, 0, 86400000)))) {
+        cleanInt(r.video_duration_ms, 0, maxDurationMs)))) {
     return internalError();
   }
   const rows = filterCountryRows(results, country) as typeof results;
   const hasMore = rows.length > limit;
   const page = rows.slice(0, limit);
-  const items = page.map((r) => ({
-    ...publicListing(r),
-    video: { media_id: r.video_media_id, duration_ms: r.video_duration_ms },
-  }));
+  // Playable contract: every served reel carries a real https video
+  // URL (videos[]/video_url/video.url) and a poster when one exists
+  // (device poster thumb first, else first listing image). A row
+  // whose media key cannot produce a public URL is dropped, never
+  // served as an unplayable reel -- that was the pre-S19 empty feed.
+  const items: Record<string, unknown>[] = [];
+  for (const r of page) {
+    const videoUrl = typeof r.video_r2_key === 'string'
+      ? mediaPublicUrl(env as unknown as Record<string, unknown>,
+          r.video_r2_key, country)
+      : null;
+    if (!videoUrl || !r.video_media_id) continue;
+    const posterUrl =
+      (typeof r.video_thumb_key === 'string'
+        ? mediaPublicUrl(env as unknown as Record<string, unknown>,
+            r.video_thumb_key, country)
+        : null) ??
+      (typeof r.poster_image_key === 'string'
+        ? mediaPublicUrl(env as unknown as Record<string, unknown>,
+            r.poster_image_key, country)
+        : null);
+    items.push({
+      ...publicListing(r),
+      category: cleanText(r.category_slug, 80) ? r.category_slug : null,
+      city: cleanText(r.city_name, 200) ? r.city_name : null,
+      videos: [videoUrl],
+      video_url: videoUrl,
+      poster: posterUrl,
+      poster_url: posterUrl,
+      images: posterUrl ? [posterUrl] : [],
+      reel_view_count: r.reel_view_count,
+      video: {
+        media_id: r.video_media_id, url: videoUrl,
+        poster_url: posterUrl, duration_ms: r.video_duration_ms,
+        max_duration_ms: maxDurationMs,
+      },
+    });
+  }
   const last = page[page.length - 1];
   return json({
     items,
@@ -2592,7 +2705,89 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
     next_cursor: hasMore && last
       ? encodeFeedCursor(country, last.created_at, last.id) : null,
     country_code: country,
+    max_duration_ms: maxDurationMs,
+    filters: { category_id: categoryId, city_id: cityId },
   }, 200, publicCacheHeaders(country, explicit));
+}
+
+// --- Reel view counting -----------------------------------------------------
+// POST /api/listings/{id}/reel-view {device_id?}: counts one view per
+// viewer per UTC day. Signed-in viewers key on the account; guests
+// key on a client-held anonymous device id (stored locally by the
+// clients, never an IP). The stored key is a salted SHA-256; the raw
+// device id never lands in D1. Owner views do not count.
+async function reelView(
+  request: Request, env: Env, url: URL, listingId: string,
+): Promise<Response> {
+  const resolved = resolveRequestCountry(request, url, env);
+  if ('error' in resolved) return resolved.error;
+  const { country } = resolved;
+  const body = await readBody(request, 4096);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  for (const name of ['country', 'country_code', 'cc']) {
+    const v = body[name];
+    if (v !== undefined && v !== null && v !== '' &&
+        (typeof v !== 'string' || v.toUpperCase() !== country)) {
+      return errorJson(409, 'country_switch_required',
+        'country_switch_required');
+    }
+  }
+  const deviceId = body.device_id;
+  if (deviceId !== undefined && deviceId !== null &&
+      (typeof deviceId !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(deviceId))) {
+    return errorJson(400, 'device_id_invalid', 'device_id_invalid');
+  }
+  const db = dbForCountry(env, country);
+  if (!dbOk(db)) return dbNotConfigured();
+  const viewerId = await optionalViewerId(request, env);
+  if (!viewerId && !deviceId) {
+    return errorJson(400, 'viewer_key_required', 'viewer_key_required');
+  }
+  const now = Date.now();
+  const row = await db.prepare(
+    'SELECT l.id, l.seller_id, l.reel_view_count FROM listings l ' +
+    'JOIN users u ON u.id = l.seller_id ' +
+    `WHERE l.id = ? AND ${PUBLIC_PREDICATE} AND u.status = 'active' ` +
+    'AND u.deleted_at IS NULL AND EXISTS (' +
+    'SELECT 1 FROM media_assets m WHERE m.listing_id = l.id ' +
+    "AND m.country_code = l.country_code AND m.kind = 'video' " +
+    "AND m.status = 'ready' AND m.deleted_at IS NULL " +
+    'AND m.duration_ms BETWEEN 1 AND ?)',
+  ).bind(listingId, country, now, MEDIA_CAPS.videoMaxDurationMs)
+    .first<{ id: string; seller_id: string; reel_view_count: number }>();
+  if (!row || !isRow(row) || row.id !== listingId ||
+      !cleanId(row.seller_id) ||
+      !cleanInt(row.reel_view_count, 0, 1000000000)) {
+    return listingNotFound();
+  }
+  if (viewerId && viewerId === row.seller_id) {
+    return jsonNoStore({
+      counted: false, reason: 'owner_view',
+      reel_view_count: row.reel_view_count,
+    });
+  }
+  const salt = typeof env.SESSION_SIGNING_KEY === 'string' &&
+    env.SESSION_SIGNING_KEY.length >= 16 ? env.SESSION_SIGNING_KEY : '';
+  const viewerKeyHash = await sha256Hex(
+    `reel-view:${country}:${salt}:` +
+    (viewerId ? `user:${viewerId}` : `device:${deviceId as string}`));
+  const day = new Date(now).toISOString().slice(0, 10);
+  const inserted = await db.prepare(
+    'INSERT OR IGNORE INTO reel_views ' +
+    '(id, listing_id, media_id, country_code, viewer_id, ' +
+    'viewer_key_hash, view_day, viewed_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)',
+  ).bind(crypto.randomUUID(), listingId, country, viewerId,
+    viewerKeyHash, day, now).run();
+  const counted = metaChanges(inserted) === 1;
+  let count = row.reel_view_count;
+  if (counted) {
+    await db.prepare(
+      'UPDATE listings SET reel_view_count = reel_view_count + 1 ' +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(listingId, country).run();
+    count += 1;
+  }
+  return jsonNoStore({ counted, reel_view_count: count });
 }
 
 // --- Delete listing answer ------------------------------------------------------------
@@ -2792,6 +2987,13 @@ async function dispatchGroupCRoute(
   if (pathname === '/api/listings/short-videos') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     return shortVideos(request, env, url);
+  }
+  const reelViewMatch = pathname.match(/^\/api\/listings\/([^/]+)\/reel-view$/);
+  if (reelViewMatch) {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    const id = safeDecode(reelViewMatch[1]!);
+    if (id === null || !cleanId(id)) return listingNotFound();
+    return reelView(request, env, url, id);
   }
   const answerMatch = pathname.match(/^\/api\/listing-questions\/([^/]+)\/answer$/);
   if (answerMatch && method === 'DELETE') {

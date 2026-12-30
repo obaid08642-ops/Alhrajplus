@@ -6,6 +6,7 @@ import { theme } from "../theme";
 import { useNavigation } from "@react-navigation/native";
 import { useI18n } from "../I18nContext";
 import StandaloneFloatingTabBar from "../components/StandaloneFloatingTabBar";
+import { cleanMapPins, isTimeoutError } from "../reelsMap";
 
 const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
 const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
@@ -27,6 +28,8 @@ export default function MapScreenWeb() {
   const [items, setItems] = useState([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [retryTick, setRetryTick] = useState(0);
   const aliveRef = useRef(true);
   const itemsClean = cleanItems(items);
   const queryClean = str(query, 200);
@@ -39,25 +42,44 @@ export default function MapScreenWeb() {
   const openItem = (item) => { const clean = cleanItem(item); if (!clean) return; tryCall(() => { const navFn = safeGet(nav, "navigate"); if (typeof navFn === "function") navFn.call(nav, "ListingDetail", { id: clean.id }); }, undefined); };
   const load = async () => {
     try {
-      const res = await api.get("/listings/map/nearby", { params: { limit: 100 } });
-      if (aliveRef.current) setItems(cleanItems(safeGet(res, "data")));
-    } catch (_) { if (aliveRef.current) setItems([]); } finally { if (aliveRef.current) setLoading(false); }
+      setLoading(true); setLoadError("");
+      const res = await api.get("/listings/map/nearby", {
+        params: { limit: 200, ...(queryClean.trim() ? { q: queryClean.trim() } : {}) },
+        timeout: 15000,
+      });
+      const data = safeGet(res, "data");
+      if (aliveRef.current) {
+        if (!data || !Array.isArray(data.items)) {
+          setItems([]); setLoadError(t("تعذر قراءة بيانات الخريطة"));
+        } else setItems(cleanMapPins(data.items));
+      }
+    } catch (err) {
+      if (aliveRef.current) {
+        setItems([]);
+        setLoadError(isTimeoutError(err)
+          ? t("انتهت مهلة تحميل الخريطة، تحقق من الاتصال وحاول مجددًا")
+          : t("تعذر تحميل الإعلانات على الخريطة"));
+      }
+    } finally { if (aliveRef.current) setLoading(false); }
   };
 
   useEffect(() => {
     aliveRef.current = true;
     const timer = tryCall(() => setTimeout(() => { load(); }, 250), null);
     return () => { aliveRef.current = false; tryCall(() => clearTimeout(timer), undefined); };
-  }, []);
+  }, [query, retryTick]);
 
   const q = queryClean.trim().toLowerCase();
-  const visible = itemsClean.filter(item => !q || item.title.toLowerCase().includes(q));
+  const visible = itemsClean;
   return <SafeAreaView style={styles.wrap}>
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>{titleText}</Text>
       <View style={styles.searchRow}><SearchIcon size={16} color={themeColors.primary} /><TextInput accessibilityLabel={searchPlaceholder} value={queryClean} onChangeText={onQueryChange} placeholder={searchPlaceholder} placeholderTextColor="#94A3B8" style={styles.searchInput} /></View>
     </View>
-    {loadingClean ? <ActivityIndicator color={themeColors.primary} style={styles.loading} /> : <View style={styles.list}>{visible.map(item => <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={item.title || listingText} style={styles.item} onPress={() => openItem(item)}><Text style={styles.itemTitle}>{item.title || listingText}</Text><Text style={styles.itemMeta}>{item.city || locationText}</Text></TouchableOpacity>)}</View>}
+    {loadingClean ? <ActivityIndicator color={themeColors.primary} style={styles.loading} />
+      : loadError ? <View style={styles.list} testID="map-error"><Text style={styles.itemTitle}>{loadError}</Text><TouchableOpacity testID="map-retry-btn" accessibilityRole="button" onPress={() => setRetryTick((n) => n + 1)} style={styles.item}><Text style={styles.itemTitle}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>
+      : visible.length === 0 ? <View style={styles.list} testID="map-empty"><Text style={styles.itemMeta}>{t("لا توجد إعلانات بإحداثيات مطابقة في هذه المنطقة")}</Text></View>
+      : <View style={styles.list}>{visible.map(item => <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={item.title || listingText} style={styles.item} onPress={() => openItem(item)}><Text style={styles.itemTitle}>{item.title || listingText}</Text><Text style={styles.itemMeta}>{[item.city || locationText, item.price != null && item.price > 0 ? `${item.price.toLocaleString()} ${item.currency_code}` : "", item.distance_km != null ? `${item.distance_km} ${t("كم")}` : ""].filter(Boolean).join(" · ")}</Text></TouchableOpacity>)}</View>}
     <StandaloneFloatingTabBar />
   </SafeAreaView>;
 }

@@ -105,6 +105,12 @@ export interface Env {
   R2_BUCKET?: string;
   R2_ENDPOINT_URL?: string;
   R2_PUBLIC_BASE_URL?: string;
+  // S19 discovery map basemap: MapLibre style URL (default
+  // OpenFreeMap public instance; point at a self-hosted instance to
+  // own the tile supply). tile.openstreetmap.org is rejected in
+  // discovery.mjs mapStyleConfig -- not a production tile provider.
+  MAP_STYLE_URL?: string;
+  MAP_TILE_PROVIDER?: string; // display name only
   MEDIA_PRIMARY_PROVIDER?: string;
   MEDIA_STORAGE_MODE?: string;
   MEDIA_DUAL_FOLDERS?: string;
