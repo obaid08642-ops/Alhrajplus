@@ -29342,5 +29342,47 @@
     "hi": "मेरे पिछले अनुरोध",
     "bn": "আমার আগের অনুরোধ",
     "fr": "Mes demandes précédentes"
+  },
+  "انتهت حصة الذكاء الاصطناعي اليوم — أكمل النشر يدويًا مجانًا": {
+    "en": "Today's AI quota is used up — continue posting manually for free",
+    "ur": "آج کا AI کوٹہ ختم ہو گیا — دستی طور پر مفت جاری رکھیں",
+    "hi": "आज का AI कोटा समाप्त — मैन्युअल रूप से मुफ़्त जारी रखें",
+    "bn": "আজকের AI কোটা শেষ — ম্যানুয়ালি বিনামূল্যে চালিয়ে যান",
+    "fr": "Le quota IA du jour est épuisé — continuez manuellement gratuitement"
+  },
+  "الذكاء الاصطناعي غير متاح حاليًا — أكمل النشر يدويًا مجانًا": {
+    "en": "AI is currently unavailable — continue posting manually for free",
+    "ur": "AI اس وقت دستیاب نہیں — دستی طور پر مفت جاری رکھیں",
+    "hi": "AI अभी उपलब्ध नहीं है — मैन्युअल रूप से मुफ़्त जारी रखें",
+    "bn": "AI এখন উপলব্ধ নয় — ম্যানুয়ালি বিনামূল্যে চালিয়ে যান",
+    "fr": "L'IA est indisponible — continuez manuellement gratuitement"
+  },
+  "الصورة ضبابية أو مظلمة — جرّب صورة أوضح": {
+    "en": "The photo looks blurry or dark — try a clearer photo",
+    "ur": "تصویر دھندلی یا تاریک لگتی ہے — واضح تصویر آزمائیں",
+    "hi": "फ़ोटो धुंधली या अंधेरी लगती है — स्पष्ट फ़ोटो आज़माएँ",
+    "bn": "ছবিটি ঝাপসা বা অন্ধকার — পরিষ্কার ছবি চেষ্টা করুন",
+    "fr": "La photo semble floue ou sombre — essayez une photo plus nette"
+  },
+  "عند استخدام التعبئة الذكية تُرسل نسخة مضغوطة منزوعة بيانات الموقع من الصورة إلى مزود ذكاء اصطناعي خارجي لتحليلها. تجنب الوجوه والوثائق ولوحات الأرقام. النشر اليدوي متاح دائمًا ومجاني.": {
+    "en": "With smart fill, a compressed copy of the photo with location data removed is sent to an external AI provider for analysis. Avoid faces, documents and number plates. Manual posting is always available and free.",
+    "ur": "سمارٹ فل کے ساتھ تصویر کی کمپریس شدہ نقل، مقام کے ڈیٹا کے بغیر، بیرونی AI فراہم کنندہ کو بھیجی جاتی ہے۔ چہروں، دستاویزات اور نمبر پلیٹوں سے بچیں۔ دستی اشاعت ہمیشہ مفت ہے۔",
+    "hi": "स्मार्ट फ़िल में फ़ोटो की संपीड़ित प्रति, लोकेशन डेटा हटाकर, बाहरी AI प्रदाता को भेजी जाती है। चेहरों, दस्तावेज़ों और नंबर प्लेटों से बचें। मैन्युअल पोस्टिंग हमेशा मुफ़्त है।",
+    "bn": "স্মার্ট ফিলে ছবির সংকুচিত কপি, অবস্থানের ডেটা সরিয়ে, বহিরাগত AI প্রদানকারীর কাছে পাঠানো হয়। মুখ, নথি ও নম্বর প্লেট এড়িয়ে চলুন। ম্যানুয়াল পোস্টিং সবসময় বিনামূল্যে।",
+    "fr": "Avec le remplissage intelligent, une copie compressée de la photo sans données de localisation est envoyée à un fournisseur d'IA externe. Évitez visages, documents et plaques. La publication manuelle reste gratuite."
+  },
+  "تعذر تجهيز الصورة على هذا الجهاز — يمكنك الإكمال يدويًا مجانًا": {
+    "en": "Could not prepare the photo on this device — you can continue manually for free",
+    "ur": "اس ڈیوائس پر تصویر تیار نہیں ہو سکی — دستی طور پر مفت جاری رکھیں",
+    "hi": "इस डिवाइस पर फ़ोटो तैयार नहीं हो सकी — मैन्युअल रूप से मुफ़्त जारी रखें",
+    "bn": "এই ডিভাইসে ছবি প্রস্তুত করা যায়নি — ম্যানুয়ালি বিনামূল্যে চালিয়ে যান",
+    "fr": "Impossible de préparer la photo sur cet appareil — continuez manuellement gratuitement"
+  },
+  "جودة الصورة": {
+    "en": "Photo quality",
+    "ur": "تصویر کا معیار",
+    "hi": "फ़ोटो गुणवत्ता",
+    "bn": "ছবির মান",
+    "fr": "Qualité de la photo"
   }
 }
