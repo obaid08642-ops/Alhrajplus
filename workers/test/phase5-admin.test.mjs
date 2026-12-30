@@ -435,7 +435,7 @@ test('cron fail-closed; expires listings, clears legacy markers, legacy coins fr
   assert.ok(mon.json.items.find((i) => i.country === 'EG').latest);
 });
 
-test('aggregates + metrics + debug (admin only, no PII in listings-raw)', async () => {
+test('aggregates + metrics (admin only); S24 debug endpoints removed', async () => {
   const db = makeDb();
   seedListing(db);
   const admin = await adminTok();
@@ -456,15 +456,11 @@ test('aggregates + metrics + debug (admin only, no PII in listings-raw)', async 
   }
   assert.equal((await call(db, '/api/admin/monitoring/run', { method: 'POST', tok: admin })).status, 200);
   assert.equal((await call(db, '/api/admin/monitoring', { tok: admin })).json.items.length, 1);
-  const raw = await call(db, '/api/debug/listings-raw?limit=500', { tok: admin });
-  assert.equal(raw.json.limit, 50);
-  assert.equal(raw.json.items[0].title, undefined);
-  assert.equal(raw.json.items[0].seller_id, undefined);
-  const check = await call(db, '/api/debug/db-check', { tok: admin });
-  assert.ok(check.json.tables.includes('admin_controls'));
+  // S24/U-064: debug endpoints removed even for admins.
+  assert.equal((await call(db, '/api/debug/listings-raw', { tok: admin })).status, null);
+  assert.equal((await call(db, '/api/debug/db-check', { tok: admin })).status, null);
   const mod = await modTok();
   assert.equal((await call(db, '/api/_metrics', { tok: mod })).status, 403);
-  assert.equal((await call(db, '/api/debug/db-check', { tok: mod })).status, 403);
   // Unknown admin paths fall through (null) to later dispatchers / the
   // router tail, which answers 404 — returning a 404 here swallowed
   // Phase 6/7 admin routes (broken-routes audit 2026-12-22).

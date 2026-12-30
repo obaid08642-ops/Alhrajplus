@@ -1263,6 +1263,19 @@ export async function pushToUser(
   for (const sub of subs) {
     try {
       const platform = sub.platform;
+      // S26: VoIP PushKit / FCM tokens need their own server
+      // credentials (APNs VoIP cert/key, FCM service account), which
+      // are owner-supplied and not configured here. Never send them
+      // to exp.host and never revoke them as invalid Expo tokens:
+      // record unconfigured so the gap stays visible in deliveries.
+      const tokenKind = typeof sub.token_kind === 'string' ? sub.token_kind : 'expo';
+      if (tokenKind === 'voip' || tokenKind === 'fcm') {
+        unconfigured += 1;
+        await recordDelivery(db, nId, userId, country,
+          tokenKind === 'voip' ? 'voip_push' : 'fcm_push',
+          'unconfigured', tokenKind, 'transport_credentials_absent');
+        continue;
+      }
       if (platform === 'web') {
         const endpoint = sub.endpoint;
         if (!isAllowedWebPushEndpoint(endpoint)) {

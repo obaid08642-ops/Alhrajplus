@@ -111,39 +111,13 @@ async function call(db, path, tok, { method = 'GET', body = null, envExtra = {} 
   return { status: res.status, json: await res.json().catch(() => null) };
 }
 
-test('debug/db-check parity 11 keys + native kept', async () => {
+test('S24: debug endpoints removed (fall through to router 404)', async () => {
   const db = makeDb();
   const tok = await adminTok();
-  const { status, json } = await call(db, '/api/debug/db-check', tok);
-  assert.equal(status, 200);
-  assert.equal(json.ok, true);
-  assert.equal(json.mongo_url_masked, null); // no Mongo in Workers
-  assert.equal(json.db_name, 'DB');
-  assert.deepEqual(json.ping, { ok: 1 });
-  assert.ok(json.collections.includes('listings'));
-  assert.deepEqual(json.collections, json.tables); // native kept
-  assert.equal(json.counts.listings, 3);
-  assert.equal(json.counts.users, 2);
-  assert.equal(json.counts.messages, 0);
-  assert.equal(json.counts.conversations, 0);
-  assert.equal('ads' in json.counts, false); // S06: no ads board
-  assert.equal(json.counts.categories, 1);
-  assert.equal(json.counts.cities, 1);
-  assert.equal(json.counts.meta_categories, -1); // no D1 table
-  assert.deepEqual(json.filters, {
-    listings_total: 3, listings_active: 1,
-    listings_approved: 1, listings_visible: 1,
-  });
-  assert.deepEqual(json.distinct_status_values,
-    ['active', 'pending_review', 'rejected']);
-  assert.deepEqual(json.distinct_moderation_values,
-    ['approved', 'pending', 'rejected']);
-  assert.equal(json.sample_listing.id, 'l-pending'); // newest
-  assert.equal(json.sample_listing.moderation, 'pending');
-  assert.equal(json.sample_listing.category, 'cat-eg');
-  assert.equal(json.sample_listing.country_code, 'EG');
-  assert.equal(typeof json.note, 'string');
-  assert.equal(json.country, 'EG'); // native
+  for (const p of ['/api/debug/db-check', '/api/debug/listings-raw']) {
+    const { status } = await call(db, p, tok);
+    assert.equal(status, null, p + ' must not be served by admin dispatcher');
+  }
 });
 
 test('reports/search parity 11 keys + native kept', async () => {

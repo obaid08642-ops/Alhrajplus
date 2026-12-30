@@ -241,13 +241,24 @@ async function pushRegister(request: Request, env: Env, url: URL): Promise<Respo
     return bad('platform_invalid', 422);
   }
   const platform = platformRaw === '' ? 'android' : platformRaw;
+  // S26: token transport. VoIP PushKit tokens exist only on iOS and
+  // FCM tokens only on Android; a mismatched kind would poison the
+  // sender, so it is rejected instead of stored-and-misrouted.
+  const kindRaw = typeof body.token_kind === 'string'
+    ? body.token_kind.trim().toLowerCase() : '';
+  const tokenKind = kindRaw === '' ? (platform === 'web' ? 'web' : 'expo') : kindRaw;
+  const kindOk = (tokenKind === 'expo' && platform !== 'web')
+    || (tokenKind === 'voip' && platform === 'ios')
+    || (tokenKind === 'fcm' && platform === 'android')
+    || (tokenKind === 'web' && platform === 'web');
+  if (!kindOk) return bad('token_kind_invalid', 422);
   const now = Date.now();
   await actor.db.prepare(
-    'INSERT INTO push_subscriptions (id, user_id, country_code, platform, endpoint, created_at, last_seen_at) ' +
-    'VALUES (?,?,?,?,?,?,?) ON CONFLICT(platform, endpoint) DO UPDATE SET user_id = excluded.user_id, ' +
-    'country_code = excluded.country_code, last_seen_at = excluded.last_seen_at, revoked_at = NULL',
-  ).bind(crypto.randomUUID(), actor.user.id, actor.country, platform, token, now, now).run();
-  return jsonNoStore({ ok: true, registered: true, platform });
+    'INSERT INTO push_subscriptions (id, user_id, country_code, platform, endpoint, token_kind, created_at, last_seen_at) ' +
+    'VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(platform, endpoint) DO UPDATE SET user_id = excluded.user_id, ' +
+    'country_code = excluded.country_code, token_kind = excluded.token_kind, last_seen_at = excluded.last_seen_at, revoked_at = NULL',
+  ).bind(crypto.randomUUID(), actor.user.id, actor.country, platform, token, tokenKind, now, now).run();
+  return jsonNoStore({ ok: true, registered: true, platform, token_kind: tokenKind });
 }
 
 async function pushUnregister(request: Request, env: Env, url: URL): Promise<Response> {
