@@ -59,8 +59,8 @@ async function adminToken(db) {
   return tok;
 }
 
-test('route inventory: 68 owned + 6 phase2-owned = 74', () => {
-  assert.equal(PHASE7_ROUTES.length, 68);
+test('route inventory: 70 owned (incl. S20 sellers sitemap x2) + 6 phase2-owned = 76', () => {
+  assert.equal(PHASE7_ROUTES.length, 70);
 });
 test('listing HTML: price in initial HTML, canonical country, foreign 404', async () => {
   const { env } = makeEnv();

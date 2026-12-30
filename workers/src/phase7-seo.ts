@@ -1,4 +1,4 @@
-// Phase 7 SEO/snapshots/cache (74 plan routes; 6 already owned by Phase 2
+// Phase 7 SEO/snapshots/cache (76 routes incl. S20 sellers sitemap; 6 already owned by Phase 2
 // groups: follow/category x2, listing-questions answer x2, listings
 // shares, ai/suggest-category — this module owns the other 68 and returns
 // null for the owned six so dispatch order cannot swallow them).
@@ -32,14 +32,14 @@ export const PHASE7_ROUTES = [
   'GET /api/seo/listing/{id}', 'GET /api/seo/market-report', 'GET /api/seo/price-guides',
   'POST /api/shares/{id}/open', 'GET /api/sitemap.xml', 'GET /api/sitemaps/landings/{page}.xml',
   'GET /api/sitemaps/listings-index/{shard}.xml', 'GET /api/sitemaps/listings/{page}.xml',
-  'GET /api/sitemaps/static.xml', 'GET /api/static-pages/{slug}', 'GET /category/{key}',
+  'GET /api/sitemaps/static.xml', 'GET /api/sitemaps/sellers/{page}.xml', 'GET /api/static-pages/{slug}', 'GET /category/{key}',
   'GET /city/{slug}', 'GET /city/{slug}/jobs/{sector}', 'GET /city/{slug}/market/{cat}/{make}/{model}',
   'GET /city/{slug}/model/{cat}/{make}/{model}', 'GET /city/{slug}/{cat}', 'GET /compare',
   'GET /docs/api', 'GET /feed.atom', 'GET /feed.xml', 'GET /guides', 'GET /guides/{slug}',
   'GET /jobs/{sector}', 'GET /listing/{ref}', 'GET /llms-full.txt', 'GET /llms.txt',
   'GET /market/city/{slug}/{cat}', 'GET /market/{cat}/{make}/{model}', 'GET /model/{cat}/{make}/{model}',
   'GET /openapi.json', 'GET /robots.txt', 'GET /sitemap.xml', 'GET /sitemaps/landings/{page}.xml',
-  'GET /sitemaps/listings-index/{shard}.xml', 'GET /sitemaps/listings/{page}.xml', 'GET /sitemaps/static.xml',
+  'GET /sitemaps/listings-index/{shard}.xml', 'GET /sitemaps/listings/{page}.xml', 'GET /sitemaps/static.xml', 'GET /sitemaps/sellers/{page}.xml',
 ] as const;
 
 class HttpError extends Error {
@@ -804,9 +804,27 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   const listingsLastmod = isRow(newest) ? safeDate(newest.lastmod) : null;
   const pages = Math.min(100000, Math.max(1, Math.ceil(count / PAGE_SIZE)));
   const landingPages = Math.max(1, Math.ceil(landingCount / PAGE_SIZE));
+  // S20: seller store sitemaps (slug stores with >=1 active listing).
+  let sellerPages = 1;
+  try {
+    const sn = await c.db.prepare(
+      'SELECT COUNT(*) AS n FROM user_storefronts us ' +
+      'JOIN users u ON u.id = us.user_id AND u.country_code = us.country_code ' +
+      "WHERE us.country_code = ? AND us.store_slug IS NOT NULL AND TRIM(us.store_slug) <> '' " +
+      "AND u.status = 'active' AND u.deleted_at IS NULL AND EXISTS (" +
+      'SELECT 1 FROM listings l WHERE l.seller_id = us.user_id ' +
+      'AND l.country_code = us.country_code ' +
+      "AND l.status = 'active' AND l.deleted_at IS NULL " +
+      'AND (l.expires_at IS NULL OR l.expires_at > ?))',
+    ).bind(c.country, Date.now()).first<Row>();
+    sellerPages = Math.max(1, Math.ceil((countOf(sn) ?? 0) / PAGE_SIZE));
+  } catch { sellerPages = 1; }
   const cc = c.country.toLowerCase();
   const maps: Array<string | { loc: string; lastmod?: number | null }> =
     [`${c.base}/${cc}/sitemaps/static.xml`];
+  for (let i = 1; i <= sellerPages; i += 1) {
+    maps.push({ loc: `${c.base}/${cc}/sitemaps/sellers/${i}.xml`, lastmod: listingsLastmod });
+  }
   for (let i = 1; i <= landingPages; i += 1) {
     maps.push({ loc: `${c.base}/${cc}/sitemaps/landings/${i}.xml`, lastmod: listingsLastmod });
   }
@@ -889,6 +907,28 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       .map((r) => ({
         loc: canon(c, `/city/${encodeURIComponent(String(r.city_slug))}/${encodeURIComponent(String(r.category_slug))}`),
         lastmod: safeDate(r.lastmod),
+      }))), 'application/xml; charset=utf-8');
+  }
+  if (kind === 'sellers') {
+    // Only indexable stores: slug + active seller + >=1 active
+    // listing; empty/deleted stores never enter the sitemap.
+    const stores = rowsOf(await c.db.prepare(
+      'SELECT us.store_slug AS slug, us.updated_at AS updated_at ' +
+      'FROM user_storefronts us ' +
+      'JOIN users u ON u.id = us.user_id AND u.country_code = us.country_code ' +
+      "WHERE us.country_code = ? AND us.store_slug IS NOT NULL AND TRIM(us.store_slug) <> '' " +
+      "AND u.status = 'active' AND u.deleted_at IS NULL AND EXISTS (" +
+      'SELECT 1 FROM listings l WHERE l.seller_id = us.user_id ' +
+      'AND l.country_code = us.country_code ' +
+      "AND l.status = 'active' AND l.deleted_at IS NULL " +
+      'AND (l.expires_at IS NULL OR l.expires_at > ?)) ' +
+      'ORDER BY us.updated_at DESC, us.store_slug ASC LIMIT ? OFFSET ?',
+    ).bind(c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
+    return textResponse(request, c, urlset(stores
+      .filter((r) => /^[\p{L}\p{N}][\p{L}\p{N}_-]{1,119}$/u.test(String(r.slug ?? '')))
+      .map((r) => ({
+        loc: canon(c, `/store/${encodeURIComponent(String(r.slug))}`),
+        lastmod: safeDate(r.updated_at),
       }))), 'application/xml; charset=utf-8');
   }
   const results = rowsOf(await c.db.prepare(
@@ -2082,7 +2122,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   }
   let m = seg(/^\/(?:api\/)?sitemaps\/(static)\.xml$/);
   if (m) { if (!get) return methodNotAllowed(['GET', 'HEAD']); return sitemapPart(request, c, 'static', '1'); }
-  m = seg(/^\/(?:api\/)?sitemaps\/(listings|landings|listings-index)\/(\d+)\.xml$/);
+  m = seg(/^\/(?:api\/)?sitemaps\/(listings|landings|listings-index|sellers)\/(\d+)\.xml$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     return sitemapPart(request, c, m[0], m[1]);
