@@ -133,7 +133,7 @@ describe("S06 no-payments exposure (web, earned-only coins)", () => {
   test("support form has no payment category", () => {
     const wf = fs.readFileSync(path.join(SRC, "pages/WorkflowPage.js"), "utf8");
     expect(wf).not.toContain('"payment"');
-    expect(wf).toContain('["general", "account", "listing", "report"]');
+    expect(wf).toContain('["general", "account", "listing", "chat", "safety", "technical", "other"]');
   });
 
   test("owner upgrade + transparent featured badge are wired", () => {
