@@ -1,7 +1,7 @@
 jest.mock("@/lib/api", () => ({ __esModule: true, default: { post: jest.fn() } }));
 
 import api from "@/lib/api";
-import { getAnalyticsIds, trackEvent, trackSessionHeartbeat } from "./analytics";
+import { getAnalyticsConsent, getAnalyticsIds, setAnalyticsConsent, trackEvent, trackSessionHeartbeat } from "./analytics";
 
 function lastPayload() {
     const calls = api.post.mock.calls;
@@ -18,6 +18,7 @@ describe("analytics malformed inputs", () => {
         api.post.mockReset();
         api.post.mockResolvedValue({});
         window.localStorage.clear();
+        setAnalyticsConsent(true);
         setViewport(390, 844);
         window.history.pushState({}, "", "/listings");
     });
@@ -104,6 +105,30 @@ describe("analytics malformed inputs", () => {
         trackEvent("x", {});
         expect(lastPayload().source).toBe("partner");
         expect(lastPayload().campaign).toBe("spring");
+    });
+
+    test("no consent: no event, no minted ids (S25 U-068)", () => {
+        window.localStorage.clear();
+        expect(getAnalyticsConsent()).toBeNull();
+        trackEvent("page_view", {});
+        trackSessionHeartbeat();
+        expect(api.post).not.toHaveBeenCalled();
+        expect(getAnalyticsIds()).toEqual(
+            { visitor_id: undefined, session_id: undefined });
+        expect(window.localStorage.getItem("hp_visitor_id")).toBeNull();
+        expect(window.localStorage.getItem("hp_session_id")).toBeNull();
+    });
+
+    test("denied consent stays off; withdrawing deletes minted ids", () => {
+        trackEvent("page_view", {});
+        expect(api.post).toHaveBeenCalledTimes(1);
+        expect(window.localStorage.getItem("hp_visitor_id")).toMatch(/^v_/);
+        setAnalyticsConsent(false);
+        expect(getAnalyticsConsent()).toBe("denied");
+        expect(window.localStorage.getItem("hp_visitor_id")).toBeNull();
+        expect(window.localStorage.getItem("hp_session_id")).toBeNull();
+        trackEvent("page_view", {});
+        expect(api.post).toHaveBeenCalledTimes(1);
     });
 
     test("a failing transport never surfaces to the caller", () => {

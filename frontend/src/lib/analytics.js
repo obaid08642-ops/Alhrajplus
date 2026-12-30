@@ -1,5 +1,6 @@
 import api from "@/lib/api";
 
+const CONSENT_KEY = "hp_analytics_consent";
 const VISITOR_KEY = "hp_visitor_id";
 const SESSION_KEY = "hp_session_id";
 const SESSION_STARTED_KEY = "hp_session_started_at";
@@ -170,7 +171,46 @@ function cleanDuration(value) {
         : undefined;
 }
 
+// Consent gate (S25 U-068, S28): first-party events here; GA/PostHog in
+// public/index.html load only after the same consent, session recording
+// disabled. Nothing third-party may load before consent. Until the visitor grants, no event is sent and no visitor/
+// session id is minted or persisted. Denying (or withdrawing) deletes
+// any ids minted under an earlier grant. Server retention for
+// analytics_events is 180 days (cron cleanupDb).
+export function getAnalyticsConsent() {
+    try {
+        const value = localStorage.getItem(CONSENT_KEY);
+        return value === "granted" || value === "denied" ? value : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+export function setAnalyticsConsent(granted) {
+    try {
+        localStorage.setItem(CONSENT_KEY, granted ? "granted" : "denied");
+    } catch (_) {}
+    if (!granted) {
+        delete memoryFallback[VISITOR_KEY];
+        delete memoryFallback[SESSION_KEY];
+        delete memoryFallback[SESSION_STARTED_KEY];
+        try {
+            localStorage.removeItem(VISITOR_KEY);
+            localStorage.removeItem(SESSION_KEY);
+            localStorage.removeItem(SESSION_STARTED_KEY);
+        } catch (_) {}
+    }
+    try {
+        window.dispatchEvent(new CustomEvent("hp-analytics-consent", {
+            detail: { granted: !!granted },
+        }));
+    } catch (_) {}
+}
+
 export function getAnalyticsIds() {
+    if (getAnalyticsConsent() !== "granted") {
+        return Object.freeze({ visitor_id: undefined, session_id: undefined });
+    }
     return Object.freeze({
         visitor_id: getOrCreate(VISITOR_KEY, "v"),
         session_id: getOrCreate(SESSION_KEY, "s"),
@@ -181,6 +221,7 @@ export function trackEvent(event, details = {}) {
     // Analytics must never block navigation or surface errors to the user.
     try {
         if (typeof window === "undefined") return;
+        if (getAnalyticsConsent() !== "granted") return;
         const eventName = cleanString(event, MAX_EVENT_LENGTH);
         if (!eventName) return;
         const safeDetails = details && typeof details === "object" && !Array.isArray(details) ? details : {};

@@ -395,7 +395,7 @@ const Bubble = (props) => {
             {m.deleted ? (
                 <span className="italic opacity-70" data-testid="deleted-message">{tr("تم حذف هذه الرسالة")}</span>
             ) : (<>
-            {m.image && <img src={m.image} alt="" loading="lazy" decoding="async" role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick && onImageClick(m.image)} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />}
+            {m.image && <img src={m.image} alt="" loading="lazy" decoding="async" width={640} height={480} role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick && onImageClick(m.image)} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />}
             {m.voice && <VoiceNoteAudio src={m.voice} testId={`voice-${m.id}`} />}
             {m.video && <video controls preload="metadata" src={m.video} poster={m.media && m.media.thumb_url ? m.media.thumb_url : undefined} className="rounded-lg max-w-full max-h-72" data-testid={`video-${m.id}`} aria-label={tr("فيديو")} />}
             {m.document && (
@@ -435,7 +435,7 @@ const Bubble = (props) => {
                 render the media from the embedded URL so the recipient still
                 sees the image/voice/location, not the raw link. */}
             {m.text && /^📷\s+https?:\/\//.test(m.text) && !m.image && safeUrl(m.text.slice("📷 ".length).trim()) && (
-                <img src={safeUrl(m.text.slice("📷 ".length).trim())} alt="" loading="lazy" decoding="async" role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick && onImageClick(safeUrl(m.text.slice("📷 ".length).trim()))} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />
+                <img src={safeUrl(m.text.slice("📷 ".length).trim())} alt="" loading="lazy" decoding="async" width={640} height={480} role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick && onImageClick(safeUrl(m.text.slice("📷 ".length).trim()))} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />
             )}
             {m.text && /^🎙️\s+https?:\/\//.test(m.text) && !m.voice && safeUrl(m.text.slice("🎙️ ".length).trim()) && (
                 <VoiceNoteAudio src={safeUrl(m.text.slice("🎙️ ".length).trim())} testId={`voice-legacy-${m.id}`} />
