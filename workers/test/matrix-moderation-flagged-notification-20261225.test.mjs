@@ -204,12 +204,14 @@ test('edit deriving high pings same-country admins once', async () => {
     assert.equal(row.priority, 'high');
     const params = JSON.parse(row.params_json);
     assert.equal(params.title, 'كنبة للبيع');
+    // S08-A: offsite_contact (WhatsApp/phone) leads the set.
     assert.equal(params.flags,
-      'risk_high, risk:duplicate_photo_other_seller, ' +
-      'risk:contact_in_description');
+      'offsite_contact, risk_high, ' +
+      'risk:duplicate_photo_other_seller');
     assert.equal(params.listing_id, 'lst-subj');
     assert.deepEqual(params.flag_codes,
-      ['risk_high', 'risk:duplicate_photo_other_seller',
+      ['offsite_contact', 'risk_high',
+       'risk:duplicate_photo_other_seller',
        'risk:contact_in_description',
        'risk:reused_photo_within_listing']);
   }

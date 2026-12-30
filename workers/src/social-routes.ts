@@ -36,6 +36,9 @@ import { clampLimit, dbForCountry, filterCountryRows, normalizeArabic, tokenize 
 import { publicListing, validateListingInput, type ListingDbRow } from './listings.mjs';
 import { counterWindowBucket, parseOffset } from './engagement.mjs';
 import {
+  persistContentFlags, scanListingContent, scanTextContent,
+} from './content-flags.mjs';
+import {
   LISTING_COLUMNS,
   clientCountryMismatch,
   dbNotConfigured,
@@ -756,6 +759,15 @@ async function createStory(request: Request, env: Env): Promise<Response> {
   const id = crypto.randomUUID();
   const slugTokens = tokenize(value.title!).slice(0, 8).join('-').slice(0, 60);
   const slug = (slugTokens ? slugTokens + '-' : '') + id.slice(0, 8);
+  // S08-A: story text goes through the same deterministic
+  // content scan as every listing publish path. Stories land
+  // pending_review already (never auto-approved here); flags
+  // are stored for the admin queue, a flagged draft stays
+  // draft and publish re-scans through the listings gate.
+  const content = await scanListingContent(actor.db, {
+    country, title: value.title,
+    description: value.description ?? '',
+  });
   const status = value.draft ? 'draft' : 'pending_review';
   await actor.db
     .prepare(
@@ -778,6 +790,9 @@ async function createStory(request: Request, env: Env): Promise<Response> {
       now, now, now, value.client_id ?? null,
     )
     .run();
+  await persistContentFlags(actor.db, {
+    id, country, flags: content.flags, checked: content.checked,
+  });
   const row = await actor.db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
@@ -942,6 +957,13 @@ async function editComment(
   if (mismatch) return mismatch;
   const { ok, errors, value } = validateCommentEditInput(body);
   if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  // S08-A: edited comment text re-scans with the country's
+  // banned words + seed/patterns, same producer as listings.
+  const editedScan = await scanTextContent(
+    actor.db, country, value.body);
+  const moderationState = value.moderation_state === 'pending' ||
+      editedScan.flags.length > 0
+    ? 'pending' : 'approved';
   const now = Date.now();
   // Re-moderation on edit: contact-bypass text goes back to pending
   // (comment_count trigger follows); a moderator-hidden comment stays
@@ -952,7 +974,7 @@ async function editComment(
       'edited_at = ?, updated_at = ? ' +
       'WHERE id = ? AND country_code = ? AND author_id = ? AND deleted_at IS NULL',
     )
-    .bind(value.body, value.moderation_state, now, now, commentId, country, actor.user.id)
+    .bind(value.body, moderationState, now, now, commentId, country, actor.user.id)
     .run();
   const updated = await actor.db
     .prepare(

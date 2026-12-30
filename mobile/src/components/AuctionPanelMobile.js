@@ -9,6 +9,7 @@ import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, BadgeCheck } from "
 import api from "../api";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
+import ReportDialogMobile from "./ReportDialogMobile";
 
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -259,6 +260,7 @@ export default function AuctionPanelMobile(props) {
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
 
   const view = resolveAuctionView(listing, state, bids);
   const { listingId, currency, starting, topAmount, current, bidCount,
@@ -376,18 +378,20 @@ export default function AuctionPanelMobile(props) {
   // Owner: cancel only before the first bid; relist once ended.
   // Non-owner: report. All free, no payment anywhere.
   const runAction = async (path, body, doneNotice, failNotice, optimistic) => {
-    if (busyRef.current || !listingId) return;
+    if (busyRef.current || !listingId) return false;
     busyRef.current = true;
     setBusy(true); setNotice("");
     try {
       const res = await api.post(`/auctions/${encodeURIComponent(listingId)}/${path}`, body);
-      if (!aliveRef.current) return;
+      if (!aliveRef.current) return true;
       if (optimistic) setState((prev) => ({ ...plainCopyOf(prev), ...optimistic }));
       applyResponseState(res);
       setNotice(doneNotice);
       refresh();
+      return true;
     } catch (e) {
       if (aliveRef.current) Alert.alert(t("تنبيه"), auctionErrorDetailOf(e, failNotice));
+      return false;
     } finally {
       busyRef.current = false;
       if (aliveRef.current) setBusy(false);
@@ -417,15 +421,7 @@ export default function AuctionPanelMobile(props) {
   const submitReport = () => {
     if (busyRef.current || isOwner) return;
     if (!user) { callOf(onLogin); return; }
-    const send = (reason) => runAction("report", { reason, details: "" },
-      t("تم استلام بلاغك"), t("تعذر إرسال البلاغ"), null);
-    Alert.alert(t("الإبلاغ عن الإعلان"), t("اختر سبب الإبلاغ"), [
-      { text: t("احتيال"), onPress: () => send("fraud") },
-      { text: t("محتوى غير لائق"), onPress: () => send("inappropriate") },
-      { text: t("مكرر"), onPress: () => send("duplicate") },
-      { text: t("أخرى"), onPress: () => send("other") },
-      { text: t("إلغاء"), style: "cancel" },
-    ]);
+    setReportOpen(true);
   };
 
   const reportBtn = !isOwner ? (
@@ -443,6 +439,14 @@ export default function AuctionPanelMobile(props) {
 
   return (
     <View style={styles.panel} testID="auction-panel" onLayout={typeof onLayout === "function" ? onLayout : undefined}>
+      <ReportDialogMobile visible={reportOpen}
+        title={t("الإبلاغ عن الإعلان")} initialReason="scam"
+        onClose={() => setReportOpen(false)}
+        onSubmit={async (reason, details) => {
+          const ok = await runAction("report", { reason, details },
+            t("تم استلام بلاغك"), t("تعذر إرسال البلاغ"), null);
+          if (!ok) throw new Error("auction_report_failed");
+        }} />
       <View style={styles.headRow}>
         <Gavel size={18} color={field(safeColors, "accent")} />
         <Text style={styles.title}>{t("المزاد")}</Text>

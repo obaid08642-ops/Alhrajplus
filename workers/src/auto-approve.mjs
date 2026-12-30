@@ -15,8 +15,16 @@
 //     themselves, rejected/hidden never resurrect);
 //   * derived risk level is exactly 'low' (unknown/medium/high
 //     hold for a human);
-//   * no moderation flags at all (risk_high, ai:<cat>, or any
-//     other stored flag holds);
+//   * no moderation flags at all (risk_high, ai:<cat>,
+//     banned_word:<word>, external_link, bank_request,
+//     offsite_contact, or any other stored flag holds);
+//   * the deterministic content scan (S08-A content-flags.mjs:
+//     country banned_words + built-in seed + link/bank/offsite
+//     patterns) actually ran to completion -- contentChecked
+//     must be exactly true; a missing banned_words table, an
+//     overflowed word list, or a caller that never scanned
+//     holds for a human even when AI came back clean, so AI is
+//     never the only line of defence;
 //   * the AI moderation pass actually ran and came back clean
 //     with score < 0.6 (skipped/unavailable/malformed = hold;
 //     a missing provider can never auto-approve).
@@ -33,6 +41,9 @@ export function autoApproveDecision(input) {
   }
   if (!Array.isArray(i.flags) || i.flags.length > 0) {
     return { approve: false, reason: 'flags_present' };
+  }
+  if (i.contentChecked !== true) {
+    return { approve: false, reason: 'content_unchecked' };
   }
   if (i.aiStatus !== 'clean' || typeof i.aiScore !== 'number' ||
       !Number.isFinite(i.aiScore) || i.aiScore < 0 ||

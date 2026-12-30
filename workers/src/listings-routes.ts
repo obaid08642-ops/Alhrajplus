@@ -39,13 +39,9 @@ import {
   confirmedAvailableAt,
   confirmedSoldPrice,
   computeRisk,
-  hasRiskHoldFlag,
-  mergeModerationFlags,
   riskModerationFlags,
   riskPublicSummary,
-  sanitizeModerationFlags,
   statusAfterRiskHold,
-  withoutRiskFlags,
   contactPhoneFromAttrs,
   disclosureRequired,
   identifierRecord,
@@ -85,6 +81,10 @@ import {
 import { resolveAiProviderKey } from './ai-provider.mjs';
 import { notifyPriceDrop, priceDropPct } from './price-drop-sweep.mjs';
 import { autoApproveDecision } from './auto-approve.mjs';
+import {
+  isDeterministicContentFlag, mergeStoredFlags,
+  sanitizeStoredFlags, scanListingContent,
+} from './content-flags.mjs';
 import {
   parseAuctionTerms, type AuctionTerms,
 } from './auction-terms.mjs';
@@ -184,6 +184,55 @@ const PUBLIC_PREDICATE =
   "l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
   "AND (l.expires_at IS NULL OR l.expires_at > ?) " +
   "AND u.status = 'active' AND u.deleted_at IS NULL";
+
+// Seller-facing rejection view (S08): the separate 0051 columns
+// (rejection_reason_code / rejection_reason_note) win per
+// field; the combined moderation_reason is the fallback for
+// pre-0051 rows ("<code>: <note>", bare "<code>", or free
+// text as the note). Same keys the clients already read --
+// only the source gets more precise, contract unchanged.
+const REJECTION_CODES = new Set([
+  'prohibited_content', 'stolen_or_counterfeit', 'fraud_suspected',
+  'misleading_info', 'duplicate_listing', 'wrong_category',
+  'missing_required_info', 'contact_info_in_listing',
+  'price_manipulation', 'license_missing', 'spam', 'other',
+]);
+function rejectionView(input: {
+  status: unknown; moderationReason: unknown;
+  code?: unknown; note?: unknown;
+}): { rejection_reason_code: string | null;
+      rejection_reason_note: string | null } {
+  if (input.status !== 'rejected' && input.status !== 'hidden') {
+    return { rejection_reason_code: null, rejection_reason_note: null };
+  }
+  const bounded = (v: unknown, max: number): string | null =>
+    typeof v === 'string' && v.length >= 1 && v.length <= max
+      ? v : null;
+  const reason = bounded(input.moderationReason, 500);
+  let code: string | null = null;
+  let note: string | null = null;
+  if (reason !== null) {
+    if (REJECTION_CODES.has(reason)) {
+      code = reason;
+    } else {
+      const sep = reason.indexOf(': ');
+      const head = sep > 0 ? reason.slice(0, sep) : '';
+      if (REJECTION_CODES.has(head)) {
+        code = head;
+        note = bounded(reason.slice(sep + 2), 500);
+      } else {
+        note = reason;
+      }
+    }
+  }
+  const storedCode = bounded(input.code, 64);
+  if (storedCode !== null && REJECTION_CODES.has(storedCode)) {
+    code = storedCode;
+  }
+  const storedNote = bounded(input.note, 500);
+  if (storedNote !== null) note = storedNote;
+  return { rejection_reason_code: code, rejection_reason_note: note };
+}
 
 function present(v: string | undefined): v is string {
   return typeof v === 'string' && v.trim().length > 0;
@@ -1324,7 +1373,7 @@ async function listingDetail(
     } catch { return null; }
   };
   const [vacation, storefront, activeRow, deal, renewRow, stamps,
-    trustRow] =
+    trustRow, rejectionRow] =
     await Promise.all([
       optFirst<{ active: number; ends_at: number | null;
         message: string }>(
@@ -1371,6 +1420,13 @@ async function listingDetail(
         'SELECT price_percentile_json, identifiers_json, ' +
         'saved_search_alerts_dispatched_at FROM listings ' +
         'WHERE id = ? AND country_code = ?', [row.id, country]),
+      // Migration 0051 separate rejection columns, optional:
+      // pre-0051 detail falls back to moderation_reason.
+      optFirst<{ rejection_reason_code: unknown;
+        rejection_reason_note: unknown }>(
+        'SELECT rejection_reason_code, rejection_reason_note ' +
+        'FROM listings WHERE id = ? AND country_code = ?',
+        [row.id, country]),
     ]);
   let carFile: Record<string, unknown> | null = null;
   const carFileId = cleanId(detailAttrs.car_file_id);
@@ -1444,6 +1500,15 @@ async function listingDetail(
         moderation_reason: typeof row.moderation_reason === 'string'
           && row.moderation_reason.length <= 500
           ? row.moderation_reason : null,
+        // Separate code/note for the seller (0051 columns win,
+        // moderation_reason fallback) -- additive keys, same
+        // names my-listings already returns.
+        ...rejectionView({
+          status: row.status,
+          moderationReason: row.moderation_reason,
+          code: rejectionRow?.rejection_reason_code,
+          note: rejectionRow?.rejection_reason_note,
+        }),
         moderated_at: isoOrNull(
           typeof row.moderated_at === 'number' ? row.moderated_at : null),
       } : {}),
@@ -1992,6 +2057,28 @@ async function computeRiskSignalsJson(
       CONTACT_PHONE_RE.test(input.description) ||
       CONTACT_OFFSITE_RE.test(input.description),
   };
+  // S08-A deterministic content scan (content-flags.mjs): the
+  // ONE flag producer for direct create, edit and draft-publish
+  // (groupa reaches this same gate via riskSignalsJsonForPublish).
+  // Country banned_words + built-in seed + external_link /
+  // bank_request / offsite_contact over title AND description.
+  // Result rides the admin-only signals JSON into
+  // riskStorageFields -> riskHoldDecision, which stores the
+  // flags and holds pending_review; content_checked=false
+  // (banned_words unreadable/overflowed) keeps auto-approve
+  // fail-closed even when AI is clean. Never throws: a failed
+  // scan is unchecked, never a fabricated clean.
+  try {
+    const content = await scanListingContent(db, {
+      country: input.country, title: input.title,
+      description: input.description,
+    });
+    signals.content_flags = content.flags;
+    signals.content_checked = content.checked;
+  } catch {
+    signals.content_flags = [];
+    signals.content_checked = false;
+  }
   try {
     const normTitle = input.title.trim().toLowerCase()
       .split(/\s+/).filter(Boolean).join(' ');
@@ -2684,24 +2771,36 @@ function riskStorageFields(
   duplicateSignal: number | null,
   now: number,
 ): { score: number | null; level: string | null;
-     reasonsJson: string | null; computedAt: number | null } {
+     reasonsJson: string | null; computedAt: number | null;
+     contentFlags: string[]; contentChecked: boolean } {
   const none = { score: null, level: null, reasonsJson: null,
-    computedAt: null };
+    computedAt: null, contentFlags: [] as string[],
+    contentChecked: false };
   let signals: unknown;
   try { signals = JSON.parse(signalsJson); } catch { return none; }
   if (!isPlainObj(signals)) return none;
+  // S08-A: deterministic content flags ride through even when
+  // the risk score itself cannot derive -- a banned word holds
+  // the listing regardless of photo/price signal completeness.
+  const contentFlags = Array.isArray(signals.content_flags)
+    ? signals.content_flags.filter(
+        (f): f is string => isDeterministicContentFlag(f))
+    : [];
+  const contentChecked = signals.content_checked === true;
   const risk = computeRisk({
     ...signals,
     duplicate_identifier_other_seller:
       duplicateSignal === 1 ? true
         : duplicateSignal === 0 ? false : null,
   });
-  if (!risk) return none;
+  if (!risk) return { ...none, contentFlags, contentChecked };
   return {
     score: risk.score,
     level: risk.level,
     reasonsJson: JSON.stringify(risk.reasons.map((x) => x.code)),
     computedAt: now,
+    contentFlags,
+    contentChecked,
   };
 }
 // Owner risk_summary (backend _risk_public_summary) from the
@@ -2747,58 +2846,91 @@ export function riskStorageFieldsForPublish(
   duplicateSignal: number | null,
   now: number,
 ): { score: number | null; level: string | null;
-     reasonsJson: string | null; computedAt: number | null } {
+     reasonsJson: string | null; computedAt: number | null;
+     contentFlags: string[]; contentChecked: boolean } {
   return riskStorageFields(signalsJson, duplicateSignal, now);
 }
 
-// risk_high routing decision (backend create/edit law):
+// risk_high + deterministic-content routing decision
+// (backend create/edit law + S08-A):
 // - consistent derived high: merge [risk_high, risk:<code>]
 //   into the stored flags (deduped, other flags preserved)
 //   and hold pending_review (draft stays draft).
+// - any deterministic content flag (banned_word:<word>,
+//   external_link, bank_request, offsite_contact from
+//   content-flags.mjs): merge and hold pending_review the
+//   same way, whatever the risk score or AI say. A completed
+//   clean re-scan (contentChecked) replaces stale content
+//   flags, so fixing the text unflags; an incomplete scan
+//   never clears an existing content flag or its hold.
 // - consistent low/medium: stale risk flags clear, EXCEPT a
 //   listing already held pending/rejected keeps its flags
 //   and hold for admin re-review (falling score never
 //   auto-approves or silently clears).
-// - not derived / corrupt triple: flags column untouched;
-//   an existing risk_high hold still routes a would-be
-//   active/paused/expired status back to pending_review,
-//   so a partial-signal edit cannot release the hold.
-//   Corrupt flags themselves never route (hasRiskHoldFlag
-//   sanitizes) and are never wiped here.
+// - not derived / corrupt triple: risk flags untouched; an
+//   existing risk_high or content-flag hold still routes a
+//   would-be active/paused/expired status back to
+//   pending_review, so a partial-signal edit cannot release
+//   the hold. Corrupt flags themselves never route and are
+//   never wiped unless a fresh hold rewrites the record.
 export function riskHoldDecision(input: {
   existingStatus: string; nextStatus: string;
   existingFlagsJson: string | null;
   riskFields: { score: number | null; level: string | null;
-    reasonsJson: string | null };
+    reasonsJson: string | null;
+    contentFlags?: string[]; contentChecked?: boolean };
 }): { status: string; flagsJson: string | null } {
   const derived = riskModerationFlags(
     input.riskFields.score, input.riskFields.level,
     input.riskFields.reasonsJson);
+  const content = Array.isArray(input.riskFields.contentFlags)
+    ? input.riskFields.contentFlags.filter(
+        isDeterministicContentFlag)
+    : [];
+  const checked = input.riskFields.contentChecked === true;
+  const existing = sanitizeStoredFlags(input.existingFlagsJson);
+  const corrupt = existing === null &&
+    input.existingFlagsJson !== null;
+  let flags = existing ? [...existing] : [];
+  if (checked) {
+    flags = flags.filter((f) => !isDeterministicContentFlag(f));
+  }
+  for (const flag of content) {
+    if (!flags.includes(flag)) flags.push(flag);
+  }
+  let held = content.length > 0;
   if (derived === null) {
-    return {
-      status: statusAfterRiskHold(input.nextStatus,
-        hasRiskHoldFlag(input.existingFlagsJson)),
-      flagsJson: input.existingFlagsJson,
-    };
-  }
-  if (derived.length > 0) {
-    return {
-      status: statusAfterRiskHold(input.nextStatus, true),
-      flagsJson: JSON.stringify(mergeModerationFlags(
-        input.existingFlagsJson, derived)),
-    };
-  }
-  if (input.nextStatus === 'pending_review' &&
+    if (flags.includes('risk_high')) held = true;
+    if (!checked &&
+        flags.some(isDeterministicContentFlag)) held = true;
+  } else if (derived.length > 0) {
+    for (const flag of derived) {
+      if (!flags.includes(flag)) flags.push(flag);
+    }
+    held = true;
+  } else if (!(input.nextStatus === 'pending_review' &&
       (input.existingStatus === 'pending_review' ||
-       input.existingStatus === 'rejected')) {
+       input.existingStatus === 'rejected'))) {
+    flags = flags.filter(
+      (f) => f !== 'risk_high' && !f.startsWith('risk:'));
+  }
+  if (corrupt && !held) {
+    // Unknown stored flags are never silently wiped by a
+    // clean-looking edit; auto-approve reads them as corrupt
+    // and holds (maybeAutoApprove), a human clears them.
     return { status: input.nextStatus,
       flagsJson: input.existingFlagsJson };
   }
-  const cleared = withoutRiskFlags(input.existingFlagsJson);
+  if (input.existingFlagsJson === null && flags.length === 0 &&
+      derived === null && !checked) {
+    return { status: input.nextStatus, flagsJson: null };
+  }
   return {
-    status: input.nextStatus,
-    flagsJson: cleared === null
-      ? input.existingFlagsJson : JSON.stringify(cleared),
+    status: held
+      ? statusAfterRiskHold(input.nextStatus, true)
+      : input.nextStatus,
+    flagsJson: JSON.stringify(mergeStoredFlags(
+      JSON.stringify(flags), [])),
   };
 }
 export async function moderationFlagsForListing(
@@ -2840,15 +2972,22 @@ export async function notifyAdminsModerationFlagged(
       counts.skipped += 1;
       return counts;
     }
-    const flags = sanitizeModerationFlags(input.flagsJson);
+    // S08-A: deterministic content flags ping too (sanitizer
+    // that survives banned_word:<Arabic>); phone_spam alone
+    // still does not.
+    const flags = sanitizeStoredFlags(input.flagsJson);
     if (!flags || flags.length === 0 ||
-        !flags.includes('risk_high')) {
+        !(flags.includes('risk_high') ||
+          flags.some(isDeterministicContentFlag))) {
       counts.skipped += 1;
       return counts;
     }
-    const prior = sanitizeModerationFlags(input.priorFlagsJson);
+    const prior = sanitizeStoredFlags(input.priorFlagsJson);
+    // Set comparison, not order: a re-scan may re-append a
+    // deterministic flag at a different position without the
+    // routing record actually changing.
     if (prior && prior.length === flags.length &&
-        prior.every((f, i) => f === flags[i])) {
+        prior.every((f) => flags.includes(f))) {
       counts.skipped += 1; // unchanged set: no re-ping
       return counts;
     }
@@ -2867,7 +3006,7 @@ export async function notifyAdminsModerationFlagged(
     }
     const { notifyUser } = await import('./phase6-notifications.ts');
     const dedupe = `moderation_flagged:${input.listingId}:` +
-      flags.join('.');
+      [...flags].sort().join('.');
     for (const adminId of adminIds) {
       const result = await notifyUser(env, db, {
         userId: adminId,
@@ -2979,7 +3118,9 @@ export async function aiModerateListing(
     let flagsJson: string | null = null;
     let nextStatus = row.status;
     if (parsed.risky) {
-      flagsJson = JSON.stringify(mergeModerationFlags(
+      // mergeStoredFlags, not mergeModerationFlags: an
+      // existing banned_word:<Arabic> flag must survive.
+      flagsJson = JSON.stringify(mergeStoredFlags(
         typeof row.moderation_flags_json === 'string'
           ? row.moderation_flags_json : null,
         parsed.categories.map((c) => `ai:${c}`)));
@@ -3039,10 +3180,12 @@ export async function aiModerateListing(
   return out;
 }
 
-// Auto-approve (2026-12-29): activate a pending_review listing
-// immediately only when autoApproveDecision says every existing
-// signal is clean (env on + risk low + zero flags + AI pass ran
-// clean). Mirrors moderator approve side effects exactly
+// Auto-approve (2026-12-29, S08-A): activate a pending_review
+// listing immediately only when autoApproveDecision says every
+// signal is clean (env on + risk low + zero flags + the
+// deterministic content scan completed clean + AI pass ran
+// clean). A deterministic flag or an incomplete content scan
+// holds pending_review however clean AI says the text is. Mirrors moderator approve side effects exactly
 // (published/expires/sort stamps, IndexNow,
 // saved-search dispatch) so an auto-approved listing is
 // indistinguishable from a human-approved one, except the
@@ -3054,23 +3197,30 @@ export async function maybeAutoApprove(
   input: { id: string; country: string; sellerId: string;
     status: string; riskLevel: string | null;
     flagsJson: string | null;
+    contentChecked?: boolean;
     ai: { status: string; score: number | null } },
 ): Promise<boolean> {
   try {
-    const flags = input.flagsJson === null
-      ? [] : sanitizeModerationFlags(input.flagsJson);
+    const stored = input.flagsJson === null
+      ? [] : sanitizeStoredFlags(input.flagsJson);
+    // A previous auto_approved stamp is provenance, not a
+    // hold; every other stored flag (risk/ai/deterministic)
+    // blocks. Corrupt flags read as a hold, never clean.
+    const flags = stored === null ? ['corrupt_flags']
+      : stored.filter((f) => f !== 'auto_approved');
     const decision = autoApproveDecision({
       envValue: (env as unknown as Record<string, unknown>)
         .LISTING_AUTO_APPROVE,
       status: input.status,
       riskLevel: input.riskLevel,
-      flags: flags ?? ['corrupt_flags'],
+      flags,
+      contentChecked: input.contentChecked === true,
       aiStatus: input.ai?.status,
       aiScore: input.ai?.score,
     });
     if (!decision.approve) return false;
     const now = Date.now();
-    const flagsJson = JSON.stringify(mergeModerationFlags(
+    const flagsJson = JSON.stringify(mergeStoredFlags(
       input.flagsJson, ['auto_approved']));
     const updated = await db.prepare(
       "UPDATE listings SET status = 'active', " +
@@ -3092,6 +3242,42 @@ export async function maybeAutoApprove(
       await indexNowHook(env, db, input.country, row);
       await dispatchIfActive(env, db, row);
     }
+    return true;
+  } catch { return false; }
+}
+
+/** Proactive fraud evaluation on high publish velocity
+ *  (S08): the fraud score already prices velocity
+ *  (phase5-trust fraudScore: >5 listings/1h, >20/24h are its
+ *  top velocity bands) but nothing evaluated the account at
+ *  publish time, so a velocity burst only surfaced on a later
+ *  report/block. Crossing either band now runs evaluateFraud,
+ *  which queues a HUMAN-review alert at/above threshold and
+ *  never bans/hides anything (auto_action 'none'). Fail-safe:
+ *  any error here is swallowed -- publishing never breaks or
+ *  rolls back because the fraud queue hiccuped. */
+export async function maybeEvaluateFraudAfterCreate(
+  db: D1Database, country: string, sellerId: string, now: number,
+): Promise<boolean> {
+  try {
+    const row = await db.prepare(
+      'SELECT ' +
+      '(SELECT COUNT(*) FROM listings WHERE country_code = ? ' +
+      '  AND seller_id = ? AND deleted_at IS NULL ' +
+      '  AND created_at >= ?) AS last_hour, ' +
+      '(SELECT COUNT(*) FROM listings WHERE country_code = ? ' +
+      '  AND seller_id = ? AND deleted_at IS NULL ' +
+      '  AND created_at >= ?) AS last_24h',
+    ).bind(country, sellerId, now - 3600_000,
+      country, sellerId, now - 86400_000)
+      .first<{ last_hour: number; last_24h: number }>();
+    const lastHour = typeof row?.last_hour === 'number'
+      ? row.last_hour : 0;
+    const last24h = typeof row?.last_24h === 'number'
+      ? row.last_24h : 0;
+    if (!(lastHour > 5 || last24h > 20)) return false;
+    const { evaluateFraud } = await import('./phase5-trust.ts');
+    await evaluateFraud(db, country, sellerId);
     return true;
   } catch { return false; }
 }
@@ -3260,6 +3446,11 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       risk_summary: riskSummaryForPublish(
         riskFields, riskSignalsJson) });
   }
+  // S08: high publish velocity proactively evaluates the
+  // account for the human fraud queue (never auto-ban,
+  // fail-safe -- see maybeEvaluateFraudAfterCreate).
+  await maybeEvaluateFraudAfterCreate(
+    actor.db, country, actor.user.id, now);
   // 0043: fingerprint the supplied image URLs onto the new
   // listing so a later external/gone-URL draft can observe
   // an exact-URL duplicate/reuse (backend media_hashes).
@@ -3278,7 +3469,8 @@ async function createListing(request: Request, env: Env): Promise<Response> {
   await maybeAutoApprove(env, actor.db, {
     id, country, sellerId: actor.user.id, status,
     riskLevel: riskFields.level,
-    flagsJson: createDecision.flagsJson, ai: aiCreate,
+    flagsJson: createDecision.flagsJson,
+    contentChecked: riskFields.contentChecked, ai: aiCreate,
   });
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
@@ -3502,7 +3694,8 @@ async function editListing(
       id, country: existing.country_code,
       sellerId: actor.user.id, status,
       riskLevel: riskFields.level,
-      flagsJson: editDecision.flagsJson, ai: aiEdit,
+      flagsJson: editDecision.flagsJson,
+      contentChecked: riskFields.contentChecked, ai: aiEdit,
     });
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
@@ -3611,8 +3804,16 @@ async function ownerAction(
       action,
     });
   }
-  const riskHeld = to === 'active' && hasRiskHoldFlag(
+  // S08-A: a deterministic content flag holds exactly like
+  // risk_high -- pause/resume/renew/publish can never route
+  // a flagged listing back to active around the queue. Only
+  // a moderator approve (clears the flags) or a clean re-scan
+  // on edit releases it.
+  const heldFlags = sanitizeStoredFlags(
     await moderationFlagsForListing(actor.db, id));
+  const riskHeld = to === 'active' && heldFlags !== null &&
+    (heldFlags.includes('risk_high') ||
+     heldFlags.some(isDeterministicContentFlag));
   if (riskHeld) to = 'pending_review';
   const now = Date.now();
   // One free bump per 24h (renewGate): an early renew of a live
@@ -3730,10 +3931,18 @@ async function moderateListing(
     });
   }
   const now = Date.now();
-  const clearedFlags = decision === 'approve'
-    ? withoutRiskFlags(
+  // Human approve is the release for risk AND deterministic
+  // content holds (S08-A): both flag families clear, other
+  // provenance (ai:/auto_approved) stays. Corrupt flags read
+  // null and the column is left untouched, as before.
+  const storedFlags = decision === 'approve'
+    ? sanitizeStoredFlags(
         await moderationFlagsForListing(actor.db, id))
     : null;
+  const clearedFlags = storedFlags === null ? null
+    : storedFlags.filter((f) =>
+        f !== 'risk_high' && !f.startsWith('risk:') &&
+        !isDeterministicContentFlag(f));
   const moderated = await actor.db
     .prepare(
       'UPDATE listings SET status = ?, moderation_reason = ?, moderated_at = ?, ' +
@@ -3925,12 +4134,31 @@ async function myListings(request: Request, env: Env, url: URL): Promise<Respons
       }
     } catch { /* listing_appeals not migrated yet */ }
   }
-  const REJECTION_CODES = new Set([
-    'prohibited_content', 'stolen_or_counterfeit', 'fraud_suspected',
-    'misleading_info', 'duplicate_listing', 'wrong_category',
-    'missing_required_info', 'contact_info_in_listing',
-    'price_manipulation', 'license_missing', 'spam', 'other',
-  ]);
+  // Separate rejection columns (0051) in their own optional
+  // read: pre-0051 DBs fall back to parsing moderation_reason
+  // (rejectionView), never break my-listings.
+  const rejectionByListing = new Map<string,
+    { code: unknown; note: unknown }>();
+  if (page.length > 0) {
+    try {
+      const marks = page.map(() => '?').join(',');
+      const { results: rejectionRows } = await actor.db.prepare(
+        'SELECT id, rejection_reason_code, rejection_reason_note ' +
+        'FROM listings WHERE seller_id = ? AND country_code = ? ' +
+        `AND id IN (${marks})`,
+      ).bind(actor.user.id, country, ...page.map((r) => r.id))
+        .all<{ id: string; rejection_reason_code: unknown;
+          rejection_reason_note: unknown }>();
+      for (const r of rejectionRows ?? []) {
+        if (r && typeof r.id === 'string') {
+          rejectionByListing.set(r.id, {
+            code: r.rejection_reason_code,
+            note: r.rejection_reason_note,
+          });
+        }
+      }
+    } catch { /* pre-0051: moderation_reason fallback only */ }
+  }
   return jsonNoStore({
     items: page.flatMap((row) => {
       try {
@@ -3939,15 +4167,16 @@ async function myListings(request: Request, env: Env, url: URL): Promise<Respons
           ? row.moderation_reason : null;
         const appeal = appealByListing.get(row.id) ?? null;
         const rejected = row.status === 'rejected' || row.status === 'hidden';
+        const stored = rejectionByListing.get(row.id);
         return [{
           ...(publicListing(row) as unknown as Record<string, unknown>),
           moderation_reason: reason,
           moderated_at: isoOrNull(
             typeof row.moderated_at === 'number' ? row.moderated_at : null),
-          rejection_reason_code: rejected && reason !== null &&
-            REJECTION_CODES.has(reason) ? reason : null,
-          rejection_reason_note: rejected && reason !== null &&
-            !REJECTION_CODES.has(reason) ? reason : null,
+          ...rejectionView({
+            status: row.status, moderationReason: reason,
+            code: stored?.code, note: stored?.note,
+          }),
           rejected_at: rejected ? isoOrNull(
             typeof row.moderated_at === 'number' ? row.moderated_at : null) : null,
           appeal_status: appeal?.status ?? null,

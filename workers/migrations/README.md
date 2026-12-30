@@ -83,7 +83,9 @@ open PR file lists.
 `0051_referral_coins.sql` (S06, merged #701+#702) claimed 0051.
 S07 admin MFA/RBAC migrations were renumbered before merge to
 `0052_sessions_mfa_verified.sql` and
-`0053_audit_log_moderator_kind.sql`. The next free number is
-`0054`; claim it only after checking open PR file lists. Apply
-0051, then 0052, then 0053 in lexical order before deploying code
+`0053_audit_log_moderator_kind.sql` (S07, merged #703). S08
+antifraud/reports migration was renumbered before merge to
+`0054_s08_reports_appeals.sql`. The next free number is `0055`;
+claim it only after checking open PR file lists. Apply 0051, then
+0052, then 0053, then 0054 in lexical order before deploying code
 that reads them.

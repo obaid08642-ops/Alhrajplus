@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { X, Download, Bookmark, CheckSquare } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { toast } from "sonner";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 import { USER_SEGMENTS, applyUserSegment, segmentCounts, sanitizeSavedViews, planBulkAction, toCsv, downloadCsv, userReviewFlags, safeCountryScope } from "@/lib/adminCrm";
 
@@ -123,7 +124,7 @@ export default function UsersPanel({ country = "ALL" }) {
             let entered = null;
             try { entered = await promptDialog(`${tr("سبب حظر")} ${safeText(u?.name, 120)}`); } catch { return; }
             reason = safeText(entered, 500).trim();
-            if (!reason) { setActionError(tr("سبب الحظر مطلوب ويُسجَّل في سجل الإدارة")); return; }
+            if (!reason) { setActionError(tr("سبب الحظر مطلوب ويُسجَّل في سجل الإدارة")); toast.error(tr("سبب الحظر مطلوب")); return; }
             let ok = false;
             try { ok = await confirmDialog(`${tr("تأكيد حظر")} ${safeText(u?.name, 120)}؟\n${tr("السبب")}: ${reason}\n${tr("قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه بإلغاء الحظر.")}`); } catch { return; }
             if (!ok) return;
@@ -131,7 +132,7 @@ export default function UsersPanel({ country = "ALL" }) {
         busyRef.current.add(id);
         setBusyId(id); setActionError("");
         try { await api.post(`/admin/users/${encodeURIComponent(id)}/${actName}`, reason ? { reason } : {}); await reload(); }
-        catch (e) { setActionError(errText(e, tr("تعذر تنفيذ الإجراء"))); }
+        catch (e) { const msg = errText(e, tr("تعذر تنفيذ الإجراء")); setActionError(msg); toast.error(msg); }
         finally { busyRef.current.delete(id); setBusyId(""); }
     };
     // Account hard-delete queue (2026-12-29): soft-deleted accounts
@@ -350,24 +351,25 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
     const act = async (action) => {
         const actName = safeUserAction(action);
         if (!uid || !actName || busyRef.current) return;
-        let reason = "";
+        let banReason = "";
         if (actName === "ban") {
             let entered = null;
             try { entered = await promptDialog(tr("سبب حظر هذا المستخدم")); } catch { return; }
-            reason = safeText(entered, 500).trim();
-            if (!reason) { setDrawerError(tr("سبب الحظر مطلوب ويُسجَّل في سجل الإدارة")); return; }
+            banReason = safeText(entered, 500).trim();
+            if (!banReason) { setDrawerError(tr("سبب الحظر مطلوب ويُسجَّل في سجل الإدارة")); toast.error(tr("سبب الحظر مطلوب")); return; }
             let ok = false;
-            try { ok = await confirmDialog(`${tr("تأكيد حظر هذا المستخدم؟")}\n${tr("السبب")}: ${reason}\n${tr("قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه.")}`); } catch { return; }
+            try { ok = await confirmDialog(`${tr("تأكيد حظر هذا المستخدم؟")}\n${tr("السبب")}: ${banReason}\n${tr("قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه.")}`); } catch { return; }
             if (!ok) return;
         }
         busyRef.current = true;
         setBusy(true); setDrawerError("");
         try {
-            await api.post(`/admin/users/${encodeURIComponent(uid)}/${actName}`, reason ? { reason } : {});
+            await api.post(`/admin/users/${encodeURIComponent(uid)}/${actName}`,
+                actName === "ban" ? { reason: banReason } : {});
             const { data: fresh } = await api.get(`/admin/users/${encodeURIComponent(uid)}`);
             setData(normUserDetails(fresh));
             onChanged?.();
-        } catch (e) { setDrawerError(errText(e, tr("تعذر تنفيذ الإجراء"))); }
+        } catch (e) { const msg = errText(e, tr("تعذر تنفيذ الإجراء")); setDrawerError(msg); toast.error(msg); }
         finally { busyRef.current = false; setBusy(false); }
     };
 

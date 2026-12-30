@@ -4,6 +4,7 @@ import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Link } from "react-router-dom";
 import MyListingPicker from "@/components/MyListingPicker";
+import ReportDialog from "@/components/ReportDialog";
 
 // Novel completion hub: swap chains, moving mode, trust circle,
 // possession renewal, smart season, chat guardian (10s hold),
@@ -121,6 +122,7 @@ export function Novel3Hub({ user, countryCode }) {
     const [renewals, setRenewals] = useState([]);
     const [guardText, setGuardText] = useState("");
     const [guard, setGuard] = useState(null);
+    const [guardReportOpen, setGuardReportOpen] = useState(false);
     const [hold, setHold] = useState(0);
     const [waitCat, setWaitCat] = useState("");
     const [waitPrice, setWaitPrice] = useState("");
@@ -181,9 +183,11 @@ export function Novel3Hub({ user, countryCode }) {
         } catch (e) { fail(e); } finally { guardRef.current = false; }
     };
     const guardianAction = async (action) => {
+        // Report is a REAL user report (canonical reason + details),
+        // never a guardian re-check; the pasted text is not cleared.
+        if (action === "report") { setGuardReportOpen(true); return; }
         if (guardRef.current) return;
-        if (action !== "report" && action !== "i_understand_continue") return;
-        if (action === "i_understand_continue" && hold > 0) return;
+        if (action !== "i_understand_continue" || hold > 0) return;
         guardRef.current = true;
         try {
             await api.post("/chat/guardian/check",
@@ -317,6 +321,10 @@ export function Novel3Hub({ user, countryCode }) {
                                 {tr(p.warning_ar)}
                             </p>
                         ))}
+                        <input aria-label={tr("معرّف المستخدم")} className={field}
+                            value={otherId}
+                            onChange={(e) => setOtherId(clip(e.target.value, 128))}
+                            placeholder={tr("معرّف المستخدم")} />
                         <div className="flex gap-2">
                             <button type="button" className={btn}
                                 onClick={() => guardianAction("report")}>
@@ -335,6 +343,30 @@ export function Novel3Hub({ user, countryCode }) {
                 {guard && !guard.risk && (
                     <p className={muted}>{tr("لا نمط احتيال معروف في هذه الرسالة")}</p>
                 )}
+                <ReportDialog open={guardReportOpen}
+                    title={tr("الإبلاغ عن المستخدم")} initialReason="scam"
+                    onClose={() => setGuardReportOpen(false)}
+                    onSubmit={async (reason, details) => {
+                        const targetId = safeId(otherId);
+                        if (!targetId) {
+                            toast.error(tr("معرّف المستخدم"));
+                            throw new Error("target_user_required");
+                        }
+                        const codes = (guard?.patterns || [])
+                            .map((pat) => pat.code).filter(Boolean).join(",");
+                        try {
+                            await api.post("/reports", {
+                                target_type: "user", target_id: targetId, reason,
+                                details: [details, codes ? `guardian:${codes}` : ""]
+                                    .filter(Boolean).join(" ").slice(0, 1000),
+                            });
+                            toast.success(tr("تم استلام بلاغك"));
+                            setGuard(null);
+                        } catch (e) {
+                            toast.error(tr("تعذر إرسال البلاغ"));
+                            throw e;
+                        }
+                    }} />
             </section>
 
             <section className={card}>

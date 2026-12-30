@@ -806,6 +806,18 @@ export function riskPublicSummary(score, level, reasonsJson,
 // clean []. Flags are admin-only: they never enter
 // publicListing or the owner risk_summary shape.
 const MODERATION_FLAG_RE = /^[a-z0-9][a-z0-9_:\-]{0,63}$/;
+const FLAG_CONTROL_RE = /[\u0000-\u001f\u007f]/;
+// Deterministic content flags (S08-A, content-flags.mjs) carry
+// the matched word verbatim: banned_word:<Arabic> must survive
+// every sanitizer, or a stored hold reads corrupt (null) and
+// admin approve / resume logic silently leaves it in place.
+// Same acceptance rule as content-flags sanitizeStoredFlags.
+function isModerationFlagToken(f) {
+  return typeof f === 'string' && f.length >= 1 &&
+    f.length <= 100 && !FLAG_CONTROL_RE.test(f) &&
+    f !== 'banned_word:' &&
+    (MODERATION_FLAG_RE.test(f) || f.startsWith('banned_word:'));
+}
 export function sanitizeModerationFlags(flagsJson) {
   if (typeof flagsJson !== 'string' || flagsJson.length > 4096) {
     return null;
@@ -813,8 +825,7 @@ export function sanitizeModerationFlags(flagsJson) {
   let parsed;
   try { parsed = JSON.parse(flagsJson); } catch { return null; }
   if (!Array.isArray(parsed) || parsed.length > 32 ||
-      !parsed.every((f) => typeof f === 'string' &&
-        MODERATION_FLAG_RE.test(f))) return null;
+      !parsed.every(isModerationFlagToken)) return null;
   return [...new Set(parsed)];
 }
 // Flags a derived triple routes with: null when the triple
@@ -833,15 +844,17 @@ export function mergeModerationFlags(existingJson, added) {
   const existing = sanitizeModerationFlags(existingJson) ?? [];
   const merged = [...existing];
   for (const flag of Array.isArray(added) ? added : []) {
-    if (typeof flag === 'string' &&
-        MODERATION_FLAG_RE.test(flag) &&
+    if (isModerationFlagToken(flag) &&
         !merged.includes(flag)) merged.push(flag);
   }
   if (merged.length > 32) {
-    const kept = merged.slice(0, 32);
-    if (merged.includes('risk_high') &&
-        !kept.includes('risk_high')) kept[31] = 'risk_high';
-    return kept;
+    // Overflow keeps routing flags (risk_high + deterministic
+    // content flags) ahead of provenance tokens.
+    const routing = merged.filter((f) => f === 'risk_high' ||
+      f === 'external_link' || f === 'bank_request' ||
+      f === 'offsite_contact' || f.startsWith('banned_word:'));
+    const rest = merged.filter((f) => !routing.includes(f));
+    return [...routing, ...rest].slice(0, 32);
   }
   return merged;
 }

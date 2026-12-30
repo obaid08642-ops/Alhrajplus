@@ -70,9 +70,13 @@ export const APPEAL_STATUS_LABELS = {
 };
 
 export const REPORT_STATUS_LABELS = {
+    open: "تم الاستلام", // i18n-data: tr() key
     received: "تم الاستلام", // i18n-data: tr() key
+    reviewing: "قيد المراجعة", // i18n-data: tr() key
     under_review: "قيد المراجعة", // i18n-data: tr() key
+    actioned: "تم اتخاذ إجراء", // i18n-data: tr() key
     action_taken: "تم اتخاذ إجراء", // i18n-data: tr() key
+    dismissed: "لا مخالفة", // i18n-data: tr() key
     no_violation: "لا مخالفة", // i18n-data: tr() key
     closed: "مغلق", // i18n-data: tr() key
 };
@@ -89,9 +93,13 @@ export const REPORT_OUTCOME_LABELS = {
 export const REPORT_OUTCOME_CODES = Object.keys(REPORT_OUTCOME_LABELS);
 // Backend _report_transition outcome compatibility per terminal status.
 export const REPORT_OUTCOMES_FOR = {
+    actioned: ["listing_removed", "seller_warned", "account_action",
+        "content_removed", "duplicate"],
     action_taken: ["listing_removed", "seller_warned", "account_action",
         "content_removed", "duplicate"],
+    dismissed: ["no_violation_found", "insufficient_evidence", "duplicate"],
     no_violation: ["no_violation_found", "insufficient_evidence", "duplicate"],
+    reviewing: [],
     under_review: [],
 };
 
@@ -198,7 +206,7 @@ export function isAppealable(listing) {
 }
 
 export function isReportTerminal(status) {
-    return ["action_taken", "no_violation", "closed"].includes(codeOf(status));
+    return ["actioned", "action_taken", "dismissed", "no_violation", "closed"].includes(codeOf(status));
 }
 
 /** SLA display state from the server payload (overdue is computed

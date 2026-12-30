@@ -26186,6 +26186,104 @@
     "bn": "আইন লঙ্ঘনকারী কিছু, চোরাই বা নকল পণ্য, অথবা আপনার দেশে যার বিক্রি নিষিদ্ধ তা প্রকাশ করা নিষেধ। প্রতারণা, অন্যের পরিচয় ধারণ, অন্য ব্যবহারকারীদের হয়রানি, স্প্যাম, অনুমতি ছাড়া অন্যের ব্যক্তিগত তথ্য প্রকাশ, প্ল্যাটফর্মের ব্যবস্থা ফাঁকি দেওয়াও নিষেধ।",
     "fr": "Il est interdit de publier tout ce qui enfreint la loi, des biens volés ou contrefaits, ou tout ce dont la vente est interdite dans votre pays. La fraude, l'usurpation d'identité, le harcèlement d'autres utilisateurs, le spam, la publication de données personnelles d'autrui sans autorisation, le contournement des systèmes de la plateforme sont également interdits."
   },
+  "إبلاغ عن تعليق": {
+    "en": "Report a comment",
+    "ur": "تبصرے کی رپورٹ کریں",
+    "hi": "टिप्पणी की रिपोर्ट करें",
+    "bn": "মন্তব্য রিপোর্ট করুন",
+    "fr": "Signaler un commentaire"
+  },
+  "استئنافات الإعلانات": {
+    "en": "Listing appeals",
+    "ur": "اشتہارات کی اپیلیں",
+    "hi": "विज्ञापन अपीलें",
+    "bn": "বিজ্ঞাপনের আপিল",
+    "fr": "Appels d'annonces"
+  },
+  "استئنافات حظر الشات": {
+    "en": "Chat-block appeals",
+    "ur": "چیٹ بلاک اپیلیں",
+    "hi": "चैट ब्लॉक अपीलें",
+    "bn": "চ্যাট ব্লক আপিল",
+    "fr": "Appels de blocage du chat"
+  },
+  "الإبلاغ عن المستخدم": {
+    "en": "Report user",
+    "ur": "صارف کی رپورٹ کریں",
+    "hi": "उपयोगकर्ता की रिपोर्ट करें",
+    "bn": "ব্যবহারকারীকে রিপোর্ট করুন",
+    "fr": "Signaler l'utilisateur"
+  },
+  "الاستئنافات": {
+    "en": "Appeals",
+    "ur": "اپیلیں",
+    "hi": "अपीलें",
+    "bn": "আপিলসমূহ",
+    "fr": "Appels"
+  },
+  "تعليق": {
+    "en": "Comment",
+    "ur": "تبصرہ",
+    "hi": "टिप्पणी",
+    "bn": "মন্তব্য",
+    "fr": "Commentaire"
+  },
+  "سبب": {
+    "en": "Reason",
+    "ur": "وجہ",
+    "hi": "कारण",
+    "bn": "কারণ",
+    "fr": "Raison"
+  },
+  "سبب الحظر": {
+    "en": "Ban reason",
+    "ur": "پابندی کی وجہ",
+    "hi": "प्रतिबंध का कारण",
+    "bn": "নিষেধাজ্ঞার কারণ",
+    "fr": "Motif du bannissement"
+  },
+  "سبب الحظر مطلوب": {
+    "en": "Ban reason is required",
+    "ur": "پابندی کی وجہ ضروری ہے",
+    "hi": "प्रतिबंध का कारण आवश्यक है",
+    "bn": "নিষেধাজ্ঞার কারণ আবশ্যক",
+    "fr": "Le motif du bannissement est requis"
+  },
+  "سبب القرار": {
+    "en": "Decision reason",
+    "ur": "فیصلے کی وجہ",
+    "hi": "निर्णय का कारण",
+    "bn": "সিদ্ধান্তের কারণ",
+    "fr": "Motif de la décision"
+  },
+  "سبب القرار مطلوب": {
+    "en": "Decision reason is required",
+    "ur": "فیصلے کی وجہ ضروری ہے",
+    "hi": "निर्णय का कारण आवश्यक है",
+    "bn": "সিদ্ধান্তের কারণ আবশ্যক",
+    "fr": "Le motif de la décision est requis"
+  },
+  "قبول الاستئناف": {
+    "en": "Approve appeal",
+    "ur": "اپیل منظور کریں",
+    "hi": "अपील स्वीकृत करें",
+    "bn": "আপিল অনুমোদন করুন",
+    "fr": "Approuver l'appel"
+  },
+  "محتوى غير لائق": {
+    "en": "Inappropriate content",
+    "ur": "نامناسب مواد",
+    "hi": "अनुचित सामग्री",
+    "bn": "অনুপযুক্ত বিষয়বস্তু",
+    "fr": "Contenu inapproprié"
+  },
+  "رفع حظر الحساب أيضاً عند القبول": {
+    "en": "Also lift the account ban on approval",
+    "ur": "قبولیت پر اکاؤنٹ کی پابندی بھی ختم کریں",
+    "hi": "स्वीकृति पर खाता प्रतिबंध भी हटाएँ",
+    "bn": "অনুমোদনে অ্যাকাউন্টের নিষেধাজ্ঞাও তুলুন",
+    "fr": "Lever aussi le bannissement du compte en cas d'approbation"
+  },
   "العملات المكتسبة والدعوات": {
     "en": "Earned coins & invites",
     "ur": "کمائی ہوئی کوائنز اور دعوتیں",

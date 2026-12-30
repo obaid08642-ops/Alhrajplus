@@ -41,6 +41,8 @@ import {
   maskedBidderName, parseAuctionTerms,
 } from './auction-terms.mjs';
 import {
+  allowlistPeekForText,
+  allowlistTextHashes,
   auctionView,
   callView,
   chatMediaViews,
@@ -51,6 +53,9 @@ import {
   type CallRow,
   type MessageRow,
 } from './chat-engine.ts';
+import {
+  normalizeReportReason, reportSeverityFor, reportSlaMs,
+} from './phase5-trust.ts';
 
 interface UserRow {
   id: string; country_code: string; display_name: string;
@@ -1122,6 +1127,36 @@ async function handleSearchAllConversations(
       ? { before_at: lastAt, before_id: lastId } : null });
 }
 
+/** Report insert tolerant of pre-0019 DBs (no severity/sla columns):
+ *  full shape first, legacy shape only on a missing-column error. */
+async function insertReportRow(
+  db: D1Database, values: {
+    country: string; reporterId: string; targetType: string;
+    targetId: string; reason: string; details: string;
+    severity: string; slaDueAt: number; now: number;
+  },
+): Promise<number | null> {
+  try {
+    const inserted: unknown = await db.prepare(
+      'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
+      'target_id, reason, details, status, severity, sla_due_at, created_at, updated_at) ' +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
+    ).bind(crypto.randomUUID(), values.country, values.reporterId,
+      values.targetType, values.targetId, values.reason, values.details,
+      values.severity, values.slaDueAt, values.now, values.now).run();
+    return metaChanges(inserted);
+  } catch (err) {
+    if (!/no such column|has no column/i.test(String(err))) throw err;
+    const inserted: unknown = await db.prepare(
+      'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
+      "target_id, reason, details, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)",
+    ).bind(crypto.randomUUID(), values.country, values.reporterId,
+      values.targetType, values.targetId, values.reason, values.details,
+      values.now).run();
+    return metaChanges(inserted);
+  }
+}
+
 async function handleGuardian(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/guardian/check');
   if (!isActor(actor)) return actor.error;
@@ -1138,10 +1173,29 @@ async function handleGuardian(request: Request, env: Env): Promise<Response> {
   const prior = typeof body.prior_message_count === 'number'
     ? body.prior_message_count : 0;
   const verdict: unknown = guardianCheck(body.text);
-  const block: unknown = checkChatBlock(body.text, allowedHosts(env));
+  let block: unknown = checkChatBlock(body.text, allowedHosts(env));
   const warnings: unknown = detectSafetyWarnings(body.text, prior);
   if (!isRow(verdict) || !isRow(block) || !Array.isArray(warnings)) {
     fail(500, 'internal_error');
+  }
+  // S08: a valid approved-appeal allowlist for this exact text
+  // (unified strip+trim hash, legacy forms included) means the
+  // send will NOT be blocked, so the pre-check must not report
+  // blocked either. Peek only: checking never consumes the
+  // bounded allowance -- the actual send/edit/forward/room
+  // write spends it atomically. The advisory guardian risk
+  // verdict above is a separate law and stays as computed.
+  if ((block as Record<string, unknown>).blocked === true) {
+    const allowlistId = await allowlistPeekForText(
+      actor.db, actor.user.country_code, actor.user.id,
+      body.text as string, Date.now());
+    if (allowlistId !== null) {
+      block = {
+        ...(block as Record<string, unknown>),
+        blocked: false, codes: [], reasons: { ar: '', en: '' },
+        allowlisted: true,
+      };
+    }
   }
   return jsonNoStore({
     ...verdict,
@@ -1157,35 +1211,94 @@ async function handleSafetyAppeal(request: Request, env: Env): Promise<Response>
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
   const guard = countrySwitchError(actor, body);
   if (guard) return guard;
-  const eventId = optionalIdField(body, 'block_event_id', 'block_event_invalid');
+  // The appeal must name the block event it disputes: by id
+  // (block_event_id / event_id), by exact-text hash (text_hash), or
+  // by the draft text itself ({text, receiver_id} -- what both
+  // clients send), whose SHA-256 must match the event's stored hash.
+  // A bare appeal with none of these keeps the legacy latest-event
+  // behaviour only when it is unambiguous (exactly one appealable
+  // event); otherwise it is a 400, never a guess at the wrong event.
+  const eventId = optionalIdField(body, 'block_event_id', 'block_event_invalid')
+    ?? optionalIdField(body, 'event_id', 'block_event_invalid');
   if ('note' in body && body.note !== null && !cleanText(body.note, 0, 500, true)) {
     return errorJson(400, 'note_invalid', 'note_invalid');
   }
-  const event = firstRow(eventId
-    ? await actor.db.prepare(
-      'SELECT id, appeal_status, sender_id, country_code FROM chat_block_events ' +
-      'WHERE id = ? AND sender_id = ? AND country_code = ?',
-    ).bind(eventId, actor.user.id, actor.user.country_code).first()
-    : await actor.db.prepare(
-      'SELECT id, appeal_status, sender_id, country_code FROM chat_block_events ' +
-      'WHERE sender_id = ? AND country_code = ? ORDER BY created_at DESC LIMIT 1',
-    ).bind(actor.user.id, actor.user.country_code).first());
+  // Candidate hashes under the unified strip+trim
+  // normalization plus legacy forms (chat-engine
+  // allowlistTextHashes): the draft text the client sends may
+  // carry padding/control characters the stored block-event
+  // hash no longer (or did not yet) include.
+  let textHashes: string[] | null = null;
+  if (body.text_hash !== undefined && body.text_hash !== null) {
+    if (typeof body.text_hash !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(body.text_hash)) {
+      return errorJson(400, 'text_hash_invalid', 'text_hash_invalid');
+    }
+    textHashes = [body.text_hash];
+  }
+  if (body.text !== undefined && body.text !== null) {
+    if (!cleanText(body.text, 1, 8000, true)) {
+      return errorJson(400, 'text_invalid', 'text_invalid');
+    }
+    const candidates = await allowlistTextHashes(body.text);
+    const providedHash = textHashes?.[0];
+    if (providedHash !== undefined && !candidates.includes(providedHash)) {
+      return errorJson(400, 'text_hash_mismatch', 'text_hash_mismatch');
+    }
+    textHashes = candidates;
+  }
+  const receiverId = optionalIdField(body, 'receiver_id', 'receiver_invalid');
+  const country = actor.user.country_code;
+  let event: Record<string, unknown> | null = null;
+  if (eventId !== null) {
+    event = firstRow(await actor.db.prepare(
+      'SELECT id, appeal_status, sender_id, country_code, text_hash, receiver_id ' +
+      'FROM chat_block_events WHERE id = ? AND sender_id = ? AND country_code = ?',
+    ).bind(eventId, actor.user.id, country).first());
+    if (event && textHashes !== null &&
+        !textHashes.includes(String(event.text_hash))) {
+      return notFound('block_event');
+    }
+  } else if (textHashes !== null) {
+    event = firstRow(await actor.db.prepare(
+      'SELECT id, appeal_status, sender_id, country_code, text_hash, receiver_id ' +
+      'FROM chat_block_events WHERE sender_id = ? AND country_code = ? ' +
+      `AND text_hash IN (${textHashes.map(() => '?').join(', ')}) ` +
+      'AND (? IS NULL OR receiver_id = ?) ' +
+      'ORDER BY created_at DESC LIMIT 1',
+    ).bind(actor.user.id, country, ...textHashes,
+      receiverId, receiverId).first());
+  } else {
+    const { results } = await actor.db.prepare(
+      "SELECT id, appeal_status, sender_id, country_code, text_hash, receiver_id " +
+      "FROM chat_block_events WHERE sender_id = ? AND country_code = ? " +
+      "AND appeal_status IN ('none', 'rejected') ORDER BY created_at DESC LIMIT 2",
+    ).bind(actor.user.id, country).all();
+    const rows = Array.isArray(results) ? results : [];
+    if (rows.length > 1) {
+      return errorJson(400, 'block_event_required', 'block_event_required');
+    }
+    event = firstRow(rows[0]);
+  }
   if (!event || !cleanId(event.id) ||
       (eventId !== null && event.id !== eventId) ||
       event.sender_id !== actor.user.id ||
-      event.country_code !== actor.user.country_code ||
+      event.country_code !== country ||
       !['none', 'pending', 'approved', 'rejected'].includes(String(event.appeal_status))) {
     return notFound('block_event');
   }
   if (event.appeal_status === 'pending') {
     return jsonNoStore({ appeal_status: 'pending', block_event_id: event.id, already: true });
   }
+  if (event.appeal_status === 'approved') {
+    return jsonNoStore({ appeal_status: 'approved', block_event_id: event.id, already: true });
+  }
   expectChanges(await actor.db.prepare(
     "UPDATE chat_block_events SET appeal_status = 'pending', appeal_note = ?, " +
     'appealed_at = ? WHERE id = ? AND sender_id = ? AND country_code = ?',
   ).bind(
     typeof body.note === 'string' ? body.note : null,
-    Date.now(), event.id, actor.user.id, actor.user.country_code,
+    Date.now(), event.id, actor.user.id, country,
   ).run(), [1]);
   return jsonNoStore({ appeal_status: 'pending', block_event_id: event.id });
 }
@@ -1511,17 +1624,21 @@ async function handleMessageAction(
     if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
     const guard = countrySwitchError(actor, body);
     if (guard) return guard;
-    const reason = body.reason === undefined ? 'other' : body.reason;
-    if (!['spam', 'scam', 'prohibited_item', 'wrong_category', 'offensive', 'duplicate', 'other']
-        .includes(String(reason))) {
-      return errorJson(400, 'reason_invalid', 'reason_invalid');
-    }
-    if ('details' in body && !cleanText(body.details, 0, 1000, true)) {
+    if ('details' in body && body.details !== null &&
+        !cleanText(body.details, 0, 1000, true)) {
       return errorJson(400, 'details_invalid', 'details_invalid');
     }
+    const normalized = normalizeReportReason(
+      body.reason, typeof body.details === 'string' ? body.details.trim() : '');
+    if (!normalized) return errorJson(400, 'reason_invalid', 'reason_invalid');
+    // Participant-only: a non-participant gets the same 404 as a
+    // missing message, so message existence never leaks.
     const msg = firstRow(await actor.db.prepare(
-      'SELECT id, sender_id, country_code FROM messages WHERE id = ? AND country_code = ?',
-    ).bind(messageId, actor.user.country_code).first());
+      'SELECT m.id, m.sender_id, m.country_code FROM messages m ' +
+      'JOIN conversation_participants cp ' +
+      'ON cp.conversation_id = m.conversation_id AND cp.user_id = ? ' +
+      'WHERE m.id = ? AND m.country_code = ?',
+    ).bind(actor.user.id, messageId, actor.user.country_code).first());
     if (!msg || msg.id !== messageId ||
         msg.country_code !== actor.user.country_code || !cleanId(msg.sender_id)) {
       return notFound('message');
@@ -1529,18 +1646,36 @@ async function handleMessageAction(
     if (msg.sender_id === actor.user.id) {
       return errorJson(400, 'cannot_report_own_message', 'cannot_report_own_message');
     }
-    expectChanges(await actor.db.prepare(
-      'INSERT INTO reports (id, country_code, reporter_id, target_type, target_id, ' +
-      'reason, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ' +
-      'ON CONFLICT(reporter_id, target_type, target_id) DO UPDATE SET ' +
-      'reason = excluded.reason, details = excluded.details',
-    ).bind(
-      crypto.randomUUID(), actor.user.country_code, actor.user.id, 'message',
-      messageId, reason,
-      typeof body.details === 'string' ? body.details : '',
-      Date.now(),
-    ).run(), [1]);
-    return jsonNoStore({ reported: true, message_id: messageId });
+    const now = Date.now();
+    const severity = reportSeverityFor(normalized.reason);
+    const changes = await insertReportRow(actor.db, {
+      country: actor.user.country_code, reporterId: actor.user.id,
+      targetType: 'message', targetId: messageId,
+      reason: normalized.reason, details: normalized.details, severity,
+      slaDueAt: now + reportSlaMs(severity), now,
+    });
+    if (changes !== 0 && changes !== 1) fail(500, 'internal_error');
+    let row: Record<string, unknown> | null = null;
+    try {
+      row = firstRow(await actor.db.prepare(
+        'SELECT id, reason, status, severity, sla_due_at FROM reports ' +
+        "WHERE reporter_id = ? AND target_type = 'message' AND target_id = ?",
+      ).bind(actor.user.id, messageId).first());
+    } catch { row = null; }
+    if (!row) {
+      row = firstRow(await actor.db.prepare(
+        'SELECT id, reason, status FROM reports ' +
+        "WHERE reporter_id = ? AND target_type = 'message' AND target_id = ?",
+      ).bind(actor.user.id, messageId).first());
+    }
+    if (!row || !cleanId(row.id)) fail(500, 'internal_error');
+    return jsonNoStore({
+      reported: true, message_id: messageId, report_id: row.id,
+      reason: row.reason, status: row.status, severity: row.severity ?? severity,
+      sla_due_at: typeof row.sla_due_at === 'number'
+        ? new Date(row.sla_due_at).toISOString() : null,
+      deduplicated: changes === 0,
+    });
   }
   if (action === 'react') {
     const body = await readBody(request);
@@ -2252,28 +2387,26 @@ async function handleAuctionLifecycle(
 
   if (action === 'report') {
     if (isSeller) return errorJson(403, 'cannot_report_own', 'cannot_report_own');
-    const reason = typeof body.reason === 'string' ? body.reason : 'other';
-    if (!['spam', 'scam', 'prohibited_item', 'wrong_category',
-      'offensive', 'duplicate', 'other'].includes(reason)) {
-      return errorJson(400, 'reason_invalid', 'reason_invalid');
-    }
-    const details = typeof body.details === 'string'
-      ? body.details.slice(0, 2000) : '';
+    const normalized = normalizeReportReason(body.reason,
+      typeof body.details === 'string' ? body.details.slice(0, 1000) : '');
+    if (!normalized) return errorJson(400, 'reason_invalid', 'reason_invalid');
+    const reason = normalized.reason;
+    const details = normalized.details;
     const targetType = body.target === 'bidder' && auction.current_winner_id
       ? 'user' : 'listing';
     const targetId = targetType === 'user'
       ? auction.current_winner_id as string : listingId;
-    await actor.db.prepare(
-      'INSERT INTO reports (id, country_code, reporter_id, target_type, ' +
-      'target_id, reason, details, status, created_at) ' +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?) " +
-      'ON CONFLICT(reporter_id, target_type, target_id) DO UPDATE SET ' +
-      'reason = excluded.reason, details = excluded.details, ' +
-      "status = 'open'",
-    ).bind(crypto.randomUUID(), country, actor.user.id, targetType,
-      targetId, reason,
-      `[auction:${auction.id}] ${details}`.slice(0, 2000), now).run();
-    return jsonNoStore({ ok: true, reported: true }, 201);
+    const severity = reportSeverityFor(reason);
+    const changes = await insertReportRow(actor.db, {
+      country, reporterId: actor.user.id, targetType, targetId, reason,
+      details: `[auction:${auction.id}] ${details}`.slice(0, 2000),
+      severity, slaDueAt: now + reportSlaMs(severity), now,
+    });
+    if (changes !== 0 && changes !== 1) fail(500, 'internal_error');
+    return jsonNoStore({
+      ok: true, reported: true, reason, severity,
+      deduplicated: changes === 0,
+    }, 201);
   }
 
   if (action === 'outcome') {

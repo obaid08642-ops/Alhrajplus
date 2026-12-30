@@ -225,7 +225,12 @@ test('risk-preview parity: empty draft derives, edit preview derives', async () 
   assert.equal(draft.status, 200, JSON.stringify(draft.json));
   assert.equal(draft.json.score, 15);
   assert.equal(draft.json.level, 'low');
-  assert.equal(draft.json.routes_to_review, false);
+  // S08: the phone in the description is a deterministic
+  // offsite_contact content flag, which holds pending_review
+  // at publish -- the preview routes to review even though
+  // the risk score itself is low.
+  assert.equal(draft.json.routes_to_review, true);
+  assert.deepEqual(draft.json.content_flags, ['offsite_contact']);
   assert.deepEqual(draft.json.reasons.map((r) => r.code),
     ['contact_in_description']);
   assert.equal(draft.json.disclosure.required, false);

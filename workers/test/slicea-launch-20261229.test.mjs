@@ -102,13 +102,20 @@ function makeDb() {
 
 test('auto-approve decision is fail-closed', () => {
   const clean = { envValue: 'on', status: 'pending_review',
-    riskLevel: 'low', flags: [], aiStatus: 'clean', aiScore: 0.1 };
+    riskLevel: 'low', flags: [], contentChecked: true,
+    aiStatus: 'clean', aiScore: 0.1 };
   assert.equal(autoApproveDecision(clean).approve, true);
   for (const patch of [
     { envValue: undefined }, { envValue: 'off' },
     { status: 'draft' }, { status: 'rejected' },
     { riskLevel: 'medium' }, { riskLevel: null },
     { flags: ['risk_high'] }, { flags: null },
+    { flags: ['banned_word:حشيش'] },
+    { flags: ['external_link'] }, { flags: ['bank_request'] },
+    { flags: ['offsite_contact'] },
+    // S08-A: absent/incomplete deterministic content scan
+    // holds even with clean AI.
+    { contentChecked: false }, { contentChecked: undefined },
     { aiStatus: 'skipped', aiScore: null },
     { aiStatus: 'flagged', aiScore: 0.9 },
     { aiScore: 0.6 }, { aiScore: Number.NaN },
@@ -125,7 +132,7 @@ test('maybeAutoApprove activates clean listing once, holds dirty',
       SESSION_SIGNING_KEY: KEY, DEFAULT_COUNTRY: 'EG' };
     const input = { id: 'lst-1', country: 'EG',
       sellerId: 'seller-eg', status: 'pending_review',
-      riskLevel: 'low', flagsJson: null,
+      riskLevel: 'low', flagsJson: null, contentChecked: true,
       ai: { status: 'clean', score: 0.05 } };
     assert.equal(await maybeAutoApprove(env, env.DB, input), true);
     const row = db.prepare(

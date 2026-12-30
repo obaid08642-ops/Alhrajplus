@@ -11,6 +11,7 @@ import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
 import MyListingPickerMobile from "./MyListingPickerMobile";
+import ReportDialogMobile from "./ReportDialogMobile";
 import { useNavigation } from "@react-navigation/native";
 
 // Local (not UTC) today as YYYY-MM-DD: toISOString() is UTC, so in
@@ -162,6 +163,7 @@ export function Novel3Hub(props) {
     const [renewalsRaw, setRenewalsRaw] = useState([]);
     const [guardTextRaw, setGuardTextRaw] = useState("");
     const [guardRaw, setGuardRaw] = useState(null);
+    const [guardReportOpen, setGuardReportOpen] = useState(false);
     const [holdRaw, setHoldRaw] = useState(0);
     const [otherIdRaw, setOtherIdRaw] = useState("");
     const [waitCatRaw, setWaitCatRaw] = useState("");
@@ -340,13 +342,18 @@ export function Novel3Hub(props) {
             }
         } catch (e) { try { fail(e); } catch { /* noop */ } }
     });
-    const guardAct = (action) => once("guard-" + action, async () => {
-        try {
-            await reqOf("post", "/chat/guardian/check",
-                { text: guardText, action });
-            setGuard(null);
-        } catch (e) { try { fail(e); } catch { /* noop */ } }
-    });
+    const guardAct = (action) => {
+        // Report is a REAL user report, never a guardian re-check;
+        // the pasted text is not cleared.
+        if (action === "report") return () => setGuardReportOpen(true);
+        return once("guard-" + action, async () => {
+            try {
+                await reqOf("post", "/chat/guardian/check",
+                    { text: guardText, action });
+                setGuard(null);
+            } catch (e) { try { fail(e); } catch { /* noop */ } }
+        });
+    };
     const agreementTitle = t("ملخص اتفاق قبل اللقاء");
     const otherLabel = t("معرّف المستخدم");
     const otherTrim = otherId.trim();
@@ -501,6 +508,10 @@ export function Novel3Hub(props) {
                                 {t(p.warning_ar)}
                             </Text>
                         ))}
+                        <TextInput style={s.input} value={otherId}
+                            onChangeText={setOtherId}
+                            accessibilityLabel={otherLabel}
+                            placeholder={otherLabel} />
                         <View style={s.actionsRow}>
                             <TouchableOpacity style={s.btn}
                                 accessibilityRole="button"
@@ -532,6 +543,30 @@ export function Novel3Hub(props) {
                         {guardSafeText}
                     </Text>
                 ) : null}
+                <ReportDialogMobile visible={guardReportOpen}
+                    title={t("الإبلاغ عن المستخدم")} initialReason="scam"
+                    onClose={() => setGuardReportOpen(false)}
+                    onSubmit={async (reason, details) => {
+                        const targetId = otherId.trim();
+                        if (!targetId) {
+                            try { Alert.alert(t("خطأ"), otherLabel); } catch { /* noop */ }
+                            throw new Error("target_user_required");
+                        }
+                        const codes = guardPatterns.map((pat) => pat.code)
+                            .filter(Boolean).join(",");
+                        try {
+                            await reqOf("post", "/reports", {
+                                target_type: "user", target_id: targetId, reason,
+                                details: [details, codes ? `guardian:${codes}` : ""]
+                                    .filter(Boolean).join(" ").slice(0, 1000),
+                            });
+                            try { Alert.alert(t("تم استلام بلاغك")); } catch { /* noop */ }
+                            setGuard(null);
+                        } catch (e) {
+                            try { fail(e); } catch { /* noop */ }
+                            throw e;
+                        }
+                    }} />
             </View>
             <View style={s.card}>
                 <Text style={s.cardTitle} accessibilityRole="header"

@@ -29,14 +29,14 @@ const safeUrl=(v)=>{const t=typeof v==="string"?v.trim():"";if(!t||t.length>1000
 const safeCountry=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";return /^[A-Z]{2}$/.test(s)?s:"";};
 // safe-helpers-end
 
-const APPEAL_STATUSES=["pending","approved","denied","superseded"];
+const APPEAL_STATUSES=["pending","approved","rejected","denied","superseded"];
 const safeDate=(v)=>typeof v==="string"?v.slice(0,64):"";
-const normAppeal=(a)=>{if(!isObj(a))return null;const id=safeId(a.id);if(!id)return null;const l=isObj(a.listing)?a.listing:{};return{id,listing_id:safeId(a.listing_id),status:APPEAL_STATUSES.includes(a.status)?a.status:"",country_code:safeCountry(a.country_code)||safeCountry(l.country_code),created_at:safeDate(a.created_at),decided_at:safeDate(a.decided_at),message:safeText(a.message,2000),decision_note:safeText(a.decision_note,500),rejection_reason_code:safeText(a.rejection_reason_code,64),listing:{title:safeText(l.title,200),images:Array.isArray(l.images)?l.images.map(safeUrl).filter(Boolean).slice(0,10):[],country_code:safeCountry(l.country_code),rejection_reason_code:safeText(l.rejection_reason_code,64),rejection_reason_note:safeText(l.rejection_reason_note,500)}};};
+const normAppeal=(a)=>{if(!isObj(a))return null;const id=safeId(a.id);if(!id)return null;const l=isObj(a.listing)?a.listing:{};return{id,listing_id:safeId(a.listing_id),status:APPEAL_STATUSES.includes(a.status)?a.status:"",country_code:safeCountry(a.country_code)||safeCountry(l.country_code),created_at:safeDate(a.created_at),decided_at:safeDate(a.decided_at),message:safeText(a.message,2000)||safeText(a.reason,2000),decision_note:safeText(a.decision_note,500)||safeText(a.decision_reason,500),user_id:safeText(a.user_id,128),rejection_reason_code:safeText(a.rejection_reason_code,64),listing:{title:safeText(l.title,200),images:Array.isArray(l.images)?l.images.map(safeUrl).filter(Boolean).slice(0,10):[],country_code:safeCountry(l.country_code),rejection_reason_code:safeText(l.rejection_reason_code,64),rejection_reason_note:safeText(l.rejection_reason_note,500)}};};
 const normAppeals=(d)=>({items:(Array.isArray(d?.items)?d.items:[]).map(normAppeal).filter(Boolean).slice(0,100),total:clampInt(d?.total,0,1000000000,0)});
 const safeCountryParam=(v)=>v==="ALL"?"ALL":safeCountry(v);
 
 const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-arabic font-bold";
-const STATUSES = ["pending", "approved", "denied", "superseded", ""];
+const STATUSES = ["pending", "approved", "rejected", ""];
 
 function AppealRow({ appeal, onDone }) {
     const fmt = useDateFmt();
@@ -52,15 +52,17 @@ function AppealRow({ appeal, onDone }) {
         a.rejection_reason_code || listing.rejection_reason_code);
     const statusKey = labelKey(APPEAL_STATUS_LABELS, a.status);
     const decide = async (decision) => {
-        if (busyRef.current || (decision !== "approve" && decision !== "deny")) return;
-        if (decision === "deny" && !APPEAL_DENY_CODES.includes(denyCode)) {
+        if (busyRef.current || (decision !== "approve" && decision !== "reject")) return;
+        if (decision === "reject" && !APPEAL_DENY_CODES.includes(denyCode)) {
             setError(tr("اختر سبب رفض الاستئناف"));
             return;
         }
-        // Server contract: decision approve|reject + required reason.
-        const reason = (decision === "deny"
-            ? [denyCode, note.trim()].filter(Boolean).join(" — ")
-            : note.trim() || tr("قبول الاستئناف وإعادة المراجعة")).slice(0, 500);
+        // Server contract (S08): decision approve|reject + required
+        // reason; S07: explicit confirmation naming listing + reason.
+        const reason = ([decision === "reject"
+            ? tr(APPEAL_DENY_LABELS[denyCode] || denyCode) : "",
+            note.trim().slice(0, 500)].filter(Boolean).join(" — ")
+            || tr("قبول وإعادة المراجعة")).slice(0, 500);
         let confirmed = false;
         try {
             confirmed = await confirmDialog(
@@ -71,9 +73,9 @@ function AppealRow({ appeal, onDone }) {
         setBusy(decision); setError("");
         try {
             await api.post(`/admin/listings/appeals/${encodeURIComponent(a.id)}/decide`, {
-                decision: decision === "deny" ? "reject" : "approve",
+                decision,
                 reason,
-                reason_code: decision === "deny" ? denyCode : undefined,
+                reason_code: decision === "reject" ? denyCode : undefined,
                 note: note.trim().slice(0, 500) || undefined,
             });
             onDone?.();
@@ -153,7 +155,7 @@ function AppealRow({ appeal, onDone }) {
                             <Check className="w-3 h-3" />{tr("قبول وإعادة المراجعة")}
                         </button>
                         <button type="button" data-testid={`appeal-deny-${a.id}`}
-                            disabled={!!busy || !denyCode} onClick={() => decide("deny")}
+                            disabled={!!busy || !denyCode} onClick={() => decide("reject")}
                             className="rounded-full bg-[var(--danger)] text-white px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
                             <X className="w-3 h-3" />{tr("رفض الاستئناف")}
                         </button>
@@ -168,7 +170,172 @@ function AppealRow({ appeal, onDone }) {
     );
 }
 
+
+// S08-C: chat-block appeals queue. Expected server contract:
+//   GET  /api/admin/chat-appeals            -> {items:[{id, user_id,
+//        blocked_codes, appeal_note|note|text, status|appeal_status,
+//        created_at}], total}
+//   POST /api/admin/chat-appeals/{id}/decide {decision, reason}
+//   (task brief named /resolve; the server slice in this worktree
+//   implemented /decide, so the client calls the real route)
+//        decision = "approve" | "reject"
+const CHAT_APPEAL_STATUSES = ["pending", "approved", "rejected"];
+const normChatAppeal = (a) => {
+    if (!isObj(a) || !safeId(a.id)) return null;
+    const status = safeText(a.appeal_status || a.status, 32);
+    return {
+        id: safeId(a.id),
+        user_id: safeText(a.user_id || a.sender_id, 128),
+        status: CHAT_APPEAL_STATUSES.includes(status) ? status : "pending",
+        codes: safeCodes(a.blocked_codes || a.codes),
+        note: safeText(a.appeal_note || a.note || a.text, 1000),
+        created_at: safeDate(a.appealed_at || a.created_at),
+    };
+};
+
+function ChatAppealRow({ appeal, onDone }) {
+    const fmt = useDateFmt();
+    const [reason, setReason] = useState("");
+    const [busy, setBusy] = useState("");
+    const [error, setError] = useState("");
+    const busyRef = useRef(false);
+    const a = normChatAppeal(appeal);
+    if (!a) return null;
+    const resolve = async (decision) => {
+        if (busyRef.current || !["approve", "reject"].includes(decision)) return;
+        if (!reason.trim()) { setError(tr("سبب القرار مطلوب")); return; }
+        let confirmed = false;
+        try {
+            confirmed = await confirmDialog(
+                `${decision === "approve" ? tr("تأكيد قبول الاستئناف") : tr("تأكيد رفض الاستئناف")}\n${tr("السبب")}: ${reason.trim().slice(0, 500)}`);
+        } catch (_) { return; }
+        if (!confirmed || busyRef.current) return;
+        busyRef.current = true;
+        setBusy(decision); setError("");
+        try {
+            await api.post(
+                `/admin/chat-appeals/${encodeURIComponent(a.id)}/decide`,
+                { decision, reason: reason.trim().slice(0, 500) });
+            onDone?.();
+        } catch (e) {
+            setError(formatApiError(e.response?.data?.detail)
+                || tr("تعذر تنفيذ الإجراء"));
+        } finally { busyRef.current = false; setBusy(""); }
+    };
+    return (
+        <div data-testid={`chat-appeal-row-${a.id}`}
+            className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+                <span className={`${chip} bg-[var(--warning)]/15 text-[var(--warning)]`}>
+                    {tr(APPEAL_STATUS_LABELS[a.status] || a.status)}
+                </span>
+                <span className="text-xs text-[var(--text-muted)] font-arabic-body">
+                    {a.user_id ? `${a.user_id.slice(0, 12)}… · ` : ""}{fmt(a.created_at, true)}
+                </span>
+                {a.codes.map((code) => (
+                    <span key={code} className={`${chip} bg-[var(--surface-elevated)] text-[var(--text-muted)]`}>
+                        {code === "external_link" ? tr("رابط خارجي")
+                            : code === "phone_number" ? tr("رقم هاتف")
+                            : code === "otp_code" ? tr("رمز تحقق") : tr("محتوى محظور")}
+                    </span>
+                ))}
+            </div>
+            {a.note && (
+                <p className="text-xs font-arabic-body text-[var(--text)] whitespace-pre-wrap">
+                    <span className="font-arabic font-bold">{tr("رسالة الاستئناف")}: </span>{a.note}
+                </p>
+            )}
+            {a.status === "pending" && (
+                <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                    <input aria-label={tr("سبب القرار")} data-testid={`chat-appeal-reason-${a.id}`}
+                        value={reason} maxLength={500}
+                        onChange={(e) => setReason(e.target.value.slice(0, 500))}
+                        placeholder={tr("سبب القرار")}
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 min-h-12 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" data-testid={`chat-appeal-approve-${a.id}`}
+                            disabled={!!busy} onClick={() => resolve("approve")}
+                            className="rounded-full bg-[var(--success)] text-white px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
+                            <Check className="w-3 h-3" />{tr("قبول الاستئناف")}
+                        </button>
+                        <button type="button" data-testid={`chat-appeal-reject-${a.id}`}
+                            disabled={!!busy} onClick={() => resolve("reject")}
+                            className="rounded-full bg-[var(--danger)] text-white px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
+                            <X className="w-3 h-3" />{tr("رفض الاستئناف")}
+                        </button>
+                    </div>
+                    {error && <p className="text-xs font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
+                </div>
+            )}
+        </div>
+    );
+}
+
+function ChatAppealsSection({ country }) {
+    const [rows, setRows] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const loadSeq = useRef(0);
+    const load = useCallback(() => {
+        const seq = ++loadSeq.current;
+        setLoading(true); setError("");
+        const params = { limit: 100, status: "pending" };
+        const cc = safeCountryParam(country);
+        if (cc && cc !== "ALL") params.country_code = cc;
+        api.get("/admin/chat-appeals", { params })
+            .then(({ data }) => {
+                if (seq !== loadSeq.current) return;
+                const items = (Array.isArray(data?.items) ? data.items
+                    : Array.isArray(data) ? data : [])
+                    .map(normChatAppeal).filter(Boolean).slice(0, 100);
+                setRows(items);
+            })
+            .catch((e) => {
+                if (seq !== loadSeq.current) return;
+                setRows([]);
+                setError(formatApiError(e.response?.data?.detail)
+                    || tr("تعذر تحميل البيانات"));
+            })
+            .finally(() => { if (seq === loadSeq.current) setLoading(false); });
+    }, [country]);
+    useEffect(() => { load(); }, [load]);
+    return (
+        <div className="space-y-3" data-testid="chat-appeals-panel">
+            <div className="flex items-center gap-2">
+                <span className="text-xs font-latin text-[var(--text-muted)]">{rows.length}</span>
+                <button type="button" onClick={load} aria-label={tr("تحديث")}
+                    className="ms-auto p-2 min-w-12 min-h-12 flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
+                    <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                </button>
+            </div>
+            {error && <AdminLoadError message={error} onRetry={load} testId="chat-appeals-load-error" />}
+            {loading && rows.length === 0 ? (
+                <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div>
+            ) : error ? null : rows.length === 0 ? (
+                <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body" data-testid="chat-appeals-empty">
+                    {tr("لا استئنافات في هذه الحالة")}
+                </div>
+            ) : rows.map((a) => <ChatAppealRow key={a.id} appeal={a} onDone={load} />)}
+        </div>
+    );
+}
+
+function AppealsTabs({ tab, setTab }) {
+    return (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("الاستئنافات")}>
+            {[["listings", tr("استئنافات الإعلانات")], ["chat", tr("استئنافات حظر الشات")]].map(([key, label]) => (
+                <button key={key} type="button" data-testid={`appeals-tab-${key}`}
+                    onClick={() => setTab(key)}
+                    className={`rounded-full px-3 py-1.5 min-h-12 text-xs font-arabic font-bold border ${tab === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
+                    {label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
 export default function AppealsPanel({ country = "ALL" }) {
+    const [tab, setTab] = useState("listings");
     const [status, setStatus] = useState("pending");
     const [rows, setRows] = useState([]);
     const [total, setTotal] = useState(0);
@@ -199,8 +366,17 @@ export default function AppealsPanel({ country = "ALL" }) {
     }, [status, country]);
     useEffect(() => { load(); }, [load]);
 
+    if (tab === "chat") {
+        return (
+            <div className="space-y-3" data-testid="appeals-panel">
+                <AppealsTabs tab={tab} setTab={setTab} />
+                <ChatAppealsSection country={country} />
+            </div>
+        );
+    }
     return (
         <div className="space-y-3" data-testid="appeals-panel">
+            <AppealsTabs tab={tab} setTab={setTab} />
             <div className="flex flex-wrap items-center gap-2">
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("الحالة")}>
                     {STATUSES.map((s) => (

@@ -40,6 +40,7 @@ import {
   computeRisk, disclosureRequired, pricePercentileBlock,
 } from './listings.mjs';
 import { publicBaseUrl } from './media.mjs';
+import { scanListingContent } from './content-flags.mjs';
 
 export const GAP_ROUTES = [
   'PUT /api/users/me',
@@ -1261,11 +1262,26 @@ async function riskPreview(
       duplicateSignal === 1 ? true
         : duplicateSignal === 0 ? false : null,
   });
+  // S08-A: deterministic content flags route to human review
+  // exactly like risk_high at publish (riskHoldDecision), so
+  // the preview must include them -- a banned-word / link /
+  // bank / offsite text previewing routes_to_review=false (or
+  // null beside a clean score) is a false-clean preview. Same
+  // producer + country banned words as publish. Scan failure
+  // reads checked=false with no fabricated flags.
+  const content = await scanListingContent(db, {
+    country, title, description,
+  }).catch(() => ({ flags: [] as string[], checked: false }));
+  const routesToReview = content.flags.length > 0
+    ? true
+    : risk ? risk.routes_to_review : null;
   return jsonNoStore({
     score: risk ? risk.score : null,
     level: risk ? risk.level : null,
     reasons: risk ? risk.reasons : [],
-    routes_to_review: risk ? risk.routes_to_review : null,
+    routes_to_review: routesToReview,
+    content_flags: content.flags,
+    content_checked: content.checked,
     // Backend preview summary carries same_seller_photo_
     // reuse; workers includes it only when the photo gate
     // observed it (attached media, resolved draft URLs, or

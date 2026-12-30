@@ -17,6 +17,8 @@ import {
   VERIFICATION_STATUS_LABELS, labelOf,
 } from "../trustSweep";
 import { BadgeCheck, Star, MessageCircle } from "lucide-react-native";
+import ReportDialogMobile from "../components/ReportDialogMobile";
+import { blockedByMeOf } from "../reportReasons";
 
 const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
 const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
@@ -57,6 +59,7 @@ export default function SellerProfileScreen(props) {
   const [loadingMoreRaw,setLoadingMore]=useState(false);
   const [blockedRaw,setBlocked]=useState(false);
   const [showRateRaw,setShowRate]=useState(false);
+  const [reportOpenRaw,setReportOpen]=useState(false);
   const [starsRaw,setStars]=useState(5);
   const [commentRaw,setComment]=useState("");
   const [loadStateRaw,setLoadState]=useState("loading");
@@ -125,7 +128,7 @@ export default function SellerProfileScreen(props) {
     if(rRes.status==="fulfilled"){const rp=normRatingsPage(safeGet(rRes.value,"data"));setRatings(rp.items);setRatingAgg(rp.aggregate);}
     if(userId!==null){
       try{const fs=await callApi(()=>api.get(`/sellers/${sellerId}/follow-status`));if(seq===loadSeqRef.current)setFollowing(safeGet(safeGet(fs,"data"),"following")===true);}catch(_){}
-      try{const bs=await callApi(()=>api.get(`/blocks/${sellerId}/status`));if(seq===loadSeqRef.current)setBlocked(safeGet(safeGet(bs,"data"),"blocked")===true);}catch(_){}
+      try{const bs=await callApi(()=>api.get(`/blocks/${sellerId}/status`));if(seq===loadSeqRef.current)setBlocked(blockedByMeOf(safeGet(bs,"data")));}catch(_){}
     }
     if(seq===loadSeqRef.current)setLoading(false);
     return true;
@@ -174,15 +177,18 @@ export default function SellerProfileScreen(props) {
     ratingRef.current=false;
     return true;
   };
-  const reportSeller=async()=>{
-    if(blockRef.current||sellerId===null)return false;
+  const reportSeller=()=>{ if(sellerId!==null)setReportOpen(true); };
+  const submitReportSeller=async(reason,details)=>{
+    if(blockRef.current||sellerId===null)throw new Error("report_unavailable");
     blockRef.current=true;
     try{
-      await callApi(()=>api.post("/reports",{target_type:"user",target_id:sellerId,reason:"inappropriate"}));
+      await callApi(()=>api.post("/reports",{target_type:"user",target_id:sellerId,reason,details}));
       safeAlert(t("تم استلام بلاغك"));
       return true;
-    }catch(_){return false;}
-    finally{blockRef.current=false;}
+    }catch(e){
+      safeAlert(t("خطأ"),t("تعذر إرسال البلاغ"));
+      throw e;
+    }finally{blockRef.current=false;}
   };
   const toggleBlock=async()=>{
     if(blockRef.current||sellerId===null)return false;
@@ -219,6 +225,9 @@ export default function SellerProfileScreen(props) {
       </TouchableOpacity>
     </View>;
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} testID="seller-profile-screen">
+            <ReportDialogMobile visible={reportOpenRaw===true}
+              title={t("الإبلاغ عن المستخدم")} initialReason="scam"
+              onClose={()=>setReportOpen(false)} onSubmit={submitReportSeller} />
             <View style={[s.header, { paddingTop: 18 }]}>
                 <View style={s.avatar}>{(seller.store_logo || seller.avatar_url) ? <Image source={{ uri: safeThumb(seller.store_logo || seller.avatar_url) }} style={{ width: 80, height: 80, borderRadius: 40 }} accessibilityLabel={seller.store_name || seller.name || ""} /> : <Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text>}</View>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text accessibilityRole="header" style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color="#059669" accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
