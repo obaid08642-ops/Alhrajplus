@@ -253,6 +253,36 @@ def resolve_notification_pref(prefs: Optional[dict], pref_key: str) -> bool:
     return True if value is None else bool(value)
 
 
+_COUNTRY_TZ = {
+    "SA": "Asia/Riyadh", "AE": "Asia/Dubai", "KW": "Asia/Kuwait",
+    "QA": "Asia/Qatar", "BH": "Asia/Bahrain", "OM": "Asia/Muscat",
+    "EG": "Africa/Cairo",
+}
+
+
+def is_quiet_hour(prefs, country, now=None) -> bool:
+    """S13 quiet hours (country-local, wrap-around). Inbox rows
+    still land; only push transport is suppressed. Critical lane
+    (incoming calls) bypasses at the caller."""
+    prefs = prefs or {}
+    start, end = prefs.get("quiet_start"), prefs.get("quiet_end")
+    if not (type(start) is int and type(end) is int
+            and 0 <= start <= 23 and 0 <= end <= 23 and start != end):
+        return False
+    try:
+        from datetime import datetime, timezone
+        from zoneinfo import ZoneInfo
+        moment = now or datetime.now(timezone.utc)
+        hour = moment.astimezone(
+            ZoneInfo(_COUNTRY_TZ.get(str(country or "").upper(),
+                                     "Asia/Riyadh"))).hour
+    except Exception:
+        return False
+    if start < end:
+        return start <= hour < end
+    return hour >= start or hour < end
+
+
 def _opted_out_query(uids: list, pref_key: str) -> dict:
     """Users among `uids` whose effective `pref_key` value is off."""
     fallback = PREF_FALLBACKS.get(pref_key)
@@ -318,6 +348,16 @@ async def send_push_to_users(
         if opted_out:
             blocked = {u["id"] for u in opted_out}
             uids = [u for u in uids if u not in blocked]
+    if uids and lane != "critical":
+        _quiet_rows = await db.users.find(
+            {"id": {"$in": uids}},
+            {"_id": 0, "id": 1, "country_code": 1,
+             "notification_prefs": 1}).to_list(length=len(uids))
+        _quiet = {u["id"] for u in _quiet_rows
+                  if is_quiet_hour(u.get("notification_prefs"),
+                                   u.get("country_code"))}
+        if _quiet:
+            uids = [u for u in uids if u not in _quiet]
     if not uids:
         return {"expo": 0, "web": 0, "lane": lane}
 
