@@ -553,9 +553,9 @@ export default function ListingDetailScreen({
     if (warning) {
       const confirmed = await new Promise((resolve) => {
         Alert.alert(t("قدم عرض سعر"),
-          t(warning === "above"
-            ? "عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟"
-            : "عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"),
+          warning === "above"
+            ? t("عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟")
+            : t("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"),
           [{ text: t("إلغاء"), style: "cancel", onPress: () => resolve(false) },
            { text: t("إرسال العرض"), onPress: () => resolve(true) }],
           { cancelable: true, onDismiss: () => resolve(false) });

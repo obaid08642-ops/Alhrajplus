@@ -254,7 +254,7 @@ export function MyListingsScreen({
                 </TouchableOpacity>
             </View>
             <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 8 }} testID="mine-lifecycle-tabs">
-                {[["live", "إعلاناتي"], ["archived", "الأرشيف"], ["deleted", "المحذوفة"]].map(([key, label]) => (
+                {[["live", "إعلاناتي"], ["archived", "الأرشيف"], ["deleted", "المحذوفة"]].map /* i18n-data: label keys, translated at render via t() */(([key, label]) => (
                     <TouchableOpacity key={key} testID={`mine-tab-${key}`} accessibilityRole="button" onPress={() => setMineView(key)}
                         style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99, backgroundColor: mineView === key ? palette.primary : palette.surface, borderWidth: 1, borderColor: palette.border }}>
                         <Text style={{ color: mineView === key ? "#fff" : palette.text, fontWeight: "800", fontSize: 12 }}>{t(label)}</Text>
