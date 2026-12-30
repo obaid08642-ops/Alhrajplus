@@ -10,7 +10,8 @@ import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import ImageViewer from "@/components/ImageViewer";
 import VoiceCallModal from "@/components/VoiceCallModal";
-import { BlockStatusBanner } from "@/components/account/AccountPanels";
+import { BlockStatusBanner, ReportUserButton } from "@/components/account/AccountPanels";
+import ReportDialog from "@/components/ReportDialog";
 import ChatSafetyBanner, { ChatBlockedNotice, parseChatBlocked as rawParseChatBlocked } from "@/components/ChatSafetyBanner";
 import SafetyNotice from "@/components/SafetyNotice";
 import { ViewingProposeDialog } from "@/components/listings/TrustBits";
@@ -241,7 +242,7 @@ const Bubble = (props) => {
     const isTranslating = isObj(props) && props.isTranslating === true;
     const isPinned = isObj(props) && props.isPinned === true;
     const cb = (name) => isObj(props) && typeof props[name] === "function" ? props[name] : null;
-    const onReply = cb("onReply"), onImageClick = cb("onImageClick"), onTranslate = cb("onTranslate"), onReact = cb("onReact"), onDelete = cb("onDelete"), onDeleteForMe = cb("onDeleteForMe"), onRetry = cb("onRetry"), onStopLiveShare = cb("onStopLiveShare"), onEdit = cb("onEdit"), onStar = cb("onStar"), onForward = cb("onForward"), onPin = cb("onPin");
+    const onReply = cb("onReply"), onImageClick = cb("onImageClick"), onTranslate = cb("onTranslate"), onReact = cb("onReact"), onDelete = cb("onDelete"), onDeleteForMe = cb("onDeleteForMe"), onRetry = cb("onRetry"), onStopLiveShare = cb("onStopLiveShare"), onEdit = cb("onEdit"), onReport = cb("onReport"), onStar = cb("onStar"), onForward = cb("onForward"), onPin = cb("onPin");
     const call = m && m.system_type === "call" ? m.call : null;
     const liveShare = m && m.location ? m.location.live_share_id : null;
     // Swipe-to-reply touch handler — simple horizontal drag detection
@@ -328,6 +329,13 @@ const Bubble = (props) => {
                                     className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`pin-${m.id}`}
                                 >{isPinned ? tr("إلغاء تثبيت الرسالة") : tr("تثبيت الرسالة")}</button>
+                            )}
+                            {!mine && !m.deleted && !String(m.id).startsWith("tmp_") && (
+                                <button
+                                    onClick={(e) => { e.stopPropagation(); onReport?.(m); setShowReactStrip(false); }}
+                                    className="text-xs text-red-600 hover:underline px-1.5"
+                                    data-testid={`report-${m.id}`}
+                                >{tr("إبلاغ عن الرسالة")}</button>
                             )}
                             {!m.deleted && !String(m.id).startsWith("tmp_") && (
                                 <button
@@ -489,6 +497,7 @@ export default function ChatPage() {
     const [rawEditing, setEditing] = useState(null);
     const [rawChatBlocked, setChatBlocked] = useState(null); // Task B hard-block verdict + draft
     const [rawGuardian, setGuardian] = useState(null); // Novel3 chat guardian hold {text, patterns, holdUntil}
+    const [reportDialog, setReportDialog] = useState(null); // {kind:"message"|"guardian", id?, patterns?}
     const [guardianLeft, setGuardianLeft] = useState(0);
     useEffect(() => {
         const held = cleanGuardian(rawGuardian);
@@ -1692,7 +1701,7 @@ export default function ChatPage() {
                                     ))}
                                 </div>
                             )}
-                            <div className="px-3 pt-3"><BlockStatusBanner userId={activeOther.id} onStatus={(v) => setPeerBlocked(v === true)} /></div>
+                            <div className="px-3 pt-3 space-y-2"><BlockStatusBanner userId={activeOther.id} onStatus={(v) => setPeerBlocked(v === true)} /><ReportUserButton userId={activeOther.id} /></div>
                             <ChatSafetyBanner messages={messages} currentUserId={user.id} />
                             <ChatBlockedNotice blocked={chatBlocked ? chatBlocked.verdict : null} draftText={chatBlocked ? chatBlocked.draft : ""} receiverId={activeOther.id} onDismiss={() => setChatBlocked(null)} />
                             {guardian && (
@@ -1703,11 +1712,11 @@ export default function ChatPage() {
                                     ))}
                                     <div className="flex gap-2">
                                         <button type="button" className="px-3 py-1.5 rounded-full text-xs font-arabic font-bold border border-red-300 min-h-11"
-                                            onClick={async () => {
-                                                if (!claimAction("guardian-report")) return;
-                                                try { await api.post("/chat/guardian/check", { text: guardian.text, action: "report" }); } catch (_) {}
-                                                finally { releaseAction("guardian-report"); }
-                                                setGuardian(null); setInput("");
+                                            onClick={() => {
+                                                // Real report against the other user;
+                                                // the draft stays in the input either way.
+                                                setInput(guardian.text);
+                                                setReportDialog({ kind: "guardian", patterns: guardian.patterns });
                                             }}>{tr("إبلاغ")}</button>
                                         <button type="button" disabled={guardianLeft > 0} className="px-3 py-1.5 rounded-full text-xs font-arabic font-bold border border-red-300 min-h-11 disabled:opacity-50"
                                             onClick={async () => {
@@ -1729,7 +1738,7 @@ export default function ChatPage() {
                                 ) : (
                                     <Bubble
                                         key={row.id} m={row.m} mine={row.m.sender_id === user.id} myId={user.id} firstOfRun={row.firstOfRun}
-                                        onForward={(msg) => setForwardSrc(cleanMessage(msg))} onPin={togglePin} isPinned={pinnedMsgs.some((x) => x.id === row.m.id)} onEdit={(msg) => { const clean = cleanMessage(msg); if (!clean || clean.deleted) return; setEditing(clean); setReplyTo(null); setInput(clean.text || ""); setTimeout(() => { try { if (inputRef.current) inputRef.current.focus(); } catch (_) {} }, 30); }} onStar={toggleStar}
+                                        onForward={(msg) => setForwardSrc(cleanMessage(msg))} onReport={(msg) => { const clean = cleanMessage(msg); if (clean && !String(clean.id).startsWith("tmp_")) setReportDialog({ kind: "message", id: clean.id }); }} onPin={togglePin} isPinned={pinnedMsgs.some((x) => x.id === row.m.id)} onEdit={(msg) => { const clean = cleanMessage(msg); if (!clean || clean.deleted) return; setEditing(clean); setReplyTo(null); setInput(clean.text || ""); setTimeout(() => { try { if (inputRef.current) inputRef.current.focus(); } catch (_) {} }, 30); }} onStar={toggleStar}
                                         onReply={(msg) => setReplyTo(cleanMessage(msg))} onImageClick={(url) => setImgPreview(safeUrl(url) || null)}
                                         onTranslate={translateMsg} translation={translations[row.m.id]} isTranslating={translating === row.m.id}
                                         onDelete={async (msg) => {
@@ -1836,6 +1845,30 @@ export default function ChatPage() {
                     )}
                 </div>
             </div>
+            <ReportDialog open={!!reportDialog}
+                title={reportDialog?.kind === "guardian" ? tr("الإبلاغ عن المستخدم") : tr("إبلاغ عن الرسالة")}
+                initialReason="scam"
+                onClose={() => setReportDialog(null)}
+                onSubmit={async (reason, details) => {
+                    const target = reportDialog;
+                    if (!target) throw new Error("report_target_missing");
+                    try {
+                        if (target.kind === "guardian") {
+                            const codes = (target.patterns || []).map((pat) => pat.code).filter(Boolean).join(",");
+                            await api.post("/reports", {
+                                target_type: "user", target_id: activeOther ? activeOther.id : null, reason,
+                                details: [details, codes ? `guardian:${codes}` : ""].filter(Boolean).join(" ").slice(0, 1000),
+                            });
+                            setGuardian(null);
+                        } else {
+                            await api.post(`/chat/messages/${encodeURIComponent(target.id)}/report`, { reason, details });
+                        }
+                        toast.success(tr("تم استلام بلاغك"));
+                    } catch (e) {
+                        toast.error(tr("تعذر إرسال البلاغ"));
+                        throw e;
+                    }
+                }} />
             {forwardSrc && (
                 <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} data-testid="forward-picker" onClick={() => setForwardSrc(null)}>
                     <div className="w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>

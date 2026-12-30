@@ -4,6 +4,7 @@ import { useNavigation } from "@react-navigation/native";
 import { Flag, ShieldAlert, X } from "lucide-react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
+import { parseChatBlockedError, chatAppealPayload } from "../reportReasons";
 
 // Slice B (competitor gap batch 1): chat scam-warning banner —
 // mobile mirror of web ChatSafetyBanner.js. Server flags risky
@@ -44,7 +45,7 @@ const navOf = () => {
 };
 const alertOf = (msg) => {
   try {
-    const r = alertOf(msg);
+    const r = Alert.alert(msg);
     if (r && typeof r.catch === "function") r.catch(() => {});
   } catch { /* best-effort */ }
 };
@@ -105,7 +106,8 @@ export default function ChatSafetyBannerMobile(props) {
     setBusy(true);
     try {
       await api.post(`/chat/messages/${flagged.latestId}/report`, {
-        reason: `scam_safety_warning:${flagged.codes.join(",")}`,
+        reason: "scam",
+        details: `safety_warning:${flagged.codes.join(",")}`,
       });
       setReportedFor(flagged.latestId);
       alertOf(t("تم استلام بلاغك"));
@@ -194,9 +196,9 @@ const styles = StyleSheet.create({
 
 // Task B: hard-block verdict + appeal-safe notice (mobile mirror).
 export function parseChatBlocked(error) {
-  const detail = safeGet(safeGet(safeGet(error, "response"), "data"), "detail");
-  if (!isRecord(detail) || safeGet(detail, "code") !== "chat_message_blocked") return null;
-  return detail;
+  // Flat production body {detail, code, blocked_codes} and the
+  // legacy nested {detail:{code,blocked_codes}} both parse.
+  return parseChatBlockedError(error);
 }
 
 export function blockedCodesOf(blocked) {
@@ -206,11 +208,8 @@ export function blockedCodesOf(blocked) {
     (c) => typeof c === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(c)))];
 }
 
-export function appealPayloadOf(draftText, receiverId) {
-  return {
-    text: typeof draftText === "string" ? draftText.slice(0, 4000) : "",
-    receiver_id: plainMessageIdOf(receiverId),
-  };
+export function appealPayloadOf(draftText, receiverId, blocked) {
+  return chatAppealPayload(blocked, draftText, plainMessageIdOf(receiverId));
 }
 
 const BLOCK_LABELS = {
@@ -232,7 +231,7 @@ export function ChatBlockedNoticeMobile(props) {
     if (appealState === "busy" || appealState === "sent") return;
     setAppealState("busy");
     try {
-      await api.post("/chat/safety/appeal", appealPayloadOf(draftText, receiverId));
+      await api.post("/chat/safety/appeal", appealPayloadOf(draftText, receiverId, blocked));
       setAppealState("sent");
       alertOf(t("تم إرسال طلب المراجعة — لم تُرسل الرسالة"));
     } catch (_) {
@@ -249,12 +248,26 @@ export function ChatBlockedNoticeMobile(props) {
           {t("لم تُرسل الرسالة: محتوى محظور في المحادثة")}
         </Text>
         <Text style={styles.body}>
-          {t("عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.")}
+          {typeof safeGet(blocked, "reason_ar") === "string" && safeGet(blocked, "reason_ar")
+            ? String(safeGet(blocked, "reason_ar")).slice(0, 500)
+            : t("عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.")}
         </Text>
+        {appealState === "sent" ? (
+          <Text style={[styles.body, { color: "#047857", fontWeight: "800" }]}
+            accessibilityRole="text" testID="chat-blocked-appeal-result">
+            {t("تم إرسال طلب المراجعة — لم تُرسل الرسالة")}
+          </Text>
+        ) : null}
+        {appealState === "error" ? (
+          <Text style={[styles.body, { color: "#DC2626", fontWeight: "800" }]}
+            accessibilityRole="alert" testID="chat-blocked-appeal-error">
+            {t("تعذر إرسال طلب المراجعة")}
+          </Text>
+        ) : null}
         <View style={styles.chips}>
           {blockedCodesOf(blocked).map((code) => (
             <Text key={code} style={styles.chip} testID={`chat-blocked-code-${code}`}>
-              {ownKey(BLOCK_LABELS, code) ? BLOCK_LABELS[code](t) : code}
+              {ownKey(BLOCK_LABELS, code) ? BLOCK_LABELS[code](t) : t("محتوى محظور")}
             </Text>
           ))}
         </View>

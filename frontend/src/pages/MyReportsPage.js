@@ -7,9 +7,12 @@ import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
 import { ReportTimeline, useDateFmt } from "@/components/seller/SellerOpsBits";
 import {
-    REPORT_CATEGORY_LABELS, REPORT_OUTCOME_LABELS, REPORT_SEVERITY_LABELS,
-    REPORT_STATUS_LABELS, labelKey,
+    REPORT_CATEGORY_LABELS, REPORT_SEVERITY_LABELS, labelKey,
 } from "@/lib/sellerOps";
+import {
+    reportReasonLabelKey, reportStatusLabelKey, reportOutcomeLabelKey,
+    isReportTerminalStatus,
+} from "@/lib/reportReasons";
 
 // Batch 3 slice B: closed report loop for the reporter
 // (GET /reports/mine) — public status timeline, SLA target and
@@ -74,9 +77,13 @@ const cleanReport = (r) => {
         category: cleanText(field(r, "category"), 64),
         severity: cleanText(field(r, "severity"), 64),
         outcome_code: cleanText(field(r, "outcome_code"), 64),
+        outcome: cleanText(field(r, "outcome"), 64),
         reason: cleanText(field(r, "reason"), 2000),
+        details: cleanText(field(r, "details"), 2000),
+        target_type: cleanText(field(r, "target_type"), 32),
+        target_id: safeId(field(r, "target_id")),
         created_at: cleanText(field(r, "created_at"), 64),
-        listing_id: safeId(field(r, "listing_id")) };
+        listing_id: safeId(field(r, "listing_id")) || (cleanText(field(r, "target_type"), 32) === "listing" ? safeId(field(r, "target_id")) : null) };
 };
 const strictTotal = (v, fallback) => {
     const n = typeof v === "number" ? v
@@ -170,17 +177,18 @@ export default function MyReportsPage() {
             ) : (
                 <div className="space-y-3">
                     {rows.map((r) => {
-                        const statusKey = labelKey(REPORT_STATUS_LABELS, r.status);
+                        const statusKey = reportStatusLabelKey(r.status);
                         const categoryKey = labelKey(REPORT_CATEGORY_LABELS, r.category);
                         const severityKey = labelKey(REPORT_SEVERITY_LABELS, r.severity);
-                        const outcomeKey = labelKey(REPORT_OUTCOME_LABELS, r.outcome_code);
-                        const terminal = ["action_taken", "no_violation", "closed"].includes(r.status);
+                        const outcomeKey = reportOutcomeLabelKey(r);
+                        const reasonKey = reportReasonLabelKey(r.reason);
+                        const terminal = isReportTerminalStatus(r.status);
                         return (
                             <article key={r.id} data-testid={`my-report-${r.id}`}
                                 className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className={`${chip} ${terminal ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
-                                        {statusKey ? tr(statusKey) : r.status}
+                                        {statusKey ? tr(statusKey) : tr("تم الاستلام")}
                                     </span>
                                     {categoryKey && <span className={`${chip} bg-[var(--primary)]/12 text-[var(--primary)]`}>{tr(categoryKey)}</span>}
                                     {severityKey && (
@@ -190,9 +198,10 @@ export default function MyReportsPage() {
                                     )}
                                     <span className="text-[11px] text-[var(--text-muted)] font-arabic-body ms-auto">{fmt(r.created_at, true)}</span>
                                 </div>
-                                {r.reason && (
+                                {reasonKey && (
                                     <p className="text-sm font-arabic-body text-[var(--text)]">
-                                        <span className="font-arabic font-bold">{tr("السبب")}: </span>{r.reason}
+                                        <span className="font-arabic font-bold">{tr("السبب")}: </span>{tr(reasonKey)}
+                                        {r.details ? ` — ${r.details}` : ""}
                                     </p>
                                 )}
                                 {outcomeKey && (

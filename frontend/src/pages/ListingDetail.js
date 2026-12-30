@@ -18,6 +18,7 @@ import AuctionPanel from "@/components/listings/AuctionPanel";
 import PriceAlertButton from "@/components/listings/PriceAlertButton";
 import { HideListingButton, MuteButton } from "@/components/listings/HideMuteButtons";
 import PublicReplies from "@/components/listings/PublicReplies";
+import ReportDialog from "@/components/ReportDialog";
 import SellerRatings from "@/components/listings/SellerRatings";
 import ConditionBlock from "@/components/listings/ConditionBlock";
 import DecisionNumbers from "@/components/listings/DecisionNumbers";
@@ -181,7 +182,8 @@ export default function ListingDetail() {
     const [commentError, setCommentError] = useState("");
     const [loadError, setLoadError] = useState("");
     const [showReport, setShowReport] = useState(false);
-    const [reportReason, setReportReason] = useState("fraud");
+    const [reportReason, setReportReason] = useState("scam");
+    const [reportCommentId, setReportCommentId] = useState(null);
     const [reportBusy, setReportBusy] = useState(false);
     const [reportMessage, setReportMessage] = useState("");
     const [showViewing, setShowViewing] = useState(false);
@@ -368,7 +370,7 @@ export default function ListingDetail() {
     const safeOfferMessage = safeStr(offerMessage, 1000);
     const safeCommentText = safeStr(commentText, 1000);
     const safeReplyTo = cleanComment(replyTo);
-    const safeReportReason = ["fraud","prohibited","spam","wrong_category","other"].includes(reportReason) ? reportReason : "fraud";
+    const safeReportReason = ["spam","scam","prohibited_item","wrong_category","offensive","duplicate","other"].includes(reportReason) ? reportReason : "scam";
 
     const startChat = () => {
         if (!user) return goLoginForAction("contact");
@@ -433,29 +435,27 @@ export default function ListingDetail() {
         catch (e) { setCommentError(errorDetail(e, tr("تعذر حذف التعليق"))); }
         finally { releaseAction(`del-comment:${cid}`); }
     };
-    const reportComment = async (commentId) => {
+    const reportComment = (commentId) => {
         const cid = safeId(commentId);
-        if (!cid || !user || !claimAction(`rep-comment:${cid}`)) return;
-        try {
-            const reason = await promptDialog(tr("سبب الإبلاغ عن التعليق"));
-            if (!reason || !reason.trim()) return;
-            await api.post(`/listing-comments/${cid}/report`, { reason: safeStr(reason, 1000).trim() });
-        } catch (e) { setCommentError(errorDetail(e, tr("تعذر إرسال البلاغ"))); }
-        finally { releaseAction(`rep-comment:${cid}`); }
+        if (!cid || !user) return;
+        setReportCommentId(cid);
     };
 
-    const submitReport = async (e) => {
-        if (e && typeof e.preventDefault === "function") e.preventDefault();
+    const submitReport = async (reason, details) => {
         if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; }
-        if (reportBusy === true || !claimAction("report")) return;
+        if (reportBusy === true || !claimAction("report")) {
+            throw new Error("report_busy");
+        }
         setReportBusy(true);
+        setReportReason(reason);
         setReportMessage("");
         try {
-            await api.post("/reports", { target_type: "listing", target_id: listing.id, reason: safeReportReason });
+            await api.post("/reports", { target_type: "listing", target_id: listing.id, reason, details });
             setReportMessage(tr("تم استلام بلاغك"));
-            if (typeof window !== "undefined") window.setTimeout(() => { setShowReport(false); setReportMessage(""); }, 900);
+            toast.success(tr("تم استلام بلاغك"));
         } catch (error) {
             setReportMessage(errorDetail(error, tr("تعذر إرسال البلاغ")));
+            throw error;
         } finally { setReportBusy(false); releaseAction("report"); }
     };
 
@@ -1034,26 +1034,24 @@ export default function ListingDetail() {
 
             </div>
 
-            {showReport && (
-                <div className="fixed inset-0 z-[75] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("الإبلاغ عن الإعلان")}>
-                    <form onSubmit={submitReport} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
-                        <div className="flex items-center justify-between mb-4">
-                            <h2 className="font-black text-lg text-[var(--text)]">{tr("الإبلاغ عن الإعلان")}</h2>
-                            <button type="button" onClick={() => setShowReport(false)} className="text-[var(--text-muted)] text-xl" aria-label={tr("إغلاق")}>×</button>
-                        </div>
-                        <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("اختر سبب الإبلاغ")}</label>
-                        <select aria-label={tr("اختر سبب الإبلاغ")} value={safeReportReason} onChange={(e) => setReportReason(["fraud","prohibited","spam","wrong_category","other"].includes(e.target.value) ? e.target.value : "fraud")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-4">
-                            <option value="fraud">{tr("احتيال أو نصب")}</option>
-                            <option value="prohibited">{tr("محتوى مخالف")}</option>
-                            <option value="spam">{tr("إعلان مكرر أو مزعج")}</option>
-                            <option value="wrong_category">{tr("تصنيف غير صحيح")}</option>
-                            <option value="other">{tr("سبب آخر")}</option>
-                        </select>
-                        {safeStr(reportMessage, 300) && <p className="text-xs text-[var(--primary)] mb-3">{safeStr(reportMessage, 300)}</p>}
-                        <button disabled={reportBusy === true} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60">{reportBusy === true ? tr("جارٍ الإرسال...") : tr("إرسال البلاغ")}</button>
-                    </form>
-                </div>
-            )}
+            <ReportDialog open={showReport} title={tr("الإبلاغ عن الإعلان")}
+                initialReason={safeReportReason}
+                onClose={() => setShowReport(false)}
+                onSubmit={submitReport} />
+            <ReportDialog open={!!reportCommentId} title={tr("إبلاغ عن تعليق")}
+                initialReason="offensive"
+                onClose={() => setReportCommentId(null)}
+                onSubmit={async (reason, details) => {
+                    const cid = safeId(reportCommentId);
+                    if (!cid) throw new Error("comment_id_missing");
+                    try {
+                        await api.post(`/listing-comments/${cid}/report`, { reason, details });
+                        toast.success(tr("تم استلام بلاغك"));
+                    } catch (e) {
+                        setCommentError(errorDetail(e, tr("تعذر إرسال البلاغ")));
+                        throw e;
+                    }
+                }} />
             {showOffer && (
                 <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدم عرض سعر")}>
                     <form onSubmit={submitOffer} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">

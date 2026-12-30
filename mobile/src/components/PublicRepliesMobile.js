@@ -5,6 +5,7 @@ import api from "../api";
 import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
+import ReportDialogMobile from "./ReportDialogMobile";
 
 // Public Replies — moderated public Q&A (mobile parity with web
 // PublicReplies): question to the seller, one seller answer, pending
@@ -77,6 +78,7 @@ export default function PublicRepliesMobile(props) {
     const auth = replyRecordOf(useAuth());
     const user = auth.user && typeof auth.user === "object" && !Array.isArray(auth.user) ? auth.user : null;
     const [items, setItems] = useState([]);
+    const [reportTarget, setReportTarget] = useState(null);
     const [total, setTotal] = useState(0);
     const [hasMore, setHasMore] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
@@ -192,17 +194,29 @@ export default function PublicRepliesMobile(props) {
         { text: t("إلغاء"), style: "cancel" },
         { text: t("حذف"), style: "destructive", onPress: () => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.delete(`/listing-questions/${encodeURIComponent(id)}/answer`)); } },
     ]);
-    const report = (q, target) => Alert.alert(t("الإبلاغ عن السؤال"), t("تم استلام بلاغك"), [
-        { text: t("إلغاء"), style: "cancel" },
-        { text: t("إبلاغ"), style: "destructive", onPress: () => act(async () => {
-            const id = replyIdOf(replyRecordOf(q).id); if (!id) return;
-            await api.post(`/listing-questions/${encodeURIComponent(id)}/report`, { reason: "inappropriate_content", target });
-            Alert.alert(t("تم"), t("تم استلام بلاغك"));
-        }) },
-    ]);
+    const report = (q, target) => {
+        const id = replyIdOf(replyRecordOf(q).id);
+        if (id) setReportTarget({ id, target });
+    };
 
     return (
         <View onLayout={onLayout} testID="mobile-public-replies">
+            <ReportDialogMobile visible={!!reportTarget}
+                title={t("الإبلاغ عن السؤال")} initialReason="offensive"
+                onClose={() => setReportTarget(null)}
+                onSubmit={async (reason, details) => {
+                    const target = reportTarget;
+                    if (!target?.id) throw new Error("question_id_missing");
+                    try {
+                        await api.post(`/listing-questions/${encodeURIComponent(target.id)}/report`,
+                            { reason, details, target: target.target });
+                        Alert.alert(t("تم"), t("تم استلام بلاغك"));
+                    } catch (e) {
+                        setError(replyErrorOf(e, t("تعذر إرسال البلاغ")));
+                        Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ"));
+                        throw e;
+                    }
+                }} />
             <Text style={styles.sectionTitle}>{t("أسئلة وأجوبة")}{total ? ` (${total})` : ""}</Text>
             {!isSeller && (user ? (
                 <View style={styles.composer}>
