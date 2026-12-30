@@ -20,6 +20,7 @@
 // activation is OFF: a kyc badge shows only when a verified
 // trust_identity_verifications row already exists; no route here
 // grants one. Trust payloads never carry phone/email values.
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -419,6 +420,7 @@ async function loadActor(
       !safeSupported(user.country_code)) {
     return { error: errorJson(403, 'account_country_unsupported', 'account_country_unsupported') };
   }
+  applyAdminMfaDowngrade(env, auth, user);
   return { user, db: safeDb(env, user.country_code) ?? db };
 }
 

@@ -8,6 +8,7 @@
 // Create stamps country/currency/seller from the account row + countries
 // table, never from the client body. Guest browse/search/detail need no
 // account; publish/edit/delete/renew/reveal/mine require a session.
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { CACHE_TIERS } from './public-cache.mjs';
@@ -164,6 +165,8 @@ interface ListingJoinRow extends ListingDbRow {
 export interface Actor {
   user: UserRow;
   db: D1Database;
+  /** S07: admin session without MFA proof, downgraded to user. */
+  adminMfaBlocked?: boolean;
 }
 
 export const LISTING_COLUMNS =
@@ -507,7 +510,8 @@ export async function requireActor(
     return { error: internalError() };
   }
   if (typeof homeDb?.prepare !== 'function') return { error: internalError() };
-  return { user, db: homeDb };
+  const adminMfaBlocked = applyAdminMfaDowngrade(env, auth, user);
+  return { user, db: homeDb, adminMfaBlocked };
 }
 
 export function isActor(v: Actor | { error: Response }): v is Actor {

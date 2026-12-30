@@ -14,6 +14,7 @@
 // typing/calls/bids/room) forward to the conversation/auction Durable
 // Object; this file never writes those tables directly. List/search/
 // star/block/privacy reads+writes are single-row and stay here.
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -526,6 +527,7 @@ async function requireActor(
   const user = row as unknown as UserRow;
   const userDb = dbFor(env, user.country_code);
   if (!userDb) return { error: dbNotConfigured() };
+  applyAdminMfaDowngrade(env, auth, user);
   return { user, db: userDb };
 }
 const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);

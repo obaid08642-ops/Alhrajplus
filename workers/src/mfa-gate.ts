@@ -365,7 +365,7 @@ export async function handleMfaLoginVerify(request: Request, env: Env): Promise<
     }
     const issued: unknown = await issueSession(
       { store, signingKey },
-      { user: user as never, nowMs: now },
+      { user: user as never, nowMs: now, mfaVerifiedAt: now },
     );
     const accessToken = own(issued, 'access_token');
     if (!issued || typeof issued !== 'object'
@@ -381,6 +381,7 @@ export async function handleMfaLoginVerify(request: Request, env: Env): Promise<
         id: u.id, country_code: u.country_code,
         display_name: u.display_name, email: u.email,
         phone_e164: u.phone_e164, role: u.role, status: u.status,
+        mfa_enabled: true, mfa_session_verified: true,
       },
     });
   } catch {

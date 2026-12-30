@@ -20,6 +20,7 @@
 // External AI providers are not wired in Workers: transcribe/translate/
 // image-search validate input deterministically, then answer an honest
 // 501 provider_not_configured -- never fabricated AI output.
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -307,6 +308,7 @@ async function requireActor(
   };
   const actorDb = dbForCountry(env, user.country_code) ?? db;
   if (!dbOk(actorDb)) return { error: dbNotConfigured() };
+  applyAdminMfaDowngrade(env, auth, cleanUser);
   return { user: cleanUser, db: actorDb };
 }
 const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);
