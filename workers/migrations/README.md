@@ -108,8 +108,7 @@ S19 therefore takes `0064_s19_reels_map.sql`
 (renumbered from 0065 in merge order after S18).
 S20 therefore takes `0065_s20_seller_dashboard.sql`
 (renumbered from 0066 in merge order after S19 merged as #715).
-The next free number is `0066`; claim it only after checking
-open PR file lists. Apply 0051, then 0052, then 0053, then
+Apply 0051, then 0052, then 0053, then
 0054, then 0055, then 0056, then 0057, then 0058, then 0059,
 then 0060, then 0061, then 0062, then 0063, then 0064, then
 0065 in lexical order before deploying code that reads them;
@@ -122,3 +121,14 @@ together with the S17 code deploy (code first shows those prices
 x10 low, migration first shows them x10 high on old code). Never
 re-run `0062_s17_listing_lifecycle.sql`: a second run scales
 KW/BH/OM amounts x10 again.
+
+## Update 2026-12-30 (slice S26, phase 5+6 big PR)
+
+`0066_s26_push_token_kind.sql` (S26 push transports: Expo/VoIP/FCM/web
+`token_kind` on `push_subscriptions`) claims 0066, the next number
+after `0065_s20_seller_dashboard.sql` on main (renumbered from 0067
+in the phase-6 simulation chain when main through #716 was merged in;
+the simulation copies of 0057-0065 at shifted numbers were dropped in
+favour of main's canonical files). Apply after 0065 in lexical order
+before deploying S26 code that reads/writes `token_kind`. The next
+free number is `0067`; claim it only after checking open PR file lists.

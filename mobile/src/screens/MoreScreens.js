@@ -96,9 +96,10 @@ const FLAT_PERF = {
 // ---------- CATEGORIES SCREEN ----------
 export function CategoriesScreen({
   navigation
-}) { const s = makeStyles_s(palette);
+}) { 
   const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
   const palette = paletteOf(recOf(useThemeMode()).palette);
+  const s = makeStyles_s(palette);
   const country = recOf(recOf(useCountry()).current);
   const [cats, setCats] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -134,9 +135,10 @@ export function CategoriesScreen({
 export function CategoryListingsScreen({
   route,
   navigation
-}) { const s = makeStyles_s(palette);
+}) { 
   const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
   const palette = paletteOf(recOf(useThemeMode()).palette);
+  const s = makeStyles_s(palette);
   const routeParams = recOf(recOf(route).params); const categoryKey = idOf(routeParams.categoryKey); const name = textOf(routeParams.name, 120); const slug = idOf(routeParams.slug);
   // IntentLanding deep-link params (model/jobs kinds, deepLink.js):
   // forwarded to /listings like web IntentLandingPage listingParams.
@@ -244,10 +246,11 @@ export function CategoryListingsScreen({
 // ---------- NOTIFICATIONS SCREEN ----------
 export function NotificationsScreen({
   navigation
-}) { const s = makeStyles_s(palette);
+}) { 
   const t = tOf(recOf(useI18n()).t);
   const user = recOf(useAuth()).user || null;
   const palette = paletteOf(recOf(useThemeMode()).palette);
+  const s = makeStyles_s(palette);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -333,10 +336,11 @@ export function NotificationsScreen({
 // ---------- SETTINGS + STATIC PAGES ----------
 export function SettingsScreen({
   navigation
-}) { const s = makeStyles_s(palette);
+}) { 
   const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang); const setLang = fnOf(i18n.setLang); const supported = stringsOf(i18n.supported, 8).filter((c) => langOf(c) === c);
   const countryCtx = recOf(useCountry()); const country = recOf(countryCtx.current); const countries = rowsOf(countryCtx.countries, "code"); const setCountry = fnOf(countryCtx.setCountry);
-  const themeCtx = recOf(useThemeMode()); const palette = paletteOf(themeCtx.palette); const isDark = !!themeCtx.isDark; const themeMode = ["system","light","dark"].includes(themeCtx.themeMode) ? themeCtx.themeMode : "system"; const toggleDark = fnOf(themeCtx.toggle); const setThemeMode = fnOf(themeCtx.setThemeMode);
+  const themeCtx = recOf(useThemeMode()); const palette = paletteOf(themeCtx.palette);
+  const s = makeStyles_s(palette); const isDark = !!themeCtx.isDark; const themeMode = ["system","light","dark"].includes(themeCtx.themeMode) ? themeCtx.themeMode : "system"; const toggleDark = fnOf(themeCtx.toggle); const setThemeMode = fnOf(themeCtx.setThemeMode);
   const [langOpen, setLangOpen] = useState(false);
   const [countryOpen, setCountryOpen] = useState(false);
   const authCtx = recOf(useAuth());
@@ -468,10 +472,11 @@ export function SettingsScreen({
         </ScrollView>;
 }
 
-export function MfaSecurityScreen({ navigation }) { const s = makeStyles_s(palette);
+export function MfaSecurityScreen({ navigation }) { 
   const t = tOf(recOf(useI18n()).t);
   const user = recOf(useAuth()).user || null;
   const palette = paletteOf(recOf(useThemeMode()).palette);
+  const s = makeStyles_s(palette);
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState("");
   const [setup, setSetup] = useState(null);
@@ -614,9 +619,10 @@ const STATIC_FALLBACK_KEYS = {
 };
 export function StaticPageScreen({
   route
-}) { const s = makeStyles_s(palette);
+}) { 
   const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
   const palette = paletteOf(recOf(useThemeMode()).palette);
+  const s = makeStyles_s(palette);
 
   const rawSlug = textOf(recOf(recOf(route).params).key || recOf(recOf(route).params).slug, 32); const slug = Object.prototype.hasOwnProperty.call(STATIC_FALLBACK_KEYS, rawSlug) ? rawSlug : "about"; // slug whitelist
   const STATIC_FALLBACK = Object.fromEntries(Object.entries(STATIC_FALLBACK_KEYS).map(([k, v]) => [k, {
@@ -871,9 +877,10 @@ const makeStyles_s = (palette) => StyleSheet.create({
 // ---------- SAVED SEARCHES + FOLLOWING ----------
 export function SavedSearchesScreen({
   navigation
-}) { const s = makeStyles_s(palette);
+}) { 
   const t = tOf(recOf(useI18n()).t);
   const palette = paletteOf(recOf(useThemeMode()).palette);
+  const s = makeStyles_s(palette);
   const user = recOf(useAuth()).user || null;
 
   const [items, setItems] = useState([]);
@@ -963,10 +970,11 @@ export function SavedSearchResultsScreen({ route }) {
 
 export function FollowingScreen({
   navigation
-}) { const s = makeStyles_s(palette);
+}) { 
   const t = tOf(recOf(useI18n()).t);
   const user = recOf(useAuth()).user || null;
   const palette = paletteOf(recOf(useThemeMode()).palette);
+  const s = makeStyles_s(palette);
 
   const [data, setData] = useState({
     categories: [],
@@ -1036,7 +1044,7 @@ export function FollowingScreen({
       textAlign: "right"
     }}>{t("التصنيفات")}</Text>
             <View testID="category-follow-picker" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 16, paddingVertical: 8 }}>
-              {allCats.map(c => { const { palette } = useThemeMode();
+              {allCats.map(c => {
                 const isFollowed = data.categories.some(x => x.category === c.key);
                 return <TouchableOpacity key={c.key} disabled={isFollowed} accessibilityRole="button" accessibilityLabel={`${t("متابعة تصنيف")} ${c.name_ar || c.key}`} testID={`follow-category-${c.key}`} onPress={async () => { try { await api.post(`/follow/category/${encId(c.key)}`); setData(d => ({ ...recOf(d), categories: rowsOf([...arrOf(recOf(d).categories), { category: idOf(c.key) }], "category") })); } catch (_) {} }} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.border, backgroundColor: isFollowed ? palette.primary : palette.surface }}>
                   <Text style={{ fontSize: 12, fontWeight: "700", color: isFollowed ? palette.surface : palette.text }}>{c.name_ar || c.key}{isFollowed ? "" : ` · ${t("متابعة")}`}</Text>
@@ -1080,7 +1088,7 @@ export function FollowingScreen({
       padding: 16,
       color: palette.textMuted,
       textAlign: "right"
-    }}>{t("لا يوجد")}</Text> : data.sellers.map(s2 => { const { palette } = useThemeMode();
+    }}>{t("لا يوجد")}</Text> : data.sellers.map(s2 => {
       const info = sellerMap[s2.seller_id];
       const displayName = textOf(recOf(info).name, 120) || t("بائع");
       return <View key={s2.seller_id} style={s.menuItem}><TouchableOpacity style={{ flex: 1 }} onPress={() => goNav(navigation, "SellerProfile", {
@@ -1151,10 +1159,11 @@ export function FollowingScreen({
 // ---------- NOTIFICATION SETTINGS ----------
 import { Switch } from "react-native";
 import { colors } from "../theme";
-export function NotifSettingsScreen({ navigation }) { const s = makeStyles_s(palette);
+export function NotifSettingsScreen({ navigation }) { 
   const t = tOf(recOf(useI18n()).t);
   const user = recOf(useAuth()).user || null;
   const palette = paletteOf(recOf(useThemeMode()).palette);
+  const s = makeStyles_s(palette);
 
   const [prefs, setPrefs] = useState({});
   const [loaded, setLoaded] = useState(false);

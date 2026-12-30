@@ -1,5 +1,8 @@
 # Contracts — Phase 0 (Cloudflare migration)
 
+> **HISTORICAL (S24/U-114, 2026-12-30):** these contracts snapshot the retired Python backend (2026-12-24). Current truth is the Workers route/table index at `docs/backend-truth/route-table-index.json`. Do not read counts below as current.
+
+
 Local staging only; nothing here is deployed or raised as a PR.
 
 > **Gate-fix (2026-12-21, see `../docs/phase0-gate-review-2026-12-21.md`):**

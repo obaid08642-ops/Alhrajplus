@@ -279,7 +279,7 @@ export function ViewingsScreen(props) { const { palette } = useThemeMode(); cons
                     </Text>
                 </View>
             )}
-            {rowsOf(items).map((v, viewingIndex) => { const { palette } = useThemeMode();
+            {rowsOf(items).map((v, viewingIndex) => {
                 const viewingId = idOf(field(v, "id"));
                 const listingId = idOf(field(v, "listing_id"));
                 const status = textOf(field(v, "status"), 50);

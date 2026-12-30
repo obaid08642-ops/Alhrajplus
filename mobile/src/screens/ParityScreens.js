@@ -279,6 +279,22 @@ export function CompareScreen(props) { const { palette } = useThemeMode(); const
     }, [routeIds]);
     const listingMode = routeIds.split(",").filter(Boolean).length >= 2
         || (storedIds !== null && storedIds.length >= 2);
+    // All hooks before the listingMode return (S27): shareRef/data/
+    // state/effect used to sit below it, so switching between
+    // listing-compare and platform-compare changed hook count.
+    const shareRef = useRef(0);
+    const [data, setData] = useState(null);
+    const [state, setState] = useState("loading");
+    const payloadLang = lang === "en" ? "en" : "ar";
+    useEffect(() => {
+        if (listingMode) return undefined;
+        let cancelled = false;
+        setState("loading");
+        api.get("/seo/compare", { params: { lang: payloadLang } })
+            .then((response) => { if (!cancelled) { setData(plainCopyOf(field(response, "data"))); setState("ready"); } })
+            .catch(() => { if (!cancelled) setState("error"); });
+        return () => { cancelled = true; };
+    }, [payloadLang, listingMode]);
     if (listingMode) {
         return (
             <ScrollView style={s.wrap} contentContainerStyle={s.content} testID="compare-screen">
@@ -288,18 +304,6 @@ export function CompareScreen(props) { const { palette } = useThemeMode(); const
             </ScrollView>
         );
     }
-    const shareRef = useRef(0);
-    const [data, setData] = useState(null);
-    const [state, setState] = useState("loading");
-    const payloadLang = lang === "en" ? "en" : "ar";
-    useEffect(() => {
-        let cancelled = false;
-        setState("loading");
-        api.get("/seo/compare", { params: { lang: payloadLang } })
-            .then((response) => { if (!cancelled) { setData(plainCopyOf(field(response, "data"))); setState("ready"); } })
-            .catch(() => { if (!cancelled) setState("error"); });
-        return () => { cancelled = true; };
-    }, [payloadLang]);
     const title = textOf(field(data, "title"), 300) || t("مقارنة منصات الإعلانات المبوبة");
     const compareRows = rowsOf(field(data, "rows"));
     const platforms = rowsOf(field(data, "platforms"));

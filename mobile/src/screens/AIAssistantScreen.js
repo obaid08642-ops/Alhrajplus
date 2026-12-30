@@ -34,10 +34,11 @@ async function getSessionId() {
   return sid&&sid.length<=160&&/^[A-Za-z0-9._~-]{1,128}$/.test(sid.trim())?sid.trim():null;
 }
 const SUGGESTION_KEYS = Object.freeze(["كيف أنشر إعلاناً جديداً؟", "ما متوسط سعر سيارة كامري 2020؟", "هل البيع آمن؟ نصائح للحماية من الاحتيال"]); // i18n-data: keys passed through t() at use site
-export default function AIAssistantScreen() { const styles = makeStyles_styles(palette);
-  const t=safeT(tryCall(()=>useI18n(),null));
-  const themeCtx=asObj(tryCall(()=>useThemeMode(),null));
+export default function AIAssistantScreen() { 
+  const t=safeT(useI18n());
+  const themeCtx=asObj(useThemeMode());
   const palette=asObj(safeGet(themeCtx,"palette"))||{};
+  const styles = makeStyles_styles(palette);
   const SUGGESTIONS=SUGGESTION_KEYS.map(k=>str(t(k),300));
   const [messagesRaw,setMessages]=useState([]);
   const [inputRaw,setInput]=useState("");
@@ -203,7 +204,7 @@ export default function AIAssistantScreen() { const styles = makeStyles_styles(p
       padding: 12
     }} renderItem={({
       item
-    }) => { const { palette } = useThemeMode();
+    }) => {
       const isUser = item.role === "user";
       return <View style={[styles.bubbleWrap, {
         alignItems: isUser ? "flex-end" : "flex-start"

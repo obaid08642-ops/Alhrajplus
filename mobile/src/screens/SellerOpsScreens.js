@@ -592,7 +592,7 @@ export function MyReportsScreen(props) { const { palette } = useThemeMode(); con
                 </View>
             ) : (
                 <View style={{ gap: 12 }}>
-                    {safeRows.map((r, reportIndex) => { const { palette } = useThemeMode();
+                    {safeRows.map((r, reportIndex) => {
                         const reportId = idOf(field(r, "id"));
                         const status = textOf(field(r, "status"), 80);
                         const statusKey = reportStatusLabelKey(status);

@@ -2,8 +2,7 @@
 // 2026-12-28 after #602/#603 merged).
 // Peak model: 500 concurrent browsing users; twice-peak = 1000.
 // STAGING ONLY by default: BASE is required and production hosts
-// are refused unless ALLOW_PROD=1 is set explicitly (owner go-ahead
-// before ad spend, per the standing scale gate). Never run this
+// are refused unconditionally (S28: no prod override exists). Never run this
 // against production on the Workers Free plan: ~16 min at
 // 500-1000 VU is roughly 500k+ requests, far above the 100k/day
 // free cap, and would take the live API down for real users.
@@ -16,10 +15,15 @@ const BASE = (__ENV.BASE || '').replace(/\/+$/, '');
 if (!BASE) {
   throw new Error('BASE is required: pass -e BASE=https://<staging-host> (no production default)');
 }
-const PROD_HOSTS = ['api.shaary.net', 'www.shaary.net', 'shaary.net', 'media.shaary.net'];
 const host = BASE.replace(/^https?:\/\//, '').split('/')[0].split(':')[0].toLowerCase();
-if (PROD_HOSTS.indexOf(host) !== -1 && __ENV.ALLOW_PROD !== '1') {
-  throw new Error('Refusing production host ' + host + ': use staging, or set ALLOW_PROD=1 with owner go-ahead');
+const PROD_HOST = /(^|\.)(shaary\.net|alhraj\.online|alhrajplus\.com)$/;
+if (PROD_HOST.test(host)) {
+  throw new Error('Refusing production host ' + host + ': load tests never run on production (no override)');
+}
+const looksStaging = host === 'localhost' || host === '127.0.0.1'
+  || host.indexOf('staging') !== -1;
+if (!looksStaging) {
+  throw new Error('Refusing non-staging host ' + host + ': BASE must be a staging host (name contains "staging") or localhost');
 }
 const SMOKE = __ENV.PROFILE === 'smoke';
 export const options = {

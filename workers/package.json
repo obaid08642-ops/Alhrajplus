@@ -5,14 +5,17 @@
   "description": "Shaary Cloudflare Workers backend (Phase 0 skeleton). Zero runtime dependencies; devDependencies are typecheck-only.",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": "22.x"
   },
   "scripts": {
     "test": "node --test 'test/*.test.mjs'",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "check:index": "python3 ../tools/route_table_index.py --check"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261217.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "wrangler": "4.177.0"
   }
 }

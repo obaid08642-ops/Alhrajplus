@@ -10,7 +10,9 @@ import { check, sleep } from "k6";
 const URL = __ENV.WS_URL;
 if (!URL || !__ENV.AUTH_TOKEN || !__ENV.CONVERSATION_ID)
   throw new Error("WS_URL, AUTH_TOKEN, CONVERSATION_ID required (staging)");
-if (!/staging|localhost|127\.0\.0\.1|workers\.dev/.test(URL) && __ENV.ALLOW_NON_STAGING !== "1")
+if (/(shaary\.net|alhraj\.online|alhrajplus\.com)/.test(URL))
+  throw new Error("Refusing production host: load tests never run on production (no override)");
+if (!/staging|localhost|127\.0\.0\.1/.test(URL))
   throw new Error("Refusing WS load against non-staging host");
 export const options = { vus: Number(__ENV.VUS || 100), duration: __ENV.DURATION || "2m",
   thresholds: { checks: ["rate>0.99"] } };

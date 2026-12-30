@@ -159,9 +159,10 @@ function fmtWhen(value, lang) {
 }
 
 /** Shared loading/error/empty block. `error` is a message string or "". */
-function StateBlock(props) { const s = makeStyles_s(palette);
+function StateBlock(props) { 
   const { t } = useI18nOf();
   const palette = usePaletteOf();
+  const s = makeStyles_s(palette);
   const retryBusyRef = useRef(false);
   const safeProps = plainCopyOf(props);
   const loading = field(safeProps, "loading") === true;
@@ -197,9 +198,10 @@ function StateBlock(props) { const s = makeStyles_s(palette);
   return null;
 }
 
-function GuestGate(props) { const s = makeStyles_s(palette);
+function GuestGate(props) { 
   const { t } = useI18nOf();
   const palette = usePaletteOf();
+  const s = makeStyles_s(palette);
   const nav = useNavigation();
   const navTo = useNavToOf(nav, ["Login"]);
   const testID = textOf(field(plainCopyOf(props), "testID"), 64) || "guest";
@@ -254,13 +256,14 @@ function useListLoader(loader, deps) {
 // 1. Price alerts — GET /price-alerts, DELETE /price-alerts/{listing_id}
 //    Creation lives on ListingDetail (POST /price-alerts/{listing_id}).
 // ---------------------------------------------------------------------------
-export function PriceAlertsScreen(props) { const s = makeStyles_s(palette);
+export function PriceAlertsScreen(props) { 
   const navigation = field(plainCopyOf(props), "navigation");
   const navTo = useNavToOf(navigation, ["ListingDetail"]);
   const busyRef = useRef(new Set());
   const { t, lang } = useI18nOf();
   const { user } = useAuthOf();
   const palette = usePaletteOf();
+  const s = makeStyles_s(palette);
   const [busyId, setBusyId] = useState("");
   const { rows, setRows, loading, error, load } = useListLoader(async () => {
     if (!user) return [];
@@ -303,7 +306,7 @@ export function PriceAlertsScreen(props) { const s = makeStyles_s(palette);
         refreshing={loading}
         onRefresh={load}
         ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={`${t("لا توجد تنبيهات أسعار بعد")}\n${t("أنشئ تنبيهًا من صفحة الإعلان وسنعلمك عند انخفاض السعر")}`} onRetry={load} testID="price-alerts" />}
-        renderItem={({ item }) => { const { palette } = useThemeMode();
+        renderItem={({ item }) => {
           const listingId = idOf(field(item, "listing_id"));
           const title = textOf(field(item, "title"), 300) || t("إعلان");
           const created = fmtWhen(field(item, "created_at"), lang);
@@ -335,13 +338,14 @@ export function PriceAlertsScreen(props) { const s = makeStyles_s(palette);
 // 3a. Sessions — GET /auth/sessions, DELETE /auth/sessions/{id},
 //     POST /auth/sessions/logout-all
 // ---------------------------------------------------------------------------
-export function SessionsScreen(props) { const s = makeStyles_s(palette);
+export function SessionsScreen(props) { 
   const navigation = field(plainCopyOf(props), "navigation");
   const navTo = useNavToOf(navigation, ["Main"]);
   const busyRef = useRef(new Set());
   const { t, lang } = useI18nOf();
   const { user, logout } = useAuthOf();
   const palette = usePaletteOf();
+  const s = makeStyles_s(palette);
   const [busyId, setBusyId] = useState("");
   const { rows, setRows, loading, error, load } = useListLoader(async () => {
     if (!user) return [];
@@ -419,7 +423,7 @@ export function SessionsScreen(props) { const s = makeStyles_s(palette);
             <LogOut size={16} color={palette.onMedia} /><Text style={s.dangerBtnText}>{t("تسجيل الخروج من كل الأجهزة")}</Text>
           </TouchableOpacity>
         ) : null}
-        renderItem={({ item }) => { const { palette } = useThemeMode();
+        renderItem={({ item }) => {
           const sessionId = idOf(field(item, "id"));
           const lastSeen = fmtWhen(field(item, "last_seen_at"), lang);
           const created = fmtWhen(field(item, "created_at"), lang);
@@ -454,7 +458,7 @@ export function SessionsScreen(props) { const s = makeStyles_s(palette);
 // 5. Support ticket detail + replies —
 //    GET /support/tickets/{id}, POST /support/tickets/{id}/replies {message}
 // ---------------------------------------------------------------------------
-export function SupportTicketDetailScreen(props) { const s = makeStyles_s(palette);
+export function SupportTicketDetailScreen(props) { 
   const route = field(plainCopyOf(props), "route");
   const aliveRef = useRef(true);
   const seqRef = useRef(0);
@@ -463,6 +467,7 @@ export function SupportTicketDetailScreen(props) { const s = makeStyles_s(palett
   const { t, lang } = useI18nOf();
   const { user } = useAuthOf();
   const palette = usePaletteOf();
+  const s = makeStyles_s(palette);
   const ticketId = idOf(field(plainCopyOf(field(route, "params")), "ticketId"));
   const [ticket, setTicket] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -585,7 +590,7 @@ export function SupportTicketDetailScreen(props) { const s = makeStyles_s(palett
               </View>
             )}
             ListEmptyComponent={<StateBlock loading={false} error="" empty emptyText={t("لا توجد ردود بعد")} onRetry={load} testID="support-replies" />}
-            renderItem={({ item }) => { const { palette } = useThemeMode();
+            renderItem={({ item }) => {
               const mine = !!idOf(field(user, "id"))
                 && idOf(field(item, "author_id")) === idOf(field(user, "id"));
               const created = fmtWhen(field(item, "created_at"), lang);
@@ -628,12 +633,13 @@ export function SupportTicketDetailScreen(props) { const s = makeStyles_s(palett
 //     missed_count}. The old array/status shape never matched, so
 //     history always rendered empty.
 // ---------------------------------------------------------------------------
-export function CallHistoryScreen(props) { const s = makeStyles_s(palette);
+export function CallHistoryScreen(props) { 
   const navigation = field(plainCopyOf(props), "navigation");
   const navTo = useNavToOf(navigation, ["Chat"]);
   const { t, lang } = useI18nOf();
   const { user } = useAuthOf();
   const palette = usePaletteOf();
+  const s = makeStyles_s(palette);
   const { rows, loading, error, load } = useListLoader(async () => {
     if (!user) return [];
     const res = await api.get("/voice/calls", { params: { limit: 50 } });
@@ -672,7 +678,7 @@ export function CallHistoryScreen(props) { const s = makeStyles_s(palette);
         refreshing={loading}
         onRefresh={load}
         ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={t("لا توجد مكالمات بعد")} onRetry={load} testID="call-history" />}
-        renderItem={({ item }) => { const { palette } = useThemeMode();
+        renderItem={({ item }) => {
           const outgoing = textOf(field(item, "direction"), 16) === "outgoing"
             || (!!idOf(field(user, "id"))
               && idOf(field(item, "caller_id")) === idOf(field(user, "id")));
@@ -715,7 +721,7 @@ export function CallHistoryScreen(props) { const s = makeStyles_s(palette);
 // 7c. Seller storefront settings — PUT /users/me/storefront
 //     Prefill from GET /sellers/{own id} (public store fields).
 // ---------------------------------------------------------------------------
-export function StorefrontSettingsScreen(props) { const s = makeStyles_s(palette);
+export function StorefrontSettingsScreen(props) { 
   const navigation = field(plainCopyOf(props), "navigation");
   const navTo = useNavToOf(navigation, ["SellerProfile"]);
   const aliveRef = useRef(true);
@@ -724,6 +730,7 @@ export function StorefrontSettingsScreen(props) { const s = makeStyles_s(palette
   const { t } = useI18nOf();
   const { user, refresh } = useAuthOf();
   const palette = usePaletteOf();
+  const s = makeStyles_s(palette);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -859,9 +866,10 @@ export function StorefrontSettingsScreen(props) { const s = makeStyles_s(palette
 // appeal-scoped token minted after identity proof at login. This is
 // NOT a session: the token is rejected by every access-token route.
 // ---------------------------------------------------------------------------
-export function BanAppealScreen() { const s = makeStyles_s(palette);
+export function BanAppealScreen() { 
   const { t, lang } = useI18nOf();
   const palette = usePaletteOf();
+  const s = makeStyles_s(palette);
   const [token, setToken] = useState("");
   const [items, setItems] = useState([]);
   const [accountStatus, setAccountStatus] = useState("");

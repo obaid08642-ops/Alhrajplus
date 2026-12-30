@@ -21,9 +21,10 @@ import { check } from "k6";
 const BASE = __ENV.BASE_URL;
 if (!BASE) throw new Error("BASE_URL required (staging URL) — refusing to guess a target");
 const host = BASE.replace(/^https?:\/\//, "").split("/")[0];
-const looksStaging = /staging|localhost|127\.0\.0\.1|\.workers\.dev/.test(host);
-if (!looksStaging && __ENV.ALLOW_NON_STAGING !== "1")
-  throw new Error(`Refusing load test against non-staging host ${host}. Set ALLOW_NON_STAGING=1 only with owner approval.`);
+if (/(^|\.)(shaary\.net|alhraj\.online|alhrajplus\.com)$/.test(host.split(":")[0]))
+  throw new Error(`Refusing production host ${host}: load tests never run on production (no override)`);
+if (!/staging|localhost|127\.0\.0\.1/.test(host))
+  throw new Error(`Refusing load test against non-staging host ${host} (name must contain "staging", or localhost).`);
 
 const TIERS = { "100k": 2.4, "1m": 24, "10m": 240 }; // peak Worker rps, docs/02
 const peakRps = Number(__ENV.PEAK_RPS || TIERS[(__ENV.TIER || "1m").toLowerCase()] || 24);

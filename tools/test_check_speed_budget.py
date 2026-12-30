@@ -18,13 +18,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_speed_budget as sb
 
 INDEX_HTML = """<!doctype html><html><head>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="preconnect" href="https://api.shaary.net" crossorigin />
+<link rel="preconnect" href="https://media.shaary.net" crossorigin />
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@600;700;800&family=Tajawal:wght@400;500;700;800&family=Outfit:wght@600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/fonts/fonts.css" />
 <script defer src="/config.js"></script>
-<script src="https://assets.example.com/main.js"></script>
 </head><body></body></html>
+"""
+
+FONTS_CSS = """
+@font-face { font-family: "Readex Pro"; font-weight: 700; }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 400; }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 700; }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 700; }
 """
 
 APP_JS = """
@@ -34,31 +40,27 @@ export const c = <img src="c.jpg" loading="lazy" width={10} height={10} decoding
 export const d = <img src="d.jpg" loading="eager" fetchPriority="high" width={10} height={10} decoding="async" />;
 """
 
-VERCEL = '{"headers":[{"source":"/static/(.*)","headers":' \
-         '[{"key":"Cache-Control","value":"public, max-age=31536000, immutable"}]}]}'
-FIREBASE = '{"hosting":{"headers":[' \
-           '{"source":"/index.html","headers":[{"key":"Cache-Control","value":"no-cache"}]},' \
-           '{"source":"/sitemap.xml","headers":[{"key":"Cache-Control","value":"public, max-age=3600"}]}]}}'
-SERVER = (
-    '_SITEMAP_HEADERS = {"Cache-Control": "public, max-age=3600"}\n'
-    '@app.api_route("/llms.txt")\n'
-    'def llms(): return PlainTextResponse(x, headers={"Cache-Control": "public, max-age=900"})\n'
-    'H = {"Cache-Control": "public, s-maxage=120, stale-while-revalidate=300"}\n'
+HEADERS = "/static/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n"
+PUBLIC_CACHE = (
+    "export const CACHE_TIERS = {\n"
+    "  listings: 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600',\n"
+    "  taxonomy: 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',\n};\n"
+    "const PRIVATE_PATH_PREFIXES = ['/api/auth/'];\n"
 )
 
 
-def make_root(tmp: str, *, index=INDEX_HTML, app=APP_JS, vercel=VERCEL,
-              firebase=FIREBASE, server=SERVER, build=True,
+def make_root(tmp: str, *, index=INDEX_HTML, app=APP_JS, headers=HEADERS,
+              public_cache=PUBLIC_CACHE, fonts=FONTS_CSS, build=True,
               entry_js_bytes=2000, entry_css_bytes=500) -> Path:
     root = Path(tmp)
-    (root / "frontend" / "public").mkdir(parents=True)
+    (root / "frontend" / "public" / "fonts").mkdir(parents=True)
     (root / "frontend" / "src").mkdir(parents=True)
-    (root / "backend").mkdir()
+    (root / "workers" / "src").mkdir(parents=True)
     (root / "frontend" / "public" / "index.html").write_text(index)
+    (root / "frontend" / "public" / "fonts" / "fonts.css").write_text(fonts)
+    (root / "frontend" / "public" / "_headers").write_text(headers)
     (root / "frontend" / "src" / "App.js").write_text(app)
-    (root / "vercel.json").write_text(vercel)
-    (root / "firebase.json").write_text(firebase)
-    (root / "backend" / "server.py").write_text(server)
+    (root / "workers" / "src" / "public-cache.mjs").write_text(public_cache)
     if build:
         js = root / "frontend" / "build" / "static" / "js"
         css = root / "frontend" / "build" / "static" / "css"
@@ -101,8 +103,8 @@ class SpeedBudgetTest(unittest.TestCase):
             report = self.evaluate(make_root(tmp))
             self.assertTrue(report["ok"], report["failures"])
             self.assertEqual(report["measured"]["images"]["img_lazy_pct"], 75.0)
-            self.assertEqual(report["measured"]["head"]["font_weight_count"], 13)
-            self.assertEqual(report["measured"]["head"]["render_blocking"], 2)
+            self.assertEqual(report["measured"]["head"]["font_weight_count"], 3)
+            self.assertEqual(report["measured"]["head"]["render_blocking"], 1)
 
     def test_entry_js_over_budget_fails_named(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,11 +128,9 @@ class SpeedBudgetTest(unittest.TestCase):
             self.assertIn("img_dimensions_below_floor", failure_names(report))
 
     def test_extra_font_family_and_weight_fail_named(self):
-        index = INDEX_HTML.replace(
-            "family=Inter:wght@400;600;700",
-            "family=Inter:wght@400;600;700&family=Cairo:wght@400;700")
+        fonts = FONTS_CSS + '@font-face { font-family: "Cairo"; font-weight: 400; }'
         with tempfile.TemporaryDirectory() as tmp:
-            report = self.evaluate(make_root(tmp, index=index))
+            report = self.evaluate(make_root(tmp, fonts=fonts))
             self.assertIn("font_families_over_budget", failure_names(report))
             self.assertIn("font_weights_over_budget", failure_names(report))
 
@@ -154,7 +154,7 @@ class SpeedBudgetTest(unittest.TestCase):
 
     def test_missing_cache_rule_fails_named(self):
         with tempfile.TemporaryDirectory() as tmp:
-            report = self.evaluate(make_root(tmp, vercel="{}"))
+            report = self.evaluate(make_root(tmp, headers=""))
             self.assertIn("cache_header_missing", failure_names(report))
 
     def test_real_repo_source_checks_pass(self):

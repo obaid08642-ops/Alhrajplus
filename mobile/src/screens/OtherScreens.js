@@ -47,7 +47,7 @@ function EmptyBlock({
 }
 
 // ---------- FAVORITES ----------
-export function FavoritesScreen({ navigation }) {
+export function FavoritesScreen({ navigation }) { 
   const { user } = useAuth();
   const {
     t
@@ -114,7 +114,7 @@ export function FavoritesScreen({ navigation }) {
 }
 
 // ---------- WATCHLIST ----------
-export function WatchlistScreen({ navigation }) {
+export function WatchlistScreen({ navigation }) { 
   const { t } = useI18n();
   const { user } = useAuth();
   const { palette } = useThemeMode();
@@ -151,14 +151,14 @@ export function WatchlistScreen({ navigation }) {
   </View>);
   return <SafeAreaView testID="watchlist-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingTop: 8 }}><Bell size={21} color={palette.primary} /><Text style={[styles.title, { color: palette.text, paddingHorizontal: 0 }]}>{t("قائمة المتابعة")}</Text></View>
-    {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={({ item }) => { const listing = item.listing && typeof item.listing === "object" && !Array.isArray(item.listing) ? item.listing : item; const id = safeIdOf(item.listing_id ?? listing?.id) || ""; return <View style={{ flex: 1, margin: 4 }}><ListingCard listing={listing} /><TouchableOpacity testID={`watch-remove-${id}`} accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} accessibilityState={{ disabled: busy === id, busy: busy === id }} disabled={busy === id} onPress={() => remove(id)} style={{ marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: palette.dangerBg, flexDirection: "row", justifyContent: "center", gap: 5, alignItems: "center" }}><Trash2 size={14} color={palette.danger} /><Text style={{ color: palette.danger, fontWeight: "800", fontSize: 11 }}>{t("إلغاء المتابعة")}</Text></TouchableOpacity></View>; }} contentContainerStyle={{ padding: 8, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(false); }} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في قائمة المتابعة")} />} {...FLAT_PERF} />}
+    {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={({ item }) => {  const listing = item.listing && typeof item.listing === "object" && !Array.isArray(item.listing) ? item.listing : item; const id = safeIdOf(item.listing_id ?? listing?.id) || ""; return <View style={{ flex: 1, margin: 4 }}><ListingCard listing={listing} /><TouchableOpacity testID={`watch-remove-${id}`} accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} accessibilityState={{ disabled: busy === id, busy: busy === id }} disabled={busy === id} onPress={() => remove(id)} style={{ marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: palette.dangerBg, flexDirection: "row", justifyContent: "center", gap: 5, alignItems: "center" }}><Trash2 size={14} color={palette.danger} /><Text style={{ color: palette.danger, fontWeight: "800", fontSize: 11 }}>{t("إلغاء المتابعة")}</Text></TouchableOpacity></View>; }} contentContainerStyle={{ padding: 8, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(false); }} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في قائمة المتابعة")} />} {...FLAT_PERF} />}
   </SafeAreaView>;
 }
 
 // ---------- MY LISTINGS ----------
 export function MyListingsScreen({
   navigation
-}) {
+}) { 
   const { t } = useI18n();
   const { user } = useAuth();
   const { palette } = useThemeMode();
@@ -261,7 +261,7 @@ export function MyListingsScreen({
                 {[["live", "إعلاناتي"], ["archived", "الأرشيف"], ["deleted", "المحذوفة"]].map /* i18n-data: label keys, translated at render via t() */(([key, label]) => (
                     <TouchableOpacity key={key} testID={`mine-tab-${key}`} accessibilityRole="button" onPress={() => setMineView(key)}
                         style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99, backgroundColor: mineView === key ? palette.primary : palette.surface, borderWidth: 1, borderColor: palette.border }}>
-                        <Text style={{ color: mineView === key ? colors.surface : palette.text, fontWeight: "800", fontSize: 12 }}>{t(label)}</Text>
+                        <Text style={{ color: mineView === key ? palette.onPrimary : palette.text, fontWeight: "800", fontSize: 12 }}>{t(label)}</Text>
                     </TouchableOpacity>
                 ))}
             </View>
@@ -274,7 +274,7 @@ export function MyListingsScreen({
 }
 
 // ---------- DEALS ----------
-export function DealsScreen() {
+export function DealsScreen() { 
   const { t } = useI18n();
   const { palette } = useThemeMode();
   const styles = makeStyles_styles(palette);

@@ -24,10 +24,10 @@ const cleanItems=(v)=>{if(!Array.isArray(v))return[];const out=[];const seen=new
 export default function MapScreenWeb() {
   const { palette } = useThemeMode();
   const styles = makeStyles(palette);
-  const i18nCtx = asObj(tryCall(() => useI18n(), null));
+  const i18nCtx = asObj(useI18n());
   const tRaw = safeGet(i18nCtx, "t");
   const t = typeof tRaw === "function" ? (k) => { const v = tryCall(() => tRaw(k), k); return typeof v === "string" && v ? v : k; } : (k) => k;
-  const nav = asObj(tryCall(() => useNavigation(), null));
+  const nav = asObj(useNavigation());
   const [items, setItems] = useState([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);

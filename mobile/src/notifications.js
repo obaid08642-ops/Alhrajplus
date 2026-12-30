@@ -401,6 +401,7 @@ function attachListenersOnce() {
                 await api.post("/push/register", {
                     expo_token: rotated,
                     platform: Platform.OS,
+                    token_kind: "expo",
                 });
             } catch (_) { /* next launch re-registers */ }
         });
@@ -413,10 +414,11 @@ function attachListenersOnce() {
     } catch (_) { /* noop */ }
 }
 
-// The committed app.json carries a REPLACE_WITH_* placeholder until
-// the owner runs `eas init`. Passing it to getExpoPushTokenAsync
-// throws on device; detect it (and a missing id) and skip push
-// registration cleanly instead of failing every launch.
+// No EAS projectId is committed (S26): it arrives from the owner's
+// real EAS project via EXPO_PUBLIC_EAS_PROJECT_ID / eas init, or it
+// stays absent. A placeholder passed to getExpoPushTokenAsync throws
+// on device, so anything not UUID-shaped is treated as absent and
+// push registration skips cleanly instead of failing every launch.
 function validEasProjectId() {
     let projectId;
     try {
@@ -425,8 +427,7 @@ function validEasProjectId() {
     } catch (_) { return null; }
     if (typeof projectId !== "string") return null;
     const id = projectId.trim();
-    if (id.length < 8 || id.length > 128 || /[\s\u0000-\u001f\u007f]/.test(id)
-        || /^replace[-_ ]?with/i.test(id)) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
         return null;
     }
     return id;
@@ -438,7 +439,26 @@ function validPushToken(v) {
 let pushGeneration = 0;
 let registerPromise = null;
 
-export function registerForNotifications() {
+export async function getPushPermissionState() {
+    try {
+        const resp = await Notifications.getPermissionsAsync();
+        return {
+            status: typeof resp?.status === "string" ? resp.status : "undetermined",
+            canAskAgain: resp?.canAskAgain !== false,
+        };
+    } catch (_) {
+        return { status: "undetermined", canAskAgain: true };
+    }
+}
+
+// Explicit user action only (priming banner / settings): this is the
+// one path allowed to fire the OS prompt.
+export function requestPushPermissionAndRegister() {
+    return registerForNotifications({ requestPermission: true });
+}
+
+export function registerForNotifications(options) {
+    const mayRequest = Boolean(options && options.requestPermission === true);
     if (registerPromise) return registerPromise;
     const gen = pushGeneration;
     const p = (async () => {
@@ -482,16 +502,18 @@ export function registerForNotifications() {
         const projectId = validEasProjectId();
         if (!projectId) {
             console.warn("[notifications] EAS projectId not configured " +
-                "(placeholder in app.json); skipping push registration");
+                "(owner: eas init); skipping push registration");
             return null;
         }
 
         const existingResp = await Notifications.getPermissionsAsync();
         let status = existingResp?.status;
-        if (status !== "granted") {
+        if (status !== "granted" && mayRequest) {
             const req = await Notifications.requestPermissionsAsync();
             status = req?.status;
         }
+        // Not granted and no explicit user action: never fire the OS
+        // prompt cold. The priming banner explains the value first.
         if (status !== "granted") return null;
 
         const tokenResp = await Notifications.getExpoPushTokenAsync({ projectId });
@@ -510,6 +532,7 @@ export function registerForNotifications() {
             await api.post("/push/register", {
                 expo_token: expoToken,
                 platform: Platform.OS,
+                token_kind: "expo",
             });
         } catch (e) {
             // ignore — token will be retried next launch

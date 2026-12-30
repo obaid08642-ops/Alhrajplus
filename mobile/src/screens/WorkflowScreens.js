@@ -16,7 +16,7 @@ const CTRL_RE=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-
 const CTRL_TEST=/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069\uFEFF]/;
 const str=(v,max)=>typeof v==="string"?v.slice(0,max).replace(CTRL_RE,""):"";
 const idVal=(v)=>{if(typeof v==="number"&&Number.isSafeInteger(v)&&v>=0)return v;if(typeof v==="string"&&v.length<=160){const id=v.trim();if(id&&id!=="."&&id!==".."&&!/\s/.test(id)&&!CTRL_TEST.test(id))return id.slice(0,128);}return null;};
-const paletteOf=(ctx)=>{const raw=asObj(safeGet(ctx,"palette"))||{};const out={};for(const k of ["bg","text","muted","surface","border","primary"])out[k]=str(safeGet(raw,k),64)||undefined;return Object.freeze(out);};
+const paletteOf=(ctx)=>{const raw=asObj(safeGet(ctx,"palette"))||{};const out={};for(const k of ["bg","text","muted","surface","border","borderStrong","primary","onMedia","danger"])out[k]=str(safeGet(raw,k),64)||undefined;return Object.freeze(out);};
 const primFields=(o)=>{const out={};let keys=[];try{keys=Object.keys(o).slice(0,60);}catch(_){return out;}for(const k of keys){if(k==="__proto__"||k==="constructor"||k==="prototype")continue;const v=safeGet(o,k);if(typeof v==="string")out[k]=str(v,2000);else if(typeof v==="number"&&Number.isFinite(v))out[k]=v;else if(typeof v==="boolean"||v===null)out[k]=v;}return out;};
 const tryCall=(fn,fb)=>{try{const v=fn();return v===undefined?fb:v;}catch(_){return fb;}};
 
@@ -36,10 +36,11 @@ const FLAT_PERF = Object.freeze({
   removeClippedSubviews: true
 });
 
-function Field(props) { const s = makeStyles_s(palette);
+function Field(props) { 
   const p = asObj(props) || {};
-  const themeCtx = asObj(tryCall(() => useThemeMode(), null));
+  const themeCtx = asObj(useThemeMode());
   const palette = paletteOf(themeCtx);
+  const s = makeStyles_s(palette);
   const valueClean = str(safeGet(p, "value"), 2000);
   const placeholderClean = str(safeGet(p, "placeholder"), 300);
   const multilineClean = safeGet(p, "multiline") === true;
@@ -49,20 +50,21 @@ function Field(props) { const s = makeStyles_s(palette);
   return <TextInput accessibilityLabel={placeholderClean} value={valueClean} onChangeText={handle} placeholder={placeholderClean} placeholderTextColor={palette.muted} keyboardType={["default","numeric","decimal-pad","email-address","phone-pad"].includes(kb) ? kb : undefined} multiline={multilineClean} style={[s.field, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.border }, multilineClean && s.multiline]} />;
 }
 
-function WorkflowScreen(props) { const s = makeStyles_s(palette);
+function WorkflowScreen(props) { 
   const p = asObj(props) || {};
   const kind = safeGet(p, "kind");
   const navigation = asObj(safeGet(p, "navigation"));
-  const i18nCtx = asObj(tryCall(() => useI18n(), null));
+  const i18nCtx = asObj(useI18n());
   const tRaw = safeGet(i18nCtx, "t");
   const t = typeof tRaw === "function" ? (k) => { const v = tryCall(() => tRaw(k), k); return typeof v === "string" && v && !CTRL_TEST.test(v.slice(0, 300)) ? v.slice(0, 300) : k; } : (k) => k;
-  const authCtx = asObj(tryCall(() => useAuth(), null));
+  const authCtx = asObj(useAuth());
   const user = asObj(safeGet(authCtx, "user"));
-  const countryCtx = asObj(tryCall(() => useCountry(), null));
+  const countryCtx = asObj(useCountry());
   const countryRaw = str(safeGet(countryCtx, "country"), 8).trim();
   const country = /^[A-Za-z]{2}$/.test(countryRaw) ? countryRaw.toUpperCase() : undefined;
-  const themeCtx = asObj(tryCall(() => useThemeMode(), null));
+  const themeCtx = asObj(useThemeMode());
   const palette = paletteOf(themeCtx);
+  const s = makeStyles_s(palette);
   const buy = kind === "buy";
   const prefillTitle = buy ? str(safeGet(safeGet(safeGet(p, "route"), "params"), "prefillTitle"), 200).trim() : "";
   const [rows, setRows] = useState([]);
@@ -128,7 +130,7 @@ function WorkflowScreen(props) { const s = makeStyles_s(palette);
       const bMin = budgetVal(formClean.budget_min); const bMax = budgetVal(formClean.budget_max);
       if (buy && ((formClean.budget_min.trim() && bMin === null) || (formClean.budget_max.trim() && bMax === null))) { setNotice(t("الميزانية غير صالحة")); busyRef.current = false; setBusy(false); return false; }
       if (buy && bMin !== null && bMax !== null && bMin > bMax) { setNotice(t("الميزانية من أكبر من الميزانية إلى")); busyRef.current = false; setBusy(false); return false; }
-      const keywords = buy ? kwRaw.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 16) : undefined;
+      const keywords = buy ? kwRaw.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 16) : undefined; // i18n-data: label/sample translated at render
       await api.post(buy ? "/buy-requests" : "/support/tickets", { ...formRest, ...(buy ? { country_code: country, budget_min: bMin, budget_max: bMax, keywords, condition: formClean.condition || undefined, subcategory: formClean.subcategory || undefined } : {}) });
       setNotice(t("تم الحفظ بنجاح"));
       setForm(buy ? { title: "", category: "", subcategory: "", keywords: "", condition: "", alerts_enabled: true, city: "", location: {}, region_id: null, city_id: null, district_id: null, location_id: null, description: "", budget_min: "", budget_max: "" } : { subject: "", message: "", category: "general", priority: "normal" });
@@ -142,8 +144,8 @@ function WorkflowScreen(props) { const s = makeStyles_s(palette);
             <TouchableOpacity accessibilityRole="button" testID="buy-tab-market" onPress={() => setTab("market")} style={[s.chip, tab === "market" && { backgroundColor: palette.primary }]}><Text style={[s.chipText, tab === "market" && { color: palette.onMedia }]}>{t("سوق الطلبات")}</Text></TouchableOpacity>
           </View> : null}
           {buy && tab === "market" ? <BuyMarketMobile navigation={navigation} /> : buy ? <><Field value={formClean.title} onChangeText={(v) => set("title", v)} placeholder={t("عنوان الطلب")} /><Text style={[s.section, { color: palette.text, marginTop: 4 }]}>{t("الفئة")}</Text>
-          <View style={s.chips}>{cats.map((c) => { const { palette } = useThemeMode();  const key = str(c.key || c.slug, 64); const name = str(c.name_ar || c.name || key, 80); return key ? <TouchableOpacity key={key} accessibilityRole="button" testID={`buy-cat-${key}`} accessibilityState={{ selected: formClean.category === key }} onPress={() => { set("category", key); set("subcategory", ""); }} style={[s.chip, formClean.category === key && { backgroundColor: palette.primary }]}><Text style={[s.chipText, formClean.category === key && { color: palette.onMedia }]}>{name}</Text></TouchableOpacity> : null; })}</View>
-          {(() => { const cat = cats.find((c) => str(c.key || c.slug, 64) === formClean.category); const subs = Array.isArray(cat?.subcategories) ? cat.subcategories : []; return subs.length ? <View style={s.chips}>{subs.map((sub) => { const { palette } = useThemeMode();  const key = str(sub.key || sub.slug, 64); const name = str(sub.name_ar || sub.name || key, 80); return key ? <TouchableOpacity key={key} accessibilityRole="button" testID={`buy-sub-${key}`} accessibilityState={{ selected: formClean.subcategory === key }} onPress={() => set("subcategory", formClean.subcategory === key ? "" : key)} style={[s.chip, formClean.subcategory === key && { backgroundColor: palette.primary }]}><Text style={[s.chipText, formClean.subcategory === key && { color: palette.onMedia }]}>{name}</Text></TouchableOpacity> : null; })}</View> : null; })()}<Text style={[s.section, { color: palette.text, marginTop: 4 }]}>{t("الموقع")}</Text><LocationPicker country={country || "SA"} value={formClean.location || {}} onChange={onLocationChange} /><View style={s.row}><Field value={formClean.budget_min} onChangeText={(v) => set("budget_min", v)} placeholder={t("الميزانية من")} keyboardType="numeric" /><Field value={formClean.budget_max} onChangeText={(v) => set("budget_max", v)} placeholder={t("الميزانية إلى")} keyboardType="numeric" /></View><Field value={formClean.description} onChangeText={(v) => set("description", v)} placeholder={t("وصف الطلب")} multiline />
+          <View style={s.chips}>{cats.map((c) => {  const key = str(c.key || c.slug, 64); const name = str(c.name_ar || c.name || key, 80); return key ? <TouchableOpacity key={key} accessibilityRole="button" testID={`buy-cat-${key}`} accessibilityState={{ selected: formClean.category === key }} onPress={() => { set("category", key); set("subcategory", ""); }} style={[s.chip, formClean.category === key && { backgroundColor: palette.primary }]}><Text style={[s.chipText, formClean.category === key && { color: palette.onMedia }]}>{name}</Text></TouchableOpacity> : null; })}</View>
+          {(() => { const cat = cats.find((c) => str(c.key || c.slug, 64) === formClean.category); const subs = Array.isArray(cat?.subcategories) ? cat.subcategories : []; return subs.length ? <View style={s.chips}>{subs.map((sub) => {  const key = str(sub.key || sub.slug, 64); const name = str(sub.name_ar || sub.name || key, 80); return key ? <TouchableOpacity key={key} accessibilityRole="button" testID={`buy-sub-${key}`} accessibilityState={{ selected: formClean.subcategory === key }} onPress={() => set("subcategory", formClean.subcategory === key ? "" : key)} style={[s.chip, formClean.subcategory === key && { backgroundColor: palette.primary }]}><Text style={[s.chipText, formClean.subcategory === key && { color: palette.onMedia }]}>{name}</Text></TouchableOpacity> : null; })}</View> : null; })()}<Text style={[s.section, { color: palette.text, marginTop: 4 }]}>{t("الموقع")}</Text><LocationPicker country={country || "SA"} value={formClean.location || {}} onChange={onLocationChange} /><View style={s.row}><Field value={formClean.budget_min} onChangeText={(v) => set("budget_min", v)} placeholder={t("الميزانية من")} keyboardType="numeric" /><Field value={formClean.budget_max} onChangeText={(v) => set("budget_max", v)} placeholder={t("الميزانية إلى")} keyboardType="numeric" /></View><Field value={formClean.description} onChangeText={(v) => set("description", v)} placeholder={t("وصف الطلب")} multiline />
           <Field value={formClean.keywords} onChangeText={(v) => set("keywords", v)} placeholder={t("كلمات مفتاحية مفصولة بفواصل")} />
           <View style={s.chips}>{[["", "أي حالة"], ["new", "جديد"], ["used", "مستعمل"]].map(([v, label]) => <TouchableOpacity key={v || "any"} accessibilityRole="button" testID={`buy-cond-${v || "any"}`} accessibilityState={{ selected: formClean.condition === v }} onPress={() => set("condition", v)} style={[s.chip, formClean.condition === v && { backgroundColor: palette.primary }]}><Text style={[s.chipText, formClean.condition === v && { color: colors.onMedia }]}>{t(label)}</Text></TouchableOpacity>)}</View>
           <TouchableOpacity accessibilityRole="button" testID="buy-alerts-toggle" accessibilityState={{ selected: formClean.alerts_enabled }} onPress={() => setForm((x) => ({ ...cleanForm(x, buy), alerts_enabled: !cleanForm(x, buy).alerts_enabled }))} style={[s.chip, formClean.alerts_enabled && { backgroundColor: palette.primary }]}><Text style={[s.chipText, formClean.alerts_enabled && { color: palette.onMedia }]}>{t("تنبيهي عند ظهور إعلان مطابق")}</Text></TouchableOpacity>

@@ -91,13 +91,19 @@ class BrokenCallTest(unittest.TestCase):
 
 
 class CensusTest(unittest.TestCase):
-    def test_real_census_has_no_broken_calls(self):
-        routes, calls, broken, unwired = cw.census()
-        self.assertEqual(broken, [])
-        self.assertGreater(len(routes), 300)
-        # The two routes wired in Phase 7 closure stay wired.
-        self.assertNotIn(("GET", "/api/users/me/verification"), unwired)
-        self.assertNotIn(("POST", "/api/shares/{}/open"), unwired)
+    def test_real_census_workers_only_known_broken(self):
+        # S24/U-065: census is Workers (production), not Python.
+        paths, calls, broken, unwired = cw.census()
+        self.assertGreater(len(paths), 500)
+        self.assertGreater(len(calls), 400)
+        # Only the two tracked U-022 OAuth callback POSTs are broken;
+        # anything else breaking must fail here and in the guard.
+        self.assertEqual(
+            broken,
+            [("POST", "/api/auth/snapchat/callback"),
+             ("POST", "/api/auth/x/callback")])
+        self.assertNotIn("/api/debug/db-check", paths)  # S24 removed
+        self.assertNotIn("/api/debug/listings-raw", paths)
 
 
 if __name__ == "__main__":
