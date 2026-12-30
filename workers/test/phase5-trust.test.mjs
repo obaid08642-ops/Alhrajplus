@@ -148,9 +148,9 @@ const call = (env, path, init) =>
 const bodyOf = async (res) => ({ status: res.status, body: await res.json() });
 const count = (db, sql, ...v) => db.prepare(sql).get(...v).n;
 
-test('route list is 19 unique; blocks/cars-report/seller-analytics pass through', async () => {
-  assert.equal(PHASE5_TRUST_ROUTES.length, 19);
-  assert.equal(new Set(PHASE5_TRUST_ROUTES).size, 19);
+test('route list is 22 unique; blocks/cars-report/seller-analytics pass through', async () => {
+  assert.equal(PHASE5_TRUST_ROUTES.length, 22);
+  assert.equal(new Set(PHASE5_TRUST_ROUTES).size, 22);
   const { db } = makeDb();
   const env = makeEnv(db);
   for (const [path, init] of [
@@ -190,7 +190,7 @@ test('fraudScore/trustScore pure: explained, capped, never auto-bans', () => {
   assert.ok(trust.factors.some((f) => f.key === 'open_reports' && f.impact === -10));
   assert.ok(!trust.factors.some((f) => f.key === 'kyc_verified'));
   const withKyc = trustScore({ kycVerified: true });
-  assert.equal(withKyc.score, 10);
+  assert.equal(withKyc.score, 0); // S09 identity legally blocked, no points
 });
 
 test('reports: auth, dedupe, own/cross-country/invalid, mine isolation', async () => {
@@ -332,20 +332,19 @@ test('vouch + trust-circle + seller trust + transparency, no PII, KYC flag only'
   assert.equal(trust.status, 200);
   assert.equal(trust.body.kyc_verified, false);
   assert.equal(trust.body.badge, false);
-  assert.equal(trust.body.kyc_activation, 'off');
+  assert.equal(trust.body.kyc_activation, 'legally_blocked');
   assert.ok(Array.isArray(trust.body.factors) && trust.body.factors.length > 0);
   const serialized = JSON.stringify(trust.body);
   assert.ok(!serialized.includes('@example.invalid'));
   assert.ok(!serialized.includes('+20100000050'));
   const crossTrust = await bodyOf(await call(env, '/api/sellers/seller-eg/trust?country_code=SA'));
   assert.equal(crossTrust.status, 404);
-  // Badge appears only when a verified flag row already exists.
+  // S09: even a verified flag row never activates identity.
   db.prepare('INSERT INTO trust_identity_verifications (id,country_code,user_id,kind,status,verified_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
     .run('kyc-1', 'EG', 'seller-eg', 'identity', 'verified', now, now, now);
   const trust2 = await bodyOf(await call(env, '/api/sellers/seller-eg/trust?country_code=EG'));
-  assert.equal(trust2.body.kyc_verified, true);
-  assert.equal(trust2.body.badge, true);
-  assert.ok(trust2.body.earned.includes('kyc_verified'));
+  assert.equal(trust2.body.kyc_verified, false);
+  assert.ok(!trust2.body.earned.includes('kyc_verified'));
 
   const unvouch = await bodyOf(await call(env, '/api/trust-circle/vouch/seller-eg',
     { method: 'DELETE', headers: buyer }));
@@ -356,7 +355,7 @@ test('vouch + trust-circle + seller trust + transparency, no PII, KYC flag only'
   assert.equal(transparency.status, 200);
   assert.equal(transparency.body.methodology.auto_ban, false);
   assert.equal(transparency.body.methodology.human_decides, true);
-  assert.equal(transparency.body.methodology.kyc_activation, 'off');
+  assert.equal(transparency.body.methodology.kyc_activation, 'legally_blocked');
 });
 
 test('contact: guest ok, invalid rejected, rate-bounded, bad creds 401', async () => {

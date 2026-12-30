@@ -310,12 +310,26 @@ test('users: ban needs reason + revokes sessions, verification badge gated by KY
   const review = await call(db, '/api/admin/users/u-eg/identity-verification', {
     method: 'PUT', tok: admin, body: { status: 'approved', reason: 'docs checked' },
   });
-  assert.equal(review.json.badge_visible, false);
-  assert.equal(review.json.kyc_enabled, false);
+  assert.equal(review.status, 403);
+  assert.equal(review.json.code, 'identity_badge_legally_blocked');
   assert.equal(db.prepare("SELECT identity_verified_at FROM users WHERE id='u-eg'").get().identity_verified_at, null);
-  const reviewOn = await call(db, '/api/admin/users/u-eg/licence-verification', {
-    method: 'PUT', tok: admin, body: { status: 'approved' }, envExtra: { KYC_ENABLED: 'true' },
+  const noEvidence = await call(db, '/api/admin/users/u-eg/licence-verification', {
+    method: 'PUT', tok: admin, body: { status: 'approved' },
   });
+  assert.equal(noEvidence.status, 400);
+  const nowMs = Date.now();
+  db.prepare("INSERT INTO users (id,country_code,display_name,email,role,created_at,updated_at) VALUES ('admin2-eg','EG','admin2','admin2@eg.test','admin',?,?)")
+    .run(nowMs, nowMs);
+  db.prepare(`INSERT INTO licence_declarations (user_id,country_code,licence_type,number_masked,number_hash,declared_expires_at,declared_at,updated_at)
+    VALUES ('u-eg','EG','commercial','***456',?, ?, ?, ?)`)
+    .run('a'.repeat(64), nowMs + 300 * 86400000, nowMs, nowMs);
+  const reviewOn = await call(db, '/api/admin/users/u-eg/licence-verification', {
+    method: 'PUT', tok: admin,
+    body: { status: 'approved', reason: 'registry checked',
+      evidence_ref: 'CR-1010-123456', second_reviewer_id: 'admin2-eg',
+      expires_at: nowMs + 200 * 86400000 },
+  });
+  assert.equal(reviewOn.status, 200, JSON.stringify(reviewOn.json));
   assert.equal(reviewOn.json.badge_visible, true);
   const licenceList = await call(db, '/api/admin/licence-verifications', { tok: admin });
   assert.equal(licenceList.json.items.length, 1);

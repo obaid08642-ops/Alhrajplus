@@ -27,7 +27,7 @@ const NEW_KINDS = [
   'listing_question', 'question_answered', 'question_rejected',
   'listing_comment', 'comment_reply', 'comment_rejected',
   'appeal_approved', 'appeal_rejected', 'report_resolved',
-  'verification_approved', 'verification_rejected',
+  'verification_rejected', 'verification_rejected',
   'account_unbanned',
 ];
 
@@ -269,11 +269,13 @@ test('admin decisions notify: bulk-delete, appeal, report, verification, unban; 
 
     const ver = await call(db,
       '/api/admin/users/buyer-eg/identity-verification', admin,
-      { status: 'approved', reason: 'docs' }, 'PUT', true);
+      { status: 'rejected', reason: 'docs' }, 'PUT', true);
     assert.equal(ver.status, 200, JSON.stringify(ver.json));
-    // Same decision again: no change, no second notice.
-    await call(db, '/api/admin/users/buyer-eg/identity-verification',
-      admin, { status: 'approved', reason: 'docs' }, 'PUT', true);
+    // Identity approval is legally blocked (S09): 403, no notice.
+    const blocked = await call(db,
+      '/api/admin/users/buyer-eg/identity-verification', admin,
+      { status: 'approved', reason: 'docs' }, 'PUT', true);
+    assert.equal(blocked.status, 403);
 
     // S06: coin grants are removed — 410 and no notification.
     const grant = await call(db, '/api/admin/coins/grant', admin,
@@ -298,7 +300,7 @@ test('admin decisions notify: bulk-delete, appeal, report, verification, unban; 
   assert.deepEqual(kindsFor(db, 'seller-eg'),
     ['appeal_rejected', 'listing_removed']);
   assert.deepEqual(kindsFor(db, 'buyer-eg'),
-    ['report_resolved', 'verification_approved']);
+    ['report_resolved', 'verification_rejected']);
   assert.deepEqual(kindsFor(db, 'buyer2-eg'), ['account_unbanned']);
   const removed = notesFor(db, 'seller-eg')
     .find((n) => n.kind === 'listing_removed');
