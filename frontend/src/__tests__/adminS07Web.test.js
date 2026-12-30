@@ -92,10 +92,12 @@ describe("confirmation before sensitive mutations", () => {
 
     test("appeal decisions use the server contract (reject + reason)", () => {
         const appeals = panel("AppealsPanel");
-        expect(appeals).toContain('decision: decision === "deny" ? "reject" : "approve"');
+        // S08 canonical contract: decision is approve|reject directly.
+        expect(appeals).toContain('decision !== "approve" && decision !== "reject"');
+        expect(appeals).not.toContain('decide("deny")');
         expect(appeals).toContain("reason,");
         const seriousness = panel("SeriousnessAppealsPanel");
-        expect(seriousness).toContain('decision: decision === "accepted" ? "approve" : "reject"');
+        expect(seriousness).toContain('["approve", "reject"].includes(decision)');
         expect(seriousness).toContain("reason, note: reason");
     });
 });
