@@ -105,7 +105,7 @@ test('listing detail carries legacy snapshot keys with real values', async () =>
   }
 });
 
-test('browse items carry aliases; unjoined taxonomy stays null', async () => {
+test('browse items carry aliases and joined taxonomy', async () => {
   const { env } = makeEnv();
   const r = await get(env, '/api/listings?country=EG');
   assert.equal(r.status, 200, r.text);
@@ -115,7 +115,9 @@ test('browse items carry aliases; unjoined taxonomy stays null', async () => {
   assert.equal(item.views, 42);
   assert.equal(item.user_id, 'seller-eg');
   assert.equal(item.custom_fields.brand, 'Toyota');
-  assert.equal(item.category, null); // no join on browse: honest null
+  // Browse cards join category/city names since the perf/UX slice
+  // (2983315f); the old honest-null expectation is superseded.
+  assert.equal(item.category, 'vehicles');
 });
 
 test('publicListing aliases are malformed-safe', () => {

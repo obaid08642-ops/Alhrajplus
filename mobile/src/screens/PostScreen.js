@@ -27,7 +27,7 @@ import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import TaxonomyFieldsMobile, { missingRequiredField, missingRequiredFields } from "../components/TaxonomyFieldsMobile";
-import { QualityScorePanelMobile } from "../components/SellerOpsBitsMobile";
+import { DuplicateWarningPanelMobile, QualityScorePanelMobile } from "../components/SellerOpsBitsMobile";
 import {
   DisclosureFieldMobile, IdentifierFieldMobile, RiskPreviewMobile,
 } from "../components/TrustBitsMobile";
@@ -2371,6 +2371,14 @@ function Step2({
             </Field>
             {/* One readiness surface: quality + risk details collapsed
                 behind a single expander (never blocks publish). */}
+            <DuplicateWarningPanelMobile countryCode={country?.code} draft={{
+                title: form.title || "",
+                price: form.price && Number.isFinite(Number(form.price)) ? Number(form.price) : null,
+                category: form.category || "",
+                subcategory: form.subcategory || undefined,
+                city: form.city || undefined,
+                ...(editId ? { listing_id: editId } : {}),
+            }} />
             <TouchableOpacity testID="post-readiness-more-toggle"
                 accessibilityState={{ expanded: readinessMoreOpen }}
                 onPress={() => setReadinessMoreOpen(v => !v)}

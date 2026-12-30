@@ -1,3 +1,5 @@
+# RETIRED (S24/U-064): legacy Python/Mongo Cloud Run path, do not deploy.
+# Workers/D1 only; see docs/backend-truth/SOURCE-OF-TRUTH.md.
 # One-shot migration job (Phase 2 scale): indexes + backfills.
 #
 # Same image as the API service, run as a Cloud Run JOB once per

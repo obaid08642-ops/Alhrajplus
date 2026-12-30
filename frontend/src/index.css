@@ -290,7 +290,7 @@ h1, h2, h3, .font-heading { font-family: var(--font-heading); font-weight: 700; 
     }
 }
 
-::selection { background: var(--primary-tint); color: #161616; }
+::selection { background: var(--primary-tint); color: var(--on-primary); }
 .dark ::selection { background: var(--primary-tint); color: var(--text); }
 
 @layer base {

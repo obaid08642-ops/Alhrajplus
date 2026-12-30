@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { ShieldCheck, ShieldOff, UserPlus } from "lucide-react";
+import { Check, ShieldCheck, ShieldOff, UserPlus } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 import { PERMISSION_MATRIX, toCsv, downloadCsv, normalizeAdminSearch } from "@/lib/adminCrm";
 import AdminLoadError from "@/components/admin/AdminLoadError";
@@ -252,9 +252,9 @@ export default function TeamPanel({ country = "ALL" }) {
                     <tbody>{PERMISSION_MATRIX.map((r) => (
                         <tr key={r.capability} className="border-t border-[var(--border)]">
                             <td className="p-3 text-[var(--text)]">{tr(r.capability)}</td>
-                            <td className="p-3 text-center">{r.admin ? "✓" : "—"}</td>
-                            <td className="p-3 text-center">{r.moderator ? "✓" : "—"}</td>
-                            <td className="p-3 text-center">{r.user ? "✓" : "—"}</td>
+                            <td className="p-3 text-center">{r.admin ? <Check aria-hidden="true" className="w-4 h-4 mx-auto" /> : "—"}</td>
+                            <td className="p-3 text-center">{r.moderator ? <Check aria-hidden="true" className="w-4 h-4 mx-auto" /> : "—"}</td>
+                            <td className="p-3 text-center">{r.user ? <Check aria-hidden="true" className="w-4 h-4 mx-auto" /> : "—"}</td>
                         </tr>
                     ))}</tbody>
                 </table>

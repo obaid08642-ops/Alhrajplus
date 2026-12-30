@@ -95,7 +95,7 @@ import {
   cookieValue, isWebClient, sessionCookies,
 } from './auth-cookies.mjs';
 import {
-  cacheTagsFor, isPrivateCachePath, localInvalidationKeys,
+  cacheTagsFor, etagMatches, isPrivateCachePath, localInvalidationKeys,
   normalizeCacheKey, purgeTagsForMutation,
 } from './public-cache.mjs';
 import { readReplicaEnabled, replicaEnv } from './read-replica.mjs';
@@ -399,12 +399,62 @@ function containedError(request: unknown, env: Env, res: Response): Response {
   } catch { return res; }
 }
 
+/**
+ * Conditional revalidation for public reads (perf audit 2026-12-30):
+ * public JSON carried Cache-Control but no ETag, so a client whose
+ * copy went stale re-downloaded the whole body (a 24-card browse
+ * page is tens of KB) instead of a bodyless 304. Stamp a strong
+ * content-hash ETag on public cacheable GET/HEAD 200s and answer
+ * If-None-Match with 304. Credentialed/private/no-store responses
+ * never reach here as `public` (withSecurityHeaders downgrades
+ * them), private paths are excluded again, and any failure falls
+ * back to the untouched response.
+ */
+async function withConditionalRevalidation(
+  request: Request, res: Response,
+): Promise<Response> {
+  try {
+    const method = request.method.toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') return res;
+    if (res.status !== 200 || res.headers.get('etag')) return res;
+    if (headerGet(request, 'range') !== null) return res;
+    if (cacheableResponse(res.status, res.headers) !== true) return res;
+    const url = new URL(request.url);
+    if (isPrivateCachePath(url.pathname)) return res;
+    const encoding = res.headers.get('content-encoding');
+    if (encoding && encoding !== 'identity') return res;
+    const body = await res.clone().arrayBuffer();
+    if (body.byteLength > MAX_SHARED_BYTES) return res;
+    const digest = await crypto.subtle.digest('SHA-256', body);
+    const hex = [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, '0')).join('');
+    const etag = `"sha256-${hex.slice(0, 32)}"`;
+    const headers = copyHeaders(res.headers, DROP_RESPONSE_HEADERS);
+    // copyHeaders strips CORS for cache storage; this response is
+    // for THIS request, whose validated Origin already earned it.
+    for (const name of ['access-control-allow-origin',
+      'access-control-allow-credentials']) {
+      const value = res.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    headers.set('etag', etag);
+    if (etagMatches(headerGet(request, 'if-none-match'), etag)) {
+      headers.delete('content-type');
+      return new Response(null, { status: 304, headers });
+    }
+    return rewrapResponse(res, headers);
+  } catch {
+    return res;
+  }
+}
+
 export async function handleRequest(
   request: Request, env: Env, ctx?: ExecutionContext,
 ): Promise<Response> {
   const safe = safeEnv(env);
   try {
-    return await handleRequestChecked(request, safe, ctx);
+    const res = await handleRequestChecked(request, safe, ctx);
+    return await withConditionalRevalidation(request, res);
   } catch {
     return containedError(request, safe, internalErrorResponse());
   }
@@ -1107,7 +1157,7 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
 
   // Abuse-prone surfaces: per-isolate burst caps (see rate-limit.ts for
   // the honest scope). Durable caps in D1 remain the real quota.
-  const abuseCap = abuseRateLimitFor(method, pathname);
+  const abuseCap = abuseRateLimitFor(method, pathname, env);
   if (abuseCap) {
     const limited = safeRateLimit(
       request, abuseCap.scope, abuseCap.limit, abuseCap.windowMs);

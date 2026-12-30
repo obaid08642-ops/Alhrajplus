@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronLeft, Bell, Globe, Shield, FileText, Info, Mail, Help
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useTheme as rawUseTheme } from "@/contexts/ThemeContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import rawApi from "@/lib/api";
 import { APEX_HOST as rawApexHost, CONTACT_EMAIL as rawContactEmail, SUPPORT_EMAIL as rawSupportEmail } from "@/lib/siteConfig";
 import NotificationsPanel from "@/components/NotificationsPanel";
@@ -81,11 +81,11 @@ function MfaSecurityPanel() {
     const safeCode = safeStr(code, 64);
     const safeNotice = safeError(notice);
     const safeBusy = busy === true;
-    const refresh = async () => {
+    const refresh = useCallback(async () => {
         try { const { data } = await api.get("/auth/mfa/status"); setStatus(cleanMfaStatus(data) || null); }
         catch { setStatus(null); }
-    };
-    useEffect(() => { refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    }, []);
+    useEffect(() => { refresh(); }, [refresh]);
     const guard = async (fn) => { if (busyRef.current) return; busyRef.current = true; setBusy(true); setNotice(""); try { await fn(); } finally { busyRef.current = false; setBusy(false); } };
     const enroll = () => guard(async () => {
         try {

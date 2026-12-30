@@ -282,3 +282,5 @@ only -- values are owner-planted via `wrangler secret put`, never git.
 - `MEDIA_PRIMARY_PROVIDER` — var
 - `MEDIA_STORAGE_MODE` — var
 - `IOS_UNIVERSAL_LINK_APP_IDS` — var (public app identifiers)
+- `SA_REAL_ESTATE_REGA_COMPLIANT` — var (owner plants 'true' only after REGA compliance; absent/other = fail-closed gate, regulated-gate.mjs)
+- `REGULATED_CATEGORY_SLUGS` — var (comma list of extra regulated category slugs gated until compliance)

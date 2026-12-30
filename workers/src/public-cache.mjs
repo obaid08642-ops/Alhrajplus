@@ -229,3 +229,27 @@ export function localInvalidationKeys(origin, listingId) {
   }
   return keys;
 }
+
+/**
+ * RFC 9110 If-None-Match evaluation for conditional revalidation
+ * (perf audit 2026-12-30). Public JSON previously carried no ETag,
+ * so every browser/mobile revalidation after max-age re-downloaded
+ * the full body. Weak comparison: `W/` prefixes are ignored, `*`
+ * matches any current representation, and a comma list matches if
+ * any member does. Malformed/oversized headers never match (the
+ * client simply gets the full 200, never a wrong 304).
+ */
+export function etagMatches(ifNoneMatch, etag) {
+  if (typeof ifNoneMatch !== 'string' || typeof etag !== 'string') {
+    return false;
+  }
+  if (ifNoneMatch.length === 0 || ifNoneMatch.length > 4096) return false;
+  const current = etag.trim().replace(/^W\//, '');
+  if (!/^"[^"]{1,256}"$/.test(current)) return false;
+  for (const part of ifNoneMatch.split(',')) {
+    const candidate = part.trim().replace(/^W\//, '');
+    if (candidate === '*') return true;
+    if (candidate === current) return true;
+  }
+  return false;
+}

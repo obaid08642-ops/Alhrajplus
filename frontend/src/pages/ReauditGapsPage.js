@@ -192,7 +192,7 @@ export default function ReauditGapsPage() {
                 trade_in_title: safeStr(x.trade_in_title, 300),
                 estimated_difference: safeSigned(x.estimated_difference) })));
         } catch (e) { fail(e); }
-    }, [country, user]);
+    }, [cc, user]);
     useEffect(() => { load(); }, [load]);
 
     const bulkPreview = async () => {

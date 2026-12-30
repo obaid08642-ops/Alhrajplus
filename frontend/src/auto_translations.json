@@ -31281,5 +31281,243 @@
     "ur": "حذف شدہ",
     "hi": "हटाए गए",
     "bn": "মুছে ফেলা"
+  },
+  "لأنك تتابع هذا البائع": {
+    "en": "Because you follow this seller",
+    "ur": "کیونکہ آپ اس بیچنے والے کو فالو کرتے ہیں",
+    "hi": "क्योंकि आप इस विक्रेता को फ़ॉलो करते हैं",
+    "bn": "কারণ আপনি এই বিক্রেতাকে অনুসরণ করেন",
+    "fr": "Parce que vous suivez ce vendeur"
+  },
+  "لأنك تتابع هذا القسم": {
+    "en": "Because you follow this category",
+    "ur": "کیونکہ آپ اس زمرے کو فالو کرتے ہیں",
+    "hi": "क्योंकि आप इस श्रेणी को फ़ॉलो करते हैं",
+    "bn": "কারণ আপনি এই বিভাগটি অনুসরণ করেন",
+    "fr": "Parce que vous suivez cette catégorie"
+  },
+  "قريب من اهتماماتك": {
+    "en": "Close to your interests",
+    "ur": "آپ کی دلچسپیوں کے قریب",
+    "hi": "आपकी रुचियों के करीब",
+    "bn": "আপনার আগ্রহের কাছাকাছি",
+    "fr": "Proche de vos centres d'intérêt"
+  },
+  "يشبه إعلانات حفظتها": {
+    "en": "Similar to listings you saved",
+    "ur": "آپ کے محفوظ کردہ اشتہاروں جیسا",
+    "hi": "आपके सहेजे विज्ञापनों जैसा",
+    "bn": "আপনার সংরক্ষিত বিজ্ঞাপনের মতো",
+    "fr": "Semblable à vos annonces enregistrées"
+  },
+  "يطابق بحثك المحفوظ": {
+    "en": "Matches your saved search",
+    "ur": "آپ کی محفوظ تلاش سے مطابقت",
+    "hi": "आपकी सहेजी खोज से मेल खाता है",
+    "bn": "আপনার সংরক্ষিত অনুসন্ধানের সাথে মেলে",
+    "fr": "Correspond à votre recherche enregistrée"
+  },
+  "في مدينتك": {
+    "en": "In your city",
+    "ur": "آپ کے شہر میں",
+    "hi": "आपके शहर में",
+    "bn": "আপনার শহরে",
+    "fr": "Dans votre ville"
+  },
+  "قريب منك": {
+    "en": "Near you",
+    "ur": "آپ کے قریب",
+    "hi": "आपके पास",
+    "bn": "আপনার কাছাকাছি",
+    "fr": "Près de vous"
+  },
+  "مميز": {
+    "en": "Featured",
+    "ur": "نمایاں",
+    "hi": "विशेष",
+    "bn": "বিশেষ",
+    "fr": "Mis en avant"
+  },
+  "رائج الآن": {
+    "en": "Trending now",
+    "ur": "اب مقبول",
+    "hi": "अभी लोकप्रिय",
+    "bn": "এখন জনপ্রিয়",
+    "fr": "Populaire en ce moment"
+  },
+  "من نفس القسم": {
+    "en": "From the same category",
+    "ur": "اسی زمرے سے",
+    "hi": "उसी श्रेणी से",
+    "bn": "একই বিভাগ থেকে",
+    "fr": "De la même catégorie"
+  },
+  "نفس الموديل": {
+    "en": "Same model",
+    "ur": "وہی ماڈل",
+    "hi": "वही मॉडल",
+    "bn": "একই মডেল",
+    "fr": "Même modèle"
+  },
+  "نفس الماركة": {
+    "en": "Same brand",
+    "ur": "وہی برانڈ",
+    "hi": "वही ब्रांड",
+    "bn": "একই ব্র্যান্ড",
+    "fr": "Même marque"
+  },
+  "نفس القسم": {
+    "en": "Same category",
+    "ur": "وہی زمرہ",
+    "hi": "वही श्रेणी",
+    "bn": "একই বিভাগ",
+    "fr": "Même catégorie"
+  },
+  "قسم قريب": {
+    "en": "Related category",
+    "ur": "متعلقہ زمرہ",
+    "hi": "संबंधित श्रेणी",
+    "bn": "সম্পর্কিত বিভাগ",
+    "fr": "Catégorie proche"
+  },
+  "في نفس المدينة": {
+    "en": "In the same city",
+    "ur": "اسی شہر میں",
+    "hi": "उसी शहर में",
+    "bn": "একই শহরে",
+    "fr": "Dans la même ville"
+  },
+  "في نفس المنطقة": {
+    "en": "In the same region",
+    "ur": "اسی علاقے میں",
+    "hi": "उसी क्षेत्र में",
+    "bn": "একই অঞ্চলে",
+    "fr": "Dans la même région"
+  },
+  "سعر قريب": {
+    "en": "Similar price",
+    "ur": "قریبی قیمت",
+    "hi": "करीबी कीमत",
+    "bn": "কাছাকাছি দাম",
+    "fr": "Prix proche"
+  },
+  "بائع لديه رقم تواصل": {
+    "en": "Seller has a contact number",
+    "ur": "بیچنے والے کا رابطہ نمبر موجود ہے",
+    "hi": "विक्रेता का संपर्क नंबर है",
+    "bn": "বিক্রেতার যোগাযোগ নম্বর আছে",
+    "fr": "Le vendeur a un numéro de contact"
+  },
+  "يبدو أن لديك إعلانًا مشابهًا منشورًا بالفعل": {
+    "en": "You seem to already have a similar listing published",
+    "ur": "لگتا ہے آپ کی اسی جیسی اشتہار پہلے سے شائع ہے",
+    "hi": "लगता है आपका ऐसा ही विज्ञापन पहले से प्रकाशित है",
+    "bn": "মনে হচ্ছে আপনার একই ধরনের বিজ্ঞাপন ইতিমধ্যে প্রকাশিত আছে",
+    "fr": "Vous semblez déjà avoir une annonce similaire publiée"
+  },
+  "قد يُرفض الإعلان المكرر — عدّل إعلانك الحالي بدل نشر نسخة ثانية، أو تابع النشر إن كان منتجًا مختلفًا.": {
+    "en": "A duplicate listing may be rejected — edit your current listing instead of posting a second copy, or continue if it is a different item.",
+    "ur": "نقل اشتہار مسترد ہو سکتا ہے — دوسری نقل شائع کرنے کے بجائے موجودہ اشتہار میں ترمیم کریں، یا اگر یہ مختلف چیز ہے تو جاری رکھیں۔",
+    "hi": "डुप्लिकेट विज्ञापन अस्वीकार हो सकता है — दूसरी प्रति पोस्ट करने के बजाय अपना मौजूदा विज्ञापन संपादित करें, या यदि यह अलग वस्तु है तो जारी रखें।",
+    "bn": "ডুপ্লিকেট বিজ্ঞাপন প্রত্যাখ্যাত হতে পারে — দ্বিতীয় কপি পোস্ট না করে বর্তমান বিজ্ঞাপনটি সম্পাদনা করুন, অথবা এটি ভিন্ন পণ্য হলে চালিয়ে যান।",
+    "fr": "Une annonce en double peut être refusée — modifiez votre annonce actuelle au lieu d'en publier une seconde, ou continuez s'il s'agit d'un article différent."
+  },
+  "عنوان مطابق": {
+    "en": "Identical title",
+    "ur": "ایک جیسا عنوان",
+    "hi": "एक जैसा शीर्षक",
+    "bn": "একই শিরোনাম",
+    "fr": "Titre identique"
+  },
+  "عنوان مشابه": {
+    "en": "Similar title",
+    "ur": "ملتا جلتا عنوان",
+    "hi": "मिलता-जुलता शीर्षक",
+    "bn": "সদৃশ শিরোনাম",
+    "fr": "Titre similaire"
+  },
+  "نفس الفئة": {
+    "en": "Same category",
+    "ur": "وہی زمرہ",
+    "hi": "वही श्रेणी",
+    "bn": "একই বিভাগ",
+    "fr": "Même catégorie"
+  },
+  "تشابه": {
+    "en": "Similarity",
+    "ur": "مشابہت",
+    "hi": "समानता",
+    "bn": "সাদৃশ্য",
+    "fr": "Similarité"
+  },
+  "اكتمال ملف البائع": {
+    "en": "Seller profile completeness",
+    "ur": "بیچنے والے کے پروفائل کی تکمیل",
+    "hi": "विक्रेता प्रोफ़ाइल की पूर्णता",
+    "bn": "বিক্রেতার প্রোফাইলের পূর্ণতা",
+    "fr": "Complétude du profil vendeur"
+  },
+  "أضف صورة شخصية": {
+    "en": "Add a profile photo",
+    "ur": "پروفائل تصویر شامل کریں",
+    "hi": "प्रोफ़ाइल फ़ोटो जोड़ें",
+    "bn": "প্রোফাইল ছবি যোগ করুন",
+    "fr": "Ajoutez une photo de profil"
+  },
+  "اسم واضح": {
+    "en": "Clear display name",
+    "ur": "واضح نام",
+    "hi": "स्पष्ट प्रदर्शन नाम",
+    "bn": "স্পষ্ট প্রদর্শন নাম",
+    "fr": "Nom d'affichage clair"
+  },
+  "نبذة قصيرة عنك": {
+    "en": "A short bio about you",
+    "ur": "اپنے بارے میں مختصر تعارف",
+    "hi": "अपने बारे में संक्षिप्त परिचय",
+    "bn": "আপনার সম্পর্কে সংক্ষিপ্ত পরিচিতি",
+    "fr": "Une courte présentation de vous"
+  },
+  "إعلانات تحتاج انتباهك": {
+    "en": "Listings that need your attention",
+    "ur": "اشتہارات جن پر آپ کی توجہ درکار ہے",
+    "hi": "विज्ञापन जिन्हें आपके ध्यान की आवश्यकता है",
+    "bn": "যে বিজ্ঞাপনগুলোর আপনার মনোযোগ দরকার",
+    "fr": "Annonces qui demandent votre attention"
+  },
+  "قديم ومشاهداته قليلة — حدّث العنوان أو الصور أو السعر": {
+    "en": "Old with few views — refresh the title, photos or price",
+    "ur": "پرانا اور کم دیکھا گیا — عنوان، تصاویر یا قیمت تازہ کریں",
+    "hi": "पुराना और कम देखा गया — शीर्षक, फ़ोटो या कीमत अपडेट करें",
+    "bn": "পুরনো এবং কম দেখা হয়েছে — শিরোনাম, ছবি বা দাম আপডেট করুন",
+    "fr": "Ancienne et peu vue — actualisez le titre, les photos ou le prix"
+  },
+  "جودة الإعلان ضعيفة — أكمل صوره ووصفه": {
+    "en": "Weak listing quality — complete its photos and description",
+    "ur": "اشتہار کا معیار کمزور ہے — اس کی تصاویر اور تفصیل مکمل کریں",
+    "hi": "विज्ञापन की गुणवत्ता कमज़ोर है — इसकी फ़ोटो और विवरण पूरा करें",
+    "bn": "বিজ্ঞাপনের মান দুর্বল — এর ছবি ও বিবরণ সম্পূর্ণ করুন",
+    "fr": "Qualité d'annonce faible — complétez ses photos et sa description"
+  },
+  "صور قليلة — أضف صورًا أوضح": {
+    "en": "Few photos — add clearer photos",
+    "ur": "تصاویر کم ہیں — واضح تصاویر شامل کریں",
+    "hi": "फ़ोटो कम हैं — स्पष्ट फ़ोटो जोड़ें",
+    "bn": "ছবি কম — আরও স্পষ্ট ছবি যোগ করুন",
+    "fr": "Peu de photos — ajoutez des photos plus nettes"
+  },
+  "اكتمال الملف إرشادي من بيانات حسابك فقط؛ ليس توثيقًا ولا درجة ثقة.": {
+    "en": "Profile completeness is guidance from your account details only; it is not verification or a trust score.",
+    "ur": "پروفائل کی تکمیل صرف آپ کے اکاؤنٹ کی تفصیلات سے رہنمائی ہے؛ یہ تصدیق یا اعتماد کا اسکور نہیں۔",
+    "hi": "प्रोफ़ाइल पूर्णता केवल आपके खाते के विवरण से मार्गदर्शन है; यह सत्यापन या विश्वास स्कोर नहीं है।",
+    "bn": "প্রোফাইলের পূর্ণতা শুধু আপনার অ্যাকাউন্টের তথ্য থেকে নির্দেশনা; এটি যাচাইকরণ বা আস্থার স্কোর নয়।",
+    "fr": "La complétude du profil est un repère tiré de vos informations de compte uniquement ; ce n'est ni une vérification ni un score de confiance."
+  },
+  "عدّل الإعلان": {
+    "en": "Edit listing",
+    "ur": "اشتہار میں ترمیم کریں",
+    "hi": "विज्ञापन संपादित करें",
+    "bn": "বিজ্ঞাপন সম্পাদনা করুন",
+    "fr": "Modifier l'annonce"
   }
 }

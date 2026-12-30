@@ -4,6 +4,7 @@ import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import api, { formatApiError } from "../api";
+import { firstReasonLabel } from "../recommendationReasons";
 import { SITE_URL } from "../siteConfig";
 import { theme, colors, font } from "../theme";
 import { ErrorState, Skeleton } from "../components/ui";
@@ -982,7 +983,7 @@ export default function ListingDetailScreen({
                 {!isOwner && listing.seller?.id && <View style={styles.contactRow}>
                         <TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88} accessibilityRole="button">
                             <MessageCircle size={18} color={palette.onPrimary} strokeWidth={2.6} />
-                            <Text style={styles.contactSellerText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
+                            <Text style={styles.contactSellerText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("تواصل") : t("تواصل مع البائع")}</Text>
                         </TouchableOpacity>
                         {showPhone && <TouchableOpacity onPress={call} style={[styles.contactIconBtn, { backgroundColor: palette.success }]} testID="mobile-call-btn" accessibilityLabel={t("اتصال مباشر")} accessibilityRole="button">
                                 <Phone size={18} color={palette.onSuccess} />
@@ -1107,12 +1108,18 @@ export default function ListingDetailScreen({
                         <Text style={styles.sectionTitle}>{t("إعلانات مشابهة")}</Text>
                         <Text style={styles.metaText}>{t("الأقرب إليك أولاً")}</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                            {rowsOf(similar).slice(0, 8).map(item => <View key={item.id} style={{
+                            {rowsOf(similar).slice(0, 8).map(item => {
+                                const reason = firstReasonLabel(item, t, "similar_reasons");
+                                const km = typeof item.distance_km === "number" && item.distance_km >= 0
+                                    ? ` · ${item.distance_km} ${t("كم")}` : "";
+                                return <View key={item.id} style={{
             width: 160,
             marginEnd: 8
           }}>
                                     <ListingCard listing={item} />
-                                </View>)}
+                                    {(reason || km) ? <Text testID="similar-reason" style={styles.metaText}>{reason}{km}</Text> : null}
+                                </View>;
+                            })}
                         </ScrollView>
                     </>}
                 {!isOwner && listing.category === "cars" && listing.status === "active" && <TradeInPanelMobile listing={listing} user={user} onLogin={() => goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })} />}
@@ -1231,7 +1238,7 @@ export default function ListingDetailScreen({
               listing.seller?.id && (
                 <TouchableOpacity onPress={openChat} style={[styles.stickyBtnContact, { flex: 1 }]} testID="listing-sticky-contact-btn" activeOpacity={0.88} accessibilityRole="button">
                   <MessageCircle size={20} color={palette.onPrimary} strokeWidth={2.4} />
-                  <Text style={styles.stickyBtnText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
+                  <Text style={styles.stickyBtnText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("تواصل") : t("تواصل مع البائع")}</Text>
                 </TouchableOpacity>
               )
             )}

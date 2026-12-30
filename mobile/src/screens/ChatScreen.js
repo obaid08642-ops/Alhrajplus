@@ -663,6 +663,7 @@ const s = makeStyles(palette);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Web parity: in-thread search + per-message translation.
   const [threadSearch, setThreadSearch] = useState({ q: "", results: null });
+  const [highlightedMsgId, setHighlightedMsgId] = useState(null);
   const [translations, setTranslations] = useState({});
   const runThreadSearch = async (rawQ) => {
     const q = textOf(rawQ, 200); // input cap
@@ -1251,9 +1252,25 @@ const s = makeStyles(palette);
       is_typing: is
     });
   };
+  // U-121: per-conversation draft survives navigation/app kill.
+  const draftKey = user?.id && other?.id ? `hp_chat_draft_${user.id}_${other.id}` : null;
+  const draftRestoredRef = useRef(new Set());
+  useEffect(() => {
+    if (!draftKey || draftRestoredRef.current.has(draftKey)) return;
+    draftRestoredRef.current.add(draftKey);
+    AsyncStorage.getItem(draftKey).then(saved => {
+      if (saved) setInput(prev => (prev ? prev : textOf(saved, 4000)));
+    }).catch(() => {});
+  }, [draftKey]);
+  const persistDraft = value => {
+    if (!draftKey) return;
+    (value ? AsyncStorage.setItem(draftKey, textOf(value, 4000))
+      : AsyncStorage.removeItem(draftKey)).catch(() => {});
+  };
   const handleInputChange = rawTxt => {
     const txt = textOf(rawTxt, 4000); // input cap
     setInput(txt);
+    persistDraft(txt);
     if (txt.trim()) sendTyping(true);else sendTyping(false);
   };
   const sendText = async (ackText) => {
@@ -1272,6 +1289,7 @@ const s = makeStyles(palette);
       } catch (_) { /* advisory only; never trap send */ }
     }
     setInput("");
+    persistDraft("");
     sendTyping(false);
     if (editing) {
       const target = editing;
@@ -1359,6 +1377,35 @@ const s = makeStyles(palette);
       setImageCaption("");
       setPendingImage(asset);
       return;
+    } catch (_) {
+      Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
+    }
+  };
+  // U-121: camera capture in chat (same preview-before-send as library),
+  // with a settings exit when the permission is denied.
+  const sendCamera = async () => {
+    setShowActions(false);
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(t("إذن"), t("نحتاج صلاحية الوسائط"), [
+          { text: t("إلغاء"), style: "cancel" },
+          { text: t("الإعدادات"), onPress: () => { Linking.openSettings().catch(() => {}); } },
+        ]);
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        ...pickerOptions("image"),
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      if (!validateAsset(asset, "image").ok) {
+        Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
+        return;
+      }
+      setImageCaption("");
+      setPendingImage(asset);
     } catch (_) {
       Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
     }
@@ -1825,7 +1872,12 @@ const s = makeStyles(palette);
                     accessibilityLabel={t("بحث في المحادثة")} placeholder={t("بحث في المحادثة")}
                     style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, color: palette.text }} maxLength={2000} />
                 {threadSearch.results ? <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 4 }} testID="chat-thread-search-results">{threadSearch.results.length}</Text> : null}
-                {threadSearch.results?.slice(0, 5).map(r => <Text key={r.id} numberOfLines={1} style={{ fontSize: 12, color: palette.text }}>{r.text}</Text>)}
+                {threadSearch.results?.slice(0, 5).map(r => (
+                  <TouchableOpacity key={r.id} testID={`search-hit-${r.id}`} accessibilityRole="button"
+                    style={{ minHeight: 44, justifyContent: "center" }}
+                    onPress={() => { const idx = messages.findIndex(m => m.id === r.id); setHighlightedMsgId(r.id); if (idx >= 0) listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 }); setTimeout(() => setHighlightedMsgId(null), 3000); }}>
+                    <Text numberOfLines={1} style={{ fontSize: 12, color: palette.text }}>{r.text}</Text>
+                  </TouchableOpacity>))}
             </View>
 
             {pinnedMsgs.length > 0 ? (
@@ -1861,7 +1913,10 @@ const s = makeStyles(palette);
                     const showDay = !prev || fmtDay(prevTs, t) !== fmtDay(itemTs, t);
                     return <>
                               {showDay && <View style={s.dayChip}><Text style={s.dayChipText}>{fmtDay(itemTs, t)}</Text></View>}
-                              <MessageBubble m={item} myId={user.id} isPinned={pinnedMsgs.some(x => x.id === item.id)} isMine={item.sender_id === user.id} onImagePress={setLightbox} onLongPress={setLongPressMsg} onSwipeReply={setReplyTo} />
+                              <View testID={highlightedMsgId === item.id ? `msg-highlighted-${item.id}` : undefined}
+                                style={highlightedMsgId === item.id ? { borderWidth: 2, borderColor: palette.primary, borderRadius: 16, marginHorizontal: 8 } : undefined}>
+                                <MessageBubble m={item} myId={user.id} isPinned={pinnedMsgs.some(x => x.id === item.id)} isMine={item.sender_id === user.id} onImagePress={setLightbox} onLongPress={setLongPressMsg} onSwipeReply={setReplyTo} />
+                              </View>
                           </>;
                   }} ListFooterComponent={otherTyping ? <TypingIndicator /> : null} onContentSizeChange={() => {
                     if (isAtBottomRef.current || !didInitialScrollRef.current) {
@@ -1878,6 +1933,12 @@ const s = makeStyles(palette);
           backgroundColor: palette.success
         }]}><ImageIcon size={20} color={palette.onPrimary} /></View>
                         <Text style={s.actionLabel}>{t("صورة")}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={sendCamera} style={s.actionBtn} accessibilityRole="button" testID="chat-camera-btn" accessibilityLabel={t("الكاميرا")}>
+                        <View style={[s.actionIcon, {
+          backgroundColor: palette.success
+        }]}><Camera size={20} color={palette.onPrimary} /></View>
+                        <Text style={s.actionLabel}>{t("الكاميرا")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={sendVideo} style={s.actionBtn} accessibilityRole="button" testID="chat-video-btn" accessibilityLabel={t("فيديو")}>
                         <View style={[s.actionIcon, {
@@ -1943,6 +2004,15 @@ const s = makeStyles(palette);
                             <X size={14} color={palette.textMuted} />
                         </TouchableOpacity>
                     </View>}
+                {!editing && <View testID="chat-quick-replies" style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 8, alignItems: "center" }}>
+                    {[t("هل ما زال هذا الإعلان متاحًا؟"), t("شكراً لك!")].map(q => (
+                      <TouchableOpacity key={q} testID="chat-quick-reply" accessibilityRole="button" accessibilityLabel={q}
+                        onPress={() => { setInput(q); persistDraft(q); }}
+                        style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 12, minHeight: 36, justifyContent: "center" }}>
+                        <Text style={{ color: palette.text, fontSize: 12, fontWeight: "700" }}>{q}</Text>
+                      </TouchableOpacity>))}
+                    {input.length > 3500 && <Text testID="chat-char-counter" accessibilityLiveRegion="polite" style={{ marginStart: "auto", color: palette.textMuted, fontSize: 12, fontWeight: "700" }}>{4000 - input.length} / 4000</Text>}
+                  </View>}
                 <View style={[s.composer, {
         paddingBottom: 0
       }]}>

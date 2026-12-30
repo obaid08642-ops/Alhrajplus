@@ -24,6 +24,7 @@ import { countryCenter } from "@/lib/reelsMap";
 import LocationPicker from "@/components/LocationPicker";
 import { ExpectedDaysLine } from "@/components/listings/ValuationPanel";
 import QualityScorePanel from "@/components/listings/QualityScore";
+import DuplicateWarningPanel from "@/components/listings/DuplicateWarning";
 import SafetyNotice from "@/components/SafetyNotice";
 import {
     DisclosureField, IdentifierField, RiskPreviewPanel,
@@ -689,10 +690,11 @@ export default function PostListing() {
     // Keep a new listing's display currency aligned with the selected market.
     // Existing listings retain their stored value and can only be edited after
     // the user switches back to that listing's country.
+    const countryCurrency = country && country.currency ? country.currency : "";
     useEffect(() => {
-        if (editId || !country || !country.currency) return;
-        setForm((f) => f.currency === country.currency ? f : ({ ...f, currency: country.currency }));
-    }, [country && country.currency, editId]);
+        if (editId || !countryCurrency) return;
+        setForm((f) => f.currency === countryCurrency ? f : ({ ...f, currency: countryCurrency }));
+    }, [countryCurrency, editId]);
 
     // Country switch resets the location picker: a selection from the
     // previous market can never be posted in the new one. Edits keep the
@@ -1417,8 +1419,9 @@ export default function PostListing() {
     };
 
     // Local snapshot immediately + server autosave debounced 800ms.
+    const autosaveUserId = user && user.id ? user.id : null;
     useEffect(() => {
-        if (!user || !user.id || hydratedRef.current !== true || !localDraftKey) return;
+        if (!autosaveUserId || hydratedRef.current !== true || !localDraftKey) return;
         if (!isMeaningfulDraft(form) && !cleanDraftMeta(draftMetaRef.current)) return;
         const tid = setTimeout(() => {
             try {
@@ -1430,7 +1433,7 @@ export default function PostListing() {
             } catch (_) { setDraftState("error"); }
         }, 250);
         return () => clearTimeout(tid);
-    }, [form, step, user && user.id, localDraftKey]);
+    }, [form, step, autosaveUserId, localDraftKey]);
     useEffect(() => {
         if (!user || !user.id || hydratedRef.current !== true || busy) return;
         if (draftState === "conflict") return;
@@ -2060,7 +2063,6 @@ export default function PostListing() {
             return f;
         });
         prevSuggestionRef.current = titleSuggestion;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [titleSuggestion]);
 
     // Auction default duration actually set in state (item 4).
@@ -3167,6 +3169,14 @@ export default function PostListing() {
                                 {Object.values(fieldErrors).filter(Boolean).map((msg, i) => <li key={i}>• {msg}</li>)}
                             </ul>
                         )}
+                        <DuplicateWarningPanel countryCode={activeCountryCode} draft={{
+                            title: form.title || "",
+                            price: strictPrice(form.price) ? Number(strictPrice(form.price)) : null,
+                            category: form.category || "",
+                            subcategory: form.subcategory || undefined,
+                            city: form.city || undefined,
+                            ...(editId ? { listing_id: editId } : {}),
+                        }} />
                         <button type="button" data-testid="readiness-more-toggle" aria-expanded={readinessMoreOpen}
                             onClick={() => setReadinessMoreOpen((v) => v !== true)}
                             className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">

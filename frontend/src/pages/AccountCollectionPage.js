@@ -296,7 +296,7 @@ function Following({ data, country: rawCountry, Action, perform, t, reload }) {
       if (alive) { try { setAllCats(cleanCategories(Array.isArray(res?.data) ? res.data : res?.data?.items)); } catch (_) { setAllCats([]); } }
     }).catch(() => {});
     return () => { alive = false; };
-  }, []);
+  }, [country]);
   const followed = new Set(cats.map((c) => c.category));
   const picker = allCats.length ? <section data-testid="category-follow-picker"><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("متابعة تصنيف")}</h2><div className="flex flex-wrap gap-2">{allCats.map((c) => followed.has(c.key)
     ? <span key={c.key} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 min-h-11 text-xs font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{c.name_ar || c.key}</span>

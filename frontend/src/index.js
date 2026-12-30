@@ -37,7 +37,6 @@ class AppErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     // Keep the production page usable even when a lazy chunk or provider fails.
-    // eslint-disable-next-line no-console
     console.error("[AppErrorBoundary] render failed", error, info);
   }
 

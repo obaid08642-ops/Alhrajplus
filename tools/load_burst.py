@@ -34,8 +34,17 @@ import uuid
 import httpx
 from motor.motor_asyncio import AsyncIOMotorClient
 
-BASE = os.environ.get("LOAD_BASE", "http://127.0.0.1:8124")
-MONGO = os.environ.get("LOAD_MONGO", "mongodb://127.0.0.1:27099")
+try:
+    from load_guard import assert_loopback_http_base, assert_loopback_mongo_uri
+except ImportError:  # python -m tools.<module> from repo root
+    from tools.load_guard import assert_loopback_http_base, assert_loopback_mongo_uri
+
+# Hard guard (tools/load_guard.py): loopback only, no override.
+# LOAD_BASE/LOAD_MONGO pointed at production used to run as-is.
+BASE = assert_loopback_http_base(
+    os.environ.get("LOAD_BASE", "http://127.0.0.1:8124"))
+MONGO = assert_loopback_mongo_uri(
+    os.environ.get("LOAD_MONGO", "mongodb://127.0.0.1:27099"))
 DB = os.environ.get("LOAD_DB", "haraj_burst")
 MIX = [("browse", 0.40), ("search", 0.25), ("chat", 0.15),
        ("post", 0.10), ("delete", 0.10)]

@@ -17,7 +17,9 @@ Enforces, exit 1 on any drift:
 - design_guidelines.json name is شاري and its colors match tokens.
 
 Warn-only census: hardcoded identity brand hex outside token files
-(should only shrink as batches 2-5 migrate pages).
+(should only shrink as batches 2-5 migrate pages). Test files are
+excluded: their literals pin the token values asserted against
+manifest/workers/seed, they render nothing.
 
 Usage: python3 tools/check_design_tokens.py
 """
@@ -281,6 +283,8 @@ def main() -> int:
     for base in ("frontend/src", "mobile/src"):
         for path in (ROOT / base).rglob("*"):
             if path.suffix not in (".js", ".jsx", ".css"):
+                continue
+            if "__tests__" in path.parts:
                 continue
             if str(path.relative_to(ROOT)) in exempt:
                 continue

@@ -51,7 +51,8 @@ export default function MonitoringPanel() {
         catch (e) { if (seq !== seqRef.current) return; setError(safeDetail(e) || tr("تعذر تحميل حالة المراقبة")); }
         finally { if (seq === seqRef.current) setLoading(false); }
     }, []);
-    useEffect(() => { load(); const id = window.setInterval(load, 60000); return () => { seqRef.current++; window.clearInterval(id); }; }, [load]);
+    const invalidate = useCallback(() => { seqRef.current++; }, []);
+    useEffect(() => { load(); const id = window.setInterval(load, 60000); return () => { invalidate(); window.clearInterval(id); }; }, [load, invalidate]);
     const run = async () => {
         if (runningRef.current) return; runningRef.current = true;
         setRunning(true); setError("");

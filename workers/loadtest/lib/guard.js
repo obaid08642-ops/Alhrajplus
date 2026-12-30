@@ -52,8 +52,9 @@ export function assertNoOverride(env) {
 // Strict URL split. Returns { scheme, hostname, port, path } where
 // hostname is lowercase, brackets stripped for IPv6. Anything the
 // parser does not fully understand is refused, not guessed.
-export function parseStrictUrl(raw, label) {
+export function parseStrictUrl(raw, label, schemes) {
   const name = label || 'BASE';
+  const allowed = schemes || ['http', 'https'];
   if (typeof raw !== 'string' || raw.trim() === '') {
     fail(name + ' is required (no production default)');
   }
@@ -61,8 +62,11 @@ export function parseStrictUrl(raw, label) {
   if (/[\s\u0000-\u001f\u007f\\]/.test(value)) {
     fail(name + ' contains whitespace, control characters or backslashes');
   }
-  const schemeMatch = /^(https?):\/\//i.exec(value);
-  if (!schemeMatch) fail(name + ' must start with http:// or https://');
+  const schemeMatch = /^([a-z][a-z0-9+.-]*):\/\//i.exec(value);
+  if (!schemeMatch || !allowed.includes(schemeMatch[1].toLowerCase())) {
+    fail(name + ' must start with '
+      + allowed.map((s) => s + '://').join(' or '));
+  }
   const scheme = schemeMatch[1].toLowerCase();
   const rest = value.slice(schemeMatch[0].length);
   if (rest === '') fail(name + ' has no host');
@@ -251,6 +255,50 @@ export function assertUploadUrl(rawUrl, target, env) {
     return true;
   }
   return false;
+}
+
+// Validate an operator-supplied WebSocket load URL (WS_URL) with
+// the same rules as assertLoadTarget: loopback (ws allowed) or the
+// exact declared STAGING_HOST over wss with a staging label.
+// Production and host-confusion tricks are refused identically.
+// The path is preserved; a query string is refused because callers
+// append their own parameters (a second '?' would corrupt them).
+// Returns the normalised URL string.
+export function assertLoadWsUrl(rawUrl, env) {
+  const source = env || {};
+  assertNoOverride(source);
+  const parsed = parseStrictUrl(rawUrl, 'WS_URL', ['ws', 'wss']);
+  if (parsed.path.indexOf('?') !== -1) {
+    fail('WS_URL must not contain a query string; parameters are '
+      + 'appended by the script');
+  }
+  const { scheme, hostname, port, path } = parsed;
+  if (isProdHost(hostname)) {
+    fail('refusing production host ' + hostname
+      + ': load tests never run on production (no override exists)');
+  }
+  const declared = validateDeclaredStagingHost(
+    source.STAGING_HOST, 'STAGING_HOST');
+  if (!isLoopbackHost(hostname)) {
+    if (scheme !== 'wss') {
+      fail('refusing non-wss staging target ' + hostname);
+    }
+    if (!declared) {
+      fail('refusing undeclared host ' + hostname + ': pass '
+        + '-e STAGING_HOST=<exact staging hostname> to declare the '
+        + 'one staging target, or use localhost');
+    }
+    if (hostname !== declared) {
+      fail('refusing host ' + hostname + ': it does not equal the '
+        + 'declared STAGING_HOST ' + declared);
+    }
+    if (!hasStagingLabel(hostname)) {
+      fail('refusing host ' + hostname + ': no "staging" label segment');
+    }
+  }
+  const authority = hostname === '::1' ? '[::1]' : hostname;
+  return scheme + '://' + authority
+    + (port === null ? '' : ':' + port) + path;
 }
 
 // WebSocket URL derived only from the already-validated target.

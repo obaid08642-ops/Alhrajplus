@@ -219,7 +219,6 @@ export async function subscribeWebPush() {
         });
         return { ok: true, alreadySubscribed: false, rotated };
     } catch (e) {
-        // eslint-disable-next-line no-console
         console.error("[webpush] subscribe failed", e);
         return { ok: false, reason: reasonOf(e) };
     }

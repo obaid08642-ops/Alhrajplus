@@ -270,7 +270,7 @@ export function Skeleton({ variant = "text", lines = 3, style }) {
 export function EmptyState({ icon = "inbox", title, message, actionLabel,
                              onAction, style }) {
     return (
-        <div style={{
+        <div role="status" style={{
             textAlign: "center", padding: "36px 20px", ...style,
         }}>
             <div aria-hidden="true" style={{

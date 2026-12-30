@@ -149,16 +149,16 @@ const notifRows = (db) => db.prepare(
 
 test('template copy verbatim backend, 6 locales, renders', () => {
   assert.deepEqual(BUILTIN_TEMPLATES.moderation_flagged, {
-    ar: ['🚩 إعلان بانتظار المراجعة', 'تم احتجاز إعلان «{title}» — السبب: {flags}'],
-    en: ['🚩 Listing awaiting review', 'Listing “{title}” was held — reason: {flags}'],
-    ur: ['🚩 اشتہار جائزے کا منتظر ہے', 'اشتہار «{title}» روک دیا گیا — وجہ: {flags}'],
-    hi: ['🚩 विज्ञापन समीक्षा की प्रतीक्षा में है', 'विज्ञापन “{title}” रोका गया — कारण: {flags}'],
-    bn: ['🚩 বিজ্ঞাপন পর্যালোচনার অপেক্ষায়', 'বিজ্ঞাপন “{title}” আটকানো হয়েছে — কারণ: {flags}'],
-    fr: ['🚩 Annonce en attente de révision', "L'annonce « {title} » a été retenue — raison : {flags}"],
+    ar: ['إعلان بانتظار المراجعة', 'تم احتجاز إعلان «{title}» — السبب: {flags}'],
+    en: ['Listing awaiting review', 'Listing “{title}” was held — reason: {flags}'],
+    ur: ['اشتہار جائزے کا منتظر ہے', 'اشتہار «{title}» روک دیا گیا — وجہ: {flags}'],
+    hi: ['विज्ञापन समीक्षा की प्रतीक्षा में है', 'विज्ञापन “{title}” रोका गया — कारण: {flags}'],
+    bn: ['বিজ্ঞাপন পর্যালোচনার অপেক্ষায়', 'বিজ্ঞাপন “{title}” আটকানো হয়েছে — কারণ: {flags}'],
+    fr: ['Annonce en attente de révision', "L'annonce « {title} » a été retenue — raison : {flags}"],
   });
   const [title, body] = BUILTIN_TEMPLATES.moderation_flagged.en;
   assert.equal(renderTemplateText(title, {}),
-    '🚩 Listing awaiting review');
+    'Listing awaiting review');
   assert.equal(renderTemplateText(body,
     { title: 'Sofa', flags: 'risk_high' }),
     'Listing “Sofa” was held — reason: risk_high');

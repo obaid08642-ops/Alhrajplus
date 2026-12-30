@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { RefreshCw } from "lucide-react";
@@ -27,7 +27,7 @@ export default function InsightsPanel({ country = "ALL" }) {
     const [error, setError] = useState("");
     const [gapsError, setGapsError] = useState("");
 
-    const load = async () => {
+    const load = useCallback(async () => {
         setLoading(true); setError(""); setGapsError("");
         try {
             const cc = country && country !== "ALL" ? { country_code: country } : {};
@@ -41,8 +41,8 @@ export default function InsightsPanel({ country = "ALL" }) {
         } catch (e) {
             setError(e?.response?.data?.detail || tr("تعذر تحميل البيانات"));
         } finally { setLoading(false); }
-    };
-    useEffect(() => { load(); }, [country]);
+    }, [country]);
+    useEffect(() => { load(); }, [load]);
 
     if (loading) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
 

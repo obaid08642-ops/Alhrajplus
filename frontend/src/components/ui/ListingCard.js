@@ -8,6 +8,7 @@ import React from "react";
 import { Icon } from "./Icon";
 import { useOptimisticToggle } from "./primitives";
 import { Skeleton } from "./feedback";
+import { optimizeImage, buildSrcSet } from "../../lib/imageOptimizer";
 
 export function ListingCard({
     title, priceLabel, city, timeLabel, imageUrl, imageAlt = "",
@@ -26,7 +27,7 @@ export function ListingCard({
         }}>
             <div style={{ position: "relative", aspectRatio: "4 / 3", background: "var(--surface-sunken)" }}>
                 {imageUrl ? (
-                    <img src={imageUrl} alt={imageAlt} loading="lazy" decoding="async" width={480} height={360}
+                    <img src={optimizeImage(imageUrl, { w: 480 })} srcSet={buildSrcSet(imageUrl, [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={imageAlt} loading="lazy" decoding="async" width={480} height={360}
                          style={{
                              width: "100%", height: "100%", objectFit: "cover",
                              display: "block",

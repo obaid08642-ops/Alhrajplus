@@ -208,6 +208,7 @@ export interface PublicListing {
   seo_available_languages: string[];
 }
 export declare function publicListing(row: ListingDbRow): PublicListing;
+export declare function slimCardListing<T>(item: T): T;
 export declare const CONTACT_ATTR_KEYS: readonly string[];
 export declare function stripContactAttrs<T>(value: T): T;
 export declare function contactPhoneFromAttrs(attrsJson: string | null | undefined): string | null;

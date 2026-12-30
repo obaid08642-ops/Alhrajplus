@@ -12,6 +12,7 @@ import { featuredState, fill as coinsFill } from "@/lib/earnedCoins";
 const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgradeDialog"));
 import ListingCard from "@/components/listings/ListingCard";
 import { compareIds, onCompareChange, toggleCompareId } from "@/lib/compareStore";
+import { firstReasonLabel } from "@/lib/recommendationReasons";
 import TrustBadge, { TrustEarnedChips, TrustMeaning } from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
 import AuctionPanel from "@/components/listings/AuctionPanel";
@@ -292,7 +293,7 @@ export default function ListingDetail() {
         };
         load();
         return () => { cancelled = true; };
-    }, [id, user, lang, tr, location.state, nav, reloadTick]);
+    }, [safeIdParam, user, lang, tr, location.state, nav, reloadTick]);
 
 
 
@@ -1144,7 +1145,17 @@ export default function ListingDetail() {
                                 <span className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("الأقرب إليك أولاً")}</span>
                             </h2>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                {similar.map((s) => <ListingCard key={s.id} listing={s} compact />)}
+                                {similar.map((s) => {
+                                    const reason = firstReasonLabel(s, tr, "similar_reasons");
+                                    const km = typeof s.distance_km === "number" && s.distance_km >= 0
+                                        ? ` · ${s.distance_km} ${tr("كم")}` : "";
+                                    return (
+                                        <div key={s.id}>
+                                            <ListingCard listing={s} compact />
+                                            {(reason || km) && <p data-testid="similar-reason" className="mt-1 text-[11px] font-arabic-body text-[var(--text-muted)]">{reason}{km}</p>}
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </div>
                     )}
@@ -1257,7 +1268,7 @@ export default function ListingDetail() {
                                 }}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
                             >
-                                <MessageCircle className="w-5 h-5" /> {priceInfo.isService ? tr("اطلب الخدمة") : (isSeekerListing(listing) ? tr("تواصل") : tr("تواصل مع البائع"))}
+                                <MessageCircle className="w-5 h-5" /> {priceInfo.isService ? tr("تواصل") : (isSeekerListing(listing) ? tr("تواصل") : tr("تواصل مع البائع"))}
                             </button>
                         )}
                     </div>

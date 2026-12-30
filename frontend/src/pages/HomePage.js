@@ -119,7 +119,7 @@ export default function HomePage() {
             setNextCursor(null);
             setHasMore(true);
             try {
-                const params = { limit: LISTINGS_PAGE_LIMIT, page: 1 };
+                const params = { limit: LISTINGS_PAGE_LIMIT, page: 1, view: "card" };
                 if (country) params.country_code = country;
                 const lists = await api.get("/listings", { params });
                 if (cancelled) return;
@@ -170,7 +170,7 @@ export default function HomePage() {
         // fallback otherwise (older backend / cursor rejected below).
         const usedCursor = safeNextCursor;
         try {
-            const params = nextListingPageParams({ cursor: usedCursor, page: safePage, sort: "newest" });
+            const params = { ...nextListingPageParams({ cursor: usedCursor, page: safePage, sort: "newest" }), view: "card" };
             if (country) params.country_code = country;
             const { data } = await api.get("/listings", { params });
             const next = safeListingPage(data, { loaded: safeListings.length });

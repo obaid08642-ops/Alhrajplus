@@ -36,7 +36,6 @@ export const API_BASE = BACKEND_URL ? (BACKEND_URL.endsWith("/api") ? BACKEND_UR
 
 // Surface in console so misconfig is obvious during smoke-test.
 if (typeof window !== "undefined") {
-    // eslint-disable-next-line no-console
     console.info("[api] API_BASE =", API_BASE);
 }
 

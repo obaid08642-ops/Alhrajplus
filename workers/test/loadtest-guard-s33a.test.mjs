@@ -6,7 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
-  assertLoadTarget, assertUploadUrl, wsUrl, FORBIDDEN_OVERRIDES,
+  assertLoadTarget, assertLoadWsUrl, assertUploadUrl, wsUrl,
+  FORBIDDEN_OVERRIDES,
 } from '../loadtest/lib/guard.js';
 import {
   OPERATIONS, buildScenarios, buildThresholds, parseStressSteps,
@@ -163,6 +164,39 @@ test('every k6 script routes through the guard, none honours ALLOW', () => {
     assert.doesNotMatch(src, /__ENV\.ALLOW/, file);
     assert.doesNotMatch(src, /indexOf\('staging'\)/, file);
   }
+  // Phase-8 review: the scale-paid k6 scripts kept their own weak
+  // substring guards (userinfo/trailing-dot bypasses) after S33A
+  // hardened workers/loadtest. They must use the shared guard too.
+  const paid = new URL('../scale-paid/load/', import.meta.url);
+  const peak = readFileSync(new URL('k6-2x-peak.js', paid), 'utf8');
+  assert.match(peak, /assertLoadTarget\(__ENV\.BASE_URL, __ENV\)/);
+  const wsChat = readFileSync(new URL('k6-ws-chat.js', paid), 'utf8');
+  assert.match(wsChat, /assertLoadWsUrl\(__ENV\.WS_URL, __ENV\)/);
+  for (const src of [peak, wsChat]) {
+    assert.doesNotMatch(src, /__ENV\.ALLOW/);
+    assert.doesNotMatch(src, /test\(host\)|test\(URL\)/);
+  }
+});
+
+test('operator WS_URL is guarded like BASE (scale-paid chat probe)', () => {
+  assert.equal(
+    assertLoadWsUrl('wss://' + STAGING + '/api/chat/ws', declared),
+    'wss://' + STAGING + '/api/chat/ws');
+  assert.equal(assertLoadWsUrl('ws://localhost:8787/api/ws/chat', {}),
+    'ws://localhost:8787/api/ws/chat');
+  for (const url of [
+    'wss://staging@shaary.net/api/chat/ws', // userinfo: real host prod
+    'wss://staging.shaary.net./api/chat/ws', // trailing dot
+    'wss://api.shaary.net/api/chat/ws',
+    'wss://evil.example/staging/chat', // staging only in the path
+    'wss://staging.evil.example/api/chat/ws', // undeclared
+    'ws://' + STAGING + '/api/chat/ws', // staging must be wss
+    'https://' + STAGING + '/api/chat/ws', // wrong scheme
+    'wss://' + STAGING + '/api/chat/ws?token=x', // query refused
+  ]) {
+    assert.throws(() => assertLoadWsUrl(url, declared),
+      /LOADTEST GUARD/, url);
+  }
 });
 
 test('mixed script exports an exec function per operation family', () => {
@@ -244,4 +278,13 @@ test('gates: declared per family; stress aborts, mixed records', () => {
   assert.equal(gate.threshold, 'rate<0.01');
   assert.equal(gate.abortOnFail, true);
   assert.equal(gate.delayAbortEval, '60s');
+  // Smoke runs 4 read families and no WS: no gates on empty metrics.
+  const smoke = buildThresholds('smoke');
+  assert.deepEqual(Object.keys(smoke).sort(), [
+    'checks', 'http_req_duration{op:browse}',
+    'http_req_duration{op:detail}', 'http_req_duration{op:meta}',
+    'http_req_duration{op:search}', 'http_req_failed',
+    'http_req_failed{op:browse}', 'http_req_failed{op:detail}',
+    'http_req_failed{op:meta}', 'http_req_failed{op:search}',
+  ]);
 });

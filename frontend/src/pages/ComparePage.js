@@ -76,12 +76,13 @@ function ListingCompare({ ids, country }) {
     const { tr } = useI18n();
     const [data, setData] = useState(null);
     const [state, setState] = useState("loading");
+    const idsKey = ids.join(",");
     useEffect(() => {
         let cancelled = false;
         setState("loading");
         syncCompareFromAccount().catch(() => {});
         api.get("/compare/listings", {
-            params: { ids: ids.join(","), ...(country ? { country } : {}) },
+            params: { ids: idsKey, ...(country ? { country } : {}) },
         }).then(({ data: payload }) => {
             if (cancelled) return;
             setData(isRecord(payload) ? payload : null);
@@ -91,7 +92,7 @@ function ListingCompare({ ids, country }) {
             }
         }).catch(() => { if (!cancelled) setState("error"); });
         return () => { cancelled = true; };
-    }, [ids.join(","), country]);
+    }, [idsKey, country]);
     const items = recordList(getField(data, "items"), 4);
     const missing = Array.isArray(getField(data, "missing_ids"))
         ? data.missing_ids.slice(0, 4) : [];

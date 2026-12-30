@@ -7,13 +7,13 @@
 // VUs, Hibernation is not wired — stop, fix before any ad spend.
 import ws from "k6/ws";
 import { check, sleep } from "k6";
-const URL = __ENV.WS_URL;
-if (!URL || !__ENV.AUTH_TOKEN || !__ENV.CONVERSATION_ID)
-  throw new Error("WS_URL, AUTH_TOKEN, CONVERSATION_ID required (staging)");
-if (/(shaary\.net|alhraj\.online|alhrajplus\.com)/.test(URL))
-  throw new Error("Refusing production host: load tests never run on production (no override)");
-if (!/staging|localhost|127\.0\.0\.1/.test(URL))
-  throw new Error("Refusing WS load against non-staging host");
+import { assertLoadWsUrl } from "../../loadtest/lib/guard.js";
+// The old substring checks accepted any host whose URL merely
+// contained "staging" (e.g. in the path); the shared guard parses
+// the exact hostname instead.
+const URL = assertLoadWsUrl(__ENV.WS_URL, __ENV);
+if (!__ENV.AUTH_TOKEN || !__ENV.CONVERSATION_ID)
+  throw new Error("AUTH_TOKEN, CONVERSATION_ID required (staging)");
 export const options = { vus: Number(__ENV.VUS || 100), duration: __ENV.DURATION || "2m",
   thresholds: { checks: ["rate>0.99"] } };
 export default function () {

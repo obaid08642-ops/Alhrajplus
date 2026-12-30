@@ -97,6 +97,7 @@ function makeDb() {
     '0041_listing_risk_score.sql',
     // 0042: draft-publish writes moderation_flags_json.
     '0042_listing_moderation_flags.sql',
+    '0070_phase3_review_car_share_expiry.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url),
       'utf8'));
@@ -358,6 +359,12 @@ test('cars: CRUD, records, share, dedupe, isolation, malformed', async () => {
   })).json();
   assert.equal(shareOn.share.enabled, true);
   assert.ok(shareOn.share.token.length >= 20);
+  // U-099: share link always carries an expiry (~30d default).
+  assert.ok(Date.parse(shareOn.share.expires_at) > Date.now() + 29 * 86400000);
+  const shareBadDays = await call(db, `/api/users/me/cars/${car.id}/share`, {
+    method: 'PUT', headers: eg, body: body({ enabled: true, expires_in_days: 999 }),
+  });
+  assert.equal(shareBadDays.status, 422);
   const shareBad = await call(db, `/api/users/me/cars/${car.id}/share`, {
     method: 'PUT', headers: eg, body: body({ enabled: 'yes' }),
   });
@@ -366,6 +373,7 @@ test('cars: CRUD, records, share, dedupe, isolation, malformed', async () => {
     method: 'PUT', headers: eg, body: body({ enabled: false }),
   })).json();
   assert.equal(shareOff.share.token, null);
+  assert.equal(shareOff.share.expires_at, null);
 
   // Malformed / huge / wrong-country echo never crash.
   for (const badBody of ['{oops', body({ payload: 'x' }),

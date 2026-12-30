@@ -143,18 +143,40 @@ export interface AbuseRateLimit { scope: string; limit: number; windowMs: number
  * see the file header for the honest scope; durable D1 quotas and
  * WAF rules remain the global layer.
  */
+/** Agent/MCP cap: the SAME value the OpenAPI document publishes
+ *  (x-rate-limit.agent_search_and_mcp_per_ip_per_minute, env
+ *  RATE_LIMIT_AGENT, default 60). Before this the document claimed
+ *  60 (or the env value) while the router enforced a hard-coded
+ *  120 for agent/search and a shared 60 bucket for MCP, so the
+ *  published limit was not the enforced one. Parsing mirrors
+ *  phase7-seo openApi(): 1-6 digits, else the 60 default. */
+export function agentRateLimit(env: unknown): number {
+  let raw: unknown;
+  try {
+    raw = env !== null && typeof env === 'object'
+      ? (env as Record<string, unknown>).RATE_LIMIT_AGENT : undefined;
+  } catch { raw = undefined; }
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  return /^\d{1,6}$/.test(text) ? Number(text) : 60;
+}
+
 export function abuseRateLimitFor(
-  method: unknown, pathname: unknown,
+  method: unknown, pathname: unknown, env?: unknown,
 ): AbuseRateLimit | null {
   if (typeof method !== 'string' || typeof pathname !== 'string'
       || pathname.length === 0 || pathname.length > 2048) return null;
   const m = method.toUpperCase();
+  if (m === 'POST' && pathname === '/api/mcp') {
+    return { scope: 'agent-mcp', limit: agentRateLimit(env), windowMs: 60_000 };
+  }
   if (m === 'POST' && (
-    pathname === '/api/mcp' || pathname === '/api/listings/discovery-preview'
+    pathname === '/api/listings/discovery-preview'
     || /^\/api\/shares\/[^/]+\/open$/.test(pathname)
   )) return { scope: 'public-write', limit: 60, windowMs: 60_000 };
-  if (m === 'GET' && (pathname === '/api/agent/search'
-      || pathname === '/api/discovery/listings')) {
+  if (m === 'GET' && pathname === '/api/agent/search') {
+    return { scope: 'agent-search', limit: agentRateLimit(env), windowMs: 60_000 };
+  }
+  if (m === 'GET' && pathname === '/api/discovery/listings') {
     return { scope: 'agent-search', limit: 120, windowMs: 60_000 };
   }
   if (m === 'POST' && pathname === '/api/seo/indexnow/resubmit-all') {

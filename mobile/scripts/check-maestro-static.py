@@ -2,7 +2,7 @@
 """Static Maestro coverage guard (no device): appId, runner parity,
 guest+auth flow testIDs exist in mobile source, login-subflow
 cold-start contract, full-suite env completeness in both runners.
-Run from repo root: python3 mobile/scripts/check-maestro-static.py
+Run from anywhere: python3 mobile/scripts/check-maestro-static.py
 Every flows/*.yaml must be wired: guest-listed in both runners,
 auth (login subflow, full suite), or the two documented full-only
 guest-tagged flows (11/14, need E2E_SELLER_ID). A flow outside
@@ -14,7 +14,7 @@ inside a runFlow gated `platform: Android` (iOS has no Back key; the
 iOS branch must use edge-swipe / backdrop tap / hideKeyboard)."""
 import glob, os, re, sys
 
-ROOT = os.getcwd()
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 fail, warn = [], []
 
 # Source = mobile/src + mobile/App.js only. The old mobile/**/*.js

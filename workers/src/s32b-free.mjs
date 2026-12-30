@@ -193,7 +193,7 @@ export function validateGiveaway(raw, category, title = '', description = '') {
 }
 
 /** Labelled intentional-zero block for cards/detail, or null. Only a
- *  stored 0068 giveaway row (kind + free price type + zero minor)
+ *  stored 0067 giveaway row (kind + free price type + zero minor)
  *  earns the label; a legacy missing/symbolic price never does. */
 export function giveawayPublicBlock(row) {
   const r = isRecord(row) ? row : {};

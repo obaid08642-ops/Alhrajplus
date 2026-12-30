@@ -1,8 +1,8 @@
 -- S32b free growth (U-082/U-083): free showroom/agency entities,
 -- giveaway/reuse section. Completely free: no plan/subscription/fee
 -- columns exist; earned referral coins (0051) untouched. Country
--- isolation on every table. Number 0068 coordinated after 0067;
--- parallel slices may renumber at merge simulation.
+-- isolation on every table. Number 0067 follows 0066
+-- (renumbered from 0068 at the big-PR3 merge simulation).
 
 CREATE TABLE IF NOT EXISTS seller_entities (
   id           TEXT PRIMARY KEY,

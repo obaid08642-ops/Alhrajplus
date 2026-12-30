@@ -136,3 +136,9 @@ favour of main's canonical files), and S32b takes
 The next free number is `0069`; claim it only after checking open PR
 file lists. Apply 0066, then 0067, then 0068 in lexical order before
 deploying code that reads them.
+
+## Update 2026-12-30 (review-fix integration)
+`0069_perf_price_card_indexes.sql` (price-sort/card indexes) and
+`0070_phase3_review_car_share_expiry.sql` (car-share expiry; renumbered
+from a duplicate 0069). Next free number is `0071`. Apply 0069 then
+0070 in lexical order before deploying code that reads them.

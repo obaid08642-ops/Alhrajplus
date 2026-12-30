@@ -680,8 +680,8 @@ async function dealPost(
     ? ` — ${formatMinor(listing.price_minor, String(listing.currency_code ?? ''))} ${String(listing.currency_code ?? '')}`
     : '';
   const text = langRaw === 'ar'
-    ? `🔥 ${listing.title}${priceText}\n${listingUrl}`
-    : `🔥 ${listing.title}${priceText}\n${listingUrl}`;
+    ? `${listing.title}${priceText}\n${listingUrl}`
+    : `${listing.title}${priceText}\n${listingUrl}`;
   const enc = encodeURIComponent(text);
   const encUrl = encodeURIComponent(listingUrl);
   return jsonNoStore({

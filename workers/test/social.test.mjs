@@ -332,6 +332,11 @@ test('recommended: guest, 60% category + trending fill, country isolation', asyn
   res = await call(env, '/api/listings/recommended?country=EG&category_id=cat-sa-vehicles&limit=2');
   body = await res.json();
   assert.ok(body.items.every((i) => i.country_code === 'EG'));
+  // U-109: personalize=0 ignores the category slice (pure trending).
+  res = await call(env, '/api/listings/recommended?country=EG&category=vehicles&limit=5&personalize=0');
+  body = await res.json();
+  assert.ok(body.items.every((i) => i.recommended_reason === 'trending'));
+  assert.equal(body.items[0].id, 'eg-home-hot');
   // limit clamp + malformed
   res = await call(env, '/api/listings/recommended?country=EG&limit=100');
   assert.ok((await res.json()).items.length <= 20);
@@ -401,6 +406,10 @@ test('story create/delete/view: auth gates, owner-only, deduped view', async () 
   assert.equal(body.status, 'pending_review'); // moderation parity
   assert.equal(body.country_code, 'EG');
   const createdId = body.id;
+  // U-122: story expires ~24h after creation, never permanent.
+  const storyRow = db.prepare('SELECT expires_at, created_at FROM listings WHERE id = ?').get(createdId);
+  assert.ok(storyRow.expires_at > storyRow.created_at + 23 * 3600000);
+  assert.ok(storyRow.expires_at <= storyRow.created_at + 25 * 3600000);
   res = await post(env, '/api/listings/stories', h, {
     title: 'قصة أجنبية', category_id: 'cat-sa-vehicles', city_id: 'city-cairo', price_minor: 100,
   });

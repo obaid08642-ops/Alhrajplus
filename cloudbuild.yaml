@@ -1,3 +1,5 @@
+# RETIRED (S24/U-064): legacy Python/Mongo Cloud Run path, do not deploy.
+# Workers/D1 only; see docs/backend-truth/SOURCE-OF-TRUTH.md.
 # Google Cloud Build config — builds Docker image and deploys to Cloud Run
 # Trigger: push to main branch (set up via Cloud Build → Triggers)
 #

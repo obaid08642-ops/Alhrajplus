@@ -102,7 +102,7 @@ function useCatalog(params) {
 
 function CarForm({ onSaved }) {
     const { tr: rawTr } = useI18n();
-    const tr = (v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } };
+    const tr = useCallback((v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } }, [rawTr]);
     const [form, setForm] = useState({ brand: "", model: "", trim: "", year: "", mileage_km: "", plate: "" });
     const brands = useCatalog({});
     const models = useCatalog(form.brand ? { brand: form.brand } : { brand: "__none__" });
@@ -157,7 +157,7 @@ function CarForm({ onSaved }) {
 
 function CarCard({ car: summaryCar, onChanged }) {
     const { tr: rawTr } = useI18n();
-    const tr = (v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } };
+    const tr = useCallback((v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } }, [rawTr]);
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     // Round16-D: the list endpoint returns SUMMARY cars (no
@@ -345,7 +345,7 @@ function CarCard({ car: summaryCar, onChanged }) {
 
 export default function MyCarsPage() {
     const { tr: rawTr } = useI18n();
-    const tr = (v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } };
+    const tr = useCallback((v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } }, [rawTr]);
     const [cars, setCars] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -389,7 +389,7 @@ export default function MyCarsPage() {
 
 export function CarReportPage() {
     const { tr: rawTr } = useI18n();
-    const tr = (v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } };
+    const tr = useCallback((v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } }, [rawTr]);
     const { carId } = useParams();
     const [params] = useSearchParams();
     const [report, setReport] = useState(null);

@@ -241,7 +241,8 @@ export default function SearchScreen({
     // Backend caps /listings at 20/page; asking for the cap makes a
     // full page recognisable for load-more.
     const p = {
-      limit: LISTINGS_PAGE_LIMIT
+      limit: LISTINGS_PAGE_LIMIT,
+      view: "card"
     };
     if (textOf(q, 200)) p.q = textOf(q, 200);
     if (idOf(filters.category)) p.category = idOf(filters.category);

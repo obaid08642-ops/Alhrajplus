@@ -2,7 +2,7 @@
  "generated_by": "tools/route_table_index.py (S24/U-101)",
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
-  "routes": 656,
+  "routes": 657,
   "tables": 174,
   "orphans": 0
  },
@@ -3450,6 +3450,17 @@
    "sources": [
     "phase7-seo.ts",
     "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/duplicate-check",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
    ]
   },
   {

@@ -17,7 +17,8 @@ import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
 import {
-    APPEAL_DENY_LABELS, APPEAL_STATUS_LABELS, QUALITY_COMPONENT_LABELS,
+    APPEAL_DENY_LABELS, APPEAL_STATUS_LABELS, DUPLICATE_REASON_LABELS,
+    QUALITY_COMPONENT_LABELS,
     QUALITY_GRADE_LABELS, QUALITY_TIP_LABELS, RECONFIRM_REASON_LABELS,
     REJECTION_REASON_LABELS, REPORT_STATUS_LABELS, confirmedAvailableAt,
     gradeForScore, isAppealable, isRejectedListing, labelKey,
@@ -230,6 +231,54 @@ export function QualityScorePanelMobile(props) { const { palette } = useThemeMod
             )}
             <Text style={s.finePrint}>
                 {t("درجة إرشادية من اكتمال ما كتبته فقط؛ ليست تحققًا ولا تضمن ترتيبًا.")}
+            </Text>
+        </View>
+    );
+}
+
+/** Pre-publish duplicate warning (POST /listings/duplicate-check):
+ *  own live listings only, advisory, failure renders nothing. */
+export function DuplicateWarningPanelMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);  const safeProps = recOf(props); const draft = recOf(safeProps.draft); const countryCode = idOf(safeProps.countryCode);
+    const t = tOf(recOf(useI18n()).t);
+    const [matches, setMatches] = useState([]);
+    const seqRef = useRef(0);
+    const draftKey = (() => { try { return textOf(JSON.stringify(draft), 20000); } catch { return "{}"; } })();
+    useEffect(() => {
+        const seq = ++seqRef.current;
+        let body;
+        try { body = JSON.parse(draftKey); } catch (_) { return undefined; }
+        if (!body.title || String(body.title).trim().length < 8) { setMatches([]); return undefined; }
+        const tid = setTimeout(() => {
+            api.post("/listings/duplicate-check",
+                { ...recOf(body), country_code: countryCode || undefined })
+                .then((res) => { if (seqRef.current !== seq) return;
+                    const data = recOf(recOf(res).data);
+                    setMatches(arrOf(data.matches)); })
+                .catch(() => { if (seqRef.current === seq) setMatches([]); });
+        }, 700);
+        return () => clearTimeout(tid);
+    }, [draftKey, countryCode]);
+    const rows = rowsOf(matches).slice(0, 5);
+    if (!rows.length) return null;
+    return (
+        <View testID="duplicate-warning-panel" style={s.panel} accessibilityLiveRegion="polite">
+            <View style={s.rowWrap}>
+                <TriangleAlert size={16} color={palette.warning || palette.primaryHover} />
+                <Text style={s.panelTitle}>{t("يبدو أن لديك إعلانًا مشابهًا منشورًا بالفعل")}</Text>
+            </View>
+            {rows.map((m) => {
+                const reasons = stringsOf(arrOf(m.reasons)
+                    .map((r) => labelKey(DUPLICATE_REASON_LABELS, r)).filter(Boolean), 200);
+                return (
+                    <Text key={idOf(m.id)} style={s.mutedNote}>
+                        {textOf(m.title, 200) || idOf(m.id)}
+                        {Number.isFinite(m.similarity) ? ` · ${t("تشابه")} ${pctOf(m.similarity)}%` : ""}
+                        {reasons.length ? ` · ${reasons.map((k) => t(k)).join(" · ")}` : ""}
+                    </Text>
+                );
+            })}
+            <Text style={s.mutedNote}>
+                {t("قد يُرفض الإعلان المكرر — عدّل إعلانك الحالي بدل نشر نسخة ثانية، أو تابع النشر إن كان منتجًا مختلفًا.")}
             </Text>
         </View>
     );

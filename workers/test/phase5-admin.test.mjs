@@ -398,6 +398,12 @@ test('data-integrity: dry-run default, confirm to apply, rollback restores', asy
   });
   assert.equal(rollback.json.applied.restored_listings, 1);
   assert.equal(db.prepare("SELECT status FROM listings WHERE id='l-expired'").get().status, 'active');
+  // Server run ledger: rollback target survives a panel reload.
+  const after = await call(db, '/api/admin/data-integrity', { tok: admin });
+  assert.ok(Array.isArray(after.json.recent_runs));
+  assert.ok(after.json.recent_runs.some((r) => r.id === applied.json.id
+    && r.dry_run === false && r.rollback_of === null));
+  assert.ok(after.json.recent_runs.some((r) => r.rollback_of === applied.json.id));
 });
 
 test('cron fail-closed; expires listings, clears legacy markers, legacy coins frozen', async () => {

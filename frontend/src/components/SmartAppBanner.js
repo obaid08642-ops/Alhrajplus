@@ -83,7 +83,6 @@ export default function SmartAppBanner() {
         const path = window.location.pathname + window.location.search;
         const deepLink = `shaary:/${path}`;
         const start = Date.now();
-        // eslint-disable-next-line no-undef
         window.location.href = deepLink;
         if (fallbackTimer.current) clearTimeout(fallbackTimer.current);
         fallbackTimer.current = setTimeout(() => {

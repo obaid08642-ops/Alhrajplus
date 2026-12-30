@@ -291,10 +291,10 @@ def deal_post(listing, *, site, canonical_url, channel="whatsapp",
         tags.append(brand_tag)
     facts = " • ".join(x for x in (price, city) if x)
     if lang == "ar":
-        lines = [f"🔥 {title}"] + ([facts] if facts else []) + [
+        lines = [f"{title}"] + ([facts] if facts else []) + [
             "التفاصيل والصور والتواصل مع البائع:", url, " ".join(tags)]
     else:
-        lines = [f"🔥 {title}"] + ([facts] if facts else []) + [
+        lines = [f"{title}"] + ([facts] if facts else []) + [
             "Details, photos and seller contact:", url, " ".join(tags)]
     text = "\n".join(lines)
     images = listing.get("images") or []
