@@ -42,7 +42,9 @@ from typing import BinaryIO, Optional
 from urllib.parse import quote, unquote, urlparse
 
 PROVIDERS = ("cloudinary", "r2")
-FOLDERS = ("listings", "stories", "avatars", "ads", "chat", "resumes")
+# U-013: no "ads" upload folder (paid banners/affiliate removed);
+# legacy ad creatives stay in REFERENCE_FIELDS below for cleanup scans.
+FOLDERS = ("listings", "stories", "avatars", "chat", "resumes")
 RESOURCE_TYPES = ("image", "video", "raw")
 
 # Server-side caps mirror the clients (PostListing/PostScreen):

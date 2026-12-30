@@ -54,7 +54,8 @@ LANES = ("critical", "normal", "bulk")
 # Time-sensitive or trust/safety outcomes the user must see now.
 CRITICAL_TYPES = frozenset({
     "incoming_call", "new_message",
-    "auction_outbid", "auction_buy_now", "viewing",
+    "auction_outbid", "auction_buy_now", "auction_won",
+    "auction_ended", "auction_bid", "viewing",
     "kyc_rejected", "kyc_revoked",
     "listing_rejected", "moderation_flagged",
     "ai_moderation_flagged", "listing_appeal_decided",

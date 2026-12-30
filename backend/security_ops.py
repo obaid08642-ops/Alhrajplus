@@ -142,12 +142,6 @@ def _ix(collection, keys, **kwargs):
 #   duplicates; ensure_security_indexes isolates and logs that per index
 #   instead of crashing startup — duplicates then need a data cleanup.
 INDEX_REGISTRY = (
-    # ads: public list {active, placement?, country_code?} sort created_at
-    # desc; impression/click/admin by id.
-    _ix("ads", (("id", ASC),), unique=True),
-    _ix("ads", (("active", ASC), ("created_at", DESC))),
-    # Public ad serving filters by placement + country (Phase 7 closure).
-    _ix("ads", (("placement", ASC), ("country_code", ASC))),
     # ai_usage_events: admin usage report scans/sorts by created_at.
     _ix("ai_usage_events", (("created_at", DESC),)),
     # ai_chats: history {session_id} sort created_at desc; owner binding
