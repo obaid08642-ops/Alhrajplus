@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { confirmDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const safeCount = (v, cap = 1000000000) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(cap, Math.floor(n)) : 0; };
@@ -75,7 +76,9 @@ export default function DataIntegrityPanel() {
         finally { busyRef.current = false; setBusy(false); }
     };
 
-    if (!data) return <div className="p-6 text-center font-arabic">{loadError || tr("جاري التحميل...")}</div>;
+    if (!data) return loadError
+        ? <AdminLoadError message={loadError} onRetry={load} testId="data-integrity-load-error" />
+        : <div className="p-6 text-center font-arabic">{tr("جاري التحميل...")}</div>;
     const summary = isRecord(data.summary) ? data.summary : {};
     const issuesTotal = safeCount(data.issues_total) + safeCount(data.listings_without_country) + safeCount(data.users_without_country) + safeCount(summary.city_country_mismatch) + safeCount(summary.currency_country_mismatch);
     const sampleIssues = safeIssues(data.sample_issues);

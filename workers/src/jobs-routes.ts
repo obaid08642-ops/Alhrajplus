@@ -13,6 +13,7 @@
 // answer 401 auth_required (sign-in sheet + return to action); browsing
 // employers/entities needs no account. Applying is always free: no fee
 // field is read, stored or charged anywhere in this module.
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -455,6 +456,7 @@ async function requireActor(
   }
   const routed = dbForCountry(env, user.country_code) ?? db;
   if (!dbSane(routed)) return { error: internalError() };
+  applyAdminMfaDowngrade(env, auth, user);
   return { user, db: routed };
 }
 const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);

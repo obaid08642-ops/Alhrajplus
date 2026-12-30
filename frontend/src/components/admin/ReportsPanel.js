@@ -5,6 +5,7 @@ import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { ReportTimeline, useDateFmt } from "@/components/seller/SellerOpsBits";
 import Pagination from "@/components/admin/Pagination";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 import {
     REPORT_CATEGORY_LABELS, REPORT_OUTCOMES_FOR, REPORT_OUTCOME_LABELS,
     REPORT_SEVERITY_LABELS, REPORT_STATUS_LABELS, isReportTerminal,
@@ -177,10 +178,10 @@ export default function ReportsPanel({ country = "ALL" }) {
                     <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
-            {error && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
+            {error && <AdminLoadError message={error} onRetry={reload} testId="reports-load-error" />}
             {loading && reports.length === 0 ? (
                 <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div>
-            ) : reports.length === 0 ? (
+            ) : error ? null : reports.length === 0 ? (
                 <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body">{tr("لا توجد بلاغات")}</div>
             ) : reports.map((r) => {
                 const isOpen = expanded === r.id;

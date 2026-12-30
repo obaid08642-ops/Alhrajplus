@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { RefreshCw } from "lucide-react";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 // Rows are server-controlled: a null row or an object-valued field used to
 // crash the panel (React cannot render objects) and unbounded/bidi text
@@ -21,17 +22,18 @@ const rowKey = (r, i) => {
 export default function AdminBuyRequestsPanel() {
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const seq = useRef(0);
     const load = useCallback(async () => {
         // Double-tap / overlapping refreshes: only the newest request may
         // write state, so a slow stale response cannot overwrite fresh rows.
         const ticket = ++seq.current;
-        setLoading(true);
+        setLoading(true); setLoadError("");
         try {
             const r = await api.get("/buy-requests", { params: { limit: 200 } });
             if (seq.current === ticket) setRows(safeRows(r && typeof r === "object" ? r.data : null));
-        } catch (_) {
-            if (seq.current === ticket) setRows([]);
+        } catch (e) {
+            if (seq.current === ticket) { setRows([]); setLoadError(cleanText(e?.response?.data?.detail, 300) || tr("تعذر تحميل البيانات")); }
         } finally {
             if (seq.current === ticket) setLoading(false);
         }
@@ -51,8 +53,9 @@ export default function AdminBuyRequestsPanel() {
                     <RefreshCw aria-hidden="true" className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
+            {loadError && !loading && <AdminLoadError message={loadError} onRetry={load} testId="buy-requests-load-error" />}
             <div className="grid gap-3">
-                {!loading && rows.length === 0 && (
+                {!loading && !loadError && rows.length === 0 && (
                     <div className="p-8 text-center text-[var(--text-muted)] bg-[var(--surface)] border border-[var(--border)] rounded-2xl">{tr("لا توجد بيانات بعد")}</div>
                 )}
                 {rows.map((r, i) => (

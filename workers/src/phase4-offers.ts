@@ -25,6 +25,7 @@
 // offer-to-interested,deal-confirmation,deal-receipt}). Group A is
 // the single owner of follower-offer/offer-to-interested/
 // deal-confirmation/deal-receipt (group C duplicates removed).
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -471,6 +472,7 @@ async function requireActor(
   }
   const actorDb: unknown = dbForCountry(env, user.country_code) ?? db;
   if (!dbShapeOk(actorDb)) return { error: internalError() };
+  applyAdminMfaDowngrade(env, auth, user as { role?: unknown });
   return { user: user as unknown as UserRow,
     db: actorDb as D1Database, country: user.country_code, env };
 }

@@ -265,14 +265,15 @@ export function userReviewFlags(stats, user) {
   return flags;
 }
 
-// Current enforced permission model, stated honestly: the backend has
-// admin/user roles today; finer roles are a backend decision, so the
-// UI shows what is actually enforced instead of inventing roles.
+// Current enforced permission model (S07 RBAC): admin = full console;
+// moderator = listings/reports/listing-questions in their own country
+// only (workers MODERATOR_PREFIXES + country pinning); user = none.
 export const PERMISSION_MATRIX = Object.freeze([
-  { capability: "لوحة الإدارة كاملة (كل الأقسام)", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
-  { capability: "حظر/توثيق المستخدمين", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
-  { capability: "منح/إزالة صلاحية أدمن", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
-  { capability: "تحكمات الموقع وأعلام الميزات", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
-  { capability: "سجلات إجراءات الإدارة", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
-  { capability: "نشر إعلان والتواصل المباشر", admin: true, user: true }, // i18n-data: label key, translated at render via tr()
+  { capability: "لوحة الإدارة كاملة (كل الأقسام)", admin: true, moderator: false, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "إشراف الإعلانات والأسئلة والبلاغات في دولته فقط", admin: true, moderator: true, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "حظر/توثيق المستخدمين", admin: true, moderator: false, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "منح/إزالة صلاحية أدمن", admin: true, moderator: false, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "تحكمات الموقع وأعلام الميزات", admin: true, moderator: false, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "سجلات إجراءات الإدارة", admin: true, moderator: false, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "نشر إعلان والتواصل المباشر", admin: true, moderator: true, user: true }, // i18n-data: label key, translated at render via tr()
 ].map((r) => Object.freeze(r)));

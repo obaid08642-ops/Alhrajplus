@@ -24,6 +24,7 @@
 // String()/trim()/case coerced into a different country, id or state, a
 // write only reports success on the exact expected change count, and any
 // unexpected throw inside an owned route is a generic 500.
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -309,7 +310,7 @@ type AuthShape =
   | { state: 'none' }
   | { state: 'invalid' }
   | { state: 'unverifiable' }
-  | { state: 'valid'; claims: { sub: string; country: string; role: string } };
+  | { state: 'valid'; claims: { sub: string; country: string; role: string }; mfaVerifiedAt: number | null };
 function authShape(raw: unknown): AuthShape | null {
   if (!isPlain(raw)) return null;
   if (raw.state === 'none' || raw.state === 'invalid' || raw.state === 'unverifiable') {
@@ -320,7 +321,9 @@ function authShape(raw: unknown): AuthShape | null {
   if (typeof sub !== 'string' || !ID_RE.test(sub)) return { state: 'invalid' };
   if (!isExactCountry(country)) return { state: 'invalid' };
   if (typeof role !== 'string' || !ROLES.has(role)) return { state: 'invalid' };
-  return { state: 'valid', claims: { sub, country, role } };
+  const stamp = (raw as Record<string, unknown>).mfaVerifiedAt;
+  return { state: 'valid', claims: { sub, country, role },
+    mfaVerifiedAt: typeof stamp === 'number' ? stamp : null };
 }
 
 async function requireActor(
@@ -355,6 +358,7 @@ async function requireActor(
   if (user.status !== 'active') {
     return { error: errorJson(403, 'account_not_active', 'account_not_active') };
   }
+  applyAdminMfaDowngrade(env, auth, user);
   return { user, db };
 }
 const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const cleanText = (value, max = 120) => (typeof value === "string" || typeof value === "number" ? String(value).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, max) : "");
 const safeCount = (value) => { const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN; return Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 1000000000) : 0; };
@@ -72,6 +73,7 @@ export default function MonitoringPanel() {
         finally { alertRef.current = false; setAlertSending(false); }
     };
     if (loading && !data) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
+    if (error && !data) return <AdminLoadError message={error} onRetry={load} testId="monitoring-load-error" />;
     const latest = data?.latest && typeof data.latest === "object" && !Array.isArray(data.latest) ? data.latest : null;
     const statusStyles = { healthy: "bg-emerald-500/10 text-emerald-700", degraded: "bg-amber-500/10 text-amber-700", down: "bg-red-500/10 text-red-700" };
     const statusLabel = { healthy: tr("سليم"), degraded: tr("بحاجة إلى متابعة"), down: tr("عطل") };
@@ -95,7 +97,7 @@ export default function MonitoringPanel() {
             </div>
             <p className="mt-4 text-xs text-[var(--text-muted)] font-arabic-body">{tr("آخر فحص:")} {formatWhen(latest?.checked_at)} · {data?.email_alerts_configured ? tr("تنبيه البريد مفعّل") : tr("تنبيه البريد يحتاج إعداد Resend والبريد الإداري")}</p>
             {alertResult && <p className="mt-3 text-xs font-arabic text-[var(--text)]" data-testid="admin-monitoring-test-alert-result" role="status">{alertResult}</p>}
-            {error && <p className="mt-3 text-xs text-red-600 font-arabic">{error}</p>}
+            {error && <div className="mt-3"><AdminLoadError message={error} onRetry={load} testId="monitoring-load-error" /></div>}
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
             {checks.map((check) => <div key={check.name} className={`rounded-xl border p-4 ${check.ok ? (check.warning ? "border-amber-400/40 bg-amber-50/30" : "border-emerald-400/30 bg-emerald-50/30") : "border-red-400/40 bg-red-50/30"}`}>

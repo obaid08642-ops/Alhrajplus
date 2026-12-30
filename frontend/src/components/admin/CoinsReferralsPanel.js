@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import api from "@/lib/api";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 import { tr } from "@/contexts/I18nContext";
 import {
   fill, normalizeAdminReferrals, normalizeEconomyConfig,
@@ -52,6 +53,7 @@ export default function CoinsReferralsPanel() {
   const [reasons, setReasons] = useState({});
   const [busyId, setBusyId] = useState("");
   const [errorId, setErrorId] = useState("");
+  const [loadError, setLoadError] = useState("");
   const seqRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -72,6 +74,8 @@ export default function CoinsReferralsPanel() {
     } else {
       setRows(null);
     }
+    setLoadError(rowsRes.status === "rejected" || cfgRes.status === "rejected"
+      ? tr("تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى.") : "");
     setConfig(cfgRes.status === "fulfilled"
       ? normalizeEconomyConfig(cfgRes.value?.data) : null);
   }, [status, reviewStatus]);
@@ -115,6 +119,8 @@ export default function CoinsReferralsPanel() {
           <RefreshCw className="w-4 h-4" />
         </button>
       </div>
+
+      {loadError && <AdminLoadError message={loadError} onRetry={load} testId="coins-referrals-load-error" />}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[

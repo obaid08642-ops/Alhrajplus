@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { X, Download, Bookmark, CheckSquare } from "lucide-react";
-import { confirmDialog } from "@/lib/appDialog";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 import { USER_SEGMENTS, applyUserSegment, segmentCounts, sanitizeSavedViews, planBulkAction, toCsv, downloadCsv, userReviewFlags, safeCountryScope } from "@/lib/adminCrm";
 
 // safe-helpers-start
@@ -93,34 +94,44 @@ export default function UsersPanel({ country = "ALL" }) {
     const [deletionQueue, setDeletionQueue] = useState([]);
     const [eraseMsg, setEraseMsg] = useState("");
     const [activeUserId, setActiveUserId] = useState(null);
+    const [loadError, setLoadError] = useState("");
+    const [actionError, setActionError] = useState("");
+    const [deletionError, setDeletionError] = useState("");
 
     const [busyId, setBusyId] = useState("");
     const loadSeq = useRef(0);
     const busyRef = useRef(new Set());
     const reload = useCallback(async () => {
         const seq = ++loadSeq.current;
-        setLoading(true);
+        setLoading(true); setLoadError("");
         try {
             const effective = scope !== "ALL" ? { ...filters, country_code: scope } : filters;
             const { data } = await api.get("/admin/users", { params: safeUserParams(effective) });
             if (seq !== loadSeq.current) return;
             setUsers(normUsers(data));
-        } catch (_) { if (seq === loadSeq.current) setUsers([]); }
+        } catch (e) { if (seq === loadSeq.current) { setUsers([]); setLoadError(errText(e, tr("تعذر تحميل البيانات"))); } }
         finally { if (seq === loadSeq.current) setLoading(false); }
     }, [filters, scope]);
     const actRow = async (u, action) => {
         const id = safeId(u?.id);
         const actName = safeUserAction(action);
         if (!id || !actName || busyRef.current.has(id)) return;
+        let reason = "";
         if (actName === "ban") {
+            // Server requires a ban reason; collect it, then confirm
+            // explicitly naming the user and the reason (S07).
+            let entered = null;
+            try { entered = await promptDialog(`${tr("سبب حظر")} ${safeText(u?.name, 120)}`); } catch { return; }
+            reason = safeText(entered, 500).trim();
+            if (!reason) { setActionError(tr("سبب الحظر مطلوب ويُسجَّل في سجل الإدارة")); return; }
             let ok = false;
-            try { ok = await confirmDialog(`${tr("حظر هذا المستخدم؟")} ${safeText(u?.name, 120)} — ${tr("قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه بإلغاء الحظر.")}`); } catch { return; }
+            try { ok = await confirmDialog(`${tr("تأكيد حظر")} ${safeText(u?.name, 120)}؟\n${tr("السبب")}: ${reason}\n${tr("قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه بإلغاء الحظر.")}`); } catch { return; }
             if (!ok) return;
         }
         busyRef.current.add(id);
-        setBusyId(id);
-        try { await api.post(`/admin/users/${encodeURIComponent(id)}/${actName}`); await reload(); }
-        catch (_) { /* swallow */ }
+        setBusyId(id); setActionError("");
+        try { await api.post(`/admin/users/${encodeURIComponent(id)}/${actName}`, reason ? { reason } : {}); await reload(); }
+        catch (e) { setActionError(errText(e, tr("تعذر تنفيذ الإجراء"))); }
         finally { busyRef.current.delete(id); setBusyId(""); }
     };
     // Account hard-delete queue (2026-12-29): soft-deleted accounts
@@ -129,6 +140,7 @@ export default function UsersPanel({ country = "ALL" }) {
     // confirmed, admin-only server-side, and irreversible; accounts
     // also erase automatically after the 48h review window.
     const loadDeletionQueue = useCallback(async () => {
+        setDeletionError("");
         try {
             const { data } = await api.get("/admin/users/deletion-queue");
             const rows = Array.isArray(data?.items) ? data.items : [];
@@ -137,7 +149,7 @@ export default function UsersPanel({ country = "ALL" }) {
                 deleted_at: safeNum(r.deleted_at, 0, 9007199254740991),
                 eligible: r.eligible === true,
             } : null).filter(Boolean).slice(0, 100));
-        } catch (_) { setDeletionQueue([]); }
+        } catch (e) { setDeletionQueue([]); setDeletionError(errText(e, tr("تعذر تحميل البيانات"))); }
     }, []);
     const eraseAccount = async (row) => {
         const id = safeId(row?.id);
@@ -234,10 +246,13 @@ export default function UsersPanel({ country = "ALL" }) {
                 </div>
             )}
             {bulkMsg && <div role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{bulkMsg}</div>}
+            {actionError && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{actionError}</p>}
+            {loadError && !loading && <AdminLoadError message={loadError} onRetry={reload} testId="users-load-error" />}
             <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-3 space-y-2" data-testid="deletion-queue">
                 <h3 className="font-arabic font-black text-sm text-[var(--text)]">{tr("طلب حذف الحساب")} <span className="font-latin">({deletionQueue.length})</span></h3>
                 {eraseMsg && <div role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{eraseMsg}</div>}
-                {deletionQueue.length === 0 ? (
+                {deletionError ? <AdminLoadError message={deletionError} onRetry={loadDeletionQueue} testId="deletion-queue-error" />
+                : deletionQueue.length === 0 ? (
                     <div className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("لا توجد نتائج")}</div>
                 ) : deletionQueue.map((row) => (
                     <div key={row.id} className="flex flex-wrap items-center gap-2 border-t border-[var(--border)]/50 pt-2">
@@ -287,7 +302,7 @@ export default function UsersPanel({ country = "ALL" }) {
                                     </td>
                                 </tr>
                             ))}
-                            {visible.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-xs text-[var(--text-muted)]">{tr("لا توجد نتائج")}</td></tr>}
+                            {visible.length === 0 && !loadError && <tr><td colSpan={6} className="p-8 text-center text-xs text-[var(--text-muted)]">{tr("لا توجد نتائج")}</td></tr>}
                         </tbody>
                     </table>
                 </div>
@@ -311,9 +326,15 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
         return () => { cancelled = true; };
     }, [uid]);
 
+    const [drawerError, setDrawerError] = useState("");
     const actIdentity = async (verified) => {
         if (!uid || busyRef.current) return;
-        busyRef.current = true;
+        if (!verified) {
+            let ok = false;
+            try { ok = await confirmDialog(tr("تأكيد إلغاء توثيق هوية هذا المستخدم؟ ستُزال شارة التوثيق فورًا.")); } catch { return; }
+            if (!ok) return;
+        }
+        busyRef.current = true; setDrawerError("");
         setBusy(true);
         try {
             const safe = safeIdentity(idDays, idMethod);
@@ -322,26 +343,31 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
             const { data: fresh } = await api.get(`/admin/users/${encodeURIComponent(uid)}`);
             setData(normUserDetails(fresh));
             onChanged?.();
-        } catch (_) { /* swallow */ }
+        } catch (e) { setDrawerError(errText(e, tr("تعذر تنفيذ الإجراء"))); }
         finally { busyRef.current = false; setBusy(false); }
     };
 
     const act = async (action) => {
         const actName = safeUserAction(action);
         if (!uid || !actName || busyRef.current) return;
+        let reason = "";
         if (actName === "ban") {
+            let entered = null;
+            try { entered = await promptDialog(tr("سبب حظر هذا المستخدم")); } catch { return; }
+            reason = safeText(entered, 500).trim();
+            if (!reason) { setDrawerError(tr("سبب الحظر مطلوب ويُسجَّل في سجل الإدارة")); return; }
             let ok = false;
-            try { ok = await confirmDialog(tr("حظر هذا المستخدم؟ قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه.")); } catch { return; }
+            try { ok = await confirmDialog(`${tr("تأكيد حظر هذا المستخدم؟")}\n${tr("السبب")}: ${reason}\n${tr("قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه.")}`); } catch { return; }
             if (!ok) return;
         }
         busyRef.current = true;
-        setBusy(true);
+        setBusy(true); setDrawerError("");
         try {
-            await api.post(`/admin/users/${encodeURIComponent(uid)}/${actName}`);
+            await api.post(`/admin/users/${encodeURIComponent(uid)}/${actName}`, reason ? { reason } : {});
             const { data: fresh } = await api.get(`/admin/users/${encodeURIComponent(uid)}`);
             setData(normUserDetails(fresh));
             onChanged?.();
-        } catch (_) { /* swallow */ }
+        } catch (e) { setDrawerError(errText(e, tr("تعذر تنفيذ الإجراء"))); }
         finally { busyRef.current = false; setBusy(false); }
     };
 
@@ -354,6 +380,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                 </div>
                 {!data ? <div className="p-8 text-center font-arabic">{tr("جاري التحميل...")}</div> : data.error ? <div className="p-8 text-center text-red-500 font-arabic-body">{tr("تعذر تحميل البيانات")}</div> : (
                     <div className="p-4 space-y-4">
+                        {drawerError && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{drawerError}</p>}
                         <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] space-y-2">
                             <div className="flex items-center gap-3">
                                 {data.user?.avatar_url

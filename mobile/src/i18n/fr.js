@@ -2716,4 +2716,6 @@ module.exports = {
     "سجّل دخولك لعرض عملاتك المكتسبة ودعواتك": "Connectez-vous pour voir vos pièces gagnées et invitations",
     "لا توجد باقات تمييز متاحة حالياً.": "Aucun forfait de mise en avant n'est disponible actuellement.",
     "ترقية الظهور": "Amélioration de visibilité",
+    "كلمة المرور الحالية": "Mot de passe actuel",
+    "أدخل كلمة المرور الحالية لتأكيد هويتك قبل تفعيل التحقق بخطوتين": "Saisissez votre mot de passe actuel pour confirmer votre identité avant d'activer l'authentification à deux facteurs",
 };

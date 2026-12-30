@@ -31,7 +31,7 @@ Workers-new names (not read by legacy backend, already in env.ts):
 |---|---|---|---|---|
 
 | `ADMIN_EMAIL` | keep | 1 | var | canonical admin seed/identity |
-| `ADMIN_MFA_REQUIRED` | keep | 1 | var |  |
+| `ADMIN_MFA_REQUIRED` | keep | 1 | var | S07 enforced: `true`/`1`/`on`/`yes` = admin staff privilege only via MFA-verified session (migration 0051 stamp); owner activates after enrolling MFA + planting `MFA_ENCRYPTION_KEY`, else admins downgrade to user on staff routes |
 | `ADMIN_PASSWORD` | keep | 1 | secret | seed only; rotate after first seed, never a login backdoor |
 | `AI_PROVIDER_ORDER` | keep | 2 | var |  |
 | `AI_USAGE_PRICES_JSON` | keep | 5 | var |  |

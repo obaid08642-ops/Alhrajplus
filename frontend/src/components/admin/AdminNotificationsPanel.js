@@ -4,6 +4,7 @@ import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { Bell, Sparkles, CheckCircle2, Clock, Target, X } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 
 // Malformed-payload guards: template/schedule/suggestion rows and form
@@ -37,6 +38,8 @@ export default function AdminNotificationsPanel() {
     const [schedBusy, setSchedBusy] = useState(false);
     const [recurrence, setRecurrence] = useState("none");
     const [templates, setTemplates] = useState([]);
+    const [templatesError, setTemplatesError] = useState("");
+    const [schedulesError, setSchedulesError] = useState("");
     const [templateName, setTemplateName] = useState("");
     const [editingTemplateId, setEditingTemplateId] = useState(null);
     const [editingScheduleId, setEditingScheduleId] = useState(null);
@@ -66,10 +69,11 @@ export default function AdminNotificationsPanel() {
     };
     const loadTemplates = async () => {
         const seq = ++loadSeqRef.current.templates;
+        setTemplatesError("");
         try {
             const { data } = await api.get("/admin/notifications/templates");
             if (seq === loadSeqRef.current.templates) setTemplates(normTemplates(isRecord(data) ? data.templates : null));
-        } catch (_) { if (seq === loadSeqRef.current.templates) setTemplates([]); }
+        } catch (e) { if (seq === loadSeqRef.current.templates) { setTemplates([]); setTemplatesError(errText(e, tr("تعذر تحميل البيانات"))); } }
     };
     const applyTemplate = (raw) => {
         if (!isRecord(raw)) return;
@@ -131,10 +135,11 @@ export default function AdminNotificationsPanel() {
 
     const loadSchedules = async () => {
         const seq = ++loadSeqRef.current.schedules;
+        setSchedulesError("");
         try {
             const { data } = await api.get("/admin/notifications/schedule");
             if (seq === loadSeqRef.current.schedules) setSchedules(normSchedules(data));
-        } catch (_) { if (seq === loadSeqRef.current.schedules) setSchedules([]); }
+        } catch (e) { if (seq === loadSeqRef.current.schedules) { setSchedules([]); setSchedulesError(errText(e, tr("تعذر تحميل البيانات"))); } }
     };
     useEffect(() => { loadSchedules(); loadTemplates(); }, []);
 
@@ -367,7 +372,9 @@ export default function AdminNotificationsPanel() {
                     <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("قوالب الإشعارات")} <span className="text-xs text-[var(--text-muted)]">({templates.length})</span></h3>
                     <button type="button" onClick={loadTemplates} className="text-xs text-[var(--primary)] font-arabic font-bold hover:underline min-h-[48px] min-w-[48px] px-2">{tr("تحديث")}</button>
                 </div>
-                {templates.length === 0 ? (
+                {templatesError ? (
+                    <AdminLoadError message={templatesError} onRetry={loadTemplates} testId="templates-load-error" />
+                ) : templates.length === 0 ? (
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body text-center py-3">{tr("لا توجد قوالب محفوظة بعد.")}</p>
                 ) : (
                     <div className="space-y-2">
@@ -402,7 +409,9 @@ export default function AdminNotificationsPanel() {
                     </h3>
                     <button type="button" onClick={loadSchedules} className="text-xs text-[var(--primary)] font-arabic font-bold hover:underline min-h-[48px] min-w-[48px] px-2">{tr("تحديث")}</button>
                 </div>
-                {schedules.length === 0 ? (
+                {schedulesError ? (
+                    <AdminLoadError message={schedulesError} onRetry={loadSchedules} testId="schedules-load-error" />
+                ) : schedules.length === 0 ? (
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body text-center py-3">{tr("لا توجد إشعارات مجدولة حالياً.")}</p>
                 ) : (
                     <div className="space-y-2">

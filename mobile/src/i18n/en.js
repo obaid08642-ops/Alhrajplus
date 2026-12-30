@@ -2716,4 +2716,6 @@ module.exports = {
     "سجّل دخولك لعرض عملاتك المكتسبة ودعواتك": "Sign in to see your earned coins and invites",
     "لا توجد باقات تمييز متاحة حالياً.": "No featuring packages are available right now.",
     "ترقية الظهور": "Visibility upgrade",
+    "كلمة المرور الحالية": "Current password",
+    "أدخل كلمة المرور الحالية لتأكيد هويتك قبل تفعيل التحقق بخطوتين": "Enter your current password to confirm your identity before enabling two-factor authentication",
 };

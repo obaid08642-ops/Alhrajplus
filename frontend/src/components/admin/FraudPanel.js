@@ -3,6 +3,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { ShieldAlert, Search } from "lucide-react";
+import { confirmDialog } from "@/lib/appDialog";
 
 // Task B: admin fraud detection. Every access requires a written
 // reason (sent to the API, audit-logged server-side, fail-closed).
@@ -73,6 +74,9 @@ export default function FraudPanel({ country }) {
     const decideAppeal = async (appealId, decision) => {
         const id = safeId(appealId);
         if (!id || !["approved", "rejected"].includes(decision) || needReason() || busyRef.current) return;
+        let ok = false;
+        try { ok = await confirmDialog(`${decision === "approved" ? tr("تأكيد قبول طلب المراجعة") : tr("تأكيد رفض طلب المراجعة")}؟\n${tr("السبب")}: ${reason.trim().slice(0, 500)}`); } catch (_) { return; }
+        if (!ok || busyRef.current) return;
         busyRef.current = true; setBusy(true);
         const seq = ++seqRef.current;
         try {
@@ -175,7 +179,7 @@ export default function FraudPanel({ country }) {
                             </div>
                         ))}
                     </div>
-                    {(trace.appeals || []).filter((a) => a.status === "open").map((a) => (
+                    {(trace.appeals || []).filter((a) => a.status === "open" || a.status === "pending").map((a) => (
                         <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-arabic-body">
                             <span>{tr("طلب مراجعة حظر محادثة")}: {(a.codes || []).join(", ")}</span>
                             <button type="button" disabled={busy} onClick={() => decideAppeal(a.id, "approved")}

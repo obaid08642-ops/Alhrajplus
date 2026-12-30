@@ -77,3 +77,13 @@ open PR file lists.
    understood, not rediscovered.
 4. Environments must not diverge in filenames: the renumber in
    step 2 is allowed only if it is safe in *both* environments.
+
+## Update 2026-12-30 (slices S06+S07)
+
+`0051_referral_coins.sql` (S06, merged #701+#702) claimed 0051.
+S07 admin MFA/RBAC migrations were renumbered before merge to
+`0052_sessions_mfa_verified.sql` and
+`0053_audit_log_moderator_kind.sql`. The next free number is
+`0054`; claim it only after checking open PR file lists. Apply
+0051, then 0052, then 0053 in lexical order before deploying code
+that reads them.

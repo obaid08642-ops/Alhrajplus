@@ -1294,6 +1294,7 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
                 "path_ids": desc_path, "depth": len(desc_path)}})
         await _changed()
         await _audit(user, "location_update", loc_id, {
+            "country_code": cc,
             "fields": sorted(updates.keys()),
             # Smoke16-C old/new per changed field (bounded).
             "old": {k: doc.get(k) for k in updates
@@ -1335,6 +1336,7 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
                     raise HTTPException(409, "location already inactive")
         await _changed()
         await _audit(user, "location_deactivate", loc_id, {
+            "country_code": str(doc.get("country") or "").upper(),
             "old": {"active": True}, "new": {"active": False},
             "old_parent_id": doc.get("parent_id"),
             "new_parent_id": doc.get("parent_id"),
@@ -1350,7 +1352,8 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
             raise HTTPException(422, "unsupported country")
         counts = await _import_seed(db, cc)
         await _changed()
-        await _audit(user, "location_import_seed", cc or "all", counts)
+        await _audit(user, "location_import_seed", cc or "all",
+                     {**counts, "country_code": cc})
         return {"ok": True, **counts}
 
     @router.post("/admin/import")
@@ -1384,7 +1387,8 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         counts = await _import_nodes(db, nodes)
         await _changed()
         await _audit(user, "location_import_geonames", cc,
-                     {**counts, "rows": len(records)})
+                     {**counts, "rows": len(records),
+                      "country_code": cc})
         return {"country": cc, "imported": len(nodes), **counts}
 
     @router.get("/cache/stats")

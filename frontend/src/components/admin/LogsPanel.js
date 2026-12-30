@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { filterAuditLogs, auditSummary, toCsv, downloadCsv } from "@/lib/adminCrm";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 // Log rows are server-controlled: a non-array payload crashed .map, a null
 // row or numeric admin_id/target_id crashed .slice, an object field crashed
@@ -29,25 +30,29 @@ const rowKey = (l, i) => {
 export default function LogsPanel() {
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
+    const [reloadTick, setReloadTick] = useState(0);
     const [query, setQuery] = useState("");
     useEffect(() => {
         let cancelled = false;
+        setLoading(true); setLoadError("");
         (async () => {
             try {
                 const r = await api.get("/admin/logs", { params: { limit: 200 } });
                 if (!cancelled) setLogs(safeLogs(r && typeof r === "object" ? r.data : null));
-            } catch (_) {
-                if (!cancelled) setLogs([]);
+            } catch (e) {
+                if (!cancelled) { setLogs([]); setLoadError(cleanText(e?.response?.data?.detail, 300) || tr("تعذر تحميل البيانات")); }
             } finally {
                 if (!cancelled) setLoading(false);
             }
         })();
         return () => { cancelled = true; };
-    }, []);
+    }, [reloadTick]);
     if (loading) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
     const visible = filterAuditLogs(logs, query);
     return (
         <div className="space-y-3">
+        {loadError && <AdminLoadError message={loadError} onRetry={() => setReloadTick((t) => t + 1)} testId="logs-load-error" />}
         <div className="flex flex-wrap items-center gap-2">
             <input aria-label={tr("بحث في السجلات")} data-testid="logs-filter" value={query} onChange={(e) => setQuery(e.target.value.slice(0, 80))} placeholder={tr("بحث بالإجراء أو الأدمن أو الهدف...")} className="flex-1 min-w-[220px] bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 min-h-[48px] text-sm font-arabic-body text-[var(--text)]" />
             <button type="button" data-testid="logs-export-csv" onClick={() => downloadCsv("admin-audit-logs.csv", toCsv(["action", "admin_id", "target_id", "ts"], visible.map((l) => [cleanText(l.action, 120), cleanText(l.admin_id, 128), cleanText(l.target_id, 128), cleanText(l.ts, 64)])))} className="min-h-[48px] px-3 rounded-xl text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)]">CSV</button>
@@ -65,7 +70,7 @@ export default function LogsPanel() {
                 <div className="col-span-3">{tr("الهدف")}</div>
                 <div className="col-span-3">{tr("التاريخ")}</div>
             </div>
-            {visible.length === 0 ? (
+            {visible.length === 0 && !loadError ? (
                 <div className="p-6 text-center text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد سجلات")}</div>
             ) : visible.map((l, i) => (
                 <div key={rowKey(l, i)} className="grid grid-cols-12 gap-2 px-3 py-2 text-xs border-b border-[var(--border)]/40 font-latin" data-testid={`admin-log-${rowKey(l, i)}`}>

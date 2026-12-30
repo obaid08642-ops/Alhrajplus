@@ -3,6 +3,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { RefreshCw, Download } from "lucide-react";
 import { compareDailySeries, toCsv, downloadCsv } from "@/lib/adminCrm";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const cleanText = (value, max = 120) => (typeof value === "string" || typeof value === "number" ? String(value).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, max) : "");
 const safeCount = (value) => { const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN; return Number.isFinite(n) && n > 0 ? Math.min(n, 1000000000) : 0; };
@@ -75,7 +76,7 @@ export default function ReportsCenterPanel({ country = "ALL" }) {
     }, [country, days]);
     useEffect(() => { load(); return () => { seqRef.current++; }; }, [load]);
 
-    if (error && !data) return <div className="p-6 text-center font-arabic text-[var(--danger)]">{tr("تعذر تحميل مركز التقارير")}</div>;
+    if (error && !data) return <AdminLoadError message={tr("تعذر تحميل مركز التقارير")} onRetry={load} testId="reports-center-load-error" />;
     if (!data) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
 
     const daily = safeDaily(data.activity?.daily);
@@ -93,7 +94,7 @@ export default function ReportsCenterPanel({ country = "ALL" }) {
                     <button type="button" onClick={load} className="min-h-[48px] flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><RefreshCw className="w-3.5 h-3.5" />{tr("تحديث")}</button>
                 </span>
             </div>
-            {error && <p className="text-xs font-arabic text-[var(--danger)]">{tr("تعذر تحميل مركز التقارير")}</p>}
+            {error && <AdminLoadError message={tr("تعذر تحميل مركز التقارير")} onRetry={load} testId="reports-center-load-error" />}
 
             <Section title={tr("نشاط المنصة")}>
                 <div className="flex items-end gap-1.5 h-28 mb-3" dir="ltr">

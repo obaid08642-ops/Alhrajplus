@@ -3,6 +3,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { SearchIcon } from "lucide-react";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 
 // safe-helpers-start
@@ -19,21 +20,18 @@ const normSeo=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};retur
 export default function SEOPanel() {
     const [seo, setSeo] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [loadError, setLoadError] = useState("");
+    const [reloadTick, setReloadTick] = useState(0);
     const busyRef = useRef(false);
     const dirtyRef = useRef(false);
     const edit = (patch) => { dirtyRef.current = true; setSeo((p) => ({ ...(p || normSeo(null)), ...patch })); };
     useEffect(() => {
         let live = true;
-        api.get("/admin/seo").then(({ data }) => { if (live && !dirtyRef.current) setSeo(normSeo(data)); }).catch(() => { if (live && !dirtyRef.current) setSeo({
-            site_title: "شاري | بيع و اشتري", // i18n-data: stored site content default, admin-editable
-            site_description: "أكبر سوق رقمي للخليج العربي", // i18n-data: stored site content default, admin-editable
-            meta_keywords: "حراج, بيع, شراء, السعودية, الخليج", // i18n-data: stored site content default, admin-editable
-            og_image: "/logo-haraj-512.png",
-            sitemap_url: "/sitemap.xml",
-            robots_txt: "User-agent: *\nAllow: /",
-        }); });
+        setLoadError("");
+        api.get("/admin/seo").then(({ data }) => { if (live && !dirtyRef.current) setSeo(normSeo(data)); })
+            .catch((e) => { if (live && !dirtyRef.current) setLoadError(errText(e, tr("تعذر تحميل البيانات"))); });
         return () => { live = false; };
-    }, []);
+    }, [reloadTick]);
     const save = async (e) => {
         e.preventDefault();
         if (busyRef.current || !seo) return;
@@ -44,7 +42,9 @@ export default function SEOPanel() {
             toast.success(tr("✅ تم حفظ إعدادات SEO"));
         } catch (_) { toast.error(tr("فشل الحفظ")); } finally { busyRef.current = false; setBusy(false); }
     };
-    if (!seo) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
+    if (!seo) return loadError
+        ? <AdminLoadError message={loadError} onRetry={() => setReloadTick((t) => t + 1)} testId="seo-load-error" />
+        : <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
     return (
         <form onSubmit={save} className="bg-[var(--surface)] rounded-2xl p-5 border border-[var(--border)] space-y-3">
             <h3 className="font-arabic font-black text-lg text-[var(--text)] mb-2 flex items-center gap-2"><SearchIcon className="w-5 h-5 text-[var(--primary)]" /> {tr("إعدادات SEO ومحركات البحث")}</h3>

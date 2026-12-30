@@ -278,6 +278,9 @@ async function requireStaff(
   }
   if (!actorSane(actor)) return { error: internalError() };
   const role = actor.user.role;
+  if (actor.adminMfaBlocked) {
+    return { error: errorJson(403, 'admin_mfa_required', 'admin_mfa_required') };
+  }
   if (role !== 'admin' && role !== 'moderator') {
     return { error: errorJson(403, 'admin_required', 'admin_required') };
   }
@@ -306,7 +309,7 @@ async function audit(
     'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).bind(
     crypto.randomUUID(), ctx.country, ctx.actor.user.id,
-    ctx.role === 'admin' ? 'admin' : 'user', action, targetType, targetId,
+    ctx.role, action, targetType, targetId,
     (() => { try {
       const text = JSON.stringify({ reason, ...details });
       return text.length <= 8192 ? text : JSON.stringify({ reason });
@@ -359,6 +362,7 @@ async function tableExists(db: D1Database, name: string): Promise<boolean> {
 }
 async function listRows(
   ctx: Ctx, url: URL, sql: string, binds: unknown[], extra: Row = {},
+  mapRows: (rows: Row[]) => Row[] = (rows) => rows,
 ): Promise<Response> {
   const page = paging(url);
   if ('error' in page) return page.error;
@@ -367,7 +371,7 @@ async function listRows(
   const total = await count(ctx.db,
     `SELECT COUNT(*) n FROM (${sql})`, ...binds);
   return jsonNoStore({
-    items: safeRows(results, ctx.country), country: ctx.country,
+    items: mapRows(safeRows(results, ctx.country)), country: ctx.country,
     country_code: ctx.country,
     limit: page.limit, offset: page.offset, skip: page.offset,
     total, has_more: page.offset + results.length < total,
@@ -1636,6 +1640,9 @@ async function userGet(ctx: Ctx, uid: string): Promise<Response> {
   ]);
   const { deleted_at: _d, ...pub } = user;
   void _d;
+  // Full email/phone leave the server here: the view itself is audited
+  // with actor + country (S07), like every staff mutation.
+  await audit(ctx, 'admin.users.view_pii', 'user', uid, 'admin.users.view_pii');
   return jsonNoStore({ ...pub, listings, reports_against: reportsAgainst });
 }
 
@@ -1795,19 +1802,28 @@ async function userErase(
 async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | null, grantByEmail: boolean): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === 'GET' && uid === null && !grantByEmail) {
+    const teamCols =
+      'u.id, u.country_code, u.display_name, u.email, u.role, u.status, ' +
+      'u.last_seen_at, u.created_at, ' +
+      '(m.enabled_at IS NOT NULL) AS mfa_enabled';
+    const teamFrom = 'FROM users u LEFT JOIN user_mfa m ON m.user_id = u.id ';
     const { results: adminRows } = await ctx.db.prepare(
-      'SELECT id, country_code, display_name, role, status, last_seen_at, created_at FROM users ' +
-      "WHERE country_code = ? AND role = 'admin' AND deleted_at IS NULL " +
-      'ORDER BY created_at ASC LIMIT 200',
+      `SELECT ${teamCols} ${teamFrom}` +
+      "WHERE u.country_code = ? AND u.role = 'admin' AND u.deleted_at IS NULL " +
+      'ORDER BY u.created_at ASC LIMIT 200',
     ).bind(ctx.country).all<Row>();
     const adminCount = await count(ctx.db,
       "SELECT COUNT(*) n FROM users WHERE country_code = ? AND role = 'admin' AND deleted_at IS NULL",
       ctx.country);
+    const shapeTeam = (rows: Row[]): Row[] => rows.map((r) => ({
+      ...r, name: r.display_name, mfa_enabled: r.mfa_enabled === 1 || r.mfa_enabled === true,
+    }));
     return listRows(ctx, url,
-      "SELECT id, country_code, display_name, role, status, last_seen_at, created_at FROM users " +
-      "WHERE country_code = ? AND role IN ('moderator','admin') AND deleted_at IS NULL ORDER BY role ASC, created_at ASC",
+      `SELECT ${teamCols} ${teamFrom}` +
+      "WHERE u.country_code = ? AND u.role IN ('moderator','admin') AND u.deleted_at IS NULL ORDER BY u.role ASC, u.created_at ASC",
       [ctx.country],
-      { admins: safeRows(adminRows, ctx.country), count: adminCount });
+      { admins: shapeTeam(safeRows(adminRows, ctx.country)), count: adminCount },
+      shapeTeam);
   }
   if (method !== 'POST') return methodNotAllowed(uid === null && !grantByEmail ? ['GET', 'POST'] : ['POST']);
   const body = await readBody(request);
@@ -1835,6 +1851,11 @@ async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | nul
     return jsonNoStore({ id: targetId, role, success: true,
       user_id: targetId, changed: false });
   }
+  // Role change is a privilege grant/revoke: explicit confirm + reason,
+  // audited below with actor + country (S07). No silent grants.
+  if (body.confirm !== true) return bad('confirmation_required');
+  const grantReason = str(body.reason, 500);
+  if (!grantReason) return bad('reason_required');
   if (targetId === ctx.actor.user.id && role !== 'admin') return bad('cannot_demote_self');
   if (user.role === 'admin' && role !== 'admin') {
     const admins = await count(ctx.db,
@@ -1845,7 +1866,7 @@ async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | nul
   await ctx.db.prepare('UPDATE users SET role = ?, updated_at = ? WHERE id = ? AND country_code = ?')
     .bind(role, Date.now(), targetId, ctx.country).run();
   await audit(ctx, 'admin.team.role', 'user', targetId,
-    str(body.reason, 500) ?? 'admin.team.role', { from: user.role, to: role });
+    grantReason, { from: user.role, to: role });
   return jsonNoStore({ id: targetId, role, success: true,
     user_id: targetId, changed: true });
 }

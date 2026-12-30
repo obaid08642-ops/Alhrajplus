@@ -10,6 +10,7 @@ import { tr, useI18n } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { ChevronLeft, MapPin, Plus, RefreshCw, Search as SearchIcon, X } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const COUNTRIES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 const LEVELS = ["adm1", "adm2", "adm3", "city"];
@@ -79,6 +80,8 @@ export default function LocationsPanel({ country: adminCountry }) {
     const [parentQ, setParentQ] = useState("");
     const [parentHits, setParentHits] = useState([]);
     const [busy, setBusy] = useState(false);
+    const [overviewError, setOverviewError] = useState("");
+    const [loadError, setLoadError] = useState("");
     const guardRef = useRef(new Set());
     const seqRef = useRef({ load: 0, overview: 0, parents: 0 });
     const acquire = (key) => { if (guardRef.current.has(key)) return false; guardRef.current.add(key); return true; };
@@ -89,15 +92,16 @@ export default function LocationsPanel({ country: adminCountry }) {
 
     const loadOverview = useCallback(async () => {
         const seq = ++seqRef.current.overview;
+        setOverviewError("");
         try {
             const { data } = await api.get("/locations/admin/overview");
             if (seq === seqRef.current.overview) setOverview(normOverview(data));
-        } catch (_) { if (seq === seqRef.current.overview) setOverview(null); }
+        } catch (e) { if (seq === seqRef.current.overview) { setOverview(null); setOverviewError(errText(e, tr("تعذر تحميل البيانات"))); } }
     }, []);
 
     const load = useCallback(async () => {
         const seq = ++seqRef.current.load;
-        setLoading(true);
+        setLoading(true); setLoadError("");
         try {
             const params = {
                 country: COUNTRIES.includes(country) ? country : "SA", limit: 500, include_inactive: Boolean(includeInactive),
@@ -116,12 +120,17 @@ export default function LocationsPanel({ country: adminCountry }) {
         } catch (e) {
             if (seq !== seqRef.current.load) return;
             setRows([]); setTotal(0);
+            setLoadError(errText(e, tr("تعذر تحميل المواقع")));
             toast.error(errText(e, tr("تعذر تحميل المواقع")));
         } finally { if (seq === seqRef.current.load) setLoading(false); }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [country, parent?.id, q, level, needsParentOnly, includeInactive]);
 
     useEffect(() => { loadOverview(); }, [loadOverview]);
+    useEffect(() => {
+        if (COUNTRIES.includes(adminCountry)) pickCountry(adminCountry);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [adminCountry]);
     useEffect(() => {
         const timer = setTimeout(load, q ? 300 : 0);
         return () => clearTimeout(timer);
@@ -169,7 +178,7 @@ export default function LocationsPanel({ country: adminCountry }) {
             });
             if (seq !== seqRef.current.parents) return;
             setParentHits(normNodes(isRecord(data) ? data.items : null, 20).filter((n) => n.id !== form?.id));
-        } catch (_) { if (seq === seqRef.current.parents) setParentHits([]); }
+        } catch (e) { if (seq === seqRef.current.parents) { setParentHits([]); toast.error(errText(e, tr("تعذر تحميل البيانات"))); } }
     };
 
     const submit = async () => {
@@ -269,6 +278,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                         <RefreshCw className="w-3.5 h-3.5 inline" /> {tr("تحديث")}
                     </button>
                 </div>
+                {overviewError && <div className="mt-3"><AdminLoadError message={overviewError} onRetry={loadOverview} testId="locations-overview-error" /></div>}
                 {overview?.[country] && (
                     <div className="flex gap-2 flex-wrap mt-3 text-xs font-arabic-body text-[var(--text-muted)]">
                         {LEVELS.map((lv) => (
@@ -339,6 +349,8 @@ export default function LocationsPanel({ country: adminCountry }) {
                 <div className="max-h-[480px] overflow-y-auto border border-[var(--border)] rounded-xl">
                     {loading ? (
                         <div className="py-10 text-center text-xs text-[var(--text-muted)] font-arabic-body">{tr("جاري التحميل...")}</div>
+                    ) : loadError ? (
+                        <div className="py-4"><AdminLoadError message={loadError} onRetry={load} testId="locations-load-error" /></div>
                     ) : rows.length === 0 ? (
                         <div className="py-10 text-center text-xs text-[var(--text-muted)] font-arabic-body">{tr("لا توجد نتائج")}</div>
                     ) : rows.map((node) => (

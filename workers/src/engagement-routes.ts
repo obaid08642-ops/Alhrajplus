@@ -268,6 +268,23 @@ async function requireActor(
   if (!isActor(actor)) return actor;
   return actorSane(actor) ? actor : { error: internalError() };
 }
+
+/** Staff moderation audit (S07): actor + kind + country + reason. */
+async function auditStaff(
+  actor: Actor, action: string, targetType: string, targetId: string,
+  reason: string,
+): Promise<void> {
+  await actor.db.prepare(
+    'INSERT INTO audit_log (id, country_code, actor_id, actor_kind, action, ' +
+    'target_type, target_id, details_json, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+  ).bind(
+    crypto.randomUUID(), actor.user.country_code, actor.user.id,
+    actor.user.role, action, targetType, targetId,
+    JSON.stringify({ reason }), Date.now(),
+  ).run();
+}
+const isStaff = (actor: Actor): boolean =>
+  actor.user.role === 'moderator' || actor.user.role === 'admin';
 async function optionalActor(request: Request, env: Env): Promise<Actor | null> {
   const actor = await optionalActorRaw(request, env);
   return actor !== null && actorSane(actor) ? actor : null;
@@ -852,6 +869,10 @@ async function deleteComment(
     .bind(now, now, commentId, actor.user.country_code)
     .run();
   if (metaChanges(deleted) !== 1) return internalError();
+  if (isStaff(actor) && row.author_id !== actor.user.id) {
+    await auditStaff(actor, 'admin.comments.delete', 'listing_comment',
+      commentId, 'admin.comments.delete');
+  }
   return jsonNoStore({ success: true, id: commentId, status: 'deleted' });
 }
 
@@ -897,6 +918,8 @@ async function moderateComment(
     .bind(actor.user.id, now, reason, now, commentId, actor.user.country_code)
     .run();
   if (metaChanges(moderated) !== 1) return internalError();
+  await auditStaff(actor, `admin.comments.${decision}`, 'listing_comment',
+    commentId, reason ?? `admin.comments.${decision}`);
   if (decision === 'approve' && row.moderation_state === 'pending') {
     let recipient: unknown = row.seller_id;
     let kind = 'listing_comment';
@@ -1157,6 +1180,10 @@ async function questionAction(
       .bind(action === 'hide' ? 'hidden' : 'visible', now, questionId, actor.user.country_code)
       .run();
     if (metaChanges(toggled) !== 1) return internalError();
+    if (isMod && !isSeller) {
+      await auditStaff(actor, `admin.questions.${action}`, 'listing_question',
+        questionId, `admin.questions.${action}`);
+    }
   } else if (action === 'delete') {
     if (row.asker_id !== actor.user.id && !isSeller && !isMod) {
       return errorJson(404, 'question_not_found', 'question_not_found');
@@ -1166,6 +1193,10 @@ async function questionAction(
       .bind(now, questionId, actor.user.country_code)
       .run();
     if (metaChanges(deleted) !== 1) return internalError();
+    if (isMod && row.asker_id !== actor.user.id && !isSeller) {
+      await auditStaff(actor, 'admin.questions.delete', 'listing_question',
+        questionId, 'admin.questions.delete');
+    }
     return jsonNoStore({ success: true, id: questionId, status: 'deleted' });
   } else if (action === 'moderate') {
     if (!isMod) return errorJson(403, 'moderator_required', 'moderator_required');
@@ -1191,6 +1222,8 @@ async function questionAction(
       .bind(actor.user.id, now, now, questionId, actor.user.country_code)
       .run();
     if (metaChanges(moderated) !== 1) return internalError();
+    await auditStaff(actor, `admin.questions.${decision}`, 'listing_question',
+      questionId, `admin.questions.${decision}`);
     if (decision === 'approve' && row.moderation_state !== 'approved') {
       await notifyEngagement(env,
         { ...actor, user: { ...actor.user, id: row.asker_id } }, {
@@ -1453,6 +1486,10 @@ async function ratingAction(
       .bind(now, ratingId, actor.user.country_code)
       .run();
     if (metaChanges(deleted) !== 1) return internalError();
+    if (isMod && row.buyer_id !== actor.user.id) {
+      await auditStaff(actor, 'admin.ratings.delete', 'seller_rating',
+        ratingId, 'admin.ratings.delete');
+    }
     return jsonNoStore({ success: true, id: ratingId, status: 'deleted' });
   }
   // moderate
@@ -1473,6 +1510,8 @@ async function ratingAction(
     .bind(decision === 'hide' ? 'hidden' : 'visible', actor.user.id, now, now, ratingId, actor.user.country_code)
     .run();
   if (metaChanges(moderated) !== 1) return internalError();
+  await auditStaff(actor, `admin.ratings.${decision}`, 'seller_rating',
+    ratingId, `admin.ratings.${decision}`);
   return jsonNoStore({ id: ratingId, status: decision === 'hide' ? 'hidden' : 'visible' });
 }
 

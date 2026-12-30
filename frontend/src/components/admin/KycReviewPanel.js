@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, RefreshCw, X } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { confirmDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 // KYC identity-document review queue (Task D). Documents arrive masked
 // (number tail only); images are fetched one at a time as authenticated
@@ -79,6 +81,12 @@ function KycRow({ item, onDone }) {
     const decide = async (decision) => {
         if (busyRef.current || !safeId(item.id) || (decision !== "approve" && decision !== "reject")) return;
         if (decision === "reject" && !REASONS.some(([code]) => code === reason)) return;
+        if (decision === "reject") {
+            const label = REASONS.find(([code]) => code === reason)?.[1] || reason;
+            let ok = false;
+            try { ok = await confirmDialog(`${tr("تأكيد رفض توثيق هوية")} ${item.user_name || item.user_id}؟\n${tr("السبب")}: ${tr(label)}`); } catch (_) { return; }
+            if (!ok || busyRef.current) return;
+        }
         busyRef.current = true;
         setBusy(decision); setError("");
         try {
@@ -94,6 +102,9 @@ function KycRow({ item, onDone }) {
 
     const revoke = async () => {
         if (busyRef.current || !safeId(item.user_id)) return;
+        let ok = false;
+        try { ok = await confirmDialog(`${tr("تأكيد إلغاء شارة توثيق")} ${item.user_name || item.user_id}؟`); } catch (_) { return; }
+        if (!ok || busyRef.current) return;
         busyRef.current = true;
         setBusy("revoke"); setError("");
         try {
@@ -243,8 +254,8 @@ export default function KycReviewPanel({ country }) {
                 </button>
             </div>
             {loading && <p className="font-arabic text-sm text-[var(--text-muted)]">{tr("جاري التحميل...")}</p>}
-            {error && <div role="alert" className="text-sm text-red-600 font-arabic-body">{error}</div>}
-            {!loading && items.length === 0 && (
+            {error && <AdminLoadError message={error} onRetry={load} testId="kyc-load-error" />}
+            {!loading && !error && items.length === 0 && (
                 <p className="font-arabic-body text-sm text-[var(--text-muted)]">{tr("لا توجد طلبات")}</p>
             )}
             {items.map((item) => <KycRow key={item.id} item={item} onDone={load} />)}

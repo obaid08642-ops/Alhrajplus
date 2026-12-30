@@ -7,7 +7,7 @@ import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { useFeatureFlag as rawUseFeatureFlag } from "@/contexts/FeatureFlagsContext";
 import { Heart, ListIcon, LogOut, Star, Edit3, Trash2, Award, Settings, Info, FileText, Mail, Shield, ChevronLeft, Globe, Smartphone, Apple, Download as DownloadIcon, Tag, Bell, Package, CheckCircle2, CalendarDays, PhoneOff, Bookmark, User, Users, Sparkles, Car, EyeOff, LayoutDashboard, Flag, CalendarClock } from "lucide-react";
 import { detectPlatform as rawDetectPlatform, storeUrlFor as rawStoreUrlFor, STORE_URLS as RAW_STORE_URLS } from "@/lib/platform";
-import { adminMfaEnrollmentRequired as rawAdminMfaEnrollmentRequired, canAccessAdmin as rawCanAccessAdmin } from "@/lib/accessControl";
+import { adminMfaEnrollmentRequired as rawAdminMfaEnrollmentRequired, canAccessAdminConsole as rawCanAccessAdmin } from "@/lib/accessControl";
 import { listingStatusLabelAr, listingStatusTone } from "@/lib/displayNameGate";
 import ListingCard from "@/components/listings/ListingCard";
 import LocationPicker from "@/components/LocationPicker";

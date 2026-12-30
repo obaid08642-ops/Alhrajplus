@@ -532,6 +532,7 @@ async function requireAdmin(request: Request, env: Env, url: URL, body?: Row): P
     return isPlainObject(rawActor) && rawActor.error instanceof Response
       ? { error: rawActor.error } : { error: internalError() };
   }
+  if (actor.adminMfaBlocked) return { error: errorJson(403, 'admin_mfa_required', 'admin_mfa_required') };
   if (actor.user.role !== 'admin') return { error: errorJson(403, 'admin_required', 'admin_required') };
   const q = queryCountry(url);
   const b = bodyCountry(body);

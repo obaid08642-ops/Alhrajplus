@@ -8,7 +8,7 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import { I18nProvider, useI18n, tr } from "@/contexts/I18nContext";
 import { trackEvent, trackSessionHeartbeat } from "@/lib/analytics";
 import { registerPublicWebMcp } from "@/lib/webMcp";
-import { adminMfaEnrollmentRequired, canAccessAdmin } from "@/lib/accessControl";
+import { adminMfaEnrollmentRequired, canAccessAdminConsole } from "@/lib/accessControl";
 import { CountryProvider, useCountry } from "@/contexts/CountryContext";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
@@ -174,7 +174,9 @@ function PublicWebMcpBridge() {
 function AdminRoute({ children }) {
     const { user, loading } = useAuth();
     if (loading) return <PageFallback />;
-    if (!canAccessAdmin(user)) {
+    if (!canAccessAdminConsole(user)) {
+        // Staff (admin/moderator) who still owe MFA enrollment are
+        // sent to MFA setup, never silently bounced (S07).
         const destination = adminMfaEnrollmentRequired(user) ? "/settings?security=mfa" : (user ? "/profile" : "/login");
         return <Navigate to={destination} replace />;
     }

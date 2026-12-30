@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 
 const isRec=(v)=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -16,6 +17,8 @@ function StatCard({ label, value }) { return <div className="bg-[var(--surface)]
 export default function AnalyticsPanel({ country } = {}) {
     const [report, setReport] = useState(null);
     const [days, setDays] = useState(7);
+    const [loadError, setLoadError] = useState("");
+    const [reloadTick, setReloadTick] = useState(0);
     // Admin country selector persists hp_admin_country; "ALL" means
     // unscoped. Workers honours country_code; FastAPI overview must
     // too (see gaps report) — sending it is correct either way.
@@ -26,12 +29,15 @@ export default function AnalyticsPanel({ country } = {}) {
     const countryCode = /^[A-Z]{2}$/.test(selected || "") ? selected : null;
     useEffect(() => {
         let active = true;
+        setLoadError("");
         api.get("/admin/analytics/overview", { params: { days: [7,30,90].includes(days) ? days : 7, ...(countryCode ? { country_code: countryCode } : {}) } })
             .then((r) => { if (active) setReport(isRec(r?.data) ? r.data : {}); })
-            .catch(() => { if (active) setReport(null); });
+            .catch((e) => { if (active) { setReport(null); setLoadError(safeText(e?.response?.data?.detail, 300) || tr("تعذر تحميل البيانات")); } });
         return () => { active = false; };
-    }, [days, countryCode]);
-    if (!report) return <div className="p-6 text-center font-arabic">{tr("تحميل تحليلات CRM...")}</div>;
+    }, [days, countryCode, reloadTick]);
+    if (!report) return loadError
+        ? <AdminLoadError message={loadError} onRetry={() => setReloadTick((t) => t + 1)} testId="analytics-load-error" />
+        : <div className="p-6 text-center font-arabic">{tr("تحميل تحليلات CRM...")}</div>;
     const funnel = safeFunnel(report.funnel); const eventCounts = safeEvents(report.event_counts); const topCategories = safeTop(report.top_categories); const topCountries = safeTop(report.top_countries); const topListings = safeListings(report.top_listings);
     const funnelRows = [
         ["page_view", tr("مشاهدات الصفحات")],

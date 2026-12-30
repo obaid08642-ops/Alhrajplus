@@ -3,6 +3,8 @@ import { BadgeCheck, RefreshCw, X } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { LICENCE_TYPE_LABELS, labelOf } from "@/lib/trustSweep";
+import { confirmDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 // Licence verification review queue (GET /admin/licence-verifications
 // + PUT /admin/users/{id}/licence-verification). Numbers arrive
@@ -41,6 +43,11 @@ function LicenceRow({ item, onDone }) {
     const decide = async (verified) => {
         const uid = safeId(item.user_id);
         if (!uid || busyRef.current) return;
+        if (!verified) {
+            let ok = false;
+            try { ok = await confirmDialog(`${tr("تأكيد رفض توثيق ترخيص")} ${item.name || uid}؟${note.trim() ? `\n${tr("ملاحظة المراجعة")}: ${note.trim().slice(0, 300)}` : ""}`); } catch (_) { return; }
+            if (!ok || busyRef.current) return;
+        }
         busyRef.current = true;
         setBusy(verified ? "approve" : "reject"); setError("");
         try {
@@ -109,7 +116,7 @@ function LicenceRow({ item, onDone }) {
                         className="w-24 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none text-sm" />
                 </label>
             </div>
-            {error && <p className="text-sm text-red-500 font-arabic">{error}</p>}
+            {error && <AdminLoadError message={error} onRetry={load} testId="licence-load-error" />}
             <div className="flex gap-2">
                 <button type="button" disabled={!!busy} onClick={() => decide(true)}
                     data-testid={`licence-approve-${item.user_id}`}

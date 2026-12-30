@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Flag, Trash2, Check } from "lucide-react";
 import { confirmDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 // safe-helpers-start
 const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
@@ -25,18 +26,25 @@ const flagLabel=(c)=>c.startsWith("banned_word:")?(c.slice("banned_word:".length
 const safeFilters=(f)=>({status:LIST_STATUSES.includes(f?.status)?f.status:"",moderation:MOD_STATUSES.includes(f?.moderation)?f.moderation:"",country_code:safeCountry(f?.country_code),q:safeText(f?.q,200),flagged:f?.flagged===true,flag_kind:FLAG_KINDS.includes(f?.flag_kind)?f.flag_kind:""});
 
 
-export default function ListingsPanel() {
+export default function ListingsPanel({ country = "ALL" }) {
     const [items, setItems] = useState([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(false);
     const [filters, setFilters] = useState({ status: "", moderation: "", country_code: "", q: "", flagged: false, flag_kind: "" });
     const [skip, setSkip] = useState(0);
+    const [loadError, setLoadError] = useState("");
+    const [actionError, setActionError] = useState("");
+    // Shell country selector drives the country filter (S07 scope).
+    useEffect(() => {
+        setSkip(0);
+        setFilters((f) => ({ ...f, country_code: safeCountry(country) }));
+    }, [country]);
     const LIMIT = 30;
 
     const loadSeq = useRef(0); const busyRef = useRef(new Set());
     const load = useCallback(async () => {
         const seq = ++loadSeq.current;
-        setLoading(true);
+        setLoading(true); setLoadError("");
         try {
             const f = safeFilters(filters);
             const params = { limit: LIMIT, skip: clampInt(skip, 0, 1000000000, 0) };
@@ -50,9 +58,10 @@ export default function ListingsPanel() {
             const norm = normListings(data);
             setItems(norm.items);
             setTotal(norm.total);
-        } catch (_) {
+        } catch (e) {
             if (seq !== loadSeq.current) return;
             setItems([]); setTotal(0);
+            setLoadError(errText(e, tr("تعذر تحميل البيانات")));
         } finally { if (seq === loadSeq.current) setLoading(false); }
     }, [filters, skip]);
     useEffect(() => { load(); }, [load]);
@@ -65,7 +74,7 @@ export default function ListingsPanel() {
         try {
             if (!await confirmDialog(tr("هل تريد حذف هذا الإعلان نهائياً؟"))) return;
             await api.delete(`/admin/listings/${encodeURIComponent(id)}`); load();
-        } catch (_) { /* keep row; no unhandled rejection */ }
+        } catch (e) { setActionError(errText(e, tr("تعذر تنفيذ الإجراء"))); }
         finally { busyRef.current.delete(key); }
     };
     const approve = async (id) => {
@@ -73,7 +82,7 @@ export default function ListingsPanel() {
         if (!safeId(id) || busyRef.current.has(key)) return;
         busyRef.current.add(key);
         try { await api.post(`/admin/listings/${encodeURIComponent(id)}/approve`); load(); }
-        catch (_) { /* keep row; no unhandled rejection */ }
+        catch (e) { setActionError(errText(e, tr("تعذر تنفيذ الإجراء"))); }
         finally { busyRef.current.delete(key); }
     };
 
@@ -110,7 +119,9 @@ export default function ListingsPanel() {
                 </div>
             </form>
 
-            {loading ? <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div> : (
+            {actionError && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{actionError}</p>}
+            {loadError && !loading ? <AdminLoadError message={loadError} onRetry={load} testId="listings-load-error" />
+            : loading ? <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div> : (
                 <>
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body">{total} {tr("إعلان")}</div>
                     <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-x-auto">

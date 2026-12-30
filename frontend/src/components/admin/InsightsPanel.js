@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { RefreshCw } from "lucide-react";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 function Metric({ label, value, suffix }) {
     return (
@@ -24,16 +25,17 @@ export default function InsightsPanel({ country = "ALL" }) {
     const [gaps, setGaps] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [gapsError, setGapsError] = useState("");
 
     const load = async () => {
-        setLoading(true); setError("");
+        setLoading(true); setError(""); setGapsError("");
         try {
             const cc = country && country !== "ALL" ? { country_code: country } : {};
             const [s, f, q, g] = await Promise.all([
                 api.get("/admin/reports/search", { params: cc }),
                 api.get("/admin/reports/funnel", { params: { days: 30, ...cc } }),
                 api.get("/admin/reports/listing-quality", { params: cc }),
-                api.get("/admin/reports/market-gap", { params: cc }).catch(() => ({ data: null })),
+                api.get("/admin/reports/market-gap", { params: cc }).catch((e) => { setGapsError(e?.response?.data?.detail || tr("تعذر تحميل البيانات")); return { data: null }; }),
             ]);
             setSearch(s.data); setFunnel(f.data); setQuality(q.data); setGaps(g.data);
         } catch (e) {
@@ -50,7 +52,7 @@ export default function InsightsPanel({ country = "ALL" }) {
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("تقارير السوق")}</h2>
                 <button onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button>
             </div>
-            {error && <div className="p-3 rounded-xl bg-red-500/10 text-red-600 text-sm">{error}</div>}
+            {error && <AdminLoadError message={error} onRetry={load} testId="insights-load-error" />}
 
             {search && (
                 <section>
@@ -115,6 +117,7 @@ export default function InsightsPanel({ country = "ALL" }) {
                 </section>
             )}
 
+            {gapsError && !gaps && <AdminLoadError message={gapsError} onRetry={load} testId="market-gap-load-error" />}
             {gaps && (
                 <section data-testid="admin-market-gap">
                     <div className="flex items-center justify-between mb-2">

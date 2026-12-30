@@ -9,6 +9,7 @@
 // explicit unsupported/conflicting country = 400 never substituted,
 // foreign-country entities are indistinguishable 404s. Seller phone
 // and email never appear in any payload here.
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { aiProviderStatus, resolveAiProviderKey } from './ai-provider.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
@@ -369,6 +370,7 @@ async function requireActor(
     return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
   }
   const user = row as unknown as UserRow;
+  applyAdminMfaDowngrade(env, auth, user);
   return { user, db: dbFor(env, user.country_code) ?? db };
 }
 const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);

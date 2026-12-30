@@ -258,7 +258,7 @@ async function mintTokens(deps, { user, sessionId, nowMs }) {
   return { accessToken, refreshToken };
 }
 
-async function buildSessionRow(deps, { user, nowMs, deviceLabel, platform, ipHash }) {
+async function buildSessionRow(deps, { user, nowMs, deviceLabel, platform, ipHash, mfaVerifiedAt }) {
   if (!hasSigningKey(deps)) throw new Error('provider_not_configured');
   if (!isValidNowMs(nowMs)) throw new Error('invalid_now_ms');
   if (!isPlainObject(user) || !strOrNull(sget(user, 'id'), 128)) {
@@ -282,6 +282,10 @@ async function buildSessionRow(deps, { user, nowMs, deviceLabel, platform, ipHas
       typeof ipHash === 'string' && ipHash.length <= 128 && !/[\s\u0000-\u001f\u007f]/.test(ipHash)
         ? ipHash
         : null,
+    mfa_verified_at:
+      typeof mfaVerifiedAt === 'number' && Number.isSafeInteger(mfaVerifiedAt) && mfaVerifiedAt > 0
+        ? mfaVerifiedAt
+        : null,
     created_at: nowMs,
     last_used_at: nowMs,
     expires_at: nowMs + refreshTtl(deps) * 1000,
@@ -302,8 +306,8 @@ function tokenBody({ accessToken, refreshToken }, deps) {
 
 /** Create a session for a freshly authenticated user (login slices reuse). */
 export async function issueSession(deps, args) {
-  const { user, nowMs, deviceLabel, platform, ipHash } = isPlainObject(args) ? args : {};
-  const built = await buildSessionRow(deps, { user, nowMs, deviceLabel, platform, ipHash });
+  const { user, nowMs, deviceLabel, platform, ipHash, mfaVerifiedAt } = isPlainObject(args) ? args : {};
+  const built = await buildSessionRow(deps, { user, nowMs, deviceLabel, platform, ipHash, mfaVerifiedAt });
   const store = storeOf(deps);
   if (!store || typeof store.createSession !== 'function') {
     throw new Error('provider_not_configured');
@@ -413,6 +417,7 @@ export async function handleRefresh(deps, input, nowMs) {
     deviceLabel: sget(session, 'device_label'),
     platform: sget(session, 'platform'),
     ipHash: sget(session, 'ip_hash'),
+    mfaVerifiedAt: sget(session, 'mfa_verified_at'),
   });
   const rotated = await store.rotateSession({
     oldSessionId: session.id,
@@ -472,7 +477,7 @@ export function presentSession(row, currentSessionId) {
     expires_at: iso(sget(row, 'expires_at')),
     revoked_at: iso(sget(row, 'revoked_at')),
     current: id !== null && id === currentSessionId,
-    mfa_verified: false, // MFA is gated off in Phase 1; never faked true.
+    mfa_verified: isTimestamp(sget(row, 'mfa_verified_at')) && row.mfa_verified_at > 0,
   };
 }
 
@@ -602,8 +607,9 @@ export function presentMe(user, extras = {}) {
     referral_code: strOrNull(sget(extra, 'referral_code') ?? sget(profile, 'referral_code'), 64),
     referred_by: strOrNull(sget(extra, 'referred_by') ?? sget(profile, 'referred_by'), 64),
     trust_score: clampNumber(sget(extra, 'trust_score'), 50, 0, 100), // legacy starting score
-    admin_mfa_required: false,
-    mfa_session_verified: false,
+    admin_mfa_required: sget(extra, 'admin_mfa_required') === true,
+    mfa_enabled: sget(extra, 'mfa_enabled') === true,
+    mfa_session_verified: sget(extra, 'mfa_session_verified') === true,
     linked_providers: Array.isArray(providers)
       ? providers.filter((x) => strOrNull(x, 32)).slice(0, 32)
       : [],
@@ -617,11 +623,25 @@ export async function handleGetMe(deps, auth) {
   if (!store) return fail(503, 'provider_not_configured');
   if (!authUserId(auth)) return fail(401, 'unauthorized');
   const identities = await store.listIdentities(authUserId(auth));
+  const user = sget(auth, 'user');
+  const session = sget(auth, 'session');
+  const stamp = isPlainObject(session) ? sget(session, 'mfa_verified_at') : null;
+  let mfaEnabled = false;
+  if (typeof store.getMfaEnabled === 'function') {
+    mfaEnabled = (await store.getMfaEnabled(authUserId(auth))) === true;
+  }
   return ok(
-    presentMe(sget(auth, 'user'), {
+    presentMe(user, {
       linked_providers: Array.isArray(identities)
         ? identities.filter(isPlainObject).map((i) => sget(i, 'provider'))
         : [],
+      // Honest MFA state (S07): never hard-coded false. admin_mfa_required
+      // is the env decision ANDed with the real role; the session flag is
+      // the stamp this very session earned at MFA verify/enroll.
+      admin_mfa_required:
+        sget(deps, 'adminMfaRequired') === true && sget(user, 'role') === 'admin',
+      mfa_enabled: mfaEnabled,
+      mfa_session_verified: isTimestamp(stamp) && stamp > 0,
     }),
   );
 }
@@ -1014,7 +1034,7 @@ const USER_COLUMNS =
   'presence_visibility, profile_json, created_at, updated_at, deleted_at';
 const SESSION_COLUMNS =
   'id, user_id, token_hash, refresh_hash, device_label, platform, ip_hash, ' +
-  'created_at, last_used_at, expires_at, revoked_at';
+  'created_at, last_used_at, expires_at, revoked_at, mfa_verified_at';
 const IDENTITY_COLUMNS =
   'id, user_id, provider, provider_subject, email, phone_e164, linked_at, last_used_at';
 
@@ -1027,7 +1047,7 @@ export const SQL = {
   listSessionsByUser: `SELECT ${SESSION_COLUMNS} FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC`,
   insertSession:
     `INSERT INTO sessions (id, user_id, token_hash, refresh_hash, device_label, platform, ` +
-    `ip_hash, created_at, last_used_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `ip_hash, created_at, last_used_at, expires_at, revoked_at, mfa_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   // Rotation, statement 1: revoke the old row only if still active, and
   // stamp a per-attempt marker into token_hash (destroying the old access
   // hash). Statement 2 inserts the new row only if THIS attempt's marker
@@ -1038,8 +1058,8 @@ export const SQL = {
     `WHERE id = ? AND revoked_at IS NULL`,
   rotateInsertNew:
     `INSERT INTO sessions (id, user_id, token_hash, refresh_hash, device_label, platform, ` +
-    `ip_hash, created_at, last_used_at, expires_at, revoked_at) ` +
-    `SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL ` +
+    `ip_hash, created_at, last_used_at, expires_at, revoked_at, mfa_verified_at) ` +
+    `SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ? ` +
     `WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ? AND token_hash LIKE '%:rot:' || ?)`,
   revokeSessionOwned:
     `UPDATE sessions SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL`,
@@ -1071,6 +1091,35 @@ export const SQL = {
     `WHERE id = ? AND deleted_at IS NULL`,
 };
 
+
+// Pre-0052 database (migration not yet applied): session reads/writes
+// fall back to the legacy column set so ordinary auth keeps working;
+// the absent MFA stamp reads as unverified and staff privilege stays
+// fail-closed. Once 0052 applies, the primary statements succeed.
+function isMissingMfaStampColumn(err) {
+  return /(no such column|has no column named).*mfa_verified_at/i.test(String(err && err.message || err));
+}
+const LEGACY_SQL = {
+  getSessionById: SQL.getSessionById.replace(', mfa_verified_at', ''),
+  getSessionByRefreshHash: SQL.getSessionByRefreshHash.replace(', mfa_verified_at', ''),
+  listSessionsByUser: SQL.listSessionsByUser.replace(', mfa_verified_at', ''),
+  getSessionOwned: SQL.getSessionOwned.replace(', mfa_verified_at', ''),
+  insertSession: SQL.insertSession
+    .replace(', mfa_verified_at)', ')')
+    .replace('?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?', '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'),
+  rotateInsertNew: SQL.rotateInsertNew
+    .replace(', mfa_verified_at)', ')')
+    .replace('NULL, ?', 'NULL'),
+};
+async function withLegacyFallback(primary, legacy) {
+  try {
+    return await primary();
+  } catch (err) {
+    if (!isMissingMfaStampColumn(err)) throw err;
+    return legacy();
+  }
+}
+
 function bindString(v, max, required) {
   if (v == null) {
     if (required) throw new TypeError('invalid_row');
@@ -1101,6 +1150,7 @@ function sessionBinds(row) {
     bindTimestamp(sget(row, 'last_used_at'), false),
     bindTimestamp(sget(row, 'expires_at'), true),
     bindTimestamp(sget(row, 'revoked_at'), false),
+    bindTimestamp(sget(row, 'mfa_verified_at'), false),
   ];
 }
 function identityBinds(row) {
@@ -1188,34 +1238,49 @@ export function createD1Store(db) {
     },
     async getSessionById(id) {
       if (!validIdArg(id)) return null;
-      const row = await db.prepare(SQL.getSessionById).bind(id).first();
+      const row = await withLegacyFallback(
+        () => db.prepare(SQL.getSessionById).bind(id).first(),
+        () => db.prepare(LEGACY_SQL.getSessionById).bind(id).first());
       return isPlainObject(row) ? row : null;
     },
     async getSessionByRefreshHash(hash) {
       if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) return null;
-      const row = await db.prepare(SQL.getSessionByRefreshHash).bind(hash).first();
+      const row = await withLegacyFallback(
+        () => db.prepare(SQL.getSessionByRefreshHash).bind(hash).first(),
+        () => db.prepare(LEGACY_SQL.getSessionByRefreshHash).bind(hash).first());
       return isPlainObject(row) ? row : null;
     },
     async listSessionsByUser(userId) {
       if (!validIdArg(userId)) return [];
-      const res = await db.prepare(SQL.listSessionsByUser).bind(userId).all();
+      const res = await withLegacyFallback(
+        () => db.prepare(SQL.listSessionsByUser).bind(userId).all(),
+        () => db.prepare(LEGACY_SQL.listSessionsByUser).bind(userId).all());
       return resultsOf(res).filter(isPlainObject);
     },
     async createSession(row) {
-      await db.prepare(SQL.insertSession).bind(...sessionBinds(row)).run();
+      const binds = sessionBinds(row);
+      await withLegacyFallback(
+        () => db.prepare(SQL.insertSession).bind(...binds).run(),
+        () => db.prepare(LEGACY_SQL.insertSession).bind(...binds.slice(0, 11)).run());
       return row;
     },
     async rotateSession(args) {
       const { oldSessionId, nowMs, newSession } = isPlainObject(args) ? args : {};
       if (!validIdArg(oldSessionId) || !isValidNowMs(nowMs)) return false;
       const binds = sessionBinds(newSession);
-      const results = await batch([
+      const rotate = (insertSql, withStamp) => batch([
         db.prepare(SQL.rotateRevokeOld).bind(nowMs, binds[0], oldSessionId),
-        db.prepare(SQL.rotateInsertNew).bind(
+        db.prepare(insertSql).bind(
           binds[0], binds[1], binds[2], binds[3], binds[4], binds[5], binds[6],
-          binds[7], binds[8], binds[9], oldSessionId, binds[0],
+          binds[7], binds[8], binds[9],
+          ...(withStamp ? [binds[11]] : []), oldSessionId, binds[0],
         ),
       ]);
+      // A failed primary batch is atomic in D1 (nothing revoked), so
+      // the legacy retry cannot double-rotate.
+      const results = await withLegacyFallback(
+        () => rotate(SQL.rotateInsertNew, true),
+        () => rotate(LEGACY_SQL.rotateInsertNew, false));
       return changesOf(results[1]) === 1;
     },
     async revokeSessionOwned(args) {
@@ -1225,13 +1290,24 @@ export function createD1Store(db) {
       }
       const res = await db.prepare(SQL.revokeSessionOwned).bind(nowMs, sessionId, userId).run();
       if (changesOf(res) === 1) return 'revoked';
-      const existing = await db.prepare(SQL.getSessionOwned).bind(sessionId, userId).first();
+      const existing = await withLegacyFallback(
+        () => db.prepare(SQL.getSessionOwned).bind(sessionId, userId).first(),
+        () => db.prepare(LEGACY_SQL.getSessionOwned).bind(sessionId, userId).first());
       return isPlainObject(existing) ? 'already_revoked' : 'not_found';
     },
     async revokeAllSessions(userId, nowMs) {
       if (!validIdArg(userId) || !isValidNowMs(nowMs)) return 0;
       const res = await db.prepare(SQL.revokeAllSessions).bind(nowMs, userId).run();
       return countOrZero(changesOf(res));
+    },
+    async getMfaEnabled(userId) {
+      if (!validIdArg(userId)) return false;
+      const row = await db
+        .prepare('SELECT enabled_at FROM user_mfa WHERE user_id = ?')
+        .bind(userId)
+        .first();
+      return isPlainObject(row) && typeof row.enabled_at === 'number' &&
+        Number.isSafeInteger(row.enabled_at) && row.enabled_at > 0;
     },
     async listIdentities(userId) {
       if (!validIdArg(userId)) return [];

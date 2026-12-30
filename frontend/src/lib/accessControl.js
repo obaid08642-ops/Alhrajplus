@@ -28,10 +28,12 @@ function snapshot(user) {
     return snap;
 }
 
+const STAFF_ROLES = ["admin", "moderator"];
+
 function enrollmentRequired(snap) {
     if (!snap) return false;
-    if (snap.role !== "admin") return snap.roleReadError;
-    // An unreadable flag on an admin fails closed: enrollment is treated
+    if (!STAFF_ROLES.includes(snap.role)) return snap.roleReadError;
+    // An unreadable flag on staff fails closed: enrollment is treated
     // as required until every flag can actually be read.
     if (snap.readError) return true;
     if (typeof snap.admin_mfa_required !== "boolean") return true;
@@ -46,4 +48,23 @@ export function adminMfaEnrollmentRequired(user) {
 export function canAccessAdmin(user) {
     const snap = snapshot(user);
     return Boolean(snap && !snap.readError && snap.role === "admin" && !enrollmentRequired(snap));
+}
+
+// S07 RBAC: a moderator is staff with a narrower server scope
+// (listings/reports/listing-questions), not a regular user. The
+// console admits both staff roles once the MFA gate is satisfied;
+// which tabs render is decided by lib/adminTabs per role. A staff
+// member who still owes MFA enrollment gets no console access here
+// and is routed to MFA setup by the caller, never silently dropped.
+export function canAccessAdminConsole(user) {
+    const snap = snapshot(user);
+    return Boolean(snap && !snap.readError &&
+        STAFF_ROLES.includes(snap.role) && !enrollmentRequired(snap));
+}
+
+export function adminConsoleRole(user) {
+    const snap = snapshot(user);
+    if (!snap || snap.readError || !STAFF_ROLES.includes(snap.role)) return null;
+    if (enrollmentRequired(snap)) return null;
+    return snap.role;
 }

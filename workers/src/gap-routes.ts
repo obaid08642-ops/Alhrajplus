@@ -24,6 +24,7 @@
 // country-scoped. Supplied-but-invalid credentials never downgrade
 // to guest. Prices cross the boundary in legacy major units and are
 // stored in minor units like the rest of Workers.
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -97,7 +98,7 @@ async function readBody(request: Request): Promise<Row | null> {
   } catch { return null; }
 }
 
-interface Actor { db: D1Database; user: Row; country: string }
+interface Actor { db: D1Database; user: Row; country: string; adminMfaBlocked?: boolean }
 type ActorResult = Actor | { error: Response };
 
 async function requireActor(
@@ -126,7 +127,8 @@ async function requireActor(
       user.status !== 'active' || user.deleted_at != null) {
     return { error: err(401, 'invalid_token') };
   }
-  return { db, user, country };
+  const adminMfaBlocked = applyAdminMfaDowngrade(env, auth, user as { role?: unknown });
+  return { db, user, country, adminMfaBlocked };
 }
 const isActor = (v: ActorResult): v is Actor => !('error' in v);
 
@@ -1296,6 +1298,9 @@ async function requireAdmin(
 ): Promise<ActorResult> {
   const actor = await requireActor(request, env, 'admin');
   if (!isActor(actor)) return actor;
+  if (actor.adminMfaBlocked) {
+    return { error: err(403, 'admin_mfa_required', 'admin_mfa_required') };
+  }
   if (actor.user.role !== 'admin') {
     return { error: err(403, 'admin_required', 'admin_required') };
   }

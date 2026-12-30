@@ -31,6 +31,7 @@ import {
   type RecoveryCodeRecord,
 } from './mfa.mjs';
 import { mfaGateResponse, mfaGateBody, handleMfaLoginVerify } from './mfa-gate.ts';
+import { adminMfaRequired } from './admin-gate.ts';
 import { verifyOtpChallenge, maskDestination } from './auth.mjs';
 
 type Body = Record<string, unknown>;
@@ -253,6 +254,7 @@ function deps(env: Env): SessionAccountDeps | null {
   return {
     store: createD1Store(db),
     signingKey: env.SESSION_SIGNING_KEY,
+    adminMfaRequired: adminMfaRequired(env),
     // Link-contact OTP consumption (purpose verify_contact), atomic
     // single-use with the same attempt accounting as login OTP.
     consumeOtpChallenge: async ({ channel, destination, code, purpose, nowMs }) => {
@@ -540,7 +542,7 @@ const toRecord = (r: MfaRow): UserMfaRecord => r;
 
 async function handleMfa(
   request: Request, env: Env,
-  auth: { user: UserRow }, action: string,
+  auth: { user: UserRow; session?: { id?: unknown } }, action: string,
 ): Promise<Response> {
   if (!isMfaEncryptionConfigured(env.MFA_ENCRYPTION_KEY)) return notConfigured();
   const db = env.DB!;
@@ -579,6 +581,22 @@ async function handleMfa(
   const body = await readBody(request);
   if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
   if (action === 'enroll') {
+    // Re-proof (S07): a stolen session must not plant the attacker's
+    // TOTP. Accounts with a password identity must re-enter it;
+    // passwordless (social/OTP) accounts have nothing to re-prove.
+    const pwIdentity = firstRow(await db.prepare(
+      "SELECT password_hash FROM identities WHERE provider = 'password' AND user_id = ?",
+    ).bind(auth.user.id).first());
+    const storedHash = pwIdentity && cleanText(pwIdentity.password_hash, 1, 1024)
+      ? pwIdentity.password_hash : null;
+    if (storedHash) {
+      const given = typeof body.current_password === 'string'
+        ? body.current_password : body.password;
+      const okPw = await verifyPassword(given, storedHash);
+      if (!okPw) {
+        return errorJson(403, 'password_reproof_required', 'password_reproof_required');
+      }
+    }
     const r = await beginMfaEnrollment({ userId: auth.user.id,
       accountLabel: auth.user.email ?? auth.user.id,
       encryptionKey: env.MFA_ENCRYPTION_KEY, nowMs: now,
@@ -660,6 +678,21 @@ async function handleMfa(
     const codes = Array.isArray(r.recoveryCodes) &&
       r.recoveryCodes.every((c) => cleanText(c, 1, 64)) ? r.recoveryCodes : null;
     if (!codes) fail(500, 'internal_error');
+    // Enrollment confirm proved possession of the second factor in THIS
+    // session: stamp it so an admin who just enrolled is not locked out
+    // of staff routes until the next login (S07).
+    const sid = auth.session?.id;
+    if (cleanId(sid)) {
+      try {
+        await db.prepare(
+          'UPDATE sessions SET mfa_verified_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL',
+        ).bind(now, sid, auth.user.id).run();
+      } catch (err) {
+        // Pre-0052 database: enrollment still succeeds; the stamp
+        // lands from the next MFA login after the migration applies.
+        if (!/(no such column|has no column named).*mfa_verified_at/i.test(String(err))) throw err;
+      }
+    }
     return jsonNoStore({ enabled: true, recovery_codes: codes });
   }
   if (action === 'disable' || action === 'recovery-codes') {
@@ -700,6 +733,15 @@ async function handleMfa(
         db.prepare('DELETE FROM mfa_recovery_codes WHERE user_id = ?').bind(auth.user.id),
         db.prepare('DELETE FROM user_mfa WHERE user_id = ?').bind(auth.user.id),
       ]), [-1, 1]);
+      // A disabled second factor must not leave verified stamps behind:
+      // every session loses staff privilege until re-enrollment (S07).
+      try {
+        await db.prepare(
+          'UPDATE sessions SET mfa_verified_at = NULL WHERE user_id = ?',
+        ).bind(auth.user.id).run();
+      } catch (err) {
+        if (!/(no such column|has no column named).*mfa_verified_at/i.test(String(err))) throw err;
+      }
       return jsonNoStore({ enabled: false });
     }
     const regen: unknown = await regenerateRecoveryCodes({ userId: auth.user.id,

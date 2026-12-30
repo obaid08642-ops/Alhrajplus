@@ -592,6 +592,10 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
                     {"id": row["id"]}, {"$set": {"status": "expired"}})
             await _purge_docs(row, admin["id"], "retention_expired")
             purged += 1
+        # S07: purge is an admin mutation — audited with actor/reason.
+        await admin_log(admin["id"], "kyc_purge_expired", "kyc",
+                        {"reason": "retention_expired",
+                         "purged": purged})
         return {"purged": purged}
 
     return kyc_router
