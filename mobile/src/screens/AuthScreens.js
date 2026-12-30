@@ -533,6 +533,25 @@ export function LoginScreen(props) {
         await resumeOrHome(navigation, result, routeParams);
       }
     } catch (e) {
+      if (field(e, "appealUrl") === "/ban-appeal") {
+        try { navigation.navigate("BanAppeal"); } catch (_) {}
+      } else if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
+    }
+  };
+  const resendOtp = async () => {
+    if (busyRef.current || otpCooldown > 0) return;
+    const safeEmail = textOf(email, 254).trim();
+    if (!safeEmail) { setErr(t("حدث خطأ. حاول مرة أخرى.")); return; }
+    busyRef.current = true;
+    setErr("");
+    setBusy(true);
+    try {
+      await asyncCallOf(requestEmailOtp, safeEmail);
+      if (aliveRef.current) { setOtpCode(""); setOtpCooldown(60); }
+    } catch (e) {
       if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
       busyRef.current = false;

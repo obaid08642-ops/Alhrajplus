@@ -699,6 +699,63 @@ TEMPLATES: dict = {
         "bn": ("কিনেছেন বা কাঙ্ক্ষিত জিনিস পেয়েছেন?", "আপনি «{title}» দেখেছিলেন — কিনেছেন বা বিকল্প পেয়েছেন? না হলে বিজ্ঞাপনটি এখনও আছে"),
         "fr": ("Avez-vous acheté ou trouvé ce que vous cherchiez ?", "Vous avez vu « {title} » — acheté ou trouvé une alternative ? Sinon, l'annonce est toujours disponible"),
     },
+    # S13 support/appeal templates (Workers parity, 6 locales).
+    "support_ticket_new": {
+        "ar": ('تذكرة دعم جديدة', 'وصلت تذكرة دعم جديدة: {subject}'),
+        "en": ('New support ticket', 'A new support ticket arrived: {subject}'),
+        "ur": ('نیا سپورٹ ٹکٹ', 'نیا سپورٹ ٹکٹ آیا ہے: {subject}'),
+        "hi": ('नया सहायता टिकट', 'नया सहायता टिकट आया है: {subject}'),
+        "bn": ('নতুন সাপোর্ট টিকিট', 'নতুন সাপোর্ট টিকিট এসেছে: {subject}'),
+        "fr": ('Nouveau ticket d’assistance', 'Un nouveau ticket d’assistance est arrivé : {subject}'),
+    },
+    "support_ticket_escalated": {
+        "ar": ('تصعيد تذكرة دعم', 'صُعّدت تذكرة الدعم «{subject}» لتجاوزها مهلة الرد'),
+        "en": ('Support ticket escalated', 'Support ticket “{subject}” was escalated after breaching its response deadline'),
+        "ur": ('سپورٹ ٹکٹ بڑھا دیا گیا', 'سپورٹ ٹکٹ «{subject}» جواب کی مہلت گزرنے پر بڑھا دیا گیا'),
+        "hi": ('सहायता टिकट बढ़ाया गया', 'सहायता टिकट «{subject}» जवाब की समय-सीमा बीतने पर बढ़ाया गया'),
+        "bn": ('সাপোর্ট টিকিট এসকেলেট হয়েছে', 'উত্তরের সময়সীমা পেরোনোয় সাপোর্ট টিকিট «{subject}» এসকেলেট হয়েছে'),
+        "fr": ('Ticket d’assistance escaladé', 'Le ticket « {subject} » a été escaladé après dépassement du délai de réponse'),
+    },
+    "support_ticket_assigned": {
+        "ar": ('أُسندت إليك تذكرة دعم', 'أُسندت إليك تذكرة الدعم «{subject}»'),
+        "en": ('Support ticket assigned to you', 'Support ticket “{subject}” was assigned to you'),
+        "ur": ('سپورٹ ٹکٹ آپ کو سونپا گیا', 'سپورٹ ٹکٹ «{subject}» آپ کو سونپا گیا'),
+        "hi": ('सहायता टिकट आपको सौंपा गया', 'सहायता टिकट «{subject}» आपको सौंपा गया'),
+        "bn": ('সাপোর্ট টিকিট আপনাকে দেওয়া হয়েছে', 'সাপোর্ট টিকিট «{subject}» আপনাকে দেওয়া হয়েছে'),
+        "fr": ('Ticket d’assistance assigné', 'Le ticket « {subject} » vous a été assigné'),
+    },
+    "support_user_reply": {
+        "ar": ('رد جديد على تذكرة دعم', 'ردّ صاحب التذكرة «{subject}»'),
+        "en": ('New reply on a support ticket', 'The ticket owner replied on “{subject}”'),
+        "ur": ('سپورٹ ٹکٹ پر نیا جواب', 'ٹکٹ مالک نے «{subject}» پر جواب دیا'),
+        "hi": ('सहायता टिकट पर नया जवाब', 'टिकट मालिक ने «{subject}» पर जवाब दिया'),
+        "bn": ('সাপোর্ট টিকিটে নতুন উত্তর', 'টিকিটের মালিক «{subject}»-এ উত্তর দিয়েছেন'),
+        "fr": ('Nouvelle réponse sur un ticket', 'Le propriétaire du ticket « {subject} » a répondu'),
+    },
+    "account_ban_appeal_new": {
+        "ar": ('استئناف حظر حساب جديد', 'وصل استئناف جديد على حظر حساب بانتظار المراجعة'),
+        "en": ('New account-ban appeal', 'A new account-ban appeal is waiting for review'),
+        "ur": ('اکاؤنٹ پابندی کی نئی اپیل', 'اکاؤنٹ پابندی کی نئی اپیل جائزے کی منتظر ہے'),
+        "hi": ('खाता प्रतिबंध की नई अपील', 'खाता प्रतिबंध की नई अपील समीक्षा की प्रतीक्षा में है'),
+        "bn": ('অ্যাকাউন্ট নিষেধাজ্ঞার নতুন আপিল', 'অ্যাকাউন্ট নিষেধাজ্ঞার নতুন আপিল পর্যালোচনার অপেক্ষায়'),
+        "fr": ('Nouvel appel de bannissement', 'Un nouvel appel de bannissement de compte attend un examen'),
+    },
+    "account_ban_appeal_decided": {
+        "ar": ('قرار استئناف حظر الحساب', 'صدر قرار بشأن استئناف حظر حسابك: {decision}'),
+        "en": ('Account-ban appeal decision', 'A decision was made on your account-ban appeal: {decision}'),
+        "ur": ('اکاؤنٹ پابندی اپیل کا فیصلہ', 'آپ کی اکاؤنٹ پابندی اپیل پر فیصلہ ہو گیا: {decision}'),
+        "hi": ('खाता प्रतिबंध अपील का निर्णय', 'आपकी खाता प्रतिबंध अपील पर निर्णय हो गया: {decision}'),
+        "bn": ('অ্যাকাউন্ট নিষেধাজ্ঞা আপিলের সিদ্ধান্ত', 'আপনার অ্যাকাউন্ট নিষেধাজ্ঞা আপিলে সিদ্ধান্ত হয়েছে: {decision}'),
+        "fr": ('Décision sur l’appel de bannissement', 'Une décision a été rendue sur votre appel : {decision}'),
+    },
+    "account_banned": {
+        "ar": ('تم حظر حسابك', 'حُظر حسابك. يمكنك تقديم استئناف مجاني من صفحة الاستئناف'),
+        "en": ('Your account was banned', 'Your account was banned. You can file a free appeal from the appeal page'),
+        "ur": ('آپ کا اکاؤنٹ پابند کر دیا گیا', 'آپ کا اکاؤنٹ پابند کر دیا گیا۔ اپیل صفحے سے مفت اپیل کر سکتے ہیں'),
+        "hi": ('आपका खाता प्रतिबंधित हुआ', 'आपका खाता प्रतिबंधित हुआ। अपील पेज से मुफ़्त अपील कर सकते हैं'),
+        "bn": ('আপনার অ্যাকাউন্ট নিষিদ্ধ হয়েছে', 'আপনার অ্যাকাউন্ট নিষিদ্ধ হয়েছে। আপিল পেজ থেকে বিনামূল্যে আপিল করতে পারেন'),
+        "fr": ('Votre compte a été banni', 'Votre compte a été banni. Vous pouvez faire appel gratuitement depuis la page d’appel'),
+    },
 }
 
 EMAIL_STRINGS: dict = {

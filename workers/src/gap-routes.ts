@@ -443,6 +443,7 @@ async function notifSettings(
     for (const key of PREF_KEYS) out[key] = stored[key] !== false;
     // Email channel is opt-in only: default off, unlike category prefs.
     out.email_notifications = channels.email === true;
+    out.notifications_enabled = stored.notifications_enabled !== false;
     // Quiet hours were backend-only (push/preferences): the mobile
     // settings screen had no way to read or set them.
     const quiet = (v: unknown): number | null =>
@@ -458,6 +459,13 @@ async function notifSettings(
     if (body[key] === undefined || body[key] === null) continue;
     if (typeof body[key] !== 'boolean') return err(422, 'invalid_preference');
     update[key] = body[key];
+  }
+  if (body.notifications_enabled !== undefined &&
+      body.notifications_enabled !== null) {
+    if (typeof body.notifications_enabled !== 'boolean') {
+      return err(422, 'invalid_preference');
+    }
+    update.notifications_enabled = body.notifications_enabled;
   }
   let emailUpdate: boolean | undefined;
   if (body.email_notifications !== undefined && body.email_notifications !== null) {

@@ -6,9 +6,10 @@ import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
-import { formatAuthError } from "@/lib/authErrors";
 import ReportDialog from "@/components/ReportDialog";
 import { blockedByMeOf } from "@/lib/reportReasons";
+import { formatAuthError } from "@/lib/authErrors";
+import { uploadSignedFile } from "@/lib/signedUpload";
 
 // Phase 4 slice 4W-web: account surfaces for backend routes that had no
 // web UI (price alerts, sessions, voice-call
@@ -449,44 +450,101 @@ export function AiAssistantHistoryPanel() {
 
 /* 5 ─ Support ticket detail + replies thread:
    GET /support/tickets/{id}, POST /support/tickets/{id}/replies */
-export function SupportTicketThread({ ticketId, onReplied }) {
+export function SupportTicketThread({ ticketId, onReplied, admin = false }) {
     const { user } = useAuth();
     const [ticket, setTicket] = useState(null);
     const [error, setError] = useState("");
     const [reply, setReply] = useState("");
     const [busy, setBusy] = useState(false);
+    const [attachFile, setAttachFile] = useState(null);
     const busyRef = useRef(false);
     const seqRef = useRef(0);
     const tid = safeId(ticketId);
+    const base = admin ? "/admin/support/tickets" : "/support/tickets";
     const load = useCallback(async () => {
         const seq = ++seqRef.current;
         setTicket(null); setError("");
         const loadFail = tr("تعذر تحميل البيانات");
         if (!tid) { setError(loadFail); return; }
         try {
-            const { data } = await api.get(`/support/tickets/${encodeURIComponent(tid)}`);
+            const { data } = await api.get(`${base}/${encodeURIComponent(tid)}`);
             if (!isRecord(data)) throw new Error("bad ticket payload");
-            if (seqRef.current === seq) setTicket({ messages: normSupportMessages(data) });
+            if (seqRef.current === seq) setTicket({
+                messages: normSupportMessages(data),
+                status: safeText(data.status, 64),
+                attachments: Array.isArray(data.attachments)
+                    ? data.attachments.filter(isRecord).slice(0, 50) : [],
+                sla: isRecord(data.sla) ? data.sla : null,
+                assigned_to: safeId(data.assigned_to),
+                escalation_level: clampNum(data.escalation_level, 0, 3) ?? 0,
+            });
         } catch (e) { if (seqRef.current === seq) { setTicket(null); setError(errText(e, loadFail)); } }
-    }, [tid]);
+    }, [tid, base]);
     useEffect(() => { load(); }, [load]);
+    const uploadAttachment = async () => {
+        if (!attachFile) return undefined;
+        const kind = String(attachFile.type || "").startsWith("image/")
+            ? "image" : "document";
+        const out = await uploadSignedFile({
+            api, file: attachFile, kind, scope: "chat",
+        });
+        const mediaId = safeId(out?.media?.id);
+        if (!mediaId) throw new Error("upload_failed");
+        return [{ media_id: mediaId,
+            file_name: safeText(attachFile.name, 180) }];
+    };
     const send = async (e) => {
         e.preventDefault();
-        const message = safeText(reply.trim(), 2000);
+        const message = safeText(reply.trim(), 4000);
         if (!message || !tid || busyRef.current) return;
         busyRef.current = true; setBusy(true);
         try {
-            await api.post(`/support/tickets/${encodeURIComponent(tid)}/replies`, { message });
-            setReply("");
+            const attachments = await uploadAttachment();
+            await api.post(`${base}/${encodeURIComponent(tid)}/replies`,
+                { message, ...(attachments ? { attachments } : {}) });
+            setReply(""); setAttachFile(null);
             await load();
             if (typeof onReplied === "function") onReplied();
         } catch (err) { toast.error(errText(err, tr("تعذر الحفظ"))); }
         finally { busyRef.current = false; setBusy(false); }
     };
+    const closeReopen = async (close) => {
+        if (!tid || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        try {
+            await api.post(`/support/tickets/${encodeURIComponent(tid)}/${close ? "close" : "reopen"}`);
+            await load();
+            if (typeof onReplied === "function") onReplied();
+        } catch (err) { toast.error(errText(err, tr("تعذر الحفظ"))); }
+        finally { busyRef.current = false; setBusy(false); }
+    };
+    const download = async (att) => {
+        const attId = safeId(att?.id);
+        if (!tid || !attId) return;
+        try {
+            const { data } = await api.get(
+                `/support/tickets/${encodeURIComponent(tid)}/attachments/${encodeURIComponent(attId)}`);
+            const url = typeof data?.url === "string" ? data.url : "";
+            if (url.startsWith("https://")) window.open(url, "_blank", "noopener");
+            else toast.error(tr("تعذر تحميل البيانات"));
+        } catch (err) { toast.error(errText(err, tr("تعذر تحميل البيانات"))); }
+    };
     const messages = Array.isArray(ticket?.messages) ? ticket.messages : [];
+    const attachments = Array.isArray(ticket?.attachments) ? ticket.attachments : [];
+    const statusLabel = { open: tr("مفتوحة"), waiting_user: tr("بانتظار ردك"),
+        waiting_support: tr("بانتظار الدعم"), closed: tr("مغلقة") }[ticket?.status] || "";
     return (
         <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/50 p-3" data-testid={`support-thread-${tid}`}>
             <PanelState loading={ticket === null && !error} error={error} empty={ticket !== null && messages.length === 0} emptyText={tr("لا توجد ردود بعد")} onRetry={load} />
+            {ticket && <div className="flex flex-wrap items-center gap-2 mb-2 text-xs font-arabic-body text-[var(--text-muted)]">
+                {statusLabel && <span className="rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary)] font-bold">{statusLabel}</span>}
+                {ticket.escalation_level > 0 && <span>{tr("مستوى التصعيد")}: {ticket.escalation_level}</span>}
+                {ticket.sla?.first_response_due_at && <span>{tr("مهلة أول رد")}: {safeDate(ticket.sla.first_response_due_at)}</span>}
+                {ticket.sla?.resolution_due_at && <span>{tr("مهلة الحل")}: {safeDate(ticket.sla.resolution_due_at)}</span>}
+                {(ticket.sla?.first_response_breached || ticket.sla?.resolution_breached) && <span className="text-red-600 font-bold">{tr("تجاوزت المهلة")}</span>}
+                {!admin && ticket.status !== "closed" && <button type="button" disabled={busy} onClick={() => closeReopen(true)} className={ghost} data-testid={`support-close-${tid}`}>{tr("إغلاق التذكرة")}</button>}
+                {!admin && ticket.status === "closed" && <button type="button" disabled={busy} onClick={() => closeReopen(false)} className={ghost} data-testid={`support-reopen-${tid}`}>{tr("إعادة فتح التذكرة")}</button>}
+            </div>}
             <div className="space-y-2">
                 {messages.map((m) => (
                     <div key={m.id} className={`rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 ${m.author_id && m.author_id === safeId(user?.id) ? "border-[var(--primary)]/40" : ""}`}>
@@ -498,12 +556,28 @@ export function SupportTicketThread({ ticketId, onReplied }) {
                     </div>
                 ))}
             </div>
-            <form onSubmit={send} className="flex gap-2 mt-3">
-                <input aria-label={tr("اكتب ردك")} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك")} maxLength={2000} className={field} data-testid={`support-reply-input-${tid}`} />
+            {attachments.length > 0 && <div className="mt-3 space-y-1" data-testid={`support-attachments-${tid}`}>
+                <p className="text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("المرفقات")}</p>
+                {attachments.map((att) => (
+                    <button key={safeId(att.id)} type="button" onClick={() => download(att)}
+                        className="block min-h-12 text-sm font-arabic-body text-[var(--primary)] underline"
+                        data-testid={`support-attachment-${safeId(att.id)}`}>
+                        {safeText(att.file_name, 180) || tr("مرفق")}
+                    </button>
+                ))}
+            </div>}
+            {ticket?.status !== "closed" && <form onSubmit={send} className="flex flex-wrap gap-2 mt-3">
+                <input aria-label={tr("اكتب ردك")} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك")} maxLength={4000} className={`${field} flex-1 min-w-48`} data-testid={`support-reply-input-${tid}`} />
+                <label className={`${ghost} cursor-pointer`}>
+                    {attachFile ? safeText(attachFile.name, 60) : tr("إرفاق ملف")}
+                    <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.doc,.docx" className="hidden"
+                        aria-label={tr("إرفاق ملف")} data-testid={`support-attach-${tid}`}
+                        onChange={(e) => setAttachFile(e.target.files?.[0] || null)} />
+                </label>
                 <button type="submit" disabled={busy || !reply.trim()} className={`${btn} shrink-0 inline-flex items-center gap-1`} data-testid={`support-reply-send-${tid}`}>
                     <Send className="w-3.5 h-3.5" /> {tr("إرسال الرد")}
                 </button>
-            </form>
+            </form>}
         </div>
     );
 }

@@ -289,16 +289,34 @@ export function AuthProvider({ children }) {
         }
         return data;
     }, []);
+    const captureBanAppealError = (e) => {
+        const appealToken = e?.response?.data?.appeal_token;
+        if (typeof appealToken !== "string" || !appealToken
+            || appealToken.length > 4096) return null;
+        try { sessionStorage.setItem(
+            "shaary_ban_appeal_token", appealToken); } catch (_) {}
+        const err = new Error("account_not_active");
+        err.appealUrl = "/ban-appeal";
+        return err;
+    };
     const verifyEmailOtp = useCallback((email, code, country) => runAuth(async (gen) => {
         const cleanEmail = safeEmail(email);
         const cleanCode = safeCode(code);
         if (!cleanEmail || !cleanCode) throw new Error("invalid_otp_code");
         const cc = typeof country === "string" && /^[A-Z]{2}$/.test(country)
             ? country : "EG";
-        const { data } = await api.post("/auth/otp/verify", {
-            channel: "email", identifier: cleanEmail, code: cleanCode,
-            country: cc, purpose: "login", platform: "web",
-        });
+        let data;
+        try {
+            ({ data } = await api.post("/auth/otp/verify", {
+                channel: "email", identifier: cleanEmail, code: cleanCode,
+                country: cc, purpose: "login", platform: "web",
+            }));
+        } catch (e) {
+            // S13: banned/suspended account — identity was proven, so
+            // the server issued an appeal-scoped token. Keep it only
+            // in sessionStorage for /ban-appeal; never a session.
+            throw captureBanAppealError(e) || e;
+        }
         if (!isRecord(data)) throw new Error("invalid_auth_response");
         const mfaFlag = safeGet(data, "mfa_required");
         if (mfaFlag === true || mfaFlag === 1 || mfaFlag === "true" || mfaFlag === "1") {
@@ -354,7 +372,7 @@ export function AuthProvider({ children }) {
             } catch (e) {
                 const code = safeGet(safeGet(e, "response"), "status");
                 if (code === 400 || code === 403 || code === 409
-                    || code === 410) throw e;
+                    || code === 410) throw captureBanAppealError(e) || e;
                 if (Date.now() >= deadline) throw new Error("telegram_expired");
                 continue; // transient poll failure: keep waiting
             }

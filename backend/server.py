@@ -6213,25 +6213,61 @@ class NotificationPrefsIn(BaseModel):
     price_alerts: Optional[bool] = None
     category_alerts: Optional[bool] = None
     jobs: Optional[bool] = None
+    # S13: global switch + quiet hours + email opt-in are real
+    # stored preferences (were silently dropped before).
+    notifications_enabled: Optional[bool] = None
+    email_notifications: Optional[bool] = None
+    channels: Optional[dict] = None
+    quiet_start: Optional[int] = None
+    quiet_end: Optional[int] = None
 
 
 def _notification_prefs_payload(user: dict) -> dict:
     prefs = (user or {}).get("notification_prefs") or {}
     if not isinstance(prefs, dict):
         prefs = {}
-    return {k: _resolve_notification_pref(prefs, k)
-            for k in _CANONICAL_PREFS}
+    channels = prefs.get("channels") if isinstance(
+        prefs.get("channels"), dict) else {}
+    def _hour(v):
+        return v if type(v) is int and 0 <= v <= 23 else None
+    return {
+        **{k: _resolve_notification_pref(prefs, k)
+           for k in _CANONICAL_PREFS},
+        "notifications_enabled": (user or {}).get(
+            "notifications_enabled") is not False,
+        "email_notifications": channels.get("email") is True,
+        "channels": {"email": channels.get("email") is True},
+        "quiet_start": _hour(prefs.get("quiet_start")),
+        "quiet_end": _hour(prefs.get("quiet_end")),
+        "email_configured": bool(RESEND_API_KEY),
+    }
 
 
 async def _apply_notification_prefs(body, user: dict) -> dict:
-    update = {k: bool(v) for k, v in
-              body.model_dump(exclude_unset=True).items()
+    raw = body.model_dump(exclude_unset=True)
+    update = {k: bool(v) for k, v in raw.items()
               if v is not None and k in _CANONICAL_PREFS}
-    if update:
-        await db.users.update_one(
-            {"id": user["id"]},
-            {"$set": {f"notification_prefs.{k}": v
-                      for k, v in update.items()}})
+    sets = {f"notification_prefs.{k}": v for k, v in update.items()}
+    if raw.get("notifications_enabled") is not None:
+        sets["notifications_enabled"] = bool(raw["notifications_enabled"])
+        update["notifications_enabled"] = sets["notifications_enabled"]
+    email_on = raw.get("email_notifications")
+    if isinstance(raw.get("channels"), dict) and \
+            isinstance(raw["channels"].get("email"), bool):
+        email_on = raw["channels"]["email"]
+    if email_on is not None:
+        sets["notification_prefs.channels.email"] = bool(email_on)
+        update["email_notifications"] = bool(email_on)
+    for key in ("quiet_start", "quiet_end"):
+        if key in raw:
+            v = raw[key]
+            if v is not None and not (type(v) is int
+                                      and 0 <= v <= 23):
+                raise HTTPException(422, "quiet_hours_invalid")
+            sets[f"notification_prefs.{key}"] = v
+            update[key] = v
+    if sets:
+        await db.users.update_one({"id": user["id"]}, {"$set": sets})
     return update
 
 
@@ -26314,12 +26350,49 @@ async def create_support_ticket(body: SupportTicketIn, user: dict = Depends(get_
     _privileged_admin = _admin_privilege_active(user)
     if not _privileged_admin and await db.support_tickets.count_documents(
             {"user_id": user["id"],
-             "status": {"$in": ["open", "pending_user"]}}) >= 10:
+             "status": {"$in": ["open", "waiting_user", "waiting_support", "pending_user"]}}) >= 10:
         raise HTTPException(422, "لديك 10 تذاكر دعم مفتوحة — أغلق واحدة أولاً")
-    priority = body.priority if body.priority in {"low", "normal", "high", "urgent"} else "normal"
-    now = datetime.now(timezone.utc).isoformat()
-    ticket = {"id": str(uuid.uuid4()), "user_id": user["id"], "country_code": country_code_or_default(user.get("country_code"), "SA"), "subject": body.subject.strip(), "message": body.message.strip(), "category": body.category.strip() or "general", "priority": priority, "listing_id": body.listing_id, "status": "open", "messages": [{"id": str(uuid.uuid4()), "author_id": user["id"], "author_role": "admin" if _privileged_admin else "user", "message": body.message.strip(), "created_at": now}], "created_at": now, "updated_at": now}
+    # S13 unified support contract (Workers parity): categories
+    # general/account/listing/chat/safety/technical/other — NO
+    # payment category (the platform has no payments); priorities
+    # low/normal/high ('urgent' legacy alias stored as 'high');
+    # statuses open/waiting_user/waiting_support/closed.
+    _category = (body.category or "general").strip().lower()
+    if _category not in {"general", "account", "listing", "chat",
+                         "safety", "technical", "other"}:
+        raise HTTPException(422, "category_invalid")
+    priority = {"low": "low", "normal": "normal", "high": "high",
+                "urgent": "high"}.get(body.priority)
+    if priority is None:
+        raise HTTPException(422, "priority_invalid")
+    _now_dt = datetime.now(timezone.utc)
+    now = _now_dt.isoformat()
+    _sla = {"high": (4, 24), "normal": (24, 72), "low": (48, 120)}[priority]
+    ticket = {"id": str(uuid.uuid4()), "user_id": user["id"], "country_code": country_code_or_default(user.get("country_code"), "SA"), "subject": body.subject.strip(), "message": body.message.strip(), "category": _category, "priority": priority, "listing_id": body.listing_id, "status": "open", "messages": [{"id": str(uuid.uuid4()), "author_id": user["id"], "author_role": "admin" if _privileged_admin else "user", "message": body.message.strip(), "created_at": now}], "created_at": now, "updated_at": now,
+              "assigned_to": None, "escalation_level": 0,
+              "first_response_due_at": (_now_dt + timedelta(hours=_sla[0])).isoformat(),
+              "resolution_due_at": (_now_dt + timedelta(hours=_sla[1])).isoformat(),
+              "first_responded_at": None, "resolved_at": None}
     await db.support_tickets.insert_one(ticket)
+    # S13: admins in the ticket's country learn a ticket arrived
+    # (was silent); deep link opens the admin support tab on it.
+    try:
+        _admins = await db.users.find(
+            {"role": "admin", "country_code": ticket["country_code"]},
+            {"_id": 0, "id": 1}).limit(50).to_list(length=50)
+        for _a in _admins:
+            if _a.get("id") and _a["id"] != user["id"]:
+                await _send_user_notification(
+                    _a["id"], ntype="support_ticket_new",
+                    url=f"/admin?tab=support&ticket={ticket['id']}",
+                    template="support_ticket_new",
+                    params={"subject": ticket["subject"]},
+                    extra_data={"entity": "support_ticket",
+                                "entity_id": ticket["id"],
+                                "ticket_id": ticket["id"],
+                                "country_code": ticket["country_code"]})
+    except Exception:
+        logger.warning("[support] admin notify failed", exc_info=True)
     if _privileged_admin:
         await _admin_log(user["id"], "support_ticket_create_admin",
                          ticket["id"],
@@ -26381,8 +26454,11 @@ async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict 
     if user.get("role") != "admin": query["user_id"] = user["id"]
     ticket = await db.support_tickets.find_one(
         query, {"_id": 0, "status": 1, "messages": 1,
-                "user_id": 1, "country_code": 1})
+                "user_id": 1, "country_code": 1,
+                "first_responded_at": 1})
     if not ticket: raise HTTPException(404, "Ticket not found")
+    if ticket.get("status") == "closed":
+        raise HTTPException(409, "ticket_closed")
     _as_admin = (user.get("role") == "admin"
                  and ticket.get("user_id") != user["id"])
     if _as_admin:
@@ -26403,14 +26479,17 @@ async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict 
     item = {"id": str(uuid.uuid4()), "author_id": user["id"], "author_role": "admin" if is_admin else "user", "message": text, "created_at": now}
     # Replying reopens a closed/resolved ticket (user) or moves it to
     # awaiting-user (admin); the resulting status is reported, not hidden.
-    status = "pending_user" if is_admin else "open"
+    status = "waiting_user" if is_admin else "waiting_support"
     # Smoke16-B atomic cap: the 200th slot is claimed in the same
     # update (messages.199 must not exist), so concurrent replies
     # cannot both pass a stale len() check and exceed the cap.
     _claim = await db.support_tickets.update_one(
         {"id": ticket_id, "messages.199": {"$exists": False}},
         {"$push": {"messages": item},
-         "$set": {"status": status, "updated_at": now}})
+         "$set": {"status": status, "updated_at": now,
+                  **({"first_responded_at": now}
+                     if is_admin and not ticket.get("first_responded_at")
+                     else {})}})
     if not getattr(_claim, "matched_count", 0):
         raise HTTPException(422, "وصلت التذكرة لحد الرسائل الأقصى — افتح تذكرة جديدة")
     if _as_admin:
@@ -26421,7 +26500,7 @@ async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict 
         try:
             await _send_user_notification(
                 ticket["user_id"], ntype="support_reply",
-                url="/support", template="support_reply",
+                url=f"/support/{ticket_id}", template="support_reply",
                 params={"text": text[:120]},
                 extra_data={"entity": "support_ticket",
                             "entity_id": ticket_id,
@@ -26431,6 +26510,47 @@ async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict 
             logger.warning("[support] reply notify failed",
                            exc_info=True)
     return {"success": True, "message": item, "status": status, "ticket_id": ticket_id}
+
+@api.post("/support/tickets/{ticket_id}/close")
+async def close_support_ticket(ticket_id: str, user: dict = Depends(get_current_user)):
+    # S13 owner/admin close (resolved = closed + resolved_at).
+    query = {"id": ticket_id}
+    if user.get("role") != "admin":
+        query["user_id"] = user["id"]
+    ticket = await db.support_tickets.find_one(query, {"_id": 0, "status": 1})
+    if not ticket:
+        raise HTTPException(404, "Ticket not found")
+    if user.get("role") == "admin":
+        await require_admin(user)
+    now = datetime.now(timezone.utc).isoformat()
+    await db.support_tickets.update_one(
+        {"id": ticket_id},
+        {"$set": {"status": "closed", "resolved_at": now, "updated_at": now}})
+    return {"success": True, "ticket_id": ticket_id, "status": "closed"}
+
+
+@api.post("/support/tickets/{ticket_id}/reopen")
+async def reopen_support_ticket(ticket_id: str, user: dict = Depends(get_current_user)):
+    query = {"id": ticket_id}
+    if user.get("role") != "admin":
+        query["user_id"] = user["id"]
+    ticket = await db.support_tickets.find_one(
+        query, {"_id": 0, "status": 1, "priority": 1})
+    if not ticket:
+        raise HTTPException(404, "Ticket not found")
+    if user.get("role") == "admin":
+        await require_admin(user)
+    _now_dt = datetime.now(timezone.utc)
+    _res_h = {"high": 24, "normal": 72, "low": 120}.get(
+        ticket.get("priority"), 72)
+    await db.support_tickets.update_one(
+        {"id": ticket_id},
+        {"$set": {"status": "waiting_support", "resolved_at": None,
+                  "resolution_due_at": (_now_dt + timedelta(hours=_res_h)).isoformat(),
+                  "updated_at": _now_dt.isoformat()}})
+    return {"success": True, "ticket_id": ticket_id,
+            "status": "waiting_support"}
+
 
 class DeleteAccountIn(BaseModel):
     # S10 deletion re-auth contract (parity with Workers):
@@ -33544,6 +33664,53 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
         )
     except Exception as e:
         logger.warning(f"[smart-notif] push failed for {user_id}: {e}")
+    # S13 email destination: explicit opt-in only, verified address,
+    # decision-grade types only (never chat/call/marketing/digest),
+    # honest unconfigured when no provider key is planted.
+    _EMAIL_TYPES = {
+        "support_reply", "support_ticket_new", "support_ticket_escalated",
+        "support_ticket_assigned", "support_user_reply",
+        "account_ban_appeal_new", "account_ban_appeal_decided",
+        "account_unbanned", "listing_approved", "listing_rejected",
+        "listing_removed", "listing_offer", "listing_offer_update",
+        "offer_accepted", "offer_rejected", "offer_counter",
+        "auction_won", "auction_outbid", "saved_search_match",
+        "price_alert", "wanted_match", "verification_approved",
+        "verification_rejected", "kyc_approved", "kyc_rejected",
+        "report_status_update", "listing_appeal_decided",
+    }
+    if ntype in _EMAIL_TYPES:
+        try:
+            _rcpt = await db.users.find_one(
+                {"id": user_id},
+                {"_id": 0, "email": 1, "email_verified": 1,
+                 "email_verified_at": 1, "notification_prefs": 1,
+                 "notifications_enabled": 1})
+            _prefs = (_rcpt or {}).get("notification_prefs") or {}
+            _channels = _prefs.get("channels") or {}
+            _verified = bool((_rcpt or {}).get("email_verified")
+                             or (_rcpt or {}).get("email_verified_at"))
+            if (_channels.get("email") is True and _verified
+                    and (_rcpt or {}).get("email")
+                    and (_rcpt or {}).get("notifications_enabled") is not False):
+                if not RESEND_API_KEY:
+                    await db.notifications.update_one(
+                        {"id": doc["id"]},
+                        {"$set": {"email_status": "unconfigured"}})
+                else:
+                    _link = ("https://www.shaary.net" + url
+                             if url.startswith("/") else url)
+                    await asyncio.to_thread(resend.Emails.send, {
+                        "from": SENDER_EMAIL, "to": [_rcpt["email"]],
+                        "subject": (title or "Shaary")[:200],
+                        "text": f"{body}\n\n{_link}",
+                    })
+                    await db.notifications.update_one(
+                        {"id": doc["id"]},
+                        {"$set": {"email_status": "sent"}})
+        except Exception:
+            logger.warning("[smart-notif] email failed for %s",
+                           user_id, exc_info=True)
 
 
 async def _process_abandoned_drafts(now_iso: str, cutoff_iso: str) -> int:

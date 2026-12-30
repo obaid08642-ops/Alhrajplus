@@ -38,7 +38,7 @@ export const AUTH_ERROR_KEYS = Object.freeze({
     refresh_token_expired: "انتهت جلستك. سجّل دخولك من جديد.", // i18n-data: Arabic source key, translated via t()/tr() at render
     refresh_reuse_detected: "تم إنهاء الجلسة لأسباب أمنية. سجّل دخولك من جديد.", // i18n-data: Arabic source key, translated via t()/tr() at render
     banned: "هذا الحساب محظور. تواصل مع الدعم إن كنت ترى أن هذا خطأ.", // i18n-data: Arabic source key, translated via t()/tr() at render
-    account_not_active: "هذا الحساب غير نشط حالياً. تواصل مع الدعم.", // i18n-data: Arabic source key, translated via t()/tr() at render
+    account_not_active: "هذا الحساب غير نشط حالياً. يمكنك تقديم استئناف من صفحة استئناف حظر الحساب.", // i18n-data: Arabic source key, translated via t()/tr() at render
     account_not_found: "الحساب غير موجود.", // i18n-data: Arabic source key, translated via t()/tr() at render
     last_login_method: "لا يمكنك فصل آخر طريقة دخول في حسابك. اربط طريقة أخرى أولاً.", // i18n-data: Arabic source key, translated via t()/tr() at render
     identity_not_found: "طريقة الدخول هذه غير مرتبطة بحسابك.", // i18n-data: Arabic source key, translated via t()/tr() at render

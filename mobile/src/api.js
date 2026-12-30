@@ -352,7 +352,8 @@ api.interceptors.response.use(
             status = err?.response?.status;
         } catch (_) { /* hostile error object */ }
         const url = configUrl(original);
-        if (status === 401 && !original._retry && !AUTH_TOKEN_URL.test(url)) {
+        if (status === 401 && !original._retry && !AUTH_TOKEN_URL.test(url)
+            && !/(^|\/)account\/ban-appeal(\/|$|\?)/.test(url)) {
             original._retry = true;
             if (!refreshPromise) {
                 const gen = sessionGeneration;
@@ -407,6 +408,17 @@ api.interceptors.response.use(
     }
 );
 
+const BAN_APPEAL_TOKEN_KEY = "shaary_ban_appeal_token";
+export async function saveBanAppealToken(token) {
+    if (!validToken(token)) return false;
+    return setStored(BAN_APPEAL_TOKEN_KEY, token);
+}
+export async function getBanAppealToken() {
+    return getStored(BAN_APPEAL_TOKEN_KEY);
+}
+export async function clearBanAppealToken() {
+    await delStored(BAN_APPEAL_TOKEN_KEY);
+}
 export async function saveToken(token, refreshToken) {
     if (!validToken(token)) return;
     sessionGeneration += 1;

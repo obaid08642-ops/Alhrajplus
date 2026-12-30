@@ -16,7 +16,7 @@ import {
   Bell, Headset, LogOut, Phone, PhoneIncoming,
   PhoneMissed, PhoneOutgoing, ShieldCheck, Store, Trash2,
 } from "lucide-react-native";
-import api, { formatApiError } from "../api";
+import api, { formatApiError, getBanAppealToken } from "../api";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
@@ -492,7 +492,9 @@ export function SupportTicketDetailScreen(props) {
   if (!user) return <GuestGate testID="support-detail-guest" returnTo="Support" />;
 
   const statusLabel = (status) => ({
-    open: t("مفتوحة"), pending_user: t("بانتظار ردك"), closed: t("مغلقة"), resolved: t("مغلقة"),
+    open: t("مفتوحة"), waiting_user: t("بانتظار ردك"),
+    waiting_support: t("بانتظار الدعم"), pending_user: t("بانتظار ردك"),
+    closed: t("مغلقة"), resolved: t("مغلقة"),
   }[textOf(status, 64)] || "");
   const messages = rowsOf(field(ticket, "messages"));
 
@@ -547,6 +549,39 @@ export function SupportTicketDetailScreen(props) {
                   {textOf(field(ticket, "priority"), 64) ? ` · ${textOf(field(ticket, "priority"), 64)}` : ""}
                 </Text>
                 {!!fmtWhen(field(ticket, "created_at"), lang) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{fmtWhen(field(ticket, "created_at"), lang)}</Text>}
+                {rowsOf(field(ticket, "attachments")).map((att) => (
+                  <TouchableOpacity key={idOf(field(att, "id"))} accessibilityRole="button"
+                    accessibilityLabel={textOf(field(att, "file_name"), 180) || t("مرفق")}
+                    testID={`support-attachment-${idOf(field(att, "id"))}`}
+                    onPress={async () => {
+                      try {
+                        const res = await api.get(`/support/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(idOf(field(att, "id")))}`);
+                        const url = textOf(field(field(res, "data"), "url"), 2048);
+                        if (url.startsWith("https://")) {
+                          const { Linking } = require("react-native");
+                          await Linking.openURL(url);
+                        }
+                      } catch (_) { Alert.alert(t("خطأ"), t("تعذر تحميل البيانات")); }
+                    }}>
+                    <Text style={[s.cardSub, { color: field(safeColors, "primary"), fontWeight: "800" }]}>
+                      {textOf(field(att, "file_name"), 180) || t("مرفق")}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity accessibilityRole="button"
+                  accessibilityLabel={textOf(field(ticket, "status"), 64) === "closed" ? t("إعادة فتح التذكرة") : t("إغلاق التذكرة")}
+                  testID="support-close-reopen"
+                  onPress={async () => {
+                    const close = textOf(field(ticket, "status"), 64) !== "closed";
+                    try {
+                      await api.post(`/support/tickets/${encodeURIComponent(ticketId)}/${close ? "close" : "reopen"}`);
+                      await load();
+                    } catch (e) { Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر حفظ البيانات"))); }
+                  }}>
+                  <Text style={[s.cardSub, { color: field(safeColors, "primary"), fontWeight: "800" }]}>
+                    {textOf(field(ticket, "status"), 64) === "closed" ? t("إعادة فتح التذكرة") : t("إغلاق التذكرة")}
+                  </Text>
+                </TouchableOpacity>
               </View>
             )}
             ListEmptyComponent={<StateBlock loading={false} error="" empty emptyText={t("لا توجد ردود بعد")} onRetry={load} testID="support-replies" />}
@@ -562,7 +597,7 @@ export function SupportTicketDetailScreen(props) {
               );
             }}
           />
-          <View style={[s.composer, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]}>
+          {textOf(field(ticket, "status"), 64) !== "closed" && <View style={[s.composer, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]}>
             <TextInput
               value={textOf(reply, 4000)}
               onChangeText={(v) => setReply(textOf(v, 4000))}
@@ -579,7 +614,7 @@ export function SupportTicketDetailScreen(props) {
               accessibilityState={{ disabled: sending || !textOf(reply, 4000).trim(), busy: sending }}>
               {sending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الرد")}</Text>}
             </TouchableOpacity>
-          </View>
+          </View>}
         </>
       )}
     </KeyboardAvoidingView>
@@ -812,6 +847,129 @@ export function StorefrontSettingsScreen(props) {
               accessibilityRole="button" accessibilityLabel={t("معاينة متجري")}>
               <Text style={[s.linkText, { color: field(safeColors, "primary") }]}>{t("معاينة متجري")}</Text>
             </TouchableOpacity>
+          </>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// S13 account-ban appeal — GET/POST /account/ban-appeal with the
+// appeal-scoped token minted after identity proof at login. This is
+// NOT a session: the token is rejected by every access-token route.
+// ---------------------------------------------------------------------------
+export function BanAppealScreen() {
+  const { t, lang } = useI18nOf();
+  const palette = usePaletteOf();
+  const [token, setToken] = useState("");
+  const [items, setItems] = useState([]);
+  const [accountStatus, setAccountStatus] = useState("");
+  const [reason, setReason] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const stored = await getBanAppealToken();
+      if (!aliveRef.current) return;
+      setToken(textOf(stored, 4096));
+      if (!stored) { setLoading(false); return; }
+      const res = await api.get("/account/ban-appeal", {
+        headers: { Authorization: `Bearer ${stored}` },
+      });
+      if (!aliveRef.current) return;
+      const data = recordOf(field(res, "data"));
+      setAccountStatus(textOf(field(data, "account_status"), 32));
+      setItems(rowsOf(field(data, "items")));
+    } catch (e) {
+      if (aliveRef.current) setError(errorTextOf(e, t("تعذر تحميل البيانات")));
+    } finally {
+      if (aliveRef.current) setLoading(false);
+    }
+  }, [t]);
+  useEffect(() => { load(); }, [load]);
+  const submit = async () => {
+    const text = textOf(reason, 2000).trim();
+    if (!token || text.length < 10 || busy) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await api.post("/account/ban-appeal", { reason: text }, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!aliveRef.current) return;
+      setReason("");
+      setMessage(t("تم إرسال الاستئناف وسيُراجع من فريق الدعم"));
+      await load();
+    } catch (e) {
+      if (aliveRef.current) setError(errorTextOf(e, t("تعذر حفظ البيانات")));
+    } finally {
+      if (aliveRef.current) setBusy(false);
+    }
+  };
+  const statusLabel = (st) => ({
+    pending: t("قيد المراجعة"), approved: t("تم قبول الاستئناف"),
+    rejected: t("تم رفض الاستئناف"),
+  }[textOf(st, 32)] || textOf(st, 32));
+  return (
+    <KeyboardAvoidingView style={[s.root, { backgroundColor: field(palette, "bg") }]} behavior={platformOSOf() === "ios" ? "padding" : undefined}>
+      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" testID="ban-appeal-screen">
+        <View style={s.headRow}><Headset size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("استئناف حظر الحساب")}</Text></View>
+        <Text style={[s.cardSub, { color: field(palette, "textMuted"), paddingHorizontal: 14 }]}>
+          {t("إذا حُظر حسابك وترى أن القرار غير صحيح، اشرح السبب وسيُراجع استئنافك مجانًا.")}
+        </Text>
+        {loading ? <ActivityIndicator color={field(safeColors, "primary")} style={{ padding: 36 }} testID="ban-appeal-loading" /> : (
+          <>
+            {!!message && <Text accessibilityLiveRegion="polite" style={[s.cardSub, { color: field(safeColors, "primary"), paddingHorizontal: 14 }]}>{message}</Text>}
+            {!!error && <Text accessibilityLiveRegion="polite" style={[s.cardSub, { color: "#DC2626", paddingHorizontal: 14 }]}>{error}</Text>}
+            {!token && (
+              <View style={[s.card, s.columnCard, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID="ban-appeal-no-token">
+                <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>
+                  {t("سجل الدخول أولاً برمز التحقق، وسيظهر لك رابط الاستئناف إذا كان حسابك محظورًا.")}
+                </Text>
+              </View>
+            )}
+            {!!token && accountStatus === "active" && (
+              <View style={[s.card, s.columnCard, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]}>
+                <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{t("حسابك نشط ولا يحتاج إلى استئناف.")}</Text>
+              </View>
+            )}
+            {!!token && accountStatus !== "active" && (
+              <View style={[s.card, s.columnCard, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]}>
+                <TextInput
+                  value={textOf(reason, 2000)}
+                  onChangeText={(v) => setReason(textOf(v, 2000))}
+                  accessibilityLabel={t("سبب الاستئناف")}
+                  placeholder={t("اشرح لماذا ترى أن الحظر غير صحيح")}
+                  placeholderTextColor={field(palette, "textMuted")}
+                  multiline maxLength={2000}
+                  style={[s.composerInput, { color: field(palette, "text"), backgroundColor: field(palette, "surfaceCard"), borderColor: field(palette, "border"), minHeight: 110 }]}
+                  testID="ban-appeal-reason"
+                />
+                <TouchableOpacity onPress={submit} disabled={busy || textOf(reason, 2000).trim().length < 10}
+                  style={[s.primaryBtn, { marginTop: 10 }, (busy || textOf(reason, 2000).trim().length < 10) && s.disabled]}
+                  testID="ban-appeal-submit" accessibilityRole="button"
+                  accessibilityLabel={t("إرسال الاستئناف")}
+                  accessibilityState={{ disabled: busy || textOf(reason, 2000).trim().length < 10, busy }}>
+                  {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الاستئناف")}</Text>}
+                </TouchableOpacity>
+              </View>
+            )}
+            {items.map((item) => (
+              <View key={idOf(field(item, "id"))} style={[s.card, s.columnCard, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`ban-appeal-${idOf(field(item, "id"))}`}>
+                <Text style={[s.cardTitle, { color: field(palette, "text") }]}>{statusLabel(field(item, "status"))}</Text>
+                {!!fmtWhen(field(item, "created_at"), lang) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{fmtWhen(field(item, "created_at"), lang)}</Text>}
+                <Text style={[s.cardSub, { color: field(palette, "text") }]}>{textOf(field(item, "reason"), 2000)}</Text>
+                {!!textOf(field(item, "decision_note"), 1000) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{textOf(field(item, "decision_note"), 1000)}</Text>}
+              </View>
+            ))}
           </>
         )}
       </ScrollView>

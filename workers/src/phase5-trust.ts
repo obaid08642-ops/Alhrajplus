@@ -24,6 +24,7 @@ import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
+import { verifySessionJwt, bearerToken } from './auth.mjs';
 import {
   authRequiredBody,
   dbForCountry,
@@ -56,6 +57,19 @@ export const PHASE5_TRUST_ROUTES = [
   'GET /api/support/tickets',
   'GET /api/support/tickets/{id}',
   'POST /api/support/tickets/{id}/replies',
+  'POST /api/support/tickets/{id}/close',
+  'POST /api/support/tickets/{id}/reopen',
+  'GET /api/support/tickets/{id}/attachments/{attachment_id}',
+  'GET /api/admin/support/tickets',
+  'GET /api/admin/support/tickets/{id}',
+  'POST /api/admin/support/tickets/{id}/replies',
+  'PATCH /api/admin/support/tickets/{id}',
+  'POST /api/admin/support/tickets/{id}/escalate',
+  'POST /api/admin/support/escalate-overdue',
+  'POST /api/account/ban-appeal',
+  'GET /api/account/ban-appeal',
+  'GET /api/admin/ban-appeals',
+  'POST /api/admin/ban-appeals/{id}/decision',
   'POST /api/waitlist',
   'GET /api/waitlist',
   'GET /api/waitlist/demand',
@@ -1387,11 +1401,29 @@ const TICKET_CATEGORIES = new Set([
   'general', 'account', 'listing', 'chat', 'safety', 'technical', 'other',
 ]);
 const TICKET_PRIORITIES = new Set(['low', 'normal', 'high']);
+// S13 unified support contract (Workers + Python + Web + Mobile):
+// categories general/account/listing/chat/safety/technical/other
+// (NO payment category — the platform has no payments), priorities
+// low/normal/high ('urgent' from legacy clients is stored as 'high'),
+// statuses open/waiting_user/waiting_support/closed (resolved =
+// closed with resolved_at set). SLA clocks by priority, free for
+// everyone; escalation is by breach/level, never paid.
+export const SUPPORT_SLA_MS: Record<string, { first: number; resolution: number }> = {
+  high: { first: 4 * 3600_000, resolution: 24 * 3600_000 },
+  normal: { first: 24 * 3600_000, resolution: 72 * 3600_000 },
+  low: { first: 48 * 3600_000, resolution: 120 * 3600_000 },
+};
+export const SUPPORT_CATEGORIES = [...TICKET_CATEGORIES];
+export const SUPPORT_STATUSES = ['open', 'waiting_user', 'waiting_support', 'closed'];
 
 interface TicketRow {
   id: string; country_code: string; user_id: string; listing_id: string | null;
   subject: string; category: string; priority: string; status: string;
   created_at: number; updated_at: number;
+  assigned_to?: string | null; first_response_due_at?: number | null;
+  resolution_due_at?: number | null; first_responded_at?: number | null;
+  resolved_at?: number | null; escalated_at?: number | null;
+  escalation_level?: number | null; internal_note?: string | null;
 }
 interface TicketMessageRow {
   id: string; author_id: string; author_role: string; message: string;
@@ -1415,8 +1447,37 @@ function messageSane(row: unknown): row is TicketMessageRow {
     boundedStr(m.author_role, 32) && !CTRL_RE.test(m.author_role) &&
     boundedStr(m.message, 8000) && tsOk(m.created_at);
 }
-async function ticketView(
+async function ticketAttachments(
   db: D1Database, ticket: TicketRow,
+): Promise<Record<string, unknown>[]> {
+  try {
+    const { results } = await db.prepare(
+      'SELECT a.id, a.message_id, a.uploader_id, a.media_id, a.file_name, ' +
+      'a.created_at, m.kind, m.mime_type, m.size_bytes ' +
+      'FROM support_ticket_attachments a ' +
+      'JOIN media_assets m ON m.id = a.media_id ' +
+      'WHERE a.ticket_id = ? AND a.country_code = ? ' +
+      'ORDER BY a.created_at ASC, a.id ASC LIMIT 50',
+    ).bind(ticket.id, ticket.country_code).all<Record<string, unknown>>();
+    return safeRows<Record<string, unknown>>(results, 50)
+      .filter((a) => isPlainObj(a) && cleanId(a.id) !== null &&
+        cleanId(a.media_id) !== null && boundedStr(a.file_name, 180) &&
+        tsOk(a.created_at))
+      .map((a) => ({
+        id: a.id, message_id: cleanId(a.message_id), media_id: a.media_id,
+        uploader_id: cleanId(a.uploader_id),
+        file_name: stripInvisible(a.file_name as string),
+        kind: boundedStr(a.kind, 32) ? a.kind : null,
+        mime_type: boundedStr(a.mime_type, 100) ? a.mime_type : null,
+        size_bytes: countField(a.size_bytes),
+        created_at: iso(a.created_at as number),
+        download_path: `/support/tickets/${ticket.id}/attachments/${a.id}`,
+      }));
+  } catch { return []; /* pre-0058 schema in legacy unit fixtures */ }
+}
+
+async function ticketView(
+  db: D1Database, ticket: TicketRow, opts: { admin?: boolean } = {},
 ): Promise<Record<string, unknown>> {
   const { results } = await db.prepare(
     'SELECT id, author_id, author_role, message, created_at ' +
@@ -1428,18 +1489,143 @@ async function ticketView(
       id: m.id, author_id: m.author_id, author_role: m.author_role,
       message: stripInvisible(m.message), created_at: iso(m.created_at),
     }));
+  const now = Date.now();
+  const sla = SUPPORT_SLA_MS[ticket.priority] ?? SUPPORT_SLA_MS.normal!;
+  const firstDue = tsOk(ticket.first_response_due_at)
+    ? ticket.first_response_due_at : ticket.created_at + sla.first;
+  const resolutionDue = tsOk(ticket.resolution_due_at)
+    ? ticket.resolution_due_at : ticket.created_at + sla.resolution;
+  const open = ticket.status !== 'closed';
   return {
     id: ticket.id, country_code: ticket.country_code, user_id: ticket.user_id,
     listing_id: ticket.listing_id, subject: stripInvisible(ticket.subject),
     category: ticket.category, priority: ticket.priority, status: ticket.status,
     message: messages[0]?.message ?? '', messages,
+    attachments: await ticketAttachments(db, ticket),
+    assigned_to: cleanId(ticket.assigned_to),
+    escalation_level: typeof ticket.escalation_level === 'number' &&
+      Number.isInteger(ticket.escalation_level)
+      ? Math.min(3, Math.max(0, ticket.escalation_level)) : 0,
+    escalated_at: tsOk(ticket.escalated_at) ? iso(ticket.escalated_at) : null,
+    first_responded_at: tsOk(ticket.first_responded_at)
+      ? iso(ticket.first_responded_at) : null,
+    resolved_at: tsOk(ticket.resolved_at) ? iso(ticket.resolved_at) : null,
+    sla: {
+      first_response_due_at: iso(firstDue),
+      resolution_due_at: iso(resolutionDue),
+      first_response_breached: open && !tsOk(ticket.first_responded_at) &&
+        now > firstDue,
+      resolution_breached: open && now > resolutionDue,
+    },
+    ...(opts.admin ? {
+      internal_note: typeof ticket.internal_note === 'string'
+        ? stripInvisible(ticket.internal_note).slice(0, 2000) : null,
+    } : {}),
+    deep_link: `/support/${ticket.id}`,
     created_at: iso(ticket.created_at), updated_at: iso(ticket.updated_at),
   };
 }
 
-const TICKET_COLUMNS =
-  'id, country_code, user_id, listing_id, subject, category, priority, status, ' +
-  'created_at, updated_at';
+const TICKET_COLUMNS = '*';
+
+// --- S13 support helpers -------------------------------------------------------
+
+/** Best-effort notification through phase6 (inbox + push + opt-in
+ *  email, prefs/mutes/quiet/caps honored there). Dynamic import keeps
+ *  the module graph acyclic, same pattern as offers/trade hooks. */
+async function notifySupport(
+  env: Env, db: D1Database, userId: string, country: string,
+  kind: string, deepLink: string, params: Record<string, unknown>,
+  dedupeKey: string,
+): Promise<void> {
+  try {
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    await notifyUser(env, db, {
+      userId, country, kind, category: 'support', deepLink,
+      params, dedupeKey, priority: 'high',
+    });
+  } catch { /* notification must never break the ticket action */ }
+}
+
+async function notifySupportAdmins(
+  env: Env, db: D1Database, country: string, kind: string,
+  ticket: TicketRow, dedupeSuffix: string,
+): Promise<void> {
+  try {
+    const { results } = await db.prepare(
+      "SELECT id FROM users WHERE country_code = ? AND role = 'admin' " +
+      "AND status = 'active' AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 50",
+    ).bind(country).all<{ id: string }>();
+    for (const row of safeRows<{ id: string }>(results, 50)) {
+      if (!isPlainObj(row) || cleanId(row.id) === null) continue;
+      await notifySupport(env, db, row.id, country, kind,
+        `/admin?tab=support&ticket=${encodeURIComponent(ticket.id)}`,
+        { ticket_id: ticket.id, subject: ticket.subject },
+        `${kind}:${ticket.id}:${dedupeSuffix}:${row.id}`);
+    }
+  } catch { /* best-effort */ }
+}
+
+/** Validate + link attachment media ids (ready, private 'chat' scope,
+ *  owned by the uploader, same country). Returns error field or null. */
+async function attachTicketMedia(
+  db: D1Database, country: string, ticketId: string,
+  messageId: string | null, uploaderId: string, raw: unknown,
+  dryRun = false,
+): Promise<string | null> {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw) || raw.length > 5) return 'attachments';
+  const ids: string[] = [];
+  for (const item of raw) {
+    const rec = isPlainObj(item) ? item : null;
+    const mediaId = cleanId(rec ? rec.media_id : item);
+    if (mediaId === null || ids.includes(mediaId)) return 'attachments';
+    ids.push(mediaId);
+    const fileName = rec && typeof rec.file_name === 'string'
+      ? stripInvisible(rec.file_name).slice(0, 180) : '';
+    const media = await db.prepare(
+      'SELECT id, owner_id, country_code, status, scope FROM media_assets WHERE id = ?',
+    ).bind(mediaId).first<Record<string, unknown>>().catch(() => null);
+    if (!isPlainObj(media) || media.id !== mediaId ||
+        media.owner_id !== uploaderId || media.country_code !== country ||
+        media.status !== 'ready' || media.scope !== 'chat') {
+      return 'attachments';
+    }
+    if (dryRun) continue;
+    const inserted = await db.prepare(
+      'INSERT OR IGNORE INTO support_ticket_attachments ' +
+      '(id, country_code, ticket_id, message_id, uploader_id, media_id, file_name, created_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).bind(crypto.randomUUID(), country, ticketId, messageId,
+      uploaderId, mediaId, fileName, Date.now()).run().catch(() => null);
+    if (inserted === null) return 'attachments';
+  }
+  return null;
+}
+
+/** Admin actor for support/ban-appeal queues: admin role in the
+ *  account country only (S07 MFA downgrade already applied in
+ *  loadActor: a non-MFA admin session arrives as role 'user'). */
+async function requireSupportAdmin(
+  request: Request, env: Env, pathname: string,
+): Promise<Actor | { error: Response }> {
+  const actor = await requireActor(request, env, 'admin', pathname);
+  if (!isActor(actor)) return actor;
+  if (actor.user.role !== 'admin') {
+    return { error: errorJson(403, 'admin_required', 'admin_required') };
+  }
+  return actor;
+}
+
+async function anyTicket(
+  db: D1Database, ticketId: string, country: string,
+): Promise<TicketRow | null> {
+  const row = await db.prepare(
+    `SELECT ${TICKET_COLUMNS} FROM support_tickets WHERE id = ? AND country_code = ?`,
+  ).bind(ticketId, country).first<TicketRow>();
+  return ticketSane(row) && row.id === ticketId &&
+    row.country_code === country ? row : null;
+}
 
 async function handleCreateTicket(request: Request, env: Env, url: URL): Promise<Response> {
   const actor = await requireActor(request, env, 'personal', '/api/support/tickets');
@@ -1457,8 +1643,9 @@ async function handleCreateTicket(request: Request, env: Env, url: URL): Promise
   if (typeof category !== 'string' || !TICKET_CATEGORIES.has(category)) {
     return invalid('category');
   }
-  const priority = body.priority === undefined || body.priority === null
+  const priorityRaw = body.priority === undefined || body.priority === null
     ? 'normal' : body.priority;
+  const priority = priorityRaw === 'urgent' ? 'high' : priorityRaw;
   if (typeof priority !== 'string' || !TICKET_PRIORITIES.has(priority)) {
     return invalid('priority');
   }
@@ -1474,6 +1661,10 @@ async function handleCreateTicket(request: Request, env: Env, url: URL): Promise
     return invalid('client_id');
   }
   const country = actor.user.country_code;
+  if (await attachTicketMedia(actor.db, country, 'pending', null,
+      actor.user.id, body.attachments, true) !== null) {
+    return invalid('attachments');
+  }
   let listingId: string | null = null;
   if (body.listing_id !== undefined && body.listing_id !== null) {
     listingId = typeof body.listing_id === 'string' ? validId(body.listing_id) : null;
@@ -1520,10 +1711,24 @@ async function handleCreateTicket(request: Request, env: Env, url: URL): Promise
       ticket.country_code !== country ||
       (clientId === null && ticket.id !== id)) return internalError();
   if (changesOf(inserted) > 0) {
+    const firstMessageId = crypto.randomUUID();
     await actor.db.prepare(
       'INSERT INTO support_ticket_messages (id, country_code, ticket_id, author_id, ' +
       "author_role, message, created_at) VALUES (?, ?, ?, ?, 'user', ?, ?)",
-    ).bind(crypto.randomUUID(), country, ticket.id, actor.user.id, message, now).run();
+    ).bind(firstMessageId, country, ticket.id, actor.user.id, message, now).run();
+    const sla = SUPPORT_SLA_MS[priority] ?? SUPPORT_SLA_MS.normal!;
+    try {
+      await actor.db.prepare(
+        'UPDATE support_tickets SET first_response_due_at = ?, ' +
+        'resolution_due_at = ? WHERE id = ? AND country_code = ?',
+      ).bind(now + sla.first, now + sla.resolution, ticket.id, country).run();
+    } catch { /* pre-0058 schema: SLA derived in ticketView */ }
+    await attachTicketMedia(actor.db, country, ticket.id, firstMessageId,
+      actor.user.id, body.attachments);
+    await notifySupportAdmins(env, actor.db, country,
+      'support_ticket_new', ticket, 'created');
+    await audit(actor.db, country, actor.user.id, 'support.ticket_create',
+      'support_ticket', ticket.id, { category, priority });
   }
   return jsonNoStore({
     ...(await ticketView(actor.db, ticket)),
@@ -1582,6 +1787,10 @@ async function handleTicketReply(
   if (guard) return guard;
   const message = strField(body, 'message', 4000, 1);
   if (message === null) return invalid('message');
+  if (await attachTicketMedia(actor.db, actor.user.country_code,
+      ticketId, null, actor.user.id, body.attachments, true) !== null) {
+    return invalid('attachments');
+  }
   const ticket = await ownTicket(actor, ticketId);
   if (!ticket) return notFound('ticket');
   if (ticket.status === 'closed') {
@@ -1604,6 +1813,18 @@ async function handleTicketReply(
     "UPDATE support_tickets SET status = 'waiting_support', updated_at = ? WHERE id = ? AND country_code = ?",
   ).bind(now, ticketId, actor.user.country_code).run();
   if (changesOf(updated) === 0) return internalError();
+  await attachTicketMedia(actor.db, actor.user.country_code, ticketId,
+    id, actor.user.id, body.attachments);
+  if (cleanId(ticket.assigned_to)) {
+    await notifySupport(env, actor.db, ticket.assigned_to as string,
+      actor.user.country_code, 'support_user_reply',
+      `/admin?tab=support&ticket=${encodeURIComponent(ticketId)}`,
+      { ticket_id: ticketId, subject: ticket.subject },
+      `support_user_reply:${id}`);
+  } else {
+    await notifySupportAdmins(env, actor.db, actor.user.country_code,
+      'support_user_reply', ticket, id);
+  }
   return jsonNoStore({
     success: true, ticket_id: ticketId, status: 'waiting_support',
     message: {
@@ -1611,6 +1832,645 @@ async function handleTicketReply(
       created_at: iso(now),
     },
   });
+}
+
+// --- S13 owner close/reopen + attachment download ------------------------------
+
+async function handleTicketCloseReopen(
+  request: Request, env: Env, url: URL, ticketId: string, close: boolean,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal',
+    `/api/support/tickets/${ticketId}/${close ? 'close' : 'reopen'}`);
+  if (!isActor(actor)) return actor.error;
+  const guard = countrySwitchError(actor, ...countryRaws(null, url));
+  if (guard) return guard;
+  const ticket = await ownTicket(actor, ticketId);
+  if (!ticket) return notFound('ticket');
+  const now = Date.now();
+  if (close) {
+    if (ticket.status === 'closed') {
+      return jsonNoStore({ success: true, ticket_id: ticketId,
+        status: 'closed', already_closed: true });
+    }
+    try {
+      await actor.db.prepare(
+        "UPDATE support_tickets SET status = 'closed', " +
+        'resolved_at = COALESCE(resolved_at, ?), updated_at = ? ' +
+        'WHERE id = ? AND country_code = ?',
+      ).bind(now, now, ticketId, actor.user.country_code).run();
+    } catch {
+      await actor.db.prepare(
+        "UPDATE support_tickets SET status = 'closed', updated_at = ? " +
+        'WHERE id = ? AND country_code = ?',
+      ).bind(now, ticketId, actor.user.country_code).run();
+    }
+    return jsonNoStore({ success: true, ticket_id: ticketId, status: 'closed' });
+  }
+  if (ticket.status !== 'closed') {
+    return jsonNoStore({ success: true, ticket_id: ticketId,
+      status: ticket.status, already_open: true });
+  }
+  // Reopen restarts the resolution clock from now (first-response
+  // history is kept); a ticket closed >30d ago stays closed.
+  if (tsOk(ticket.resolved_at) && now - ticket.resolved_at > 30 * 86400_000) {
+    return errorJson(409, 'ticket_reopen_window_closed',
+      'ticket_reopen_window_closed');
+  }
+  const sla = SUPPORT_SLA_MS[ticket.priority] ?? SUPPORT_SLA_MS.normal!;
+  try {
+    await actor.db.prepare(
+      "UPDATE support_tickets SET status = 'waiting_support', " +
+      'resolved_at = NULL, resolution_due_at = ?, updated_at = ? ' +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(now + sla.resolution, now, ticketId, actor.user.country_code).run();
+  } catch {
+    await actor.db.prepare(
+      "UPDATE support_tickets SET status = 'waiting_support', updated_at = ? " +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(now, ticketId, actor.user.country_code).run();
+  }
+  await notifySupportAdmins(env, actor.db, actor.user.country_code,
+    'support_user_reply', ticket, `reopen:${now}`);
+  return jsonNoStore({ success: true, ticket_id: ticketId,
+    status: 'waiting_support' });
+}
+
+async function handleTicketAttachment(
+  request: Request, env: Env, _url: URL, ticketId: string,
+  attachmentId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal',
+    `/api/support/tickets/${ticketId}/attachments/${attachmentId}`);
+  if (!isActor(actor)) return actor.error;
+  const country = actor.user.country_code;
+  const ticket = actor.user.role === 'admin'
+    ? await anyTicket(actor.db, ticketId, country)
+    : await ownTicket(actor, ticketId);
+  if (!ticket) return notFound('ticket');
+  const row = await actor.db.prepare(
+    'SELECT a.id, a.media_id, a.file_name, m.r2_key, m.mime_type, ' +
+    'm.size_bytes, m.kind FROM support_ticket_attachments a ' +
+    'JOIN media_assets m ON m.id = a.media_id ' +
+    'WHERE a.id = ? AND a.ticket_id = ? AND a.country_code = ? ' +
+    "AND m.status = 'ready'",
+  ).bind(attachmentId, ticketId, country).first<Record<string, unknown>>()
+    .catch(() => null);
+  if (!isPlainObj(row) || row.id !== attachmentId ||
+      cleanId(row.media_id) === null || typeof row.r2_key !== 'string' ||
+      !/^[a-z]{2}\/media\/chat\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(row.r2_key)) {
+    return notFound('attachment');
+  }
+  const base = typeof env.R2_PUBLIC_BASE_URL === 'string'
+    ? env.R2_PUBLIC_BASE_URL.replace(/\/+$/, '') : '';
+  if (!base.startsWith('https://')) {
+    return errorJson(503, 'media_not_configured', 'media_not_configured');
+  }
+  return jsonNoStore({
+    id: row.id, media_id: row.media_id,
+    file_name: boundedStr(row.file_name, 180)
+      ? stripInvisible(row.file_name) : '',
+    kind: boundedStr(row.kind, 32) ? row.kind : null,
+    mime_type: boundedStr(row.mime_type, 100) ? row.mime_type : null,
+    size_bytes: countField(row.size_bytes),
+    url: `${base}/${row.r2_key}`,
+  });
+}
+
+// --- S13 admin support queue ----------------------------------------------------
+
+async function handleAdminListTickets(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireSupportAdmin(request, env,
+    '/api/admin/support/tickets');
+  if (!isActor(actor)) return actor.error;
+  const country = actor.user.country_code;
+  const page = paging(url);
+  if ('error' in page) return page.error;
+  const q = (name: string): string | null => {
+    const v = url.searchParams.get(name);
+    return v === null || v.trim() === '' ? null : v.trim();
+  };
+  const status = q('status'); const category = q('category');
+  const priority = q('priority'); const assignee = q('assigned_to');
+  const search = q('q');
+  if (status !== null && !SUPPORT_STATUSES.includes(status)) {
+    return invalid('status');
+  }
+  if (category !== null && !TICKET_CATEGORIES.has(category)) {
+    return invalid('category');
+  }
+  if (priority !== null && !TICKET_PRIORITIES.has(priority)) {
+    return invalid('priority');
+  }
+  if (assignee !== null && assignee !== 'unassigned' &&
+      cleanId(assignee) === null) return invalid('assigned_to');
+  if (search !== null && (search.length > 100 || CTRL_RE.test(search))) {
+    return invalid('q');
+  }
+  const where: string[] = ['t.country_code = ?'];
+  const binds: unknown[] = [country];
+  if (status) { where.push('t.status = ?'); binds.push(status); }
+  if (category) { where.push('t.category = ?'); binds.push(category); }
+  if (priority) { where.push('t.priority = ?'); binds.push(priority); }
+  if (assignee === 'unassigned') where.push('t.assigned_to IS NULL');
+  else if (assignee) { where.push('t.assigned_to = ?'); binds.push(assignee); }
+  if (search) {
+    const like = `%${search.replace(/[%_\\]/g, '\\$&')}%`;
+    where.push("(t.subject LIKE ? ESCAPE '\\' OR t.id LIKE ? ESCAPE '\\' " +
+      "OR t.user_id LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM " +
+      'support_ticket_messages m WHERE m.ticket_id = t.id AND ' +
+      "m.country_code = t.country_code AND m.message LIKE ? ESCAPE '\\'))");
+    binds.push(like, like, like, like);
+  }
+  const overdueOnly = ['1', 'true'].includes(q('overdue') ?? '');
+  if (overdueOnly) {
+    where.push("t.status <> 'closed' AND (" +
+      '(t.first_responded_at IS NULL AND t.first_response_due_at IS NOT NULL ' +
+      'AND t.first_response_due_at < ?) OR ' +
+      '(t.resolution_due_at IS NOT NULL AND t.resolution_due_at < ?))');
+    binds.push(Date.now(), Date.now());
+  }
+  const { results } = await actor.db.prepare(
+    `SELECT t.* FROM support_tickets t WHERE ${where.join(' AND ')} ` +
+    'ORDER BY CASE t.priority WHEN \'high\' THEN 0 WHEN \'normal\' THEN 1 ' +
+    'ELSE 2 END, t.updated_at DESC, t.id DESC LIMIT ? OFFSET ?',
+  ).bind(...binds, page.limit, page.offset).all<TicketRow>();
+  const items = await Promise.all(safeRows<TicketRow>(results, page.limit)
+    .filter((t) => ticketSane(t) && t.country_code === country)
+    .map((t) => ticketView(actor.db, t, { admin: true })));
+  const counts = await actor.db.prepare(
+    'SELECT status, COUNT(*) AS n FROM support_tickets ' +
+    'WHERE country_code = ? GROUP BY status',
+  ).bind(country).all<{ status: string; n: number }>().catch(() => ({ results: [] }));
+  const byStatus: Record<string, number> = {};
+  for (const row of safeRows<{ status: string; n: number }>(counts.results, 10)) {
+    if (isPlainObj(row) && SUPPORT_STATUSES.includes(row.status)) {
+      byStatus[row.status] = countDisplay(row.n);
+    }
+  }
+  await audit(actor.db, country, actor.user.id, 'support.admin_list',
+    'support_ticket', country, { count: items.length, search: Boolean(search) });
+  return jsonNoStore({ country_code: country, items, counts: byStatus,
+    limit: page.limit, offset: page.offset });
+}
+
+async function handleAdminGetTicket(
+  request: Request, env: Env, ticketId: string,
+): Promise<Response> {
+  const actor = await requireSupportAdmin(request, env,
+    `/api/admin/support/tickets/${ticketId}`);
+  if (!isActor(actor)) return actor.error;
+  const ticket = await anyTicket(actor.db, ticketId, actor.user.country_code);
+  if (!ticket) return notFound('ticket');
+  return jsonNoStore(await ticketView(actor.db, ticket, { admin: true }));
+}
+
+async function handleAdminReplyTicket(
+  request: Request, env: Env, ticketId: string,
+): Promise<Response> {
+  const actor = await requireSupportAdmin(request, env,
+    `/api/admin/support/tickets/${ticketId}/replies`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const message = strField(body, 'message', 4000, 1);
+  if (message === null) return invalid('message');
+  const country = actor.user.country_code;
+  const ticket = await anyTicket(actor.db, ticketId, country);
+  if (!ticket) return notFound('ticket');
+  if (ticket.status === 'closed') {
+    return errorJson(409, 'ticket_closed', 'ticket_closed');
+  }
+  if (await attachTicketMedia(actor.db, country, ticketId, null,
+      actor.user.id, body.attachments, true) !== null) {
+    return invalid('attachments');
+  }
+  const now = Date.now();
+  const id = crypto.randomUUID();
+  const inserted = await actor.db.prepare(
+    'INSERT INTO support_ticket_messages (id, country_code, ticket_id, author_id, ' +
+    "author_role, message, created_at) VALUES (?, ?, ?, ?, 'support', ?, ?)",
+  ).bind(id, country, ticketId, actor.user.id, message, now).run();
+  if (changesOf(inserted) === 0) return internalError();
+  await actor.db.prepare(
+    "UPDATE support_tickets SET status = 'waiting_user', updated_at = ?, " +
+    'first_responded_at = COALESCE(first_responded_at, ?), ' +
+    'assigned_to = COALESCE(assigned_to, ?) ' +
+    'WHERE id = ? AND country_code = ?',
+  ).bind(now, now, actor.user.id, ticketId, country).run()
+    .catch(async () => actor.db.prepare(
+      "UPDATE support_tickets SET status = 'waiting_user', updated_at = ? " +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(now, ticketId, country).run());
+  await attachTicketMedia(actor.db, country, ticketId, id,
+    actor.user.id, body.attachments);
+  await audit(actor.db, country, actor.user.id, 'support.admin_reply',
+    'support_ticket', ticketId, { owner_id: ticket.user_id });
+  // The owner learns support answered, deep-linked to THIS ticket.
+  await notifySupport(env, actor.db, ticket.user_id, country,
+    'support_reply', `/support/${encodeURIComponent(ticketId)}`,
+    { ticket_id: ticketId, subject: ticket.subject, text: message.slice(0, 120) },
+    `support_reply:${id}`);
+  return jsonNoStore({
+    success: true, ticket_id: ticketId, status: 'waiting_user',
+    message: { id, author_id: actor.user.id, author_role: 'support',
+      message, created_at: iso(now) },
+  });
+}
+
+async function handleAdminPatchTicket(
+  request: Request, env: Env, ticketId: string,
+): Promise<Response> {
+  const actor = await requireSupportAdmin(request, env,
+    `/api/admin/support/tickets/${ticketId}`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const country = actor.user.country_code;
+  const ticket = await anyTicket(actor.db, ticketId, country);
+  if (!ticket) return notFound('ticket');
+  const sets: string[] = []; const binds: unknown[] = [];
+  const now = Date.now();
+  let newAssignee: string | null = null;
+  if (body.assigned_to !== undefined) {
+    if (body.assigned_to === null || body.assigned_to === '') {
+      sets.push('assigned_to = NULL');
+    } else {
+      const assigneeId = cleanId(body.assigned_to);
+      if (assigneeId === null) return invalid('assigned_to');
+      const assignee = await actor.db.prepare(
+        "SELECT id, role, status, country_code FROM users WHERE id = ?",
+      ).bind(assigneeId).first<Record<string, unknown>>();
+      if (!isPlainObj(assignee) || assignee.id !== assigneeId ||
+          assignee.role !== 'admin' || assignee.status !== 'active' ||
+          assignee.country_code !== country) return invalid('assigned_to');
+      sets.push('assigned_to = ?'); binds.push(assigneeId);
+      newAssignee = assigneeId;
+    }
+  }
+  if (body.priority !== undefined) {
+    const priority = body.priority === 'urgent' ? 'high' : body.priority;
+    if (typeof priority !== 'string' || !TICKET_PRIORITIES.has(priority)) {
+      return invalid('priority');
+    }
+    sets.push('priority = ?'); binds.push(priority);
+    const sla = SUPPORT_SLA_MS[priority] ?? SUPPORT_SLA_MS.normal!;
+    sets.push('first_response_due_at = ?', 'resolution_due_at = ?');
+    binds.push(ticket.created_at + sla.first,
+      ticket.created_at + sla.resolution);
+  }
+  if (body.category !== undefined) {
+    if (typeof body.category !== 'string' ||
+        !TICKET_CATEGORIES.has(body.category)) return invalid('category');
+    sets.push('category = ?'); binds.push(body.category);
+  }
+  if (body.status !== undefined) {
+    const status = body.status === 'resolved' ? 'closed' : body.status;
+    if (typeof status !== 'string' || !SUPPORT_STATUSES.includes(status)) {
+      return invalid('status');
+    }
+    sets.push('status = ?'); binds.push(status);
+    if (status === 'closed') {
+      sets.push('resolved_at = COALESCE(resolved_at, ?)'); binds.push(now);
+    } else {
+      sets.push('resolved_at = NULL');
+    }
+  }
+  if (body.internal_note !== undefined) {
+    if (body.internal_note !== null &&
+        (typeof body.internal_note !== 'string' ||
+         body.internal_note.length > 2000 || CTRL_RE.test(body.internal_note))) {
+      return invalid('internal_note');
+    }
+    sets.push('internal_note = ?');
+    binds.push(body.internal_note === null
+      ? null : stripInvisible(body.internal_note));
+  }
+  if (sets.length === 0) return invalid('patch');
+  sets.push('updated_at = ?'); binds.push(now, ticketId, country);
+  const updated = await actor.db.prepare(
+    `UPDATE support_tickets SET ${sets.join(', ')} WHERE id = ? AND country_code = ?`,
+  ).bind(...binds).run().catch(() => null);
+  if (updated === null || changesOf(updated) === 0) return internalError();
+  await audit(actor.db, country, actor.user.id, 'support.admin_patch',
+    'support_ticket', ticketId,
+    { fields: sets.map((x) => x.split(' ')[0]) });
+  if (newAssignee && newAssignee !== actor.user.id &&
+      newAssignee !== ticket.assigned_to) {
+    await notifySupport(env, actor.db, newAssignee, country,
+      'support_ticket_assigned',
+      `/admin?tab=support&ticket=${encodeURIComponent(ticketId)}`,
+      { ticket_id: ticketId, subject: ticket.subject },
+      `support_assigned:${ticketId}:${newAssignee}:${now}`);
+  }
+  const fresh = await anyTicket(actor.db, ticketId, country);
+  if (!fresh) return internalError();
+  return jsonNoStore(await ticketView(actor.db, fresh, { admin: true }));
+}
+
+async function escalateTicket(
+  env: Env, db: D1Database, country: string, ticket: TicketRow,
+  actorId: string | null,
+): Promise<number> {
+  const level = Math.min(3,
+    (typeof ticket.escalation_level === 'number'
+      ? ticket.escalation_level : 0) + 1);
+  const now = Date.now();
+  const priority = level >= 2 ? 'high' : ticket.priority;
+  await db.prepare(
+    'UPDATE support_tickets SET escalation_level = ?, escalated_at = ?, ' +
+    'priority = ?, updated_at = ? WHERE id = ? AND country_code = ?',
+  ).bind(level, now, priority, now, ticket.id, country).run();
+  await audit(db, country, actorId, 'support.ticket_escalate',
+    'support_ticket', ticket.id, { level });
+  await notifySupportAdmins(env, db, country, 'support_ticket_escalated',
+    { ...ticket, priority }, `level${level}:${now}`);
+  return level;
+}
+
+async function handleAdminEscalateTicket(
+  request: Request, env: Env, ticketId: string,
+): Promise<Response> {
+  const actor = await requireSupportAdmin(request, env,
+    `/api/admin/support/tickets/${ticketId}/escalate`);
+  if (!isActor(actor)) return actor.error;
+  const ticket = await anyTicket(actor.db, ticketId, actor.user.country_code);
+  if (!ticket) return notFound('ticket');
+  if (ticket.status === 'closed') {
+    return errorJson(409, 'ticket_closed', 'ticket_closed');
+  }
+  const level = await escalateTicket(env, actor.db,
+    actor.user.country_code, ticket, actor.user.id);
+  return jsonNoStore({ success: true, ticket_id: ticketId,
+    escalation_level: level });
+}
+
+/** SLA sweep: escalate every open ticket past its first-response or
+ *  resolution deadline that has not been escalated in the last 24h.
+ *  Callable by admin or by cron secret (index cron wiring). */
+export async function sweepSupportEscalations(
+  env: Env, db: D1Database, country: string, now: number = Date.now(),
+): Promise<{ escalated: number }> {
+  let escalated = 0;
+  try {
+    const { results } = await db.prepare(
+      'SELECT * FROM support_tickets WHERE country_code = ? ' +
+      "AND status <> 'closed' AND escalation_level < 3 AND (" +
+      '(first_responded_at IS NULL AND first_response_due_at IS NOT NULL ' +
+      'AND first_response_due_at < ?) OR ' +
+      '(resolution_due_at IS NOT NULL AND resolution_due_at < ?)) AND ' +
+      '(escalated_at IS NULL OR escalated_at < ?) ' +
+      'ORDER BY created_at ASC LIMIT 50',
+    ).bind(country, now, now, now - 86400_000).all<TicketRow>();
+    for (const ticket of safeRows<TicketRow>(results, 50)) {
+      if (!ticketSane(ticket) || ticket.country_code !== country) continue;
+      await escalateTicket(env, db, country, ticket, null);
+      escalated += 1;
+    }
+  } catch { /* pre-0058 schema: nothing to sweep */ }
+  return { escalated };
+}
+
+async function handleAdminEscalateOverdue(
+  request: Request, env: Env,
+): Promise<Response> {
+  const actor = await requireSupportAdmin(request, env,
+    '/api/admin/support/escalate-overdue');
+  if (!isActor(actor)) return actor.error;
+  const result = await sweepSupportEscalations(env, actor.db,
+    actor.user.country_code);
+  return jsonNoStore({ success: true, ...result });
+}
+
+// --- S13 account-ban appeals ------------------------------------------------------
+// A banned account cannot log in, so identity login issues a
+// short-lived appeal-scoped token (type 'ban_appeal', rejected by
+// every access-token route) after proving identity. That token, or a
+// still-valid session, may file/read exactly one pending appeal.
+
+interface AppealActor { user: UserRow; db: D1Database }
+
+async function loadAppealActor(
+  request: Request, env: Env,
+): Promise<AppealActor | { error: Response }> {
+  const token = bearerToken(request.headers.get('authorization'));
+  if (!token) {
+    return { error: jsonNoStore(safeAuthBody('personal',
+      '/api/account/ban-appeal'), 401) };
+  }
+  const key = (env as unknown as Record<string, unknown>)
+    .SESSION_SIGNING_KEY;
+  if (typeof key !== 'string' || key.length < 16) {
+    return { error: errorJson(503, 'provider_not_configured',
+      'provider_not_configured') };
+  }
+  let claims: Record<string, unknown> | null = null;
+  for (const expectedType of ['ban_appeal', 'access']) {
+    const verdict = await verifySessionJwt(token, key,
+      { nowMs: Date.now(), expectedType }).catch(() => null);
+    if (verdict && verdict.ok && isPlainObj(verdict.claims)) {
+      claims = verdict.claims as Record<string, unknown>;
+      break;
+    }
+  }
+  const sub = claims ? cleanId(claims.sub) : null;
+  if (sub === null) {
+    return { error: jsonNoStore(safeAuthBody('personal',
+      '/api/account/ban-appeal'), 401) };
+  }
+  const claimsCountry = typeof claims?.country === 'string' &&
+    safeSupported(claims.country) ? claims.country : null;
+  const db = claimsCountry ? safeDb(env, claimsCountry) : undefined;
+  if (!db) return { error: dbNotConfigured() };
+  const user = await db.prepare(
+    'SELECT id, country_code, display_name, status, role, email_verified_at, ' +
+    'phone_verified_at, created_at, deleted_at FROM users WHERE id = ?',
+  ).bind(sub).first<UserRow>();
+  if (!isPlainObj(user) || user.id !== sub || user.deleted_at !== null ||
+      user.country_code !== claimsCountry ||
+      !['banned', 'suspended', 'active'].includes(user.status)) {
+    return { error: jsonNoStore(safeAuthBody('personal',
+      '/api/account/ban-appeal'), 401) };
+  }
+  return { user, db };
+}
+
+function appealView(row: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: row.id, country_code: row.country_code, user_id: row.user_id,
+    reason: typeof row.reason === 'string'
+      ? stripInvisible(row.reason) : '',
+    status: row.status,
+    decision_note: typeof row.decision_note === 'string'
+      ? stripInvisible(row.decision_note) : null,
+    created_at: tsOk(row.created_at) ? iso(row.created_at) : null,
+    decided_at: tsOk(row.decided_at) ? iso(row.decided_at) : null,
+  };
+}
+
+async function handleBanAppeal(
+  request: Request, env: Env, _url: URL,
+): Promise<Response> {
+  const actor = await loadAppealActor(request, env);
+  if ('error' in actor) return actor.error;
+  const { user, db } = actor;
+  const country = user.country_code;
+  if (request.method === 'GET') {
+    const { results } = await db.prepare(
+      'SELECT * FROM account_ban_appeals WHERE user_id = ? AND country_code = ? ' +
+      'ORDER BY created_at DESC LIMIT 20',
+    ).bind(user.id, country).all<Record<string, unknown>>()
+      .catch(() => ({ results: [] }));
+    return jsonNoStore({
+      account_status: user.status,
+      items: safeRows<Record<string, unknown>>(results, 20)
+        .filter((r) => isPlainObj(r) && cleanId(r.id) !== null &&
+          r.user_id === user.id && r.country_code === country)
+        .map(appealView),
+    });
+  }
+  if (user.status === 'active') {
+    return errorJson(409, 'account_not_banned', 'account_not_banned');
+  }
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const reason = strField(body, 'reason', 2000, 10);
+  if (reason === null) return invalid('reason');
+  const pending = await db.prepare(
+    "SELECT id FROM account_ban_appeals WHERE user_id = ? AND status = 'pending'",
+  ).bind(user.id).first<{ id: string }>().catch(() => null);
+  if (isPlainObj(pending) && cleanId(pending.id) !== null) {
+    return errorJson(409, 'appeal_already_pending', 'appeal_already_pending',
+      { appeal_id: pending.id });
+  }
+  const recent = await db.prepare(
+    'SELECT COUNT(*) AS n FROM account_ban_appeals WHERE user_id = ? AND created_at >= ?',
+  ).bind(user.id, Date.now() - 30 * 86400_000).first<{ n: number }>()
+    .catch(() => null);
+  if (countLimit(recent) >= 3) {
+    return errorJson(429, 'appeal_rate_limited', 'appeal_rate_limited');
+  }
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const inserted = await db.prepare(
+    'INSERT INTO account_ban_appeals (id, country_code, user_id, reason, ' +
+    "status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+  ).bind(id, country, user.id, reason, now).run().catch(() => null);
+  if (inserted === null || changesOf(inserted) === 0) {
+    return errorJson(409, 'appeal_already_pending', 'appeal_already_pending');
+  }
+  await audit(db, country, user.id, 'account.ban_appeal_create',
+    'account_ban_appeal', id, {});
+  try {
+    const { results } = await db.prepare(
+      "SELECT id FROM users WHERE country_code = ? AND role = 'admin' " +
+      "AND status = 'active' AND deleted_at IS NULL LIMIT 50",
+    ).bind(country).all<{ id: string }>();
+    for (const row of safeRows<{ id: string }>(results, 50)) {
+      if (!isPlainObj(row) || cleanId(row.id) === null) continue;
+      await notifySupport(env, db, row.id, country,
+        'account_ban_appeal_new',
+        `/admin?tab=support&appeal=${encodeURIComponent(id)}`,
+        { appeal_id: id }, `ban_appeal_new:${id}:${row.id}`);
+    }
+  } catch { /* best-effort */ }
+  return jsonNoStore({ success: true, id, status: 'pending',
+    account_status: user.status });
+}
+
+async function handleAdminBanAppeals(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireSupportAdmin(request, env,
+    '/api/admin/ban-appeals');
+  if (!isActor(actor)) return actor.error;
+  const country = actor.user.country_code;
+  const status = url.searchParams.get('status')?.trim() || 'pending';
+  if (!['pending', 'approved', 'rejected', 'all'].includes(status)) {
+    return invalid('status');
+  }
+  const page = paging(url);
+  if ('error' in page) return page.error;
+  const { results } = await actor.db.prepare(
+    'SELECT * FROM account_ban_appeals WHERE country_code = ? ' +
+    (status === 'all' ? '' : 'AND status = ? ') +
+    'ORDER BY created_at ASC LIMIT ? OFFSET ?',
+  ).bind(...(status === 'all'
+    ? [country, page.limit, page.offset]
+    : [country, status, page.limit, page.offset]))
+    .all<Record<string, unknown>>().catch(() => ({ results: [] }));
+  const items = safeRows<Record<string, unknown>>(results, page.limit)
+    .filter((r) => isPlainObj(r) && cleanId(r.id) !== null &&
+      cleanId(r.user_id) !== null && r.country_code === country)
+    .map(appealView);
+  await audit(actor.db, country, actor.user.id, 'account.ban_appeals_list',
+    'account_ban_appeal', country, { count: items.length, status });
+  return jsonNoStore({ country_code: country, items,
+    limit: page.limit, offset: page.offset });
+}
+
+async function handleAdminBanAppealDecision(
+  request: Request, env: Env, appealId: string,
+): Promise<Response> {
+  const actor = await requireSupportAdmin(request, env,
+    `/api/admin/ban-appeals/${appealId}/decision`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const decision = body.decision;
+  if (decision !== 'approved' && decision !== 'rejected') {
+    return invalid('decision');
+  }
+  const note = body.decision_note === undefined || body.decision_note === null
+    ? null : strField(body, 'decision_note', 1000);
+  if (body.decision_note !== undefined && body.decision_note !== null &&
+      note === null) return invalid('decision_note');
+  const country = actor.user.country_code;
+  const appeal = await actor.db.prepare(
+    'SELECT * FROM account_ban_appeals WHERE id = ? AND country_code = ?',
+  ).bind(appealId, country).first<Record<string, unknown>>()
+    .catch(() => null);
+  if (!isPlainObj(appeal) || appeal.id !== appealId ||
+      cleanId(appeal.user_id) === null) return notFound('appeal');
+  if (appeal.status !== 'pending') {
+    return errorJson(409, 'appeal_already_decided', 'appeal_already_decided',
+      { status: appeal.status });
+  }
+  const now = Date.now();
+  const decided = await actor.db.prepare(
+    'UPDATE account_ban_appeals SET status = ?, decided_by = ?, ' +
+    'decision_note = ?, decided_at = ? WHERE id = ? AND country_code = ? ' +
+    "AND status = 'pending'",
+  ).bind(decision, actor.user.id, note, now, appealId, country).run();
+  if (changesOf(decided) === 0) {
+    return errorJson(409, 'appeal_already_decided', 'appeal_already_decided');
+  }
+  if (decision === 'approved') {
+    await actor.db.prepare(
+      "UPDATE users SET status = 'active', banned_reason = NULL, " +
+      'banned_at = NULL, banned_by = NULL, updated_at = ? ' +
+      "WHERE id = ? AND country_code = ? AND status IN ('banned', 'suspended')",
+    ).bind(now, appeal.user_id, country).run().catch(async () =>
+      actor.db.prepare(
+        "UPDATE users SET status = 'active', updated_at = ? " +
+        "WHERE id = ? AND country_code = ? AND status IN ('banned', 'suspended')",
+      ).bind(now, appeal.user_id, country).run());
+  }
+  await audit(actor.db, country, actor.user.id, 'account.ban_appeal_decide',
+    'account_ban_appeal', appealId,
+    { decision, user_id: appeal.user_id });
+  // Notify only when the account can receive it (approved = active
+  // again); a rejected appellant reads the decision via the appeal
+  // endpoint with a fresh appeal token from identity login.
+  if (decision === 'approved') {
+    await notifySupport(env, actor.db, appeal.user_id as string, country,
+      'account_ban_appeal_decided', '/profile',
+      { appeal_id: appealId, decision },
+      `ban_appeal_decided:${appealId}`);
+  }
+  return jsonNoStore({ success: true, id: appealId, status: decision,
+    user_id: appeal.user_id });
 }
 
 // --- Waitlist (guest ok, banded demand) -------------------------------------------
@@ -2199,11 +3059,74 @@ async function dispatchPhase5TrustRoute(
     if (id === '') return notFound('ticket');
     return handleTicketReply(request, env, url, id);
   }
+  id = seg(/^\/api\/support\/tickets\/([^/]+)\/(close|reopen)$/);
+  if (id !== null) {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    if (id === '') return notFound('ticket');
+    return handleTicketCloseReopen(request, env, url, id,
+      pathname.endsWith('/close'));
+  }
+  {
+    const att = pathname.match(
+      /^\/api\/support\/tickets\/([^/]+)\/attachments\/([^/]+)$/);
+    if (att) {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      const ticketId = validId(safeDecode(att[1] as string));
+      const attachmentId = validId(safeDecode(att[2] as string));
+      if (!ticketId || !attachmentId) return notFound('attachment');
+      return handleTicketAttachment(request, env, url, ticketId,
+        attachmentId);
+    }
+  }
   id = seg(/^\/api\/support\/tickets\/([^/]+)$/);
   if (id !== null) {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     if (id === '') return notFound('ticket');
     return handleGetTicket(request, env, url, id);
+  }
+  if (pathname === '/api/admin/support/tickets') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    return handleAdminListTickets(request, env, url);
+  }
+  if (pathname === '/api/admin/support/escalate-overdue') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return handleAdminEscalateOverdue(request, env);
+  }
+  id = seg(/^\/api\/admin\/support\/tickets\/([^/]+)\/replies$/);
+  if (id !== null) {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    if (id === '') return notFound('ticket');
+    return handleAdminReplyTicket(request, env, id);
+  }
+  id = seg(/^\/api\/admin\/support\/tickets\/([^/]+)\/escalate$/);
+  if (id !== null) {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    if (id === '') return notFound('ticket');
+    return handleAdminEscalateTicket(request, env, id);
+  }
+  id = seg(/^\/api\/admin\/support\/tickets\/([^/]+)$/);
+  if (id !== null) {
+    if (method === 'GET') return handleAdminGetTicket(request, env, id);
+    if (method === 'PATCH' || method === 'PUT') {
+      return handleAdminPatchTicket(request, env, id);
+    }
+    return methodNotAllowed(['GET', 'PATCH']);
+  }
+  if (pathname === '/api/account/ban-appeal') {
+    if (method !== 'GET' && method !== 'POST') {
+      return methodNotAllowed(['GET', 'POST']);
+    }
+    return handleBanAppeal(request, env, url);
+  }
+  if (pathname === '/api/admin/ban-appeals') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    return handleAdminBanAppeals(request, env, url);
+  }
+  id = seg(/^\/api\/admin\/ban-appeals\/([^/]+)\/decision$/);
+  if (id !== null) {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    if (id === '') return notFound('appeal');
+    return handleAdminBanAppealDecision(request, env, id);
   }
   if (pathname === '/api/waitlist') {
     if (method === 'POST') return handleCreateWaitlist(request, env, url);

@@ -26795,6 +26795,440 @@
     "bn": "দুই ধাপের যাচাই চালু করার আগে পরিচয় নিশ্চিত করতে বর্তমান পাসওয়ার্ড দিন",
     "fr": "Saisissez votre mot de passe actuel pour confirmer votre identité avant d'activer l'authentification à deux facteurs"
   },
+  "إبلاغ عن تعليق": {
+    "en": "Report a comment",
+    "ur": "تبصرے کی رپورٹ کریں",
+    "hi": "टिप्पणी की रिपोर्ट करें",
+    "bn": "মন্তব্য রিপোর্ট করুন",
+    "fr": "Signaler un commentaire"
+  },
+  "استئنافات الإعلانات": {
+    "en": "Listing appeals",
+    "ur": "اشتہارات کی اپیلیں",
+    "hi": "विज्ञापन अपीलें",
+    "bn": "বিজ্ঞাপনের আপিল",
+    "fr": "Appels d'annonces"
+  },
+  "استئنافات حظر الشات": {
+    "en": "Chat-block appeals",
+    "ur": "چیٹ بلاک اپیلیں",
+    "hi": "चैट ब्लॉक अपीलें",
+    "bn": "চ্যাট ব্লক আপিল",
+    "fr": "Appels de blocage du chat"
+  },
+  "الإبلاغ عن المستخدم": {
+    "en": "Report user",
+    "ur": "صارف کی رپورٹ کریں",
+    "hi": "उपयोगकर्ता की रिपोर्ट करें",
+    "bn": "ব্যবহারকারীকে রিপোর্ট করুন",
+    "fr": "Signaler l'utilisateur"
+  },
+  "الاستئنافات": {
+    "en": "Appeals",
+    "ur": "اپیلیں",
+    "hi": "अपीलें",
+    "bn": "আপিলসমূহ",
+    "fr": "Appels"
+  },
+  "تعليق": {
+    "en": "Comment",
+    "ur": "تبصرہ",
+    "hi": "टिप्पणी",
+    "bn": "মন্তব্য",
+    "fr": "Commentaire"
+  },
+  "سبب": {
+    "en": "Reason",
+    "ur": "وجہ",
+    "hi": "कारण",
+    "bn": "কারণ",
+    "fr": "Raison"
+  },
+  "سبب الحظر": {
+    "en": "Ban reason",
+    "ur": "پابندی کی وجہ",
+    "hi": "प्रतिबंध का कारण",
+    "bn": "নিষেধাজ্ঞার কারণ",
+    "fr": "Motif du bannissement"
+  },
+  "سبب الحظر مطلوب": {
+    "en": "Ban reason is required",
+    "ur": "پابندی کی وجہ ضروری ہے",
+    "hi": "प्रतिबंध का कारण आवश्यक है",
+    "bn": "নিষেধাজ্ঞার কারণ আবশ্যক",
+    "fr": "Le motif du bannissement est requis"
+  },
+  "سبب القرار": {
+    "en": "Decision reason",
+    "ur": "فیصلے کی وجہ",
+    "hi": "निर्णय का कारण",
+    "bn": "সিদ্ধান্তের কারণ",
+    "fr": "Motif de la décision"
+  },
+  "سبب القرار مطلوب": {
+    "en": "Decision reason is required",
+    "ur": "فیصلے کی وجہ ضروری ہے",
+    "hi": "निर्णय का कारण आवश्यक है",
+    "bn": "সিদ্ধান্তের কারণ আবশ্যক",
+    "fr": "Le motif de la décision est requis"
+  },
+  "قبول الاستئناف": {
+    "en": "Approve appeal",
+    "ur": "اپیل منظور کریں",
+    "hi": "अपील स्वीकृत करें",
+    "bn": "আপিল অনুমোদন করুন",
+    "fr": "Approuver l'appel"
+  },
+  "محتوى غير لائق": {
+    "en": "Inappropriate content",
+    "ur": "نامناسب مواد",
+    "hi": "अनुचित सामग्री",
+    "bn": "অনুপযুক্ত বিষয়বস্তু",
+    "fr": "Contenu inapproprié"
+  },
+  "رفع حظر الحساب أيضاً عند القبول": {
+    "en": "Also lift the account ban on approval",
+    "ur": "قبولیت پر اکاؤنٹ کی پابندی بھی ختم کریں",
+    "hi": "स्वीकृति पर खाता प्रतिबंध भी हटाएँ",
+    "bn": "অনুমোদনে অ্যাকাউন্টের নিষেধাজ্ঞাও তুলুন",
+    "fr": "Lever aussi le bannissement du compte en cas d'approbation"
+  },
+  "{done} من {total} خطوات مكتملة": {
+    "en": "{done} of {total} steps done",
+    "ur": "{total} میں سے {done} مراحل مکمل",
+    "hi": "{total} में से {done} चरण पूरे",
+    "bn": "{total}টির মধ্যে {done}টি ধাপ সম্পন্ন",
+    "fr": "{done} étapes sur {total} terminées"
+  },
+  "إثبات الرقم نفسه: التأكيد يكون برمز يصل إلى الرقم نفسه أو بمشاركة جهة اتصالك عبر تيليجرام من الرقم نفسه — لا يكفي كتابة الرقم أو إرسال صورة له.": {
+    "en": "Proof of the number itself: confirmation is by a code sent to that same number or by sharing your contact via Telegram from that same number — typing the number or sending a photo of it is not enough.",
+    "ur": "خود نمبر کا ثبوت: تصدیق اسی نمبر پر بھیجے گئے کوڈ سے یا اسی نمبر سے ٹیلیگرام پر اپنا رابطہ شیئر کرنے سے ہوتی ہے — نمبر لکھنا یا اس کی تصویر بھیجنا کافی نہیں۔",
+    "hi": "उसी नंबर का प्रमाण: पुष्टि उसी नंबर पर भेजे गए कोड से या उसी नंबर से टेलीग्राम पर अपना संपर्क साझा करने से होती है — नंबर लिखना या उसकी फ़ोटो भेजना पर्याप्त नहीं है।",
+    "bn": "একই নম্বরের প্রমাণ: নিশ্চিতকরণ হয় সেই নম্বরেই পাঠানো কোড দিয়ে অথবা সেই নম্বর থেকে টেলিগ্রামে আপনার যোগাযোগ শেয়ার করে — নম্বর লেখা বা তার ছবি পাঠানো যথেষ্ট নয়।",
+    "fr": "Preuve du numéro lui-même : la confirmation se fait par un code envoyé à ce même numéro ou en partageant votre contact via Telegram depuis ce même numéro — taper le numéro ou envoyer sa photo ne suffit pas."
+  },
+  "إعادة تعيين القائمة": {
+    "en": "Reset the checklist",
+    "ur": "فہرست دوبارہ ترتیب دیں",
+    "hi": "चेकलिस्ट रीसेट करें",
+    "bn": "চেকলিস্ট রিসেট করুন",
+    "fr": "Réinitialiser la liste"
+  },
+  "إلغاء الظهور: أخفِ رقمك عن المشترين من زر إظهار/إخفاء الجوال أعلاه. حذف الرقم نفسه غير متاح ذاتيًا حاليًا؛ تغيير الرقم يلغي تأكيد الرقم القديم.": {
+    "en": "Cancel visibility: hide your number from buyers with the show/hide phone button above. Deleting the number itself is not self-service yet; changing the number cancels the old number's confirmation.",
+    "ur": "ظاہر ہونا منسوخ کریں: اوپر والے موبائل دکھائیں/چھپائیں بٹن سے اپنا نمبر خریداروں سے چھپائیں۔ نمبر خود حذف کرنا ابھی خودکار نہیں؛ نمبر بدلنے سے پرانے نمبر کی تصدیق ختم ہو جاتی ہے۔",
+    "hi": "दृश्यता रद्द करें: ऊपर के फ़ोन दिखाएँ/छिपाएँ बटन से अपना नंबर खरीदारों से छिपाएँ। नंबर स्वयं हटाना अभी स्व-सेवा नहीं है; नंबर बदलने से पुराने नंबर की पुष्टि रद्द हो जाती है।",
+    "bn": "দৃশ্যমানতা বাতিল করুন: উপরের ফোন দেখান/লুকান বোতাম দিয়ে ক্রেতাদের কাছ থেকে আপনার নম্বর লুকান। নম্বরটি নিজে মুছে ফেলা এখনো স্ব-সেবা নয়; নম্বর বদলালে পুরনো নম্বরের নিশ্চিতকরণ বাতিল হয়।",
+    "fr": "Annuler la visibilité : masquez votre numéro aux acheteurs avec le bouton afficher/masquer le téléphone ci-dessus. Supprimer le numéro lui-même n'est pas encore en libre-service ; changer de numéro annule la confirmation de l'ancien."
+  },
+  "اسحب الموافقة من لوحة توثيق الهوية أدناه فيُحذف المستند وتُلغى الشارة": {
+    "en": "Withdraw consent in the identity verification panel below and the document will be deleted and the badge cancelled",
+    "ur": "نیچے شناخت کی تصدیق والے پینل سے رضامندی واپس لیں، دستاویز حذف ہو جائے گی اور بیج منسوخ ہو جائے گا",
+    "hi": "नीचे पहचान सत्यापन पैनल से सहमति वापस लें, दस्तावेज़ हट जाएगा और बैज रद्द हो जाएगा",
+    "bn": "নিচের পরিচয় যাচাই প্যানেল থেকে সম্মতি প্রত্যাহার করুন, নথি মুছে যাবে এবং ব্যাজ বাতিল হবে",
+    "fr": "Retirez votre consentement dans le panneau de vérification d'identité ci-dessous : le document sera supprimé et le badge annulé"
+  },
+  "الإلغاء والحذف:": {
+    "en": "Cancel & delete:",
+    "ur": "منسوخی اور حذف:",
+    "hi": "रद्द और हटाएँ:",
+    "bn": "বাতিল ও মুছুন:",
+    "fr": "Annulation et suppression :"
+  },
+  "الانتهاء:": {
+    "en": "Expiry:",
+    "ur": "میعاد ختم:",
+    "hi": "समाप्ति:",
+    "bn": "মেয়াদ শেষ:",
+    "fr": "Expiration :"
+  },
+  "الخصوصية": {
+    "en": "Privacy",
+    "ur": "رازداری",
+    "hi": "गोपनीयता",
+    "bn": "গোপনীয়তা",
+    "fr": "Confidentialité"
+  },
+  "الهوية الرسمية: غير مؤكدة — توثيق المستندات الرسمية محجوب قانونيًا حاليًا، فلا تُطلب منك وثيقة ولا صورة سيلفي": {
+    "en": "Official identity: not confirmed — official document verification is legally blocked for now, so no document or selfie is asked of you",
+    "ur": "سرکاری شناخت: تصدیق شدہ نہیں — سرکاری دستاویزات کی تصدیق فی الحال قانونی طور پر بند ہے، اس لیے آپ سے کوئی دستاویز یا سیلفی نہیں مانگی جاتی",
+    "hi": "आधिकारिक पहचान: पुष्ट नहीं — आधिकारिक दस्तावेज़ सत्यापन अभी कानूनी रूप से अवरुद्ध है, इसलिए आपसे कोई दस्तावेज़ या सेल्फ़ी नहीं मांगी जाती",
+    "bn": "সরকারি পরিচয়: নিশ্চিত নয় — সরকারি নথি যাচাই বর্তমানে আইনত বন্ধ, তাই আপনার কাছে কোনো নথি বা সেলফি চাওয়া হয় না",
+    "fr": "Identité officielle : non confirmée — la vérification des documents officiels est légalement bloquée pour l'instant, aucun document ni selfie ne vous est donc demandé"
+  },
+  "بائع جديد: لم تكتمل إشارات الثقة بعد، فلا شارة له — تعامل بحذر وقابل في مكان عام": {
+    "en": "New seller: trust signals are not complete yet, so there is no badge — deal carefully and meet in a public place",
+    "ur": "نیا فروخت کنندہ: اعتماد کے اشارے ابھی مکمل نہیں، اس لیے کوئی بیج نہیں — احتیاط سے معاملہ کریں اور عوامی جگہ پر ملیں",
+    "hi": "नया विक्रेता: विश्वास संकेत अभी पूरे नहीं हैं, इसलिए कोई बैज नहीं है — सावधानी से सौदा करें और सार्वजनिक स्थान पर मिलें",
+    "bn": "নতুন বিক্রেতা: আস্থার সংকেত এখনো সম্পূর্ণ নয়, তাই কোনো ব্যাজ নেই — সতর্কভাবে লেনদেন করুন এবং প্রকাশ্য স্থানে দেখা করুন",
+    "fr": "Nouveau vendeur : les signaux de confiance ne sont pas encore complets, donc pas de badge — soyez prudent et rencontrez-vous dans un lieu public"
+  },
+  "بريد مؤكد: أثبت صاحب الحساب الوصول إلى بريده — لا يثبت هويته الرسمية": {
+    "en": "Confirmed email: the account holder proved access to their email — it does not prove their official identity",
+    "ur": "تصدیق شدہ ای میل: اکاؤنٹ ہولڈر نے اپنی ای میل تک رسائی ثابت کی — یہ اس کی سرکاری شناخت ثابت نہیں کرتی",
+    "hi": "पुष्ट ईमेल: खाताधारक ने अपने ईमेल तक पहुँच साबित की — यह उसकी आधिकारिक पहचान साबित नहीं करता",
+    "bn": "নিশ্চিত ইমেইল: অ্যাকাউন্টধারী তার ইমেইলে প্রবেশাধিকার প্রমাণ করেছেন — এটি তার সরকারি পরিচয় প্রমাণ করে না",
+    "fr": "E-mail confirmé : le titulaire a prouvé l'accès à son e-mail — cela ne prouve pas son identité officielle"
+  },
+  "بياناتي وشاراتي وخصوصيتي": {
+    "en": "My data, badges & privacy",
+    "ur": "میرا ڈیٹا، بیجز اور رازداری",
+    "hi": "मेरा डेटा, बैज और गोपनीयता",
+    "bn": "আমার তথ্য, ব্যাজ ও গোপনীয়তা",
+    "fr": "Mes données, badges et confidentialité"
+  },
+  "تأكيد الهاتف يثبت امتلاك الرقم فقط، ولا يثبت هويتك الرسمية.": {
+    "en": "Phone confirmation proves ownership of the number only, not your official identity.",
+    "ur": "فون کی تصدیق صرف نمبر کی ملکیت ثابت کرتی ہے، آپ کی سرکاری شناخت نہیں۔",
+    "hi": "फ़ोन पुष्टि केवल नंबर का स्वामित्व साबित करती है, आपकी आधिकारिक पहचान नहीं।",
+    "bn": "ফোন নিশ্চিতকরণ শুধু নম্বরের মালিকানা প্রমাণ করে, আপনার সরকারি পরিচয় নয়।",
+    "fr": "La confirmation du téléphone prouve uniquement la possession du numéro, pas votre identité officielle."
+  },
+  "تعذرت المشاركة — انسخ التفاصيل يدويًا": {
+    "en": "Sharing failed — copy the details manually",
+    "ur": "شیئر نہیں ہو سکا — تفصیلات دستی طور پر نقل کریں",
+    "hi": "साझा करना विफल — विवरण मैन्युअल रूप से कॉपी करें",
+    "bn": "শেয়ার করা যায়নি — বিবরণ ম্যানুয়ালি কপি করুন",
+    "fr": "Partage impossible — copiez les détails manuellement"
+  },
+  "تغيير البريد من إعدادات الحساب يلغي تأكيد البريد القديم تلقائيًا.": {
+    "en": "Changing your email in account settings automatically cancels the old email's confirmation.",
+    "ur": "اکاؤنٹ کی ترتیبات سے ای میل بدلنے سے پرانی ای میل کی تصدیق خودکار طور پر ختم ہو جاتی ہے۔",
+    "hi": "खाता सेटिंग्स से ईमेल बदलने से पुराने ईमेल की पुष्टि स्वतः रद्द हो जाती है।",
+    "bn": "অ্যাকাউন্ট সেটিংস থেকে ইমেইল বদলালে পুরনো ইমেইলের নিশ্চিতকরণ স্বয়ংক্রিয়ভাবে বাতিল হয়।",
+    "fr": "Changer votre e-mail dans les paramètres du compte annule automatiquement la confirmation de l'ancien e-mail."
+  },
+  "تفاصيل لقاء آمن من شاري": {
+    "en": "Safe meeting details from Shaary",
+    "ur": "شاری سے محفوظ ملاقات کی تفصیلات",
+    "hi": "शारी से सुरक्षित मुलाकात का विवरण",
+    "bn": "শারি থেকে নিরাপদ সাক্ষাতের বিবরণ",
+    "fr": "Détails d'une rencontre sûre depuis Shaary"
+  },
+  "تقييمات مشترين سابقين مسجلة على المنصة — آراء مستخدمين، ليست ضمانًا": {
+    "en": "Ratings from previous buyers recorded on the platform — user opinions, not a guarantee",
+    "ur": "پلیٹ فارم پر درج سابق خریداروں کی درجہ بندیاں — صارفین کی آراء، ضمانت نہیں",
+    "hi": "प्लेटफ़ॉर्म पर दर्ज पिछले खरीदारों की रेटिंग — उपयोगकर्ता राय, गारंटी नहीं",
+    "bn": "প্ল্যাটফর্মে নথিভুক্ত আগের ক্রেতাদের রেটিং — ব্যবহারকারীদের মতামত, গ্যারান্টি নয়",
+    "fr": "Évaluations d'acheteurs précédents enregistrées sur la plateforme — des avis d'utilisateurs, pas une garantie"
+  },
+  "تم نسخ تفاصيل اللقاء — الصقها لشخص تثق به": {
+    "en": "Meeting details copied — paste them to someone you trust",
+    "ur": "ملاقات کی تفصیلات نقل ہو گئیں — کسی قابل اعتماد شخص کو بھیجیں",
+    "hi": "मुलाकात का विवरण कॉपी हो गया — किसी विश्वसनीय व्यक्ति को भेजें",
+    "bn": "সাক্ষাতের বিবরণ কপি হয়েছে — বিশ্বস্ত কাউকে পাঠান",
+    "fr": "Détails de la rencontre copiés — collez-les à une personne de confiance"
+  },
+  "توثيق الهوية بالمستند مقفل حاليًا": {
+    "en": "Document identity verification is currently locked",
+    "ur": "دستاویز سے شناخت کی تصدیق فی الحال بند ہے",
+    "hi": "दस्तावेज़ से पहचान सत्यापन अभी बंद है",
+    "bn": "নথি দিয়ে পরিচয় যাচাই বর্তমানে বন্ধ",
+    "fr": "La vérification d'identité par document est actuellement verrouillée"
+  },
+  "حذف الحساب وكل بياناته: من الإعدادات ← طلب حذف الحساب، ويُراجع الطلب قبل التنفيذ.": {
+    "en": "Delete the account and all its data: from Settings ← Request account deletion; the request is reviewed before execution.",
+    "ur": "اکاؤنٹ اور اس کا سارا ڈیٹا حذف کریں: ترتیبات ← اکاؤنٹ حذف کرنے کی درخواست؛ درخواست پر عمل سے پہلے جائزہ لیا جاتا ہے۔",
+    "hi": "खाता और उसका सारा डेटा हटाएँ: सेटिंग्स ← खाता हटाने का अनुरोध; अनुरोध की समीक्षा के बाद ही कार्रवाई होती है।",
+    "bn": "অ্যাকাউন্ট ও তার সব তথ্য মুছুন: সেটিংস ← অ্যাকাউন্ট মুছে ফেলার অনুরোধ; কার্যকর করার আগে অনুরোধটি পর্যালোচনা করা হয়।",
+    "fr": "Supprimer le compte et toutes ses données : depuis Paramètres ← Demander la suppression du compte ; la demande est examinée avant exécution."
+  },
+  "سبب الإغلاق: لم تكتمل المتطلبات القانونية والتراخيص اللازمة لمعالجة مستندات الهوية الرسمية، لذلك لا نطلب ولا نقبل أي وثيقة أو صورة سيلفي الآن. أي موقع أو شخص يطلبها باسم المنصة فهو لا يمثلنا — بلّغ عنه.": {
+    "en": "Reason for closure: the legal requirements and licences needed to process official identity documents are not complete, so we do not ask for or accept any document or selfie now. Any site or person asking for them in the platform's name does not represent us — report them.",
+    "ur": "بندش کی وجہ: سرکاری شناختی دستاویزات کی کارروائی کے لیے قانونی تقاضے اور لائسنس مکمل نہیں، اس لیے ہم اب کوئی دستاویز یا سیلفی نہ مانگتے ہیں نہ قبول کرتے ہیں۔ پلیٹ فارم کے نام پر مانگنے والی کوئی سائٹ یا شخص ہماری نمائندگی نہیں کرتا — اس کی اطلاع دیں۔",
+    "hi": "बंद होने का कारण: आधिकारिक पहचान दस्तावेज़ों को संसाधित करने के लिए कानूनी आवश्यकताएँ और लाइसेंस पूरे नहीं हैं, इसलिए हम अभी कोई दस्तावेज़ या सेल्फ़ी न मांगते हैं न स्वीकार करते हैं। प्लेटफ़ॉर्म के नाम पर मांगने वाली कोई साइट या व्यक्ति हमारा प्रतिनिधित्व नहीं करता — रिपोर्ट करें।",
+    "bn": "বন্ধের কারণ: সরকারি পরিচয় নথি প্রক্রিয়াকরণের আইনি প্রয়োজনীয়তা ও লাইসেন্স সম্পূর্ণ হয়নি, তাই আমরা এখন কোনো নথি বা সেলফি চাই না বা গ্রহণ করি না। প্ল্যাটফর্মের নামে চাওয়া কোনো সাইট বা ব্যক্তি আমাদের প্রতিনিধিত্ব করে না — রিপোর্ট করুন।",
+    "fr": "Raison de la fermeture : les exigences légales et licences nécessaires au traitement des documents d'identité officiels ne sont pas complètes, nous ne demandons ni n'acceptons donc aucun document ni selfie pour l'instant. Tout site ou personne qui les demande au nom de la plateforme ne nous représente pas — signalez-le."
+  },
+  "صفقات مؤكدة: {n} صفقة مكتملة مسجلة على المنصة — سجل سابق، لا ضمان لصفقتك القادمة": {
+    "en": "Confirmed deals: {n} completed deals recorded on the platform — a past record, not a guarantee for your next deal",
+    "ur": "تصدیق شدہ سودے: پلیٹ فارم پر درج {n} مکمل سودے — پچھلا ریکارڈ، آپ کے اگلے سودے کی ضمانت نہیں",
+    "hi": "पुष्ट सौदे: प्लेटफ़ॉर्म पर दर्ज {n} पूरे सौदे — पिछला रिकॉर्ड, आपके अगले सौदे की गारंटी नहीं",
+    "bn": "নিশ্চিত লেনদেন: প্ল্যাটফর্মে নথিভুক্ত {n}টি সম্পন্ন লেনদেন — অতীতের রেকর্ড, আপনার পরবর্তী লেনদেনের গ্যারান্টি নয়",
+    "fr": "Transactions confirmées : {n} transactions terminées enregistrées sur la plateforme — un historique passé, pas une garantie pour votre prochaine transaction"
+  },
+  "علّم على كل خطوة قبل اللقاء؛ تُحفظ القائمة على جهازك فقط ولا تُرسل إلى المنصة.": {
+    "en": "Tick each step before the meeting; the checklist is saved on your device only and is not sent to the platform.",
+    "ur": "ملاقات سے پہلے ہر مرحلے پر نشان لگائیں؛ فہرست صرف آپ کے آلے پر محفوظ ہوتی ہے اور پلیٹ فارم کو نہیں بھیجی جاتی۔",
+    "hi": "मुलाकात से पहले हर चरण पर टिक करें; चेकलिस्ट केवल आपके डिवाइस पर सहेजी जाती है और प्लेटफ़ॉर्म को नहीं भेजी जाती।",
+    "bn": "সাক্ষাতের আগে প্রতিটি ধাপে টিক দিন; চেকলিস্ট শুধু আপনার ডিভাইসেই সংরক্ষিত হয় এবং প্ল্যাটফর্মে পাঠানো হয় না।",
+    "fr": "Cochez chaque étape avant la rencontre ; la liste est enregistrée uniquement sur votre appareil et n'est pas envoyée à la plateforme."
+  },
+  "عمر الحساب محسوب من تاريخ إنشائه على المنصة": {
+    "en": "Account age is calculated from its creation date on the platform",
+    "ur": "اکاؤنٹ کی عمر پلیٹ فارم پر اس کی تخلیق کی تاریخ سے شمار ہوتی ہے",
+    "hi": "खाते की आयु प्लेटफ़ॉर्म पर उसके निर्माण की तिथि से गिनी जाती है",
+    "bn": "অ্যাকাউন্টের বয়স প্ল্যাটফর্মে তৈরির তারিখ থেকে গণনা করা হয়",
+    "fr": "L'ancienneté du compte est calculée depuis sa date de création sur la plateforme"
+  },
+  "غير مؤكد بعد": {
+    "en": "Not confirmed yet",
+    "ur": "ابھی تصدیق شدہ نہیں",
+    "hi": "अभी पुष्ट नहीं",
+    "bn": "এখনো নিশ্চিত নয়",
+    "fr": "Pas encore confirmé"
+  },
+  "قائمة اللقاء الآمن": {
+    "en": "Safe meeting checklist",
+    "ur": "محفوظ ملاقات کی فہرست",
+    "hi": "सुरक्षित मुलाकात चेकलिस्ट",
+    "bn": "নিরাপদ সাক্ষাতের চেকলিস্ট",
+    "fr": "Liste de rencontre sûre"
+  },
+  "لا تاريخ انتهاء معلن؛ يبقى التأكيد مرتبطًا بهذا الرقم وينتهي عند تغيير الرقم حتى تؤكد الرقم الجديد": {
+    "en": "No announced expiry date; confirmation stays tied to this number and ends when you change the number until you confirm the new one",
+    "ur": "کوئی اعلان شدہ میعاد نہیں؛ تصدیق اسی نمبر سے جڑی رہتی ہے اور نمبر بدلنے پر ختم ہو جاتی ہے جب تک نیا نمبر تصدیق نہ ہو",
+    "hi": "कोई घोषित समाप्ति तिथि नहीं; पुष्टि इसी नंबर से जुड़ी रहती है और नंबर बदलने पर समाप्त हो जाती है जब तक नया नंबर पुष्ट न हो",
+    "bn": "ঘোষিত মেয়াদ শেষের তারিখ নেই; নিশ্চিতকরণ এই নম্বরেই থাকে এবং নম্বর বদলালে শেষ হয় যতক্ষণ না নতুন নম্বর নিশ্চিত করেন",
+    "fr": "Aucune date d'expiration annoncée ; la confirmation reste liée à ce numéro et prend fin quand vous changez de numéro jusqu'à confirmation du nouveau"
+  },
+  "لا توجد قناة إثبات متاحة حاليًا، لذلك رُفض التأكيد: لن يُعتبر الرقم مؤكدًا ولن تظهر أي شارة حتى تتوفر قناة تصل إلى الرقم نفسه.": {
+    "en": "No proof channel is available right now, so confirmation was refused: the number will not count as confirmed and no badge will appear until a channel that reaches the number itself is available.",
+    "ur": "فی الحال کوئی ثبوتی چینل دستیاب نہیں، اس لیے تصدیق مسترد کر دی گئی: نمبر تصدیق شدہ نہیں سمجھا جائے گا اور کوئی بیج ظاہر نہیں ہوگا جب تک خود نمبر تک پہنچنے والا چینل دستیاب نہ ہو۔",
+    "hi": "अभी कोई प्रमाण चैनल उपलब्ध नहीं है, इसलिए पुष्टि अस्वीकार कर दी गई: नंबर पुष्ट नहीं माना जाएगा और कोई बैज नहीं दिखेगा जब तक स्वयं नंबर तक पहुँचने वाला चैनल उपलब्ध न हो।",
+    "bn": "বর্তমানে কোনো প্রমাণ চ্যানেল উপলব্ধ নেই, তাই নিশ্চিতকরণ প্রত্যাখ্যান করা হয়েছে: নম্বরটি নিশ্চিত বলে গণ্য হবে না এবং কোনো ব্যাজ দেখা যাবে না যতক্ষণ না নম্বরটিতেই পৌঁছানো চ্যানেল উপলব্ধ হয়।",
+    "fr": "Aucun canal de preuve n'est disponible pour l'instant, la confirmation a donc été refusée : le numéro ne comptera pas comme confirmé et aucun badge n'apparaîtra tant qu'un canal atteignant le numéro lui-même n'est pas disponible."
+  },
+  "لا زر حذف للمستوى؛ إغلاق الحساب من طلب حذف الحساب ينهي ظهوره": {
+    "en": "There is no delete button for the level; closing the account via an account-deletion request ends its display",
+    "ur": "سطح کے لیے حذف کا بٹن نہیں؛ اکاؤنٹ حذف کرنے کی درخواست سے اکاؤنٹ بند کرنے سے اس کا ظاہر ہونا ختم ہو جاتا ہے",
+    "hi": "स्तर के लिए कोई हटाएँ बटन नहीं है; खाता हटाने के अनुरोध से खाता बंद करने से उसका प्रदर्शन समाप्त हो जाता है",
+    "bn": "স্তরের জন্য কোনো মুছুন বোতাম নেই; অ্যাকাউন্ট মুছে ফেলার অনুরোধে অ্যাকাউন্ট বন্ধ করলে এর প্রদর্শন শেষ হয়",
+    "fr": "Il n'y a pas de bouton de suppression pour le niveau ; fermer le compte via une demande de suppression met fin à son affichage"
+  },
+  "لا شارة هوية سارية لديك حاليًا فلا تاريخ انتهاء لها": {
+    "en": "You have no active identity badge right now, so it has no expiry date",
+    "ur": "آپ کے پاس فی الحال کوئی فعال شناختی بیج نہیں، اس لیے اس کی کوئی میعاد نہیں",
+    "hi": "आपके पास अभी कोई सक्रिय पहचान बैज नहीं है, इसलिए उसकी कोई समाप्ति तिथि नहीं है",
+    "bn": "আপনার বর্তমানে কোনো সক্রিয় পরিচয় ব্যাজ নেই, তাই এর মেয়াদ শেষের তারিখ নেই",
+    "fr": "Vous n'avez aucun badge d'identité actif pour l'instant, il n'a donc pas de date d'expiration"
+  },
+  "لا مستند محفوظ لديك حاليًا فلا شيء لحذفه": {
+    "en": "No document is stored for you right now, so there is nothing to delete",
+    "ur": "آپ کے لیے فی الحال کوئی دستاویز محفوظ نہیں، اس لیے حذف کرنے کو کچھ نہیں",
+    "hi": "आपके लिए अभी कोई दस्तावेज़ संग्रहीत नहीं है, इसलिए हटाने को कुछ नहीं है",
+    "bn": "আপনার জন্য বর্তমানে কোনো নথি সংরক্ষিত নেই, তাই মোছার কিছু নেই",
+    "fr": "Aucun document n'est stocké pour vous pour l'instant, il n'y a donc rien à supprimer"
+  },
+  "ما يظهر للآخرين وما يبقى خاصًا، ومعنى كل شارة ومتى تنتهي وكيف تلغيها أو تحذفها.": {
+    "en": "What others see and what stays private, what each badge means, when it expires, and how to cancel or delete it.",
+    "ur": "دوسروں کو کیا نظر آتا ہے اور کیا نجی رہتا ہے، ہر بیج کا مطلب، اس کی میعاد اور اسے منسوخ یا حذف کرنے کا طریقہ۔",
+    "hi": "दूसरों को क्या दिखता है और क्या निजी रहता है, हर बैज का अर्थ, वह कब समाप्त होता है, और उसे रद्द या हटाने का तरीका।",
+    "bn": "অন্যরা কী দেখে আর কী ব্যক্তিগত থাকে, প্রতিটি ব্যাজের অর্থ, কখন মেয়াদ শেষ হয়, এবং কীভাবে বাতিল বা মুছবেন।",
+    "fr": "Ce que les autres voient et ce qui reste privé, la signification de chaque badge, quand il expire, et comment l'annuler ou le supprimer."
+  },
+  "مستوى بائع راسخ: هاتف مؤكد وإشارات نشاط متراكمة على المنصة، وليس ضمانًا من المنصة لأي صفقة": {
+    "en": "Established seller level: confirmed phone and accumulated activity signals on the platform, not a platform guarantee for any deal",
+    "ur": "قائم شدہ فروخت کنندہ کی سطح: تصدیق شدہ فون اور پلیٹ فارم پر جمع شدہ سرگرمی کے اشارے، کسی سودے کی پلیٹ فارم ضمانت نہیں",
+    "hi": "स्थापित विक्रेता स्तर: पुष्ट फ़ोन और प्लेटफ़ॉर्म पर जमा गतिविधि संकेत, किसी सौदे की प्लेटफ़ॉर्म गारंटी नहीं",
+    "bn": "প্রতিষ্ঠিত বিক্রেতা স্তর: নিশ্চিত ফোন এবং প্ল্যাটফর্মে জমা কার্যকলাপের সংকেত, কোনো লেনদেনের প্ল্যাটফর্ম গ্যারান্টি নয়",
+    "fr": "Niveau vendeur établi : téléphone confirmé et signaux d'activité accumulés sur la plateforme, pas une garantie de la plateforme pour une transaction"
+  },
+  "مستوى بائع موثوق: هاتف مؤكد وتقييمات وصفقات مكتملة مسجلة دون بلاغات مفتوحة، وليس ضمانًا من المنصة لأي صفقة": {
+    "en": "Trusted seller level: confirmed phone, ratings and completed deals recorded with no open reports, not a platform guarantee for any deal",
+    "ur": "قابل اعتماد فروخت کنندہ کی سطح: تصدیق شدہ فون، درجہ بندیاں اور مکمل سودے بغیر کھلی رپورٹس کے درج، کسی سودے کی پلیٹ فارم ضمانت نہیں",
+    "hi": "विश्वसनीय विक्रेता स्तर: पुष्ट फ़ोन, रेटिंग और पूरे सौदे बिना खुली रिपोर्ट के दर्ज, किसी सौदे की प्लेटफ़ॉर्म गारंटी नहीं",
+    "bn": "বিশ্বস্ত বিক্রেতা স্তর: নিশ্চিত ফোন, রেটিং এবং সম্পন্ন লেনদেন খোলা রিপোর্ট ছাড়া নথিভুক্ত, কোনো লেনদেনের প্ল্যাটফর্ম গ্যারান্টি নয়",
+    "fr": "Niveau vendeur de confiance : téléphone confirmé, évaluations et transactions terminées enregistrées sans signalement ouvert, pas une garantie de la plateforme pour une transaction"
+  },
+  "مستوى تواصل مؤكد: أثبت البائع امتلاك رقم هاتفه، ولا يثبت هويته الرسمية ولا يضمن أي صفقة": {
+    "en": "Confirmed-contact level: the seller proved ownership of their phone number; it does not prove their official identity or guarantee any deal",
+    "ur": "تصدیق شدہ رابطہ سطح: فروخت کنندہ نے اپنے فون نمبر کی ملکیت ثابت کی؛ یہ اس کی سرکاری شناخت ثابت نہیں کرتی اور کسی سودے کی ضمانت نہیں دیتی",
+    "hi": "पुष्ट संपर्क स्तर: विक्रेता ने अपने फ़ोन नंबर का स्वामित्व साबित किया; यह उसकी आधिकारिक पहचान साबित नहीं करता और किसी सौदे की गारंटी नहीं देता",
+    "bn": "নিশ্চিত যোগাযোগ স্তর: বিক্রেতা তার ফোন নম্বরের মালিকানা প্রমাণ করেছেন; এটি তার সরকারি পরিচয় প্রমাণ করে না এবং কোনো লেনদেনের গ্যারান্টি দেয় না",
+    "fr": "Niveau contact confirmé : le vendeur a prouvé la possession de son numéro de téléphone ; cela ne prouve pas son identité officielle et ne garantit aucune transaction"
+  },
+  "مشاركة تفاصيل اللقاء": {
+    "en": "Share meeting details",
+    "ur": "ملاقات کی تفصیلات شیئر کریں",
+    "hi": "मुलाकात का विवरण साझा करें",
+    "bn": "সাক্ষাতের বিবরণ শেয়ার করুন",
+    "fr": "Partager les détails de la rencontre"
+  },
+  "هاتف مؤكد: أثبت صاحب الحساب امتلاك الرقم نفسه وقت التأكيد — لا يثبت هويته الرسمية": {
+    "en": "Confirmed phone: the account holder proved ownership of that same number at confirmation time — it does not prove their official identity",
+    "ur": "تصدیق شدہ فون: اکاؤنٹ ہولڈر نے تصدیق کے وقت اسی نمبر کی ملکیت ثابت کی — یہ اس کی سرکاری شناخت ثابت نہیں کرتی",
+    "hi": "पुष्ट फ़ोन: खाताधारक ने पुष्टि के समय उसी नंबर का स्वामित्व साबित किया — यह उसकी आधिकारिक पहचान साबित नहीं करता",
+    "bn": "নিশ্চিত ফোন: অ্যাকাউন্টধারী নিশ্চিতকরণের সময় সেই নম্বরের মালিকানা প্রমাণ করেছেন — এটি তার সরকারি পরিচয় প্রমাণ করে না",
+    "fr": "Téléphone confirmé : le titulaire a prouvé la possession de ce même numéro au moment de la confirmation — cela ne prouve pas son identité officielle"
+  },
+  "هوية رسمية رُوجعت مستنداتها وقت المراجعة — ليست ضمانًا للبائع أو لأي صفقة": {
+    "en": "Official identity whose documents were reviewed at review time — not a guarantee of the seller or any deal",
+    "ur": "سرکاری شناخت جس کی دستاویزات جائزے کے وقت دیکھیں گئیں — فروخت کنندہ یا کسی سودے کی ضمانت نہیں",
+    "hi": "आधिकारिक पहचान जिसके दस्तावेज़ समीक्षा के समय देखे गए — विक्रेता या किसी सौदे की गारंटी नहीं",
+    "bn": "সরকারি পরিচয় যার নথি পর্যালোচনার সময় দেখা হয়েছে — বিক্রেতা বা কোনো লেনদেনের গ্যারান্টি নয়",
+    "fr": "Identité officielle dont les documents ont été examinés au moment de la revue — pas une garantie du vendeur ni d'une transaction"
+  },
+  "يبقى خاصًا: بريدك ورقم مستندك وبيانات جلستك لا تظهر للمشترين.": {
+    "en": "Stays private: your email, document number and session data are not shown to buyers.",
+    "ur": "نجی رہتا ہے: آپ کی ای میل، دستاویز نمبر اور سیشن ڈیٹا خریداروں کو نظر نہیں آتا۔",
+    "hi": "निजी रहता है: आपका ईमेल, दस्तावेज़ नंबर और सत्र डेटा खरीदारों को नहीं दिखता।",
+    "bn": "ব্যক্তিগত থাকে: আপনার ইমেইল, নথির নম্বর ও সেশন তথ্য ক্রেতাদের দেখানো হয় না।",
+    "fr": "Reste privé : votre e-mail, votre numéro de document et vos données de session ne sont pas montrés aux acheteurs."
+  },
+  "يبقى مرتبطًا ببريدك الحالي وينتهي عند تغيير البريد حتى تؤكد البريد الجديد": {
+    "en": "Stays tied to your current email and ends when you change email until you confirm the new one",
+    "ur": "آپ کی موجودہ ای میل سے جڑا رہتا ہے اور ای میل بدلنے پر ختم ہو جاتا ہے جب تک نئی ای میل تصدیق نہ ہو",
+    "hi": "आपके वर्तमान ईमेल से जुड़ा रहता है और ईमेल बदलने पर समाप्त हो जाता है जब तक नया ईमेल पुष्ट न हो",
+    "bn": "আপনার বর্তমান ইমেইলেই থাকে এবং ইমেইল বদলালে শেষ হয় যতক্ষণ না নতুন ইমেইল নিশ্চিত করেন",
+    "fr": "Reste lié à votre e-mail actuel et prend fin quand vous changez d'e-mail jusqu'à confirmation du nouveau"
+  },
+  "يتغير المستوى تلقائيًا مع إشاراتك، والبلاغات المفتوحة قد تخفضه؛ لا يُشترى ولا يُلغى يدويًا": {
+    "en": "The level changes automatically with your signals, and open reports may lower it; it cannot be bought or manually cancelled",
+    "ur": "سطح آپ کے اشاروں کے ساتھ خودکار طور پر بدلتی ہے، اور کھلی رپورٹس اسے کم کر سکتی ہیں؛ یہ خریدی نہیں جا سکتی اور دستی طور پر منسوخ نہیں ہوتی",
+    "hi": "स्तर आपके संकेतों के साथ स्वतः बदलता है, और खुली रिपोर्ट उसे घटा सकती हैं; यह खरीदा नहीं जा सकता और मैन्युअल रूप से रद्द नहीं होता",
+    "bn": "স্তর আপনার সংকেত অনুযায়ী স্বয়ংক্রিয়ভাবে বদলায়, এবং খোলা রিপোর্ট তা কমাতে পারে; এটি কেনা যায় না এবং ম্যানুয়ালি বাতিল হয় না",
+    "fr": "Le niveau change automatiquement avec vos signaux, et les signalements ouverts peuvent le baisser ; il ne s'achète pas et ne s'annule pas manuellement"
+  },
+  "يظهر للآخرين: اسمك ومدينتك وشاراتك ومستوى ثقتك، ورقم هاتفك فقط إذا أبقيت إظهاره مفعّلًا.": {
+    "en": "Shown to others: your name, city, badges and trust level, and your phone number only if you keep showing it enabled.",
+    "ur": "دوسروں کو نظر آتا ہے: آپ کا نام، شہر، بیجز اور اعتماد کی سطح، اور فون نمبر صرف اگر آپ اسے دکھانا فعال رکھیں۔",
+    "hi": "दूसरों को दिखता है: आपका नाम, शहर, बैज और विश्वास स्तर, और फ़ोन नंबर केवल यदि आप उसे दिखाना सक्षम रखें।",
+    "bn": "অন্যদের দেখানো হয়: আপনার নাম, শহর, ব্যাজ ও আস্থার স্তর, এবং ফোন নম্বর শুধু যদি দেখানো চালু রাখেন।",
+    "fr": "Montré aux autres : votre nom, ville, badges et niveau de confiance, et votre numéro de téléphone uniquement si vous gardez son affichage activé."
+  },
+  "اربط تيليجرام أولًا ثم شارك جهة اتصالك من بوت شاري، أو استخدم رمزًا يصل إلى الرقم نفسه إن كانت خدمة الرسائل مهيأة.": {
+    "en": "Link Telegram first, then share your contact from the Shaary bot, or use a code sent to the number itself if SMS is configured.",
+    "fr": "Liez d'abord Telegram, puis partagez votre contact depuis le bot Shaary, ou utilisez un code envoyé au numéro lui-même si les SMS sont configurés.",
+    "ur": "پہلے ٹیلیگرام لنک کریں، پھر شاری بوٹ سے اپنا رابطہ شیئر کریں، یا اگر SMS ترتیب دیا گیا ہو تو اسی نمبر پر بھیجا گیا کوڈ استعمال کریں۔",
+    "hi": "पहले Telegram लिंक करें, फिर Shaary बॉट से अपना संपर्क साझा करें, या SMS कॉन्फ़िगर हो तो उसी नंबर पर भेजा कोड उपयोग करें।",
+    "bn": "আগে Telegram লিঙ্ক করুন, তারপর Shaary বট থেকে আপনার যোগাযোগ শেয়ার করুন, অথবা SMS কনফিগার থাকলে নম্বরটিতেই পাঠানো কোড ব্যবহার করুন।"
+  },
+  "مرجع إثبات الترخيص": {
+    "en": "Licence evidence reference",
+    "ur": "لائسنس ثبوت حوالہ",
+    "hi": "लाइसेंस प्रमाण संदर्भ",
+    "bn": "লাইসেন্স প্রমাণের রেফারেন্স",
+    "fr": "Référence de preuve de licence"
+  },
+  "معرّف المراجع الثاني": {
+    "en": "Second reviewer ID",
+    "ur": "دوسرے جائزہ کار کی شناخت",
+    "hi": "दूसरे समीक्षक की आईडी",
+    "bn": "দ্বিতীয় পর্যালোচকের আইডি",
+    "fr": "Identifiant du second réviseur"
+  },
+  "الاعتماد يتطلب مرجع إثبات ومراجعًا ثانيًا مختلفًا وانتهاءً خلال سنة كحد أقصى.": {
+    "en": "Approval requires an evidence reference, a different second reviewer, and expiry within one year at most.",
+    "ur": "منظوری کے لیے ثبوت حوالہ، مختلف دوسرا جائزہ کار اور زیادہ سے زیادہ ایک سال میں اختتام ضروری ہے۔",
+    "hi": "अनुमोदन के लिए प्रमाण संदर्भ, अलग दूसरा समीक्षक और अधिकतम एक वर्ष में समाप्ति आवश्यक है।",
+    "bn": "অনুমোদনের জন্য প্রমাণের রেফারেন্স, আলাদা দ্বিতীয় পর্যালোচক এবং সর্বোচ্চ এক বছরের মধ্যে মেয়াদ শেষ প্রয়োজন।",
+    "fr": "L'approbation exige une référence de preuve, un second réviseur différent et une expiration sous un an maximum."
+  },
+  "أرسلنا طلب مشاركة جهة الاتصال إلى بوت شاري في تيليجرام. شارك رقمك نفسه من هناك ثم اضغط تأكيد هنا.": {
+    "en": "We sent a contact-share request to the Shaary Telegram bot. Share your own number there, then tap confirm here.",
+    "ur": "ہم نے شاری ٹیلیگرام بوٹ کو رابطہ شیئر درخواست بھیجی ہے۔ وہاں اپنا نمبر شیئر کریں، پھر یہاں تصدیق دبائیں۔",
+    "hi": "हमने Shaary Telegram बॉट को संपर्क साझा अनुरोध भेजा है। वहाँ अपना नंबर साझा करें, फिर यहाँ पुष्टि दबाएँ।",
+    "bn": "আমরা Shaary Telegram বটে যোগাযোগ শেয়ারের অনুরোধ পাঠিয়েছি। সেখানে নিজের নম্বর শেয়ার করুন, তারপর এখানে নিশ্চিত করুন।",
+    "fr": "Nous avons envoyé une demande de partage de contact au bot Telegram Shaary. Partagez votre propre numéro là-bas, puis confirmez ici."
+  },
+  "علّم على كل خطوة قبل اللقاء؛ تُحفظ القائمة في حسابك وعلى جهازك.": {
+    "en": "Tick each step before meeting; the checklist is saved to your account and this device.",
+    "ur": "ملاقات سے پہلے ہر مرحلہ نشان زد کریں؛ فہرست آپ کے اکاؤنٹ اور اس آلے پر محفوظ ہے۔",
+    "hi": "मुलाकात से पहले हर कदम पर निशान लगाएँ; सूची आपके खाते और इस डिवाइस पर सहेजी जाती है।",
+    "bn": "সাক্ষাতের আগে প্রতিটি ধাপে টিক দিন; তালিকাটি আপনার অ্যাকাউন্ট ও এই ডিভাইসে সংরক্ষিত থাকে।",
+    "fr": "Cochez chaque étape avant la rencontre ; la liste est enregistrée sur votre compte et cet appareil."
+  },
   "آخر طريقة دخول في حسابك؛ اربط طريقة أخرى قبل فصلها.": {
     "en": "Your last sign-in method; link another before unlinking it.",
     "ur": "آپ کے اکاؤنٹ کا آخری لاگ ان طریقہ؛ اسے منقطع کرنے سے پہلے دوسرا منسلک کریں۔",
@@ -27074,13 +27508,6 @@
     "hi": "सेवा अभी कॉन्फ़िगर नहीं है। बाद में कोशिश करें या सहायता से संपर्क करें।",
     "bn": "পরিষেবা এখন কনফিগার করা নেই। পরে চেষ্টা করুন বা সহায়তায় যোগাযোগ করুন।",
     "fr": "Le service n'est pas configuré pour le moment. Réessayez plus tard ou contactez le support."
-  },
-  "الخصوصية": {
-    "en": "Privacy",
-    "ur": "رازداری",
-    "hi": "गोपनीयता",
-    "bn": "গোপনীয়তা",
-    "fr": "Confidentialité"
   },
   "الدخول برمز البريد": {
     "en": "Sign in with email code",
@@ -28314,431 +28741,214 @@
     "bn": "এই কাজের আগে আপনাকে আপনার পরিচয় নিশ্চিত করতে হবে।",
     "fr": "Vous devez confirmer votre identité avant cette action."
   },
-  "إبلاغ عن تعليق": {
-    "en": "Report a comment",
-    "ur": "تبصرے کی رپورٹ کریں",
-    "hi": "टिप्पणी की रिपोर्ट करें",
-    "bn": "মন্তব্য রিপোর্ট করুন",
-    "fr": "Signaler un commentaire"
+  "إذا حُظر حسابك وترى أن القرار غير صحيح، اشرح السبب وسيُراجع استئنافك مجانًا.": {
+    "en": "If your account was banned and you believe the decision is wrong, explain why and your appeal will be reviewed free of charge.",
+    "ur": "اگر آپ کا اکاؤنٹ بند کر دیا گیا ہے اور آپ سمجھتے ہیں کہ فیصلہ غلط ہے تو وجہ بیان کریں؛ آپ کی اپیل کا مفت جائزہ لیا جائے گا۔",
+    "hi": "यदि आपका खाता प्रतिबंधित किया गया है और आपको लगता है कि निर्णय गलत है, तो कारण बताएं; आपकी अपील की निःशुल्क समीक्षा की जाएगी।",
+    "bn": "আপনার অ্যাকাউন্ট নিষিদ্ধ করা হলে এবং সিদ্ধান্তটি ভুল মনে হলে কারণ ব্যাখ্যা করুন; আপনার আপিল বিনামূল্যে পর্যালোচনা করা হবে।",
+    "fr": "Si votre compte a été banni et que vous estimez la décision incorrecte, expliquez pourquoi ; votre appel sera examiné gratuitement."
   },
-  "استئنافات الإعلانات": {
-    "en": "Listing appeals",
-    "ur": "اشتہارات کی اپیلیں",
-    "hi": "विज्ञापन अपीलें",
-    "bn": "বিজ্ঞাপনের আপিল",
-    "fr": "Appels d'annonces"
+  "إرفاق ملف": {
+    "en": "Attach a file",
+    "ur": "فائل منسلک کریں",
+    "hi": "फ़ाइल संलग्न करें",
+    "bn": "ফাইল সংযুক্ত করুন",
+    "fr": "Joindre un fichier"
   },
-  "استئنافات حظر الشات": {
-    "en": "Chat-block appeals",
-    "ur": "چیٹ بلاک اپیلیں",
-    "hi": "चैट ब्लॉक अपीलें",
-    "bn": "চ্যাট ব্লক আপিল",
-    "fr": "Appels de blocage du chat"
+  "إسناد إليّ": {
+    "en": "Assign to me",
+    "ur": "مجھے تفویض کریں",
+    "hi": "मुझे सौंपें",
+    "bn": "আমাকে অর্পণ করুন",
+    "fr": "Me l'attribuer"
   },
-  "الإبلاغ عن المستخدم": {
-    "en": "Report user",
-    "ur": "صارف کی رپورٹ کریں",
-    "hi": "उपयोगकर्ता की रिपोर्ट करें",
-    "bn": "ব্যবহারকারীকে রিপোর্ট করুন",
-    "fr": "Signaler l'utilisateur"
+  "إعادة فتح التذكرة": {
+    "en": "Reopen ticket",
+    "ur": "ٹکٹ دوبارہ کھولیں",
+    "hi": "टिकट फिर खोलें",
+    "bn": "টিকিট আবার খুলুন",
+    "fr": "Rouvrir le ticket"
   },
-  "الاستئنافات": {
-    "en": "Appeals",
-    "ur": "اپیلیں",
-    "hi": "अपीलें",
-    "bn": "আপিলসমূহ",
-    "fr": "Appels"
+  "إغلاق التذكرة": {
+    "en": "Close ticket",
+    "ur": "ٹکٹ بند کریں",
+    "hi": "टिकट बंद करें",
+    "bn": "টিকিট বন্ধ করুন",
+    "fr": "Fermer le ticket"
   },
-  "تعليق": {
-    "en": "Comment",
-    "ur": "تبصرہ",
-    "hi": "टिप्पणी",
-    "bn": "মন্তব্য",
-    "fr": "Commentaire"
+  "استئناف حظر الحساب": {
+    "en": "Account ban appeal",
+    "ur": "اکاؤنٹ پابندی کی اپیل",
+    "hi": "खाता प्रतिबंध अपील",
+    "bn": "অ্যাকাউন্ট নিষেধাজ্ঞার আপিল",
+    "fr": "Appel contre le bannissement du compte"
   },
-  "سبب": {
-    "en": "Reason",
-    "ur": "وجہ",
-    "hi": "कारण",
-    "bn": "কারণ",
-    "fr": "Raison"
+  "استئنافات حظر الحساب": {
+    "en": "Account ban appeals",
+    "ur": "اکاؤنٹ پابندی کی اپیلیں",
+    "hi": "खाता प्रतिबंध अपीलें",
+    "bn": "অ্যাকাউন্ট নিষেধাজ্ঞার আপিলসমূহ",
+    "fr": "Appels contre les bannissements de compte"
   },
-  "سبب الحظر": {
-    "en": "Ban reason",
-    "ur": "پابندی کی وجہ",
-    "hi": "प्रतिबंध का कारण",
-    "bn": "নিষেধাজ্ঞার কারণ",
-    "fr": "Motif du bannissement"
+  "اشرح لماذا ترى أن الحظر غير صحيح": {
+    "en": "Explain why you believe the ban is wrong",
+    "ur": "بتائیں کہ آپ کے خیال میں پابندی کیوں غلط ہے",
+    "hi": "बताएं कि आपको प्रतिबंध गलत क्यों लगता है",
+    "bn": "নিষেধাজ্ঞা কেন ভুল মনে করেন তা ব্যাখ্যা করুন",
+    "fr": "Expliquez pourquoi vous estimez le bannissement incorrect"
   },
-  "سبب الحظر مطلوب": {
-    "en": "Ban reason is required",
-    "ur": "پابندی کی وجہ ضروری ہے",
-    "hi": "प्रतिबंध का कारण आवश्यक है",
-    "bn": "নিষেধাজ্ঞার কারণ আবশ্যক",
-    "fr": "Le motif du bannissement est requis"
+  "السلامة": {
+    "en": "Safety",
+    "ur": "حفاظت",
+    "hi": "सुरक्षा",
+    "bn": "নিরাপত্তা",
+    "fr": "Sécurité"
   },
-  "سبب القرار": {
-    "en": "Decision reason",
-    "ur": "فیصلے کی وجہ",
-    "hi": "निर्णय का कारण",
-    "bn": "সিদ্ধান্তের কারণ",
-    "fr": "Motif de la décision"
+  "المرفقات": {
+    "en": "Attachments",
+    "ur": "منسلکات",
+    "hi": "संलग्नक",
+    "bn": "সংযুক্তি",
+    "fr": "Pièces jointes"
   },
-  "سبب القرار مطلوب": {
-    "en": "Decision reason is required",
-    "ur": "فیصلے کی وجہ ضروری ہے",
-    "hi": "निर्णय का कारण आवश्यक है",
-    "bn": "সিদ্ধান্তের কারণ আবশ্যক",
-    "fr": "Le motif de la décision est requis"
+  "المسند إليه": {
+    "en": "Assignee",
+    "ur": "تفویض شدہ",
+    "hi": "सौंपा गया व्यक्ति",
+    "bn": "অর্পিত ব্যক্তি",
+    "fr": "Attribué à"
   },
-  "قبول الاستئناف": {
-    "en": "Approve appeal",
-    "ur": "اپیل منظور کریں",
-    "hi": "अपील स्वीकृत करें",
-    "bn": "আপিল অনুমোদন করুন",
-    "fr": "Approuver l'appel"
+  "بانتظار الدعم": {
+    "en": "Waiting for support",
+    "ur": "سپورٹ کے جواب کا انتظار",
+    "hi": "सहायता के उत्तर की प्रतीक्षा",
+    "bn": "সহায়তার উত্তরের অপেক্ষায়",
+    "fr": "En attente de l'assistance"
   },
-  "محتوى غير لائق": {
-    "en": "Inappropriate content",
-    "ur": "نامناسب مواد",
-    "hi": "अनुचित सामग्री",
-    "bn": "অনুপযুক্ত বিষয়বস্তু",
-    "fr": "Contenu inapproprié"
+  "بحث في التذاكر": {
+    "en": "Search tickets",
+    "ur": "ٹکٹ تلاش کریں",
+    "hi": "टिकट खोजें",
+    "bn": "টিকিট খুঁজুন",
+    "fr": "Rechercher des tickets"
   },
-  "رفع حظر الحساب أيضاً عند القبول": {
-    "en": "Also lift the account ban on approval",
-    "ur": "قبولیت پر اکاؤنٹ کی پابندی بھی ختم کریں",
-    "hi": "स्वीकृति पर खाता प्रतिबंध भी हटाएँ",
-    "bn": "অনুমোদনে অ্যাকাউন্টের নিষেধাজ্ঞাও তুলুন",
-    "fr": "Lever aussi le bannissement du compte en cas d'approbation"
+  "تجاوزت المهلة": {
+    "en": "Deadline exceeded",
+    "ur": "مہلت گزر گئی",
+    "hi": "समय-सीमा पार हो गई",
+    "bn": "সময়সীমা অতিক্রম করেছে",
+    "fr": "Délai dépassé"
   },
-  "{done} من {total} خطوات مكتملة": {
-    "en": "{done} of {total} steps done",
-    "ur": "{total} میں سے {done} مراحل مکمل",
-    "hi": "{total} में से {done} चरण पूरे",
-    "bn": "{total}টির মধ্যে {done}টি ধাপ সম্পন্ন",
-    "fr": "{done} étapes sur {total} terminées"
+  "تصعيد": {
+    "en": "Escalate",
+    "ur": "اعلیٰ سطح پر بھیجیں",
+    "hi": "उच्च स्तर पर भेजें",
+    "bn": "ঊর্ধ্বতন পর্যায়ে পাঠান",
+    "fr": "Escalader"
   },
-  "إثبات الرقم نفسه: التأكيد يكون برمز يصل إلى الرقم نفسه أو بمشاركة جهة اتصالك عبر تيليجرام من الرقم نفسه — لا يكفي كتابة الرقم أو إرسال صورة له.": {
-    "en": "Proof of the number itself: confirmation is by a code sent to that same number or by sharing your contact via Telegram from that same number — typing the number or sending a photo of it is not enough.",
-    "ur": "خود نمبر کا ثبوت: تصدیق اسی نمبر پر بھیجے گئے کوڈ سے یا اسی نمبر سے ٹیلیگرام پر اپنا رابطہ شیئر کرنے سے ہوتی ہے — نمبر لکھنا یا اس کی تصویر بھیجنا کافی نہیں۔",
-    "hi": "उसी नंबर का प्रमाण: पुष्टि उसी नंबर पर भेजे गए कोड से या उसी नंबर से टेलीग्राम पर अपना संपर्क साझा करने से होती है — नंबर लिखना या उसकी फ़ोटो भेजना पर्याप्त नहीं है।",
-    "bn": "একই নম্বরের প্রমাণ: নিশ্চিতকরণ হয় সেই নম্বরেই পাঠানো কোড দিয়ে অথবা সেই নম্বর থেকে টেলিগ্রামে আপনার যোগাযোগ শেয়ার করে — নম্বর লেখা বা তার ছবি পাঠানো যথেষ্ট নয়।",
-    "fr": "Preuve du numéro lui-même : la confirmation se fait par un code envoyé à ce même numéro ou en partageant votre contact via Telegram depuis ce même numéro — taper le numéro ou envoyer sa photo ne suffit pas."
+  "تم إرسال الاستئناف وسيُراجع من فريق الدعم": {
+    "en": "Your appeal has been sent and will be reviewed by the support team",
+    "ur": "آپ کی اپیل بھیج دی گئی ہے اور سپورٹ ٹیم اس کا جائزہ لے گی",
+    "hi": "आपकी अपील भेज दी गई है और सहायता टीम इसकी समीक्षा करेगी",
+    "bn": "আপনার আপিল পাঠানো হয়েছে এবং সহায়তা দল এটি পর্যালোচনা করবে",
+    "fr": "Votre appel a été envoyé et sera examiné par l'équipe d'assistance"
   },
-  "إعادة تعيين القائمة": {
-    "en": "Reset the checklist",
-    "ur": "فہرست دوبارہ ترتیب دیں",
-    "hi": "चेकलिस्ट रीसेट करें",
-    "bn": "চেকলিস্ট রিসেট করুন",
-    "fr": "Réinitialiser la liste"
+  "تم رفض الاستئناف": {
+    "en": "Appeal rejected",
+    "ur": "اپیل مسترد کر دی گئی",
+    "hi": "अपील अस्वीकार कर दी गई",
+    "bn": "আপিল প্রত্যাখ্যান করা হয়েছে",
+    "fr": "Appel rejeté"
   },
-  "إلغاء الظهور: أخفِ رقمك عن المشترين من زر إظهار/إخفاء الجوال أعلاه. حذف الرقم نفسه غير متاح ذاتيًا حاليًا؛ تغيير الرقم يلغي تأكيد الرقم القديم.": {
-    "en": "Cancel visibility: hide your number from buyers with the show/hide phone button above. Deleting the number itself is not self-service yet; changing the number cancels the old number's confirmation.",
-    "ur": "ظاہر ہونا منسوخ کریں: اوپر والے موبائل دکھائیں/چھپائیں بٹن سے اپنا نمبر خریداروں سے چھپائیں۔ نمبر خود حذف کرنا ابھی خودکار نہیں؛ نمبر بدلنے سے پرانے نمبر کی تصدیق ختم ہو جاتی ہے۔",
-    "hi": "दृश्यता रद्द करें: ऊपर के फ़ोन दिखाएँ/छिपाएँ बटन से अपना नंबर खरीदारों से छिपाएँ। नंबर स्वयं हटाना अभी स्व-सेवा नहीं है; नंबर बदलने से पुराने नंबर की पुष्टि रद्द हो जाती है।",
-    "bn": "দৃশ্যমানতা বাতিল করুন: উপরের ফোন দেখান/লুকান বোতাম দিয়ে ক্রেতাদের কাছ থেকে আপনার নম্বর লুকান। নম্বরটি নিজে মুছে ফেলা এখনো স্ব-সেবা নয়; নম্বর বদলালে পুরনো নম্বরের নিশ্চিতকরণ বাতিল হয়।",
-    "fr": "Annuler la visibilité : masquez votre numéro aux acheteurs avec le bouton afficher/masquer le téléphone ci-dessus. Supprimer le numéro lui-même n'est pas encore en libre-service ; changer de numéro annule la confirmation de l'ancien."
+  "تم قبول الاستئناف": {
+    "en": "Appeal approved",
+    "ur": "اپیل منظور کر لی گئی",
+    "hi": "अपील स्वीकृत कर ली गई",
+    "bn": "আপিল অনুমোদিত হয়েছে",
+    "fr": "Appel approuvé"
   },
-  "اسحب الموافقة من لوحة توثيق الهوية أدناه فيُحذف المستند وتُلغى الشارة": {
-    "en": "Withdraw consent in the identity verification panel below and the document will be deleted and the badge cancelled",
-    "ur": "نیچے شناخت کی تصدیق والے پینل سے رضامندی واپس لیں، دستاویز حذف ہو جائے گی اور بیج منسوخ ہو جائے گا",
-    "hi": "नीचे पहचान सत्यापन पैनल से सहमति वापस लें, दस्तावेज़ हट जाएगा और बैज रद्द हो जाएगा",
-    "bn": "নিচের পরিচয় যাচাই প্যানেল থেকে সম্মতি প্রত্যাহার করুন, নথি মুছে যাবে এবং ব্যাজ বাতিল হবে",
-    "fr": "Retirez votre consentement dans le panneau de vérification d'identité ci-dessous : le document sera supprimé et le badge annulé"
+  "حسابك نشط ولا يحتاج إلى استئناف.": {
+    "en": "Your account is active and does not need an appeal.",
+    "ur": "آپ کا اکاؤنٹ فعال ہے اور اسے اپیل کی ضرورت نہیں۔",
+    "hi": "आपका खाता सक्रिय है और अपील की आवश्यकता नहीं है।",
+    "bn": "আপনার অ্যাকাউন্ট সক্রিয় এবং আপিলের প্রয়োজন নেই।",
+    "fr": "Votre compte est actif et n'a pas besoin d'appel."
   },
-  "الإلغاء والحذف:": {
-    "en": "Cancel & delete:",
-    "ur": "منسوخی اور حذف:",
-    "hi": "रद्द और हटाएँ:",
-    "bn": "বাতিল ও মুছুন:",
-    "fr": "Annulation et suppression :"
+  "حل وإغلاق": {
+    "en": "Resolve and close",
+    "ur": "حل کر کے بند کریں",
+    "hi": "समाधान करके बंद करें",
+    "bn": "সমাধান করে বন্ধ করুন",
+    "fr": "Résoudre et fermer"
   },
-  "الانتهاء:": {
-    "en": "Expiry:",
-    "ur": "میعاد ختم:",
-    "hi": "समाप्ति:",
-    "bn": "মেয়াদ শেষ:",
-    "fr": "Expiration :"
+  "سبب الاستئناف": {
+    "en": "Reason for appeal",
+    "ur": "اپیل کی وجہ",
+    "hi": "अपील का कारण",
+    "bn": "আপিলের কারণ",
+    "fr": "Motif de l'appel"
   },
-  "الهوية الرسمية: غير مؤكدة — توثيق المستندات الرسمية محجوب قانونيًا حاليًا، فلا تُطلب منك وثيقة ولا صورة سيلفي": {
-    "en": "Official identity: not confirmed — official document verification is legally blocked for now, so no document or selfie is asked of you",
-    "ur": "سرکاری شناخت: تصدیق شدہ نہیں — سرکاری دستاویزات کی تصدیق فی الحال قانونی طور پر بند ہے، اس لیے آپ سے کوئی دستاویز یا سیلفی نہیں مانگی جاتی",
-    "hi": "आधिकारिक पहचान: पुष्ट नहीं — आधिकारिक दस्तावेज़ सत्यापन अभी कानूनी रूप से अवरुद्ध है, इसलिए आपसे कोई दस्तावेज़ या सेल्फ़ी नहीं मांगी जाती",
-    "bn": "সরকারি পরিচয়: নিশ্চিত নয় — সরকারি নথি যাচাই বর্তমানে আইনত বন্ধ, তাই আপনার কাছে কোনো নথি বা সেলফি চাওয়া হয় না",
-    "fr": "Identité officielle : non confirmée — la vérification des documents officiels est légalement bloquée pour l'instant, aucun document ni selfie ne vous est donc demandé"
+  "سجل الدخول أولاً برمز التحقق، وسيظهر لك رابط الاستئناف إذا كان حسابك محظورًا.": {
+    "en": "Sign in first with a verification code; if your account is banned, an appeal link will appear.",
+    "ur": "پہلے تصدیقی کوڈ سے سائن ان کریں؛ اگر آپ کا اکاؤنٹ بند ہے تو اپیل کا لنک ظاہر ہوگا۔",
+    "hi": "पहले सत्यापन कोड से साइन इन करें; यदि आपका खाता प्रतिबंधित है तो अपील लिंक दिखाई देगा।",
+    "bn": "প্রথমে যাচাইকরণ কোড দিয়ে সাইন ইন করুন; আপনার অ্যাকাউন্ট নিষিদ্ধ থাকলে আপিলের লিঙ্ক দেখা যাবে।",
+    "fr": "Connectez-vous d'abord avec un code de vérification ; si votre compte est banni, un lien d'appel apparaîtra."
   },
-  "بائع جديد: لم تكتمل إشارات الثقة بعد، فلا شارة له — تعامل بحذر وقابل في مكان عام": {
-    "en": "New seller: trust signals are not complete yet, so there is no badge — deal carefully and meet in a public place",
-    "ur": "نیا فروخت کنندہ: اعتماد کے اشارے ابھی مکمل نہیں، اس لیے کوئی بیج نہیں — احتیاط سے معاملہ کریں اور عوامی جگہ پر ملیں",
-    "hi": "नया विक्रेता: विश्वास संकेत अभी पूरे नहीं हैं, इसलिए कोई बैज नहीं है — सावधानी से सौदा करें और सार्वजनिक स्थान पर मिलें",
-    "bn": "নতুন বিক্রেতা: আস্থার সংকেত এখনো সম্পূর্ণ নয়, তাই কোনো ব্যাজ নেই — সতর্কভাবে লেনদেন করুন এবং প্রকাশ্য স্থানে দেখা করুন",
-    "fr": "Nouveau vendeur : les signaux de confiance ne sont pas encore complets, donc pas de badge — soyez prudent et rencontrez-vous dans un lieu public"
+  "قبول الاستئناف وفك الحظر": {
+    "en": "Approve appeal and lift ban",
+    "ur": "اپیل منظور کر کے پابندی ختم کریں",
+    "hi": "अपील स्वीकृत करके प्रतिबंध हटाएं",
+    "bn": "আপিল অনুমোদন করে নিষেধাজ্ঞা তুলুন",
+    "fr": "Approuver l'appel et lever le bannissement"
   },
-  "بريد مؤكد: أثبت صاحب الحساب الوصول إلى بريده — لا يثبت هويته الرسمية": {
-    "en": "Confirmed email: the account holder proved access to their email — it does not prove their official identity",
-    "ur": "تصدیق شدہ ای میل: اکاؤنٹ ہولڈر نے اپنی ای میل تک رسائی ثابت کی — یہ اس کی سرکاری شناخت ثابت نہیں کرتی",
-    "hi": "पुष्ट ईमेल: खाताधारक ने अपने ईमेल तक पहुँच साबित की — यह उसकी आधिकारिक पहचान साबित नहीं करता",
-    "bn": "নিশ্চিত ইমেইল: অ্যাকাউন্টধারী তার ইমেইলে প্রবেশাধিকার প্রমাণ করেছেন — এটি তার সরকারি পরিচয় প্রমাণ করে না",
-    "fr": "E-mail confirmé : le titulaire a prouvé l'accès à son e-mail — cela ne prouve pas son identité officielle"
+  "مرفق": {
+    "en": "Attachment",
+    "ur": "منسلکہ",
+    "hi": "संलग्नक",
+    "bn": "সংযুক্তি",
+    "fr": "Pièce jointe"
   },
-  "بياناتي وشاراتي وخصوصيتي": {
-    "en": "My data, badges & privacy",
-    "ur": "میرا ڈیٹا، بیجز اور رازداری",
-    "hi": "मेरा डेटा, बैज और गोपनीयता",
-    "bn": "আমার তথ্য, ব্যাজ ও গোপনীয়তা",
-    "fr": "Mes données, badges et confidentialité"
+  "مستوى التصعيد": {
+    "en": "Escalation level",
+    "ur": "اعلیٰ سطح پر بھیجنے کا درجہ",
+    "hi": "उच्च स्तर का दर्जा",
+    "bn": "ঊর্ধ্বতন পর্যায়ের স্তর",
+    "fr": "Niveau d'escalade"
   },
-  "تأكيد الهاتف يثبت امتلاك الرقم فقط، ولا يثبت هويتك الرسمية.": {
-    "en": "Phone confirmation proves ownership of the number only, not your official identity.",
-    "ur": "فون کی تصدیق صرف نمبر کی ملکیت ثابت کرتی ہے، آپ کی سرکاری شناخت نہیں۔",
-    "hi": "फ़ोन पुष्टि केवल नंबर का स्वामित्व साबित करती है, आपकी आधिकारिक पहचान नहीं।",
-    "bn": "ফোন নিশ্চিতকরণ শুধু নম্বরের মালিকানা প্রমাণ করে, আপনার সরকারি পরিচয় নয়।",
-    "fr": "La confirmation du téléphone prouve uniquement la possession du numéro, pas votre identité officielle."
+  "مشكلة تقنية": {
+    "en": "Technical issue",
+    "ur": "تکنیکی مسئلہ",
+    "hi": "तकनीकी समस्या",
+    "bn": "প্রযুক্তিগত সমস্যা",
+    "fr": "Problème technique"
   },
-  "تعذرت المشاركة — انسخ التفاصيل يدويًا": {
-    "en": "Sharing failed — copy the details manually",
-    "ur": "شیئر نہیں ہو سکا — تفصیلات دستی طور پر نقل کریں",
-    "hi": "साझा करना विफल — विवरण मैन्युअल रूप से कॉपी करें",
-    "bn": "শেয়ার করা যায়নি — বিবরণ ম্যানুয়ালি কপি করুন",
-    "fr": "Partage impossible — copiez les détails manuellement"
+  "منخفض": {
+    "en": "Low",
+    "ur": "کم",
+    "hi": "कम",
+    "bn": "কম",
+    "fr": "Faible"
   },
-  "تغيير البريد من إعدادات الحساب يلغي تأكيد البريد القديم تلقائيًا.": {
-    "en": "Changing your email in account settings automatically cancels the old email's confirmation.",
-    "ur": "اکاؤنٹ کی ترتیبات سے ای میل بدلنے سے پرانی ای میل کی تصدیق خودکار طور پر ختم ہو جاتی ہے۔",
-    "hi": "खाता सेटिंग्स से ईमेल बदलने से पुराने ईमेल की पुष्टि स्वतः रद्द हो जाती है।",
-    "bn": "অ্যাকাউন্ট সেটিংস থেকে ইমেইল বদলালে পুরনো ইমেইলের নিশ্চিতকরণ স্বয়ংক্রিয়ভাবে বাতিল হয়।",
-    "fr": "Changer votre e-mail dans les paramètres du compte annule automatiquement la confirmation de l'ancien e-mail."
+  "مهلة أول رد": {
+    "en": "First-response deadline",
+    "ur": "پہلے جواب کی مہلت",
+    "hi": "पहले उत्तर की समय-सीमा",
+    "bn": "প্রথম উত্তরের সময়সীমা",
+    "fr": "Délai de première réponse"
   },
-  "تفاصيل لقاء آمن من شاري": {
-    "en": "Safe meeting details from Shaary",
-    "ur": "شاری سے محفوظ ملاقات کی تفصیلات",
-    "hi": "शारी से सुरक्षित मुलाकात का विवरण",
-    "bn": "শারি থেকে নিরাপদ সাক্ষাতের বিবরণ",
-    "fr": "Détails d'une rencontre sûre depuis Shaary"
+  "مهلة الحل": {
+    "en": "Resolution deadline",
+    "ur": "حل کی مہلت",
+    "hi": "समाधान की समय-सीमा",
+    "bn": "সমাধানের সময়সীমা",
+    "fr": "Délai de résolution"
   },
-  "تقييمات مشترين سابقين مسجلة على المنصة — آراء مستخدمين، ليست ضمانًا": {
-    "en": "Ratings from previous buyers recorded on the platform — user opinions, not a guarantee",
-    "ur": "پلیٹ فارم پر درج سابق خریداروں کی درجہ بندیاں — صارفین کی آراء، ضمانت نہیں",
-    "hi": "प्लेटफ़ॉर्म पर दर्ज पिछले खरीदारों की रेटिंग — उपयोगकर्ता राय, गारंटी नहीं",
-    "bn": "প্ল্যাটফর্মে নথিভুক্ত আগের ক্রেতাদের রেটিং — ব্যবহারকারীদের মতামত, গ্যারান্টি নয়",
-    "fr": "Évaluations d'acheteurs précédents enregistrées sur la plateforme — des avis d'utilisateurs, pas une garantie"
-  },
-  "تم نسخ تفاصيل اللقاء — الصقها لشخص تثق به": {
-    "en": "Meeting details copied — paste them to someone you trust",
-    "ur": "ملاقات کی تفصیلات نقل ہو گئیں — کسی قابل اعتماد شخص کو بھیجیں",
-    "hi": "मुलाकात का विवरण कॉपी हो गया — किसी विश्वसनीय व्यक्ति को भेजें",
-    "bn": "সাক্ষাতের বিবরণ কপি হয়েছে — বিশ্বস্ত কাউকে পাঠান",
-    "fr": "Détails de la rencontre copiés — collez-les à une personne de confiance"
-  },
-  "توثيق الهوية بالمستند مقفل حاليًا": {
-    "en": "Document identity verification is currently locked",
-    "ur": "دستاویز سے شناخت کی تصدیق فی الحال بند ہے",
-    "hi": "दस्तावेज़ से पहचान सत्यापन अभी बंद है",
-    "bn": "নথি দিয়ে পরিচয় যাচাই বর্তমানে বন্ধ",
-    "fr": "La vérification d'identité par document est actuellement verrouillée"
-  },
-  "حذف الحساب وكل بياناته: من الإعدادات ← طلب حذف الحساب، ويُراجع الطلب قبل التنفيذ.": {
-    "en": "Delete the account and all its data: from Settings ← Request account deletion; the request is reviewed before execution.",
-    "ur": "اکاؤنٹ اور اس کا سارا ڈیٹا حذف کریں: ترتیبات ← اکاؤنٹ حذف کرنے کی درخواست؛ درخواست پر عمل سے پہلے جائزہ لیا جاتا ہے۔",
-    "hi": "खाता और उसका सारा डेटा हटाएँ: सेटिंग्स ← खाता हटाने का अनुरोध; अनुरोध की समीक्षा के बाद ही कार्रवाई होती है।",
-    "bn": "অ্যাকাউন্ট ও তার সব তথ্য মুছুন: সেটিংস ← অ্যাকাউন্ট মুছে ফেলার অনুরোধ; কার্যকর করার আগে অনুরোধটি পর্যালোচনা করা হয়।",
-    "fr": "Supprimer le compte et toutes ses données : depuis Paramètres ← Demander la suppression du compte ; la demande est examinée avant exécution."
-  },
-  "سبب الإغلاق: لم تكتمل المتطلبات القانونية والتراخيص اللازمة لمعالجة مستندات الهوية الرسمية، لذلك لا نطلب ولا نقبل أي وثيقة أو صورة سيلفي الآن. أي موقع أو شخص يطلبها باسم المنصة فهو لا يمثلنا — بلّغ عنه.": {
-    "en": "Reason for closure: the legal requirements and licences needed to process official identity documents are not complete, so we do not ask for or accept any document or selfie now. Any site or person asking for them in the platform's name does not represent us — report them.",
-    "ur": "بندش کی وجہ: سرکاری شناختی دستاویزات کی کارروائی کے لیے قانونی تقاضے اور لائسنس مکمل نہیں، اس لیے ہم اب کوئی دستاویز یا سیلفی نہ مانگتے ہیں نہ قبول کرتے ہیں۔ پلیٹ فارم کے نام پر مانگنے والی کوئی سائٹ یا شخص ہماری نمائندگی نہیں کرتا — اس کی اطلاع دیں۔",
-    "hi": "बंद होने का कारण: आधिकारिक पहचान दस्तावेज़ों को संसाधित करने के लिए कानूनी आवश्यकताएँ और लाइसेंस पूरे नहीं हैं, इसलिए हम अभी कोई दस्तावेज़ या सेल्फ़ी न मांगते हैं न स्वीकार करते हैं। प्लेटफ़ॉर्म के नाम पर मांगने वाली कोई साइट या व्यक्ति हमारा प्रतिनिधित्व नहीं करता — रिपोर्ट करें।",
-    "bn": "বন্ধের কারণ: সরকারি পরিচয় নথি প্রক্রিয়াকরণের আইনি প্রয়োজনীয়তা ও লাইসেন্স সম্পূর্ণ হয়নি, তাই আমরা এখন কোনো নথি বা সেলফি চাই না বা গ্রহণ করি না। প্ল্যাটফর্মের নামে চাওয়া কোনো সাইট বা ব্যক্তি আমাদের প্রতিনিধিত্ব করে না — রিপোর্ট করুন।",
-    "fr": "Raison de la fermeture : les exigences légales et licences nécessaires au traitement des documents d'identité officiels ne sont pas complètes, nous ne demandons ni n'acceptons donc aucun document ni selfie pour l'instant. Tout site ou personne qui les demande au nom de la plateforme ne nous représente pas — signalez-le."
-  },
-  "صفقات مؤكدة: {n} صفقة مكتملة مسجلة على المنصة — سجل سابق، لا ضمان لصفقتك القادمة": {
-    "en": "Confirmed deals: {n} completed deals recorded on the platform — a past record, not a guarantee for your next deal",
-    "ur": "تصدیق شدہ سودے: پلیٹ فارم پر درج {n} مکمل سودے — پچھلا ریکارڈ، آپ کے اگلے سودے کی ضمانت نہیں",
-    "hi": "पुष्ट सौदे: प्लेटफ़ॉर्म पर दर्ज {n} पूरे सौदे — पिछला रिकॉर्ड, आपके अगले सौदे की गारंटी नहीं",
-    "bn": "নিশ্চিত লেনদেন: প্ল্যাটফর্মে নথিভুক্ত {n}টি সম্পন্ন লেনদেন — অতীতের রেকর্ড, আপনার পরবর্তী লেনদেনের গ্যারান্টি নয়",
-    "fr": "Transactions confirmées : {n} transactions terminées enregistrées sur la plateforme — un historique passé, pas une garantie pour votre prochaine transaction"
-  },
-  "علّم على كل خطوة قبل اللقاء؛ تُحفظ القائمة على جهازك فقط ولا تُرسل إلى المنصة.": {
-    "en": "Tick each step before the meeting; the checklist is saved on your device only and is not sent to the platform.",
-    "ur": "ملاقات سے پہلے ہر مرحلے پر نشان لگائیں؛ فہرست صرف آپ کے آلے پر محفوظ ہوتی ہے اور پلیٹ فارم کو نہیں بھیجی جاتی۔",
-    "hi": "मुलाकात से पहले हर चरण पर टिक करें; चेकलिस्ट केवल आपके डिवाइस पर सहेजी जाती है और प्लेटफ़ॉर्म को नहीं भेजी जाती।",
-    "bn": "সাক্ষাতের আগে প্রতিটি ধাপে টিক দিন; চেকলিস্ট শুধু আপনার ডিভাইসেই সংরক্ষিত হয় এবং প্ল্যাটফর্মে পাঠানো হয় না।",
-    "fr": "Cochez chaque étape avant la rencontre ; la liste est enregistrée uniquement sur votre appareil et n'est pas envoyée à la plateforme."
-  },
-  "عمر الحساب محسوب من تاريخ إنشائه على المنصة": {
-    "en": "Account age is calculated from its creation date on the platform",
-    "ur": "اکاؤنٹ کی عمر پلیٹ فارم پر اس کی تخلیق کی تاریخ سے شمار ہوتی ہے",
-    "hi": "खाते की आयु प्लेटफ़ॉर्म पर उसके निर्माण की तिथि से गिनी जाती है",
-    "bn": "অ্যাকাউন্টের বয়স প্ল্যাটফর্মে তৈরির তারিখ থেকে গণনা করা হয়",
-    "fr": "L'ancienneté du compte est calculée depuis sa date de création sur la plateforme"
-  },
-  "غير مؤكد بعد": {
-    "en": "Not confirmed yet",
-    "ur": "ابھی تصدیق شدہ نہیں",
-    "hi": "अभी पुष्ट नहीं",
-    "bn": "এখনো নিশ্চিত নয়",
-    "fr": "Pas encore confirmé"
-  },
-  "قائمة اللقاء الآمن": {
-    "en": "Safe meeting checklist",
-    "ur": "محفوظ ملاقات کی فہرست",
-    "hi": "सुरक्षित मुलाकात चेकलिस्ट",
-    "bn": "নিরাপদ সাক্ষাতের চেকলিস্ট",
-    "fr": "Liste de rencontre sûre"
-  },
-  "لا تاريخ انتهاء معلن؛ يبقى التأكيد مرتبطًا بهذا الرقم وينتهي عند تغيير الرقم حتى تؤكد الرقم الجديد": {
-    "en": "No announced expiry date; confirmation stays tied to this number and ends when you change the number until you confirm the new one",
-    "ur": "کوئی اعلان شدہ میعاد نہیں؛ تصدیق اسی نمبر سے جڑی رہتی ہے اور نمبر بدلنے پر ختم ہو جاتی ہے جب تک نیا نمبر تصدیق نہ ہو",
-    "hi": "कोई घोषित समाप्ति तिथि नहीं; पुष्टि इसी नंबर से जुड़ी रहती है और नंबर बदलने पर समाप्त हो जाती है जब तक नया नंबर पुष्ट न हो",
-    "bn": "ঘোষিত মেয়াদ শেষের তারিখ নেই; নিশ্চিতকরণ এই নম্বরেই থাকে এবং নম্বর বদলালে শেষ হয় যতক্ষণ না নতুন নম্বর নিশ্চিত করেন",
-    "fr": "Aucune date d'expiration annoncée ; la confirmation reste liée à ce numéro et prend fin quand vous changez de numéro jusqu'à confirmation du nouveau"
-  },
-  "لا توجد قناة إثبات متاحة حاليًا، لذلك رُفض التأكيد: لن يُعتبر الرقم مؤكدًا ولن تظهر أي شارة حتى تتوفر قناة تصل إلى الرقم نفسه.": {
-    "en": "No proof channel is available right now, so confirmation was refused: the number will not count as confirmed and no badge will appear until a channel that reaches the number itself is available.",
-    "ur": "فی الحال کوئی ثبوتی چینل دستیاب نہیں، اس لیے تصدیق مسترد کر دی گئی: نمبر تصدیق شدہ نہیں سمجھا جائے گا اور کوئی بیج ظاہر نہیں ہوگا جب تک خود نمبر تک پہنچنے والا چینل دستیاب نہ ہو۔",
-    "hi": "अभी कोई प्रमाण चैनल उपलब्ध नहीं है, इसलिए पुष्टि अस्वीकार कर दी गई: नंबर पुष्ट नहीं माना जाएगा और कोई बैज नहीं दिखेगा जब तक स्वयं नंबर तक पहुँचने वाला चैनल उपलब्ध न हो।",
-    "bn": "বর্তমানে কোনো প্রমাণ চ্যানেল উপলব্ধ নেই, তাই নিশ্চিতকরণ প্রত্যাখ্যান করা হয়েছে: নম্বরটি নিশ্চিত বলে গণ্য হবে না এবং কোনো ব্যাজ দেখা যাবে না যতক্ষণ না নম্বরটিতেই পৌঁছানো চ্যানেল উপলব্ধ হয়।",
-    "fr": "Aucun canal de preuve n'est disponible pour l'instant, la confirmation a donc été refusée : le numéro ne comptera pas comme confirmé et aucun badge n'apparaîtra tant qu'un canal atteignant le numéro lui-même n'est pas disponible."
-  },
-  "لا زر حذف للمستوى؛ إغلاق الحساب من طلب حذف الحساب ينهي ظهوره": {
-    "en": "There is no delete button for the level; closing the account via an account-deletion request ends its display",
-    "ur": "سطح کے لیے حذف کا بٹن نہیں؛ اکاؤنٹ حذف کرنے کی درخواست سے اکاؤنٹ بند کرنے سے اس کا ظاہر ہونا ختم ہو جاتا ہے",
-    "hi": "स्तर के लिए कोई हटाएँ बटन नहीं है; खाता हटाने के अनुरोध से खाता बंद करने से उसका प्रदर्शन समाप्त हो जाता है",
-    "bn": "স্তরের জন্য কোনো মুছুন বোতাম নেই; অ্যাকাউন্ট মুছে ফেলার অনুরোধে অ্যাকাউন্ট বন্ধ করলে এর প্রদর্শন শেষ হয়",
-    "fr": "Il n'y a pas de bouton de suppression pour le niveau ; fermer le compte via une demande de suppression met fin à son affichage"
-  },
-  "لا شارة هوية سارية لديك حاليًا فلا تاريخ انتهاء لها": {
-    "en": "You have no active identity badge right now, so it has no expiry date",
-    "ur": "آپ کے پاس فی الحال کوئی فعال شناختی بیج نہیں، اس لیے اس کی کوئی میعاد نہیں",
-    "hi": "आपके पास अभी कोई सक्रिय पहचान बैज नहीं है, इसलिए उसकी कोई समाप्ति तिथि नहीं है",
-    "bn": "আপনার বর্তমানে কোনো সক্রিয় পরিচয় ব্যাজ নেই, তাই এর মেয়াদ শেষের তারিখ নেই",
-    "fr": "Vous n'avez aucun badge d'identité actif pour l'instant, il n'a donc pas de date d'expiration"
-  },
-  "لا مستند محفوظ لديك حاليًا فلا شيء لحذفه": {
-    "en": "No document is stored for you right now, so there is nothing to delete",
-    "ur": "آپ کے لیے فی الحال کوئی دستاویز محفوظ نہیں، اس لیے حذف کرنے کو کچھ نہیں",
-    "hi": "आपके लिए अभी कोई दस्तावेज़ संग्रहीत नहीं है, इसलिए हटाने को कुछ नहीं है",
-    "bn": "আপনার জন্য বর্তমানে কোনো নথি সংরক্ষিত নেই, তাই মোছার কিছু নেই",
-    "fr": "Aucun document n'est stocké pour vous pour l'instant, il n'y a donc rien à supprimer"
-  },
-  "ما يظهر للآخرين وما يبقى خاصًا، ومعنى كل شارة ومتى تنتهي وكيف تلغيها أو تحذفها.": {
-    "en": "What others see and what stays private, what each badge means, when it expires, and how to cancel or delete it.",
-    "ur": "دوسروں کو کیا نظر آتا ہے اور کیا نجی رہتا ہے، ہر بیج کا مطلب، اس کی میعاد اور اسے منسوخ یا حذف کرنے کا طریقہ۔",
-    "hi": "दूसरों को क्या दिखता है और क्या निजी रहता है, हर बैज का अर्थ, वह कब समाप्त होता है, और उसे रद्द या हटाने का तरीका।",
-    "bn": "অন্যরা কী দেখে আর কী ব্যক্তিগত থাকে, প্রতিটি ব্যাজের অর্থ, কখন মেয়াদ শেষ হয়, এবং কীভাবে বাতিল বা মুছবেন।",
-    "fr": "Ce que les autres voient et ce qui reste privé, la signification de chaque badge, quand il expire, et comment l'annuler ou le supprimer."
-  },
-  "مستوى بائع راسخ: هاتف مؤكد وإشارات نشاط متراكمة على المنصة، وليس ضمانًا من المنصة لأي صفقة": {
-    "en": "Established seller level: confirmed phone and accumulated activity signals on the platform, not a platform guarantee for any deal",
-    "ur": "قائم شدہ فروخت کنندہ کی سطح: تصدیق شدہ فون اور پلیٹ فارم پر جمع شدہ سرگرمی کے اشارے، کسی سودے کی پلیٹ فارم ضمانت نہیں",
-    "hi": "स्थापित विक्रेता स्तर: पुष्ट फ़ोन और प्लेटफ़ॉर्म पर जमा गतिविधि संकेत, किसी सौदे की प्लेटफ़ॉर्म गारंटी नहीं",
-    "bn": "প্রতিষ্ঠিত বিক্রেতা স্তর: নিশ্চিত ফোন এবং প্ল্যাটফর্মে জমা কার্যকলাপের সংকেত, কোনো লেনদেনের প্ল্যাটফর্ম গ্যারান্টি নয়",
-    "fr": "Niveau vendeur établi : téléphone confirmé et signaux d'activité accumulés sur la plateforme, pas une garantie de la plateforme pour une transaction"
-  },
-  "مستوى بائع موثوق: هاتف مؤكد وتقييمات وصفقات مكتملة مسجلة دون بلاغات مفتوحة، وليس ضمانًا من المنصة لأي صفقة": {
-    "en": "Trusted seller level: confirmed phone, ratings and completed deals recorded with no open reports, not a platform guarantee for any deal",
-    "ur": "قابل اعتماد فروخت کنندہ کی سطح: تصدیق شدہ فون، درجہ بندیاں اور مکمل سودے بغیر کھلی رپورٹس کے درج، کسی سودے کی پلیٹ فارم ضمانت نہیں",
-    "hi": "विश्वसनीय विक्रेता स्तर: पुष्ट फ़ोन, रेटिंग और पूरे सौदे बिना खुली रिपोर्ट के दर्ज, किसी सौदे की प्लेटफ़ॉर्म गारंटी नहीं",
-    "bn": "বিশ্বস্ত বিক্রেতা স্তর: নিশ্চিত ফোন, রেটিং এবং সম্পন্ন লেনদেন খোলা রিপোর্ট ছাড়া নথিভুক্ত, কোনো লেনদেনের প্ল্যাটফর্ম গ্যারান্টি নয়",
-    "fr": "Niveau vendeur de confiance : téléphone confirmé, évaluations et transactions terminées enregistrées sans signalement ouvert, pas une garantie de la plateforme pour une transaction"
-  },
-  "مستوى تواصل مؤكد: أثبت البائع امتلاك رقم هاتفه، ولا يثبت هويته الرسمية ولا يضمن أي صفقة": {
-    "en": "Confirmed-contact level: the seller proved ownership of their phone number; it does not prove their official identity or guarantee any deal",
-    "ur": "تصدیق شدہ رابطہ سطح: فروخت کنندہ نے اپنے فون نمبر کی ملکیت ثابت کی؛ یہ اس کی سرکاری شناخت ثابت نہیں کرتی اور کسی سودے کی ضمانت نہیں دیتی",
-    "hi": "पुष्ट संपर्क स्तर: विक्रेता ने अपने फ़ोन नंबर का स्वामित्व साबित किया; यह उसकी आधिकारिक पहचान साबित नहीं करता और किसी सौदे की गारंटी नहीं देता",
-    "bn": "নিশ্চিত যোগাযোগ স্তর: বিক্রেতা তার ফোন নম্বরের মালিকানা প্রমাণ করেছেন; এটি তার সরকারি পরিচয় প্রমাণ করে না এবং কোনো লেনদেনের গ্যারান্টি দেয় না",
-    "fr": "Niveau contact confirmé : le vendeur a prouvé la possession de son numéro de téléphone ; cela ne prouve pas son identité officielle et ne garantit aucune transaction"
-  },
-  "مشاركة تفاصيل اللقاء": {
-    "en": "Share meeting details",
-    "ur": "ملاقات کی تفصیلات شیئر کریں",
-    "hi": "मुलाकात का विवरण साझा करें",
-    "bn": "সাক্ষাতের বিবরণ শেয়ার করুন",
-    "fr": "Partager les détails de la rencontre"
-  },
-  "هاتف مؤكد: أثبت صاحب الحساب امتلاك الرقم نفسه وقت التأكيد — لا يثبت هويته الرسمية": {
-    "en": "Confirmed phone: the account holder proved ownership of that same number at confirmation time — it does not prove their official identity",
-    "ur": "تصدیق شدہ فون: اکاؤنٹ ہولڈر نے تصدیق کے وقت اسی نمبر کی ملکیت ثابت کی — یہ اس کی سرکاری شناخت ثابت نہیں کرتی",
-    "hi": "पुष्ट फ़ोन: खाताधारक ने पुष्टि के समय उसी नंबर का स्वामित्व साबित किया — यह उसकी आधिकारिक पहचान साबित नहीं करता",
-    "bn": "নিশ্চিত ফোন: অ্যাকাউন্টধারী নিশ্চিতকরণের সময় সেই নম্বরের মালিকানা প্রমাণ করেছেন — এটি তার সরকারি পরিচয় প্রমাণ করে না",
-    "fr": "Téléphone confirmé : le titulaire a prouvé la possession de ce même numéro au moment de la confirmation — cela ne prouve pas son identité officielle"
-  },
-  "هوية رسمية رُوجعت مستنداتها وقت المراجعة — ليست ضمانًا للبائع أو لأي صفقة": {
-    "en": "Official identity whose documents were reviewed at review time — not a guarantee of the seller or any deal",
-    "ur": "سرکاری شناخت جس کی دستاویزات جائزے کے وقت دیکھیں گئیں — فروخت کنندہ یا کسی سودے کی ضمانت نہیں",
-    "hi": "आधिकारिक पहचान जिसके दस्तावेज़ समीक्षा के समय देखे गए — विक्रेता या किसी सौदे की गारंटी नहीं",
-    "bn": "সরকারি পরিচয় যার নথি পর্যালোচনার সময় দেখা হয়েছে — বিক্রেতা বা কোনো লেনদেনের গ্যারান্টি নয়",
-    "fr": "Identité officielle dont les documents ont été examinés au moment de la revue — pas une garantie du vendeur ni d'une transaction"
-  },
-  "يبقى خاصًا: بريدك ورقم مستندك وبيانات جلستك لا تظهر للمشترين.": {
-    "en": "Stays private: your email, document number and session data are not shown to buyers.",
-    "ur": "نجی رہتا ہے: آپ کی ای میل، دستاویز نمبر اور سیشن ڈیٹا خریداروں کو نظر نہیں آتا۔",
-    "hi": "निजी रहता है: आपका ईमेल, दस्तावेज़ नंबर और सत्र डेटा खरीदारों को नहीं दिखता।",
-    "bn": "ব্যক্তিগত থাকে: আপনার ইমেইল, নথির নম্বর ও সেশন তথ্য ক্রেতাদের দেখানো হয় না।",
-    "fr": "Reste privé : votre e-mail, votre numéro de document et vos données de session ne sont pas montrés aux acheteurs."
-  },
-  "يبقى مرتبطًا ببريدك الحالي وينتهي عند تغيير البريد حتى تؤكد البريد الجديد": {
-    "en": "Stays tied to your current email and ends when you change email until you confirm the new one",
-    "ur": "آپ کی موجودہ ای میل سے جڑا رہتا ہے اور ای میل بدلنے پر ختم ہو جاتا ہے جب تک نئی ای میل تصدیق نہ ہو",
-    "hi": "आपके वर्तमान ईमेल से जुड़ा रहता है और ईमेल बदलने पर समाप्त हो जाता है जब तक नया ईमेल पुष्ट न हो",
-    "bn": "আপনার বর্তমান ইমেইলেই থাকে এবং ইমেইল বদলালে শেষ হয় যতক্ষণ না নতুন ইমেইল নিশ্চিত করেন",
-    "fr": "Reste lié à votre e-mail actuel et prend fin quand vous changez d'e-mail jusqu'à confirmation du nouveau"
-  },
-  "يتغير المستوى تلقائيًا مع إشاراتك، والبلاغات المفتوحة قد تخفضه؛ لا يُشترى ولا يُلغى يدويًا": {
-    "en": "The level changes automatically with your signals, and open reports may lower it; it cannot be bought or manually cancelled",
-    "ur": "سطح آپ کے اشاروں کے ساتھ خودکار طور پر بدلتی ہے، اور کھلی رپورٹس اسے کم کر سکتی ہیں؛ یہ خریدی نہیں جا سکتی اور دستی طور پر منسوخ نہیں ہوتی",
-    "hi": "स्तर आपके संकेतों के साथ स्वतः बदलता है, और खुली रिपोर्ट उसे घटा सकती हैं; यह खरीदा नहीं जा सकता और मैन्युअल रूप से रद्द नहीं होता",
-    "bn": "স্তর আপনার সংকেত অনুযায়ী স্বয়ংক্রিয়ভাবে বদলায়, এবং খোলা রিপোর্ট তা কমাতে পারে; এটি কেনা যায় না এবং ম্যানুয়ালি বাতিল হয় না",
-    "fr": "Le niveau change automatiquement avec vos signaux, et les signalements ouverts peuvent le baisser ; il ne s'achète pas et ne s'annule pas manuellement"
-  },
-  "يظهر للآخرين: اسمك ومدينتك وشاراتك ومستوى ثقتك، ورقم هاتفك فقط إذا أبقيت إظهاره مفعّلًا.": {
-    "en": "Shown to others: your name, city, badges and trust level, and your phone number only if you keep showing it enabled.",
-    "ur": "دوسروں کو نظر آتا ہے: آپ کا نام، شہر، بیجز اور اعتماد کی سطح، اور فون نمبر صرف اگر آپ اسے دکھانا فعال رکھیں۔",
-    "hi": "दूसरों को दिखता है: आपका नाम, शहर, बैज और विश्वास स्तर, और फ़ोन नंबर केवल यदि आप उसे दिखाना सक्षम रखें।",
-    "bn": "অন্যদের দেখানো হয়: আপনার নাম, শহর, ব্যাজ ও আস্থার স্তর, এবং ফোন নম্বর শুধু যদি দেখানো চালু রাখেন।",
-    "fr": "Montré aux autres : votre nom, ville, badges et niveau de confiance, et votre numéro de téléphone uniquement si vous gardez son affichage activé."
-  },
-  "اربط تيليجرام أولًا ثم شارك جهة اتصالك من بوت شاري، أو استخدم رمزًا يصل إلى الرقم نفسه إن كانت خدمة الرسائل مهيأة.": {
-    "en": "Link Telegram first, then share your contact from the Shaary bot, or use a code sent to the number itself if SMS is configured.",
-    "fr": "Liez d'abord Telegram, puis partagez votre contact depuis le bot Shaary, ou utilisez un code envoyé au numéro lui-même si les SMS sont configurés.",
-    "ur": "پہلے ٹیلیگرام لنک کریں، پھر شاری بوٹ سے اپنا رابطہ شیئر کریں، یا اگر SMS ترتیب دیا گیا ہو تو اسی نمبر پر بھیجا گیا کوڈ استعمال کریں۔",
-    "hi": "पहले Telegram लिंक करें, फिर Shaary बॉट से अपना संपर्क साझा करें, या SMS कॉन्फ़िगर हो तो उसी नंबर पर भेजा कोड उपयोग करें।",
-    "bn": "আগে Telegram লিঙ্ক করুন, তারপর Shaary বট থেকে আপনার যোগাযোগ শেয়ার করুন, অথবা SMS কনফিগার থাকলে নম্বরটিতেই পাঠানো কোড ব্যবহার করুন।"
-  },
-  "مرجع إثبات الترخيص": {
-    "en": "Licence evidence reference",
-    "ur": "لائسنس ثبوت حوالہ",
-    "hi": "लाइसेंस प्रमाण संदर्भ",
-    "bn": "লাইসেন্স প্রমাণের রেফারেন্স",
-    "fr": "Référence de preuve de licence"
-  },
-  "معرّف المراجع الثاني": {
-    "en": "Second reviewer ID",
-    "ur": "دوسرے جائزہ کار کی شناخت",
-    "hi": "दूसरे समीक्षक की आईडी",
-    "bn": "দ্বিতীয় পর্যালোচকের আইডি",
-    "fr": "Identifiant du second réviseur"
-  },
-  "الاعتماد يتطلب مرجع إثبات ومراجعًا ثانيًا مختلفًا وانتهاءً خلال سنة كحد أقصى.": {
-    "en": "Approval requires an evidence reference, a different second reviewer, and expiry within one year at most.",
-    "ur": "منظوری کے لیے ثبوت حوالہ، مختلف دوسرا جائزہ کار اور زیادہ سے زیادہ ایک سال میں اختتام ضروری ہے۔",
-    "hi": "अनुमोदन के लिए प्रमाण संदर्भ, अलग दूसरा समीक्षक और अधिकतम एक वर्ष में समाप्ति आवश्यक है।",
-    "bn": "অনুমোদনের জন্য প্রমাণের রেফারেন্স, আলাদা দ্বিতীয় পর্যালোচক এবং সর্বোচ্চ এক বছরের মধ্যে মেয়াদ শেষ প্রয়োজন।",
-    "fr": "L'approbation exige une référence de preuve, un second réviseur différent et une expiration sous un an maximum."
-  },
-  "أرسلنا طلب مشاركة جهة الاتصال إلى بوت شاري في تيليجرام. شارك رقمك نفسه من هناك ثم اضغط تأكيد هنا.": {
-    "en": "We sent a contact-share request to the Shaary Telegram bot. Share your own number there, then tap confirm here.",
-    "ur": "ہم نے شاری ٹیلیگرام بوٹ کو رابطہ شیئر درخواست بھیجی ہے۔ وہاں اپنا نمبر شیئر کریں، پھر یہاں تصدیق دبائیں۔",
-    "hi": "हमने Shaary Telegram बॉट को संपर्क साझा अनुरोध भेजा है। वहाँ अपना नंबर साझा करें, फिर यहाँ पुष्टि दबाएँ।",
-    "bn": "আমরা Shaary Telegram বটে যোগাযোগ শেয়ারের অনুরোধ পাঠিয়েছি। সেখানে নিজের নম্বর শেয়ার করুন, তারপর এখানে নিশ্চিত করুন।",
-    "fr": "Nous avons envoyé une demande de partage de contact au bot Telegram Shaary. Partagez votre propre numéro là-bas, puis confirmez ici."
-  },
-  "علّم على كل خطوة قبل اللقاء؛ تُحفظ القائمة في حسابك وعلى جهازك.": {
-    "en": "Tick each step before meeting; the checklist is saved to your account and this device.",
-    "ur": "ملاقات سے پہلے ہر مرحلہ نشان زد کریں؛ فہرست آپ کے اکاؤنٹ اور اس آلے پر محفوظ ہے۔",
-    "hi": "मुलाकात से पहले हर कदम पर निशान लगाएँ; सूची आपके खाते और इस डिवाइस पर सहेजी जाती है।",
-    "bn": "সাক্ষাতের আগে প্রতিটি ধাপে টিক দিন; তালিকাটি আপনার অ্যাকাউন্ট ও এই ডিভাইসে সংরক্ষিত থাকে।",
-    "fr": "Cochez chaque étape avant la rencontre ; la liste est enregistrée sur votre compte et cet appareil."
+  "كل الإشعارات": {
+    "en": "All notifications",
+    "ur": "تمام اطلاعات",
+    "hi": "सभी सूचनाएं",
+    "bn": "সব বিজ্ঞপ্তি",
+    "fr": "Toutes les notifications"
   }
 }

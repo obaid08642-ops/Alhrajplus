@@ -73,6 +73,7 @@ const SafetyPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.Safe
 const DownloadPage = lazy(() => import("@/pages/DownloadPage"));
 const AccountCollectionPage = lazy(() => import("@/pages/AccountCollectionPage"));
 const WorkflowPage = lazy(() => import("@/pages/WorkflowPage"));
+const BanAppealPage = lazy(() => import("@/pages/BanAppealPage"));
 const MyApplicationsPage = lazy(() => import("@/pages/MyApplicationsPage"));
 const MyCarsPage = lazy(() => import("@/pages/MyCarsPage"));
 const CarReportPage = lazy(() => import("@/pages/MyCarsPage").then((m) => ({ default: m.CarReportPage })));
@@ -383,6 +384,8 @@ function AppRouter() {
             <Route path="/buy-requests" element={<><NoIndexSEO /><Layout><WorkflowPage kind="buy" /></Layout></>} />
             <Route path="/verify-seller" element={<><NoIndexSEO /><Layout><VerifySellerPage /></Layout></>} />
             <Route path="/support" element={<><NoIndexSEO /><Layout><WorkflowPage kind="support" /></Layout></>} />
+            <Route path="/support/:ticketId" element={<><NoIndexSEO /><Layout><WorkflowPage kind="support" /></Layout></>} />
+            <Route path="/ban-appeal" element={<><NoIndexSEO /><Layout><BanAppealPage /></Layout></>} />
             <Route path="/notifications" element={<><NoIndexSEO /><Layout><NotificationsPage /></Layout></>} />
             <Route path="/search" element={<><NoIndexSEO /><Layout><SearchPage /></Layout></>} />
             <Route path="/map" element={<><NoIndexSEO /><Layout><MapPage /></Layout></>} />
