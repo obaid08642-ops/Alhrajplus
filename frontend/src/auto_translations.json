@@ -29385,6 +29385,62 @@
     "bn": "ছবির মান",
     "fr": "Qualité de la photo"
   },
+  "سحب العرض": {
+    "en": "Withdraw offer",
+    "ur": "پیشکش واپس لیں",
+    "hi": "प्रस्ताव वापस लें",
+    "bn": "প্রস্তাব প্রত্যাহার করুন",
+    "fr": "Retirer l’offre"
+  },
+  "مسحوب": {
+    "en": "Withdrawn",
+    "ur": "واپس لی گئی",
+    "hi": "वापस लिया गया",
+    "bn": "প্রত্যাহার করা হয়েছে",
+    "fr": "Retirée"
+  },
+  "أُغلق لقبول عرض آخر": {
+    "en": "Closed — another offer was accepted",
+    "ur": "بند — ایک اور پیشکش قبول ہو گئی",
+    "hi": "बंद — एक अन्य प्रस्ताव स्वीकार हुआ",
+    "bn": "বন্ধ — অন্য একটি প্রস্তাব গৃহীত হয়েছে",
+    "fr": "Clôturée — une autre offre a été acceptée"
+  },
+  "عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟": {
+    "en": "Your offer is above the asking price. Send it anyway?",
+    "ur": "آپ کی پیشکش مطلوبہ قیمت سے زیادہ ہے۔ پھر بھی بھیجیں؟",
+    "hi": "आपका प्रस्ताव मांगी गई कीमत से अधिक है। फिर भी भेजें?",
+    "bn": "আপনার প্রস্তাব চাওয়া দামের চেয়ে বেশি। তবুও পাঠাবেন?",
+    "fr": "Votre offre dépasse le prix demandé. L’envoyer quand même ?"
+  },
+  "عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟": {
+    "en": "Your offer is far below the asking price and the seller may reject it. Send it?",
+    "ur": "آپ کی پیشکش مطلوبہ قیمت سے بہت کم ہے اور بیچنے والا اسے رد کر سکتا ہے۔ بھیجیں؟",
+    "hi": "आपका प्रस्ताव मांगी गई कीमत से बहुत कम है और विक्रेता इसे अस्वीकार कर सकता है। भेजें?",
+    "bn": "আপনার প্রস্তাব চাওয়া দামের চেয়ে অনেক কম এবং বিক্রেতা তা প্রত্যাখ্যান করতে পারেন। পাঠাবেন?",
+    "fr": "Votre offre est très inférieure au prix demandé et le vendeur peut la refuser. L’envoyer ?"
+  },
+  "فتح المحادثة": {
+    "en": "Open conversation",
+    "ur": "گفتگو کھولیں",
+    "hi": "बातचीत खोलें",
+    "bn": "কথোপকথন খুলুন",
+    "fr": "Ouvrir la conversation"
+  },
+  "محجوز مؤقتًا حتى": {
+    "en": "Temporarily reserved until",
+    "ur": "عارضی طور پر محفوظ ہے تا",
+    "hi": "अस्थायी रूप से आरक्षित है तक",
+    "bn": "সাময়িকভাবে সংরক্ষিত আছে পর্যন্ত",
+    "fr": "Réservé temporairement jusqu’au"
+  },
+  "جولات التفاوض": {
+    "en": "Negotiation rounds",
+    "ur": "مذاکرات کے دور",
+    "hi": "वार्ता के दौर",
+    "bn": "আলোচনার ধাপ",
+    "fr": "Tours de négociation"
+  },
   "الحد الأقصى 5 فيديوهات — سيتم رفع ما يكفي فقط": {
     "en": "Maximum 5 videos — only as many as fit will be uploaded",
     "fr": "Maximum 5 vidéos — seules celles qui tiennent seront envoyées",
