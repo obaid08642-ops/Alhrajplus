@@ -148,7 +148,7 @@ function CarForm({ onSaved }) {
                 <input aria-label={tr("الممشى الحالي (كم)")} className={inputCls} placeholder={tr("الممشى الحالي (كم)")} inputMode="numeric" value={form.mileage_km} onChange={set("mileage_km")} />
                 <input aria-label={tr("رقم اللوحة (خاص، لا يظهر أبدًا)")} className={inputCls} placeholder={tr("رقم اللوحة (خاص، لا يظهر أبدًا)")} value={form.plate} onChange={set("plate")} />
             </div>
-            <button onClick={submit} className="rounded-xl bg-sky-500 text-white font-arabic font-bold px-4 py-2 text-sm">
+            <button onClick={submit} className="rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-4 py-2 text-sm">
                 {tr("إنشاء الملف")}
             </button>
         </div>
@@ -223,7 +223,7 @@ function CarCard({ car: summaryCar, onChanged }) {
     return (
         <div className="rounded-2xl border border-[var(--border)] p-4 space-y-3">
             <button className="w-full text-start flex items-center gap-3" onClick={toggleOpen}>
-                <Car className="w-8 h-8 text-sky-500" />
+                <Car className="w-8 h-8 text-[var(--primary-text)]" />
                 <span className="flex-1">
                     <span className="block font-arabic font-black">
                         {car.brand} {car.model} {car.trim || ""} {car.year}
@@ -234,14 +234,14 @@ function CarCard({ car: summaryCar, onChanged }) {
                     </span>
                 </span>
                 {car.reminders?.length > 0 && (
-                    <span className="rounded-full bg-amber-500/15 text-amber-600 text-xs font-arabic font-bold px-2 py-1 flex items-center gap-1">
+                    <span className="rounded-full bg-[var(--warning)]/15 text-[var(--warning)] text-xs font-arabic font-bold px-2 py-1 flex items-center gap-1">
                         <BellRing className="w-3.5 h-3.5" />{car.reminders.length}
                     </span>
                 )}
             </button>
 
             {car.reminders?.map((r, i) => (
-                <p key={i} className="text-xs font-arabic font-bold text-amber-600">
+                <p key={i} className="text-xs font-arabic font-bold text-[var(--warning)]">
                     {r.type === "document"
                         ? `${tr(DOC_LABELS[r.document])} ${r.status === "expired" ? tr("منتهية") : tr("تنتهي قريبًا")} (${r.expiry})`
                         : tr("موعد الصيانة القادمة اقترب")}
@@ -290,7 +290,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                                 <span className="flex-1">{r.title} <span className="text-[var(--text-muted)] text-xs">{r.date}{r.mileage_km ? ` · ${r.mileage_km.toLocaleString()} ${tr("كم")}` : ""}</span></span>
                                 <button aria-label={tr("حذف")} onClick={() => call(
                                     () => api.delete(`/users/me/cars/${car.id}/records/${r.id}`))}>
-                                    <Trash2 className="w-4 h-4 text-red-500" />
+                                    <Trash2 className="w-4 h-4 text-[var(--danger)]" />
                                 </button>
                             </div>
                         ))}
@@ -307,7 +307,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                             <input aria-label={tr("الممشى عند السجل")} className={inputCls} placeholder={tr("الممشى عند السجل")} inputMode="numeric"
                                 value={record.mileage_km} onChange={(e) => setRecord({ ...record, mileage_km: e.target.value })} />
                         </div>
-                        <button className="rounded-xl bg-sky-500 text-white font-arabic font-bold px-3 py-1.5 text-xs"
+                        <button className="rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-3 py-1.5 text-xs"
                             onClick={() => call(() => api.post(`/users/me/cars/${car.id}/records`, {
                                 payload: { kind: Object.prototype.hasOwnProperty.call(KIND_LABELS, record.kind) ? record.kind : "other",
                                     title: safeStr(record.title, 500), cost: safeNum(record.cost) || null,
@@ -319,7 +319,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                        <button onClick={sell} className="rounded-xl bg-emerald-500 text-white font-arabic font-bold px-4 py-2 text-sm flex items-center gap-2">
+                        <button onClick={sell} className="rounded-xl bg-[var(--success)] text-[var(--on-success)] font-arabic font-bold px-4 py-2 text-sm flex items-center gap-2">
                             <Tag className="w-4 h-4" />{tr("بيع هذه السيارة")}
                         </button>
                         <button className="rounded-xl border border-[var(--border)] font-arabic font-bold px-4 py-2 text-sm flex items-center gap-2"
@@ -328,7 +328,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                             <Share2 className="w-4 h-4" />
                             {car.share?.enabled ? tr("إيقاف مشاركة التقرير") : tr("مشاركة تقرير التاريخ")}
                         </button>
-                        <button className="rounded-xl border border-red-300 text-red-500 font-arabic font-bold px-4 py-2 text-sm"
+                        <button className="rounded-xl border border-[var(--danger)] text-[var(--danger)] font-arabic font-bold px-4 py-2 text-sm"
                             onClick={() => call(() => api.delete(`/users/me/cars/${car.id}`), "تم حذف ملف السيارة" /* i18n-data: tr() key */)}>
                             {tr("حذف الملف")}
                         </button>
@@ -368,19 +368,19 @@ export default function MyCarsPage() {
     return (
         <main className="max-w-3xl mx-auto p-4 space-y-4">
             <h1 className="font-arabic font-black text-xl flex items-center gap-2">
-                <Car className="w-6 h-6 text-sky-500" />{tr("ملف سيارتي")}
+                <Car className="w-6 h-6 text-[var(--primary-text)]" />{tr("ملف سيارتي")}
             </h1>
             <p className="text-sm font-arabic text-[var(--text-muted)]">
                 {tr("سجل صيانة ومستندات سيارتك في مكان واحد، وتنبيه قبل انتهاء الاستمارة والفحص والتأمين، وبيع بضغطة واحدة بسجل يثق فيه المشتري")}
             </p>
             {loading && <p className="font-arabic text-sm">{tr("جارٍ التحميل...")}</p>}
-            {error && <p className="font-arabic text-sm text-red-500">{error}</p>}
+            {error && <p className="font-arabic text-sm text-[var(--danger)]">{error}</p>}
             {!loading && cars.length === 0 && (
                 <p className="font-arabic text-sm">{tr("لا توجد سيارات في ملفك بعد")}</p>
             )}
             {cars.map((car) => <CarCard key={car.id} car={car} onChanged={load} />)}
             <CarForm onSaved={load} />
-            <Link to="/category/cars" className="text-sm font-arabic font-bold text-sky-500 underline">
+            <Link to="/category/cars" className="text-sm font-arabic font-bold text-[var(--primary-text)] underline">
                 {tr("تصفح السيارات المعروضة")}
             </Link>
         </main>

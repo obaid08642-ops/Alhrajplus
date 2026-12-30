@@ -58,6 +58,7 @@ import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from
 import { trackEvent as rawTrackEvent, getAnalyticsIds as rawGetAnalyticsIds } from "@/lib/analytics";
 import { toast } from "sonner";
 import SafetyNotice from "@/components/SafetyNotice";
+import { ErrorState, Skeleton } from "@/components/ui";
 import { choiceDialog as rawChoiceDialog, confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 import { guestGate as rawGuestGate, stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
 
@@ -176,6 +177,8 @@ export default function ListingDetail() {
     const [replyTo, setReplyTo] = useState(null);
     const [commentError, setCommentError] = useState("");
     const [loadError, setLoadError] = useState("");
+    const [reloadTick, setReloadTick] = useState(0);
+    const [keyboardOpen, setKeyboardOpen] = useState(false);
     const [showReport, setShowReport] = useState(false);
     const [reportReason, setReportReason] = useState("scam");
     const [reportCommentId, setReportCommentId] = useState(null);
@@ -286,10 +289,17 @@ export default function ListingDetail() {
         };
         load();
         return () => { cancelled = true; };
-    }, [id, user, lang, tr, location.state, nav]);
+    }, [id, user, lang, tr, location.state, nav, reloadTick]);
 
 
 
+    useEffect(() => {
+        const vv = typeof window !== "undefined" ? window.visualViewport : null;
+        if (!vv) return undefined;
+        const onResize = () => setKeyboardOpen(window.innerHeight - vv.height > 140);
+        vv.addEventListener("resize", onResize);
+        return () => vv.removeEventListener("resize", onResize);
+    }, []);
     useEffect(() => {
         const commentId = safeId(new URLSearchParams(location.search).get("comment"));
         if (!commentId || !comments.length || typeof window === "undefined" || typeof document === "undefined") return undefined;
@@ -343,17 +353,26 @@ export default function ListingDetail() {
             } else {
                 await api.post(`/watches`, { listing_id: listing.id, target_price: listing.price > 0 ? listing.price : null });
                 setWatching(true);
-                toast.success(tr("✅ تم تفعيل تنبيه الأسعار. ستتلقى إشعاراً عند تخفيض السعر."));
+                toast.success(tr("تم تفعيل تنبيه الأسعار. ستتلقى إشعاراً عند تخفيض السعر."));
             }
         } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
         finally { releaseAction("watch"); }
     };
 
     if (!listing) return (
-        <><NoIndexSEO /><div className="max-w-xl mx-auto p-10 text-center font-arabic">
-            <p className="text-[var(--text)] mb-4">{safeStr(loadError, 300) || t("loading")}</p>
-            {loadError && <Link to="/" className="inline-flex rounded-full bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 font-bold">{tr("العودة للرئيسية")}</Link>}
-        </div></>
+        <><NoIndexSEO />
+        {loadError ? (
+            <div className="max-w-xl mx-auto px-[14px] py-6" data-testid="listing-detail-error">
+                <ErrorState title={safeStr(loadError, 300)} retryLabel={tr("إعادة المحاولة")} onRetry={() => setReloadTick((n) => n + 1)} />
+                <div className="text-center"><Link to="/" className="inline-flex min-h-11 items-center rounded-full border-2 border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] px-5 font-arabic font-bold text-sm">{tr("العودة للرئيسية")}</Link></div>
+            </div>
+        ) : (
+            <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4" data-testid="listing-detail-loading-skeleton" role="status" aria-busy="true" aria-label={t("loading")}>
+                <Skeleton variant="card" style={{ marginBottom: 16 }} />
+                <Skeleton variant="text" lines={3} style={{ marginBottom: 16 }} />
+                <Skeleton variant="list" lines={3} />
+            </div>
+        )}</>
     );
 
     const images = listing.images;
@@ -381,10 +400,15 @@ export default function ListingDetail() {
     const toggleFav = async () => {
         if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
         if (!claimAction("fav")) return;
+        const previous = fav;
+        setFav(!previous); // optimistic
         try {
             const { data } = await api.post(`/favorites/${listing.id}/toggle`);
             setFav(isObj(data) && data.favorited === true);
-        } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
+        } catch (_) {
+            setFav(previous); // rollback
+            toast.error(tr("تعذر تنفيذ الإجراء"));
+        }
         finally { releaseAction("fav"); }
     };
 
@@ -522,7 +546,7 @@ export default function ListingDetail() {
         try {
             if (!await confirmDialog(tr("هل تم بيع المنتج فعلاً؟ سيتم إخفاء الإعلان من القائمة العامة."))) return;
             await api.post(`/listings/${listing.id}/mark-sold`);
-            toast.success(tr("✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك شاري!"));
+            toast.success(tr("تم تحديد الإعلان كمباع. شكراً لاستخدامك شاري!"));
             nav("/profile");
         } catch (e) {
             toast.error(errorDetail(e, tr("تعذر التحديث")));
@@ -545,7 +569,7 @@ export default function ListingDetail() {
                 ]);
             if (choice === "sold") {
                 await api.post(`/listings/${listing.id}/mark-sold`);
-                toast.success(tr("✅ شكراً، نتمنى لك بيعاً موفقاً دائماً!"));
+                toast.success(tr("شكراً، نتمنى لك بيعاً موفقاً دائماً!"));
                 nav("/profile");
             } else if (choice === "delete") {
                 const { data } = await api.delete(`/listings/${listing.id}`);
@@ -609,7 +633,7 @@ export default function ListingDetail() {
             await api.post(`/listings/${listing.id}/${isPaused ? "resume" : "pause"}`);
             const r = await api.get(`/listings/${listing.id}`);
             const fresh = cleanListing(r && r.data); if (fresh) setListing(fresh);
-            toast.success(isPaused ? tr("✓ تم استئناف الإعلان") : tr("⏸️ تم إيقاف الإعلان مؤقتاً"));
+            toast.success(isPaused ? tr("تم استئناف الإعلان") : tr("تم إيقاف الإعلان مؤقتاً"));
         } catch (e) {
             toast.error(errorDetail(e, tr("تعذر التحديث")));
         } finally { releaseAction("pause"); }
@@ -702,7 +726,7 @@ export default function ListingDetail() {
     // the same show-number + report actions as desktop; only testids and
     // heading size vary by variant.
     const renderSellerBlock = (variant) => (
-        <div data-testid="seller-info-block" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
+        <div data-testid="seller-info-block" className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]">
             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-4">{isSeekerListing(listing) ? tr("معلومات الباحث عن عمل") : isJobListing(listing) ? tr("معلومات جهة التوظيف") : priceInfo.isService ? tr("معلومات المعلن") : t("seller_info")}</h2>
             <div className="flex items-center gap-3 mb-4 pb-4 border-b border-[var(--border)]">
                 {listing.seller && listing.seller.avatar_url ? (
@@ -714,8 +738,8 @@ export default function ListingDetail() {
                 )}
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1 flex-wrap">
-                        <Link to={listing.user_id ? `/seller/${listing.user_id}` : "/"} className="hover:text-[var(--primary)] hover:underline">{listing.custom_fields.company_name || (listing.seller ? listing.seller.name : "")}</Link>
-                        {listing.seller && listing.seller.verified && <BadgeCheck className="w-4 h-4 text-[var(--primary)]" aria-label={tr("بائع موثّق")} />}
+                        <Link to={listing.user_id ? `/seller/${listing.user_id}` : "/"} className="hover:text-[var(--primary-text)] hover:underline">{listing.custom_fields.company_name || (listing.seller ? listing.seller.name : "")}</Link>
+                        {listing.seller && listing.seller.verified && <BadgeCheck className="w-5 h-5 text-[var(--primary-strong)]" aria-label={tr("بائع موثّق")} />}
                         <TrustBadge trust={sellerTrust} />
                         <SellerTypeBadge sellerType={listing.seller_type || (listing.seller ? listing.seller.seller_type : "")} />
                     </div>
@@ -743,7 +767,7 @@ export default function ListingDetail() {
             <div className="space-y-2.5">
                 {(hasPhone || phone) && (
                     <>
-                        <button type="button" data-testid={variant === "desktop" ? "call-link" : "call-link-mobile"} onClick={callSeller} disabled={revealBusy === true} className="w-full bg-[var(--success)] hover:opacity-90 text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
+                        <button type="button" data-testid={variant === "desktop" ? "call-link" : "call-link-mobile"} onClick={callSeller} disabled={revealBusy === true} className="w-full bg-[var(--success)] hover:opacity-90 text-[var(--on-success)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
                             <Phone className="w-4 h-4" /> {showPhone === true && phone ? normalizePhone(phone, phoneCc) : tr("اتصال مباشر")}
                         </button>
                         {!showPhone && (
@@ -752,9 +776,9 @@ export default function ListingDetail() {
                             </button>
                         )}
                         {showPhone === true && phone && !isOwner && (
-                            <p data-testid={variant === "desktop" ? "payment-safety-warning" : "payment-safety-warning-mobile"} role="note" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] leading-5 font-bold font-arabic text-amber-900">{tr("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</p>
+                            <p data-testid={variant === "desktop" ? "payment-safety-warning" : "payment-safety-warning-mobile"} role="note" className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-[11px] leading-5 font-bold font-arabic text-[var(--warning)]">{tr("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</p>
                         )}
-                        <button type="button" data-testid={variant === "desktop" ? "whatsapp-link" : "whatsapp-link-mobile"} onClick={whatsappSeller} disabled={revealBusy === true} className="w-full bg-[#25D366] text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic hover:opacity-90 disabled:opacity-60">
+                        <button type="button" data-testid={variant === "desktop" ? "whatsapp-link" : "whatsapp-link-mobile"} onClick={whatsappSeller} disabled={revealBusy === true} className="w-full bg-[var(--success)] text-[var(--on-success)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic hover:opacity-90 disabled:opacity-60">
                             <MessageCircle className="w-4 h-4" /> {t("whatsapp")}
                         </button>
                     </>
@@ -769,7 +793,7 @@ export default function ListingDetail() {
                 </button>
                 {!isOwner && !isJobListing(listing) && (
                     <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
-                        <CalendarClock className="w-4 h-4 text-[var(--primary)]" /> {tr("اقترح موعد معاينة")}
+                        <CalendarClock className="w-4 h-4 text-[var(--primary-text)]" /> {tr("اقترح موعد معاينة")}
                     </button>
                 )}
                 {!isOwner && modeOf(listing) === "standard" && !isAuction && listing.status === "active" && !isReserved(listing) && !isJobListing(listing) && (
@@ -785,7 +809,7 @@ export default function ListingDetail() {
                     <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
                 )}
                 {!isOwner && (
-                    <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-red-50 dark:hover:bg-red-900/20 text-[var(--text-muted)] hover:text-red-600 rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
+                    <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--danger)]/10 dark:hover:bg-[var(--danger)]/20 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
                         <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
                     </button>
                 )}
@@ -797,8 +821,8 @@ export default function ListingDetail() {
                         <div className="font-arabic font-bold text-xs text-[var(--text)] mb-1">{t("disclaimer_short")}</div>
                         <p className="text-xs text-[var(--text-muted)] font-arabic-body leading-relaxed">{t("disclaimer_text")}</p>
                         <div className="mt-2"><SafetyNotice compact testId="detail-safety-notice" /></div>
-                        <Link to="/verify-seller" className="inline-block mt-2 text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{t("تحقق من البائع برقم الجوال")}</Link>
-                        <Link to="/safety" data-testid="detail-safety-link" className="inline-block mt-2 ms-3 text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{tr("مركز السلامة")}</Link>
+                        <Link to="/verify-seller" className="inline-block mt-2 text-xs font-arabic font-bold text-[var(--primary-text)] underline underline-offset-2">{t("تحقق من البائع برقم الجوال")}</Link>
+                        <Link to="/safety" data-testid="detail-safety-link" className="inline-block mt-2 ms-3 text-xs font-arabic font-bold text-[var(--primary-text)] underline underline-offset-2">{tr("مركز السلامة")}</Link>
                     </div>
                 </div>
             </div>
@@ -806,31 +830,31 @@ export default function ListingDetail() {
     );
 
     return (
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24">
+        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 sm:py-6 pb-32">
             <ListingSEO listing={listing} language={lang} />
-            <Link to="/" className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--primary)] mb-4 font-arabic"><ChevronLeft className="w-4 h-4 rotate-180" />{tr(" العودة")}</Link>
+            <Link to="/" className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] mb-4 font-arabic"><ChevronLeft className="w-4 h-4 rotate-180" />{tr(" العودة")}</Link>
 
             {isOwner && (
-                <div data-testid="owner-actions" className="bg-gradient-to-r from-[var(--primary)]/10 to-[var(--accent)]/10 border border-[var(--primary)]/30 rounded-2xl p-3 mb-4 flex flex-wrap gap-2 items-center">
+                <div data-testid="owner-actions" className="bg-[var(--primary-tint-bg)] border border-[var(--primary)]/30 rounded-2xl p-3 mb-4 flex flex-wrap gap-2 items-center">
                     <span className="text-xs font-arabic font-bold text-[var(--text)] me-auto flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--primary)]" /> {tr("هذا إعلانك — تحكم به")}
+                        <Sparkles className="w-3.5 h-3.5 text-[var(--primary-text)]" /> {tr("هذا إعلانك — تحكم به")}
                     </span>
                     <button data-testid="edit-listing-btn" onClick={handleEdit} className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <Edit3 className="w-3 h-3" /> {tr("تعديل")}
                     </button>
-                    <button data-testid="republish-btn" onClick={handleRepublish} className="bg-[var(--success)] hover:opacity-90 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button data-testid="republish-btn" onClick={handleRepublish} className="bg-[var(--success)] hover:opacity-90 text-[var(--on-success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <RefreshCw className="w-3 h-3" /> {tr("تجديد النشر")}
                     </button>
                     {listing.status === "active" && (
-                        <button data-testid="upgrade-listing-detail-btn" onClick={() => setShowUpgrade(true)} className="bg-amber-500 hover:bg-amber-400 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                        <button data-testid="upgrade-listing-detail-btn" onClick={() => setShowUpgrade(true)} className="bg-[var(--warning)] hover:bg-[var(--warning)] text-[var(--on-warning)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                             <Sparkles className="w-3 h-3" /> {featuredState(listing).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}
                         </button>
                     )}
                     {featuredState(listing).featured && featuredState(listing).until && (
-                        <span data-testid="listing-featured-until" className="bg-amber-500/15 text-amber-700 dark:text-amber-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic">{coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString(lang === "ar" ? "ar-SA" : "en-US", { dateStyle: "medium", timeStyle: "short" }) })}</span>
+                        <span data-testid="listing-featured-until" className="bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic">{coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString(lang === "ar" ? "ar-SA" : "en-US", { dateStyle: "medium", timeStyle: "short" }) })}</span>
                     )}
-                    <span data-testid="free-fair-exposure" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3 h-3" />{tr("ظهور مجاني عادل — الترتيب بالصلة والحداثة")}</span>
-                    <button data-testid="pause-resume-btn" onClick={handlePauseToggle} className={`${listing.status === "paused" ? "bg-emerald-500 text-white" : "bg-amber-500/15 text-amber-700 hover:bg-amber-500/25"} rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1`}>
+                    <span data-testid="free-fair-exposure" className="bg-[var(--success)]/15 text-[var(--success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3 h-3" />{tr("ظهور مجاني عادل — الترتيب بالصلة والحداثة")}</span>
+                    <button data-testid="pause-resume-btn" onClick={handlePauseToggle} className={`${listing.status === "paused" ? "bg-[var(--success)] text-[var(--on-success)]" : "bg-[var(--warning)]/15 text-[var(--warning)] hover:bg-[var(--warning)]/25"} rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1`}>
                         {listing.status === "paused" ? <><Play className="w-3 h-3" /> {tr("استئناف")}</> : <><Pause className="w-3 h-3" /> {tr("إيقاف مؤقت")}</>}
                     </button>
                     {!isJobListing(listing) && (
@@ -846,7 +870,7 @@ export default function ListingDetail() {
                     <button data-testid="copy-listing-btn" onClick={handleCopy} className="bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         {tr("نسخ الإعلان")}
                     </button>
-                    <button data-testid="delete-listing-btn" onClick={handleDelete} className="bg-red-500/10 hover:bg-red-500/20 text-red-600 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button data-testid="delete-listing-btn" onClick={handleDelete} className="bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <Trash2 className="w-3 h-3" /> {tr("حذف")}
                     </button>
                 </div>
@@ -865,7 +889,7 @@ export default function ListingDetail() {
                     }} />
             )}
             {!isOwner && featuredState(listing).featured && (
-                <div className="mb-4"><span data-testid="listing-featured-badge" title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic"><Sparkles className="w-3 h-3" />{featuredState(listing).until ? coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}</span></div>
+                <div className="mb-4"><span data-testid="listing-featured-badge" title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic"><Sparkles className="w-3 h-3" />{featuredState(listing).until ? coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}</span></div>
             )}
             {showUpgrade && (
                 <Suspense fallback={null}>
@@ -874,7 +898,7 @@ export default function ListingDetail() {
                 </Suspense>
             )}
             {statusBanner && !isOwner && (
-                <div data-testid="listing-status-banner" className="mb-4 rounded-2xl border border-amber-300/60 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-4 py-3 font-arabic font-bold text-sm text-center">{statusBanner}</div>
+                <div data-testid="listing-status-banner" className="mb-4 rounded-2xl border border-[var(--warning)]/60 bg-[var(--warning)]/10 text-[var(--warning)] px-4 py-3 font-arabic font-bold text-sm text-center">{statusBanner}</div>
             )}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 {/* Left/Main — unified order (4D-2): gallery, title/price,
@@ -882,30 +906,34 @@ export default function ListingDetail() {
                     similar, comments last. */}
                 <div className="lg:col-span-2 space-y-4">
                     {/* Image gallery */}
-                    <div className="bg-[var(--surface)] rounded-3xl overflow-hidden border border-[var(--border)]">
-                        <div className="relative aspect-[16/10] bg-[var(--surface-elevated)] cursor-zoom-in" role={images.length ? "button" : undefined} tabIndex={images.length ? 0 : undefined} aria-label={images.length ? tr("عرض كامل") : undefined} onClick={() => images.length && setShowViewer(true)} onKeyDown={(e) => { if (images.length && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setShowViewer(true); } }}>
+                    <div data-testid="listing-gallery" className="bg-[var(--surface)] -mx-[14px] sm:mx-0 rounded-none sm:rounded-[20px] overflow-hidden border-y sm:border border-[var(--border)]">
+                        <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-[var(--surface-sunken)] cursor-zoom-in" role={images.length ? "button" : undefined} tabIndex={images.length ? 0 : undefined} aria-label={images.length ? tr("عرض كامل") : undefined} onClick={() => images.length && setShowViewer(true)} onKeyDown={(e) => { if (images.length && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setShowViewer(true); } }}>
                             {images.length ? (
                                 <img src={optimizeImage(images[safeActiveImg], { w: 1024 })} srcSet={buildSrcSet(images[safeActiveImg], [480, 768, 1024, 1280])} sizes="(max-width: 1024px) 100vw, 1024px" alt={listing.title} loading="eager" fetchPriority="high" decoding="async" width={1024} height={640} className="w-full h-full object-cover" />
                             ) : (
-                                <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-3 p-6 text-center">
-                                    <span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={56} /></span>
+                                <div className="w-full h-full bg-[var(--category-bg)] flex flex-col items-center justify-center gap-3 p-6 text-center">
+                                    <span className="text-[var(--primary-text)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={56} /></span>
                                     <span className="font-arabic font-black text-lg sm:text-2xl text-[var(--text)] line-clamp-3 max-w-md">{listing.title}</span>
                                     {listing.custom_fields.company_name && <span className="text-sm text-[var(--text-muted)] font-arabic-body">{listing.custom_fields.company_name}</span>}
                                 </div>
                             )}
                             <div className="absolute top-3 start-3 flex gap-2">
-                                {listing.category ? <Link data-testid="listing-category-link" to={`/category/${encodeURIComponent(listing.category)}${listing.country_code ? `?country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="bg-black/60 text-white text-xs px-2 py-1 rounded-full font-arabic backdrop-blur hover:bg-black/80">{pickName(cat) || listing.category}</Link> : <span className="bg-black/60 text-white text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{pickName(cat)}</span>}
+                                {listing.category ? <Link data-testid="listing-category-link" to={`/category/${encodeURIComponent(listing.category)}${listing.country_code ? `?country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="bg-[var(--media-overlay)] text-[var(--on-media)] text-xs px-2 py-1 rounded-full font-arabic backdrop-blur hover:bg-[var(--media-overlay)]">{pickName(cat) || listing.category}</Link> : <span className="bg-[var(--media-overlay)] text-[var(--on-media)] text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{pickName(cat)}</span>}
                             </div>
                             {images.length > 0 && (
-                                <button data-testid="open-viewer-btn" onClick={(e) => { e.stopPropagation(); setShowViewer(true); }} className="absolute top-3 end-3 bg-black/60 text-white px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur hover:bg-black/80">
+                                <button data-testid="open-viewer-btn" onClick={(e) => { e.stopPropagation(); setShowViewer(true); }} className="absolute top-3 end-3 bg-[var(--media-overlay)] text-[var(--on-media)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur hover:bg-[var(--media-overlay)]">
                                     <Maximize2 className="w-3 h-3" /> {tr("عرض كامل")}
                                 </button>
                             )}
                             {/* Show the real 3D viewer only when the listing has a GLB/GLTF URL. */}
                             {listing.custom_fields.model_3d_url && (
-                                <button data-testid="open-model3d-btn" onClick={(e) => { e.stopPropagation(); setShow3D(true); }} className="absolute top-3 start-3 bg-cyan-500 text-white px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur shadow-lg"><Box className="w-3.5 h-3.5" /> {tr("عرض 3D")}</button>
+                                <button data-testid="open-model3d-btn" onClick={(e) => { e.stopPropagation(); setShow3D(true); }} className="absolute top-3 start-3 bg-[var(--primary)] text-[var(--on-primary)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur shadow-lg"><Box className="w-3.5 h-3.5" /> {tr("عرض 3D")}</button>
                             )}
-                            {images.length > 0 && <div className="absolute bottom-3 end-3 bg-black/60 text-white text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{safeActiveImg + 1} / {images.length}</div>}
+                            {images.length > 0 && <div data-testid="listing-image-counter" className="absolute bottom-3 end-3 bg-[var(--media-overlay)] text-[var(--on-media)] text-[13px] px-3 py-1 rounded-full font-arabic backdrop-blur">{safeActiveImg + 1} / {images.length}</div>}
+                            {images.length > 1 && (<>
+                                <button type="button" data-testid="gallery-prev-btn" aria-label={tr("الصورة السابقة")} onClick={(e) => { e.stopPropagation(); setActiveImg((safeActiveImg - 1 + images.length) % images.length); }} className="absolute top-1/2 -translate-y-1/2 start-3 min-w-11 min-h-11 rounded-full bg-[var(--media-overlay)] text-[var(--on-media)] inline-flex items-center justify-center"><ChevronRight className="w-5 h-5 rtl:rotate-0 ltr:rotate-180" /></button>
+                                <button type="button" data-testid="gallery-next-btn" aria-label={tr("الصورة التالية")} onClick={(e) => { e.stopPropagation(); setActiveImg((safeActiveImg + 1) % images.length); }} className="absolute top-1/2 -translate-y-1/2 end-3 min-w-11 min-h-11 rounded-full bg-[var(--media-overlay)] text-[var(--on-media)] inline-flex items-center justify-center"><ChevronLeft className="w-5 h-5 rtl:rotate-0 ltr:rotate-180" /></button>
+                            </>)}
                         </div>
                         {images.length > 1 && (
                             <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar">
@@ -919,15 +947,17 @@ export default function ListingDetail() {
                     </div>
 
                     {/* Title + price */}
-                    <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
+                    <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]">
                         <div className="mb-2"><ListingTypeBadge listing={listing} size="lg" /></div>
+                        {/* Brief order: price, then title, then place. */}
+                        <div className="mb-2" data-testid="listing-price"><PriceDisplay listing={listing} size="detail" /></div>
                         <div className="flex items-start justify-between gap-3 mb-3">
-                            <h1 className="font-arabic font-black text-xl sm:text-3xl text-[var(--text)] flex-1">{listing.title}</h1>
+                            <h1 className="font-heading font-bold text-[24px] leading-snug text-[var(--text)] flex-1">{listing.title}</h1>
                             <div className="flex items-center gap-2 shrink-0">
-                            <button data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-red-500/10 text-red-600" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-red-600"}`} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
+                            <button data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`min-w-11 min-h-11 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-[var(--danger)]/10 text-[var(--notify)]" : "bg-[var(--surface-sunken)] text-[var(--text-muted)]"}`} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
                             <button type="button" data-testid="compare-btn" aria-pressed={compareList.includes(listing.id)}
                                 onClick={() => setCompareList(toggleCompareId(listing.id).ids)}
-                                className={`h-10 px-3 rounded-full flex items-center gap-1 text-xs font-arabic font-bold transition-colors ${compareList.includes(listing.id) ? "bg-[var(--primary)] text-white" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}
+                                className={`min-h-11 px-3 rounded-full flex items-center gap-1 text-[13px] font-arabic font-bold transition-colors ${compareList.includes(listing.id) ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}
                                 aria-label={tr("أضف للمقارنة")} title={tr("أضف للمقارنة")}>
                                 <Scale className="w-4 h-4" />{compareList.length}/4
                             </button>
@@ -960,14 +990,13 @@ export default function ListingDetail() {
                                         await navigator.share(shareData);
                                     } else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
                                         await navigator.clipboard.writeText(url);
-                                        toast.success(tr("✅ تم نسخ رابط الإعلان"));
+                                        toast.success(tr("تم نسخ رابط الإعلان"));
                                     }
                                 } catch (_) {}
                                 finally { releaseAction("share"); }
-                            }} className="px-3 h-10 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center gap-2 text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body text-sm font-bold whitespace-nowrap" title={tr("مشاركة الإعلان")}><Share2 className="w-4 h-4" /><span>{tr("مشاركة الإعلان")}</span></button>
+                            }} className="px-3 min-h-11 rounded-full bg-[var(--surface-sunken)] flex items-center justify-center gap-2 text-[var(--text-muted)] font-arabic-body text-sm font-bold whitespace-nowrap" title={tr("مشاركة الإعلان")}><Share2 className="w-4 h-4" /><span>{tr("مشاركة الإعلان")}</span></button>
                             </div>
                         </div>
-                        <div className="mb-4"><PriceDisplay listing={listing} size="detail" /></div>
                         <div className="mb-4"><PriceDropLabel listing={listing} /></div>
                         {listing.price_percentile && (
                             <div className="mb-4">
@@ -986,7 +1015,7 @@ export default function ListingDetail() {
                             </div>
                         )}
                         <div className="flex flex-wrap gap-3 text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">
-                            {listing.city && listing.category ? <Link data-testid="listing-city-link" to={`/category/${encodeURIComponent(listing.category)}?city=${encodeURIComponent(listing.city)}${listing.country_code ? `&country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="flex items-center gap-1 hover:text-[var(--primary)] hover:underline"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</Link> : <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</span>}
+                            {listing.city && listing.category ? <Link data-testid="listing-city-link" to={`/category/${encodeURIComponent(listing.category)}?city=${encodeURIComponent(listing.city)}${listing.country_code ? `&country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="flex items-center gap-1 hover:text-[var(--primary-text)] hover:underline"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</Link> : <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</span>}
                             {publishedAgo && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {tr("نُشر")} {publishedAgo}</span>}
                             {expiresDate && <span className="flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" /> {tr("ينتهي في")} {expiresDate.toLocaleDateString(lang === "ar" ? "ar" : "en")}</span>}
                             <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> {listing.views || 0} {tr("مشاهدة")}</span>
@@ -1020,11 +1049,11 @@ export default function ListingDetail() {
 
                     {/* Description — hidden when empty, long text collapses */}
                     {listing.description.trim() && (
-                        <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
+                        <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3">{tr("الوصف")}</h2>
                             <p className={`text-sm sm:text-base text-[var(--text)] font-arabic-body whitespace-pre-wrap leading-relaxed ${!descExpanded && listing.description.length > 420 ? "line-clamp-4" : ""}`}>{listing.description}</p>
                             {listing.description.length > 420 && (
-                                <button data-testid="description-toggle" onClick={() => setDescExpanded((v) => !v)} className="mt-2 text-sm font-arabic font-bold text-[var(--primary)] hover:underline">
+                                <button data-testid="description-toggle" onClick={() => setDescExpanded((v) => !v)} className="mt-2 text-sm font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                     {descExpanded ? tr("عرض أقل") : tr("عرض المزيد")}
                                 </button>
                             )}
@@ -1066,11 +1095,11 @@ export default function ListingDetail() {
 
                     {/* Videos */}
                     {videos.length > 0 && (
-                        <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
+                        <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3">{tr("الفيديو")}</h2>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {videos.map((v, i) => (
-                                    <video key={i} src={v} controls preload="metadata" className="w-full rounded-2xl bg-black aspect-video" />
+                                    <video key={i} src={v} controls preload="metadata" className="w-full rounded-2xl bg-[var(--brand-black)] aspect-video" />
                                 ))}
                             </div>
                         </div>
@@ -1080,7 +1109,7 @@ export default function ListingDetail() {
                     {listing.lat && listing.lng && (
                         <div className="bg-[var(--surface)] rounded-3xl overflow-hidden border border-[var(--border)]">
                             <div className="flex items-center justify-between p-4 sm:p-6 pb-0">
-                                <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary)]" /> {t("location_on_map")}</h2>
+                                <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary-text)]" /> {t("location_on_map")}</h2>
                                 <a data-testid="open-in-maps" href={`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`} target="_blank" rel="noopener noreferrer" className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-arabic font-bold flex items-center gap-1">
                                     <Compass className="w-3.5 h-3.5" /> {tr("الاتجاهات")}
                                 </a>
@@ -1103,7 +1132,7 @@ export default function ListingDetail() {
                     )}
                     {/* Similar listings — placed AFTER seller info as requested */}
                     {similar.length > 0 && (
-                        <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
+                        <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-4 flex items-center gap-2">
                                 <Sparkles className="w-4 h-4 text-[var(--accent)]" /> {t("similar_listings")}
                                 <span className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("الأقرب إليك أولاً")}</span>
@@ -1123,15 +1152,15 @@ export default function ListingDetail() {
                     {/* Seller ratings (backend needs this listing context) */}
                     <SellerRatings listing={listing} />
                     {/* Public comments */}
-                    <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
+                    <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]">
                         <div className="flex items-center justify-between mb-4"><h2 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("التعليقات")}</h2><span className="text-xs text-[var(--text-muted)] font-latin">{Number.isInteger(commentsTotal) ? commentsTotal : comments.length}</span></div>
-                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{safeReplyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {safeReplyTo.author.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={safeCommentText} onChange={(e) => setCommentText(safeStr(e.target.value, 1000))} maxLength={1000} placeholder={safeReplyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy === true || !safeCommentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy === true ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{safeStr(commentError, 300) && <div className="mb-3 text-xs text-red-600 font-arabic-body flex justify-between gap-2"><span>{safeStr(commentError, 300)}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
+                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{safeReplyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {safeReplyTo.author.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary-text)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={safeCommentText} onChange={(e) => setCommentText(safeStr(e.target.value, 1000))} maxLength={1000} placeholder={safeReplyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy === true || !safeCommentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy === true ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{safeStr(commentError, 300) && <div className="mb-3 text-xs text-[var(--danger)] font-arabic-body flex justify-between gap-2"><span>{safeStr(commentError, 300)}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
                         {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.map((comment) => {
                             const parent = comment.parent_id ? comments.find((c) => c.id === comment.parent_id) : null;
                             return <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${comment.parent_id ? "ms-4 border-s-2 border-[var(--primary)]/30" : ""} ${safeId(new URLSearchParams(location.search).get("comment")) === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}>{comment.parent_id && <p className="text-[11px] text-[var(--text-muted)] font-arabic mb-1">{tr("رد على")} {parent ? (parent.author.name || tr("مستخدم")) : tr("تعليق سابق")}</p>}<CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} /></div>;
                         })}</div>}
                         {Number.isInteger(commentsTotal) && comments.length < commentsTotal && (
-                            <button data-testid="comments-load-more" onClick={loadMoreComments} disabled={commentsBusy} className="mt-4 w-full rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm disabled:opacity-50">
+                            <button data-testid="comments-load-more" onClick={loadMoreComments} disabled={commentsBusy} className="mt-4 w-full rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm disabled:opacity-50">
                                 {commentsBusy ? tr("جارٍ التحميل...") : `${tr("تحميل المزيد من التعليقات")} (${comments.length}/${commentsTotal})`}
                             </button>
                         )}
@@ -1160,7 +1189,7 @@ export default function ListingDetail() {
                     }
                 }} />
             {showOffer && (
-                <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدم عرض سعر")}>
+                <div className="fixed inset-0 z-[70] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدم عرض سعر")}>
                     <form onSubmit={submitOffer} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                         <div className="flex items-center justify-between mb-4">
                             <div><h2 className="font-black text-lg text-[var(--text)]">{tr("قدم عرض سعر")}</h2><p className="text-xs text-[var(--text-muted)] mt-1">{listing.title}</p></div>
@@ -1181,19 +1210,19 @@ export default function ListingDetail() {
             {/* Sticky bottom CTA bar — fills the space left by the hidden
                 BottomNav. Auctions show "مزايدة الآن", regular listings show
                 "تواصل مع البائع". Hidden for the owner of the listing. */}
-            {!isOwner && listing.seller && listing.seller.id && (
-                <div data-testid="listing-sticky-cta" className="fixed inset-x-0 bottom-0 z-40 bg-[var(--surface)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-[0_-4px_18px_rgba(0,0,0,0.08)]">
-                    <div className="max-w-7xl mx-auto px-3 py-3 flex items-stretch gap-2" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0) + 12px)" }}>
-                        <button data-testid="listing-sticky-favorite-btn" onClick={toggleFav} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")} className={`shrink-0 w-12 rounded-2xl flex items-center justify-center border transition-colors ${fav ? "bg-red-500/10 text-red-600 border-red-200" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border-[var(--border)]"}`}>
+            {!isOwner && listing.seller && listing.seller.id && !keyboardOpen && (
+                <div data-testid="listing-sticky-cta" className="fixed inset-x-0 bottom-0 z-40 bg-[var(--surface)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-lg">
+                    <div className="max-w-7xl mx-auto px-[14px] py-3 flex items-stretch gap-2" style={{ paddingBottom: "calc(var(--safe-bottom) + 12px)" }}>
+                        <button data-testid="listing-sticky-favorite-btn" onClick={toggleFav} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")} className={`shrink-0 w-12 rounded-full min-h-12 flex items-center justify-center border transition-colors ${fav ? "bg-[var(--danger)]/10 text-[var(--notify)] border-[var(--danger)]/40" : "bg-[var(--surface-sunken)] text-[var(--text-muted)] border-[var(--border)]"}`}>
                             <Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} />
                         </button>
                         {(hasPhone || phone) && !isAuction && (
-                            <button type="button" data-testid="listing-sticky-call-btn" onClick={callSeller} disabled={revealBusy === true} aria-label={tr("اتصال مباشر")} title={tr("اتصال مباشر")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[var(--success)] text-white disabled:opacity-60">
-                                <Phone className="w-5 h-5" />
+                            <button type="button" data-testid="listing-sticky-call-btn" onClick={callSeller} disabled={revealBusy === true} aria-label={tr("اتصال مباشر")} title={tr("اتصال مباشر")} className="shrink-0 min-h-12 px-4 rounded-full flex items-center justify-center gap-1.5 bg-[var(--success)] text-[var(--on-success)] font-arabic font-bold text-sm disabled:opacity-60">
+                                <Phone className="w-5 h-5" /><span className="hidden min-[400px]:inline">{tr("اتصال مباشر")}</span>
                             </button>
                         )}
                         {(hasPhone || phone) && !isAuction && (
-                            <button type="button" data-testid="listing-sticky-whatsapp-btn" onClick={whatsappSeller} disabled={revealBusy === true} aria-label={t("whatsapp")} title={t("whatsapp")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[#25D366] text-white disabled:opacity-60">
+                            <button type="button" data-testid="listing-sticky-whatsapp-btn" onClick={whatsappSeller} disabled={revealBusy === true} aria-label={t("whatsapp")} title={t("whatsapp")} className="shrink-0 w-12 min-h-12 rounded-full flex items-center justify-center bg-[var(--success)] text-[var(--on-success)] disabled:opacity-60">
                                 <MessageCircle className="w-5 h-5" />
                             </button>
                         )}
@@ -1201,7 +1230,7 @@ export default function ListingDetail() {
                             <button
                                 data-testid="listing-sticky-apply-btn"
                                 onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; } setShowApply(true); }}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-4 rounded-2xl font-arabic font-black text-base shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
                             >
                                 <Send className="w-5 h-5" /> {tr("قدّم الآن")}
                             </button>
@@ -1209,7 +1238,7 @@ export default function ListingDetail() {
                             <button
                                 data-testid="listing-sticky-bid-btn"
                                 onClick={() => document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" })}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--accent)] hover:opacity-95 text-white py-4 rounded-2xl font-arabic font-black text-base shadow-lg shadow-[var(--accent)]/40 active:scale-[0.98] transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--accent)]/40 active:scale-[0.98] transition-all"
                             >
                                 <Gavel className="w-5 h-5" /> {tr("مزايدة الآن")}
                             </button>
@@ -1220,7 +1249,7 @@ export default function ListingDetail() {
                                     if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; }
                                     if (listing.seller && listing.seller.id) nav(`/chat?to=${listing.seller.id}&listing_id=${listing.id}`);
                                 }}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-4 rounded-2xl font-arabic font-black text-base shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
                             >
                                 <MessageCircle className="w-5 h-5" /> {priceInfo.isService ? tr("اطلب الخدمة") : (isSeekerListing(listing) ? tr("تواصل") : tr("تواصل مع البائع"))}
                             </button>
@@ -1243,6 +1272,6 @@ function CommentCard(props) {
     const onReport = isObj(props) && typeof props.onReport === "function" ? props.onReport : () => {};
     if (!comment) return null;
     const mine = !!(user && user.id && comment.user_id && user.id === comment.user_id);
-    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author.name || tr("مستخدم")}</span>{comment.author.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary)]" />}<span className="text-xs text-[var(--text-muted)] font-latin ms-auto">{comment.created_at ? new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-xs font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-red-600"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}</div>}</div>;
+    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author.name || tr("مستخدم")}</span>{comment.author.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary-text)]" />}<span className="text-xs text-[var(--text-muted)] font-latin ms-auto">{comment.created_at ? new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-xs font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary-text)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-[var(--danger)]"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}</div>}</div>;
 }
 

@@ -101,37 +101,37 @@ export default function CoinsPage() {
       <p className="text-xs leading-5 text-[var(--text-muted)] font-arabic-body mb-5">{tr("عملات مكتسبة فقط بالإحالة والدعوة — لا شراء ولا شحن ولا محفظة نقدية.")}</p>
 
       {loadError && (
-        <div role="alert" data-testid="coins-load-error" className="bg-[var(--surface)] border border-[var(--danger,#EF4444)] rounded-2xl p-4 mb-5 flex items-center gap-3">
+        <div role="alert" data-testid="coins-load-error" className="bg-[var(--surface)] border border-[var(--danger)] rounded-2xl p-4 mb-5 flex items-center gap-3">
           <p className="flex-1 font-arabic-body text-sm text-[var(--text)]">{tr("تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى.")}</p>
           <button onClick={load} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-full font-arabic font-bold text-sm shrink-0">{tr("إعادة المحاولة")}</button>
         </div>
       )}
 
-      <section className="bg-gradient-to-br from-amber-50 to-yellow-50 dark:from-amber-900/25 dark:to-yellow-900/15 rounded-3xl p-6 border border-amber-300/50 mb-5" data-testid="coins-balance-card">
+      <section className="bg-[var(--primary)]     rounded-3xl p-6 border border-[var(--warning)]/50 mb-5" data-testid="coins-balance-card">
         <div className="flex items-center gap-2 mb-2">
-          <CoinsIcon className="w-5 h-5 text-amber-700 dark:text-amber-300" />
+          <CoinsIcon className="w-5 h-5 text-[var(--warning)]" />
           <span className="font-arabic-body text-sm text-[var(--text)]">{tr("رصيد العملات المكتسبة")}</span>
         </div>
-        <div className="font-latin font-black text-4xl sm:text-5xl mb-1 tabular-nums text-amber-700 dark:text-amber-300" data-testid="coins-balance">
+        <div className="font-latin font-black text-4xl sm:text-5xl mb-1 tabular-nums text-[var(--warning)]" data-testid="coins-balance">
           {loading ? "—" : coins?.balance != null ? num(coins.balance) : "—"}
         </div>
         {coins?.expiringSoonAmount > 0 && coins.expiringSoonAt && (
-          <p className="text-xs leading-5 font-arabic-body text-amber-700 dark:text-amber-300" data-testid="coins-expiring-soon">
+          <p className="text-xs leading-5 font-arabic-body text-[var(--warning)]" data-testid="coins-expiring-soon">
             {fill(tr("ينتهي التمييز في {date}"), { date: dateTime(coins.expiringSoonAt) })}
           </p>
         )}
-        <Link to="/my-listings" data-testid="coins-upgrade-link" className="inline-flex items-center gap-1.5 mt-3 bg-amber-500 text-white px-4 py-2 rounded-full font-arabic font-bold text-sm">
+        <Link to="/my-listings" data-testid="coins-upgrade-link" className="inline-flex items-center gap-1.5 mt-3 bg-[var(--warning)] text-[var(--on-warning)] px-4 py-2 rounded-full font-arabic font-bold text-sm">
           <Sparkles className="w-4 h-4" />{tr("ترقية الإعلان بالعملات المكتسبة")}
         </Link>
       </section>
 
       <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-5 mb-5" data-testid="referral-card">
         <div className="flex items-center gap-2 mb-3">
-          <Gift className="w-5 h-5 text-[var(--primary)]" />
+          <Gift className="w-5 h-5 text-[var(--primary-text)]" />
           <h2 className="font-arabic font-black text-base text-[var(--text)]">{tr("رابط الدعوة")}</h2>
         </div>
         <ul className="space-y-1.5 text-sm font-arabic-body text-[var(--text)] mb-4">
-          <li className="flex gap-2"><Users className="w-4 h-4 mt-0.5 shrink-0 text-[var(--primary)]" />
+          <li className="flex gap-2"><Users className="w-4 h-4 mt-0.5 shrink-0 text-[var(--primary-text)]" />
             <span data-testid="referral-reward">
               {coins?.rewardCoins != null
                 ? fill(tr("مكافأة الدعوة المؤهلة: {n} عملة لك"), { n: num(coins.rewardCoins) })
@@ -151,7 +151,7 @@ export default function CoinsPage() {
         {referral?.code && (
           <div className="flex items-center gap-2 mb-2">
             <span className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("كود الدعوة")}</span>
-            <span className="font-mono font-black text-sm text-[var(--primary)]" data-testid="referral-code">{referral.code}</span>
+            <span className="font-mono font-black text-sm text-[var(--primary-text)]" data-testid="referral-code">{referral.code}</span>
           </div>
         )}
         <div className="flex items-center gap-2">
@@ -181,14 +181,14 @@ export default function CoinsPage() {
               const positive = tx.amount > 0;
               return (
                 <div key={tx.id} className="px-4 py-3 flex items-center gap-3" data-testid={`coins-tx-${tx.id}`}>
-                  <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${positive ? "bg-emerald-500/15 text-emerald-600" : "bg-red-500/15 text-red-600"}`}>
+                  <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${positive ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--danger)]/15 text-[var(--danger)]"}`}>
                     {positive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{tr(purposeLabelKey(tx))}</div>
-                    <div className="font-arabic-body text-[10px] text-[var(--text-muted)]">{dateTime(tx.createdAt)}</div>
+                    <div className="font-arabic-body text-[11px] text-[var(--text-muted)]">{dateTime(tx.createdAt)}</div>
                   </div>
-                  <div className={`font-latin font-black text-base tabular-nums ${positive ? "text-emerald-600" : "text-red-600"}`}>
+                  <div className={`font-latin font-black text-base tabular-nums ${positive ? "text-[var(--success)]" : "text-[var(--danger)]"}`}>
                     {positive ? "+" : ""}{num(tx.amount)}
                   </div>
                 </div>

@@ -210,7 +210,7 @@ export default function MarketReportPage({ kind }) {
         [tr("أدنى سعر معلن"), data.price_min],
         [tr("أعلى سعر معلن"), data.price_max],
     ].filter(([, value]) => value != null) : [];
-    const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors";
+    const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary-text)] transition-colors";
 
     return (
         <>
@@ -226,7 +226,7 @@ export default function MarketReportPage({ kind }) {
                 data-testid={`market-report-${safeKind}`}>
                 <nav aria-label={tr("مسار التنقل")}
                     className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)] mb-3">
-                    <Link to="/" className="hover:text-[var(--primary)]">
+                    <Link to="/" className="hover:text-[var(--primary-text)]">
                         {tr("الرئيسية")}
                     </Link>
                     <span aria-hidden="true">/</span>
@@ -367,8 +367,8 @@ export default function MarketReportPage({ kind }) {
 
                 {state === "error" && (
                     <div data-testid="report-error"
-                        className="mt-4 bg-[var(--surface)] rounded-2xl p-10 text-center border border-red-500/30">
-                        <p className="text-red-700 font-arabic-body mb-4">
+                        className="mt-4 bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--danger)]/30">
+                        <p className="text-[var(--danger)] font-arabic-body mb-4">
                             {tr("تعذر تحميل البيانات")}
                         </p>
                         <button data-testid="report-retry"

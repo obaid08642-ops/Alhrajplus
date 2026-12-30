@@ -25,6 +25,7 @@ import { VoiceCallHistoryPanel, StorefrontSettingsForm, AiAssistantHistoryPanel 
 import SessionUnknownCard from "@/components/account/SessionUnknownCard";
 import { formatAuthError } from "@/lib/authErrors";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
+import { Skeleton } from "@/components/ui";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
@@ -107,16 +108,16 @@ function CountryCard() {
     const safeCountryCode = COUNTRIES.some((c) => c.code === country) ? country : "SA";
     const current = COUNTRIES.find((c) => c.code === safeCountryCode) || COUNTRIES[0];
     return (
-        <div className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 rounded-3xl p-5 border-2 border-emerald-300/40 mb-6">
+        <div className="bg-[var(--primary-tint-bg)]     rounded-[20px] p-5 border-2 border-[var(--success)]/40 mb-6">
             <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-white/80 dark:bg-black/30 flex items-center justify-center text-2xl shadow-sm">{current.flag}</div>
+                <div className="w-12 h-12 rounded-2xl bg-[var(--surface)]/80  flex items-center justify-center text-2xl shadow-sm">{current.flag}</div>
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-black text-base text-[var(--text)] flex items-center gap-1.5">
-                        <Globe className="w-4 h-4 text-emerald-600" /> {tr("دولة التصفح")}
+                        <Globe className="w-4 h-4 text-[var(--success)]" /> {tr("دولة التصفح")}
                     </div>
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{tr("تغيّر الإعلانات المعروضة فقط، ولا تغيّر دولة حسابك أو مدينتك.")}</div>
                 </div>
-                <button data-testid="profile-change-country-btn" onClick={() => setOpen((o) => o !== true)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-full font-arabic font-black text-sm">
+                <button data-testid="profile-change-country-btn" onClick={() => setOpen((o) => o !== true)} className="bg-[var(--success)] hover:bg-[var(--success)] text-[var(--on-success)] px-4 py-2.5 rounded-full font-arabic font-black text-sm">
                     {current.name_ar}
                 </button>
             </div>
@@ -127,7 +128,7 @@ function CountryCard() {
                             key={c.code}
                             data-testid={`profile-country-pick-${c.code}`}
                             onClick={() => { if (COUNTRIES.some((x) => x.code === c.code)) setCountry(c.code); setOpen(false); }}
-                            className={`rounded-xl py-2 px-2 flex flex-col items-center gap-1 border-2 transition-all ${safeCountryCode === c.code ? "border-emerald-500 bg-emerald-100 dark:bg-emerald-900/30" : "border-[var(--border)] bg-[var(--surface)] hover:border-emerald-400"}`}
+                            className={`rounded-xl py-2 px-2 flex flex-col items-center gap-1 border-2 transition-all ${safeCountryCode === c.code ? "border-[var(--success)]/60 bg-[var(--success)]/10 " : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--success)]/40"}`}
                         >
                             <span className="text-2xl">{c.flag}</span>
                             <span className="text-[11px] font-arabic font-bold text-[var(--text)]">{c.name_ar}</span>
@@ -195,7 +196,7 @@ function ProfileLocationCard() {
 
     if (!user || !cc) return null;
     return (
-        <div className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] mb-6" data-testid="profile-location-card">
+        <div className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] mb-6" data-testid="profile-location-card">
             <div className="font-arabic font-black text-base text-[var(--text)] mb-1">{tr("مدينتك")}</div>
             <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-3">
                 {tr("تُستخدم لاقتراح موقع إعلاناتك الجديدة وعرض القريب منك.")}
@@ -300,7 +301,12 @@ export default function ProfilePage() {
         finally { releaseAction(`remove:${listingId}`); }
     };
 
-    if (loading === true && sessionState === "checking") return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
+    if (loading === true && sessionState === "checking") return (
+        <div data-testid="profile-loading-skeleton" className="max-w-5xl mx-auto px-[14px] sm:px-6 py-6 pb-24" role="status" aria-label={t("loading")}>
+            <div className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] mb-6"><Skeleton variant="list" lines={2} /></div>
+            <div className="bg-[var(--surface)] rounded-[20px] border border-[var(--border)] overflow-hidden"><Skeleton variant="list" lines={5} /></div>
+        </div>
+    );
     // Offline/5xx with no cached account is NOT a guest profile.
     if (!user && sessionState === "unknown") return <SessionUnknownCard />;
 
@@ -308,7 +314,7 @@ export default function ProfilePage() {
     // welcome + login/register instead of redirecting to /login.
     if (!user) return (
         <div data-testid="profile-guest" className="max-w-5xl mx-auto px-3 sm:px-6 py-4 pb-24">
-            <div className="bg-[var(--surface)] rounded-3xl p-5 sm:p-8 border border-[var(--border)] text-center">
+            <div className="bg-[var(--surface)] rounded-[20px] p-5 sm:p-8 border border-[var(--border)] text-center">
                 <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center">
                     <User className="w-8 h-8 sm:w-9 sm:h-9" />
                 </div>
@@ -319,7 +325,7 @@ export default function ProfilePage() {
                     <Link to={`/register?returnTo=${encodeURIComponent("/profile")}`} data-testid="profile-guest-register-btn" className="inline-block border border-[var(--border)] text-[var(--text)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("حساب جديد")}</Link>
                 </div>
                 <div className="flex items-center justify-center gap-4 mt-5 text-xs font-arabic-body">
-                    <Link to="/settings" data-testid="profile-guest-settings" className="text-[var(--primary)] font-bold">{tr("الإعدادات واللغة والدولة")}</Link>
+                    <Link to="/settings" data-testid="profile-guest-settings" className="text-[var(--primary-text)] font-bold">{tr("الإعدادات واللغة والدولة")}</Link>
                     <Link to="/terms" className="text-[var(--text-muted)]">{tr("الشروط والأحكام")}</Link>
                     <Link to="/privacy" className="text-[var(--text-muted)]">{tr("سياسة الخصوصية")}</Link>
                     <Link to="/contact" className="text-[var(--text-muted)]">{tr("تواصل معنا")}</Link>
@@ -330,7 +336,7 @@ export default function ProfilePage() {
 
     return (
         <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 pb-24">
-            <div className="bg-[var(--surface)] rounded-3xl p-5 sm:p-8 border border-[var(--border)] mb-6">
+            <div className="bg-[var(--surface)] rounded-[20px] p-5 sm:p-8 border border-[var(--border)] mb-6">
                 <div className="flex items-center gap-4">
                     {user.avatar_url ? (
                         <img src={user.avatar_url} alt="" data-testid="profile-avatar" className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover" />
@@ -342,7 +348,7 @@ export default function ProfilePage() {
                     <div className="flex-1">
                         <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] flex items-center gap-2">
                             {user.name}
-                            {user.verified && <Star className="w-5 h-5 fill-[var(--primary)] text-[var(--primary)]" />}
+                            {user.verified && <Star className="w-5 h-5 fill-[var(--primary)] text-[var(--primary-text)]" />}
                         </h1>
                         <p className="text-sm text-[var(--text-muted)] font-arabic-body">{user.email}</p>
                         <PhoneEditor user={user} onUpdated={updateUser} />
@@ -366,8 +372,8 @@ export default function ProfilePage() {
             </div>
 
             {safeVerification && (
-                <div data-testid="profile-verification-card" className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] mb-6 flex items-center gap-3">
-                    <Shield className="w-6 h-6 text-[var(--primary)]" />
+                <div data-testid="profile-verification-card" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] mb-6 flex items-center gap-3">
+                    <Shield className="w-6 h-6 text-[var(--primary-text)]" />
                     <div className="flex-1">
                         <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("مستوى التوثيق")}</h3>
                         <p className="text-xs text-[var(--text-muted)] font-arabic-body">
@@ -392,49 +398,49 @@ export default function ProfilePage() {
             </div>
 
             {/* Quick menu — Settings / About / Terms / Contact / Logout */}
-            <div className="bg-[var(--surface)] rounded-3xl border border-[var(--border)] mb-6 overflow-hidden">
-                <Link to="/favorites" data-testid="menu-favorites" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Heart className="w-5 h-5 text-red-500" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("المفضلة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/coins" data-testid="menu-coins" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Sparkles className="w-5 h-5 text-amber-600" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("العملات المكتسبة والدعوات")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/price-alerts" data-testid="menu-price-alerts" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Bell className="w-5 h-5 text-amber-600" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("تنبيهات الأسعار")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/watchlist" data-testid="menu-watchlist" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Bell className="w-5 h-5 text-amber-600" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("قائمة المتابعة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/seller-dashboard" data-testid="menu-seller-dashboard" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><LayoutDashboard className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("لوحة البائع")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/my-reports" data-testid="menu-my-reports" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Flag className="w-5 h-5 text-[var(--warning)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("بلاغاتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/viewings" data-testid="menu-viewings" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><CalendarClock className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مواعيد المعاينة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/adjacent" data-testid="menu-adjacent" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><CalendarClock className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الحزم والحجز والإيجار والمقايضة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/trust" data-testid="menu-trust" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><CalendarClock className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مركز الثقة — التقييم الأعمى والجدية والتوثيق")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/offers" data-testid="menu-offers" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Tag className="w-5 h-5 text-[var(--accent)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("العروض والمفاوضات")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/following" data-testid="menu-following" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Users className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("متابعاتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/saved-searches" data-testid="menu-saved-searches" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Bookmark className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الأبحاث المحفوظة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/hidden-listings" data-testid="menu-hidden-listings" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><EyeOff className="w-5 h-5 text-[var(--text-muted)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الإعلانات المخفية")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/my-cars" data-testid="menu-my-cars" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Car className="w-5 h-5 text-sky-500" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("ملف سيارتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/seller-tools" data-testid="menu-seller-tools" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Settings className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("أدوات البائع والبحث")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/buy-requests" data-testid="menu-buy-requests" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Tag className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("طلبات الشراء")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/my-applications" data-testid="menu-my-applications" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><FileText className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("تقديماتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/guides" data-testid="menu-guides" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Info className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("أدلة الشراء الآمن")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/verify-seller" data-testid="menu-verify-seller" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Shield className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق من البائع")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/compare" data-testid="menu-compare" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Info className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مقارنة منصات الإعلانات المبوبة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
+            <div className="bg-[var(--surface)] rounded-[20px] border border-[var(--border)] mb-6 overflow-hidden">
+                <Link to="/favorites" data-testid="menu-favorites" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Heart className="w-5 h-5 text-[var(--danger)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("المفضلة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/coins" data-testid="menu-coins" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Sparkles className="w-5 h-5 text-[var(--warning)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("العملات المكتسبة والدعوات")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/price-alerts" data-testid="menu-price-alerts" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Bell className="w-5 h-5 text-[var(--warning)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("تنبيهات الأسعار")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/watchlist" data-testid="menu-watchlist" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Bell className="w-5 h-5 text-[var(--warning)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("قائمة المتابعة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/seller-dashboard" data-testid="menu-seller-dashboard" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><LayoutDashboard className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("لوحة البائع")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/my-reports" data-testid="menu-my-reports" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Flag className="w-5 h-5 text-[var(--warning)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("بلاغاتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/viewings" data-testid="menu-viewings" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><CalendarClock className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مواعيد المعاينة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/adjacent" data-testid="menu-adjacent" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><CalendarClock className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الحزم والحجز والإيجار والمقايضة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/trust" data-testid="menu-trust" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><CalendarClock className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مركز الثقة — التقييم الأعمى والجدية والتوثيق")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/offers" data-testid="menu-offers" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Tag className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("العروض والمفاوضات")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/following" data-testid="menu-following" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Users className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("متابعاتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/saved-searches" data-testid="menu-saved-searches" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Bookmark className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الأبحاث المحفوظة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/hidden-listings" data-testid="menu-hidden-listings" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><EyeOff className="w-5 h-5 text-[var(--text-muted)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الإعلانات المخفية")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/my-cars" data-testid="menu-my-cars" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Car className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("ملف سيارتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/seller-tools" data-testid="menu-seller-tools" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Settings className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("أدوات البائع والبحث")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/buy-requests" data-testid="menu-buy-requests" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Tag className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("طلبات الشراء")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/my-applications" data-testid="menu-my-applications" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><FileText className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("تقديماتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/guides" data-testid="menu-guides" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Info className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("أدلة الشراء الآمن")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/verify-seller" data-testid="menu-verify-seller" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Shield className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق من البائع")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
+                <Link to="/compare" data-testid="menu-compare" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Info className="w-5 h-5 text-[var(--primary-text)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مقارنة منصات الإعلانات المبوبة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" /></Link>
                 <Link to="/notifications" data-testid="menu-notifications" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
-                    <Bell className="w-5 h-5 text-[var(--primary)]" />
+                    <Bell className="w-5 h-5 text-[var(--primary-text)]" />
                     <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الإشعارات")}</span>
-                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
+                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" />
                 </Link>
                 <Link to="/settings" data-testid="menu-settings" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
-                    <Settings className="w-5 h-5 text-[var(--primary)]" />
+                    <Settings className="w-5 h-5 text-[var(--primary-text)]" />
                     <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الإعدادات")}</span>
-                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
+                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" />
                 </Link>
                 {isAdmin && (
                     <Link to="/admin" data-testid="menu-admin-dashboard" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] bg-[var(--accent)]/10 hover:bg-[var(--accent)]/20 transition-colors">
-                        <Shield className="w-5 h-5 text-[var(--accent)]" />
+                        <Shield className="w-5 h-5 text-[var(--primary-text)]" />
                         <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{t("admin_panel")}</span>
-                        <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
+                        <ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" />
                     </Link>
                 )}
                 {adminMfaRequired && (
-                    <Link to="/settings?security=mfa" data-testid="menu-admin-mfa-required" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] bg-amber-500/10 hover:bg-amber-500/20 transition-colors">
-                        <Shield className="w-5 h-5 text-amber-600" />
+                    <Link to="/settings?security=mfa" data-testid="menu-admin-mfa-required" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] bg-[var(--warning)]/10 hover:bg-[var(--warning)]/20 transition-colors">
+                        <Shield className="w-5 h-5 text-[var(--warning)]" />
                         <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("فعّل التحقق بخطوتين للدخول إلى لوحة الإدارة")}</span>
-                        <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
+                        <ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180 shrink-0" aria-hidden="true" />
                     </Link>
                 )}
             </div>
@@ -453,7 +459,7 @@ export default function ProfilePage() {
                 <button data-testid="tab-favorites" onClick={() => setTab("favorites")} className={`flex-1 sm:flex-none px-5 py-2.5 rounded-full font-arabic font-bold text-sm flex items-center justify-center gap-2 ${safeTab === "favorites" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "bg-[var(--surface)] text-[var(--text)] border border-[var(--border)]"}`}>
                     <Heart className="w-4 h-4" /> {t("favorites")}
                 </button>
-                <button data-testid="tab-offers" onClick={() => setTab("offers")} className={`flex-1 sm:flex-none px-5 py-2.5 rounded-full font-arabic font-bold text-sm flex items-center justify-center gap-2 ${safeTab === "offers" ? "bg-[var(--accent)] text-[var(--secondary)]" : "bg-[var(--surface)] text-[var(--text)] border border-[var(--border)]"}`}>
+                <button data-testid="tab-offers" onClick={() => setTab("offers")} className={`flex-1 sm:flex-none px-5 py-2.5 rounded-full font-arabic font-bold text-sm flex items-center justify-center gap-2 ${safeTab === "offers" ? "bg-[var(--lime)] text-[var(--on-lime)]" : "bg-[var(--surface)] text-[var(--text)] border border-[var(--border)]"}`}>
                     <Tag className="w-4 h-4" /> {tr("العروض")}
                 </button>
             </div>
@@ -475,14 +481,14 @@ export default function ProfilePage() {
                         {safeMyListings.map((l) => (
                             <div key={l.id} className="relative group">
                                 <ListingCard listing={l} compact />
-                                <div className="mt-1 px-1 flex items-center justify-between gap-2 text-[10px] font-arabic-body text-[var(--text-muted)]" data-testid={`my-listing-meta-${l.id}`}>
+                                <div className="mt-1 px-1 flex items-center justify-between gap-2 text-[11px] font-arabic-body text-[var(--text-muted)]" data-testid={`my-listing-meta-${l.id}`}>
                                     <span className="truncate">{l.subcategory_label || l.category_label || tr("إعلان")}</span>
-                                    <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${listingStatusTone(l.status) === "positive" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : listingStatusTone(l.status) === "negative" ? "bg-red-500/10 text-red-700 dark:text-red-300" : listingStatusTone(l.status) === "info" ? "bg-sky-500/10 text-sky-700 dark:text-sky-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}>{tr(listingStatusLabelAr(l.status, l.status_label))}</span>
+                                    <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${listingStatusTone(l.status) === "positive" ? "bg-[var(--success)]/10 text-[var(--success)] " : listingStatusTone(l.status) === "negative" ? "bg-[var(--danger)]/10 text-[var(--danger)] " : listingStatusTone(l.status) === "info" ? "bg-[var(--primary)]/10 text-[var(--primary-text)] " : "bg-[var(--warning)]/10 text-[var(--warning)] "}`}>{tr(listingStatusLabelAr(l.status, l.status_label))}</span>
                                 </div>
                                 {l.status === "active" && <div className="absolute inset-x-2 bottom-6 z-10 flex gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                                    <button type="button" data-testid={`upgrade-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setUpgradeListing(l); }} className="flex-1 bg-amber-500/95 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{featuredState(l).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}</button>
+                                    <button type="button" data-testid={`upgrade-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setUpgradeListing(l); }} className="flex-1 bg-[var(--warning)] text-[var(--on-warning)] px-2 py-1.5 rounded-full min-h-11 text-[11px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{featuredState(l).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}</button>
                                 </div>}
-                                <button data-testid={`del-listing-${l.id}`} aria-label={tr("حذف الإعلان")} onClick={() => removeListing(l.id)} className="absolute top-2 left-2 z-20 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
+                                <button data-testid={`del-listing-${l.id}`} aria-label={tr("حذف الإعلان")} onClick={() => removeListing(l.id)} className="absolute top-2 start-2 z-20 w-11 h-11 bg-[var(--danger)] text-[var(--on-danger)] rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
                                     <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                             </div>
@@ -509,30 +515,30 @@ export default function ProfilePage() {
                     <div className="space-y-3">
                         {safeOffers.map((offer) => (
                             <Link key={offer.id} to={offer.listing_id ? `/listing/${offer.listing_id}` : "/profile"} className="flex items-center gap-3 bg-[var(--surface)] rounded-2xl p-3 border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
-                                {offer.listing && offer.listing.images[0] ? <img src={offer.listing.images[0]} alt={offer.listing.title || ""} loading="lazy" decoding="async" width={64} height={64} className="w-16 h-16 rounded-xl object-cover" /> : <div className="w-16 h-16 rounded-xl bg-[var(--surface-elevated)] flex items-center justify-center"><Tag className="w-5 h-5 text-[var(--primary)]" /></div>}
+                                {offer.listing && offer.listing.images[0] ? <img src={offer.listing.images[0]} alt={offer.listing.title || ""} loading="lazy" decoding="async" width={64} height={64} className="w-16 h-16 rounded-xl object-cover" /> : <div className="w-16 h-16 rounded-xl bg-[var(--surface-elevated)] flex items-center justify-center"><Tag className="w-5 h-5 text-[var(--primary-text)]" /></div>}
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{(offer.listing && offer.listing.title) || tr("إعلان غير متاح")}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{offer.is_seller ? tr("عرض وارد") : tr("عرضي")} · {offer.amount.toLocaleString()} {offer.currency || ""}</div>
-                                    {offer.expires_at && ["pending", "countered"].includes(offer.status) && <div className="text-[10px] text-amber-600 font-arabic-body">{tr("ينتهي")}: {new Date(offer.expires_at).toLocaleString()}</div>}
+                                    {offer.expires_at && ["pending", "countered"].includes(offer.status) && <div className="text-[11px] text-[var(--warning)] font-arabic-body">{tr("ينتهي")}: {new Date(offer.expires_at).toLocaleString()}</div>}
                                 </div>
                                 <div className="flex flex-col items-end gap-1.5">
-                                    <span className={`text-[10px] font-arabic font-bold rounded-full px-2 py-1 ${offer.status === "accepted" ? "bg-emerald-100 text-emerald-700" : offer.status === "rejected" || offer.status === "expired" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{offer.status === "accepted" ? tr("مقبول") : offer.status === "rejected" ? tr("مرفوض") : offer.status === "expired" ? tr("منتهي") : offer.status === "countered" ? tr("عرض مضاد") : offer.status === "withdrawn" ? tr("مسحوب") : offer.status === "superseded" ? tr("أُغلق لقبول عرض آخر") : tr("قيد المراجعة")}</span>
+                                    <span className={`text-[11px] font-arabic font-bold rounded-full px-2 py-1 ${offer.status === "accepted" ? "bg-[var(--success)]/10 text-[var(--success)]" : offer.status === "rejected" || offer.status === "expired" ? "bg-[var(--danger)]/10 text-[var(--danger)]" : "bg-[var(--warning)]/10 text-[var(--warning)]"}`}>{offer.status === "accepted" ? tr("مقبول") : offer.status === "rejected" ? tr("مرفوض") : offer.status === "expired" ? tr("منتهي") : offer.status === "countered" ? tr("عرض مضاد") : offer.status === "withdrawn" ? tr("مسحوب") : offer.status === "superseded" ? tr("أُغلق لقبول عرض آخر") : tr("قيد المراجعة")}</span>
                                     {offer.is_seller && offer.status === "pending" && (
                                         <div className="flex gap-1">
-                                            <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "accept"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-emerald-600 text-white rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>
-                                            <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "counter"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-amber-100 text-amber-700 rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>
-                                            <button type="button" data-testid={`reject-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "reject"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-red-100 text-red-700 rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("رفض")}</button>
+                                            <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "accept"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>
+                                            <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "counter"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>
+                                            <button type="button" data-testid={`reject-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "reject"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("رفض")}</button>
                                         </div>
                                     )}
                                     {!offer.is_seller && ["pending", "countered"].includes(offer.status) && (
                                         <div className="flex gap-1">
-                                            {offer.status === "countered" && <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "accept"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-emerald-600 text-white rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>}
-                                            {offer.status === "countered" && <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "counter"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-amber-100 text-amber-700 rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>}
-                                            <button type="button" data-testid={`withdraw-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "withdraw"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-red-100 text-red-700 rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("سحب العرض")}</button>
+                                            {offer.status === "countered" && <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "accept"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>}
+                                            {offer.status === "countered" && <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "counter"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>}
+                                            <button type="button" data-testid={`withdraw-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "withdraw"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("سحب العرض")}</button>
                                         </div>
                                     )}
                                     {offer.status === "accepted" && offer.conversation_id && (
-                                        <Link to={`/chat?convo=${encodeURIComponent(offer.conversation_id)}`} onClick={(e) => e.stopPropagation()} className="text-[10px] bg-[var(--primary)]/10 text-[var(--primary)] rounded-lg px-2 py-1 font-arabic font-bold">{tr("فتح المحادثة")}</Link>
+                                        <Link to={`/chat?convo=${encodeURIComponent(offer.conversation_id)}`} onClick={(e) => e.stopPropagation()} className="text-[11px] bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-full min-h-11 px-3 py-1 inline-flex items-center font-arabic font-bold">{tr("فتح المحادثة")}</Link>
                                     )}
                                 </div>
                             </Link>
@@ -549,7 +555,7 @@ function Stat(props) {
     const value = safeNum(isObj(props) ? props.value : 0);
     return (
         <div className="bg-[var(--surface-elevated)] rounded-2xl p-3 border border-[var(--border)]">
-            <div className="font-latin font-black text-xl text-[var(--primary)]">{value}</div>
+            <div className="font-latin font-black text-xl text-[var(--primary-text)]">{value}</div>
             <div className="text-xs text-[var(--text-muted)] font-arabic-body">{label}</div>
         </div>
     );
@@ -580,6 +586,7 @@ function PhoneEditor(props) {
     const display = safePhone(user.phone_full) || safePhone(user.phone);
     const verified = user.phone_verified === true;
 
+    const linkedProviders = Array.isArray(user.linked_providers) ? user.linked_providers : [];
     const expectedChannel = tr(PHONE_PROOF_KEY);
     const start = async () => {
         if (safeBusy || cooldown > 0) return;
@@ -625,15 +632,15 @@ function PhoneEditor(props) {
                 {safeStage === "entry" && <button data-testid="profile-phone-start" onClick={start} disabled={safeBusy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("إرسال الرمز")}</button>}
             </div>
             {safeStage === "confirm" && channel === "telegram_contact" && <p data-testid="phone-telegram-pending" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_TELEGRAM_PENDING_KEY)}</p>}
-            {safeStage === "confirm" && <div className="flex items-center gap-2">{channel !== "telegram_contact" && <input aria-label={tr("رمز التحقق")} data-testid="profile-phone-code" type="text" inputMode="numeric" value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 10).replace(/\D/g, ""))} placeholder={tr("رمز التحقق")} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider" />}<button data-testid="profile-phone-confirm" onClick={confirm} disabled={safeBusy} className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("تأكيد")}</button></div>}
-            {safeError && <p className="text-[11px] font-arabic-body text-red-600">{safeError}</p>}
-            {safeStage === "confirm" && <button data-testid="profile-phone-resend" onClick={start} disabled={safeBusy || cooldown > 0} className="text-[var(--primary)] text-xs font-arabic font-bold disabled:opacity-50">{cooldown > 0 ? `${tr("إعادة إرسال الرمز")} (${cooldown})` : tr("إعادة إرسال الرمز")}</button>}
+            {safeStage === "confirm" && <div className="flex items-center gap-2">{channel !== "telegram_contact" && <input aria-label={tr("رمز التحقق")} data-testid="profile-phone-code" type="text" inputMode="numeric" value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 10).replace(/\D/g, ""))} placeholder={tr("رمز التحقق")} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider" />}<button data-testid="profile-phone-confirm" onClick={confirm} disabled={safeBusy} className="bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("تأكيد")}</button></div>}
+            {safeError && <p className="text-[11px] font-arabic-body text-[var(--danger)]">{safeError}</p>}
+            {safeStage === "confirm" && <button data-testid="profile-phone-resend" onClick={start} disabled={safeBusy || cooldown > 0} className="text-[var(--primary-text)] text-xs font-arabic font-bold disabled:opacity-50">{cooldown > 0 ? `${tr("إعادة إرسال الرمز")} (${cooldown})` : tr("إعادة إرسال الرمز")}</button>}
             <button onClick={() => { setEditing(false); setPhone(user.phone || ""); setStage("entry"); setCode(""); setError(""); setChannelInfo(null); }} className="text-[var(--text-muted)] text-xs font-arabic">{tr("إلغاء")}</button>
         </div>
     );
     return <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1 flex items-center gap-2 flex-wrap">
-        {display ? <><span className="font-latin tracking-wider">{display}</span><span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${verified ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{verified ? tr("موثّق") : tr("غير موثّق")}</span>{user.city && <span> • {safeStr(user.city, 100)}</span>}</> : <span className="text-amber-700 dark:text-amber-400">{tr("لم يتم إضافة رقم جوال")}</span>}
-        <button data-testid="profile-phone-edit" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 text-[var(--primary)] hover:underline text-[10px] font-arabic font-bold"><Edit3 className="w-3 h-3" /> {verified ? tr("تعديل الرقم") : tr("إضافة وتوثيق الجوال")}</button>
+        {display ? <><span className="font-latin tracking-wider">{display}</span><span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${verified ? "bg-[var(--success)]/10 text-[var(--success)]" : "bg-[var(--warning)]/10 text-[var(--warning)]"}`}>{verified ? tr("موثّق") : tr("غير موثّق")}</span>{user.city && <span> • {safeStr(user.city, 100)}</span>}</> : <span className="text-[var(--warning)] ">{tr("لم يتم إضافة رقم جوال")}</span>}
+        <button data-testid="profile-phone-edit" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 text-[var(--primary-text)] hover:underline text-[11px] font-arabic font-bold"><Edit3 className="w-3 h-3" /> {verified ? tr("تعديل الرقم") : tr("إضافة وتوثيق الجوال")}</button>
     </p>;
 }
 
@@ -666,7 +673,7 @@ function PwaInstallButton() {
     };
 
     if (!pwaInstallEnabled || standalone === true) return null;
-    if (validPrompt(installPrompt)) return <button type="button" data-testid="pwa-install-button" onClick={install} className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl border border-[var(--primary)] text-[var(--primary)] bg-[var(--primary)]/5 font-arabic font-bold text-sm mb-3 hover:bg-[var(--primary)]/10"><DownloadIcon className="w-4 h-4" />{tr("تثبيت نسخة الويب على جهازك")}</button>;
+    if (validPrompt(installPrompt)) return <button type="button" data-testid="pwa-install-button" onClick={install} className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl border border-[var(--primary)] text-[var(--primary-text)] bg-[var(--primary)]/5 font-arabic font-bold text-sm mb-3 hover:bg-[var(--primary)]/10"><DownloadIcon className="w-4 h-4" />{tr("تثبيت نسخة الويب على جهازك")}</button>;
     const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(safeStr(navigator.userAgent, 500));
     return isIOS ? <p className="mb-3 text-[11px] text-[var(--text-muted)] font-arabic-body">{tr("للتثبيت على iPhone أو iPad، افتح زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية». ")}</p> : null;
 }
@@ -698,9 +705,9 @@ function DownloadAppCard() {
     };
 
     return (
-        <div data-testid="profile-download-card" className="bg-gradient-to-br from-[var(--primary)]/10 via-[var(--surface)] to-[var(--accent)]/10 rounded-3xl border border-[var(--primary)]/30 p-5 mb-6">
+        <div data-testid="profile-download-card" className="bg-[var(--primary-tint-bg)] rounded-[20px] border border-[var(--primary)]/30 p-5 mb-6">
             <div className="flex items-center gap-2 mb-3">
-                <DownloadIcon className="w-5 h-5 text-[var(--primary)]" />
+                <DownloadIcon className="w-5 h-5 text-[var(--primary-text)]" />
                 <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("حمّل التطبيق")}</h3>
             </div>
             <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-4">{tr("تجربة أسرع، إشعارات فورية، ومميزات حصرية على الجوال.")}</p>
@@ -729,7 +736,7 @@ function DownloadAppCard() {
                     >
                         <s.Icon className="w-5 h-5 text-[var(--text)]" />
                         <span className="text-[11px] font-arabic font-bold text-[var(--text)]">{s.label}</span>
-                        <span className="text-[10px] text-[var(--text-muted)]">{s.url ? s.sub : tr("قريباً")}</span>
+                        <span className="text-[11px] text-[var(--text-muted)]">{s.url ? s.sub : tr("قريباً")}</span>
                     </button>
                 ))}
             </div>

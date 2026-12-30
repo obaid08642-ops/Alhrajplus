@@ -168,7 +168,7 @@ export default function GuidePage() {
         ? tr("أدلة عربية عملية للشراء والاستئجار والتوظيف بأمان.")
         : safeStr(data?.description_ar, 2000);
     const indexable = state === "ready";
-    const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors";
+    const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary-text)] transition-colors";
 
     return (
         <>
@@ -187,7 +187,7 @@ export default function GuidePage() {
                 data-testid={isIndex ? "guides-index" : "guide-page"}>
                 <nav aria-label={tr("مسار التنقل")}
                     className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)] mb-3">
-                    <Link to="/" className="hover:text-[var(--primary)]">
+                    <Link to="/" className="hover:text-[var(--primary-text)]">
                         {tr("الرئيسية")}
                     </Link>
                     <span aria-hidden="true">/</span>
@@ -198,7 +198,7 @@ export default function GuidePage() {
                     ) : (
                         <>
                             <Link to="/guides"
-                                className="hover:text-[var(--primary)]">
+                                className="hover:text-[var(--primary-text)]">
                                 {tr("أدلة الشراء")}
                             </Link>
                             <span aria-hidden="true">/</span>
@@ -223,7 +223,7 @@ export default function GuidePage() {
                             <li key={guide.slug}
                                 className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4">
                                 <Link to={guide.path}
-                                    className="font-arabic font-black text-base sm:text-lg text-[var(--text)] hover:text-[var(--primary)]">
+                                    className="font-arabic font-black text-base sm:text-lg text-[var(--text)] hover:text-[var(--primary-text)]">
                                     {guide.title_ar}
                                 </Link>
                                 <p className="mt-1 font-arabic-body text-sm text-[var(--text-muted)]">
@@ -268,7 +268,7 @@ export default function GuidePage() {
                                             <li key={guide.path}
                                                 className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-3">
                                                 <Link to={guide.path}
-                                                    className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] hover:text-[var(--primary)]">
+                                                    className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] hover:text-[var(--primary-text)]">
                                                     {guide.title_ar}
                                                 </Link>
                                                 <p className="mt-0.5 font-arabic-body text-xs text-[var(--text-muted)]">
@@ -382,8 +382,8 @@ export default function GuidePage() {
 
                 {state === "error" && (
                     <div data-testid="guide-error"
-                        className="mt-4 bg-[var(--surface)] rounded-2xl p-10 text-center border border-red-500/30">
-                        <p className="text-red-700 font-arabic-body mb-4">
+                        className="mt-4 bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--danger)]/30">
+                        <p className="text-[var(--danger)] font-arabic-body mb-4">
                             {tr("تعذر تحميل البيانات")}
                         </p>
                         <button data-testid="guide-retry"

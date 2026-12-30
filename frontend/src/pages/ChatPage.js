@@ -14,6 +14,7 @@ import { BlockStatusBanner, BlockToggleButton, ReportUserButton } from "@/compon
 import ReportDialog from "@/components/ReportDialog";
 import ChatSafetyBanner, { ChatBlockedNotice, parseChatBlocked as rawParseChatBlocked } from "@/components/ChatSafetyBanner";
 import SafetyNotice from "@/components/SafetyNotice";
+import { Skeleton, ErrorState } from "@/components/ui";
 import { ViewingProposeDialog } from "@/components/listings/TrustBits";
 import { useChatSocket as rawUseChatSocket } from "@/lib/useChatSocket";
 import {
@@ -26,6 +27,9 @@ import { createScreenQueue as rawCreateScreenQueue } from "@/lib/chatQueueWiring
 import { guestGate as rawGuestGate, createPendingAction as rawCreatePendingAction } from "@/lib/guestGate";
 import { compressImageFile as rawCompressImageFile } from "@/lib/mediaCompression";
 import { uploadSignedFile } from "@/lib/signedUpload";
+import { enqueueSyncTask } from "@/lib/syncWiring";
+import { putMediaBlob } from "@/lib/mediaBlobStore";
+import { makeIdempotencyKey } from "@/lib/syncEngine";
 import { playNotificationSound as rawPlayNotificationSound } from "@/lib/notificationSound";
 import "@/styles/chat.css";
 import { toast } from "sonner";
@@ -202,14 +206,14 @@ function linkify(text) {
                 const path = safeInternalPath(u.pathname);
                 if (!path) return part;
                 return (
-                    <Link key={i} to={path + safeStr(u.search, 1000) + safeStr(u.hash, 500)} className="underline text-[var(--primary)] break-all" data-testid="chat-msg-link">
+                    <Link key={i} to={path + safeStr(u.search, 1000) + safeStr(u.hash, 500)} className="underline text-[var(--primary-text)] break-all" data-testid="chat-msg-link">
                         {part}
                     </Link>
                 );
             }
         } catch (_) { return part; }
         return (
-            <a key={i} href={url} target="_blank" rel="noopener noreferrer" className="underline text-[var(--primary)] break-all" data-testid="chat-msg-link">
+            <a key={i} href={url} target="_blank" rel="noopener noreferrer" className="underline text-[var(--primary-text)] break-all" data-testid="chat-msg-link">
                 {part}
             </a>
         );
@@ -233,7 +237,7 @@ function VoiceNoteAudio({ src, testId }) {
                 onPlay={(e) => { try { e.currentTarget.playbackRate = rate; } catch (_) {} }} />
             <button type="button" onClick={cycle} data-testid={testId ? `${testId}-rate` : undefined}
                 aria-label={tr("سرعة تشغيل الرسالة الصوتية")}
-                className="text-xs font-bold px-1.5 py-0.5 rounded bg-black/10 hover:bg-black/20 shrink-0">
+                className="text-xs font-bold px-1.5 py-0.5 rounded bg-[var(--text)]/10 hover:bg-[var(--text)]/20 shrink-0">
                 {rate === 1 ? "1x" : rate === 1.5 ? "1.5x" : "2x"}
             </button>
         </span>
@@ -288,7 +292,7 @@ const Bubble = (props) => {
                         : (mine ? tr("مكالمة صوتية صادرة") : tr("مكالمة صوتية واردة"));
         return <div data-testid={`call-timeline-${call.id}`} className="my-3 flex items-center justify-center" role="status">
             <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-[var(--text-muted)] shadow-sm">
-                <Phone className={`w-4 h-4 ${call.status === "missed" || call.status === "rejected" ? "text-red-500" : "text-[var(--primary)]"}`} />
+                <Phone className={`w-4 h-4 ${call.status === "missed" || call.status === "rejected" ? "text-[var(--danger)]" : "text-[var(--primary-text)]"}`} />
                 <span className="text-xs font-semibold">{statusLabel}{durationLabel ? ` · ${durationLabel}` : ""}</span>
                 <span className="text-xs opacity-70">{m.ts ? new Date(m.ts).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" }) : ""}</span>
             </div>
@@ -308,7 +312,7 @@ const Bubble = (props) => {
         >
             {/* Reactions picker strip — long-press / right-click to open */}
             {showReactStrip && (
-                <div className="absolute -top-10 start-1/2 -translate-x-1/2 z-10 flex gap-1 bg-[var(--surface)] rounded-full shadow-lg px-2 py-1 border border-gray-200" data-testid={`react-strip-${m.id}`}>
+                <div className="absolute -top-10 start-1/2 -translate-x-1/2 z-10 flex gap-1 bg-[var(--surface)] rounded-full shadow-lg px-2 py-1 border border-[var(--border)]" data-testid={`react-strip-${m.id}`}>
                             {!m.deleted && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onDeleteForMe?.(m); setShowReactStrip(false); }}
@@ -340,7 +344,7 @@ const Bubble = (props) => {
                             {!mine && !m.deleted && !String(m.id).startsWith("tmp_") && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onReport?.(m); setShowReactStrip(false); }}
-                                    className="text-xs text-red-600 hover:underline px-1.5"
+                                    className="text-xs text-[var(--danger)] hover:underline px-1.5"
                                     data-testid={`report-${m.id}`}
                                 >{tr("إبلاغ عن الرسالة")}</button>
                             )}
@@ -354,7 +358,7 @@ const Bubble = (props) => {
                             {mine && !m.deleted && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onDelete?.(m); setShowReactStrip(false); }}
-                                    className="text-xs text-red-600 hover:underline px-1.5"
+                                    className="text-xs text-[var(--danger)] hover:underline px-1.5"
                                     data-testid={`delete-${m.id}`}
                                 >{tr("حذف")}</button>
                             )}
@@ -407,15 +411,15 @@ const Bubble = (props) => {
             )}
             {liveShare && (
                 <div>
-                    <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 p-1 bg-red-500/15 rounded-md border border-red-500/30">
-                        <Radio className={`w-4 h-4 text-red-500 ${(!m.location.expires_at || new Date(m.location.expires_at).getTime() > Date.now()) ? "animate-pulse" : ""}`} />
+                    <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 p-1 bg-[var(--danger)]/15 rounded-md border border-[var(--danger)]/30">
+                        <Radio className={`w-4 h-4 text-[var(--danger)] ${(!m.location.expires_at || new Date(m.location.expires_at).getTime() > Date.now()) ? "animate-pulse" : ""}`} />
                         <div>
-                            <div className="font-bold text-red-500 text-xs">{tr("موقع حي مباشر")}</div>
+                            <div className="font-bold text-[var(--danger)] text-xs">{tr("موقع حي مباشر")}</div>
                             {m.location.expires_at && <div className="text-xs opacity-70">{new Date(m.location.expires_at).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}</div>}
                         </div>
                     </a>
                     {mine && onStopLiveShare && (!m.location.expires_at || new Date(m.location.expires_at).getTime() > Date.now()) && (
-                        <button onClick={() => onStopLiveShare(m)} data-testid={`stop-live-share-${m.id}`} className="mt-1 text-xs font-bold text-red-600 hover:underline">{tr("إيقاف المشاركة")}</button>
+                        <button onClick={() => onStopLiveShare(m)} data-testid={`stop-live-share-${m.id}`} className="mt-1 text-xs font-bold text-[var(--danger)] hover:underline">{tr("إيقاف المشاركة")}</button>
                     )}
                 </div>
             )}
@@ -442,7 +446,7 @@ const Bubble = (props) => {
                 </a>
             )}
             {translation && (
-                <div className="mt-1 pt-1 border-t border-black/10 text-[12px] italic flex gap-1">
+                <div className="mt-1 pt-1 border-t border-[var(--brand-black)]/10 text-[12px] italic flex gap-1">
                     <Languages className="w-3 h-3 mt-0.5" /> {translation}
                 </div>
             )}
@@ -452,17 +456,17 @@ const Bubble = (props) => {
                         <Languages className="inline w-3 h-3" /> {isTranslating ? "..." : tr("ترجم")}
                     </button>
                 )}
-                {isPinned && <Pin className="inline w-3 h-3 text-[var(--primary)]" data-testid={`pinned-${m.id}`} />}
-                {m.starred_by.includes(myId) && <Star className="inline w-3 h-3 text-amber-500 fill-current" data-testid={`starred-${m.id}`} />}
+                {isPinned && <Pin className="inline w-3 h-3 text-[var(--primary-text)]" data-testid={`pinned-${m.id}`} />}
+                {m.starred_by.includes(myId) && <Star className="inline w-3 h-3 text-[var(--warning)] fill-current" data-testid={`starred-${m.id}`} />}
                 {m.edited_at && <span className="italic" data-testid={`edited-${m.id}`}>{tr("تم التعديل")}</span>}
                 <span>{m.ts ? new Date(m.ts).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" }) : ""}</span>
                 {mine && (
                     m.queued ? <span data-testid="chat-msg-queued" title={tr("في الانتظار")}>…</span>
-                    : m.failed ? <button type="button" onClick={() => onRetry?.(m)} className="text-red-500 font-bold hover:underline" title={tr("فشل الإرسال — اضغط لإعادة المحاولة")} data-testid={`retry-message-${m.id}`}>!</button>
+                    : m.failed ? <button type="button" onClick={() => onRetry?.(m)} className="text-[var(--danger)] font-bold hover:underline" title={tr("فشل الإرسال — اضغط لإعادة المحاولة")} data-testid={`retry-message-${m.id}`}>!</button>
                     : m.pending ? <Check className="w-3 h-3 opacity-60" />
-                    : m.read_at ? <CheckCheck className="w-3.5 h-3.5" style={{ color: "#B5E61D", strokeWidth: 3 }} />
-                    : m.delivered ? <CheckCheck className="w-3.5 h-3.5" style={{ color: "rgba(181,230,29,0.55)", strokeWidth: 3 }} />
-                    : <Check className="w-3.5 h-3.5" style={{ color: "#B5E61D", strokeWidth: 3 }} />
+                    : m.read_at ? <CheckCheck className="w-3.5 h-3.5" style={{ color: "var(--on-bubble-own)", strokeWidth: 3 }} />
+                    : m.delivered ? <CheckCheck className="w-3.5 h-3.5" style={{ color: "var(--on-bubble-own)", opacity: 0.55, strokeWidth: 3 }} />
+                    : <Check className="w-3.5 h-3.5" style={{ color: "var(--on-bubble-own)", strokeWidth: 3 }} />
                 )}
             </span>
             {/* Reactions chips — WhatsApp-style under the bubble */}
@@ -491,6 +495,8 @@ export default function ChatPage() {
     const initialListing = safeId(searchParams.get("listing")) || safeId(searchParams.get("listing_id"));
 
     const [rawConvos, setConvos] = useState([]);
+    const [convosState, setConvosState] = useState("loading"); // loading|ready|error (batch 4 explicit states)
+    const [convosRetry, setConvosRetry] = useState(0);
     const [rawActiveConvoId, setActiveConvoId] = useState(null);
     const [rawActiveOther, setActiveOther] = useState(null);
     const [rawMessages, setMessages] = useState([]);
@@ -808,6 +814,7 @@ export default function ChatPage() {
         const loadConversations = async () => {
             try {
                 const { data } = await api.get("/chat/conversations", { params: showArchived === true ? { archived: 1 } : {} });
+                setConvosState("ready");
                 const list = cleanConvos(Array.isArray(data) ? data : (isObj(data) && Array.isArray(data.conversations) ? data.conversations : itemsOf(data)));
                 setConvos(list);
                 if (initialConvo && !initialTo) {
@@ -836,14 +843,18 @@ export default function ChatPage() {
                         setActiveOther({ id: initialTo, name: tr("البائع") });
                     }
                 }
-            } catch (_) { /* WS events remain authoritative when available */ }
+            } catch (_) {
+                // Explicit error, never rendered as an empty inbox;
+                // a populated list stays usable on a failed refresh.
+                setConvosState((prev) => (prev === "ready" ? prev : "error"));
+            }
         };
         loadConversations();
         // REST fallback keeps the inbox live on hosts that do not provide
         // Redis fan-out or when a browser/network blocks WebSocket upgrades.
         const timer = setInterval(() => { if (!connected) loadConversations(); }, 8000);
         return () => clearInterval(timer);
-    }, [user, initialTo, initialConvo, initialListing, tr, connected, showArchived]);
+    }, [user, initialTo, initialConvo, initialListing, tr, connected, showArchived, convosRetry]);
 
     // ----------- Load messages once when convo opens -----------
     const [loadingOlder, setLoadingOlder] = useState(false);
@@ -881,8 +892,16 @@ export default function ChatPage() {
             if (seq > 0) {
                 wsSend({ type: "read", convo_id: activeConvoId, seq });
                 const body = receiptsBody(seq);
-                if (body) api.put(`/chat/conversations/${activeConvoId}/state`, body).catch(() => {});
+                // Optimistic read: badge clears now; if the receipt
+                // fails, reconcile from the server (rollback) instead
+                // of leaving a false zero.
                 setConvos((cs) => cleanConvos(cs).map((c) => c.id === activeConvoId ? { ...c, unread: 0, unread_count: 0 } : c));
+                if (body) api.put(`/chat/conversations/${activeConvoId}/state`, body).catch(() => {
+                    api.get("/chat/conversations").then(({ data: fresh }) => {
+                        const list = cleanConvos(Array.isArray(fresh) ? fresh : (isObj(fresh) && Array.isArray(fresh.conversations) ? fresh.conversations : itemsOf(fresh)));
+                        if (list.length) setConvos(list);
+                    }).catch(() => {});
+                });
             }
         }).catch(() => {});
         // If WebSocket upgrades are blocked, reconcile recent messages without
@@ -1146,6 +1165,27 @@ export default function ChatPage() {
                 setMessages((m) => cleanMessages(m).map((x) => x.id === tmpId
                     ? (item ? { ...x, pending: true, queued: true, failed: false }
                             : { ...x, pending: false, failed: true }) : x));
+            } else if (extra.media || extra.location) {
+                // S21: media/location sends queue durably too, same
+                // client_message_id, drained globally on reconnect.
+                const queued = await enqueueSyncTask({
+                    kind: "chat_media",
+                    lane: `chat:${activeOther.id}`,
+                    idempotency_key: clientMessageId,
+                    payload: {
+                        receiver_id: activeOther.id,
+                        listing_id: initialListing || null,
+                        kind: extra.media ? extra.media.kind : "location",
+                        media_id: extra.media ? extra.media.id : null,
+                        location: extra.location || null,
+                        text: text || "",
+                        reply_to: replySnapshot?.id || null,
+                    },
+                }).catch(() => null);
+                setMessages((m) => cleanMessages(m).map((x) => x.id === tmpId
+                    ? (queued && queued.ok
+                        ? { ...x, pending: true, queued: true, failed: false }
+                        : { ...x, pending: false, failed: true }) : x));
             } else {
                 setMessages((m) => cleanMessages(m).map((x) => x.id === tmpId ? { ...x, pending: false, failed: true } : x));
             }
@@ -1230,6 +1270,8 @@ export default function ChatPage() {
         if (!cap.mimes.includes(mime === "image/jpg" ? "image/jpeg" : mime)) { toast.error(tr("فشل الرفع")); return; }
         if (!(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0 && file.size <= cap.maxBytes)) { toast.error(tr("فشل الرفع")); return; }
         if (!claimAction(`upload:${type}:${file.name || ""}:${file.size}`)) return;
+        let queuedFile = file;
+        let queuedDurationMs = null;
         try {
             // Media compression wiring: images are re-encoded (1600px
             // WebP, EXIF stripped) before upload; fail closed on an
@@ -1239,12 +1281,14 @@ export default function ChatPage() {
                 const compressed = await compressImageFile(file);
                 if (!compressed || !compressed.file) { toast.error(tr("فشل الرفع")); return; }
                 uploadFile = compressed.file;
+                queuedFile = uploadFile;
             }
             let durationMs = Number.isFinite(knownDurationMs) && knownDurationMs > 0
                 ? Math.round(knownDurationMs) : null;
             if (type === "video") {
                 durationMs = await probeVideoDurationMs(file);
                 if (!durationMs || durationMs > 60000) { toast.error(tr("فشل الرفع")); return; }
+                queuedDurationMs = durationMs;
             }
             const out = await uploadSignedFile({
                 api, file: uploadFile,
@@ -1257,7 +1301,31 @@ export default function ChatPage() {
                 : null);
             if (media && media.id) send({ media });
             else toast.error(tr("فشل الرفع"));
-        } catch (_) { toast.error(tr("فشل الرفع")); }
+        } catch (_) {
+            // S21: persist the file + queue chat_media; kill/close
+            // no longer loses a picked photo/voice/video/document.
+            let queued = false;
+            try {
+                const blobId = makeIdempotencyKey("blob");
+                const stored = await putMediaBlob(blobId, queuedFile, { name: file.name });
+                if (stored.ok && activeOther) {
+                    const r = await enqueueSyncTask({
+                        kind: "chat_media",
+                        lane: `chat:${activeOther.id}`,
+                        blob_ref: blobId,
+                        payload: {
+                            receiver_id: activeOther.id,
+                            listing_id: initialListing || null,
+                            kind: cap.kind,
+                            duration_ms: queuedDurationMs,
+                            text: "",
+                        },
+                    });
+                    queued = r.ok === true;
+                }
+            } catch (_) { queued = false; }
+            toast.error(queued ? tr("حُفظ على الجهاز وسيُرسل عند عودة الاتصال") : tr("فشل الرفع"));
+        }
         finally { releaseAction(`upload:${type}:${file.name || ""}:${file.size}`); }
     };
     const sendLiveLocation = async () => {
@@ -1413,6 +1481,14 @@ export default function ChatPage() {
         const safePatch = {};
         for (const k of ["pinned","archived","muted"]) { try { if (typeof patch[k] === "boolean") safePatch[k] = patch[k]; } catch (_) {} }
         if (!Object.keys(safePatch).length || !claimAction(`convo-state:${clean.id}`)) return;
+        // Optimistic pin/mute/archive with rollback on failure.
+        const prevRow = clean;
+        const applyRow = (row) => setConvos((prev) => {
+            const base = cleanConvos(prev).filter((x) => x.id !== clean.id);
+            const next = row.archived === (showArchived === true) ? [...base, row] : base;
+            return cleanConvos(next.sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || String(b.last_ts || "").localeCompare(String(a.last_ts || ""))));
+        });
+        applyRow({ ...clean, ...safePatch });
         try {
             const { data } = await api.put(`/chat/conversations/${clean.id}/state`, safePatch);
             setConvos((prev) => {
@@ -1420,7 +1496,7 @@ export default function ChatPage() {
                 return cleanConvos(next.filter((x) => x.archived === (showArchived === true))
                     .sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || String(b.last_ts || "").localeCompare(String(a.last_ts || ""))));
             });
-        } catch (_) { toast.error(tr("تعذر تحديث المحادثة")); }
+        } catch (_) { applyRow(prevRow); toast.error(tr("تعذر تحديث المحادثة")); }
         finally { releaseAction(`convo-state:${clean.id}`); }
     };
     const toggleStar = async (msg) => {
@@ -1547,12 +1623,12 @@ export default function ChatPage() {
                     <div className="p-4 border-b border-[var(--border)] sticky top-0 bg-[var(--surface)] z-10">
                         <div className="flex items-center gap-2">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex-1">{tr("المحادثات")}</h2>
-                            <span className={`text-xs px-2 py-0.5 rounded-full ${connected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
-                                <span className={`inline-block w-2 h-2 rounded-full align-middle me-1 ${connected ? "bg-emerald-500" : "border border-amber-500"}`} />{connected ? tr("مباشر") : tr("جاري إعادة الاتصال...")}
+                            <span className={`text-xs px-2 py-0.5 rounded-full ${connected ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
+                                <span className={`inline-block w-2 h-2 rounded-full align-middle me-1 ${connected ? "bg-[var(--success)]" : "border border-[var(--warning)]/60"}`} />{connected ? tr("مباشر") : tr("جاري إعادة الاتصال...")}
                             </span>
                             <button onClick={toggleStarred} data-testid="chat-starred-toggle" aria-label={tr("الرسائل المميزة")} className={`text-xs px-2 py-1 min-h-11 rounded-full border inline-flex items-center gap-1 ${starred !== null ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}><Star className="w-3.5 h-3.5" />{tr("الرسائل المميزة")}</button>
                             <button onClick={() => setShowArchived((v) => v !== true)} data-testid="chat-archived-toggle" className={`text-xs px-2 py-1 rounded-full border ${showArchived ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}>{tr("المؤرشفة")}</button>
-                            <button onClick={loadPrivacy} data-testid="chat-privacy-btn" aria-label={tr("خصوصية المحادثة")} className="w-8 h-8 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center"><Shield className="w-4 h-4" /></button>
+                            <button onClick={loadPrivacy} data-testid="chat-privacy-btn" aria-label={tr("خصوصية المحادثة")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center"><Shield className="w-4 h-4" /></button>
                         </div>
                         {showPrivacy === true && privacy && (
                             <div className="mt-3 space-y-2 text-sm font-arabic-body" data-testid="chat-privacy-panel">
@@ -1602,7 +1678,7 @@ export default function ChatPage() {
                             {globalSearch.nextCursor && (
                                 <button type="button" data-testid="chat-global-search-more"
                                     onClick={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)}
-                                    className="w-full p-3 text-sm font-bold text-[var(--primary)] min-h-11">{tr("عرض المزيد")}</button>
+                                    className="w-full p-3 text-sm font-bold text-[var(--primary-text)] min-h-11">{tr("عرض المزيد")}</button>
                             )}
                         </div>
                     ) : starred !== null ? (
@@ -1612,30 +1688,41 @@ export default function ChatPage() {
                                 <button key={m.id} type="button" data-testid={`starred-msg-${m.id}`} disabled={!c}
                                     onClick={() => { if (c) { setActiveConvoId(c.id); setActiveOther(c.other); } }}
                                     className="w-full p-3 flex items-start gap-2 text-start border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] disabled:opacity-60">
-                                    <Star className="w-4 h-4 text-amber-500 fill-current shrink-0 mt-0.5" />
+                                    <Star className="w-4 h-4 text-[var(--warning)] fill-current shrink-0 mt-0.5" />
                                     <span className="min-w-0"><span className="block text-sm text-[var(--text)] truncate">{m.text || tr("محادثة")}</span>
                                     <span className="block text-xs text-[var(--text-muted)]">{c && c.other ? c.other.name : ""} {(m.ts || "").slice(0, 16).replace("T", " ")}</span></span>
                                 </button>); })}
                         </div>
+                    ) : convosState === "loading" && convos.length === 0 ? (
+                        <div data-testid="chat-list-skeleton" className="p-4" role="status" aria-label={t("loading")}><Skeleton variant="list" lines={5} /></div>
+                    ) : convosState === "error" && convos.length === 0 ? (
+                        <div data-testid="chat-list-error" className="p-6">
+                            <ErrorState title={tr("تعذر تحميل المحادثات")} retryLabel={tr("إعادة المحاولة")}
+                                onRetry={() => { setConvosState("loading"); setConvosRetry((n) => n + 1); }} />
+                        </div>
                     ) : convos.length === 0 ? (
-                        <div className="p-8 text-center text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد محادثات بعد")}</div>
+                        <div data-testid="chat-list-empty" className="p-8 text-center">
+                            <MessageCircle className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" aria-hidden="true" />
+                            <p className="text-sm text-[var(--text-muted)] font-arabic-body mb-4">{tr("لا توجد محادثات بعد")}</p>
+                            <Link to="/search" className="inline-flex min-h-11 items-center rounded-full bg-[var(--primary)] text-[var(--on-primary)] px-5 font-arabic font-bold text-sm">{tr("تصفح الإعلانات")}</Link>
+                        </div>
                     ) : (
                         convos.map((c) => (
                             <div key={c.id} className={`w-full p-3 flex items-center gap-2 hover:bg-[var(--surface-elevated)] border-b border-[var(--border)] ${activeConvoId === c.id ? "bg-[var(--primary)]/10" : ""}`}>
                             <button data-testid={`convo-${c.id}`} onClick={() => { setActiveConvoId(c.id); setActiveOther(c.other); }} className="flex-1 min-w-0 flex items-center gap-3 text-start">
                                 <div className="relative w-11 h-11 shrink-0">
-                                    <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--primary-hover)] text-[var(--primary-fg)] flex items-center justify-center font-bold font-arabic">{c.other && c.other.name ? c.other.name[0] : "U"}</div>
-                                    {c.other && presence[c.other.id] && presence[c.other.id].online && <span className="absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[var(--surface)]"></span>}
+                                    <div className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--on-primary)] flex items-center justify-center font-bold font-arabic">{c.other && c.other.name ? c.other.name[0] : "U"}</div>
+                                    {c.other && presence[c.other.id] && presence[c.other.id].online && <span className="absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full bg-[var(--success)] border-2 border-[var(--surface)]"></span>}
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{c.other && c.other.name ? c.other.name : tr("محادثة")}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body truncate">{c.last_message}</div>
                                 </div>
-                                {c.unread > 0 && <span className="bg-[var(--danger)] text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">{c.unread}</span>}
+                                {c.unread > 0 && <span data-testid="chat-unread-badge" className="bg-[var(--notify)] text-[var(--on-notify)] text-[11px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-bold">{c.unread > 99 ? "99+" : c.unread}</span>}
                             </button>
                             <div className="flex flex-col gap-1 shrink-0">
-                                <button onClick={() => toggleConvoState(c, { pinned: !c.pinned })} data-testid={`convo-pin-${c.id}`} aria-label={c.pinned ? tr("إلغاء التثبيت") : tr("تثبيت المحادثة")} title={c.pinned ? tr("مثبتة") : tr("تثبيت المحادثة")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.pinned ? "bg-[var(--primary)]/15 text-[var(--primary)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><Pin className="w-3.5 h-3.5" /></button>
-                                <button onClick={() => toggleConvoState(c, { muted: !c.muted })} data-testid={`convo-mute-${c.id}`} aria-label={c.muted ? tr("إلغاء الكتم") : tr("كتم الإشعارات")} title={c.muted ? tr("مكتومة") : tr("كتم الإشعارات")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.muted ? "bg-amber-500/15 text-amber-600" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><BellOff className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => toggleConvoState(c, { pinned: !c.pinned })} data-testid={`convo-pin-${c.id}`} aria-label={c.pinned ? tr("إلغاء التثبيت") : tr("تثبيت المحادثة")} title={c.pinned ? tr("مثبتة") : tr("تثبيت المحادثة")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.pinned ? "bg-[var(--primary)]/15 text-[var(--primary-text)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><Pin className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => toggleConvoState(c, { muted: !c.muted })} data-testid={`convo-mute-${c.id}`} aria-label={c.muted ? tr("إلغاء الكتم") : tr("كتم الإشعارات")} title={c.muted ? tr("مكتومة") : tr("كتم الإشعارات")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.muted ? "bg-[var(--warning)]/15 text-[var(--warning)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><BellOff className="w-3.5 h-3.5" /></button>
                                 <button onClick={() => toggleConvoState(c, { archived: !c.archived })} data-testid={`convo-archive-${c.id}`} aria-label={c.archived ? tr("إلغاء الأرشفة") : tr("أرشفة المحادثة")} className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><Archive className="w-3.5 h-3.5" /></button>
                             </div>
                             </div>
@@ -1656,25 +1743,25 @@ export default function ChatPage() {
                         <div className="hp-chat-shell">
                             {/* Header */}
                             <div className="flex items-center gap-3 p-3 border-b border-[var(--border)] bg-[var(--surface)]" data-testid="chat-header">
-                                <button onClick={() => { setActiveConvoId(null); setActiveOther(null); }} className="text-[var(--text-muted)] hover:text-[var(--primary)] md:hidden" aria-label={tr("رجوع")}><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
-                                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--primary-hover)] text-[var(--primary-fg)] flex items-center justify-center font-bold font-arabic text-sm shadow">{activeOther.name ? activeOther.name[0] : "U"}</div>
+                                <button onClick={() => { setActiveConvoId(null); setActiveOther(null); }} className="text-[var(--text-muted)] hover:text-[var(--primary-text)] md:hidden" aria-label={tr("رجوع")}><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
+                                <div className="w-10 h-10 rounded-full bg-[var(--primary)] text-[var(--on-primary)] flex items-center justify-center font-bold font-arabic text-sm shadow">{activeOther.name ? activeOther.name[0] : "U"}</div>
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{activeOther.name}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body" data-testid="presence-status">
-                                        {peerTyping === true ? <span className="text-emerald-500">{peerActivity === "recording" ? tr("يسجل رسالة صوتية...") : tr("يكتب الآن...")}</span>
-                                          : peerPresence && peerPresence.online ? <span className="text-emerald-500"><span className="inline-block w-2 h-2 rounded-full bg-emerald-500 align-middle me-1" />{tr("متصل الآن")}</span>
+                                        {peerTyping === true ? <span className="text-[var(--success)]">{peerActivity === "recording" ? tr("يسجل رسالة صوتية...") : tr("يكتب الآن...")}</span>
+                                          : peerPresence && peerPresence.online ? <span className="text-[var(--success)]"><span className="inline-block w-2 h-2 rounded-full bg-[var(--success)] align-middle me-1" />{tr("متصل الآن")}</span>
                                           : peerPresence && peerPresence.last_seen ? `${tr("آخر ظهور")} ${formatLastSeen(peerPresence.last_seen, lang)}`
                                           : ""}
                                     </div>
                                 </div>
-                                <button onClick={() => setThreadSearch(threadSearch ? null : { q: "", results: null })} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center shrink-0" aria-label={tr("بحث في المحادثة")} data-testid="chat-thread-search-btn"><Search className="w-4 h-4" /></button>
-                                <button onClick={() => { setStartVideo(false); setStartCall(true); }} className="w-9 h-9 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة صوتية")} data-testid="voice-call-btn">
+                                <button onClick={() => setThreadSearch(threadSearch ? null : { q: "", results: null })} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center shrink-0" aria-label={tr("بحث في المحادثة")} data-testid="chat-thread-search-btn"><Search className="w-4 h-4" /></button>
+                                <button onClick={() => { setStartVideo(false); setStartCall(true); }} className="w-11 h-11 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة صوتية")} data-testid="voice-call-btn">
                                     <Phone className="w-4 h-4" />
                                 </button>
-                                <button onClick={() => { setStartVideo(true); setStartCall(true); }} className="w-9 h-9 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة فيديو")} data-testid="video-call-btn">
+                                <button onClick={() => { setStartVideo(true); setStartCall(true); }} className="w-11 h-11 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة فيديو")} data-testid="video-call-btn">
                                     <Video className="w-4 h-4" />
                                 </button>
-                                <button onClick={async () => { if (!activeConvoId || !claimAction(`delete-convo:${activeConvoId}`)) return; try { if (!await confirmDialog(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => cleanConvos(prev).filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) { toast.error(tr("تعذر حذف المحادثة")); } finally { releaseAction(`delete-convo:${activeConvoId}`); } }} className="w-9 h-9 rounded-full bg-red-500/10 text-red-600 hover:bg-red-500/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
+                                <button onClick={async () => { if (!activeConvoId || !claimAction(`delete-convo:${activeConvoId}`)) return; try { if (!await confirmDialog(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => cleanConvos(prev).filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) { toast.error(tr("تعذر حذف المحادثة")); } finally { releaseAction(`delete-convo:${activeConvoId}`); } }} className="w-11 h-11 rounded-full bg-[var(--danger)]/10 text-[var(--danger)] hover:bg-[var(--danger)]/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
                             </div>
 
                             {/* Listing context card — shown when chat was opened from a listing */}
@@ -1697,7 +1784,7 @@ export default function ChatPage() {
                             )}
                             {listingCtx && user && listingCtx.user_id !== user.id && (
                                 <div className="px-3 pt-2">
-                                    <button type="button" data-testid="chat-propose-viewing-btn" onClick={() => setShowViewing(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] text-xs font-arabic font-bold hover:bg-[var(--primary)]/20">
+                                    <button type="button" data-testid="chat-propose-viewing-btn" onClick={() => setShowViewing(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] text-xs font-arabic font-bold hover:bg-[var(--primary)]/20">
                                         <CalendarClock className="w-3.5 h-3.5" /> {tr("اقترح موعد معاينة")}
                                     </button>
                                 </div>
@@ -1726,7 +1813,7 @@ export default function ChatPage() {
                             )}
                             {pinnedMsgs.length > 0 && (
                                 <div className="mx-3 mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 space-y-1" data-testid="chat-pinned-messages">
-                                    <p className="flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)]"><Pin className="w-3.5 h-3.5" /> {tr("رسائل مثبتة")} ({pinnedMsgs.length})</p>
+                                    <p className="flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)]"><Pin className="w-3.5 h-3.5" /> {tr("رسائل مثبتة")} ({pinnedMsgs.length})</p>
                                     {pinnedMsgs.map((pm) => (
                                         <button key={pm.id} type="button" data-testid={`pinned-jump-${pm.id}`}
                                             onClick={() => { try { const el = document.querySelector(`[data-testid="msg-${pm.id}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }}
@@ -1740,20 +1827,20 @@ export default function ChatPage() {
                             <ChatSafetyBanner messages={messages} currentUserId={user.id} />
                             <ChatBlockedNotice blocked={chatBlocked ? chatBlocked.verdict : null} draftText={chatBlocked ? chatBlocked.draft : ""} receiverId={activeOther.id} onDismiss={() => setChatBlocked(null)} />
                             {guardian && (
-                                <div className="mx-3 mt-3 rounded-2xl border border-red-300 bg-red-50 p-3 space-y-2" data-testid="chat-guardian-hold" role="alert">
-                                    <p className="font-arabic font-bold text-sm text-red-700">{tr("حارس المحادثة")}</p>
+                                <div className="mx-3 mt-3 rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-3 space-y-2" data-testid="chat-guardian-hold" role="alert">
+                                    <p className="font-arabic font-bold text-sm text-[var(--danger)]">{tr("حارس المحادثة")}</p>
                                     {guardian.patterns.map((pat) => (
-                                        <p key={pat.code} className="text-sm text-red-700">{tr(pat.warning_ar)}</p>
+                                        <p key={pat.code} className="text-sm text-[var(--danger)]">{tr(pat.warning_ar)}</p>
                                     ))}
                                     <div className="flex gap-2">
-                                        <button type="button" className="px-3 py-1.5 rounded-full text-xs font-arabic font-bold border border-red-300 min-h-11"
+                                        <button type="button" className="px-3 py-1.5 rounded-full text-xs font-arabic font-bold border border-[var(--danger)]/40 min-h-11"
                                             onClick={() => {
                                                 // Real report against the other user;
                                                 // the draft stays in the input either way.
                                                 setInput(guardian.text);
                                                 setReportDialog({ kind: "guardian", patterns: guardian.patterns });
                                             }}>{tr("إبلاغ")}</button>
-                                        <button type="button" disabled={guardianLeft > 0} className="px-3 py-1.5 rounded-full text-xs font-arabic font-bold border border-red-300 min-h-11 disabled:opacity-50"
+                                        <button type="button" disabled={guardianLeft > 0} className="px-3 py-1.5 rounded-full text-xs font-arabic font-bold border border-[var(--danger)]/40 min-h-11 disabled:opacity-50"
                                             onClick={async () => {
                                                 if (guardianLeft > 0 || !claimAction("guardian-continue")) return;
                                                 const held = guardian.text;
@@ -1819,7 +1906,7 @@ export default function ChatPage() {
 
                             {editing && (
                                 <div className="hp-reply-banner" data-testid="edit-banner">
-                                    <Pencil className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                                    <Pencil className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
                                     <div className="flex-1 min-w-0">
                                         <div className="font-bold text-[var(--text)] truncate">{tr("تعديل الرسالة")}</div>
                                         <div className="text-[var(--text-muted)] truncate">{editing.text}</div>
@@ -1830,7 +1917,7 @@ export default function ChatPage() {
                             {/* Reply preview */}
                             {replyTo && (
                                 <div className="hp-reply-banner" data-testid="reply-banner">
-                                    <Reply className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                                    <Reply className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
                                     <div className="flex-1 min-w-0">
                                         <div className="font-bold text-[var(--text)] truncate">{replyTo.sender_id === user.id ? tr("أنت") : activeOther.name}</div>
                                         <div className="text-[var(--text-muted)] truncate">{replyTo.text || (replyTo.image ? tr("صورة") : replyTo.video ? tr("فيديو") : replyTo.document ? tr("مستند") : tr("رسالة صوتية"))}</div>
@@ -1841,24 +1928,24 @@ export default function ChatPage() {
 
                             {/* Input bar — flex-0 inside shell so it ALWAYS sits at the bottom */}
                             <div className="hp-chat-input-bar">
-                                <label data-testid="chat-image-btn" aria-label={tr("صورة")} className="cursor-pointer w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                                <label data-testid="chat-image-btn" aria-label={tr("صورة")} className="cursor-pointer w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
                                     <ImageIcon className="w-4 h-4" />
                                     <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "image"); }} />
                                 </label>
-                                <label data-testid="chat-video-btn" aria-label={tr("فيديو")} className="cursor-pointer w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                                <label data-testid="chat-video-btn" aria-label={tr("فيديو")} className="cursor-pointer w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
                                     <Video className="w-4 h-4" />
                                     <input type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "video"); }} />
                                 </label>
-                                <label data-testid="chat-document-btn" aria-label={tr("مستند")} className="cursor-pointer w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                                <label data-testid="chat-document-btn" aria-label={tr("مستند")} className="cursor-pointer w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
                                     <FileText className="w-4 h-4" />
                                     <input type="file" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,.doc,.docx" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "document"); }} />
                                 </label>
-                                <button data-testid="chat-location-btn" onClick={sendLocation} disabled={peerBlocked === true} aria-label={tr("عرض الموقع")} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0 disabled:opacity-40"><MapPin className="w-4 h-4" /></button>
-                                <button data-testid="chat-live-location-btn" onClick={sendLiveLocation} disabled={peerBlocked === true} aria-label={tr("شارك موقعي الحي")} title={tr("شارك موقعي الحي")} className="w-9 h-9 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-500 flex items-center justify-center shrink-0 disabled:opacity-40"><Radio className="w-4 h-4" /></button>
+                                <button data-testid="chat-location-btn" onClick={sendLocation} disabled={peerBlocked === true} aria-label={tr("عرض الموقع")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0 disabled:opacity-40"><MapPin className="w-4 h-4" /></button>
+                                <button data-testid="chat-live-location-btn" onClick={sendLiveLocation} disabled={peerBlocked === true} aria-label={tr("شارك موقعي الحي")} title={tr("شارك موقعي الحي")} className="w-11 h-11 rounded-full bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] flex items-center justify-center shrink-0 disabled:opacity-40"><Radio className="w-4 h-4" /></button>
                                 {recording === true ? (
-                                    <button data-testid="chat-stop-rec" onClick={stopRecord} aria-label={tr("إيقاف")} className="w-9 h-9 rounded-full bg-red-500 text-white flex items-center justify-center animate-pulse shrink-0"><Square className="w-3 h-3 fill-current" /></button>
+                                    <button data-testid="chat-stop-rec" onClick={stopRecord} aria-label={tr("إيقاف")} className="w-11 h-11 rounded-full bg-[var(--danger)] text-[var(--on-danger)] flex items-center justify-center animate-pulse shrink-0"><Square className="w-3 h-3 fill-current" /></button>
                                 ) : (
-                                    <button data-testid="chat-mic" onClick={startRecord} aria-label={tr("رسالة صوتية")} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0"><Mic className="w-4 h-4" /></button>
+                                    <button data-testid="chat-mic" onClick={startRecord} aria-label={tr("رسالة صوتية")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0"><Mic className="w-4 h-4" /></button>
                                 )}
                                 <textarea
                                     aria-label={tr("اكتب رسالتك")} ref={inputRef} data-testid="chat-input"
@@ -1872,7 +1959,7 @@ export default function ChatPage() {
                                     }}
                                     rows={1} maxLength={CHAT_TEXT_MAX} disabled={peerBlocked === true} placeholder={peerBlocked === true ? tr("هذا المستخدم محظور") : tr("اكتب رسالتك...")}
                                 />
-                                <button data-testid="chat-send" disabled={peerBlocked === true} onClick={() => { send(); notifyTyping(false); }} className="w-10 h-10 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center hover:bg-[var(--primary-hover)] shrink-0 active:scale-95 transition-transform">
+                                <button data-testid="chat-send" disabled={peerBlocked === true} onClick={() => { send(); notifyTyping(false); }} className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center hover:bg-[var(--primary-hover)] shrink-0 active:scale-95 transition-transform">
                                     <Send className="w-4 h-4" />
                                 </button>
                             </div>
@@ -1905,11 +1992,11 @@ export default function ChatPage() {
                     }
                 }} />
             {forwardSrc && (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} data-testid="forward-picker" onClick={() => setForwardSrc(null)}>
-                    <div className="w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
+                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)]" role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} data-testid="forward-picker" onClick={() => setForwardSrc(null)}>
+                    <div className="w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-between mb-2">
                             <h2 className="font-bold text-[var(--text)]">{tr("إعادة توجيه إلى")}</h2>
-                            <button onClick={() => setForwardSrc(null)} aria-label={tr("إغلاق")} className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><X className="w-5 h-5" /></button>
+                            <button onClick={() => setForwardSrc(null)} aria-label={tr("إغلاق")} className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><X className="w-5 h-5" /></button>
                         </div>
                         {convos.length === 0 ? (
                             <p className="p-6 text-center text-sm text-[var(--text-muted)]">{tr("لا توجد محادثات")}</p>

@@ -148,7 +148,7 @@ export default function CompanyPage() {
                             <span className="inline-flex items-center gap-1"><Briefcase className="w-3.5 h-3.5" />{company.active_jobs_count} {tr("وظيفة مفتوحة")}</span>
                         </div>
                         {company.account_verified && (
-                            <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)]">
+                            <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)]">
                                 <BadgeCheck className="w-4 h-4" />
                                 {tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}
                             </div>
