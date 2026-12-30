@@ -122,7 +122,7 @@ test('RBAC matrix: user 403, moderator subset only, foreign country moderator 40
   assert.equal((await callAdmin(db, '/api/admin/listings?country_code=SA', { tok: mod, envExtra: MFA_ON })).status, 404);
   assert.equal((await callAdmin(db, '/api/admin/listings?country_code=SA', { tok: admin, envExtra: MFA_ON })).status, 200);
   // moderator mutation audits as moderator with country + reason
-  const decide = await callAdmin(db, '/api/admin/reports/nope/close', {
+  const decide = await callAdmin(db, '/api/admin/reports/nope/status', {
     method: 'POST', tok: mod, envExtra: MFA_ON, body: { status: 'dismissed', reason: 'x' },
   });
   assert.equal(decide.status, 404); // missing row, no false audit

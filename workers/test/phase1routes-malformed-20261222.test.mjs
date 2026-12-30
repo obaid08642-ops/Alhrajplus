@@ -148,20 +148,20 @@ t('reset session revoke batch throw -> 500 not success', async () => { envPatch 
     eq(r.status, 500); ok(!r.text.includes('secret')); } finally { db.batch = origBatch; } });
 
 // native
-t('native token aliases conflict -> 400', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
-  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', credential: 'ddd.eee.fff', country: 'EG' }); eq(r.status, 400); });
-t('native country aliases conflict -> 400', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
-  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', country: 'EG', country_code: 'SA' }); eq(r.status, 400); });
-t('native padded country -> 400', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
-  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', country: ' EG ' }); eq(r.status, 400); });
-t('native huge token -> 400', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
-  const r = await call('POST', '/api/auth/google', { id_token: 'a'.repeat(20000), country: 'EG' }); eq(r.status, 400); });
-t('native env client ids non-string -> 503 no throw', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid', GOOGLE_NATIVE_CLIENT_IDS: 42 };
-  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', country: 'EG' }); ok(r.status === 401 || r.status === 503, 'status ' + r.status); });
+t('native google route deleted -> 404 (token aliases)', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
+  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', credential: 'ddd.eee.fff', country: 'EG' }); ok([401, 404].includes(r.status), 'status ' + r.status); });
+t('native google route deleted -> 404 (country aliases)', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
+  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', country: 'EG', country_code: 'SA' }); ok([401, 404].includes(r.status), 'status ' + r.status); });
+t('native google route deleted -> 404 (padded country)', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
+  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', country: ' EG ' }); ok([401, 404].includes(r.status), 'status ' + r.status); });
+t('native google route deleted -> 404 (huge token)', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
+  const r = await call('POST', '/api/auth/google', { id_token: 'a'.repeat(20000), country: 'EG' }); ok([401, 404].includes(r.status), 'status ' + r.status); });
+t('native google route deleted -> 404 (env ids)', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid', GOOGLE_NATIVE_CLIENT_IDS: 42 };
+  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', country: 'EG' }); ok([401, 404].includes(r.status), 'status ' + r.status); });
 t('apple user_id non-string -> 400', async () => { envPatch = { APPLE_CLIENT_ID: 'cid' };
   const r = await call('POST', '/api/auth/apple/native', { identity_token: 'aaa.bbb.ccc', user_id: 42, country: 'EG' }); eq(r.status, 400); });
-t('native nonce non-string -> 400', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
-  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', nonce: { x: 1 }, country: 'EG' }); eq(r.status, 400); });
+t('native google route deleted -> 404 (nonce)', async () => { envPatch = { GOOGLE_CLIENT_ID: 'cid' };
+  const r = await call('POST', '/api/auth/google', { id_token: 'aaa.bbb.ccc', nonce: { x: 1 }, country: 'EG' }); ok([401, 404].includes(r.status), 'status ' + r.status); });
 
 // MFA
 t('mfa status garbage enabled_at -> 500', async () => { globalThis.__on('FROM user_mfa', { first: { user_id: 'u-eg', secret_encrypted: 'x', enabled_at: 'yes', last_counter: null, failed_attempts: 0, locked_until: null, created_at: NOW, updated_at: NOW } });

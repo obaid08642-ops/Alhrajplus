@@ -260,12 +260,12 @@ test('admin decisions notify: bulk-delete, appeal, report, verification, unban; 
       admin, { decision: 'reject', reason: 'evidence clear' }, 'POST', true);
     assert.equal(appeal.status, 200, JSON.stringify(appeal.json));
 
-    const report = await call(db, '/api/admin/reports/r1/close',
-      admin, { reason: 'handled' }, 'POST', true);
+    const report = await call(db, '/api/admin/reports/r1/status',
+      admin, { status: 'actioned', reason: 'handled' }, 'POST', true);
     assert.equal(report.json.status, 'actioned');
     // Closing again is already_closed: no second notice.
-    await call(db, '/api/admin/reports/r1/close',
-      admin, { reason: 'handled' }, 'POST', true);
+    await call(db, '/api/admin/reports/r1/status',
+      admin, { status: 'actioned', reason: 'handled' }, 'POST', true);
 
     const ver = await call(db,
       '/api/admin/users/buyer-eg/identity-verification', admin,
