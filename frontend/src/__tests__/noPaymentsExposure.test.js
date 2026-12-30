@@ -37,6 +37,8 @@ const EARNED_COINS_FILES = new Set([
   "pages/CoinsPage.js",
   "components/EarnedCoinsUpgradeDialog.js",
   "components/admin/CoinsReferralsPanel.js",
+  // Panel matrix declares the coins panel's API prefixes only.
+  "lib/adminTabs.js",
   "pages/Auth.js",
 ]);
 
@@ -96,15 +98,22 @@ describe("S06 no-payments exposure (web, earned-only coins)", () => {
     }
     const admin = fs.readFileSync(
       path.join(SRC, "components/admin/CoinsReferralsPanel.js"), "utf8");
-    // Admin review only: the single mutating request is the
-    // approve/reject review (reason required, no coin grant, no
-    // balance/config edit).
+    // Admin review only: approve/reject review (reason required, no
+    // coin grant, no balance edit). The only PUTs are the referral
+    // reward config (earned-only economy config, Workers contract
+    // GET|PUT /api/admin/economy/config) and the legacy meetup-stake
+    // refund-only settlement (decision pinned to "refund").
     const posts = admin.match(/api\.post\([^)]*\)/gs) || [];
     expect(posts).toHaveLength(1);
     expect(admin).toContain("/admin/referrals/${encodeURIComponent(row.id)}/review");
     expect(admin).toContain('review(r, "approve")');
     expect(admin).toContain('review(r, "reject")');
-    expect(admin).not.toMatch(/api\.(put|patch|delete)\(/);
+    const puts = admin.match(/api\.put\(([^,)]*)/g) || [];
+    expect(puts).toHaveLength(2);
+    expect(admin).toContain('api.put("/admin/economy/config", { referral_coins: value })');
+    expect(admin).toContain('api.put(`/admin/meetup-stake-disputes/${encodeURIComponent(row.viewing_id)}`');
+    expect(admin).toContain('{ decision: "refund", role: row.role, reason }');
+    expect(admin).not.toMatch(/api\.(patch|delete)\(/);
     expect(admin).not.toMatch(/coins_balance|\/grant|api\.post\([^)]*coins/i);
   });
 
