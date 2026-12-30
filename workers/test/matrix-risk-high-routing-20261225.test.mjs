@@ -209,8 +209,11 @@ test('price-only edit deriving high holds pending; admin sees + clears', async (
   assert.ok(!('moderation_flags_json' in edited.json));
   const held = rowOf(db, 'lst-subj');
   assert.equal(held.status, 'pending_review');
+  // S08-A: the WhatsApp/phone description also earns the
+  // deterministic offsite_contact flag, ahead of risk flags.
   assert.deepEqual(JSON.parse(held.moderation_flags_json),
-    ['risk_high', 'risk:duplicate_photo_other_seller',
+    ['offsite_contact', 'risk_high',
+     'risk:duplicate_photo_other_seller',
      'risk:contact_in_description',
      'risk:reused_photo_within_listing']);
   // Held listing is not public.
@@ -231,8 +234,10 @@ test('price-only edit deriving high holds pending; admin sees + clears', async (
   assert.equal(approved.status, 200, JSON.stringify(approved.json));
   const cleared = rowOf(db, 'lst-subj');
   assert.equal(cleared.status, 'active');
+  // S08 review-gap fix: panel approve clears BOTH the risk
+  // record and the deterministic content flags, so owner
+  // pause/resume after approval never re-holds.
   assert.deepEqual(JSON.parse(cleared.moderation_flags_json), []);
-  // Pause + resume after approval: no re-hold loop.
   const tokA2 = await token('u-a');
   assert.equal((await call(db, '/api/listings/lst-subj/pause',
     { method: 'POST', tok: tokA2, body: {} })).status, 200);

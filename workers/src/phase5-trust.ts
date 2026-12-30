@@ -635,7 +635,7 @@ async function gatherSignals(
 
 /** Evaluate one account; queue/update a human-review alert at/above
  *  threshold. NEVER touches users.status or listings.status. */
-async function evaluateFraud(
+export async function evaluateFraud(
   db: D1Database, country: string, userId: string,
 ): Promise<FraudScore | null> {
   const now = Date.now();
@@ -674,12 +674,50 @@ async function evaluateFraud(
 const REPORT_REASONS = new Set([
   'spam', 'scam', 'prohibited_item', 'wrong_category', 'offensive', 'duplicate', 'other',
 ]);
-const REPORT_TARGETS = new Set(['listing', 'user', 'comment', 'question', 'message']);
-const severityFor = (reason: string): 'low' | 'medium' | 'high' =>
+/** Client vocabulary -> canonical DB reason (S08-B unified contract).
+ *  Every reason the web/mobile clients actually send is accepted and
+ *  stored canonical; the original alias/codes ride in details. */
+const REPORT_REASON_ALIASES: Record<string, string> = {
+  fraud: 'scam',
+  fraud_suspected: 'scam',
+  prohibited: 'prohibited_item',
+  prohibited_content: 'prohibited_item',
+  inappropriate: 'offensive',
+  inappropriate_content: 'offensive',
+};
+export function normalizeReportReason(
+  raw: unknown, details: string, allowFreeText = false,
+): { reason: string; details: string } | null {
+  if (raw === undefined || raw === null) return { reason: 'other', details };
+  if (typeof raw !== 'string') return null;
+  const text = stripInvisible(raw).trim();
+  if (text === '') return allowFreeText ? null : { reason: 'other', details };
+  if (text.length > 1000) return null;
+  const merge = (extra: string): string =>
+    [extra, details].filter((x) => x !== '').join(' — ').slice(0, 2000);
+  if (REPORT_REASONS.has(text)) return { reason: text, details };
+  const alias = REPORT_REASON_ALIASES[text];
+  if (alias) return { reason: alias, details: merge(`[${text}]`) };
+  const safety = text.match(/^scam_safety_warning:([a-z0-9_,]{1,200})$/);
+  if (safety) {
+    return { reason: 'scam', details: merge(`[scam_safety_warning:${safety[1]}]`) };
+  }
+  if (text === 'scam_safety_warning') {
+    return { reason: 'scam', details: merge('[scam_safety_warning]') };
+  }
+  // Web comment report sends the reporter's own words (prompt): keep
+  // them as details under canonical 'other', never reject the report.
+  if (allowFreeText) return { reason: 'other', details: merge(text) };
+  return null;
+}
+export const reportSeverityFor = (reason: string): 'low' | 'medium' | 'high' =>
   reason === 'scam' || reason === 'prohibited_item' ? 'high'
     : reason === 'wrong_category' ? 'low' : 'medium';
-const slaMs = (severity: string): number =>
+export const reportSlaMs = (severity: string): number =>
   severity === 'high' ? 24 * 3600_000 : severity === 'medium' ? 72 * 3600_000 : 168 * 3600_000;
+const REPORT_TARGETS = new Set(['listing', 'user', 'comment', 'question', 'message']);
+const severityFor = reportSeverityFor;
+const slaMs = reportSlaMs;
 /** Legacy client status vocabulary over the DB status. */
 const reportStatusView = (status: string): string =>
   status === 'open' ? 'received' : status === 'reviewing' ? 'under_review'
@@ -688,7 +726,7 @@ const reportStatusView = (status: string): string =>
 interface ReportRow {
   id: string; target_type: string; target_id: string; reason: string;
   details: string; status: string; severity: string; sla_due_at: number | null;
-  created_at: number;
+  created_at: number; outcome_code?: string | null;
 }
 const REPORT_STATUSES = new Set(['open', 'reviewing', 'actioned', 'dismissed']);
 const REPORT_SEVERITIES = new Set(['low', 'medium', 'high']);
@@ -705,6 +743,8 @@ const reportView = (r: ReportRow, country: string): Record<string, unknown> => (
   id: r.id, country_code: country, target_type: r.target_type, target_id: r.target_id,
   reason: r.reason, details: stripInvisible(r.details),
   status: reportStatusView(r.status),
+  review_status: reportStatusView(r.status),
+  outcome_code: typeof r.outcome_code === 'string' ? r.outcome_code : null,
   severity: r.severity,
   sla_due_at: r.sla_due_at === null ? null : iso(r.sla_due_at),
   created_at: iso(r.created_at),
@@ -712,18 +752,37 @@ const reportView = (r: ReportRow, country: string): Record<string, unknown> => (
 
 /** Resolve report target owner in-country; null = indistinguishable 404. */
 async function reportTargetOwner(
-  actor: Actor, targetType: string, targetId: string,
+  actor: Actor, targetType: string, targetId: string, subTarget = '',
 ): Promise<string | null> {
   const country = actor.user.country_code;
+  if (targetType === 'message') {
+    // Only a conversation participant may report a message; anyone
+    // else gets the same 404 as a missing message (no existence leak).
+    const row = await actor.db.prepare(
+      'SELECT m.sender_id AS owner FROM messages m ' +
+      'JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id ' +
+      'AND cp.user_id = ? WHERE m.id = ? AND m.country_code = ?',
+    ).bind(actor.user.id, targetId, country).first<{ owner: string }>();
+    return isPlainObj(row) ? cleanId(row.owner) : null;
+  }
+  if (targetType === 'question' && subTarget === 'answer') {
+    // The answer is the seller's words, not the asker's: the accused
+    // owner is the listing seller, and a question with no answer yet
+    // has no answer to report (404).
+    const row = await actor.db.prepare(
+      'SELECT l.seller_id AS owner FROM listing_questions q ' +
+      'JOIN listings l ON l.id = q.listing_id AND l.country_code = q.country_code ' +
+      'WHERE q.id = ? AND q.country_code = ? AND q.answer IS NOT NULL',
+    ).bind(targetId, country).first<{ owner: string }>();
+    return isPlainObj(row) ? cleanId(row.owner) : null;
+  }
   const sql = targetType === 'listing'
     ? 'SELECT seller_id AS owner FROM listings WHERE id = ? AND country_code = ? AND deleted_at IS NULL'
     : targetType === 'user'
       ? 'SELECT id AS owner FROM users WHERE id = ? AND country_code = ? AND deleted_at IS NULL'
       : targetType === 'comment'
         ? 'SELECT author_id AS owner FROM listing_comments WHERE id = ? AND country_code = ? AND deleted_at IS NULL'
-        : targetType === 'question'
-          ? 'SELECT asker_id AS owner FROM listing_questions WHERE id = ? AND country_code = ?'
-          : 'SELECT sender_id AS owner FROM messages WHERE id = ? AND country_code = ?';
+        : 'SELECT asker_id AS owner FROM listing_questions WHERE id = ? AND country_code = ?';
   const row = await actor.db.prepare(sql).bind(targetId, country)
     .first<{ owner: string }>();
   return isPlainObj(row) ? cleanId(row.owner) : null;
@@ -731,10 +790,10 @@ async function reportTargetOwner(
 
 async function createReport(
   actor: Actor, targetType: string, targetId: string,
-  reason: string, details: string,
+  reason: string, details: string, subTarget = '',
 ): Promise<Response> {
   const country = actor.user.country_code;
-  const owner = await reportTargetOwner(actor, targetType, targetId);
+  const owner = await reportTargetOwner(actor, targetType, targetId, subTarget);
   if (owner === null) return notFound(targetType);
   if (owner === actor.user.id) {
     return errorJson(400, 'cannot_report_own_content', 'cannot_report_own_content');
@@ -785,18 +844,29 @@ async function createReport(
   });
 }
 
-function parseReportBody(body: Record<string, unknown>):
-  { reason: string; details: string } | { error: Response } {
-  const reason = body.reason === undefined || body.reason === null
-    ? 'other' : body.reason;
-  if (typeof reason !== 'string' || !REPORT_REASONS.has(reason)) {
-    return { error: invalid('reason') };
-  }
+function parseReportBody(
+  body: Record<string, unknown>, allowFreeText = false,
+): { reason: string; details: string; subTarget: string } | { error: Response } {
   const details = body.details === undefined || body.details === null ? '' : body.details;
   if (typeof details !== 'string' || details.length > 1000) {
     return { error: invalid('details') };
   }
-  return { reason, details: stripInvisible(details).trim() };
+  const normalized = normalizeReportReason(
+    body.reason, stripInvisible(details).trim(), allowFreeText);
+  if (!normalized) return { error: invalid('reason') };
+  // Question reports name the accused part: {target:'question'|'answer'}.
+  let subTarget = '';
+  if (body.target !== undefined && body.target !== null) {
+    if (body.target !== 'question' && body.target !== 'answer') {
+      return { error: invalid('target') };
+    }
+    subTarget = body.target;
+    if (subTarget === 'answer' &&
+        !normalized.details.includes('[target:answer]')) {
+      normalized.details = `[target:answer] ${normalized.details}`.trim().slice(0, 2000);
+    }
+  }
+  return { ...normalized, subTarget };
 }
 
 async function handleCreateReport(request: Request, env: Env, url: URL): Promise<Response> {
@@ -814,7 +884,7 @@ async function handleCreateReport(request: Request, env: Env, url: URL): Promise
   if (!targetId) return invalid('target_id');
   const parsed = parseReportBody(body);
   if ('error' in parsed) return parsed.error;
-  return createReport(actor, targetType, targetId, parsed.reason, parsed.details);
+  return createReport(actor, targetType, targetId, parsed.reason, parsed.details, parsed.subTarget);
 }
 
 async function handleTargetReport(
@@ -827,9 +897,9 @@ async function handleTargetReport(
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
   const guard = countrySwitchError(actor, ...countryRaws(body, url));
   if (guard) return guard;
-  const parsed = parseReportBody(body);
+  const parsed = parseReportBody(body, targetType === 'comment');
   if ('error' in parsed) return parsed.error;
-  return createReport(actor, targetType, targetId, parsed.reason, parsed.details);
+  return createReport(actor, targetType, targetId, parsed.reason, parsed.details, parsed.subTarget);
 }
 
 async function handleMyReports(request: Request, env: Env, url: URL): Promise<Response> {
@@ -843,11 +913,21 @@ async function handleMyReports(request: Request, env: Env, url: URL): Promise<Re
   const total = await actor.db.prepare(
     'SELECT COUNT(*) AS n FROM reports WHERE reporter_id = ? AND country_code = ?',
   ).bind(actor.user.id, country).first<{ n: number }>();
-  const { results } = await actor.db.prepare(
-    'SELECT id, target_type, target_id, reason, details, status, severity, ' +
-    'sla_due_at, created_at FROM reports WHERE reporter_id = ? AND country_code = ? ' +
-    'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
-  ).bind(actor.user.id, country, page.limit, page.offset).all<ReportRow>();
+  let results: ReportRow[];
+  try {
+    results = (await actor.db.prepare(
+      'SELECT id, target_type, target_id, reason, details, status, severity, ' +
+      'sla_due_at, created_at, outcome_code FROM reports ' +
+      'WHERE reporter_id = ? AND country_code = ? ' +
+      'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+    ).bind(actor.user.id, country, page.limit, page.offset).all<ReportRow>()).results;
+  } catch {
+    results = (await actor.db.prepare(
+      'SELECT id, target_type, target_id, reason, details, status, severity, ' +
+      'sla_due_at, created_at FROM reports WHERE reporter_id = ? AND country_code = ? ' +
+      'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+    ).bind(actor.user.id, country, page.limit, page.offset).all<ReportRow>()).results;
+  }
   return jsonNoStore({
     country_code: country,
     items: safeRows<ReportRow>(results, page.limit)

@@ -255,7 +255,13 @@ test('risk-preview: empty draft derives observed score', async () => {
   // []), so the score derives -- missing car disclosure (15).
   assert.equal(data.score, 15);
   assert.equal(data.level, 'low');
-  assert.equal(data.routes_to_review, false);
+  // S08 review-gap fix: the phone in the title is a
+  // deterministic offsite_contact flag, so the preview routes
+  // to review even though the risk score itself is low --
+  // never a false-clean preview.
+  assert.equal(data.routes_to_review, true);
+  assert.deepEqual(data.content_flags, ['offsite_contact']);
+  assert.equal(data.content_checked, true);
   assert.deepEqual(data.reasons.map((r) => r.code),
     ['missing_defect_disclosure']);
   assert.equal(data.same_seller_photo_reuse, false);

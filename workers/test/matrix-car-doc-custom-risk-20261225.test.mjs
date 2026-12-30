@@ -303,8 +303,12 @@ test('risk signals: contact/repeated/price_ratio observed, admin-only, scored', 
   assert.equal(stored.duplicate_photo_other_seller, false);
   assert.equal(stored.reused_photo_within_listing, false);
   assert.equal(stored.same_seller_photo_reuse, false);
+  // S08-A: deterministic content scan rides the signals JSON.
+  assert.deepEqual(stored.content_flags, ['offsite_contact']);
+  assert.equal(typeof stored.content_checked, 'boolean');
   assert.deepEqual(Object.keys(stored).sort(), [
-    'contact_in_description', 'duplicate_photo_other_seller',
+    'contact_in_description', 'content_checked', 'content_flags',
+    'duplicate_photo_other_seller',
     'missing_defect_disclosure', 'new_account_high_value',
     'price_ratio', 'repeated_identical_count',
     'reused_photo_within_listing', 'same_seller_photo_reuse',
