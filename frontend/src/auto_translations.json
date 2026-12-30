@@ -3712,7 +3712,7 @@
   "عرض وظيفة": {
     "en": "Job Offer",
     "ur": "ملازمت کی پیشکش",
-    "hi": "नौकरी ऑफ़र",
+    "hi": "नौकरी की पेशकश",
     "bn": "চাকরির অফার",
     "fr": "Offre d'emploi"
   },
@@ -3857,7 +3857,7 @@
     "fr": "Amsterdam"
   },
   "إعلاناتي": {
-    "en": "My Ads",
+    "en": "My listings",
     "ur": "میرے اشتہارات",
     "hi": "मेरे विज्ञापन",
     "bn": "আমার বিজ্ঞাপন",
@@ -4414,7 +4414,7 @@
     "ur": "پسندیدہ",
     "hi": "पसंदीदा",
     "bn": "পছন্দসই",
-    "fr": "Favori"
+    "fr": "Favoris"
   },
   "الموضوع": {
     "en": "Subject",
@@ -4628,10 +4628,10 @@
   },
   "البائع": {
     "en": "Seller",
-    "ur": "فروشندہ",
+    "ur": "بیچنے والا",
     "hi": "विक्रेता",
     "bn": "বিক্রেতা",
-    "fr": "Le vendeur"
+    "fr": "Vendeur"
   },
   "البريد": {
     "en": "Mail",
@@ -4708,7 +4708,7 @@
     "ur": "ملک",
     "hi": "देश",
     "bn": "দেশ",
-    "fr": "Le pays"
+    "fr": "Pays"
   },
   "اعتماد السؤال": {
     "en": "Approve question",
@@ -6287,7 +6287,7 @@
   },
   "حفظ": {
     "en": "Save",
-    "ur": "محفوظ",
+    "ur": "محفوظ کریں",
     "hi": "सहेजें",
     "bn": "সংরক্ষণ করুন",
     "fr": "Enregistrer"
@@ -7904,7 +7904,7 @@
   },
   "بيانات تواصل داخل الإعلان": {
     "en": "Contact details inside the listing",
-    "ur": "اشتہار کے اندر رابطہ تفصیلات",
+    "ur": "اشتہار میں رابطے کی تفصیلات",
     "hi": "विज्ञापन के अंदर संपर्क विवरण",
     "bn": "বিজ্ঞাপনের ভিতরে যোগাযোগের তথ্য",
     "fr": "Coordonnées dans l'annonce"
@@ -8688,7 +8688,7 @@
   },
   "ترخيص مفقود": {
     "en": "Missing licence",
-    "ur": "لائسنس غائب ہے",
+    "ur": "لائسنس موجود نہیں",
     "hi": "लाइसेंस गायब है",
     "bn": "লাইসেন্স নেই",
     "fr": "Licence manquante"
@@ -10399,7 +10399,7 @@
     "ur": "لیز منتقلی",
     "hi": "लीज़ हस्तांतरण",
     "bn": "লিজ হস্তান্তর",
-    "fr": "Transfert de bail"
+    "fr": "Cession de bail"
   },
   "مدينة لا تطابق الدولة": {
     "en": "City does not match the country",
@@ -12131,11 +12131,11 @@
     "fr": "Revue"
   },
   "المساحة (م²)": {
-    "en": "Area (م²)",
+    "en": "Area (m²)",
     "ur": "رقبہ (م²)",
-    "hi": "क्षेत्रफल (م²)",
-    "bn": "এলাকা (م²)",
-    "fr": "Surface (م²)"
+    "hi": "क्षेत्रफल (m²)",
+    "bn": "আয়তন (m²)",
+    "fr": "Surface (m²)"
   },
   "ابحث عن أب جديد للنقل...": {
     "en": "Search for a new parent to move under...",
@@ -12175,8 +12175,8 @@
   "المسمى الوظيفي": {
     "en": "Job title",
     "ur": "عہدہ",
-    "hi": "पद",
-    "bn": "পদবী",
+    "hi": "पदनाम",
+    "bn": "পদবি",
     "fr": "Intitulé du poste"
   },
   "المشاهدات": {
@@ -12418,11 +12418,11 @@
     "fr": "La session de connexion a expiré. Réessayez."
   },
   "انضم في": {
-    "en": "Join in",
-    "ur": "شامل ہوں",
-    "hi": "शामिल हों",
-    "bn": "যোগ দিন",
-    "fr": "Rejoindre"
+    "en": "Joined",
+    "ur": "شامل ہوا",
+    "hi": "शामिल हुए",
+    "bn": "যোগ দিয়েছেন",
+    "fr": "Inscrit"
   },
   "بانتظار": {
     "en": "Pending",
@@ -12436,7 +12436,7 @@
     "ur": "تلاش",
     "hi": "खोज",
     "bn": "অনুসন্ধান",
-    "fr": "Recherche"
+    "fr": "Rechercher"
   },
   "بحث (اسم / بريد / جوال)": {
     "en": "Search (name / email / mobile)",
@@ -15029,9 +15029,9 @@
     "fr": "Type de mobilier"
   },
   "نوع الإعلان": {
-    "en": "Ad type",
+    "en": "Listing type",
     "ur": "اشتہار کی قسم",
-    "hi": "विज्ञापन का प्रकार",
+    "hi": "विज्ञापन प्रकार",
     "bn": "বিজ্ঞাপনের ধরন",
     "fr": "Type d'annonce"
   },
@@ -15891,9 +15891,9 @@
   },
   "محتوى محظور": {
     "en": "Prohibited content",
-    "ur": "ممنوع مواد",
-    "hi": "निषिद्ध सामग्री",
-    "bn": "নিষিদ্ধ কন্টেন্ট",
+    "ur": "ممنوعہ مواد",
+    "hi": "प्रतिबंधित सामग्री",
+    "bn": "নিষিদ্ধ বিষয়বস্তু",
     "fr": "Contenu interdit"
   },
   "الوضع": {
@@ -16235,7 +16235,7 @@
   "مكالمة واردة": {
     "en": "Incoming call",
     "ur": "آنے والی کال",
-    "hi": "इनकमिंग कॉल",
+    "hi": "आने वाली कॉल",
     "bn": "ইনকামিং কল",
     "fr": "Appel entrant"
   },
@@ -16815,9 +16815,9 @@
   },
   "معلومات مطلوبة ناقصة": {
     "en": "Missing required information",
-    "ur": "مطلوبہ معلومات غائب ہیں",
-    "hi": "आवश्यक जानकारी गायब है",
-    "bn": "প্রয়োজনীয় তথ্য নেই",
+    "ur": "ضروری معلومات نامکمل",
+    "hi": "आवश्यक जानकारी अधूरी",
+    "bn": "প্রয়োজনীয় তথ্য অসম্পূর্ণ",
     "fr": "Informations requises manquantes"
   },
   "انشر إعلانك مجاناً": {
@@ -23536,8 +23536,8 @@
   "يومي": {
     "en": "Daily",
     "ur": "روزانہ",
-    "hi": "रोज़ाना",
-    "bn": "প্রতিদিন",
+    "hi": "दैनिक",
+    "bn": "দৈনিক",
     "fr": "Quotidien"
   },
   "أسبوعي": {
@@ -25333,11 +25333,11 @@
     "fr": "Livraison confirmée — évaluez maintenant en aveugle"
   },
   "تأكيد البريد الإلكتروني": {
-    "en": "Email confirmation",
-    "ur": "ای میل کی تصدیق",
-    "hi": "ईमेल पुष्टि",
-    "bn": "ইমেইল নিশ্চিতকরণ",
-    "fr": "Confirmation de l'e-mail"
+    "en": "Verify email",
+    "ur": "ای میل تصدیق کریں",
+    "hi": "ईमेल सत्यापित करें",
+    "bn": "ইমেল যাচাই করুন",
+    "fr": "Vérifier l'e-mail"
   },
   "تأكيد الرمز والدخول": {
     "en": "Confirm code and sign in",
@@ -28545,69 +28545,6 @@
     "bn": "অ্যাকাউন্ট সঙ্গে সঙ্গে নিষ্ক্রিয় ও সেশন শেষ হবে, তারপর 48 ঘণ্টা বাতিলের সময়ের পর ব্যক্তিগত ডেটা, বিজ্ঞাপন ও ছবি স্থায়ীভাবে মুছে যাবে। আইনে প্রয়োজনীয় সীমিত রেকর্ড থাকতে পারে। রাখতে চাইলে আগে ডেটা ডাউনলোড করুন।",
     "fr": "Votre compte est désactivé immédiatement et les sessions terminées, puis vos données personnelles, annonces et photos sont supprimées définitivement après un délai d'annulation de 48 heures. Des registres limités exigés par la loi peuvent subsister. Téléchargez vos données d'abord si vous voulez les garder."
   },
-  " الرئيسية": {
-    "en": " Home",
-    "ur": " ہوم",
-    "hi": " होम",
-    "bn": " হোম",
-    "fr": " Accueil"
-  },
-  " العودة": {
-    "en": " Back",
-    "ur": " واپس",
-    "hi": " वापस",
-    "bn": " ফিরে যান",
-    "fr": " Retour"
-  },
-  " حدد الموقع": {
-    "en": " Set location",
-    "ur": " مقام منتخب کریں",
-    "hi": " स्थान चुनें",
-    "bn": " অবস্থান নির্ধারণ করুন",
-    "fr": " Définir le lieu"
-  },
-  "المزادات النشطة ": {
-    "en": "Active auctions ",
-    "ur": "فعال نیلامیاں ",
-    "hi": "सक्रिय नीलामी ",
-    "bn": "সক্রিয় নিলাম ",
-    "fr": "Enchères actives "
-  },
-  "كلمة محظورة: ": {
-    "en": "Blocked word: ",
-    "ur": "ممنوع لفظ: ",
-    "hi": "प्रतिबंधित शब्द: ",
-    "bn": "নিষিদ্ধ শব্দ: ",
-    "fr": "Mot interdit : "
-  },
-  "للتثبيت على iPhone أو iPad، افتح زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية». ": {
-    "en": "To install on iPhone or iPad, open the Share button in Safari then choose “Add to Home Screen”. ",
-    "ur": "iPhone یا iPad پر انسٹال کرنے کے لیے Safari میں شیئر بٹن کھولیں پھر «ہوم اسکرین میں شامل کریں» منتخب کریں۔ ",
-    "hi": "iPhone या iPad पर इंस्टॉल करने के लिए Safari में शेयर बटन खोलें फिर «होम स्क्रीन में जोड़ें» चुनें। ",
-    "bn": "iPhone বা iPad-এ ইনস্টল করতে Safari-তে শেয়ার বোতাম খুলে «হোম স্ক্রিনে যোগ করুন» বেছে নিন। ",
-    "fr": "Pour installer sur iPhone ou iPad, ouvrez le bouton Partager dans Safari puis choisissez « Sur l'écran d'accueil ». "
-  },
-  "مبلغ المزايدة ": {
-    "en": "Bid amount ",
-    "ur": "بولی کی رقم ",
-    "hi": "बोली राशि ",
-    "bn": "বিডের পরিমাণ ",
-    "fr": "Montant de l'enchère "
-  },
-  "❌ تعذّر الإرسال: ": {
-    "en": "❌ Could not send: ",
-    "ur": "❌ بھیجا نہیں جا سکا: ",
-    "hi": "❌ भेजा नहीं जा सका: ",
-    "bn": "❌ পাঠানো যায়নি: ",
-    "fr": "❌ Envoi impossible : "
-  },
-  "❌ تعذّر التفعيل: ": {
-    "en": "❌ Could not activate: ",
-    "ur": "❌ فعال نہیں ہو سکا: ",
-    "hi": "❌ सक्रिय नहीं हो सका: ",
-    "bn": "❌ সক্রিয় করা যায়নি: ",
-    "fr": "❌ Activation impossible : "
-  },
   "تغيير البريد غير مفعّل حالياً على الخادم.": {
     "en": "Changing your email is not enabled on the server right now.",
     "ur": "سرور پر اس وقت ای میل تبدیل کرنا فعال نہیں ہے۔",
@@ -30181,7 +30118,7 @@
     "ur": "اسپام",
     "hi": "स्पैम",
     "bn": "স্প্যাম",
-    "fr": "Spam"
+    "fr": "Pourriel"
   },
   "عروض": {
     "en": "Offers",
@@ -30958,7 +30895,7 @@
     "ur": "شوروم",
     "hi": "शोरूम",
     "bn": "শোরুম",
-    "fr": "Showroom"
+    "fr": "Salle d'exposition"
   },
   "معرّف المستخدم لدعوته": {
     "en": "User ID to invite",
@@ -31637,7 +31574,7 @@
     "ur": "زوم",
     "hi": "ज़ूम",
     "bn": "জুম",
-    "fr": "Zoom"
+    "fr": "Zoomer"
   },
   "تطبيق القص": {
     "en": "Apply crop",
@@ -31771,5 +31708,229 @@
     "hi": "आपकी रेटिंग हटा दी गई",
     "bn": "আপনার রেটিং মুছে ফেলা হয়েছে",
     "fr": "Votre évaluation a été supprimée"
+  },
+  "أُضيف لمراجعة بشرية": {
+    "en": "Added for human review",
+    "ur": "انسانی جائزے کے لیے شامل کیا گیا",
+    "hi": "मानव समीक्षा के लिए जोड़ा गया",
+    "bn": "মানব পর্যালোচনার জন্য যোগ করা হয়েছে",
+    "fr": "Ajouté pour examen humain"
+  },
+  "إزالة عضو": {
+    "en": "Remove member",
+    "ur": "رکن ہٹائیں",
+    "hi": "सदस्य हटाएँ",
+    "bn": "সদস্য সরান",
+    "fr": "Retirer le membre"
+  },
+  "إضافة لمراجعة بشرية": {
+    "en": "Add for human review",
+    "ur": "انسانی جائزے کے لیے شامل کریں",
+    "hi": "मानव समीक्षा के लिए जोड़ें",
+    "bn": "মানব পর্যালোচনার জন্য যোগ করুন",
+    "fr": "Ajouter pour examen humain"
+  },
+  "استبعاد (خطأ إيجابي)": {
+    "en": "Exclude (false positive)",
+    "ur": "خارج کریں (غلط مثبت)",
+    "hi": "बाहर करें (फ़ॉल्स पॉज़िटिव)",
+    "bn": "বাদ দিন (ভুল পজিটিভ)",
+    "fr": "Exclure (faux positif)"
+  },
+  "استرداد": {
+    "en": "Refund",
+    "ur": "رقم واپس کریں",
+    "hi": "धनवापसी करें",
+    "bn": "ফেরত দিন",
+    "fr": "Rembourser"
+  },
+  "استرداد ضمانات المقابلة القديمة": {
+    "en": "Refund legacy meetup stakes",
+    "ur": "پرانی ملاقات کی ضمانتوں کی واپسی",
+    "hi": "पुरानी मीटअप गारंटियों की धनवापसी",
+    "bn": "পুরনো সাক্ষাৎ জামানত ফেরত",
+    "fr": "Remboursement des anciennes garanties de rencontre"
+  },
+  "اعتماد": {
+    "en": "Approve",
+    "ur": "منظور کریں",
+    "hi": "अनुमोदन करें",
+    "bn": "অনুমোদন করুন",
+    "fr": "Approuver"
+  },
+  "البريد غير مهيأ": {
+    "en": "Email not configured",
+    "ur": "ای میل ترتیب نہیں دی گئی",
+    "hi": "ईमेल कॉन्फ़िगर नहीं है",
+    "bn": "ইমেইল কনফিগার করা নেই",
+    "fr": "E-mail non configuré"
+  },
+  "البريد مفعّل": {
+    "en": "Email enabled",
+    "ur": "ای میل فعال ہے",
+    "hi": "ईमेल सक्षम है",
+    "bn": "ইমেইল সক্রিয় আছে",
+    "fr": "E-mail activé"
+  },
+  "التحقق من الجلسة الحالية": {
+    "en": "Verify current session",
+    "ur": "موجودہ سیشن کی تصدیق کریں",
+    "hi": "वर्तमान सत्र की जाँच करें",
+    "bn": "বর্তমান সেশন যাচাই করুন",
+    "fr": "Vérifier la session actuelle"
+  },
+  "بدء المزاد": {
+    "en": "Start auction",
+    "ur": "نیلامی شروع کریں",
+    "hi": "नीलामी शुरू करें",
+    "bn": "নিলাম শুরু করুন",
+    "fr": "Démarrer l'enchère"
+  },
+  "تأكيد الربط": {
+    "en": "Confirm linkage",
+    "ur": "ربط کی تصدیق کریں",
+    "hi": "लिंकेज की पुष्टि करें",
+    "bn": "সংযোগ নিশ্চিত করুন",
+    "fr": "Confirmer le lien"
+  },
+  "تحميل المفتوحة": {
+    "en": "Load open cases",
+    "ur": "کھلے کیسز لوڈ کریں",
+    "hi": "खुले मामले लोड करें",
+    "bn": "খোলা কেস লোড করুন",
+    "fr": "Charger les cas ouverts"
+  },
+  "تصعيد كل المتأخرة": {
+    "en": "Escalate all overdue",
+    "ur": "تمام تاخیر شدہ کو اسکیلیٹ کریں",
+    "hi": "सभी अतिदेय एस्केलेट करें",
+    "bn": "সব বকেয়া এসকেলেট করুন",
+    "fr": "Escalader tous les retards"
+  },
+  "تعذر الإضافة لقائمة المراجعة": {
+    "en": "Could not add to the review list",
+    "ur": "جائزہ فہرست میں شامل نہیں کیا جا سکا",
+    "hi": "समीक्षा सूची में नहीं जोड़ा जा सका",
+    "bn": "পর্যালোচনা তালিকায় যোগ করা যায়নি",
+    "fr": "Impossible d'ajouter à la liste d'examen"
+  },
+  "تعذر تحميل قائمة مراجعة الربط": {
+    "en": "Could not load the linkage review list",
+    "ur": "ربط جائزہ فہرست لوڈ نہیں ہو سکی",
+    "hi": "लिंकेज समीक्षा सूची लोड नहीं हो सकी",
+    "bn": "সংযোগ পর্যালোচনা তালিকা লোড করা যায়নি",
+    "fr": "Impossible de charger la liste d'examen des liens"
+  },
+  "تعذر حسم مراجعة الربط": {
+    "en": "Could not resolve the linkage review",
+    "ur": "ربط جائزہ حل نہیں ہو سکا",
+    "hi": "लिंकेज समीक्षा हल नहीं हो सकी",
+    "bn": "সংযোগ পর্যালোচনা নিষ্পত্তি করা যায়নি",
+    "fr": "Impossible de résoudre l'examen du lien"
+  },
+  "تعذر حفظ الإعداد": {
+    "en": "Could not save the setting",
+    "ur": "ترتیب محفوظ نہیں ہو سکی",
+    "hi": "सेटिंग सहेजी नहीं जा सकी",
+    "bn": "সেটিং সংরক্ষণ করা যায়নি",
+    "fr": "Impossible d'enregistrer le réglage"
+  },
+  "تم التصعيد": {
+    "en": "Escalated",
+    "ur": "اسکیلیٹ کر دیا گیا",
+    "hi": "एस्केलेट किया गया",
+    "bn": "এসকেলেট করা হয়েছে",
+    "fr": "Escaladé"
+  },
+  "تم حسم مراجعة الربط": {
+    "en": "Linkage review resolved",
+    "ur": "ربط جائزہ حل ہو گیا",
+    "hi": "लिंकेज समीक्षा हल हो गई",
+    "bn": "সংযোগ পর্যালোচনা নিষ্পত্তি হয়েছে",
+    "fr": "Examen du lien résolu"
+  },
+  "حسابات مرتبطة بإشارات مشتركة": {
+    "en": "Accounts linked by shared signals",
+    "ur": "مشترکہ اشاروں سے منسلک اکاؤنٹس",
+    "hi": "साझा संकेतों से जुड़े खाते",
+    "bn": "ভাগ করা সংকেতে যুক্ত অ্যাকাউন্ট",
+    "fr": "Comptes liés par des signaux partagés"
+  },
+  "حسم مراجعة ربط الحسابات": {
+    "en": "Resolve account linkage review",
+    "ur": "اکاؤنٹ ربط جائزہ حل کریں",
+    "hi": "खाता लिंकेज समीक्षा हल करें",
+    "bn": "অ্যাকাউন্ট সংযোগ পর্যালোচনা নিষ্পত্তি করুন",
+    "fr": "Résoudre l'examen du lien entre comptes"
+  },
+  "رابط دعوة": {
+    "en": "Invite link",
+    "ur": "دعوتی لنک",
+    "hi": "आमंत्रण लिंक",
+    "bn": "আমন্ত্রণ লিঙ্ক",
+    "fr": "Lien d'invitation"
+  },
+  "رصيد العملات": {
+    "en": "Coins balance",
+    "ur": "سکوں کا بیلنس",
+    "hi": "सिक्कों का बैलेंस",
+    "bn": "কয়েন ব্যালেন্স",
+    "fr": "Solde de pièces"
+  },
+  "سحب الطلب": {
+    "en": "Withdraw application",
+    "ur": "درخواست واپس لیں",
+    "hi": "आवेदन वापस लें",
+    "bn": "আবেদন প্রত্যাহার করুন",
+    "fr": "Retirer la candidature"
+  },
+  "قائمة مراجعة ربط الحسابات (بشرية، دون حظر تلقائي)": {
+    "en": "Account linkage review list (human, no automatic ban)",
+    "ur": "اکاؤنٹ ربط جائزہ فہرست (انسانی، خودکار پابندی نہیں)",
+    "hi": "खाता लिंकेज समीक्षा सूची (मानव, कोई स्वचालित प्रतिबंध नहीं)",
+    "bn": "অ্যাকাউন্ট সংযোগ পর্যালোচনা তালিকা (মানব, স্বয়ংক্রিয় নিষেধাজ্ঞা নয়)",
+    "fr": "Liste d'examen des liens entre comptes (humain, aucun bannissement automatique)"
+  },
+  "قنوات التنبيه": {
+    "en": "Alert channels",
+    "ur": "انتباہی چینلز",
+    "hi": "अलर्ट चैनल",
+    "bn": "সতর্কতা চ্যানেল",
+    "fr": "Canaux d'alerte"
+  },
+  "لا حالات ربط مفتوحة": {
+    "en": "No open linkage cases",
+    "ur": "کوئی کھلا ربط کیس نہیں",
+    "hi": "कोई खुला लिंकेज मामला नहीं",
+    "bn": "কোনো খোলা সংযোগ কেস নেই",
+    "fr": "Aucun cas de lien ouvert"
+  },
+  "لن يُحظر أي حساب تلقائياً": {
+    "en": "No account will be banned automatically",
+    "ur": "کوئی اکاؤنٹ خودکار طور پر بند نہیں ہوگا",
+    "hi": "कोई खाता स्वचालित रूप से प्रतिबंधित नहीं होगा",
+    "bn": "কোনো অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে নিষিদ্ধ হবে না",
+    "fr": "Aucun compte ne sera banni automatiquement"
+  },
+  "مغادرة المجموعة": {
+    "en": "Leave group",
+    "ur": "گروپ چھوڑیں",
+    "hi": "समूह छोड़ें",
+    "bn": "গ্রুপ ছাড়ুন",
+    "fr": "Quitter le groupe"
+  },
+  "مقارنة بالهاش فقط دون إظهار هاتف/بريد/IP. الربط للمراجعة البشرية فقط ولا يحظر أي حساب تلقائياً.": {
+    "en": "Hash-only comparison without showing phone/email/IP. Linkage is for human review only and never bans any account automatically.",
+    "ur": "صرف ہیش موازنہ، فون/ای میل/IP دکھائے بغیر۔ ربط صرف انسانی جائزے کے لیے ہے اور کسی اکاؤنٹ کو خودکار طور پر بند نہیں کرتا۔",
+    "hi": "केवल हैश तुलना, फ़ोन/ईमेल/IP दिखाए बिना। लिंकेज केवल मानव समीक्षा के लिए है और किसी खाते को स्वचालित रूप से प्रतिबंधित नहीं करता।",
+    "bn": "শুধু হ্যাশ তুলনা, ফোন/ইমেইল/IP না দেখিয়ে। সংযোগ শুধু মানব পর্যালোচনার জন্য এবং কোনো অ্যাকাউন্টকে স্বয়ংক্রিয়ভাবে নিষিদ্ধ করে না।",
+    "fr": "Comparaison par hachage uniquement, sans afficher téléphone/e-mail/IP. Le lien sert uniquement à l'examen humain et ne bannit jamais aucun compte automatiquement."
+  },
+  "يحتاج معلومات": {
+    "en": "Needs information",
+    "ur": "معلومات درکار ہیں",
+    "hi": "जानकारी चाहिए",
+    "bn": "তথ্য প্রয়োজন",
+    "fr": "Informations requises"
   }
 }
