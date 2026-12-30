@@ -28,6 +28,7 @@ import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
+import { majorToMinor, minorToMajor } from './currency.mjs';
 import {
   authRequiredBody, dbForCountry, isSupportedCountry,
 } from './logic.mjs';
@@ -85,8 +86,9 @@ const str = (v: unknown, max: number): string | null =>
 const iso = (v: unknown): string | null =>
   typeof v === 'number' && Number.isFinite(v) && v > 0
     ? new Date(v).toISOString() : null;
-const major = (minor: unknown): number | null =>
-  typeof minor === 'number' && Number.isFinite(minor) ? minor / 100 : null;
+const major = (minor: unknown, currency?: unknown): number | null =>
+  typeof minor === 'number' && Number.isFinite(minor)
+    ? minorToMajor(minor, currency ?? 'SAR') : null;
 const err = (status: number, code: string, detail = code): Response =>
   errorJson(status, detail, code);
 
@@ -515,10 +517,10 @@ async function notifSettings(
 // --- Price alerts + watches --------------------------------------------------
 const ROW_CAP = 200;
 
-function targetMinor(raw: unknown): number | null {
+function targetMinor(raw: unknown, country: string): number | null {
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0 ||
       raw > 1_000_000_000_000) return null;
-  return Math.round(raw * 100);
+  return majorToMinor(raw, country);
 }
 
 async function priceAlerts(
@@ -537,8 +539,8 @@ async function priceAlerts(
     return jsonNoStore((res.results ?? []).filter(isRow).map((r) => ({
       id: r.id, user_id: r.user_id, listing_id: r.listing_id,
       country_code: r.country_code,
-      target_price: major(r.target_price_minor),
-      current_price: major(r.current_price_minor),
+      target_price: major(r.target_price_minor, r.currency_code),
+      current_price: major(r.current_price_minor, r.currency_code),
       title: r.title, currency: r.currency_code,
       currency_code: r.currency_code, created_at: iso(r.created_at),
     })));
@@ -555,7 +557,7 @@ async function priceAlerts(
   if (!body) return err(422, 'invalid_body');
   const bodyGate = countryGate(actor, url, body);
   if (bodyGate) return bodyGate;
-  const target = targetMinor(body.target_price);
+  const target = targetMinor(body.target_price, country);
   if (target === null) {
     return err(422, 'invalid_target_price',
       'target_price must be a positive number');
@@ -571,8 +573,9 @@ async function priceAlerts(
   const now = Date.now();
   const alert = {
     id: crypto.randomUUID(), user_id: user.id, listing_id: listingId,
-    country_code: country, target_price: target / 100,
-    current_price: major(listing.price_minor),
+    country_code: country,
+    target_price: major(target, listing.currency_code),
+    current_price: major(listing.price_minor, listing.currency_code),
     title: listing.title, currency: listing.currency_code,
     currency_code: listing.currency_code,
     created_at: new Date(now).toISOString(),
@@ -593,7 +596,7 @@ async function priceAlerts(
     return err(422, 'invalid_target_price',
       'target_price must be below the current price');
   }
-  alert.target_price = effectiveTarget / 100;
+  alert.target_price = major(effectiveTarget, listing.currency_code);
   const existing: unknown = await db.prepare(
     'SELECT id FROM price_alerts WHERE user_id = ? AND listing_id = ? AND country_code = ?',
   ).bind(user.id, listingId, country).first();
@@ -649,12 +652,12 @@ async function watches(
       out.push({
         id: r.id, user_id: r.user_id, listing_id: r.listing_id,
         country_code: r.country_code,
-        target_price: major(r.target_price_minor),
-        last_price: major(r.last_price_minor),
+        target_price: major(r.target_price_minor, r.l_currency),
+        last_price: major(r.last_price_minor, r.l_currency),
         active: r.active === 1, created_at: iso(r.created_at),
         listing: {
           id: r.listing_id, title: r.l_title,
-          price: major(r.l_price), currency: r.l_currency,
+          price: major(r.l_price, r.l_currency), currency: r.l_currency,
           currency_code: r.l_currency, status: r.l_status,
           user_id: r.l_seller, country_code: country, images: [],
         },
@@ -679,7 +682,7 @@ async function watches(
   if (!id) return err(422, 'invalid_listing_id');
   let target: number | null = null;
   if (body.target_price !== undefined && body.target_price !== null) {
-    target = targetMinor(body.target_price);
+    target = targetMinor(body.target_price, country);
     if (target === null) return err(422, 'invalid_target_price');
   }
   const listing = await publicListing(db, id, country);
@@ -725,8 +728,9 @@ async function watches(
     success: true,
     watch: {
       id: r.id ?? watchId, user_id: user.id, listing_id: id,
-      country_code: country, target_price: major(r.target_price_minor),
-      last_price: major(r.last_price_minor), active: true,
+      country_code: country,
+      target_price: major(r.target_price_minor, listing.currency_code),
+      last_price: major(r.last_price_minor, listing.currency_code), active: true,
       created_at: iso(r.created_at),
     },
   });
@@ -1274,7 +1278,7 @@ async function riskPreview(
       .map((r) => r.price_minor)
       .filter((p): p is number => typeof p === 'number' &&
         Number.isFinite(p) && p > 0)
-      .map((p) => p / 100);
+      .map((p) => minorToMajor(p, country) ?? 0);
     const block = pricePercentileBlock(
       price, prices, 'country_category',
       new Date().toISOString());
@@ -1296,7 +1300,7 @@ async function riskPreview(
   const signalsJson = await riskSignalsJsonForPublish(db, {
     country, sellerId: String(user.id), excludeId,
     title, description,
-    priceMinor: price === null ? null : Math.round(price * 100),
+    priceMinor: majorToMinor(price, country),
     percentileJson, categoryId, attrs: identifiers.attrs,
     draftImages: body.images ?? [],
     draftMediaBase: publicBaseUrl(

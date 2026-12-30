@@ -4,6 +4,7 @@
 // answers only from Cloudflare cf.country, reverse geocoding is null
 // until a real provider is wired.
 import { isSupportedCountry, normalizeArabic } from './logic.mjs';
+import { formatMinor as formatIsoMinor } from './currency.mjs';
 import { maskAiText } from './ai-listing.mjs';
 
 export const COLLECTION_MAX_ITEMS = 100;
@@ -117,7 +118,7 @@ export function sharePack({ siteUrl, listing }) {
   const priceValid = Number.isInteger(listing.price_minor) && listing.price_minor >= 0;
   const priceText = !priceValid
     ? ''
-    : `${formatMinor(listing.price_minor)} ${listing.currency_code}`.trim();
+    : `${formatMinor(listing.price_minor, listing.currency_code)} ${listing.currency_code}`.trim();
   const description = [priceText, listing.city_name_ar, listing.category_name_ar]
     .filter(Boolean).join(' · ');
   return {
@@ -134,16 +135,14 @@ export function sharePack({ siteUrl, listing }) {
       'og:url': url,
       'og:image': null,
       'og:locale': 'ar',
-      'product:price:amount': priceValid ? formatMinor(listing.price_minor) : null,
+      'product:price:amount': priceValid ? formatMinor(listing.price_minor, listing.currency_code) : null,
       'product:price:currency': listing.currency_code,
     },
   };
 }
 
-export function formatMinor(minor) {
-  if (!Number.isInteger(minor) || minor < 0) return '';
-  const major = minor / 100;
-  return Number.isInteger(major) ? String(major) : major.toFixed(2);
+export function formatMinor(minor, currency) {
+  return formatIsoMinor(minor, currency ?? 'SAR');
 }
 
 // --- Honest AI helpers: provider not wired in this slice. -------------

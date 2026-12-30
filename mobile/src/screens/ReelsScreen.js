@@ -330,6 +330,8 @@ function ReelItem(props) {
   const rawUser = field(props, "user");
   const user = rawUser && typeof rawUser === "object" && !Array.isArray(rawUser) ? plainCopyOf(rawUser) : null;
   const itemId = idOf(field(item, "id"));
+  const itemSlug = textOf(field(item, "slug"), 200);
+  const itemCc = textOf(field(item, "country_code"), 2).toLowerCase();
   const title = textOf(field(item, "title"), 300);
   const city = textOf(field(item, "city"), 100);
   const currency = textOf(field(item, "currency"), 20);
@@ -417,11 +419,11 @@ function ReelItem(props) {
     if (!itemId) return;
     likeRef.current = true;
     if (aliveItemRef.current) setLikeBusy(true);
-    // Phase 9: POST /favorites is a toggle — trust the server's
-    // favorited flag (web Reels pattern) instead of assuming local
-    // state, so an already-favorited reel never inverts.
+    // S17: one favorites law on every surface -- the toggle
+    // endpoint. Trust the server's favorited flag instead of
+    // assuming local state, so an already-favorited reel unfavorites.
     try {
-      const response = await api.post(`/favorites/${encodeURIComponent(itemId)}`);
+      const response = await api.post(`/favorites/${encodeURIComponent(itemId)}/toggle`);
       const now = field(field(response, "data"), "favorited") === true;
       if (aliveItemRef.current) {
         setLikes(n => Math.max(0, finiteOf(n, 0) + (now === liked ? 0 : now ? 1 : -1)));
@@ -439,7 +441,15 @@ function ReelItem(props) {
     if (aliveItemRef.current) setShareBusy(true);
     try {
       const base = textOf(SITE_URL, 500).replace(/\/+$/, "");
-      const url = `${base}/listing/${encodeURIComponent(itemId)}`;
+      // S17 canonical country/slug share URL.
+      let url = itemCc && itemSlug
+        ? `${base}/${itemCc}/listings/${encodeURIComponent(itemSlug)}`
+        : `${base}/listing/${encodeURIComponent(itemId)}`;
+      try {
+        const { data } = await api.get(`/listings/${encodeURIComponent(itemId)}/share-pack`, { params: itemCc ? { country_code: itemCc.toUpperCase() } : {} });
+        const packUrl = data && (data.canonical_url || data.url);
+        if (typeof packUrl === "string" && packUrl.startsWith(base)) url = packUrl;
+      } catch (_) {}
       await Share.share({ message: `${title}\n${url}`, url });
     } catch (_) {} finally {
       shareRef.current = false;

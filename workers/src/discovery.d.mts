@@ -7,7 +7,7 @@ export function parseMapLimit(raw: string | null): number | null;
 export function roundCoord(n: number | null | undefined): number | null;
 export function validateCollectionInput(body: unknown): { title: string; listingIds: string[] } | { error: string };
 export function validateListingIdInput(body: unknown): string | null;
-export function formatMinor(minor: number): string;
+export function formatMinor(minor: number, currency?: string | null): string;
 export interface ShareListing {
   id: string; slug: string | null; title: string; country_code: string;
   price_minor: number | null; currency_code: string;

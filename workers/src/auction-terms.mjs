@@ -14,6 +14,8 @@
 // No money moves through the platform: an auction records bids and a
 // winner; the parties agree and settle directly, off-platform.
 
+import { majorToMinor as isoMajorToMinor } from './currency.mjs';
+
 const MAX_MONEY = 9_000_000_000_000;
 const MAX_AUCTION_MS = 30 * 86400_000;
 const DAY_MS = 86400_000;
@@ -25,11 +27,11 @@ function cleanInt(v, min, max) {
   return Number.isSafeInteger(v) && v >= min && v <= max;
 }
 /** Major-unit client amount -> integer minor, or null when malformed. */
-function majorToMinor(v) {
+function majorToMinor(v, currency) {
   if (typeof v === 'string' && v.trim() !== '') v = Number(v);
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return null;
-  const minor = Math.round(v * 100);
-  return cleanInt(minor, 0, MAX_MONEY) ? minor : null;
+  const minor = isoMajorToMinor(v, currency ?? 'SAR');
+  return minor !== null && cleanInt(minor, 0, MAX_MONEY) ? minor : null;
 }
 function parseTimeMs(v) {
   if (Number.isSafeInteger(v) && v > 0) return v;
@@ -76,7 +78,7 @@ export function isAuctionPayload(body, attrs) {
  * or { terms } with canonical fields. `priceMinor` is the listing
  * price used as the default start price.
  */
-export function parseAuctionTerms(body, attrs, now, priceMinor) {
+export function parseAuctionTerms(body, attrs, now, priceMinor, currency) {
   if (!isAuctionPayload(body, attrs)) return null;
   const b = isObj(body) ? body : {};
   const a = isObj(attrs) ? attrs : {};
@@ -88,7 +90,7 @@ export function parseAuctionTerms(body, attrs, now, priceMinor) {
     }
     for (const k of majorKeys) {
       if (src[k] !== undefined && src[k] !== null && src[k] !== '') {
-        const v = majorToMinor(src[k]);
+        const v = majorToMinor(src[k], currency);
         return v === null ? 'bad' : v;
       }
     }

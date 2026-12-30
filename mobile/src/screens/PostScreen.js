@@ -40,6 +40,7 @@ import {
 import { trackEvent } from "../analytics";
 import { validateAsset } from "../mediaCompression";
 import { resizeImageAsset, aiImageAsset } from "../mediaResize";
+import { majorToMinor } from "../currency";
 import { uploadSignedUri } from "../signedUpload";
 import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
@@ -142,13 +143,14 @@ function snapshotForm(form) {
 }
 
 // Auction publish contract: explicit `auction` object in integer minor
-// units (form major values x 100) with the chosen duration resolved to
+// units (form major values at the ISO scale of the form currency --
+// x1000 for KWD/BHD/OMR) with the chosen duration resolved to
 // an ends_at epoch-ms. Computed at publish time only — the draft keeps
 // storing the raw form/custom_fields exactly as before.
-const auctionMinorOf = (v) => {
+const auctionMinorOf = (v, currency) => {
   const text = typeof v === "number" ? String(v) : textOf(v, 30).trim();
-  if (!/^\d+(\.\d+)?$/.test(text)) return null;
-  const minor = Math.round(Number(text) * 100);
+  if (!/^\d+(\.\d{1,3})?$/.test(text)) return null;
+  const minor = majorToMinor(Number(text), currency || "SAR");
   return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
 };
 function auctionPublishPayload(form, now = Date.now()) {
@@ -165,10 +167,10 @@ function auctionPublishPayload(form, now = Date.now()) {
   }
   if (endsAt == null) endsAt = now + (durationDays || 7) * 86400e3;
   return {
-    start_price_minor: auctionMinorOf(form.price || cf.starting_price || cf.starting_bid),
-    min_increment_minor: auctionMinorOf(cf.min_increment || cf.bid_increment),
-    buy_now_price_minor: auctionMinorOf(cf.buy_now_price),
-    reserve_price_minor: auctionMinorOf(cf.reserve_price),
+    start_price_minor: auctionMinorOf(form.price || cf.starting_price || cf.starting_bid, form.currency),
+    min_increment_minor: auctionMinorOf(cf.min_increment || cf.bid_increment, form.currency),
+    buy_now_price_minor: auctionMinorOf(cf.buy_now_price, form.currency),
+    reserve_price_minor: auctionMinorOf(cf.reserve_price, form.currency),
     ends_at: endsAt,
   };
 }
@@ -779,11 +781,11 @@ export default function PostScreen({
     try {
       const isVideo = job.kind === "video";
       const ext = (job.asset.uri.split(".").pop() || (isVideo ? "mp4" : "jpg")).toLowerCase();
-      // Native compression (expo-image-manipulator, #397): listing
-      // photos resize to 1600px WebP q0.8 + EXIF stripped on device,
-      // same as chat. Honest degraded fallback to the picker asset
-      // when the native module is absent (older binary) — never
-      // claims compression happened.
+      // S17 EXIF fail-closed: listing photos are re-encoded on
+      // device (1600px WebP, EXIF/GPS stripped). If the native
+      // manipulator is absent or the re-encode fails, the upload
+      // is BLOCKED -- the original picker asset (EXIF/GPS intact,
+      // possibly HEIC mislabelled as JPEG) never leaves the phone.
       let uploadUri = job.asset.uri;
       let isWebp = false;
       let thumbUri = null;
@@ -793,16 +795,17 @@ export default function PostScreen({
       let thumbHeight = null;
       if (!isVideo) {
         const resized = await resizeImageAsset(job.asset);
-        if (resized.ok && resized.main?.uri) {
-          uploadUri = resized.main.uri;
-          isWebp = true;
-          width = resized.main.width || width;
-          height = resized.main.height || height;
-          if (resized.thumb?.uri) {
-            thumbUri = resized.thumb.uri;
-            thumbWidth = resized.thumb.width || null;
-            thumbHeight = resized.thumb.height || null;
-          }
+        if (!resized.ok || !resized.main?.uri) {
+          throw new Error("image_reencode_unavailable");
+        }
+        uploadUri = resized.main.uri;
+        isWebp = true;
+        width = resized.main.width || width;
+        height = resized.main.height || height;
+        if (resized.thumb?.uri) {
+          thumbUri = resized.thumb.uri;
+          thumbWidth = resized.thumb.width || null;
+          thumbHeight = resized.thumb.height || null;
         }
       }
       // Signed direct-to-R2 upload (intent -> presigned PUT ->
@@ -832,8 +835,12 @@ export default function PostScreen({
         ? { ...f, videos: [...(f.videos || []), out.url].slice(0, 5) }
         : { ...f, images: [...f.images, out.url].slice(0, 30) });
       setMediaJobs(js => js.filter(j => j.id !== job.id));
-    } catch (_) {
-      setMediaJobs(js => js.map(j => j.id === job.id ? { ...j, status: "failed", error: "upload_failed" } : j));
+    } catch (e) {
+      const reencode = e && e.message === "image_reencode_unavailable";
+      if (reencode) {
+        Alert.alert(t("خطأ"), t("تعذرت معالجة الصورة على الجهاز لحذف بيانات الموقع منها، فتم إيقاف الرفع حمايةً لخصوصيتك. حدّث التطبيق وحاول مجدداً."));
+      }
+      setMediaJobs(js => js.map(j => j.id === job.id ? { ...j, status: "failed", error: reencode ? "image_reencode_unavailable" : "upload_failed" } : j));
     }
   };
   const queueMedia = (assets, kind) => {

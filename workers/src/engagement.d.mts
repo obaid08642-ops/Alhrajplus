@@ -71,7 +71,7 @@ export interface SavedSearchInputValue {
   signature: string;
 }
 export declare function validateSavedSearchInput(
-  body: unknown,
+  body: unknown, country?: string | null,
 ): { ok: boolean; errors: string[]; value?: SavedSearchInputValue };
 export declare function savedSearchSignature(value: {
   q_norm?: string;

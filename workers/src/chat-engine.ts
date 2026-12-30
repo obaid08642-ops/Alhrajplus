@@ -20,6 +20,7 @@
 // the two parties; no payment, escrow, shipping or guarantee is
 // added or implied.
 import { errorBody } from './logic.mjs';
+import { minorToMajor } from './currency.mjs';
 import type { Env } from './env.ts';
 import { signChatMediaUrl } from './chat-media.mjs';
 import {
@@ -783,14 +784,16 @@ export function auctionView(row: AuctionRow, now: number): Record<string, unknow
       : (moneyOk(r.start_price_minor) ? r.start_price_minor : 0),
     // Display aliases (major units) the web/mobile panels read; the
     // *_minor fields above stay canonical for every write.
-    starting_bid: (moneyOk(r.start_price_minor)
-      ? (r.start_price_minor as number) : 0) / 100,
+    starting_bid: minorToMajor(moneyOk(r.start_price_minor)
+      ? (r.start_price_minor as number) : 0, r.currency_code as string),
     current_bid: moneyOrNull(r.current_price_minor) === null
-      ? null : (r.current_price_minor as number) / 100,
-    min_increment: (intRange(r.min_increment_minor, 0, 9e15)
-      ? (r.min_increment_minor as number) : 0) / 100,
+      ? null : minorToMajor(r.current_price_minor as number,
+          r.currency_code as string),
+    min_increment: minorToMajor(intRange(r.min_increment_minor, 0, 9e15)
+      ? (r.min_increment_minor as number) : 0, r.currency_code as string),
     buy_now_price: moneyOrNull(r.buy_now_price_minor) === null
-      ? null : (r.buy_now_price_minor as number) / 100,
+      ? null : minorToMajor(r.buy_now_price_minor as number,
+          r.currency_code as string),
     bid_count: seqOk(r.bid_count) ? r.bid_count : 0,
     room_live: r.room_live === 1,
     starts_at: tsOrNull(r.starts_at) ?? 0,

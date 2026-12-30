@@ -7,6 +7,7 @@
 // shapes views, and rejects malformed/huge/boolean inputs instead of
 // coercing them silently.
 import { normalizeArabic } from './logic.mjs';
+import { minorToMajor } from './currency.mjs';
 
 export const MAX_CARS_PER_USER_COUNTRY = 10;
 export const MAX_RECORDS_PER_CAR = 500;
@@ -478,7 +479,7 @@ export const DRAFT_FIELDS = [
   'min_offer_amount', 'min_offer_visibility',
 ];
 const DRAFT_STR_CAPS = {
-  title: 120, description: 4000, currency: 16, currency_code: 16,
+  title: 200, description: 5000, currency: 16, currency_code: 16,
   category: 80, subcategory: 80, category_id: 128, region_id: 120,
   city_id: 120, district_id: 120, location_id: 120, city: 200,
   district: 200, region: 200, contact_phone: 40,
@@ -487,7 +488,7 @@ const DRAFT_STR_CAPS = {
   min_offer_visibility: 16,
 };
 const POST_TYPE_VALUES = ['offer', 'request', 'seeker', 'lost_item', 'found_item'];
-const MAX_CUSTOM_FIELDS_BYTES = 64 * 1024;
+const MAX_CUSTOM_FIELDS_BYTES = 8192;
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 // JSON-safe deep copy: drops $-keys, dotted keys, prototype keys and
@@ -605,8 +606,9 @@ function sanitizeDraftPayloadImpl(payload) {
         errors.push(`${field}_invalid`);
         continue;
       }
-      const cap = ['barter', 'rental_terms', 'short_video'].includes(field)
-        ? 8192 : MAX_CUSTOM_FIELDS_BYTES;
+      const cap = field === 'ai_state' ? 64 * 1024
+        : ['barter', 'rental_terms', 'short_video'].includes(field)
+          ? 8192 : MAX_CUSTOM_FIELDS_BYTES;
       if (JSON.stringify(cleaned).length > cap) errors.push(`${field}_too_large`);
       else value[field] = cleaned;
     } else if (field === 'lat' || field === 'lng') {
@@ -623,7 +625,8 @@ function sanitizeDraftPayloadImpl(payload) {
   }
   if (typeof value.price === 'number' &&
       Number.isInteger(value.price_minor) &&
-      Math.round(value.price * 100) !== value.price_minor) {
+      Math.round(value.price * 100) !== value.price_minor &&
+      Math.round(value.price * 1000) !== value.price_minor) {
     errors.push('price_invalid');
   }
   if (typeof value.contact_phone === 'string' && value.contact_phone.trim() &&
@@ -730,7 +733,7 @@ export function priceDropView(row) {
     listing_id: strOrNull(row.listing_id) ?? finiteNum(row.listing_id),
     country_code: strOrNull(row.country_code),
     pct: pctOk, interval_days: intervalOk,
-    floor_price: floorMinor === null ? null : floorMinor / 100,
+    floor_price: minorToMajor(floorMinor, row.country_code),
     floor_price_minor: floorMinor,
     status: strOrNull(row.status), pause_reason: strOrNull(row.pause_reason),
     next_drop_at: iso(row.next_drop_at), drops,

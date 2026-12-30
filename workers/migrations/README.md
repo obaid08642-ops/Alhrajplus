@@ -100,8 +100,21 @@ S15 therefore takes `0060_s15_buy_follow_compare.sql`
 (renumbered from 0061 after S14 merged as #710).
 S16 therefore takes `0061_ai_usage_quota_idempotency.sql`
 (renumbered from 0062 after S15 merged as #711).
-The next free number is `0062`; claim it only after checking
+S17 therefore takes `0062_s17_listing_lifecycle.sql`
+(renumbered from 0063 after S16 merged as #712; the duplicate
+pre-renumber copies `0060_s14_arabic_search.sql` and
+`0061_s15_buy_follow_compare.sql` from the S17 branch were
+deleted in the same merge resolution -- S14 is 0059 and S15 is
+0060 above, one file per number).
+The next free number is `0063`; claim it only after checking
 open PR file lists. Apply 0051, then 0052, then 0053, then
 0054, then 0055, then 0056, then 0057, then 0058, then 0059,
-then 0060, then 0061 in lexical order before deploying code
-that reads them.
+then 0060, then 0061, then 0062 in lexical order before
+deploying code that reads them.
+
+**Warning -- 0062 is not idempotent:** its KW/BH/OM minor-unit
+x10 scaling must run exactly once, in a single maintenance step
+together with the S17 code deploy (code first shows those prices
+x10 low, migration first shows them x10 high on old code). Never
+re-run `0062_s17_listing_lifecycle.sql`: a second run scales
+KW/BH/OM amounts x10 again.

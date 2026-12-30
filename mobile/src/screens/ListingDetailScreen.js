@@ -18,6 +18,7 @@ import ListingCard, { relativeTime } from "../components/ListingCard";
 import { HideListingButtonMobile, MuteButtonMobile } from "../components/HideMuteButtonsMobile";
 import AuctionPanelMobile from "../components/AuctionPanelMobile";
 import PublicRepliesMobile from "../components/PublicRepliesMobile";
+import TradeInPanelMobile from "../components/TradeInPanelMobile";
 import ReportDialogMobile from "../components/ReportDialogMobile";
 import SellerRatingsMobile from "../components/SellerRatingsMobile";
 import PriceDisplay, { priceInfo, priceLabel, canOfferOrAlert } from "../components/PriceDisplay";
@@ -185,6 +186,8 @@ export default function ListingDetailScreen({
   const [offerVal, setOfferVal] = useState("");
   const [offerBusy, setOfferBusy] = useState(false);
   const [comments, setComments] = useState([]);
+  const [commentsTotal, setCommentsTotal] = useState(null);
+  const [commentsBusy, setCommentsBusy] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [commentClientId, setCommentClientId] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
@@ -226,7 +229,7 @@ export default function ListingDetailScreen({
         }
         api.get(`/listings/${encId(id)}/similar`, { params: { country_code: l.data.country_code } }).then(({ data }) => setSimilar(rowsOf(Array.isArray(data) ? data : recOf(data).items))).catch(() => setSimilar([]));
         api.get(`/ai/price-badge/${encId(id)}`).then(({ data }) => setBadge(recOf(data))).catch(() => setBadge(null));
-        api.get(`/listings/${encId(id)}/comments`).then(({ data }) => setComments(rowsOf(Array.isArray(data) ? data : recOf(data).items))).catch(() => setCommentError(t("تعذر تحميل التعليقات")));
+        api.get(`/listings/${encId(id)}/comments`, { params: { limit: 50, offset: 0 } }).then(({ data }) => { setComments(rowsOf(Array.isArray(data) ? data : recOf(data).items)); setCommentsTotal(Number.isInteger(recOf(data).total) ? recOf(data).total : null); }).catch(() => setCommentError(t("تعذر تحميل التعليقات")));
         // Fire-and-forget only on the first load; switching language must not
         // generate an additional recent-view event.
         if (firstLocalizedLoad) api.post(`/listings/${encId(id)}/view`).catch(() => {});
@@ -361,11 +364,24 @@ export default function ListingDetailScreen({
   })();
   const shareAd = async () => {
     try {
-      // Canonical share URL is country-prefixed: opens the app when
-      // installed (App Links/Universal Links), web listing otherwise.
-      // A bare /listing/ link resolves country by IP and 404s abroad.
+      // S17 canonical share URL: /{cc}/listings/{slug} from the
+      // server share-pack (country + slug). A bare /listing/ link
+      // resolves country by IP and 404s abroad.
       const shareCc = String(listing.country_code || "").toLowerCase();
-      const url = `${SITE_URL}/${shareCc ? `${shareCc}/` : ""}listing/${listing.slug || listing.id}`;
+      let url = shareCc && listing.slug
+        ? `${SITE_URL}/${shareCc}/listings/${listing.slug}`
+        : `${SITE_URL}/listing/${listing.id}`;
+      try {
+        const { data } = await api.get(`/listings/${encId(id)}/share-pack`, { params: listing.country_code ? { country_code: listing.country_code } : {} });
+        const packUrl = recOf(data).canonical_url || recOf(data).url;
+        if (typeof packUrl === "string" && packUrl.startsWith(SITE_URL)) url = packUrl;
+      } catch (_) {}
+      try {
+        const client_share_id = globalThis.crypto?.randomUUID?.() || `share_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        const { data } = await api.post(`/listings/${encId(id)}/shares`, { client_share_id, channel: "native" });
+        const shared = recOf(data).canonical_url || recOf(data).url;
+        if (typeof shared === "string" && shared.startsWith(SITE_URL) && /\/[a-z]{2}\/listings\//.test(shared)) url = shared;
+      } catch (_) {}
       await Share.share({
         title: listing.title,
         message: `${listing.title}\n${priceLabel(listing, t)}\n${url}`,
@@ -384,14 +400,31 @@ export default function ListingDetailScreen({
     const previous = fav;
     setFav(!previous);
     try {
-      if (previous) await api.delete(`/favorites/${encId(listing.id)}`);
-      else await api.post(`/favorites/${encId(listing.id)}`);
-      setFavoriteCached(user.id, listing.id, !previous);
+      const { data } = await api.post(`/favorites/${encId(listing.id)}/toggle`);
+      const now = recOf(data).favorited === true;
+      setFav(now);
+      setFavoriteCached(user.id, listing.id, now);
     } catch (_) { setFav(previous); }
   };
   const refreshComments = async () => {
-    try { const { data } = await api.get(`/listings/${encId(id)}/comments`); setComments(rowsOf(Array.isArray(data) ? data : recOf(data).items)); setCommentError(""); }
+    try { const { data } = await api.get(`/listings/${encId(id)}/comments`, { params: { limit: 50, offset: 0 } }); setComments(rowsOf(Array.isArray(data) ? data : recOf(data).items)); setCommentsTotal(Number.isInteger(recOf(data).total) ? recOf(data).total : null); setCommentError(""); }
     catch (e) { setCommentError(detailOf(e) || t("تعذر تحميل التعليقات")); }
+  };
+  // S17 pagination: every comment stays reachable via limit/offset
+  // + server total; nothing is cut at the first page.
+  const loadMoreComments = async () => {
+    if (commentsBusy) return;
+    setCommentsBusy(true);
+    try {
+      const { data } = await api.get(`/listings/${encId(id)}/comments`, { params: { limit: 50, offset: comments.length } });
+      const page = rowsOf(Array.isArray(data) ? data : recOf(data).items);
+      setComments(items => {
+        const seen = new Set(rowsOf(items).map(c => c.id));
+        return [...rowsOf(items), ...page.filter(c => !seen.has(c.id))];
+      });
+      if (Number.isInteger(recOf(data).total)) setCommentsTotal(recOf(data).total);
+    } catch (e) { setCommentError(detailOf(e) || t("تعذر تحميل التعليقات")); }
+    finally { setCommentsBusy(false); }
   };
   const submitComment = async () => {
     if (commentBusy || !tapGuard("listing-comment")) return; // double-tap guard
@@ -409,13 +442,15 @@ export default function ListingDetailScreen({
     try {
       const { data } = await api.post(`/listings/${encId(id)}/comments`, { text, parent_id: replyTo?.id || null, client_comment_id });
       setComments(items => [data, ...items.filter(item => item.id !== data.id)]);
+      setCommentsTotal(n => (Number.isInteger(n) ? n + 1 : n));
       setCommentText(""); setCommentClientId(""); setReplyTo(null);
     } catch (e) {
       // A timeout may occur after Mongo accepted the request. Reconcile by the
       // stable client key before surfacing a false failure to the author.
       try {
-        const { data } = await api.get(`/listings/${encId(id)}/comments`);
+        const { data } = await api.get(`/listings/${encId(id)}/comments`, { params: { limit: 50, offset: 0 } });
         const items = Array.isArray(data) ? data : (data?.items || []);
+        if (Number.isInteger(recOf(data).total)) setCommentsTotal(recOf(data).total);
         const accepted = items.find(item => item?.client_comment_id === client_comment_id);
         if (accepted) {
           setComments(items);
@@ -756,17 +791,69 @@ export default function ListingDetailScreen({
                     {listing.status === "active" && <TouchableOpacity onPress={() => setShowUpgrade(true)} style={[styles.smallBtn, { backgroundColor: "#F59E0B" }]} testID="owner-upgrade-btn" accessibilityRole="button" accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}>
                         <Text style={styles.smallBtnText}>{featuredState(listing).featured ? t("إعلان مميز بالعملات المكتسبة") : t("ترقية الإعلان بالعملات المكتسبة")}</Text>
                     </TouchableOpacity>}
+                    <TouchableOpacity onPress={async () => {
+        const archived = listing.status === "archived" || listing.is_archived === true;
+        Alert.alert(t("تأكيد"), archived ? t("استعادة الإعلان من الأرشيف؟ قد يعود للمراجعة قبل الظهور.") : t("أرشفة الإعلان؟ سيختفي من القوائم ويمكنك استعادته أي وقت."), [{
+          text: t("إلغاء"), style: "cancel"
+        }, {
+          text: archived ? t("استعادة") : t("أرشفة"),
+          onPress: async () => {
+            try {
+              await api.post(`/listings/${encId(id)}/${archived ? "restore" : "archive"}`);
+              Alert.alert(t("تم"), archived ? t("تمت استعادة الإعلان") : t("تمت أرشفة الإعلان"));
+              setReloadKey(k => k + 1);
+            } catch (e) { Alert.alert(t("خطأ"), t("تعذر تنفيذ الإجراء")); }
+          }
+        }]);
+      }} style={[styles.smallBtn, {
+        backgroundColor: palette.textMuted
+      }]} testID="owner-archive-btn" accessibilityRole="button">
+                        <Text style={styles.smallBtnText}>{listing.status === "archived" || listing.is_archived === true ? t("استعادة من الأرشيف") : t("أرشفة")}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={async () => {
+        Alert.alert(t("تأكيد"), t("نسخ الإعلان كإعلان جديد؟ سيمر النسخ بالمراجعة قبل النشر."), [{
+          text: t("إلغاء"), style: "cancel"
+        }, {
+          text: t("نسخ الإعلان"),
+          onPress: async () => {
+            try {
+              const { data } = await api.post(`/listings/${encId(id)}/copy`);
+              const copyId = recOf(data).id || recOf(recOf(data).listing).id;
+              Alert.alert(t("تم"), t("تم نسخ الإعلان وهو قيد المراجعة"));
+              if (copyId) goNav(navigation, "ListingDetail", { id: copyId });
+            } catch (e) { Alert.alert(t("خطأ"), t("تعذر نسخ الإعلان")); }
+          }
+        }]);
+      }} style={[styles.smallBtn, {
+        backgroundColor: palette.textMuted
+      }]} testID="owner-copy-btn" accessibilityRole="button">
+                        <Text style={styles.smallBtnText}>{t("نسخ الإعلان")}</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity onPress={() => {
-        Alert.alert(t("تأكيد الحذف"), t("هل تريد حذف هذا الإعلان نهائياً؟"), [{
+        // S17 three explicit choices; cancel sends NOTHING.
+        Alert.alert(t("ماذا تريد أن تفعل بهذا الإعلان؟"), t("الحذف قابل للاستعادة خلال 30 يوماً من إعلاناتي."), [{
           text: t("إلغاء"),
           style: "cancel"
         }, {
-          text: t("حذف"),
+          text: t("تم البيع"),
+          onPress: async () => {
+            try {
+              await api.post(`/listings/${encId(id)}/mark-sold`);
+              Alert.alert(t("تم"), t("شكراً لك! نتمنى لك بيعاً موفقاً دائماً"));
+              navigation.goBack();
+            } catch (e) {
+              Alert.alert(t("خطأ"), t("تعذر التحديث"));
+            }
+          }
+        }, {
+          text: t("حذف الإعلان"),
           style: "destructive",
           onPress: async () => {
             try {
-              await api.delete(`/listings/${encId(id)}`);
-              Alert.alert(t("تم الحذف"));
+              const { data } = await api.delete(`/listings/${encId(id)}`);
+              const until = typeof recOf(data).restore_until === "number"
+                ? new Date(recOf(data).restore_until).toLocaleDateString() : "";
+              Alert.alert(t("تم الحذف"), until ? `${t("قابل للاستعادة حتى")} ${until}` : "");
               navigation.goBack();
             } catch (e) {
               Alert.alert(t("خطأ"), t("تعذر الحذف"));
@@ -996,11 +1083,13 @@ export default function ListingDetailScreen({
                                 </View>)}
                         </ScrollView>
                     </>}
+                {!isOwner && listing.category === "cars" && listing.status === "active" && <TradeInPanelMobile listing={listing} user={user} onLogin={() => goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })} />}
                 <PublicRepliesMobile listing={listing} navigation={navigation} focusQuestionId={recOf(recOf(route).params)?.questionId} onLayout={(e) => setQuestionsY(e.nativeEvent.layout.y)} />
                 <SellerRatingsMobile listing={listing} navigation={navigation} />
-                <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}{comments.length ? ` (${comments.length})` : ""}</Text>
+                <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}{(Number.isInteger(commentsTotal) ? commentsTotal : comments.length) ? ` (${Number.isInteger(commentsTotal) ? commentsTotal : comments.length})` : ""}</Text>
                 {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)} accessibilityRole="button"><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={(v) => setCommentText(textOf(v, 2000))} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={palette.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit" accessibilityRole="button"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError} accessibilityLiveRegion="polite"><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} accessibilityRole="button"><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => gateGuest("comment")} style={styles.commentLogin} testID="mobile-comment-login-btn" accessibilityRole="button"><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
-                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : rowsOf(comments).filter(comment => !comment.parent_id).map(comment => <View key={comment.id} style={[styles.commentCard, recOf(recOf(route).params)?.commentId === comment.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{dateTextOf(comment.created_at)}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction} accessibilityRole="button"><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction} accessibilityRole="button"><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction} accessibilityRole="button"><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}{rowsOf(comments).filter(reply => reply.parent_id === comment.id).map(reply => <View key={reply.id} style={[styles.commentReply, recOf(recOf(route).params)?.commentId === reply.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{reply.author?.name || t("مستخدم")}</Text>{reply.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{dateTextOf(reply.created_at)}</Text></View><Text style={styles.commentBody}>{reply.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(reply)} style={styles.commentAction} accessibilityRole="button"><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === reply.user_id ? <TouchableOpacity onPress={() => deleteComment(reply)} style={styles.commentAction} accessibilityRole="button"><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(reply)} style={styles.commentAction} accessibilityRole="button"><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>)}</View>)}
+                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : rowsOf(comments).map(comment => { const parent = comment.parent_id ? rowsOf(comments).find(c => c.id === comment.parent_id) : null; return <View key={comment.id} style={[comment.parent_id ? styles.commentReply : styles.commentCard, recOf(recOf(route).params)?.commentId === comment.id && styles.commentFocused]}>{comment.parent_id ? <Text style={styles.commentDate}>{t("رد على")} {parent?.author?.name || t("تعليق سابق")}</Text> : null}<View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{dateTextOf(comment.created_at)}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction} accessibilityRole="button"><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction} accessibilityRole="button"><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction} accessibilityRole="button"><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>; })}
+                {Number.isInteger(commentsTotal) && comments.length < commentsTotal && <TouchableOpacity onPress={loadMoreComments} disabled={commentsBusy} style={styles.moreBtn} testID="comments-load-more" accessibilityRole="button"><Text style={styles.moreBtnText}>{commentsBusy ? t("جارٍ التحميل...") : `${t("تحميل المزيد من التعليقات")} (${comments.length}/${commentsTotal})`}</Text></TouchableOpacity>}
             </View>
 
             <ViewingProposeModal visible={showViewing} listing={listing}

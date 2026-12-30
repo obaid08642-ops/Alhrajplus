@@ -167,12 +167,14 @@ export function MyListingsScreen({
   const [busyId, setBusyId] = useState("");
   const [loadError, setLoadError] = useState(false);
   const [upgradeItem, setUpgradeItem] = useState(null);
+  // S17 lifecycle views: live / archived / deleted (restore window).
+  const [mineView, setMineView] = useState("live");
   const seqRef = useRef(0); const busyRef = useRef("");
   const load = useCallback(async (showSpinner = true) => {
     const seq = ++seqRef.current;
     if (showSpinner) setLoading(true);
     try {
-      const { data } = await api.get("/listings/me/mine");
+      const { data } = await api.get("/listings/me/mine", { params: mineView !== "live" ? { status: mineView } : {} });
       if (seq !== seqRef.current) return;
       setItems(rowsOf(data)); setLoadError(false);
       // Batch 3: still-available prompts keyed by listing id (web
@@ -187,7 +189,7 @@ export function MyListingsScreen({
     } finally {
       if (seq === seqRef.current) { setLoading(false); setRefreshing(false); }
     }
-  }, []);
+  }, [mineView]);
   useEffect(() => {
     if (!user) return;
     load();
@@ -198,7 +200,7 @@ export function MyListingsScreen({
   };
   const listingAction = useCallback(async (item, kind) => {
     const itemId = safeIdOf(item?.id);
-    if (!itemId || busyRef.current || !["confirm-availability", "renew"].includes(kind)) return;
+    if (!itemId || busyRef.current || !["confirm-availability", "renew", "archive", "restore", "copy"].includes(kind)) return;
     busyRef.current = itemId; setBusyId(itemId);
     try { await api.post(`/listings/${encodeURIComponent(itemId)}/${kind}`, {}); await load(false); }
     catch (e) { try { Alert.alert(t("خطأ"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail.slice(0, 300) : t("تعذر تنفيذ الطلب.")); } catch (_) {} }
@@ -222,12 +224,21 @@ export function MyListingsScreen({
               {Number.isFinite(item.days_left) && item.status === "active" && <Text testID={`expiry-${item.id}`} style={{ fontSize: 10, color: item.days_left <= 3 ? "#B45309" : palette.textMuted, fontWeight: item.days_left <= 3 ? "800" : "400" }}>{t("ينتهي خلال")} {item.days_left} {t("يوم")}</Text>}
               {item.status === "expired" && <Text style={{ fontSize: 10, color: "#DC2626", fontWeight: "800" }}>{t("انتهى — جدّده ليظهر مجددًا")}</Text>}
             </View>}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6, paddingHorizontal: 2, alignItems: "center" }}>
+              {mineView === "archived" || item.status === "archived"
+                ? <TouchableOpacity testID={`restore-${item.id}`} accessibilityRole="button" accessibilityLabel={t("استعادة من الأرشيف")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "restore")} style={styles.actionBtn}><Text style={styles.actionText}>{t("استعادة من الأرشيف")}</Text></TouchableOpacity>
+                : mineView === "deleted"
+                  ? <TouchableOpacity testID={`restore-${item.id}`} accessibilityRole="button" accessibilityLabel={t("استعادة الإعلان")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "restore")} style={styles.actionBtn}><Text style={styles.actionText}>{t("استعادة الإعلان")}</Text></TouchableOpacity>
+                  : <TouchableOpacity testID={`archive-${item.id}`} accessibilityRole="button" accessibilityLabel={t("أرشفة")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "archive")} style={styles.actionBtn}><Text style={styles.actionText}>{t("أرشفة")}</Text></TouchableOpacity>}
+              {mineView !== "deleted" && <TouchableOpacity testID={`copy-${item.id}`} accessibilityRole="button" accessibilityLabel={t("نسخ الإعلان")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "copy")} style={styles.actionBtn}><Text style={styles.actionText}>{t("نسخ الإعلان")}</Text></TouchableOpacity>}
+              {mineView === "deleted" && typeof item.restore_until === "number" && <Text style={{ fontSize: 10, color: palette.textMuted }}>{t("قابل للاستعادة حتى")} {new Date(item.restore_until).toLocaleDateString()}</Text>}
+            </View>
             {(item.quality_score != null || item.moderation === "rejected" || item.status === "rejected" || reconfirmDue[item.id]) && <View style={{ gap: 6, marginTop: 6, paddingHorizontal: 2 }}>
               <QualitySummaryMobile score={item.quality_score} grade={item.quality_grade} tips={item.quality_tips} />
               <AppealBlockMobile listing={item} onDone={() => load(false)} />
               {!!reconfirmDue[item.id] && <ReconfirmPromptMobile item={reconfirmDue[item.id]} onDone={() => load(false)} />}
             </View>}
-        </View>, [reconfirmDue, load, listingAction, busyId, palette, t]);
+        </View>, [reconfirmDue, load, listingAction, busyId, palette, t, mineView]);
   if (!user) return (<View testID="my-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="my-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "MyListings")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
@@ -242,6 +253,15 @@ export function MyListingsScreen({
                     <Text style={styles.addText}>{t("+ إضافة")}</Text>
                 </TouchableOpacity>
             </View>
+            <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 8 }} testID="mine-lifecycle-tabs">
+                {[["live", "إعلاناتي"], ["archived", "الأرشيف"], ["deleted", "المحذوفة"]].map(([key, label]) => (
+                    <TouchableOpacity key={key} testID={`mine-tab-${key}`} accessibilityRole="button" onPress={() => setMineView(key)}
+                        style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99, backgroundColor: mineView === key ? palette.primary : palette.surface, borderWidth: 1, borderColor: palette.border }}>
+                        <Text style={{ color: mineView === key ? "#fff" : palette.text, fontWeight: "800", fontSize: 12 }}>{t(label)}</Text>
+                    </TouchableOpacity>
+                ))}
+            </View>
+            {mineView === "deleted" && <Text style={{ paddingHorizontal: 14, paddingBottom: 8, fontSize: 11, color: palette.textMuted }}>{t("الإعلانات المحذوفة قابلة للاستعادة خلال 30 يوماً من الحذف، ثم تُحذف نهائياً مع وسائطها.")}</Text>}
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
       padding: 8,
       paddingBottom: 130
