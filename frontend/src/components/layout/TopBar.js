@@ -1,7 +1,9 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Search, Globe, Moon, Sun, Mic, Camera, Clock, TrendingUp, X, Loader2, Flame, Monitor } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
+import { formatAuthError } from "@/lib/authErrors";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import api from "@/lib/api";
@@ -67,7 +69,7 @@ function normLangs(available) {
     }
     return out;
 }
-const errText = (e, fallback) => safeText(e?.response?.data?.detail, 300) || fallback;
+const errText = (e, fallback) => formatAuthError(e, tr, fallback);
 const validImageFile = (file) => isRecord(file)
     && typeof file.type === "string" && file.type.startsWith("image/")
     && file.type !== "image/svg+xml"
@@ -79,6 +81,7 @@ export default function TopBar() {
     const { user } = useAuth();
     const { t, lang, setLang, available, isRTL } = useI18n();
     const nav = useNavigate();
+    const location = useLocation();
     const [openMenu, setOpenMenu] = useState(null);
     const [showSugg, setShowSugg] = useState(false);
     const [searchVal, setSearchVal] = useState("");
@@ -401,7 +404,7 @@ export default function TopBar() {
 
                 {/* Profile access is intentionally kept in BottomNav → More */}
                 {!signedIn && (
-                    <Link to="/login" data-testid="login-cta" className="bg-[var(--secondary)] dark:bg-[var(--accent)] text-white dark:text-[var(--brand-navy)] px-2.5 sm:px-4 py-1.5 min-h-[48px] inline-flex items-center rounded-full font-bold text-xs hover:scale-105 hover:shadow-lg transition-all font-arabic shrink-0 border border-white/15 whitespace-nowrap">
+                    <Link to={loginUrlFor(`${location.pathname || "/"}${location.search || ""}`)} data-testid="login-cta" className="bg-[var(--secondary)] dark:bg-[var(--accent)] text-white dark:text-[var(--brand-navy)] px-2.5 sm:px-4 py-1.5 min-h-[48px] inline-flex items-center rounded-full font-bold text-xs hover:scale-105 hover:shadow-lg transition-all font-arabic shrink-0 border border-white/15 whitespace-nowrap">
                         <span className="sm:hidden">{tr("دخول")}</span>
                         <span className="hidden sm:inline">{safeText(t("login"), 60)}</span>
                     </Link>

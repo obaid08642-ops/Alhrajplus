@@ -4,6 +4,7 @@ import { BellRing } from "lucide-react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
 import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
@@ -62,7 +63,7 @@ export default function PriceAlertButton({ listing, variant: rawVariant = "main"
     if (!open) {
         return (
             <button type="button" disabled={!listingId} data-testid={`price-alert-btn-${variant}`}
-                onClick={() => { if (!user) return nav("/login"); setTarget(currentPrice !== null ? String(currentPrice) : ""); setOpen(true); }}
+                onClick={() => { if (!user) return nav(loginUrlFor(listingId ? `/listing/${listingId}` : "/")); setTarget(currentPrice !== null ? String(currentPrice) : ""); setOpen(true); }}
                 className="w-full min-h-[48px] mb-2.5 rounded-xl py-2.5 px-4 font-bold text-xs disabled:opacity-50 flex items-center justify-center gap-2 font-arabic transition-all bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)]">
                 <BellRing aria-hidden="true" className="w-3.5 h-3.5" /> {done || watching === true ? tr("تنبيه السعر مفعّل") : tr("نبّهني عند انخفاض السعر")}
             </button>
@@ -102,7 +103,7 @@ export function PriceAlertCardButton({ listing }) {
     const currentPrice = safePrice(listing?.price);
     const onClick = async (e) => {
         e.preventDefault(); e.stopPropagation();
-        if (!user) return nav("/login");
+        if (!user) return nav(loginUrlFor(listingId ? `/listing/${listingId}` : "/"));
         if (busy || !listingId) return;
         const proposed = await promptDialog(tr("السعر المستهدف"), currentPrice !== null ? String(currentPrice) : "");
         if (proposed == null) return;

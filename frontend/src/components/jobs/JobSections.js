@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { uploadSignedFile } from "@/lib/signedUpload";
 import { applicationPageParams, applicationPageState } from "@/lib/cursorPaging";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildSpecRows } from "@/components/ListingSpecs";
 import PriceDisplay from "@/components/listings/PriceDisplay";
@@ -403,7 +404,7 @@ export function ApplyModal({ listing, onClose }) {
 
     const submit = async (e) => {
         e.preventDefault();
-        if (!user) return nav("/login");
+        if (!user) return nav(loginUrlFor(listingId ? `/listing/${listingId}` : "/"));
         if (busyRef.current) return undefined;
         busyRef.current = true;
         setBusy(true); setError("");

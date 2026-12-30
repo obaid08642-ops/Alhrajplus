@@ -5,7 +5,8 @@ import { tr } from "@/contexts/I18nContext";
 import { TriangleAlert } from "lucide-react";
 import { tokenStore } from "@/lib/api";
 import { consumeOAuthPendingDestination } from "@/lib/oauthPending";
-import { PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction } from "@/lib/guestGate";
+import { PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction, loginUrlFor } from "@/lib/guestGate";
+import { callbackErrorKey } from "@/lib/authErrors";
 
 /**
  * OAuth callback handler.
@@ -90,8 +91,7 @@ export default function AuthCallback() {
                 setStatus("error");
                 return;
             }
-            try { window.history.replaceState({}, "", "/login"); } catch (_) {}
-            nav("/login", { replace: true });
+            nav(loginUrlFor(oauthReturnTo), { replace: true });
             return;
         }
 
@@ -157,13 +157,7 @@ export default function AuthCallback() {
                         {tr("تعذر إتمام تسجيل الدخول")}
                     </h1>
                     <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-4">
-                        {errorMsg === "no_tokens"
-                            ? tr("لم نستلم رمز الدخول من الخادم")
-                            : errorMsg === "invalid_state"
-                            ? tr("انتهت صلاحية جلسة الدخول. حاول مرة أخرى.")
-                            : errorMsg === "banned"
-                            ? tr("هذا الحساب محظور")
-                            : `${tr("سبب الخطأ")}: ${errorMsg}`}
+                        {tr(callbackErrorKey(errorMsg))}
                     </p>
                     <button
                         onClick={() => nav("/login", { replace: true })}

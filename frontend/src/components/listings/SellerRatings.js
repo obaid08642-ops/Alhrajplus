@@ -4,6 +4,7 @@ import { Star, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
 import { toast } from "sonner";
 import {
     ratingIdOf, normRatingsPage, ratingPayload, ownRatingFor, mergeRatingItems,
@@ -216,7 +217,7 @@ export default function SellerRatings({ listing }) {
                     </div>
                 </div>
             ) : (
-                <button type="button" onClick={() => nav("/login")}
+                <button type="button" onClick={() => nav(loginUrlFor(listingId ? `/listing/${listingId}?resume=comment#comments` : "/"))}
                     className="w-full mb-4 rounded-xl py-2.5 min-h-[48px] bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">
                     {tr("سجل الدخول لكتابة تعليق")}
                 </button>

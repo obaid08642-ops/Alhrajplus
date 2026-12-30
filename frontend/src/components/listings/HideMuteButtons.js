@@ -4,6 +4,7 @@ import { BellOff, Eye, EyeOff } from "lucide-react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
 import { toast } from "sonner";
 
 // Slice A (competitor gap): not-interested/hide listing +
@@ -63,7 +64,7 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
 
     const toggle = async (e) => {
         e?.preventDefault(); e?.stopPropagation();
-        if (!user) return nav("/login");
+        if (!user) return nav(loginUrlFor(`/listing/${listingId}`));
         if (busy) return;
         setBusy(true);
         try {
@@ -138,7 +139,7 @@ export function MuteButton({ scope: rawScope, targetId: rawTargetId, label, unla
 
     const toggle = async (e) => {
         e?.preventDefault(); e?.stopPropagation();
-        if (!user) return nav("/login");
+        if (!user) return nav(loginUrlFor(scope === "listing" && targetId ? `/listing/${targetId}` : "/"));
         if (busy) return;
         setBusy(true);
         try {
