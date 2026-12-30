@@ -72,6 +72,9 @@ function makeDb() {
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
+  // S15 (0060) collections privacy column; the rest of 0060 needs
+  // tables this subset fixture does not build.
+  db.exec('ALTER TABLE shared_collections ADD COLUMN invite_token_hash TEXT');
   const now = Date.now();
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
   ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
@@ -336,8 +339,14 @@ test('collections: create/join/items with country isolation + DB trigger', async
   // Saudi user cannot see/join an Egyptian collection.
   res = await post(`/api/collections/${created.id}/join`, 'u-sa', 'SA');
   assert.equal(res.status, 404);
-  // Egyptian member joins idempotently, adds nothing foreign.
+  // S15 privacy: bare-id join is closed; owner invite token joins.
   res = await post(`/api/collections/${created.id}/join`, 'u-eg2', 'EG');
+  assert.equal(res.status, 403);
+  res = await post(`/api/collections/${created.id}/invite`, 'u-eg', 'EG');
+  assert.equal(res.status, 200);
+  const invite = await res.json();
+  res = await post(`/api/collections/${created.id}/join`, 'u-eg2', 'EG',
+    { invite_token: invite.invite_token });
   assert.equal(res.status, 200);
   assert.equal((await res.json()).member_count, 2);
   res = await post(`/api/collections/${created.id}/items`, 'u-eg2', 'EG',

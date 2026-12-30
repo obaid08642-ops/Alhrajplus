@@ -102,7 +102,7 @@ test('browse: demo card badge null, real card badge confirms', async () => {
     new Date(now - DAY).toISOString());
 });
 
-test('similar + detail agree: demo badge null, real confirms', async () => {
+test('similar excludes demo, real confirms; detail demo badge null', async () => {
   const db = makeDb();
   const now = Date.now();
   seed(db, 'lst-base', now - DAY, 0);
@@ -111,7 +111,7 @@ test('similar + detail agree: demo badge null, real confirms', async () => {
   const sim = await call(db, '/api/listings/lst-base/similar?country=EG');
   assert.equal(sim.status, 200, JSON.stringify(sim.json));
   const byId = Object.fromEntries(sim.json.items.map((i) => [i.id, i]));
-  assert.equal(byId['lst-sim-demo'].confirmed_available_at, null);
+  assert.equal(byId['lst-sim-demo'], undefined); // S15: demo never recommended
   assert.equal(byId['lst-sim-real'].confirmed_available_at,
     new Date(now - 2 * DAY).toISOString());
   const det = await call(db, '/api/listings/lst-sim-demo?country=EG');

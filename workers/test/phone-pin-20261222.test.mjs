@@ -87,7 +87,7 @@ test('stripContactAttrs recursive, keeps legit keys', () => {
 test('guest + auth detail/list/search payloads carry no phone; reveal audited only', async () => {
   const { db, env } = makeDb();
   for (const path of ['/api/listings/lst-eg-1?country=EG', '/api/listings?country=EG',
-    '/api/listings/recent?country=EG', '/api/listings/by-slug/lst-eg-1?country=EG']) {
+'/api/listings/by-slug/lst-eg-1?country=EG']) {
     const res = await handleRequest(req(path), env);
     assert.equal(res.status, 200, path);
     const text = await res.text();
@@ -95,6 +95,9 @@ test('guest + auth detail/list/search payloads carry no phone; reveal audited on
     assert.ok(!text.includes('contact_phone'), `guest key ${path}`);
     assert.ok(!text.includes('+201000000001'), `account phone leak ${path}`);
   }
+  // S15: recent is personal — guest gets 401, never a public feed.
+  const recentGuest = await handleRequest(req('/api/listings/recent?country=EG'), env);
+  assert.equal(recentGuest.status, 401);
   const buyer = await mint('buyer-eg', 'EG');
   const detail = await handleRequest(req('/api/listings/lst-eg-1?country=EG', { headers: buyer }), env);
   assert.ok(!(await detail.text()).includes(SECRET), 'auth detail must not carry phone either');

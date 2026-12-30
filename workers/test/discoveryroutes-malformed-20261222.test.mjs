@@ -194,9 +194,10 @@ test('collections join/add: country-scoped existing, mismatch, fake changes', as
     { country: 'SA' }, headers)).status, 409);
   assert.equal((await call(env, 'POST', '/api/collections/col-1/items',
     { listing_id: 'l-eg-1', country: 'SA' }, headers)).status, 409);
+  // S15 privacy: bare-id join is closed without the owner invite.
   const r = await call(env, 'POST', '/api/collections/col-1/join', {}, headers);
-  assert.equal(r.status, 200);
-  assert.ok(db.runs.some((s) => s.includes('INSERT INTO collection_members')));
+  assert.equal(r.status, 403);
+  assert.ok(!db.runs.some((s) => s.includes('INSERT INTO collection_members')));
 });
 
 test('share/neighbors/valuation: env injection and foreign rows contained', async () => {
