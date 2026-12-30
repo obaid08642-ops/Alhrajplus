@@ -193,6 +193,73 @@ INSPECTION_TEMPLATES = {
         ("dimensions", "المقاسات مطابقة للإعلان",
          "Dimensions match the listing"),
     ],
+    # S32b (U-083): every remaining category gets its own meetup
+    # checklist instead of falling back to generic.
+    "livestock": [
+        ("health_visible", "الحيوان نشيط دون علامات مرض ظاهرة", "Animal active, no visible illness"),
+        ("papers", "أوراق الملكية والتطعيم مطابقة", "Ownership/vaccination papers match"),
+        ("age_breed", "العمر والسلالة كما هو معلن", "Age and breed as advertised"),
+        ("transport", "وسيلة نقل آمنة متفق عليها", "Safe transport agreed"),
+    ],
+    "kids": [
+        ("safety_parts", "لا قطع صغيرة أو حواف خطرة على الطفل", "No small parts or dangerous edges"),
+        ("clean", "نظيف ومعقم وجاهز للاستخدام", "Clean and ready to use"),
+        ("complete", "كل القطع والملحقات موجودة", "All parts/accessories present"),
+        ("age_fit", "مناسب لعمر الطفل المعلن", "Fits the stated age range"),
+    ],
+    "sports": [
+        ("frame_sound", "الهيكل سليم دون شرخ أو اعوجاج", "Frame sound, no cracks or bends"),
+        ("moving_parts", "الأجزاء المتحركة تعمل بسلاسة", "Moving parts work smoothly"),
+        ("size_fit", "المقاس مناسب ومطابق للإعلان", "Size fits and matches the listing"),
+    ],
+    "business": [
+        ("powers_on", "المعدة تعمل تحت الحمل فعليًا", "Equipment works under real load"),
+        ("serial_papers", "الرقم التسلسلي والأوراق مطابقة", "Serial number and papers match"),
+        ("maintenance", "سجل الصيانة معروض كما هو معلن", "Maintenance record as advertised"),
+        ("consumables", "المواد المستهلكة المتفق عليها موجودة", "Agreed consumables present"),
+    ],
+    "books": [
+        ("edition", "الطبعة والعنوان مطابقان للإعلان", "Edition/title match the listing"),
+        ("pages_complete", "الصفحات كاملة دون نقص أو تلف", "Pages complete, no damage"),
+        ("no_marks", "لا كتابات أو تمييز يخالف الوصف", "No markings beyond the description"),
+    ],
+    "garden": [
+        ("plant_health", "النبات حي دون ذبول أو آفات ظاهرة", "Plant alive, no wilt or pests"),
+        ("size_match", "الحجم مطابق للصور والإعلان", "Size matches photos/listing"),
+        ("tools_work", "الأدوات تعمل وحوافها سليمة", "Tools work, edges intact"),
+    ],
+    "beauty_health": [
+        ("sealed_expiry", "مغلق وتاريخ الانتهاء صالح وواضح", "Sealed, expiry date valid and clear"),
+        ("original", "المنتج أصلي والتغليف مطابق", "Genuine product, packaging matches"),
+        ("no_open_use", "غير مفتوح ولم يُستخدم", "Unopened and unused"),
+    ],
+    "personal": [
+        ("authentic", "الأصالة والعلامة كما هو معلن", "Authenticity/brand as advertised"),
+        ("condition_match", "الحالة مطابقة للصور دون عيوب خفية", "Condition matches photos, no hidden flaws"),
+        ("size_match", "المقاس مطابق للإعلان", "Size matches the listing"),
+    ],
+    "services": [
+        ("identity_agree", "هوية مقدم الخدمة ونطاق العمل متفق عليهما كتابة", "Provider identity and scope agreed in writing"),
+        ("price_clear", "السعر النهائي وما يشمله واضح قبل البدء", "Final price and inclusions clear before starting"),
+        ("no_advance", "لا دفع مقدم كامل قبل إنجاز العمل", "No full advance payment before the work"),
+        ("public_first_meet", "أول لقاء في مكان عام إن أمكن", "First meeting in a public place if possible"),
+    ],
+    "jobs": [
+        ("company_real", "الشركة حقيقية ومقرها أو سجلها قابل للتحقق", "Company is real and verifiable"),
+        ("no_fees", "لا رسوم توظيف أو تدريب تُطلب منك أبدًا", "No hiring/training fees are ever asked of you"),
+        ("contract", "العقد والراتب وساعات العمل مكتوبة قبل البدء", "Contract, salary and hours in writing first"),
+        ("interview_place", "المقابلة في مقر الشركة أو مكان عام", "Interview at company premises or a public place"),
+    ],
+    "tickets_events": [
+        ("ticket_valid", "التذكرة صالحة للفعالية والتاريخ المعلنين", "Ticket valid for the stated event/date"),
+        ("transfer_official", "النقل يتم عبر القناة الرسمية للفعالية", "Transfer via the event's official channel"),
+        ("no_duplicate", "التذكرة غير مستخدمة ولا مكررة", "Ticket unused and not duplicated"),
+    ],
+    "food": [
+        ("expiry_clear", "تاريخ الإنتاج والانتهاء واضح وصالح", "Production/expiry dates clear and valid"),
+        ("storage", "التخزين والتبريد كانا سليمين", "Storage/refrigeration were proper"),
+        ("sealed", "التغليف سليم ومغلق", "Packaging intact and sealed"),
+    ],
     "generic": [
         ("as_described", "السلعة مطابقة لوصف الإعلان وصوره",
          "Item matches the listing description and photos"),
@@ -206,11 +273,8 @@ INSPECTION_TEMPLATES = {
 }
 # Categories that share a template instead of the generic one.
 _TEMPLATE_ALIASES = {
-    "equipment": "electronics", "games": "electronics",
-    "sports": "generic", "kids": "generic", "personal": "generic",
-    "beauty_health": "generic", "livestock": "generic",
-    "business": "generic", "garden": "generic", "books": "generic",
-    "food": "generic", "tickets_events": "generic",
+    "equipment": "business", "games": "electronics",
+    "auctions": "generic", "all": "generic",
 }
 INSPECTION_ANSWERS = ("pass", "fail", "na")
 INSPECTION_TTL = timedelta(days=14)
