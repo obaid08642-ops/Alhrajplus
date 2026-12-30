@@ -13,6 +13,7 @@
 import { normalizeArabic, tokenize } from './logic.mjs';
 import { minorToMajor } from './currency.mjs';
 import { SYNONYM_GROUPS } from './listings.mjs';
+import { listingQuality } from './s20-seller.mjs';
 
 export const AUTO_REPLY_MAX = 500;
 export const BULK_MAX_ROWS = 200;
@@ -529,38 +530,11 @@ export function dailySeries(events, days, nowMs = Date.now()) {
   return series;
 }
 
-/** Deterministic listing-quality score from real completeness signals
- *  (title/description length, price, media, attrs, location precision).
- *  It is a completeness score, labelled as such -- not a market claim. */
+/** Deterministic listing-quality score: S20 unified formula
+ *  (s20-seller.listingQuality) so dashboard, my-listings and the
+ *  quality endpoint can never disagree. Completeness, not market. */
 export function qualityScore(row) {
-  try {
-    if (!isPlainObject(row)) return 0;
-    const title = typeof row.title === 'string' ? row.title : '';
-    const description = typeof row.description === 'string' ? row.description : '';
-    let score = 0;
-    if (visibleLength(title) >= 10) score += 20;
-    else if (visibleLength(title) >= 4) score += 10;
-    if (visibleLength(description) >= 80) score += 25;
-    else if (visibleLength(description) >= 20) score += 12;
-    if (typeof row.price_minor === 'number' && Number.isFinite(row.price_minor) &&
-        row.price_minor >= 0) score += 15;
-    const media = Number.isInteger(row.media_count) && row.media_count >= 0
-      ? row.media_count : 0;
-    if (media >= 3) score += 25;
-    else if (media >= 1) score += 12;
-    let attrs = {};
-    if (typeof row.attrs_json === 'string' && row.attrs_json.length <= 65_536) {
-      try { attrs = JSON.parse(row.attrs_json); } catch { attrs = {}; }
-    }
-    const attrCount = isPlainObject(attrs) ? Object.keys(attrs).length : 0;
-    if (attrCount >= 3) score += 10;
-    else if (attrCount >= 1) score += 5;
-    if (typeof row.lat === 'number' && Number.isFinite(row.lat) &&
-        row.lat >= -90 && row.lat <= 90 &&
-        typeof row.lng === 'number' && Number.isFinite(row.lng) &&
-        row.lng >= -180 && row.lng <= 180) score += 5;
-    return Math.min(100, score);
-  } catch { return 0; }
+  try { return listingQuality(row).score; } catch { return 0; }
 }
 
 // --- Response time (median first reply, sample-gated) -------------------
