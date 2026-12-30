@@ -32,6 +32,8 @@ export async function createPriceAlert(listingId, targetPrice) {
     const price = safePrice(targetPrice);
     if (!id || price === null) throw new Error("invalid price alert");
     const { data } = await api.post(`/price-alerts/${encodeURIComponent(id)}`, { target_price: price });
+    // Never claim success for an alert the server did not store.
+    if (!data || data.stored !== true) throw new Error(tr("تعذر إنشاء التنبيه"));
     return data;
 }
 

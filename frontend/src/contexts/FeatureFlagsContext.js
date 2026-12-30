@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { getFeatureFlags } from "@/lib/api";
 
 export const DEFAULT_FEATURE_FLAGS = Object.freeze({
-    image_search: true,
+    image_search: false, // S14: no free provider; no promise button
     voice_search: true,
     pwa_install: true,
     premium_navigation: true,
