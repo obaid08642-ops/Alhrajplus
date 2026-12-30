@@ -143,7 +143,7 @@ export function resolveConditionRows(block, specRows) {
         let value;
         if (key === "battery_health") {
             const raw = specValue !== "" ? specValue : safeText(item.value, 200);
-            value = `${clampInt(String(raw).replace("%", ""), 0, 100, 0)}%`;
+            value = `${clampInt(String(raw).replace(/%/g, ""), 0, 100, 0)}%`;
         } else if (specValue !== "") {
             value = specValue;
         } else {

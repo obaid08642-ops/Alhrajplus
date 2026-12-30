@@ -31,15 +31,29 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
+  const [quote, setQuote] = useState(null);
   const keyRef = useRef("");
   const busyRef = useRef(false);
 
   const current = featuredState(listing);
+  const listingId = listing?.id;
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
+        if (listingId) {
+          try {
+            const q = (await api.get(`/listings/${encodeURIComponent(listingId)}/boost/quote`)).data;
+            if (active && q && typeof q === "object") {
+              setQuote({
+                balance: Number.isFinite(Number(q.balance)) ? Number(q.balance) : null,
+                isBoosted: q.is_boosted === true,
+                boostedUntil: typeof q.boosted_until === "string" ? q.boosted_until : "",
+              });
+            }
+          } catch (_) { /* quote is advisory; coins/me below is canonical */ }
+        }
         const { data } = await api.get("/coins/me");
         let normalized = normalizeCoinsMe(data);
         if (normalized && !normalized.packages.length) {
@@ -65,7 +79,7 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [listingId]);
 
   const product = coins?.packages.find((p) => p.id === productId) || null;
   const balance = coins?.balance ?? null;
@@ -118,6 +132,12 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
         </div>
         <p className="text-xs font-arabic-body text-[var(--text-muted)] mb-4">{tr("عملات مكتسبة فقط بالإحالة والدعوة — لا شراء ولا شحن ولا محفظة نقدية.")}</p>
 
+        {quote && !done && (
+          <div role="status" data-testid="earned-coins-boost-quote" className="mb-4 rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] p-3 text-xs leading-5 font-arabic-body text-[var(--text)]">
+            {quote.balance !== null && <span>{fill(tr("رصيدك قبل الترقية: {n} عملة"), { n: num(quote.balance) })}</span>}
+            {quote.isBoosted && quote.boostedUntil && <span> · {fill(tr("الإعلان مميز حالياً حتى {date}"), { date: dateTime(quote.boostedUntil) })}</span>}
+          </div>
+        )}
         {current.featured && !done && (
           <div role="status" data-testid="earned-coins-already-featured" className="mb-4 rounded-2xl bg-[var(--warning)]/10 border border-[var(--warning)]/40 p-3 text-xs leading-5 font-arabic-body text-[var(--text)]">
             {current.until

@@ -138,6 +138,7 @@ export function FeatureFlagsPanel() {
 }
 
 export function MediaCleanupPanel() {
+    const [storage, setStorage] = useState(null);
     const [scan, setScan] = useState(null);
     const [selected, setSelected] = useState({});
     const [log, setLog] = useState(null);
@@ -153,6 +154,19 @@ export function MediaCleanupPanel() {
         catch (e) { if (seq === logSeq.current) { setLog(null); setLogError(errText(e, tr("تعذر تحميل البيانات"))); } }
     }, []);
     useEffect(() => { loadLog(); }, [loadLog]);
+    useEffect(() => {
+        let active = true;
+        api.get("/media/storage/status").then(({ data }) => {
+            if (!active || !data || typeof data !== "object") return;
+            setStorage({
+                configured: data.configured === true,
+                provider: typeof data.provider === "string" ? data.provider.slice(0, 40) : "",
+                readyObjects: safeNum(data.usage?.ready_objects),
+                readyBytes: safeNum(data.usage?.ready_bytes),
+            });
+        }).catch(() => { if (active) setStorage(null); });
+        return () => { active = false; };
+    }, []);
     const runScan = async () => {
         if (busyRef.current.has("scan")) return;
         busyRef.current.add("scan");
@@ -194,6 +208,12 @@ export function MediaCleanupPanel() {
                     <ScanSearch className="w-4 h-4" /> {busy === "scan" ? tr("جاري التحميل...") : tr("فحص")}
                 </button>
             </div>
+            {storage && (
+                <p className={`${muted} mb-3`} data-testid="media-storage-status">
+                    {storage.provider || "r2"} · {storage.configured ? tr("مفعّل") : tr("معطّل")}
+                    {" · "}{storage.readyObjects.toLocaleString()} · {Math.round(storage.readyBytes / 1048576).toLocaleString()} MB
+                </p>
+            )}
             {error && <div role="alert" className="flex items-center gap-3 mb-3"><p className="flex-1 text-xs font-arabic-body text-[var(--danger)]">{error}</p>
                 <button type="button" onClick={runScan} className={ghost}>{tr("إعادة المحاولة")}</button></div>}
             {scan && (

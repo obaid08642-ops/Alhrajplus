@@ -42,12 +42,13 @@ export default function MonitoringPanel() {
     const [running, setRunning] = useState(false);
     const [alertSending, setAlertSending] = useState(false);
     const [alertResult, setAlertResult] = useState("");
+    const [ops, setOps] = useState(null);
     const [error, setError] = useState("");
     const seqRef = useRef(0); const runningRef = useRef(false); const alertRef = useRef(false);
     const load = useCallback(async () => {
         const seq = ++seqRef.current;
         setLoading(true);
-        try { const { data: next } = await api.get("/admin/monitoring"); if (seq !== seqRef.current) return; setData(next && typeof next === "object" && !Array.isArray(next) ? next : {}); setError(""); }
+        try { const [main, mon, turn] = await Promise.allSettled([api.get("/admin/monitoring"), api.get("/admin/ops/monitoring-status"), api.get("/admin/ops/turn-status")]); if (seq !== seqRef.current) return; if (main.status !== "fulfilled") throw main.reason; setData(main.value?.data && typeof main.value.data === "object" && !Array.isArray(main.value.data) ? main.value.data : {}); setOps({ monitoring: mon.status === "fulfilled" && mon.value?.data && typeof mon.value.data === "object" ? mon.value.data : null, turn: turn.status === "fulfilled" && turn.value?.data && typeof turn.value.data === "object" ? turn.value.data : null }); setError(""); }
         catch (e) { if (seq !== seqRef.current) return; setError(safeDetail(e) || tr("تعذر تحميل حالة المراقبة")); }
         finally { if (seq === seqRef.current) setLoading(false); }
     }, []);
@@ -98,6 +99,10 @@ export default function MonitoringPanel() {
             </div>
             <p className="mt-4 text-xs text-[var(--text-muted)] font-arabic-body">{tr("آخر فحص:")} {formatWhen(latest?.checked_at)} · {data?.email_alerts_configured ? tr("تنبيه البريد مفعّل") : tr("تنبيه البريد يحتاج إعداد Resend والبريد الإداري")}</p>
             {alertResult && <p className="mt-3 text-xs font-arabic text-[var(--text)]" data-testid="admin-monitoring-test-alert-result" role="status">{alertResult}</p>}
+            <div className="mt-4 grid sm:grid-cols-2 gap-3 text-xs font-arabic-body text-[var(--text-muted)]" data-testid="admin-ops-status">
+                <p>{tr("قنوات التنبيه")}: {ops?.monitoring ? `${ops.monitoring.email_configured ? tr("البريد مفعّل") : tr("البريد غير مهيأ")} · ${ops.monitoring.sentry_configured ? "Sentry" : tr("غير مهيأ")}` : tr("تعذر التحميل")}</p>
+                <p dir="ltr">TURN: {ops?.turn ? `${cleanText(ops.turn.guard_state, 40) || "—"} · ${safeCount(ops.turn.usage_bytes).toLocaleString()} / ${safeCount(ops.turn.limit_bytes).toLocaleString()} B` : "—"}</p>
+            </div>
             {error && <div className="mt-3"><AdminLoadError message={error} onRetry={load} testId="monitoring-load-error" /></div>}
         </div>
         <div className="grid sm:grid-cols-2 gap-3">

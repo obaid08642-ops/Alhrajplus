@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, X, Search as SearchIcon, MapPin, Check } from "lucide-react";
 import api from "@/lib/api";
 import { useI18n, tr } from "@/contexts/I18nContext";
+import useFocusOnMount from "@/hooks/useFocusOnMount";
 import {
     levelsForCountry, nodeLabel, selectionFromPath,
 } from "@/lib/locationSelection";
@@ -124,6 +125,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
     const [loading, setLoading] = useState(false);
     const [fetchError, setFetchError] = useState(false);
     const wrapRef = useRef(null);
+    const searchRef = useFocusOnMount(open);
 
     useEffect(() => {
         if (!open) return undefined;
@@ -228,7 +230,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                     <div className="px-3 py-2 border-b border-[var(--border)] flex items-center gap-2">
                         <SearchIcon className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
                         <input
-                            autoFocus
+                            ref={searchRef}
                             value={q}
                             maxLength={100}
                             onChange={(e) => setQ(normQuery(e?.target?.value))}

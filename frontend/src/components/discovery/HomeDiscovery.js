@@ -135,6 +135,10 @@ function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabl
     );
 }
 
+export function LatestSection() {
+    return <DiscoverySection testid="home-latest" icon={Sparkles} heading={tr("أحدث الإعلانات")} endpoint="/discovery/listings" />;
+}
+
 export function TrendingSection() {
     return <DiscoverySection testid="home-trending" icon={Flame} heading={tr("الأكثر رواجاً")} endpoint="/listings/trending" />;
 }

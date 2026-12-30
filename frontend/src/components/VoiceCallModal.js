@@ -904,6 +904,8 @@ export default function VoiceCallModal(props) {
         const panelStatus = status === "calling" ? "outgoing" : status;
         return (
             <div className="fixed inset-0 z-[100] overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]">
+                {/* Live call audio: no caption track exists to attach. */}
+                {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                 <audio ref={audioRef} autoPlay playsInline />
                 <VideoCallPanel
                     call={{ status: panelStatus, video: true, muted, cameraOn, facing }}
@@ -938,6 +940,8 @@ export default function VoiceCallModal(props) {
 
     if (minimized && call) {
         return <div className="fixed bottom-5 inset-x-4 z-[100] mx-auto max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--brand-black)] px-3 py-2 text-[var(--on-media)] shadow-2xl backdrop-blur" role="dialog" aria-label={tr("مكالمة جارية")}>
+            {/* Live call audio: no caption track exists to attach. */}
+            {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
             <audio ref={audioRef} autoPlay playsInline />
             <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setMinimized(false)} className="min-h-[48px] min-w-0 flex-1 text-start px-2 py-1" aria-label={tr("العودة إلى المكالمة")}>
@@ -954,6 +958,8 @@ export default function VoiceCallModal(props) {
         <div className="fixed inset-0 z-[100] overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)] flex items-center justify-center p-4 font-arabic-body" role="dialog" aria-modal="true" aria-label={tr("مكالمة صوتية")}>
             <div className="absolute inset-0 bg-[var(--brand-black)]" />
             <div className="absolute inset-x-0 top-[40%] h-24 opacity-20 bg-[var(--brand-black)] bg-[size:12px_18px]" />
+            {/* Live call audio: no caption track exists to attach. */}
+            {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
             <audio ref={audioRef} autoPlay playsInline />
             <div className="relative w-full max-w-sm text-center py-8 px-5">
                 <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-4 py-2 text-xs text-[var(--on-media)]"><ShieldCheck className="w-4 h-4 text-[var(--primary-tint)]" />{tr("مكالمة صوتية آمنة")}</div>

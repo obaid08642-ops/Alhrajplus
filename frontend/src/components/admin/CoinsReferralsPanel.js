@@ -13,8 +13,10 @@ import {
 // POST /api/admin/referrals/{id}/review (Workers contract: reason
 // required for both decisions; approve only unblocks the gated
 // qualification path, reject credits 0). There is deliberately no
-// grant, no balance edit and no config save here — coins are earned
-// by referral only, never granted.
+// grant and no balance edit here — coins are earned by referral
+// only, never granted. The admin economy config (referral reward)
+// and a per-user balance/ledger lookup are read/write below; the
+// legacy meetup-stake queue is refund-only settlement.
 const STATUS_KEYS = {
   pending: "معلق", // i18n-data: tr() key
   qualified: "مؤهل", // i18n-data: tr() key
@@ -54,6 +56,13 @@ export default function CoinsReferralsPanel() {
   const [busyId, setBusyId] = useState("");
   const [errorId, setErrorId] = useState("");
   const [loadError, setLoadError] = useState("");
+  const [rewardInput, setRewardInput] = useState("");
+  const [configBusy, setConfigBusy] = useState(false);
+  const [lookupId, setLookupId] = useState("");
+  const [lookup, setLookup] = useState(null);
+  const [lookupError, setLookupError] = useState("");
+  const [meetups, setMeetups] = useState(null);
+  const [meetupReasons, setMeetupReasons] = useState({});
   const seqRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -64,7 +73,7 @@ export default function CoinsReferralsPanel() {
           ...(reviewStatus ? { review_status: reviewStatus } : {}),
           limit: 300 },
       }),
-      api.get("/economy/config"),
+      api.get("/admin/economy/config"),
     ]);
     if (seq !== seqRef.current) return;
     if (rowsRes.status === "fulfilled") {
@@ -81,6 +90,49 @@ export default function CoinsReferralsPanel() {
   }, [status, reviewStatus]);
 
   useEffect(() => { load(); }, [load]);
+
+  const loadMeetups = useCallback(async () => {
+    try {
+      const { data } = await api.get("/admin/meetup-stake-disputes", { params: { limit: 100 } });
+      const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+      setMeetups(items.filter((r) => r && typeof r === "object" && r.viewing_id).slice(0, 100));
+    } catch { setMeetups([]); }
+  }, []);
+  useEffect(() => { loadMeetups(); }, [loadMeetups]);
+
+  const saveReward = async () => {
+    const value = Number(rewardInput);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 10000 || configBusy) return;
+    setConfigBusy(true);
+    try {
+      const { data } = await api.put("/admin/economy/config", { referral_coins: value });
+      setConfig(normalizeEconomyConfig(data));
+      setRewardInput("");
+    } catch { setLoadError(tr("تعذر حفظ الإعداد")); }
+    finally { setConfigBusy(false); }
+  };
+
+  const lookupUser = async () => {
+    const id = lookupId.trim();
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) { setLookupError(tr("تعذر التحميل")); return; }
+    setLookupError("");
+    try {
+      const { data } = await api.get(`/admin/coins/users/${encodeURIComponent(id)}`);
+      setLookup(data && typeof data === "object" ? data : null);
+    } catch { setLookup(null); setLookupError(tr("تعذر التحميل")); }
+  };
+
+  const refundMeetup = async (row) => {
+    const reason = String(meetupReasons[row.viewing_id] || "").trim();
+    if (!reason || busyId) return;
+    setBusyId(row.viewing_id);
+    try {
+      await api.put(`/admin/meetup-stake-disputes/${encodeURIComponent(row.viewing_id)}`,
+        { decision: "refund", role: row.role, reason });
+      await loadMeetups();
+    } catch { setErrorId(row.viewing_id); }
+    finally { setBusyId(""); }
+  };
 
   // Approve/reject only — never a coin grant. Reason is mandatory
   // (the Workers contract requires it for both decisions).
@@ -147,6 +199,54 @@ export default function CoinsReferralsPanel() {
               <li key={p.id} className="flex justify-between gap-3">
                 <span className="font-mono text-xs">{p.id}</span>
                 <span>{fill(tr("{n} ساعة"), { n: p.duration_hours })} · {fill(tr("تكلفة الباقة: {n} عملة"), { n: p.cost })}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4" data-testid="admin-economy-config">
+          <h3 className="font-arabic font-black text-sm text-[var(--text)] mb-2">{tr("مكافأة العملات")}</h3>
+          <div className="flex gap-2">
+            <input type="number" min="0" max="10000" value={rewardInput}
+              onChange={(e) => setRewardInput(e.target.value.slice(0, 6))}
+              placeholder={config?.rewardCoins != null ? String(config.rewardCoins) : ""}
+              aria-label={tr("مكافأة العملات")}
+              className="min-h-[48px] flex-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm" />
+            <button type="button" disabled={configBusy || rewardInput === ""} onClick={saveReward}
+              className="min-h-[48px] px-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] disabled:opacity-50">{tr("حفظ")}</button>
+          </div>
+        </div>
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4" data-testid="admin-coins-user-lookup">
+          <h3 className="font-arabic font-black text-sm text-[var(--text)] mb-2">{tr("رصيد العملات")}</h3>
+          <div className="flex gap-2">
+            <input type="text" value={lookupId} onChange={(e) => setLookupId(e.target.value.slice(0, 128))}
+              placeholder="user_id" aria-label="user_id" dir="ltr"
+              className="min-h-[48px] flex-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm" />
+            <button type="button" onClick={lookupUser}
+              className="min-h-[48px] px-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]">{tr("بحث")}</button>
+          </div>
+          {lookup && <p className="text-sm font-arabic-body text-[var(--text)] mt-2">{tr("رصيد العملات")}: {Number(lookup.balance) || 0} · {tr("إحالات مؤهلة")}: {Number(lookup.qualified_referrals) || 0}</p>}
+          {lookupError && <p className="text-xs text-[var(--text-muted)] mt-2">{lookupError}</p>}
+        </div>
+      </div>
+
+      {meetups !== null && meetups.length > 0 && (
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4" data-testid="admin-meetup-stake-disputes">
+          <h3 className="font-arabic font-black text-sm text-[var(--text)] mb-2">{tr("استرداد ضمانات المقابلة القديمة")}</h3>
+          <ul className="space-y-2">
+            {meetups.map((row) => (
+              <li key={`${row.viewing_id}-${row.role}`} className="flex flex-wrap items-center gap-2 text-sm font-arabic-body text-[var(--text)]">
+                <span className="font-mono text-xs">{String(row.viewing_id).slice(0, 8)} · {row.role} · {Number(row.amount) || 0}</span>
+                <input type="text" value={meetupReasons[row.viewing_id] || ""}
+                  onChange={(e) => setMeetupReasons((prev) => ({ ...prev, [row.viewing_id]: e.target.value }))}
+                  placeholder={tr("السبب")} aria-label={tr("السبب")}
+                  className="min-h-[48px] flex-1 min-w-40 bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm" />
+                <button type="button" disabled={!String(meetupReasons[row.viewing_id] || "").trim() || busyId === row.viewing_id}
+                  onClick={() => refundMeetup(row)}
+                  className="min-h-[48px] px-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] disabled:opacity-50">{tr("استرداد")}</button>
+                {errorId === row.viewing_id && <span className="text-xs text-[var(--text-muted)]">{tr("حدث خطأ")}</span>}
               </li>
             ))}
           </ul>

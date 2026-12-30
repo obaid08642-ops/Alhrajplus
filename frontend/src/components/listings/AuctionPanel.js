@@ -37,6 +37,62 @@ const cleanBidRow = (b) => (b && typeof b === "object" ? {
  * REST history refreshes on every live event. Legacy auctions-category
  * listings render identically (server auction_state covers both).
  */
+/** Owner-only: turn this active listing into an auction. Terms use
+ * the canonical minor-unit contract; no money moves on-platform. */
+export function CreateAuctionPanel({ listing }) {
+    const [start, setStart] = useState(() => String(Number(listing.price) > 0 ? Number(listing.price) : ""));
+    const [days, setDays] = useState(7);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState("");
+    const [done, setDone] = useState(false);
+    const currency = currencyLabelFor(listing);
+    const submit = async (e) => {
+        e.preventDefault();
+        const val = parseFloat(start);
+        if (!Number.isFinite(val) || val <= 0) { setErr(tr("السعر الابتدائي")); return; }
+        if (!await confirmDialog(`${tr("المزاد")}: ${val} ${currency} · ${days} ${tr("ي")}؟ ${tr("متابعة؟")}`)) return;
+        setErr(""); setBusy(true);
+        try {
+            const startMinor = majorToMinor(val, listing.currency_code || listing.country_code);
+            await api.post(`/auctions/${listing.id}`, {
+                start_price_minor: startMinor,
+                min_increment_minor: Math.max(100, Math.round(startMinor * 0.01)),
+                ends_at: Date.now() + days * 24 * 3600 * 1000,
+            });
+            setDone(true);
+        } catch (e2) {
+            setErr(formatApiError(e2.response?.data?.detail) || tr("حدث خطأ"));
+        } finally { setBusy(false); }
+    };
+    if (done) return (
+        <div data-testid="auction-created" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--accent)]/40 font-arabic font-bold text-sm text-[var(--success)]">
+            <BadgeCheck className="w-4 h-4 inline-block align-[-2px]" /> {tr("المزاد")}
+        </div>
+    );
+    return (
+        <form onSubmit={submit} data-testid="auction-create-panel" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
+            <h2 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 mb-3">
+                <Gavel className="w-5 h-5 text-[var(--accent)]" /> {tr("المزاد")}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+                <input aria-label={tr("السعر الابتدائي")} data-testid="auction-create-start" type="number" min="1" value={start}
+                    onChange={(e) => setStart(e.target.value)}
+                    className="flex-1 min-w-[140px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                <select aria-label={tr("مدة المزاد")} data-testid="auction-create-days" value={days}
+                    onChange={(e) => setDays([3, 7, 14].includes(Number(e.target.value)) ? Number(e.target.value) : 7)}
+                    className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 font-arabic font-bold text-sm text-[var(--text)]">
+                    {[3, 7, 14].map((d) => <option key={d} value={d}>{d} {tr("ي")}</option>)}
+                </select>
+                <button type="submit" data-testid="auction-create-submit" disabled={busy || !start}
+                    className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50">
+                    {busy ? tr("جاري التحميل...") : tr("بدء المزاد")}
+                </button>
+            </div>
+            {err && <div data-testid="auction-create-error" className="text-xs text-[var(--danger)] font-arabic-body mt-2">{err}</div>}
+        </form>
+    );
+}
+
 export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     const { lang } = useI18n();
     const state = listing.auction_state || {};

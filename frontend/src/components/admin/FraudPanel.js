@@ -20,11 +20,14 @@ const errText=(e,fb)=>safeText(e?.response?.data?.detail,300)||fb;
 
 const normBreakdown=(v)=>safeList(v,20).map((b)=>({label_ar:safeText(b.label_ar,120),value:safeText(b.value,64),points:safeNum(b.points,0,100000)}));
 const normAlerts=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};return{total:safeNum(o.total),items:safeList(o.items,50).map((i)=>({user_id:safeId(i.user_id),score:safeNum(i.score,0,100000),name:safeText(i.name,120),country_code:/^[A-Z]{2}$/.test(safeText(i.country_code,2))?safeText(i.country_code,2):"",level:safeText(i.level,32),breakdown:normBreakdown(i.breakdown)})).filter((i)=>i.user_id)};};
-const normTrace=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};const u=o.user&&typeof o.user==="object"?o.user:{};const sc=o.score&&typeof o.score==="object"?o.score:{};const ac=o.activity&&typeof o.activity==="object"?o.activity:{};return{user:{id:safeId(u.id),name:safeText(u.name,120)},score:{score:safeNum(sc.score,0,100000),level:safeText(sc.level,32),breakdown:normBreakdown(sc.breakdown)},activity:{listings_total:safeNum(ac.listings_total),messages_sent:safeNum(ac.messages_sent)},block_events:safeList(o.block_events,500),listings:safeList(o.listings,10).map((l)=>({id:safeId(l.id),title:safeText(l.title,200),status:safeText(l.status,32),moderation:safeText(l.moderation,32),country_code:/^[A-Z]{2}$/.test(safeText(l.country_code,2))?safeText(l.country_code,2):""})),chat_metadata:safeList(o.chat_metadata,10).map((m)=>({id:safeId(m.id),ts:safeText(m.ts,40),safety_warning_codes:safeCodes(m.safety_warning_codes)})),appeals:safeList(o.appeals,20).map((a)=>({id:safeId(a.id),status:safeText(a.status,32),codes:safeCodes(a.codes),kind:safeText(a.kind,32)})).filter((a)=>a.id)};};
+const normLinked=(v)=>{const o=v&&typeof v==="object"&&!Array.isArray(v)?v:{};return{total:safeNum(o.total),items:safeList(o.items,50).map((i)=>({user_id:safeId(i.user_id),name:safeText(i.name,120),score:safeNum(i.score,0,100),level:safeText(i.level,32),signals:safeList(i.signals,20).map((g)=>({label_ar:safeText(g.label_ar,120),points:safeNum(g.points,0,100),count:safeNum(g.count)})),best_similarity:safeNum(i.best_similarity,0,1)})).filter((i)=>i.user_id)};};
+const normReviews=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};return{total:safeNum(o.total),items:safeList(o.items,50).map((i)=>({id:safeId(i.id),user_id:safeId(i.user_id),linked_user_id:safeId(i.linked_user_id),score:safeNum(i.score,0,100),status:safeText(i.status,32),signals:safeList(i.signals,20).map((g)=>safeText(g.label_ar,120)).filter(Boolean)})).filter((i)=>i.id)};};
+const normTrace=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};const u=o.user&&typeof o.user==="object"?o.user:{};const sc=o.score&&typeof o.score==="object"?o.score:{};const ac=o.activity&&typeof o.activity==="object"?o.activity:{};return{user:{id:safeId(u.id),name:safeText(u.name,120)},score:{score:safeNum(sc.score,0,100000),level:safeText(sc.level,32),breakdown:normBreakdown(sc.breakdown)},activity:{listings_total:safeNum(ac.listings_total),messages_sent:safeNum(ac.messages_sent)},block_events:safeList(o.block_events,500),listings:safeList(o.listings,10).map((l)=>({id:safeId(l.id),title:safeText(l.title,200),status:safeText(l.status,32),moderation:safeText(l.moderation,32),country_code:/^[A-Z]{2}$/.test(safeText(l.country_code,2))?safeText(l.country_code,2):""})),chat_metadata:safeList(o.chat_metadata,10).map((m)=>({id:safeId(m.id),ts:safeText(m.ts,40),safety_warning_codes:safeCodes(m.safety_warning_codes)})),linked_accounts:normLinked(o.linked_accounts),appeals:safeList(o.appeals,20).map((a)=>({id:safeId(a.id),status:safeText(a.status,32),codes:safeCodes(a.codes),kind:safeText(a.kind,32)})).filter((a)=>a.id)};};
 export default function FraudPanel({ country }) {
     const [reason, setReason] = useState("");
     const [alerts, setAlerts] = useState(null);
     const [trace, setTrace] = useState(null);
+    const [reviews, setReviews] = useState(null);
     const [busy, setBusy] = useState(false);
     // Explicit per-appeal opt-in: approving a fraud appeal lifts
     // the account ban ONLY when the admin ticks this box; the
@@ -98,6 +101,46 @@ export default function FraudPanel({ country }) {
         } catch (e) {
             if (seq === seqRef.current) toast.error(errText(e, tr("تعذر حسم طلب المراجعة")));
         } finally { busyRef.current = false; setBusy(false); }
+    };
+
+    // Account linkage -> human review queue. Enqueue/decide never
+    // ban anyone; confirming a link is evidence for a separate,
+    // existing admin action only.
+    const enqueueLinks = async () => {
+        const uid = safeId(trace?.user?.id);
+        if (!uid || needReason() || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        try {
+            const { data } = await api.post(`/admin/fraud/users/${encodeURIComponent(uid)}/links/enqueue`, { reason: reason.trim().slice(0, 500) });
+            toast.success(`${tr("أُضيف لمراجعة بشرية")}: ${safeNum(data?.created) + safeNum(data?.updated)}`);
+            await loadReviews(true);
+        } catch (e) { toast.error(errText(e, tr("تعذر الإضافة لقائمة المراجعة"))); }
+        finally { busyRef.current = false; setBusy(false); }
+    };
+
+    const loadReviews = async (insideBusy = false) => {
+        if (needReason() || (!insideBusy && busyRef.current)) return;
+        if (!insideBusy) { busyRef.current = true; setBusy(true); }
+        try {
+            const { data } = await api.get("/admin/fraud/link-reviews", { params: { reason: reason.trim().slice(0, 500), status: "open", limit: 50 } });
+            setReviews(normReviews(data));
+        } catch (e) { toast.error(errText(e, tr("تعذر تحميل قائمة مراجعة الربط"))); }
+        finally { if (!insideBusy) { busyRef.current = false; setBusy(false); } }
+    };
+
+    const decideReview = async (reviewId, decision) => {
+        const id = safeId(reviewId);
+        if (!id || !["confirmed_link", "dismissed", "needs_more_info"].includes(decision) || needReason() || busyRef.current) return;
+        let ok = false;
+        try { ok = await confirmDialog(`${tr("حسم مراجعة ربط الحسابات")} (${decision})؟\n${tr("لن يُحظر أي حساب تلقائياً")}`); } catch (_) { return; }
+        if (!ok || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        try {
+            await api.post(`/admin/fraud/link-reviews/${encodeURIComponent(id)}/decide`, { decision, reason: reason.trim().slice(0, 500) });
+            toast.success(tr("تم حسم مراجعة الربط"));
+            await loadReviews(true);
+        } catch (e) { toast.error(errText(e, tr("تعذر حسم مراجعة الربط"))); }
+        finally { busyRef.current = false; setBusy(false); }
     };
 
     return (
@@ -186,6 +229,24 @@ export default function FraudPanel({ country }) {
                             </div>
                         ))}
                     </div>
+                    <div data-testid="fraud-linked-accounts">
+                        <div className="font-arabic font-bold text-sm mb-1">{tr("حسابات مرتبطة بإشارات مشتركة")} ({trace.linked_accounts?.total || 0})</div>
+                        <p className="text-xs font-arabic-body text-[var(--text-muted)] mb-1">{tr("مقارنة بالهاش فقط دون إظهار هاتف/بريد/IP. الربط للمراجعة البشرية فقط ولا يحظر أي حساب تلقائياً.")}</p>
+                        {(trace.linked_accounts?.items || []).map((i) => (
+                            <div key={i.user_id} className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--surface-elevated)] px-3 py-2 text-xs font-arabic-body mb-1">
+                                <span className="font-arabic font-black text-[var(--danger)]">{i.score}</span>
+                                <span className="font-arabic font-bold">{i.name || i.user_id}</span>
+                                <span>{i.level}</span>
+                                <span className="text-[var(--text-muted)]">{i.signals.map((g) => `${g.label_ar} (+${g.points})`).join("، ")}</span> // i18n-data: t()/tr() key or canonical copy
+                            </div>
+                        ))}
+                        {!!trace.linked_accounts?.items?.length && (
+                            <button type="button" disabled={busy} onClick={enqueueLinks} data-testid="fraud-enqueue-links"
+                                className="rounded-full border border-[var(--border)] px-3 py-1 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
+                                {tr("إضافة لمراجعة بشرية")}
+                            </button>
+                        )}
+                    </div>
                     {(trace.appeals || []).filter((a) => ["pending", "open"].includes(a.status)).map((a) => (
                         <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--warning)]/10 px-3 py-2 text-xs font-arabic-body">
                             <span>{a.kind === "fraud" ? tr("اشتباه احتيال") : tr("طلب مراجعة حظر محادثة")}: {(a.codes || []).join(", ")}</span>
@@ -213,6 +274,31 @@ export default function FraudPanel({ country }) {
                     ))}
                 </div>
             )}
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2" data-testid="fraud-link-reviews">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="font-arabic font-bold text-sm">{tr("قائمة مراجعة ربط الحسابات (بشرية، دون حظر تلقائي)")}</div>
+                    <button type="button" disabled={busy} onClick={() => loadReviews()} data-testid="fraud-load-link-reviews"
+                        className="ms-auto rounded-full border border-[var(--border)] px-3 py-1 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
+                        {tr("تحميل المفتوحة")}
+                    </button>
+                </div>
+                {(reviews?.items || []).map((r) => (
+                    <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--surface-elevated)] px-3 py-2 text-xs font-arabic-body">
+                        <span className="font-arabic font-black text-[var(--danger)]">{r.score}</span>
+                        <span>{r.user_id} ↔ {r.linked_user_id}</span>
+                        <span className="text-[var(--text-muted)]">{r.signals.join("، ")}</span> // i18n-data: t()/tr() key or canonical copy
+                        <button type="button" disabled={busy} onClick={() => decideReview(r.id, "confirmed_link")}
+                            className="rounded-full bg-[var(--warning)]/20 px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">{tr("تأكيد الربط")}</button>
+                        <button type="button" disabled={busy} onClick={() => decideReview(r.id, "dismissed")}
+                            className="rounded-full bg-[var(--success)] text-[var(--on-success)] px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">{tr("استبعاد (خطأ إيجابي)")}</button>
+                        <button type="button" disabled={busy} onClick={() => decideReview(r.id, "needs_more_info")}
+                            className="rounded-full border border-[var(--border)] px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">{tr("يحتاج معلومات")}</button>
+                    </div>
+                ))}
+                {reviews && !reviews.items.length && (
+                    <p className="text-sm font-arabic-body text-[var(--text-muted)]">{tr("لا حالات ربط مفتوحة")}</p>
+                )}
+            </div>
         </div>
     );
 }

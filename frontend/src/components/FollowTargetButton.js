@@ -17,7 +17,9 @@ export default function FollowTargetButton({ kind, target, label }) {
     useEffect(() => {
         if (!user || !target) { setFollowing(false); return undefined; }
         let cancelled = false;
-        api.get(`${base}/status`)
+        (kind === "location"
+            ? api.get(`/follow/location/${encodeURIComponent(target)}/status`)
+            : api.get(`/follow/category/${encodeURIComponent(target)}/status`))
             .then(({ data }) => {
                 if (cancelled) return;
                 setFollowing(data?.following === true);
@@ -25,7 +27,7 @@ export default function FollowTargetButton({ kind, target, label }) {
             })
             .catch(() => {});
         return () => { cancelled = true; };
-    }, [user, target, base]);
+    }, [user, target, base, kind]);
     if (!target) return null;
     const toggle = async () => {
         if (busy) return;
@@ -37,7 +39,7 @@ export default function FollowTargetButton({ kind, target, label }) {
         try {
             const { data } = following
                 ? await api.delete(base)
-                : await api.post(base);
+                : await api.post(base); // base is the literal follow path above
             setFollowing(data?.following === true);
             if (typeof data?.followers === "number") setFollowers(data.followers);
         } catch (_) { /* state stays honest */ } finally { setBusy(false); }
