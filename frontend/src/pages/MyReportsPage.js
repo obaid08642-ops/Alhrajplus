@@ -11,7 +11,7 @@ import {
 } from "@/lib/sellerOps";
 import {
     reportReasonLabelKey, reportStatusLabelKey, reportOutcomeLabelKey,
-    isReportTerminalStatus,
+    isReportTerminalStatus, cleanReportContext, reportContextPreview,
 } from "@/lib/reportReasons";
 
 // Batch 3 slice B: closed report loop for the reporter
@@ -80,6 +80,7 @@ const cleanReport = (r) => {
         outcome: cleanText(field(r, "outcome"), 64),
         reason: cleanText(field(r, "reason"), 2000),
         details: cleanText(field(r, "details"), 2000),
+        context_snapshot: cleanReportContext(field(r, "context_snapshot")),
         target_type: cleanText(field(r, "target_type"), 32),
         target_id: safeId(field(r, "target_id")),
         created_at: cleanText(field(r, "created_at"), 64),
@@ -203,6 +204,17 @@ export default function MyReportsPage() {
                                         <span className="font-arabic font-bold">{tr("السبب")}: </span>{tr(reasonKey)}
                                         {r.details ? ` — ${r.details}` : ""}
                                     </p>
+                                )}
+                                {reportContextPreview(r.context_snapshot) && (
+                                    <div data-testid={`my-report-context-${r.id}`}
+                                        className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2">
+                                        <p className="text-xs font-arabic font-bold text-[var(--text)]">
+                                            {tr("لقطة سياق البلاغ")}
+                                        </p>
+                                        <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1 whitespace-pre-wrap break-words">
+                                            {reportContextPreview(r.context_snapshot)}
+                                        </p>
+                                    </div>
                                 )}
                                 {outcomeKey && (
                                     <p className="text-xs font-arabic font-bold text-[var(--text)]">

@@ -1188,10 +1188,12 @@ export default function ListingDetail() {
             </div>
 
             <ReportDialog open={showReport} title={tr("الإبلاغ عن الإعلان")}
+                contextPreview={listing.title || ""}
                 initialReason={safeReportReason}
                 onClose={() => setShowReport(false)}
                 onSubmit={submitReport} />
             <ReportDialog open={!!reportCommentId} title={tr("إبلاغ عن تعليق")}
+                contextPreview={(comments.find((c) => c.id === reportCommentId) || {}).text || ""}
                 initialReason="offensive"
                 onClose={() => setReportCommentId(null)}
                 onSubmit={async (reason, details) => {

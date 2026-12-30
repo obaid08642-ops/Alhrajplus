@@ -395,7 +395,7 @@ const Bubble = (props) => {
             {m.deleted ? (
                 <span className="italic opacity-70" data-testid="deleted-message">{tr("تم حذف هذه الرسالة")}</span>
             ) : (<>
-            {m.image && <img src={m.image} alt="" loading="lazy" decoding="async" width={640} height={480} role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick && onImageClick(m.image)} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />}
+            {m.image && <button type="button" aria-label={tr("صورة")} onClick={() => onImageClick && onImageClick(m.image)} className="block rounded-lg overflow-hidden cursor-zoom-in"><img src={m.image} alt="" loading="lazy" decoding="async" width={640} height={480} className="rounded-lg max-w-full max-h-64 object-cover" /></button>}
             {m.voice && <VoiceNoteAudio src={m.voice} testId={`voice-${m.id}`} />}
             {m.video && <video controls preload="metadata" src={m.video} poster={m.media && m.media.thumb_url ? m.media.thumb_url : undefined} className="rounded-lg max-w-full max-h-72" data-testid={`video-${m.id}`} aria-label={tr("فيديو")} />}
             {m.document && (
@@ -435,7 +435,7 @@ const Bubble = (props) => {
                 render the media from the embedded URL so the recipient still
                 sees the image/voice/location, not the raw link. */}
             {m.text && /^📷\s+https?:\/\//.test(m.text) && !m.image && safeUrl(m.text.slice("📷 ".length).trim()) && (
-                <img src={safeUrl(m.text.slice("📷 ".length).trim())} alt="" loading="lazy" decoding="async" width={640} height={480} role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick && onImageClick(safeUrl(m.text.slice("📷 ".length).trim()))} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />
+                <button type="button" aria-label={tr("صورة")} onClick={() => onImageClick && onImageClick(safeUrl(m.text.slice("📷 ".length).trim()))} className="block rounded-lg overflow-hidden cursor-zoom-in"><img src={safeUrl(m.text.slice("📷 ".length).trim())} alt="" loading="lazy" decoding="async" width={640} height={480} className="rounded-lg max-w-full max-h-64 object-cover" /></button>
             )}
             {m.text && /^🎙️\s+https?:\/\//.test(m.text) && !m.voice && safeUrl(m.text.slice("🎙️ ".length).trim()) && (
                 <VoiceNoteAudio src={safeUrl(m.text.slice("🎙️ ".length).trim())} testId={`voice-legacy-${m.id}`} />
@@ -1843,7 +1843,7 @@ export default function ChatPage() {
                                     ))}
                                 </div>
                             )}
-                            <div className="px-3 pt-3 space-y-2"><BlockStatusBanner userId={activeOther.id} onStatus={(v) => setPeerBlocked(v === true)} /><div className="flex flex-wrap gap-2"><BlockToggleButton userId={activeOther.id} /><ReportUserButton userId={activeOther.id} /></div></div>
+                            <div className="px-3 pt-3 space-y-2"><BlockStatusBanner userId={activeOther.id} onStatus={(v) => setPeerBlocked(v === true)} /><div className="flex flex-wrap gap-2"><BlockToggleButton userId={activeOther.id} /><ReportUserButton userId={activeOther.id} userName={activeOther.name || ""} /></div></div>
                             <ChatSafetyNote />
                             <ChatSafetyBanner messages={messages} currentUserId={user.id} />
                             <ChatBlockedNotice blocked={chatBlocked ? chatBlocked.verdict : null} draftText={chatBlocked ? chatBlocked.draft : ""} receiverId={activeOther.id} onDismiss={() => setChatBlocked(null)} />
@@ -1881,7 +1881,7 @@ export default function ChatPage() {
                                 ) : (
                                     <Bubble
                                         key={row.id} m={row.m} mine={row.m.sender_id === user.id} myId={user.id} firstOfRun={row.firstOfRun}
-                                        onForward={(msg) => setForwardSrc(cleanMessage(msg))} onReport={(msg) => { const clean = cleanMessage(msg); if (clean && !String(clean.id).startsWith("tmp_")) setReportDialog({ kind: "message", id: clean.id }); }} onPin={togglePin} isPinned={pinnedMsgs.some((x) => x.id === row.m.id)} onEdit={(msg) => { const clean = cleanMessage(msg); if (!clean || clean.deleted) return; setEditing(clean); setReplyTo(null); setInput(clean.text || ""); setTimeout(() => { try { if (inputRef.current) inputRef.current.focus(); } catch (_) {} }, 30); }} onStar={toggleStar}
+                                        onForward={(msg) => setForwardSrc(cleanMessage(msg))} onReport={(msg) => { const clean = cleanMessage(msg); if (clean && !String(clean.id).startsWith("tmp_")) setReportDialog({ kind: "message", id: clean.id, preview: clean.text || "" }); }} onPin={togglePin} isPinned={pinnedMsgs.some((x) => x.id === row.m.id)} onEdit={(msg) => { const clean = cleanMessage(msg); if (!clean || clean.deleted) return; setEditing(clean); setReplyTo(null); setInput(clean.text || ""); setTimeout(() => { try { if (inputRef.current) inputRef.current.focus(); } catch (_) {} }, 30); }} onStar={toggleStar}
                                         onReply={(msg) => setReplyTo(cleanMessage(msg))} onImageClick={(url) => setImgPreview(safeUrl(url) || null)}
                                         onTranslate={translateMsg} translation={translations[row.m.id]} isTranslating={translating === row.m.id}
                                         onDelete={async (msg) => {
@@ -2008,6 +2008,7 @@ export default function ChatPage() {
                 </div>
             </div>
             <ReportDialog open={!!reportDialog}
+                contextPreview={reportDialog?.preview || (reportDialog?.kind === "guardian" ? (activeOther?.name || "") : "")}
                 title={reportDialog?.kind === "guardian" ? tr("الإبلاغ عن المستخدم") : tr("إبلاغ عن الرسالة")}
                 initialReason="scam"
                 onClose={() => setReportDialog(null)}
@@ -2032,8 +2033,8 @@ export default function ChatPage() {
                     }
                 }} />
             {forwardSrc && (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)]" role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} data-testid="forward-picker" onClick={() => setForwardSrc(null)}>
-                    <div className="w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
+                <div role="presentation" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)]" data-testid="forward-picker" onClick={(e) => { if (e.target === e.currentTarget) setForwardSrc(null); }}>
+                    <div role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} className="w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[var(--surface)] p-4">
                         <div className="flex items-center justify-between mb-2">
                             <h2 className="font-bold text-[var(--text)]">{tr("إعادة توجيه إلى")}</h2>
                             <button onClick={() => setForwardSrc(null)} aria-label={tr("إغلاق")} className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><X className="w-5 h-5" /></button>

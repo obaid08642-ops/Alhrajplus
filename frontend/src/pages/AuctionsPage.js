@@ -301,8 +301,8 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-3" onClick={onClose}>
-            <div data-testid="bid-dialog" ref={trapRef} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={tr("المزايدة على الإعلان")} className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[92dvh] overflow-y-auto border border-[var(--border)] shadow-2xl">
+        <div role="presentation" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-3" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+            <div data-testid="bid-dialog" ref={trapRef} role="dialog" aria-modal="true" aria-label={tr("المزايدة على الإعلان")} className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[92dvh] overflow-y-auto border border-[var(--border)] shadow-2xl">
                 <div className="flex items-center justify-between p-4 border-b border-[var(--border)]">
                     <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 min-w-0 truncate"><Gavel className="w-5 h-5 text-[var(--primary-text)]" /> {tr("المزايدة على")} {listing.title}</h3>
                     <div className="flex items-center gap-1.5">
