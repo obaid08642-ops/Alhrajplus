@@ -197,7 +197,7 @@ export default function AdminPage() {
     // a selector that could name another country.
     const showCountrySelect = role === "admin" && countrySelectorApplies(safeTab);
     const countrySelect = showCountrySelect ? (
-        <select aria-label={tr("الدولة")} value={safeAdminCountry} onChange={(e) => pickCountry(e.target.value)} data-testid="admin-country-select" className="bg-[var(--brand-navy)] text-white border border-white/20 rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none">
+        <select aria-label={tr("الدولة")} value={safeAdminCountry} onChange={(e) => pickCountry(e.target.value)} data-testid="admin-country-select" className="bg-[var(--brand-black)] text-[var(--on-media)] border border-[var(--border-strong)] rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none">
             {ADMIN_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
         </select>
     ) : (
@@ -213,71 +213,71 @@ export default function AdminPage() {
     return (
         <div className="min-h-screen bg-[var(--bg)]" data-testid="admin-shell">
             {/* Mobile top bar */}
-            <div className="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[var(--brand-navy)] text-white">
-                <button onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} aria-expanded={safeNavOpen} className="p-2.5 rounded-lg hover:bg-white/10" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
-                <Shield className="w-5 h-5 text-[var(--brand-gold)]" />
+            <div className="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[var(--brand-black)] text-[var(--on-media)]">
+                <button onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} aria-expanded={safeNavOpen} className="p-2.5 rounded-lg hover:bg-[var(--media-overlay)]" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
+                <Shield className="w-5 h-5 text-[var(--lime)]" />
                 <span className="font-arabic font-black text-sm">{tr("لوحة التحكم")}</span>
-                <span className="text-white/50 text-xs font-arabic-body truncate">{current?.label}</span>
+                <span className="text-[var(--on-media)] text-xs font-arabic-body truncate">{current?.label}</span>
                 <span className="ms-auto">{countrySelect}</span>
             </div>
 
             {/* Backdrop (mobile) */}
-            {safeNavOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setNavOpen(false)} />}
+            {safeNavOpen && <div className="fixed inset-0 bg-[var(--media-overlay)] z-40 lg:hidden" onClick={() => setNavOpen(false)} />}
 
             {/* Sidebar — the admin console has its own identity: always-dark
                 navy with a gold accent, independent of the site theme. */}
-            <aside className={`fixed inset-y-0 start-0 z-50 w-72 bg-[var(--brand-navy)] text-white flex-col flex ${safeNavOpen ? "" : "max-lg:hidden"}`} data-testid="admin-sidebar">
-                <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/10">
-                    <span className="w-9 h-9 rounded-xl bg-[var(--brand-gold)]/15 flex items-center justify-center"><Shield className="w-5 h-5 text-[var(--brand-gold)]" /></span>
+            <aside className={`fixed inset-y-0 start-0 z-50 w-72 bg-[var(--brand-black)] text-[var(--on-media)] flex-col flex ${safeNavOpen ? "" : "max-lg:hidden"}`} data-testid="admin-sidebar">
+                <div className="flex items-center gap-2.5 px-5 py-5 border-b border-[var(--border-strong)]">
+                    <span className="w-9 h-9 rounded-xl bg-[var(--lime)]/15 flex items-center justify-center"><Shield className="w-5 h-5 text-[var(--lime)]" /></span>
                     <div className="min-w-0">
                         <div className="font-arabic font-black leading-tight">{tr("لوحة التحكم")}</div>
-                        <div className="text-[11px] text-white/50 font-arabic-body truncate">{role === "moderator" ? tr("إشراف على المحتوى والبلاغات في دولتك") : tr("إدارة كاملة لمنصة شاري")}</div>
+                        <div className="text-[11px] text-[var(--on-media)] font-arabic-body truncate">{role === "moderator" ? tr("إشراف على المحتوى والبلاغات في دولتك") : tr("إدارة كاملة لمنصة شاري")}</div>
                     </div>
-                    <button onClick={() => setNavOpen(false)} aria-label={tr("إغلاق")} className="lg:hidden ms-auto p-2.5 rounded-lg hover:bg-white/10"><X className="w-4 h-4" /></button>
+                    <button onClick={() => setNavOpen(false)} aria-label={tr("إغلاق")} className="lg:hidden ms-auto p-2.5 rounded-lg hover:bg-[var(--media-overlay)]"><X className="w-4 h-4" /></button>
                 </div>
                 <div className="px-3 pt-3">
-                    <button type="button" data-testid="admin-palette-open" onClick={() => setPaletteOpen(true)} className="w-full flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-white/10 hover:bg-white/15 text-white/80 text-[13px] font-arabic font-bold">
+                    <button type="button" data-testid="admin-palette-open" onClick={() => setPaletteOpen(true)} className="w-full flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] text-[var(--on-media)] text-[13px] font-arabic font-bold">
                         <Command className="w-4 h-4" />{tr("بحث سريع في الأقسام")}
-                        <span className="ms-auto text-[10px] font-latin bg-white/10 rounded px-1.5 py-0.5">Ctrl+K</span>
+                        <span className="ms-auto text-[11px] font-latin bg-[var(--media-overlay)] rounded px-1.5 py-0.5">Ctrl+K</span>
                     </button>
-                    <input aria-label={tr("تصفية القائمة")} data-testid="admin-nav-filter" value={safeNavQ} onChange={(e) => setNavQ(safeStr(e?.target?.value, 60))} placeholder={tr("تصفية القائمة...")} className="mt-2 w-full bg-white/10 border border-white/10 rounded-xl px-3 min-h-[48px] text-sm font-arabic-body text-white placeholder:text-white/40 outline-none" />
+                    <input aria-label={tr("تصفية القائمة")} data-testid="admin-nav-filter" value={safeNavQ} onChange={(e) => setNavQ(safeStr(e?.target?.value, 60))} placeholder={tr("تصفية القائمة...")} className="mt-2 w-full bg-[var(--media-overlay)] border border-[var(--border-strong)] rounded-xl px-3 min-h-[48px] text-sm font-arabic-body text-[var(--on-media)] placeholder:text-[var(--on-media)] outline-none" />
                 </div>
                 <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
                     {!safeNavQ && safeFavorites.length > 0 && (
                         <div>
-                            <div className="px-2 mb-1.5 text-[10px] font-arabic font-bold tracking-wide text-white/40 uppercase flex items-center gap-1"><Star className="w-3 h-3" />{tr("المفضلة")}</div>
+                            <div className="px-2 mb-1.5 text-[11px] font-arabic font-bold tracking-wide text-[var(--on-media)] uppercase flex items-center gap-1"><Star className="w-3 h-3" />{tr("المفضلة")}</div>
                             <div className="space-y-0.5">{safeFavorites.map((k) => byKey[k]).filter(Boolean).map((tb) => (
-                                <button key={`fav-${tb.key}`} data-testid={`admin-fav-${tb.key}`} onClick={() => openTab(tb.key)} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] ${safeTab === tb.key ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "text-white/75 hover:bg-white/10 hover:text-white"}`}><tb.icon className="w-4 h-4 shrink-0" /><span className="truncate">{tb.label}</span></button>
+                                <button key={`fav-${tb.key}`} data-testid={`admin-fav-${tb.key}`} onClick={() => openTab(tb.key)} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] ${safeTab === tb.key ? "bg-[var(--lime)] text-[var(--brand-black)]" : "text-[var(--on-media)] hover:bg-[var(--media-overlay)] hover:text-[var(--on-media)]"}`}><tb.icon className="w-4 h-4 shrink-0" /><span className="truncate">{tb.label}</span></button>
                             ))}</div>
                         </div>
                     )}
                     {!safeNavQ && safeRecents.filter((k) => k !== safeTab).length > 0 && (
                         <div>
-                            <div className="px-2 mb-1.5 text-[10px] font-arabic font-bold tracking-wide text-white/40 uppercase flex items-center gap-1"><Clock className="w-3 h-3" />{tr("الأخيرة")}</div>
+                            <div className="px-2 mb-1.5 text-[11px] font-arabic font-bold tracking-wide text-[var(--on-media)] uppercase flex items-center gap-1"><Clock className="w-3 h-3" />{tr("الأخيرة")}</div>
                             <div className="flex flex-wrap gap-1.5 px-1">{safeRecents.filter((k) => k !== safeTab).slice(0, 5).map((k) => byKey[k]).filter(Boolean).map((tb) => (
-                                <button key={`recent-${tb.key}`} data-testid={`admin-recent-${tb.key}`} onClick={() => openTab(tb.key)} className="px-2.5 min-h-[36px] rounded-full bg-white/10 hover:bg-white/20 text-white/80 text-xs font-arabic font-bold">{tb.label}</button>
+                                <button key={`recent-${tb.key}`} data-testid={`admin-recent-${tb.key}`} onClick={() => openTab(tb.key)} className="px-2.5 min-h-[44px] rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] text-[var(--on-media)] text-xs font-arabic font-bold">{tb.label}</button>
                             ))}</div>
                         </div>
                     )}
                     {groups.filter((g) => g.keys.some((k) => byKey[k] && navMatches.has(k))).map((g) => (
                         <div key={g.title}>
-                            <div className="px-2 mb-1.5 text-[10px] font-arabic font-bold tracking-wide text-white/40 uppercase">{g.title}</div>
+                            <div className="px-2 mb-1.5 text-[11px] font-arabic font-bold tracking-wide text-[var(--on-media)] uppercase">{g.title}</div>
                             <div className="space-y-0.5">
                                 {g.keys.map((k) => byKey[k]).filter((tb) => tb && navMatches.has(tb.key)).map((tb) => (
                                     <div key={tb.key} className="flex items-center gap-1">
-                                        <button data-testid={`admin-tab-${tb.key}`} onClick={() => openTab(tb.key)} className={`flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] transition ${safeTab === tb.key ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "text-white/75 hover:bg-white/10 hover:text-white"}`}>
+                                        <button data-testid={`admin-tab-${tb.key}`} onClick={() => openTab(tb.key)} className={`flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] transition ${safeTab === tb.key ? "bg-[var(--lime)] text-[var(--brand-black)]" : "text-[var(--on-media)] hover:bg-[var(--media-overlay)] hover:text-[var(--on-media)]"}`}>
                                             <tb.icon className="w-4 h-4 shrink-0" /> <span className="truncate">{tb.label}</span>
                                         </button>
-                                        <button type="button" aria-label={tr("المفضلة")} aria-pressed={safeFavorites.includes(tb.key)} data-testid={`admin-star-${tb.key}`} onClick={() => toggleFav(tb.key)} className={`p-2 rounded-lg ${safeFavorites.includes(tb.key) ? "text-[var(--brand-gold)]" : "text-white/30 hover:text-white/70"}`}><Star className="w-4 h-4" fill={safeFavorites.includes(tb.key) ? "currentColor" : "none"} /></button>
+                                        <button type="button" aria-label={tr("المفضلة")} aria-pressed={safeFavorites.includes(tb.key)} data-testid={`admin-star-${tb.key}`} onClick={() => toggleFav(tb.key)} className={`p-2 rounded-lg ${safeFavorites.includes(tb.key) ? "text-[var(--lime)]" : "text-[var(--on-media)] hover:text-[var(--on-media)]"}`}><Star className="w-4 h-4" fill={safeFavorites.includes(tb.key) ? "currentColor" : "none"} /></button>
                                     </div>
                                 ))}
                             </div>
                         </div>
                     ))}
                 </nav>
-                <div className="px-4 py-4 border-t border-white/10">
-                    <div className="text-xs font-arabic-body text-white/60 truncate mb-2">{safeUserName}</div>
-                    <Link to="/" className="flex items-center gap-1.5 text-[13px] font-arabic font-bold text-[var(--brand-gold)] hover:underline"><ArrowUpRight className="w-4 h-4" />{tr("العودة للموقع")}</Link>
+                <div className="px-4 py-4 border-t border-[var(--border-strong)]">
+                    <div className="text-xs font-arabic-body text-[var(--on-media)] truncate mb-2">{safeUserName}</div>
+                    <Link to="/" className="flex items-center gap-1.5 text-[13px] font-arabic font-bold text-[var(--lime)] hover:underline"><ArrowUpRight className="w-4 h-4" />{tr("العودة للموقع")}</Link>
                 </div>
             </aside>
 
@@ -287,7 +287,7 @@ export default function AdminPage() {
                     <LayoutDashboard className="w-5 h-5 text-[var(--accent)]" />
                     <h1 className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</h1>
                     {showCountrySelect && <span className="text-xs font-arabic-body text-[var(--text-muted)]">{safeAdminCountry === "ALL" ? tr("النطاق: كل الدول") : `${tr("النطاق")}: ${safeAdminCountry}`}</span>}
-                    <button type="button" data-testid="admin-palette-open-desktop" onClick={() => setPaletteOpen(true)} className="ms-auto flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text-muted)]"><SearchIcon className="w-4 h-4" />{tr("بحث سريع")}<span className="text-[10px] font-latin bg-[var(--surface-elevated)] rounded px-1.5 py-0.5">Ctrl+K</span></button>
+                    <button type="button" data-testid="admin-palette-open-desktop" onClick={() => setPaletteOpen(true)} className="ms-auto flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text-muted)]"><SearchIcon className="w-4 h-4" />{tr("بحث سريع")}<span className="text-[11px] font-latin bg-[var(--surface-elevated)] rounded px-1.5 py-0.5">Ctrl+K</span></button>
                     <span>{countrySelect}</span>
                 </div>
                 <div className="px-3 sm:px-6 lg:px-8 pb-24 max-w-[1400px] mx-auto w-full">
@@ -328,7 +328,7 @@ export default function AdminPage() {
                 </div>
             </main>
             {safePaletteOpen && (
-                <div className="fixed inset-0 z-[300] bg-black/60 flex items-start justify-center px-3 pt-[10vh]" data-testid="admin-command-palette" role="dialog" aria-modal="true" aria-label={tr("بحث سريع في الأقسام")} onClick={() => setPaletteOpen(false)}>
+                <div className="fixed inset-0 z-[300] bg-[var(--media-overlay)] flex items-start justify-center px-3 pt-[10vh]" data-testid="admin-command-palette" role="dialog" aria-modal="true" aria-label={tr("بحث سريع في الأقسام")} onClick={() => setPaletteOpen(false)}>
                     <div className="w-full max-w-lg bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
                         <input ref={paletteInputRef} data-testid="admin-palette-input" value={safePaletteQ} onChange={(e) => setPaletteQ(safeStr(e?.target?.value, 60))}
                             onKeyDown={(e) => { try { if (e?.key === "Enter" && paletteResults[0]) openTab(paletteResults[0].key); } catch (_) {} }}
@@ -337,9 +337,9 @@ export default function AdminPage() {
                         <div className="max-h-[50vh] overflow-y-auto p-2">
                             {paletteResults.map((tb) => (
                                 <button key={tb.key} type="button" data-testid={`admin-palette-${tb.key}`} onClick={() => openTab(tb.key)} className="w-full flex items-center gap-3 px-3 min-h-[48px] rounded-xl hover:bg-[var(--surface-elevated)] text-start">
-                                    <tb.icon className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                                    <tb.icon className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
                                     <span className="font-arabic font-bold text-sm text-[var(--text)]">{tb.label}</span>
-                                    {safeFavorites.includes(tb.key) && <Star className="w-3.5 h-3.5 text-[var(--brand-gold)] ms-auto" fill="currentColor" />}
+                                    {safeFavorites.includes(tb.key) && <Star className="w-3.5 h-3.5 text-[var(--lime)] ms-auto" fill="currentColor" />}
                                 </button>
                             ))}
                             {paletteResults.length === 0 && <div className="p-6 text-center text-sm font-arabic-body text-[var(--text-muted)]">{tr("لا توجد نتائج")}</div>}

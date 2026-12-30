@@ -19,11 +19,11 @@ export function passwordScore(pw) {
 }
 
 const LEVELS = [
-    { label: "ضعيفة جداً", color: "bg-red-500", width: "w-1/5" }, // i18n-data: Arabic source key, translated via t()/tr() at render
-    { label: "ضعيفة", color: "bg-orange-500", width: "w-2/5" }, // i18n-data: Arabic source key, translated via t()/tr() at render
-    { label: "متوسطة", color: "bg-yellow-500", width: "w-3/5" }, // i18n-data: Arabic source key, translated via t()/tr() at render
-    { label: "قوية", color: "bg-emerald-500", width: "w-4/5" }, // i18n-data: Arabic source key, translated via t()/tr() at render
-    { label: "قوية جداً", color: "bg-emerald-600", width: "w-full" }, // i18n-data: Arabic source key, translated via t()/tr() at render
+    { label: "ضعيفة جداً", color: "bg-[var(--danger)]", width: "w-1/5" }, // i18n-data: Arabic source key, translated via t()/tr() at render
+    { label: "ضعيفة", color: "bg-[var(--primary)]", width: "w-2/5" }, // i18n-data: Arabic source key, translated via t()/tr() at render
+    { label: "متوسطة", color: "bg-[var(--warning)]", width: "w-3/5" }, // i18n-data: Arabic source key, translated via t()/tr() at render
+    { label: "قوية", color: "bg-[var(--success)]", width: "w-4/5" }, // i18n-data: Arabic source key, translated via t()/tr() at render
+    { label: "قوية جداً", color: "bg-[var(--success)]", width: "w-full" }, // i18n-data: Arabic source key, translated via t()/tr() at render
 ];
 
 export function passwordStrength(pw) {

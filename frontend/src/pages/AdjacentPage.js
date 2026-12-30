@@ -116,7 +116,7 @@ function Card({ title, status, children, actions }) {
                 <h3 className="flex-1 min-w-0 font-black text-sm text-[var(--text)] line-clamp-1">
                     {safeStr(title, 500)}</h3>
                 {status && (
-                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 text-[11px] font-black">
+                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[11px] font-black">
                         {safeStr(status, 200)}</span>
                 )}
             </div>
@@ -638,7 +638,7 @@ export default function AdjacentPage() {
             {tab === "vacation" && (
                 <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
                     <h2 className="flex items-center gap-2 font-black text-[var(--text)] mb-1">
-                        <Palmtree className="w-5 h-5 text-[var(--primary)]" />
+                        <Palmtree className="w-5 h-5 text-[var(--primary-text)]" />
                         {tr("وضع الإجازة")}
                     </h2>
                     <p className="text-sm text-[var(--text-muted)] mb-3">

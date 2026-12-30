@@ -123,7 +123,7 @@ describe("chatOfflineQueue persisted queue", () => {
     const result = await q.flush(async (wire) => { sent.push(wire); return true; });
     expect(sent.map((w) => w.text)).toEqual(["one", "two"]);
     expect(sent[0].client_message_id).toBe("cm_flush_01");
-    expect(result).toEqual({ sent: 2, remaining: 0 });
+    expect(result).toEqual({ sent: 2, remaining: 0, deadLettered: 0, storageError: false });
   });
 
   test("flush stops at first failure, records capped backoff, keeps order", async () => {
@@ -134,7 +134,7 @@ describe("chatOfflineQueue persisted queue", () => {
     const attempted = [];
     const result = await q.flush(async (wire) => { attempted.push(wire.text); throw new Error("offline"); });
     expect(attempted).toEqual(["one"]);
-    expect(result).toEqual({ sent: 0, remaining: 2 });
+    expect(result).toEqual({ sent: 0, remaining: 2, deadLettered: 0, storageError: false });
     const items = await q.list();
     expect(items[0].attempts).toBe(1);
     expect(items[0].next_retry_at).toBe(clock + 1000);
@@ -146,12 +146,41 @@ describe("chatOfflineQueue persisted queue", () => {
     expect(after[0].next_retry_at).toBe(clock + 2000);
   });
 
-  test("queue is capped, dropping oldest beyond maxSize", async () => {
+  test("S21 cap refuses new, never drops oldest silently", async () => {
     const q = createChatOfflineQueue({ storage: memoryStorage(), maxSize: 3 });
-    for (let i = 1; i <= 5; i += 1) {
-      await q.enqueue({ receiver_id: "u2", text: `m${i}`, client_msg_id: `cm_cap_000${i}` });
+    for (let i = 1; i <= 3; i += 1) {
+      const r = await q.enqueueDetailed({ receiver_id: "u2", text: `m${i}`, client_msg_id: `cm_cap_000${i}` });
+      expect(r.ok).toBe(true);
     }
-    expect((await q.list()).map((i) => i.text)).toEqual(["m3", "m4", "m5"]);
+    const refused = await q.enqueueDetailed({ receiver_id: "u2", text: "m4", client_msg_id: "cm_cap_0004" });
+    expect(refused).toEqual({ ok: false, reason: "full", item: null });
+    expect((await q.list()).map((i) => i.text)).toEqual(["m1", "m2", "m3"]);
+  });
+
+  test("S21 poison head dead-letters, rest of conversation sends", async () => {
+    const q = createChatOfflineQueue({ storage: memoryStorage() });
+    await q.enqueue({ receiver_id: "u2", text: "bad", client_msg_id: "cm_poison_01" });
+    await q.enqueue({ receiver_id: "u2", text: "good", client_msg_id: "cm_good_0001" });
+    const sent = [];
+    const r = await q.flush(async (payload) => {
+      if (payload.text === "bad") { const e = new Error("bad"); e.status = 403; throw e; }
+      sent.push(payload.text); return true;
+    });
+    expect(r.deadLettered).toBe(1);
+    expect(sent).toEqual(["good"]);
+    expect((await q.listDead()).map((i) => i.text)).toEqual(["bad"]);
+    expect((await q.retryDead("cm_poison_01")).ok).toBe(true);
+    expect(await q.size()).toBe(1);
+  });
+
+  test("S21 quota failure is reported, message not falsely queued", async () => {
+    const storage = memoryStorage();
+    storage.setItem = () => { throw new Error("QuotaExceededError"); };
+    const q = createChatOfflineQueue({ storage });
+    const r = await q.enqueueDetailed({ receiver_id: "u2", text: "x", client_msg_id: "cm_quota_001" });
+    expect(r).toEqual({ ok: false, reason: "storage", item: null });
+    expect(await q.size()).toBe(0);
+    expect(q.storageError()).toBe(true);
   });
 
   test("async storage adapter (AsyncStorage style) works", async () => {

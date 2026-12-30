@@ -1,12 +1,21 @@
-
+/* Shaary identity tokens — batch 1 (Phase 4 S22/S23).
+   Source of truth: docs/design/shaary-design-brief.md + owner decisions
+   2026-12-30 (active icon darker orange, notify count black text, very
+   light category background). Parity with mobile + shadcn mirrors is
+   enforced by tools/check_design_tokens.py. No gradient fills, no sky/navy/
+   gold anywhere in this file. Legacy --brand-navy/--brand-gold/
+   --brand-sky names are kept as aliases onto identity values so old
+   surfaces recolor instead of breaking; new code uses --brand-orange/
+   --brand-black/--brand-lime. */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Self-hosted identity fonts: @font-face lives in
+   public/fonts/fonts.css (linked from index.html) so webpack does
+   not try to bundle the woff2 files. No external font loading. */
+
 html {
-    /* Direction comes from the <html dir> attribute (set per language by I18nContext).
-       Forcing direction: rtl here broke LTR languages. */
-    /* Prevent horizontal scroll on mobile + clip edges */
     overflow-x: hidden;
     -webkit-text-size-adjust: 100%;
     -moz-text-size-adjust: 100%;
@@ -15,163 +24,246 @@ html {
 
 body {
     margin: 0;
-    /* iPhone-like system typography first; Arabic falls back to the platform UI font. */
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", "Noto Sans Arabic", "Tajawal", system-ui, sans-serif;
+    font-family: var(--font-body);
+    font-size: var(--font-size-body);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     background: var(--bg);
     color: var(--text);
     overflow-x: hidden;
-    /* Account for iPhone notch / Android system bars */
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
 }
 
-/* iOS Safari auto-zooms when input font-size < 16px. Force >= 16px on mobile. */
+/* Script fallbacks: Readex/Plex Arabic do not cover Urdu (Nastaliq),
+   Hindi (Devanagari) or Bengali glyphs. */
+html[lang="ur"] body { font-family: "Noto Nastaliq Urdu", "IBM Plex Sans Arabic", system-ui, sans-serif; }
+html[lang="hi"] body { font-family: "Noto Sans Devanagari", "IBM Plex Sans Arabic", system-ui, sans-serif; }
+html[lang="bn"] body { font-family: "Noto Sans Bengali", "IBM Plex Sans Arabic", system-ui, sans-serif; }
+
 @media (max-width: 768px) {
-    input, select, textarea {
-        font-size: 16px !important;
-    }
+    input, select, textarea { font-size: 16px !important; }
 }
 
-code {
-    font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
-}
+code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace; }
 
 @layer base {
     :root {
-        /* Light Mode - Baby Blue Pastel Luxury (more saturated) */
-        --bg: #F1F6FA;
+        --bg: #F5F5F7;
         --surface: #FFFFFF;
-        --surface-elevated: #E8F2FA;
-        /* Functional primary is the AA-darkened brand sky: white text
-           on #4FB6E6 was 2.29:1 (WCAG AA needs 4.5:1); #0B6FA4 is
-           5.49:1 and as text on --bg 5.05:1. The bright sky survives
-           as --brand-sky for logo/splash identity surfaces. */
-        --primary: #0B6FA4;
-        --primary-hover: #095A86;
-        --primary-fg: #FFFFFF;
-        --nav-bg: #0B6FA4;
-        --nav-active-bg: #095A86;
-        --nav-fg: #FFFFFF;
-        --nav-inactive-fg: rgba(255,255,255,0.88);
-        --focus-ring: #0F1B3A;
-        --info: #2563EB;
-        --secondary: #0A1128;
-        /* AA-darkened functional accents (gold/emerald/amber/red were
-           2.1-3.8:1 as text and under white text; these are >=4.9:1
-           both ways on white). Bright gold stays --brand-gold. */
-        --accent: #8A6D1F;
-        --text: #0F172A;
-        --text-muted: #475569;
-        --border: #CBD5E1;
-        --success: #047857;
+        --surface-elevated: #FFFFFF;
+        --surface-sunken: #ECECF0;
+        --primary: #FF6A00;
+        --primary-hover: #E65F00;
+        --primary-strong: #C24E00;
+        --primary-text: #B34700;
+        --primary-tint: #FFB88A;
+        --primary-tint-bg: #FFF1E6;
+        --category-bg: #FFF1E6;
+        --primary-fg: #161616;
+        --on-primary: #161616;
+        --lime: #C6F432;
+        --on-lime: #161616;
+        --notify: #F4544A;
+        --on-notify: #161616;
+        --nav-bg: #FFFFFF;
+        --nav-fg: #161616;
+        --nav-active: #C24E00;
+        --nav-active-bg: #FFF1E6;
+        --nav-inactive-fg: #5F5F66;
+        --focus-ring: #C24E00;
+        --info: #B34700;
+        --secondary: #161616;
+        --secondary-fg: #FFFFFF;
+        --accent: #C6F432;
+        --accent-fg: #161616;
+        --text: #161616;
+        --text-muted: #5F5F66;
+        --text-subtle: #5F5F66;
+        --border: #E5E5EA;
+        --border-subtle: #EFEFF2;
+        --border-strong: #C9C9D1;
+        --success: #1B7F4B;
         --warning: #B45309;
-        --danger: #B91C1C;
-        /* Fixed brand identity (always-dark surfaces: splash,
-           admin sidebar) — same in both themes by design. */
-        --brand-navy: #0A1128;
-        --brand-gold: #D4AF37;
-        --brand-sky: #4FB6E6;
-
-        /* shadcn variables */
-        --background: 207 47% 96%;
-        --foreground: 222 47% 11%;
+        --danger: #C62828;
+        --on-danger: #FFFFFF;
+        --on-success: #FFFFFF;
+        --on-warning: #FFFFFF;
+        --on-media: #FFFFFF;
+        --danger-bg: #FDECEA;
+        --success-bg: #EAF6EF;
+        --warning-bg: #FFF4D6;
+        --media-overlay: rgba(22,22,22,0.60);
+        --on-media-soft: rgba(255,255,255,0.16);
+        --bubble-own: #FFB88A;
+        --on-bubble-own: #161616;
+        --bubble-other: #FFFFFF;
+        --on-bubble-other: #161616;
+        --skeleton: #E9E9EE;
+        --skeleton-highlight: #F5F5F7;
+        --overlay: rgba(15,15,16,0.48);
+        --brand-navy: #161616;
+        --brand-gold: #C6F432;
+        --brand-sky: #FF6A00;
+        --brand-orange: #FF6A00;
+        --brand-black: #161616;
+        --brand-lime: #C6F432;
+        /* shadcn HSL mirrors (parity: tools/check_design_tokens.py) */
+        --background: 240 11% 96%;
+        --foreground: 0 0% 9%;
         --card: 0 0% 100%;
-        --card-foreground: 222 47% 11%;
+        --card-foreground: 0 0% 9%;
         --popover: 0 0% 100%;
-        --popover-foreground: 222 47% 11%;
-        --primary-shad: 199 75% 61%;
-        --primary-foreground: 0 0% 100%;
-        --secondary-shad: 226 60% 10%;
+        --popover-foreground: 0 0% 9%;
+        --primary-shad: 25 100% 50%;
+        --primary-foreground: 0 0% 9%;
+        --secondary-shad: 0 0% 9%;
         --secondary-foreground: 0 0% 100%;
-        --muted: 207 64% 95%;
-        --muted-foreground: 215 19% 35%;
-        --accent-shad: 46 65% 52%;
-        --accent-foreground: 222 76% 11%;
-        --destructive: 0 84% 60%;
-        --destructive-foreground: 0 0% 98%;
-        --border-shad: 213 27% 84%;
-        --input: 213 27% 84%;
-        --ring: 223 59% 14%;
-        --radius: 1rem;
-        --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", "Noto Sans Arabic", "Tajawal", system-ui, sans-serif;
-        --font-size-body: 1rem;
-        --font-size-caption: 0.8125rem;
-        --font-size-label: 0.6875rem;
+        --muted: 240 12% 93%;
+        --muted-foreground: 240 4% 39%;
+        --accent-shad: 74 90% 58%;
+        --accent-foreground: 0 0% 9%;
+        --destructive: 0 66% 47%;
+        --destructive-foreground: 0 0% 100%;
+        --border-shad: 240 11% 91%;
+        --input: 240 11% 91%;
+        --ring: 24 100% 38%;
+        --radius: 1.25rem;
+        --radius-card: 20px;
+        --radius-category: 22px;
+        --radius-pill: 999px;
+        --page-margin: 14px;
+        --touch-min: 44px;
+        --font-heading: "Readex Pro", "IBM Plex Sans Arabic", "Noto Naskh Arabic", "Noto Nastaliq Urdu", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+        --font-body: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Noto Nastaliq Urdu", "Noto Sans Devanagari", "Noto Sans Bengali", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        --font-ui: var(--font-body);
+        --font-size-h1: 24px;
+        --font-size-h2: 19px;
+        --font-size-body: 15px;
+        --font-size-small: 13px;
+        --font-size-caption: 13px;
+        --font-size-label: 11px;
+        --font-size-min: 11px;
         --motion-standard: 220ms;
+        --motion-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
     }
 
     .dark {
-        --bg: #0A1128;
-        --surface: #151E32;
-        --surface-elevated: #1E293B;
-        --primary: #6CC2EE;
-        --primary-hover: #89CFF0;
-        --primary-fg: #0A1128;
-        --nav-bg: #6CC2EE;
-        --nav-active-bg: #89CFF0;
-        --nav-fg: #0A1128;
-        --nav-inactive-fg: rgba(10,17,40,0.78);
-        --focus-ring: #E7EEF8;
-        --info: #60A5FA;
-        --secondary: #1E293B;
-        --accent: #E8C547;
-        --text: #F8FAFC;
-        --text-muted: #94A3B8;
-        --border: #334155;
-        --success: #10B981;
-        --warning: #F59E0B;
-        --danger: #EF4444;
-        /* Fixed brand identity (always-dark surfaces: splash,
-           admin sidebar) — same in both themes by design. */
-        --brand-navy: #0A1128;
-        --brand-gold: #D4AF37;
-        --brand-sky: #4FB6E6;
-
-        --background: 226 60% 10%;
-        --foreground: 210 40% 98%;
-        --card: 221 41% 14%;
-        --card-foreground: 210 40% 98%;
-        --popover: 221 41% 14%;
-        --popover-foreground: 210 40% 98%;
-        --primary-shad: 200 79% 68%;
-        --primary-foreground: 226 60% 10%;
-        --secondary-shad: 217 33% 17%;
-        --secondary-foreground: 210 40% 98%;
-        --muted: 217 33% 17%;
-        --muted-foreground: 215 20% 65%;
-        --accent-shad: 47 78% 59%;
-        --accent-foreground: 210 40% 98%;
-        --destructive: 0 84% 60%;
-        --destructive-foreground: 210 40% 98%;
-        --border-shad: 215 25% 27%;
-        --input: 215 25% 27%;
-        --ring: 215 55% 94%;
-        --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", "Noto Sans Arabic", "Tajawal", system-ui, sans-serif;
-        --font-size-body: 1rem;
-        --font-size-caption: 0.8125rem;
-        --font-size-label: 0.6875rem;
+        --bg: #0F0F10;
+        --surface: #1C1C1E;
+        --surface-elevated: #242426;
+        --surface-sunken: #161618;
+        --primary: #FF7A1A;
+        --primary-hover: #FF8A33;
+        --primary-strong: #FF7A1A;
+        --primary-text: #FF7A1A;
+        --primary-tint: #7A3D12;
+        --primary-tint-bg: #2A1A0E;
+        --category-bg: #2A1A0E;
+        --primary-fg: #161616;
+        --on-primary: #161616;
+        --lime: #C6F432;
+        --on-lime: #161616;
+        --notify: #F4544A;
+        --on-notify: #161616;
+        --nav-bg: #1C1C1E;
+        --nav-fg: #F5F5F7;
+        --nav-active: #FF7A1A;
+        --nav-active-bg: #2A1A0E;
+        --nav-inactive-fg: #A1A1A8;
+        --focus-ring: #FF7A1A;
+        --info: #FF7A1A;
+        --secondary: #F5F5F7;
+        --secondary-fg: #161616;
+        --accent: #C6F432;
+        --accent-fg: #161616;
+        --text: #F5F5F7;
+        --text-muted: #A1A1A8;
+        --text-subtle: #A1A1A8;
+        --border: #2C2C2E;
+        --border-subtle: #242426;
+        --border-strong: #3A3A3C;
+        --success: #4CC38A;
+        --warning: #F5B544;
+        --danger: #FF6B6B;
+        --on-danger: #161616;
+        --on-success: #161616;
+        --on-warning: #161616;
+        --on-media: #FFFFFF;
+        --danger-bg: #3A1714;
+        --success-bg: #12301F;
+        --warning-bg: #33270A;
+        --media-overlay: rgba(22,22,22,0.60);
+        --on-media-soft: rgba(255,255,255,0.16);
+        --bubble-own: #7A3D12;
+        --on-bubble-own: #F5F5F7;
+        --bubble-other: #1C1C1E;
+        --on-bubble-other: #F5F5F7;
+        --skeleton: #242426;
+        --skeleton-highlight: #2C2C2E;
+        --overlay: rgba(0,0,0,0.64);
+        --brand-navy: #161616;
+        --brand-gold: #C6F432;
+        --brand-sky: #FF6A00;
+        --brand-orange: #FF6A00;
+        --brand-black: #161616;
+        --brand-lime: #C6F432;
+        /* shadcn HSL mirrors (parity: tools/check_design_tokens.py) */
+        --background: 240 3% 6%;
+        --foreground: 240 11% 96%;
+        --card: 240 3% 11%;
+        --card-foreground: 240 11% 96%;
+        --popover: 240 3% 11%;
+        --popover-foreground: 240 11% 96%;
+        --primary-shad: 25 100% 55%;
+        --primary-foreground: 0 0% 9%;
+        --secondary-shad: 240 11% 96%;
+        --secondary-foreground: 0 0% 9%;
+        --muted: 240 4% 9%;
+        --muted-foreground: 240 4% 65%;
+        --accent-shad: 74 90% 58%;
+        --accent-foreground: 0 0% 9%;
+        --destructive: 0 100% 71%;
+        --destructive-foreground: 0 0% 100%;
+        --border-shad: 240 2% 18%;
+        --input: 240 2% 18%;
+        --ring: 25 100% 55%;
+        --radius: 1.25rem;
+        --radius-card: 20px;
+        --radius-category: 22px;
+        --radius-pill: 999px;
+        --page-margin: 14px;
+        --touch-min: 44px;
+        --font-heading: "Readex Pro", "IBM Plex Sans Arabic", "Noto Naskh Arabic", "Noto Nastaliq Urdu", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+        --font-body: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Noto Nastaliq Urdu", "Noto Sans Devanagari", "Noto Sans Bengali", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        --font-ui: var(--font-body);
+        --font-size-h1: 24px;
+        --font-size-h2: 19px;
+        --font-size-body: 15px;
+        --font-size-small: 13px;
+        --font-size-caption: 13px;
+        --font-size-label: 11px;
+        --font-size-min: 11px;
         --motion-standard: 220ms;
+        --motion-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
     }
 }
 
-.font-arabic-heading, .font-arabic-body, .font-arabic { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", "Noto Sans Arabic", "Tajawal", system-ui, sans-serif; }
-.font-latin-heading, .font-latin-body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3, .font-heading { font-family: var(--font-heading); font-weight: 700; }
+.font-arabic-heading, .font-arabic { font-family: var(--font-heading); }
+.font-arabic-body, .font-latin-heading, .font-latin-body { font-family: var(--font-body); }
 
-/* Hide scrollbar for horizontal scroll */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-/* Subtle grain texture */
-.grain-overlay::before {
-    content: "";
-    position: absolute; inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    pointer-events: none;
-}
-
-/* Smooth animations */
 @keyframes fadeUp {
     from { opacity: 0; transform: translateY(12px); }
     to { opacity: 1; transform: translateY(0); }
@@ -179,203 +271,113 @@ code {
 .animate-fade-up { animation: fadeUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 @keyframes pulseGlow {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(137, 207, 240, 0.45); }
-    50%      { box-shadow: 0 0 0 14px rgba(137, 207, 240, 0); }
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 106, 0, 0.45); }
+    50% { box-shadow: 0 0 0 14px rgba(255, 106, 0, 0); }
 }
 .pulse-glow { animation: pulseGlow 2.4s infinite; }
 
-/* Glass morphism */
+/* Floating surfaces: surface at 82% + blur 16 (brief bottom bar);
+   solid surface where backdrop-filter is unsupported. */
 .glass {
-    background: rgba(255, 255, 255, 0.65);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.6);
+    background: var(--surface);
+    border: 1px solid var(--border);
 }
-.dark .glass {
-    background: rgba(21, 30, 50, 0.65);
-    border: 1px solid rgba(30, 41, 59, 0.7);
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .glass {
+        background: color-mix(in srgb, var(--surface) 82%, transparent);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+    }
 }
 
-/* Custom selection */
-::selection { background: #89CFF0; color: #0A1128; }
+::selection { background: var(--primary-tint); color: #161616; }
+.dark ::selection { background: var(--primary-tint); color: var(--text); }
 
 @layer base {
     * { @apply border-border; }
-    body { @apply bg-background text-foreground; font-family: var(--font-ui); }
-    :where(button, a, input, select, textarea):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+    body { @apply bg-background text-foreground; font-family: var(--font-body); }
+    /* Strong double focus ring: 2px primary-strong (>=3:1 on bg and
+       surface) plus an offset gap, replacing the brief's plain 2px
+       orange border which measured 2.87:1 on white. */
+    :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus-ring) 28%, transparent);
+    }
     :where(button, a, input, select, textarea):disabled { cursor: not-allowed; }
 }
 
-/* ============================================================
-   Hologram Map Pins
-   ============================================================ */
+/* Map pins (solid identity colors) */
 .hologram-pin-wrap { background: transparent !important; border: none !important; }
-
 .hologram-pin {
-    position: relative;
-    width: 78px;
-    height: 78px;
-    pointer-events: none;
-    transform: translateY(0);
+    position: relative; width: 78px; height: 78px; pointer-events: none;
     animation: hpFloat 3s ease-in-out infinite;
 }
 .hologram-pin .hp-chip {
-    position: absolute;
-    left: 50%;
-    top: 0;
-    transform: translateX(-50%);
-    pointer-events: auto;
-    background: linear-gradient(180deg, rgba(79,182,230,0.95), rgba(20,33,71,0.95));
-    color: #fff;
-    border: 1.5px solid rgba(137, 207, 240, 0.85);
-    border-radius: 999px;
-    padding: 5px 11px 4px;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    box-shadow: 0 6px 20px rgba(20,33,71,0.45),
-                0 0 18px rgba(137,207,240,0.55),
-                inset 0 1px 0 rgba(255,255,255,0.35);
-    text-align: center;
-    line-height: 1;
-    min-width: 42px;
-    font-family: "Tajawal", system-ui, sans-serif;
+    position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    pointer-events: auto; background: var(--primary); color: var(--on-primary);
+    border: 1.5px solid var(--primary-strong); border-radius: 999px;
+    padding: 5px 11px 4px; text-align: center; line-height: 1; min-width: 42px;
+    font-family: var(--font-heading);
 }
-.hologram-pin .hp-price {
-    font-weight: 900;
-    font-size: 11px;
-    letter-spacing: 0.2px;
-    white-space: nowrap;
-}
-.hologram-pin .hp-curr {
-    font-weight: 600;
-    font-size: 8px;
-    opacity: 0.9;
-    margin-top: 1px;
-}
+.hologram-pin .hp-price { font-weight: 700; font-size: 11px; white-space: nowrap; }
+.hologram-pin .hp-curr { font-weight: 700; font-size: 8px; opacity: 0.9; margin-top: 1px; }
 .hologram-pin .hp-stem {
-    position: absolute;
-    left: 50%;
-    top: 28px;
-    width: 2px;
-    height: 24px;
-    transform: translateX(-50%);
-    background: linear-gradient(180deg, rgba(137,207,240,0.9), rgba(137,207,240,0.05));
-    box-shadow: 0 0 8px rgba(137,207,240,0.7);
+    position: absolute; left: 50%; top: 28px; width: 2px; height: 24px;
+    transform: translateX(-50%); background: var(--primary-strong);
 }
 .hologram-pin .hp-base {
-    position: absolute;
-    left: 50%;
-    bottom: 6px;
-    width: 22px;
-    height: 6px;
-    border-radius: 50%;
-    transform: translateX(-50%);
-    background: radial-gradient(ellipse at center, rgba(137,207,240,0.65), rgba(137,207,240,0));
-    filter: blur(1px);
+    position: absolute; left: 50%; bottom: 6px; width: 22px; height: 6px;
+    border-radius: 50%; transform: translateX(-50%);
+    background: color-mix(in srgb, var(--primary) 55%, transparent); filter: blur(1px);
 }
 .hologram-pin .hp-ring {
-    position: absolute;
-    left: 50%;
-    bottom: 4px;
-    transform: translateX(-50%);
-    border: 1.5px solid rgba(137, 207, 240, 0.7);
-    border-radius: 50%;
-    pointer-events: none;
-    opacity: 0;
-    animation: hpRing 2.6s linear infinite;
+    position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%);
+    border: 1.5px solid var(--primary-strong); border-radius: 50%;
+    pointer-events: none; opacity: 0; animation: hpRing 2.6s linear infinite;
 }
 .hologram-pin .hp-ring-1 { width: 26px; height: 8px; }
 .hologram-pin .hp-ring-2 { width: 26px; height: 8px; animation-delay: 1.3s; }
+@keyframes hpFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes hpRing { 0% { width: 12px; opacity: 0.85; } 100% { width: 60px; opacity: 0; } }
 
-@keyframes hpFloat {
-    0%, 100% { transform: translateY(0); }
-    50%      { transform: translateY(-4px); }
-}
-@keyframes hpRing {
-    0%   { width: 12px;  opacity: 0.85; }
-    100% { width: 60px;  opacity: 0; }
-}
-
-/* Current location pulse pin */
-.me-pin {
-    position: relative;
-    width: 40px; height: 40px;
-}
+.me-pin { position: relative; width: 40px; height: 40px; }
 .me-pin .me-core {
-    position: absolute;
-    inset: 14px;
-    border-radius: 50%;
-    background: #4FB6E6;
-    border: 2px solid #fff;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.35);
-    z-index: 2;
+    position: absolute; inset: 14px; border-radius: 50%;
+    background: var(--primary); border: 2px solid var(--surface);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.35); z-index: 2;
 }
 .me-pin .me-pulse {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: rgba(79, 182, 230, 0.5);
+    position: absolute; inset: 0; border-radius: 50%;
+    background: color-mix(in srgb, var(--primary) 45%, transparent);
     animation: mePulse 2s ease-out infinite;
 }
-@keyframes mePulse {
-    0%   { transform: scale(0.4); opacity: 0.9; }
-    100% { transform: scale(1.4); opacity: 0; }
-}
+@keyframes mePulse { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } }
 
-/* Hide bottom-nav + FAB while inside a chat conversation */
 body.chat-active [data-testid="bottom-nav-pill"],
-body.chat-active [data-testid="nav-post-fab"] {
-    display: none !important;
-}
-
-/* On mobile, when in active chat, drop body padding so the chat shell fills the screen */
+body.chat-active [data-testid="nav-post-fab"] { display: none !important; }
 @media (max-width: 767px) {
     body.chat-active { padding-bottom: 0 !important; }
     body.chat-active .hp-chat-shell { height: 100dvh; }
 }
 
-/* ============================================================
-   Premium interaction layer — accessible, low-noise, touch-first.
-   ============================================================ */
-:where(button, a, input, select, textarea):focus-visible {
-    outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent);
-    outline-offset: 3px;
-}
-
+/* Interaction layer */
 :where(button, [role="button"], a) {
     -webkit-tap-highlight-color: transparent;
     transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
 }
-
-:where(button, [role="button"]):active {
-    transform: translateY(1px) scale(0.985);
-}
+:where(button, [role="button"]):active { transform: translateY(1px) scale(0.985); }
 
 .hp-premium-card {
-    /* Offscreen listing cards skip layout/paint until near the viewport. */
     content-visibility: auto;
     contain-intrinsic-size: auto 320px;
-    border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-    background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 96%, white), var(--surface));
-    box-shadow: 0 14px 38px rgba(15, 23, 42, 0.07);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    box-shadow: 0 8px 24px rgba(22, 22, 22, 0.06);
 }
-
-.dark .hp-premium-card {
-    background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 92%, white), var(--surface));
-    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.24);
-}
-
-.hp-premium-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 20px 46px rgba(15, 23, 42, 0.12);
-}
-
-.hp-premium-gradient {
-    background:
-        radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 32%),
-        radial-gradient(circle at 90% 18%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 28%),
-        linear-gradient(135deg, var(--secondary), color-mix(in srgb, var(--secondary) 78%, var(--primary)));
-}
+.dark .hp-premium-card { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32); }
+.hp-premium-card:hover { transform: translateY(-2px); }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -386,33 +388,15 @@ body.chat-active [data-testid="nav-post-fab"] {
     }
 }
 
-/* Premium semantic category vectors */
 .category-icon-premium {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  line-height: 0;
-  color: currentColor;
-  transition: transform 180ms ease, color 180ms ease;
+    display: inline-flex; align-items: center; justify-content: center;
+    flex: 0 0 auto; line-height: 0; color: currentColor;
+    transition: transform 180ms ease, color 180ms ease;
 }
-.group:hover .category-icon-premium {
-  transform: translateY(-1px) scale(1.04);
-}
+.group:hover .category-icon-premium { transform: translateY(-1px) scale(1.04); }
 
-/* ============================================================
-   Touch-target floor (Task C, WCAG 2.5.5 / Apple HIG 44px).
-   Coarse pointers only: desktop density is unchanged. Text
-   buttons/fields grow to 44px tall; icon-only buttons also get
-   44px width. Absolutely-positioned card buttons (fav/alert/
-   hide on listing cards) must NOT grow visually -- neighbours
-   sit 8px away and would overlap -- so they keep their size
-   and expand only the hit area via ::after (inset -6px turns
-   the smallest 32px card button into a 44px target).
-   Inline text links are exempt (WCAG inline exception) and
-   checkbox/radio/file/range keep native sizing.
-   Guard: tools/check_touch_targets.py
-   ============================================================ */
+/* Touch-target floor 44px (coarse pointers). Guard:
+   tools/check_touch_targets.py */
 @media (pointer: coarse) {
     :where(button, [role="button"], select, textarea,
            input:not([type="checkbox"]):not([type="radio"])
@@ -420,17 +404,26 @@ body.chat-active [data-testid="nav-post-fab"] {
                 :not([type="color"]):not([type="hidden"])) {
         min-height: 44px;
     }
-    :where(button, [role="button"]):has(> svg:only-child) {
-        min-width: 44px;
-    }
-    :where(button, [role="button"]).absolute {
-        min-height: 0;
-        min-width: 0;
-    }
+    :where(button, [role="button"]):has(> svg:only-child) { min-width: 44px; }
+    :where(button, [role="button"]).absolute { min-height: 0; min-width: 0; }
     :where(button, [role="button"]).absolute::after {
-        content: "";
-        position: absolute;
-        inset: -6px;
-        border-radius: inherit;
+        content: ""; position: absolute; inset: -6px; border-radius: inherit;
+    }
+}
+
+/* Floating bottom bar (batch 2): surface at 82% + blur 16, radius 30,
+   soft shadow. Without backdrop-filter support the surface is solid
+   (brief fallback) so labels never sit on busy content. */
+.shaary-bottom-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 30px;
+    box-shadow: 0 12px 32px -12px rgba(22, 22, 22, 0.28);
+}
+@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+    .shaary-bottom-bar {
+        background: color-mix(in srgb, var(--surface) 82%, transparent);
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
     }
 }

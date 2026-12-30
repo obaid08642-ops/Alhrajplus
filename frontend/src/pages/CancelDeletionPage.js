@@ -51,10 +51,10 @@ export default function CancelDeletionPage({ mode = "cancel" }) {
         <main className="max-w-md mx-auto px-4 py-16 text-center">
             <div className="bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6">
                 {state === "ok"
-                    ? <CheckCircle2 className="w-12 h-12 mx-auto text-green-600" />
+                    ? <CheckCircle2 className="w-12 h-12 mx-auto text-[var(--success)]" />
                     : state === "err"
-                        ? <XCircle className="w-12 h-12 mx-auto text-red-600" />
-                        : <Trash2 className="w-12 h-12 mx-auto text-[var(--primary)]" />}
+                        ? <XCircle className="w-12 h-12 mx-auto text-[var(--danger)]" />
+                        : <Trash2 className="w-12 h-12 mx-auto text-[var(--primary-text)]" />}
                 <h1 className="font-arabic font-black text-lg text-[var(--text)] mt-4">
                     {isCancel
                         ? tr("إلغاء طلب حذف الحساب")
@@ -77,11 +77,11 @@ export default function CancelDeletionPage({ mode = "cancel" }) {
                     </button>
                 )}
                 {state === "loading" && (
-                    <Loader2 className="w-6 h-6 mx-auto mt-5 animate-spin text-[var(--primary)]" />
+                    <Loader2 className="w-6 h-6 mx-auto mt-5 animate-spin text-[var(--primary-text)]" />
                 )}
                 <p className="mt-5">
                     <Link to="/login"
-                        className="text-sm font-arabic font-bold text-[var(--primary)]">
+                        className="text-sm font-arabic font-bold text-[var(--primary-text)]">
                         {tr("تسجيل الدخول")}
                     </Link>
                 </p>

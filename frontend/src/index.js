@@ -60,12 +60,12 @@ class AppErrorBoundary extends React.Component {
     const s = CRASH_STRINGS[lang] || CRASH_STRINGS.ar;
     const dir = lang === "ar" || lang === "ur" ? "rtl" : "ltr";
     return (
-      <main dir={dir} style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#f1f6fa", color: "#0f172a", fontFamily: "system-ui, sans-serif" }}>
-        <section style={{ maxWidth: 520, textAlign: "center", background: "white", borderRadius: 20, padding: 28, boxShadow: "0 12px 40px rgba(15,23,42,.12)" }}>
+      <main dir={dir} style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "var(--bg)", color: "var(--text)", fontFamily: "system-ui, sans-serif" }}>
+        <section style={{ maxWidth: 520, textAlign: "center", background: "var(--surface)", borderRadius: 20, padding: 28, boxShadow: "0 12px 40px var(--media-overlay)" }}>
           <h1 style={{ margin: "0 0 10px", fontSize: 22 }}>{s.title}</h1>
-          <p style={{ margin: "0 0 18px", color: "#64748b", lineHeight: 1.7 }}>{s.body}</p>
-          <button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 999, padding: "11px 22px", cursor: "pointer", background: "var(--brand-sky)", color: "white", fontWeight: 700 }}>{s.retry}</button>
-          {process.env.NODE_ENV !== "production" && <pre style={{ marginTop: 18, textAlign: "left", whiteSpace: "pre-wrap", fontSize: 11, color: "#b91c1c" }}>{message}</pre>}
+          <p style={{ margin: "0 0 18px", color: "var(--text-muted)", lineHeight: 1.7 }}>{s.body}</p>
+          <button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 999, padding: "11px 22px", cursor: "pointer", background: "var(--primary)", color: "var(--on-primary)", fontWeight: 700 }}>{s.retry}</button>
+          {process.env.NODE_ENV !== "production" && <pre style={{ marginTop: 18, textAlign: "left", whiteSpace: "pre-wrap", fontSize: 11, color: "var(--danger)" }}>{message}</pre>}
         </section>
       </main>
     );
