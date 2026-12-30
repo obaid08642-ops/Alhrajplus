@@ -4566,133 +4566,6 @@ async function metrics(ctx: Ctx, env: Env): Promise<Response> {
   });
 }
 
-async function debugRoute(ctx: Ctx, env: Env, url: URL, kind: string): Promise<Response> {
-  if (kind === 'db-check') {
-    // Backend _debug_db_check parity keys over D1. Deviations: there is
-    // no Mongo in Workers, so mongo_url_masked is null (never a fake
-    // masked URL) and db_name names the real D1 binding for this
-    // country; counts/filters are country-scoped (backend platform-
-    // wide); cities counts locations at adm2/city level and
-    // meta_categories has no D1 table, reported -1 (the backend's own
-    // count-failure value); moderation is the Workers status mapping
-    // (pending_review -> pending, rejected -> rejected, else approved,
-    // as in reports/center); sample created_at is epoch ms (D1), not
-    // the backend ISO string.
-    const dbName = (env as unknown as Row)[`DB_${ctx.country}`]
-      ? `DB_${ctx.country}` : 'DB';
-    let pingOk = false;
-    try { pingOk = (await count(ctx.db, 'SELECT 1 n')) === 1; }
-    catch { pingOk = false; }
-    if (!pingOk) {
-      return jsonNoStore({
-        ok: false, ping_error: 'd1_ping_failed',
-        mongo_url_masked: null, db_name: dbName,
-      }, 500);
-    }
-    const { results: tables } = await ctx.db.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 200",
-    ).all<Row>();
-    let integrity: string | null = null;
-    try {
-      const row: unknown = await ctx.db.prepare('PRAGMA integrity_check').first();
-      const first = isPlainObj(row) ? Object.values(row)[0] : null;
-      integrity = boundedStr(first, 128) ? first : null;
-    } catch { integrity = null; }
-    const names = safeRows(tables)
-      .filter((t) => boundedStr(t.name, 128))
-      .map((t) => t.name as string);
-    const scopedCount = async (table: string, extra = ''): Promise<number> => {
-      try {
-        return await count(ctx.db,
-          `SELECT COUNT(*) n FROM ${table} WHERE country_code = ?${extra}`,
-          ctx.country);
-      } catch { return -1; }
-    };
-    const moderationOf = (status: unknown): string =>
-      status === 'pending_review' ? 'pending'
-        : status === 'rejected' ? 'rejected' : 'approved';
-    const [listingsTotal, listingsActive, listingsApproved,
-      usersTotal, messagesTotal, conversationsTotal,
-      categoriesTotal, citiesTotal] = await Promise.all([
-      scopedCount('listings'),
-      scopedCount('listings', " AND status = 'active'"),
-      scopedCount('listings',
-        " AND status NOT IN ('pending_review', 'rejected')"),
-      scopedCount('users'),
-      scopedCount('messages'),
-      scopedCount('conversations'),
-      scopedCount('categories'),
-      scopedCount('locations', " AND level IN ('adm2', 'city')"),
-    ]);
-    const { results: statusRows } = await ctx.db.prepare(
-      'SELECT DISTINCT status FROM listings WHERE country_code = ? ' +
-      'ORDER BY status LIMIT 50',
-    ).bind(ctx.country).all<Row>();
-    const distinctStatus = safeRows(statusRows)
-      .map((r) => r.status)
-      .filter((s): s is string => boundedStr(s, 64) && s.length > 0)
-      .sort();
-    const sampleRow: unknown = await ctx.db.prepare(
-      'SELECT id, title, status, country_code, category_id, is_demo, ' +
-      'created_at FROM listings WHERE country_code = ? ' +
-      'ORDER BY created_at DESC, id DESC LIMIT 1',
-    ).bind(ctx.country).first();
-    const sampleListing = isPlainObj(sampleRow) &&
-      cleanId(sampleRow.id) !== null &&
-      boundedStr(sampleRow.title, 500) &&
-      boundedStr(sampleRow.status, 64) &&
-      sampleRow.country_code === ctx.country
-      ? {
-          id: sampleRow.id, title: sampleRow.title,
-          status: sampleRow.status,
-          moderation: moderationOf(sampleRow.status),
-          country_code: sampleRow.country_code,
-          category: cleanId(sampleRow.category_id),
-          is_demo: sampleRow.is_demo === 1,
-          created_at: typeof sampleRow.created_at === 'number'
-            ? sampleRow.created_at : null,
-        }
-      : null;
-    return jsonNoStore({
-      country: ctx.country, integrity_check: integrity,
-      table_count: names.length, tables: names,
-      ok: true,
-      mongo_url_masked: null,
-      db_name: dbName,
-      ping: { ok: 1 },
-      collections: names,
-      counts: {
-        listings: listingsTotal, users: usersTotal,
-        messages: messagesTotal, conversations: conversationsTotal,
-        categories: categoriesTotal, cities: citiesTotal,
-        meta_categories: -1,
-      },
-      filters: {
-        listings_total: listingsTotal,
-        listings_active: listingsTotal > 0 ? listingsActive : 0,
-        listings_approved: listingsTotal > 0 ? listingsApproved : 0,
-        listings_visible: listingsTotal > 0 ? listingsActive : 0,
-      },
-      distinct_status_values: distinctStatus,
-      distinct_moderation_values:
-        [...new Set(distinctStatus.map(moderationOf))].sort(),
-      sample_listing: sampleListing,
-      note: 'Workers D1: categories and cities (locations) are real ' +
-        'tables; meta_categories has no D1 table (count -1).',
-    });
-  }
-  // listings-raw: bounded, structural fields only — no title/description/PII.
-  const page = paging(url);
-  if ('error' in page) return page.error;
-  const limit = Math.min(page.limit, 50);
-  const { results } = await ctx.db.prepare(
-    'SELECT id, country_code, category_id, city_id, status, price_type, currency_code, ' +
-    'view_count, click_count, version, created_at, updated_at, expires_at, deleted_at ' +
-    'FROM listings WHERE country_code = ? ORDER BY created_at DESC LIMIT ? OFFSET ?',
-  ).bind(ctx.country, limit, page.offset).all<Row>();
-  return jsonNoStore({ items: safeRows(results, ctx.country), country: ctx.country, limit, offset: page.offset });
-}
-
 async function metaRoute(request: Request, env: Env, url: URL, pathname: string): Promise<Response> {
   if (pathname === '/api/meta/client-contract') {
     return json({
@@ -4963,7 +4836,7 @@ async function handlePhase5AdminRouteInner(
   }
   const isAdminPath = pathname.startsWith('/api/admin/') && pathname !== '/api/admin/media-cleanup/scan' &&
     !pathname.startsWith('/api/admin/media-cleanup/');
-  if (!isAdminPath && pathname !== '/api/_metrics' && !pathname.startsWith('/api/debug/')) {
+  if (!isAdminPath && pathname !== '/api/_metrics') {
     return null;
   }
   const level: 'admin' | 'moderator' =
@@ -5000,12 +4873,8 @@ async function handlePhase5AdminRouteInner(
       'admin_monitoring_test_alert', { status: result.status });
     return jsonNoStore({ country_code: ctx.country, ...result });
   }
-  const debug = pathname.match(/^\/api\/debug\/(db-check|listings-raw)$/);
-  if (debug) {
-    if (method !== 'GET') return methodNotAllowed(['GET']);
-    return debugRoute(ctx, env, url, debug[1]!);
-  }
-  if (pathname.startsWith('/api/debug/')) return null;
+  // S24/U-064: /api/debug/* endpoints removed (debug surface retired;
+  // ops proof lives in /api/health/ready + /api/_metrics, admin-gated).
 
   const p = pathname.slice('/api/admin/'.length);
   const seg = p.split('/').map((s) => safeDecode(s));

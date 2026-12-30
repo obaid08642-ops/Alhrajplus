@@ -94,6 +94,7 @@ import {
 import {
   parseAuctionTerms, type AuctionTerms,
 } from './auction-terms.mjs';
+import { regulatedGateDecision } from './regulated-gate.mjs';
 import {
   auctionView, sweepAuction, type AuctionRow,
 } from './chat-engine.ts';
@@ -1743,6 +1744,53 @@ async function validateCategoryCity(
     if (!district || district.id !== districtId) return fail('district_not_in_city');
   }
   return { error: null, regionId, districtId };
+}
+
+
+/** S30 regulated-category gate (U-078): publishing (anything beyond
+ *  draft) in a regulated category is blocked honestly while the
+ *  platform is not compliant -- Saudi real estate until REGA
+ *  registration/linkage + Nafath advertiser verification + lawyer
+ *  sign-off exist and the owner plants the compliance flag, plus a
+ *  declared ad-licence number on the listing (declared, never
+ *  displayed as official verification). Fail closed: an unreadable
+ *  category row blocks publication rather than waving it through. */
+export async function regulatedGateError(
+  env: Env, db: D1Database, country: string, categoryId: string,
+  attrs: Record<string, unknown>,
+): Promise<Response | null> {
+  let cat: { slug: string; parent_slug: string | null } | null = null;
+  try {
+    cat = await db.prepare(
+      'SELECT c.slug AS slug, p.slug AS parent_slug FROM categories c ' +
+      'LEFT JOIN categories p ON p.id = c.parent_id ' +
+      'AND p.country_code = c.country_code ' +
+      'WHERE c.id = ? AND c.country_code = ?',
+    ).bind(categoryId, country)
+      .first<{ slug: string; parent_slug: string | null }>();
+  } catch { cat = null; }
+  if (!cat || typeof cat.slug !== 'string') {
+    return errorJson(503, 'regulated_gate_unavailable',
+      'regulated_gate_unavailable', { country });
+  }
+  const decision = regulatedGateDecision({
+    country, categorySlug: cat.slug, parentSlug: cat.parent_slug,
+    attrs, env: env as unknown as Record<string, unknown>,
+  });
+  if (!decision.blocked) return null;
+  return errorJson(403, decision.code ?? 'regulated_category_blocked',
+    decision.code ?? 'regulated_category_blocked', {
+      country, category: cat.slug, missing: decision.missing,
+      licence_declared_not_verified: decision.licence_declared,
+    });
+}
+
+function parseAttrsJson(raw: unknown): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(
+      typeof raw === 'string' ? raw : '{}');
+    return isPlainObj(parsed) ? parsed : {};
+  } catch { return {}; }
 }
 
 export function clientCountryMismatch(
@@ -3478,6 +3526,16 @@ export async function maybeAutoApprove(
       aiScore: input.ai?.score,
     });
     if (!decision.approve) return false;
+    // S30: auto-approve never activates a regulated-category
+    // listing the gate blocks (legacy rows included).
+    const gateRow = await db.prepare(
+      'SELECT category_id, attrs_json FROM listings ' +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(input.id, input.country).first<{
+      category_id: string; attrs_json: string }>();
+    if (!gateRow || await regulatedGateError(
+      env, db, input.country, gateRow.category_id,
+      parseAttrsJson(gateRow.attrs_json))) return false;
     const now = Date.now();
     const flagsJson = JSON.stringify(mergeStoredFlags(
       input.flagsJson, ['auto_approved']));
@@ -3832,6 +3890,11 @@ async function createListing(request: Request, env: Env): Promise<Response> {
   const attrsError = await validateCategoryAttrs(
     actor.db, country, value.category_id!, identifiers.attrs);
   if (attrsError) return attrsError;
+  if (!value.draft) {
+    const gateError = await regulatedGateError(
+      env, actor.db, country, value.category_id!, identifiers.attrs);
+    if (gateError) return gateError;
+  }
   const mediaRefs = collectListingMediaRefs(identifiers.attrs,
     { images: body.images, videos: body.videos });
   const mediaError = await validateListingMediaRefs(env, actor.db, {
@@ -4117,6 +4180,12 @@ async function editListing(
       : statusAfterEdit(existing.status, changed);
   if (typeof statusRaw !== 'string' || statusRaw.length > 32) return internalError();
   const statusBeforeRisk = statusRaw;
+  if (statusBeforeRisk !== 'draft') {
+    const gateError = await regulatedGateError(
+      env, actor.db, existing.country_code, categoryId,
+      identifiers.attrs);
+    if (gateError) return gateError;
+  }
   const now = Date.now();
   const percentileJson = await computePricePercentileJson(actor.db, {
     country: existing.country_code, categoryId, cityId,
@@ -4319,7 +4388,8 @@ async function restoreListing(
   let raw: Record<string, unknown> | null = null;
   try {
     raw = await actor.db.prepare(
-      'SELECT id, country_code, seller_id, title, description, status, ' +
+      'SELECT id, country_code, seller_id, category_id, attrs_json, ' +
+      'title, description, status, ' +
       'archived_at, archived_from_status, deleted_at, purged_at, ' +
       'risk_level, moderation_flags_json FROM listings ' +
       'WHERE id = ? AND seller_id = ? AND country_code = ?',
@@ -4357,6 +4427,12 @@ async function restoreListing(
   } else {
     return errorJson(409, 'not_archived', 'not_archived');
   }
+  if (pipeline && typeof raw.category_id === 'string') {
+    const gateError = await regulatedGateError(
+      env, actor.db, actor.user.country_code, raw.category_id,
+      parseAttrsJson(raw.attrs_json));
+    if (gateError) return gateError;
+  }
   const updated = await actor.db.prepare(
     'UPDATE listings SET status = ?, archived_at = NULL, ' +
     'archived_from_status = NULL, deleted_at = NULL, ' +
@@ -4391,6 +4467,10 @@ async function copyListing(
   if (!isActor(actor)) return actor.error;
   const existing = await loadOwnedListing(actor, id);
   if ('error' in existing) return existing.error;
+  const copyGateError = await regulatedGateError(
+    env, actor.db, existing.country_code, existing.category_id,
+    parseAttrsJson(existing.attrs_json));
+  if (copyGateError) return copyGateError;
   const now = Date.now();
   const newId = crypto.randomUUID();
   const slug = `${(existing.slug ?? 'listing').slice(0, 50)}-` +
@@ -4469,7 +4549,8 @@ export async function sweepListingRetention(
       'ORDER BY deleted_at ASC LIMIT 100',
     ).bind(now - LISTING_RESTORE_WINDOW_MS)
       .all<{ id: string; country_code: string }>();
-    doomed = safeRows<{ id: string; country_code: string }>(found?.results)
+    doomed = safeRows<{ id: string; country_code: string }>(
+      found?.results)
       .filter((r) => isPlainObj(r) && cleanId(r.id) !== null &&
         typeof r.country_code === 'string' &&
         COUNTRY_RE.test(r.country_code));
@@ -4506,7 +4587,9 @@ export async function sweepListingRetention(
     ).bind(listing.country_code, listing.id, ...refKeyList)
       .all<{ id: string; r2_key: string;
         thumb_r2_key: string | null; listing_id: string | null }>();
-    const mine = safeRows<{ id: string; r2_key: string; thumb_r2_key: string | null; listing_id: string | null }>(media?.results)
+    const mine = safeRows<{ id: string; r2_key: string;
+        thumb_r2_key: string | null; listing_id: string | null }>(
+      media?.results)
       .filter((r) => isPlainObj(r) && typeof r.r2_key === 'string')
       .filter((r) => r.listing_id === listing.id ||
         refKeys.has(r.r2_key as string));
@@ -4623,6 +4706,12 @@ async function ownerAction(
     (heldFlags.includes('risk_high') ||
      heldFlags.some(isDeterministicContentFlag));
   if (riskHeld) to = 'pending_review';
+  if (to === 'active' || to === 'pending_review') {
+    const gateError = await regulatedGateError(
+      env, actor.db, existing.country_code, existing.category_id,
+      parseAttrsJson(existing.attrs_json));
+    if (gateError) return gateError;
+  }
   const now = Date.now();
   // One free bump per 24h (renewGate): an early renew of a live
   // listing is an idempotent no-op success -- no sort_at restamp, no
@@ -4756,6 +4845,12 @@ async function moderateListing(
       status: row.status,
       decision,
     });
+  }
+  if (to === 'active') {
+    const gateError = await regulatedGateError(
+      env, actor.db, row.country_code, row.category_id,
+      parseAttrsJson(row.attrs_json));
+    if (gateError) return gateError;
   }
   const now = Date.now();
   // Human approve is the release for risk AND deterministic

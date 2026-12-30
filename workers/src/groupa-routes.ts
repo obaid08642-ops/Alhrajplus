@@ -36,6 +36,7 @@ import {
   linkListingMedia,
   runPublishPipeline,
   validateCategoryAttrs,
+  regulatedGateError,
   validateListingMediaRefs,
   auctionInsertStatement,
   auctionStateForListing,
@@ -1502,6 +1503,16 @@ async function publishDraft(
         existingAttrs = parsed as Record<string, unknown>;
       }
     } catch { existingAttrs = {}; }
+    // S30: draft-publish is publication -- same regulated gate,
+    // on the effective (next) category + merged attrs.
+    if (statusAfterEdit(existing.status, changed) !== 'draft') {
+      const gateError = await regulatedGateError(
+        env, actor.db, country, nextCategory,
+        { ...existingAttrs, ...attrs });
+      if (gateError) {
+        return fail(gateError, 'regulated_category_blocked');
+      }
+    }
     const titleNorm: unknown = normalizeArabic(title);
     const descNorm: unknown = normalizeArabic(description);
     // Percentile snapshot + duplicate signal follow the edit, same
@@ -1652,6 +1663,11 @@ async function publishDraft(
     publishPriorFlagsJson = priorFlagsJson;
     listingId = existing.id;
   } else {
+    const gateError = await regulatedGateError(
+      env, actor.db, country, value.category_id!, attrs);
+    if (gateError) {
+      return fail(gateError, 'regulated_category_blocked');
+    }
     listingId = crypto.randomUUID();
     const tokens: unknown = tokenize(value.title!);
     const titleNorm: unknown = normalizeArabic(value.title!);
