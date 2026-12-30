@@ -99,6 +99,10 @@ function makeDb() {
   db.exec(readFileSync(new URL('../migrations/0041_listing_risk_score.sql', import.meta.url), 'utf8'));
   // 0042: create/edit write moderation_flags_json.
   db.exec(readFileSync(new URL('../migrations/0042_listing_moderation_flags.sql', import.meta.url), 'utf8'));
+  // 0018+0051: earned referral coins; browse selects boost_kind/
+  // boost_strength and only a live earned upgrade ranks/badges.
+  db.exec(readFileSync(new URL('../migrations/0018_phase5_coins.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0051_referral_coins.sql', import.meta.url), 'utf8'));
   const now = Date.now();
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
   ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
@@ -673,15 +677,15 @@ const browseIds = async (env, qs) => {
   return { body, ids: body.items.map((i) => i.id) };
 };
 
-test('sort parity: relevance/recency only, legacy boost never first (S06)', async () => {
+test('sort parity: legacy boost never first; only live earned upgrade does', async () => {
   const db = makeDb(); seedSortSet(db);
   const env = await envWith(db);
   let r = await browseIds(env, '');
-  // s-d carries a legacy boosted_until but is the oldest: it ranks
-  // last by recency and no is_boosted badge field exists (S06).
+  // s-d carries a legacy boosted_until (no boost_kind) but is the
+  // oldest: it ranks last by recency and badges nothing.
   assert.deepEqual(r.ids, ['s-c', 's-b', 's-a', 's-d']);
   assert.equal(r.body.sort, 'newest');
-  assert.ok(r.body.items.every((i) => !('is_boosted' in i)));
+  assert.ok(r.body.items.every((i) => i.is_boosted === false));
   assert.deepEqual((await browseIds(env, 'sort=oldest')).ids, ['s-d', 's-a', 's-b', 's-c']);
   assert.deepEqual((await browseIds(env, 'sort=price_asc')).ids, ['s-b', 's-c', 's-a', 's-d']);
   assert.deepEqual((await browseIds(env, 'sort=price_desc')).ids, ['s-d', 's-a', 's-c', 's-b']);

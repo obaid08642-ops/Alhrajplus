@@ -1,5 +1,6 @@
-// S06: the economy config surface is removed — guest config and
-// admin economy PUT both answer 410; stored rows stay frozen.
+// Earned-only config: guest config exposes referral/packages with
+// removed rewards pinned to 0; admin PUT accepts referral keys only
+// and rejects money keys; stored legacy rows cannot resurrect them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -63,37 +64,41 @@ async function adminPut(db, body) {
   return { status: res.status, json: await res.json().catch(() => null) };
 }
 
-test('guest economy config is an explicit 410', async () => {
+test('guest economy config is referral-only and purchasable=false', async () => {
   const db = makeDb();
   const { status, json } = await guestConfig(db);
-  assert.equal(status, 410);
-  assert.equal(json.code, 'feature_removed');
-  assert.equal(json.reason, 'no_payments_policy');
-  assert.equal(json.free, true);
+  assert.equal(status, 200);
+  assert.equal(json.purchasable, false);
+  assert.equal(json.referral_coins, 20);
+  assert.equal(json.welcome_coins, 0);
+  assert.equal(json.missions_enabled, false);
 });
 
-test('stored economy_config rows cannot resurrect the economy', async () => {
+test('stored legacy rows cannot resurrect removed rewards', async () => {
   const db = makeDb();
   const now = Date.now();
   db.prepare(
     'INSERT INTO economy_config (country_code,key,value_json,updated_by,updated_at) VALUES (?,?,?,?,?)',
-  ).run('EG', 'referral_enabled', 'true', 'admin-eg', now);
-  const { status } = await guestConfig(db);
-  assert.equal(status, 410);
-  // Frozen, not deleted.
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM economy_config').get().n, 1);
+  ).run('EG', 'welcome_coins', '500', 'admin-eg', now);
+  const { status, json } = await guestConfig(db);
+  assert.equal(status, 200);
+  assert.equal(json.welcome_coins, 0, 'stored welcome row stays inert');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM economy_config WHERE key='welcome_coins'").get().n, 1);
 });
 
-test('admin economy PUT is 410 even for a real admin', async () => {
+test('admin economy PUT: referral keys ok, money keys rejected', async () => {
   const db = makeDb();
+  const ok = await adminPut(db, { config: { referral_coins: 25 } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
   for (const body of [
-    { config: { referral_enabled: true } },
     { config: { coin_price: 10 } },
+    { config: { welcome_coins: 10 } },
     {},
   ]) {
     const res = await adminPut(db, body);
-    assert.equal(res.status, 410, JSON.stringify(body));
-    assert.equal(res.json.code, 'feature_removed');
+    assert.ok([400, 422].includes(res.status), JSON.stringify(body));
   }
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM economy_config').get().n, 0);
+  const bad = db.prepare(
+    "SELECT key FROM economy_config WHERE key IN ('coin_price','welcome_coins')").all();
+  assert.deepEqual(bad, []);
 });

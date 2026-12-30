@@ -108,6 +108,13 @@ export function isQuietHours(
 
 // Built-in templates: key -> locale -> [title, body]. {param} substitution.
 export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>> = {
+  // Earned-only referral coins (2026-12-30): earn/spend/expiry.
+  // {amount} is always passed by the ledger hooks in phase5-coins.
+  coins_earned_referral: { ar: ['كسبت عملات دعوة', 'أضيفت {amount} عملة إلى رصيدك لأن دعوتك تأهلت — استخدمها لترقية إعلاناتك'], en: ['You earned invite coins', '{amount} coins were added because your invite qualified — use them to upgrade your listings'], ur: ['آپ نے دعوتی سکے کمائے', 'آپ کی دعوت اہل ہوئی، {amount} سکے شامل ہوئے — اپنے اشتہارات اپ گریڈ کریں'], hi: ['आपने आमंत्रण सिक्के कमाए', 'आपका आमंत्रण योग्य हुआ, {amount} सिक्के जुड़े — अपने विज्ञापन अपग्रेड करें'], bn: ['আপনি আমন্ত্রণ কয়েন পেয়েছেন', 'আপনার আমন্ত্রণ যোগ্য হয়েছে, {amount} কয়েন যোগ হয়েছে — আপনার বিজ্ঞাপন আপগ্রেড করুন'], fr: ['Vous avez gagné des pièces d’invitation', '{amount} pièces ajoutées car votre invitation est qualifiée — améliorez vos annonces'] },
+  coins_spent_upgrade: { ar: ['تمت ترقية إعلانك', 'استخدمت {amount} عملة مكتسبة لترقية إعلانك'], en: ['Your listing was upgraded', 'You used {amount} earned coins to upgrade your listing'], ur: ['آپ کا اشتہار اپ گریڈ ہوا', 'آپ نے {amount} کمائے گئے سکے استعمال کیے'], hi: ['आपका विज्ञापन अपग्रेड हुआ', 'आपने {amount} कमाए सिक्के उपयोग किए'], bn: ['আপনার বিজ্ঞাপন আপগ্রেড হয়েছে', 'আপনি {amount} অর্জিত কয়েন ব্যবহার করেছেন'], fr: ['Votre annonce a été améliorée', 'Vous avez utilisé {amount} pièces gagnées'] },
+  coins_expiring_soon: { ar: ['عملاتك تقترب من الانتهاء', 'لديك {amount} عملة ستنتهي قريبًا — استخدمها لترقية إعلاناتك قبل انتهائها'], en: ['Your coins expire soon', 'You have {amount} coins expiring soon — use them to upgrade your listings'], ur: ['آپ کے سکے جلد ختم ہوں گے', 'آپ کے پاس {amount} سکے ہیں جو جلد ختم ہوں گے'], hi: ['आपके सिक्के जल्द समाप्त होंगे', 'आपके पास {amount} सिक्के जल्द समाप्त होंगे'], bn: ['আপনার কয়েন শীঘ্রই শেষ হবে', 'আপনার {amount} কয়েন শীঘ্রই শেষ হবে'], fr: ['Vos pièces expirent bientôt', 'Vous avez {amount} pièces qui expirent bientôt'] },
+  coins_expired: { ar: ['انتهت عملات', 'انتهت {amount} عملة من رصيدك لعدم استخدامها في الوقت المحدد'], en: ['Coins expired', '{amount} coins expired unused from your balance'], ur: ['سکے ختم ہو گئے', 'آپ کے {amount} سکے استعمال کے بغیر ختم ہو گئے'], hi: ['सिक्के समाप्त हुए', 'आपके {amount} सिक्के बिना उपयोग समाप्त हुए'], bn: ['কয়েন শেষ হয়েছে', 'আপনার {amount} কয়েন অব্যবহৃত শেষ হয়েছে'], fr: ['Pièces expirées', '{amount} pièces ont expiré sans être utilisées'] },
+  referral_review_rejected: { ar: ['لم تُحتسب دعوة', 'راجعت الإدارة إحدى دعواتك ولم تُحتسب — لم يتأثر حسابك'], en: ['An invite was not counted', 'An invite was reviewed and not counted — your account is unaffected'], ur: ['ایک دعوت شمار نہیں ہوئی', 'ایک دعوت کا جائزہ لیا گیا اور شمار نہیں ہوئی'], hi: ['एक आमंत्रण नहीं गिना गया', 'एक आमंत्रण की समीक्षा हुई और नहीं गिना गया'], bn: ['একটি আমন্ত্রণ গণনা হয়নি', 'একটি আমন্ত্রণ পর্যালোচনা করে গণনা হয়নি'], fr: ['Une invitation non comptée', 'Une invitation a été examinée et non comptée'] },
   chat_message: { ar: ['رسالة جديدة', 'لديك رسالة جديدة'], en: ['New message', 'You have a new message'], ur: ['نیا پیغام', 'آپ کے پاس نیا پیغام ہے'], hi: ['नया संदेश', 'आपके पास नया संदेश है'], bn: ['নতুন বার্তা', 'আপনার নতুন বার্তা আছে'], fr: ['Nouveau message', 'Vous avez un nouveau message'] },
   incoming_call: { ar: ['مكالمة واردة', 'لديك مكالمة واردة الآن'], en: ['Incoming call', 'You have an incoming call now'], ur: ['آنے والی کال', 'آپ کو ابھی کال آ رہی ہے'], hi: ['आने वाली कॉल', 'आपको अभी कॉल आ रही है'], bn: ['ইনকামিং কল', 'আপনার এখন একটি কল আসছে'], fr: ['Appel entrant', 'Vous recevez un appel maintenant'] },
   missed_call: { ar: ['مكالمة فائتة', 'فاتتك مكالمة'], en: ['Missed call', 'You missed a call'], ur: ['مس کال', 'آپ کی کال مس ہو گئی'], hi: ['छूटी कॉल', 'आपकी कॉल छूट गई'], bn: ['মিসড কল', 'আপনার কল মিস হয়েছে'], fr: ['Appel manqué', 'Vous avez manqué un appel'] },
@@ -389,12 +396,20 @@ function normalizeDeepLink(v: string): string {
   if (/^\/admin\/listings\/[^/?#]+$/.test(v)) return '/admin?tab=moderation';
   return v;
 }
-// S06: notifications never route to a wallet/coin/boost/showcase/
-// mission/referral/ads/checkout surface — the economy is removed.
+// Notifications never route to a wallet/showcase/mission/ads/
+// checkout/payment surface. The earned referral-coin pages
+// (/coins, /referral) are the only economy destinations allowed.
 const REMOVED_DEEP_LINK_RE =
-  /(^|\/+)(wallet|coins?|boost|showcase|missions?|referrals?|ads|affiliate|checkout|payments?|billing|subscriptions?|premium|top-?up|stakes?|wagers?)(\/+|\?|#|$)/i;
+  /(^|\/+)(wallet|showcase|missions?|ads|affiliate|checkout|payments?|billing|subscriptions?|premium|top-?up|stakes?|wagers?)(\/+|\?|#|$)/i;
+const ALLOWED_COIN_KINDS = new Set([
+  'coins_earned_referral', 'coins_spent_upgrade',
+  'coins_expiring_soon', 'coins_expired', 'referral_review_rejected',
+]);
 const REMOVED_KIND_RE =
-  /(coin|wallet|boost|showcase|stake|wager|affiliate|topup|checkout|payment|subscription|referral|mission)/i;
+  /(wallet|boost|showcase|stake|wager|affiliate|topup|checkout|payment|subscription|mission)/i;
+const isRemovedKind = (kind: string): boolean =>
+  !ALLOWED_COIN_KINDS.has(kind) &&
+  (REMOVED_KIND_RE.test(kind) || /coin|referral/i.test(kind));
 function validDeepLink(v: unknown): string | null {
   if (typeof v !== 'string' || v.length === 0 || v.length > 500) return null;
   if (/[\s\\]/.test(v) || BAD_CHARS.test(v)) return null;
@@ -744,7 +759,7 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
       return { status: 'skipped_pref', id: null };
     }
     // S06: economy notification kinds are never created.
-    if (REMOVED_KIND_RE.test(kind)) return { status: 'skipped_pref', id: null };
+    if (isRemovedKind(kind)) return { status: 'skipped_pref', id: null };
     const country = input.country;
     const titleKey = input.titleKey === undefined ? `notifications.${kind}.title` : cleanToken(input.titleKey, 200);
     const bodyKey = input.bodyKey === undefined ? `notifications.${kind}.body` : cleanToken(input.bodyKey, 200);
@@ -1520,7 +1535,7 @@ export async function enqueueBroadcastJob(
   if (!category || !CAPPED_CATEGORIES.includes(category)) return { error: bad('broadcast_invalid') };
   const dedupePrefix = cleanToken(opts.dedupePrefix, 200);
   const kind = opts.kind === undefined ? 'broadcast' : cleanToken(opts.kind, 64);
-  if (kind && REMOVED_KIND_RE.test(kind)) return { error: bad('broadcast_invalid') };
+  if (kind && isRemovedKind(kind)) return { error: bad('broadcast_invalid') };
   const templateKey = opts.templateKey == null ? null : cleanToken(opts.templateKey, 100);
   const scheduleId = opts.scheduleId == null ? null : cleanId(opts.scheduleId);
   const createdBy = opts.createdBy == null ? null : cleanId(opts.createdBy);

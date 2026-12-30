@@ -86,6 +86,8 @@ function makeDb() {
     '0007_phase2_social.sql', '0008_phase2_jobs.sql',
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
+    '0018_phase5_coins.sql', '0031_boost_rank_scale.sql',
+    '0051_referral_coins.sql',
   ]) {
     db.exec(readFileSync(
       new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
@@ -253,15 +255,16 @@ test('guest gates 401; trending/position/vote reads are public + isolated', asyn
     assert.equal(res.status, 401, `${method} ${path}`);
     assert.equal((await res.json()).code, 'auth_required');
   }
-  // S06: boost is removed for guests too — explicit 410, never 401/501.
+  // Earned-coin boost is owned by phase5-coins, not group B: the
+  // group B dispatcher passes it through (index-level guest 401 and
+  // spend contract are pinned in referral-coins-20261230.test.mjs).
   for (const [method, path] of [
     ['GET', '/api/listings/eg-hot/boost/quote'],
     ['POST', '/api/listings/eg-hot/boost'],
     ['DELETE', '/api/listings/eg-hot/boost'],
   ]) {
-    const gone = await call(db, path, { method });
-    assert.equal(gone.status, 410, `${method} ${path}`);
-    assert.equal((await gone.json()).code, 'feature_removed');
+    assert.equal(await call(db, path, { method }), null,
+      `${method} ${path}`);
   }
   let res = await call(db, '/api/listings/trending?country=EG');
   assert.equal(res.status, 200);
@@ -365,7 +368,7 @@ test('reconfirm-due, confirm-availability, reconfirm sold + isolation', async ()
 
 // --- shares / boost ------------------------------------------------------------
 
-test('shares dedupe; boost removed (410), legacy marker inert', async () => {
+test('shares dedupe; boost needs earned coins, no free grant', async () => {
   const db = makeDb();
   seedListing(db);
   seedSa(db);
@@ -391,18 +394,19 @@ test('shares dedupe; boost removed (410), legacy marker inert', async () => {
     await jsonInit('POST', 'buyer-eg', 'EG', { client_share_id: 'x' }));
   assert.equal(res.status, 422);
 
-  // S06: no quote, no purchase, no unboost — every boost verb is 410
-  // and a legacy boosted_until marker is never set or cleared by API.
+  // Boost verbs pass through group B to phase5-coins (quote/spend/
+  // cancel contract pinned in referral-coins-20261230.test.mjs);
+  // group B itself never grants a boost.
   for (const [method, path, user, cc] of [
     ['GET', '/api/listings/eg-1/boost/quote', 'seller-eg', 'EG'],
     ['POST', '/api/listings/eg-1/boost', 'seller-eg', 'EG'],
     ['DELETE', '/api/listings/eg-1/boost', 'seller-eg', 'EG'],
     ['DELETE', '/api/listings/sa-1/boost', 'seller-eg', 'EG'],
   ]) {
-    res = await call(db, path,
-      await jsonInit(method, user, cc, method === 'POST' ? {} : undefined));
-    assert.equal(res.status, 410, `${method} ${path}`);
-    assert.equal((await res.json()).reason, 'no_payments_policy');
+    assert.equal(await call(db, path,
+      await jsonInit(method, user, cc,
+        method === 'POST' ? { idempotency_key: 'groupb-boost-1' }
+          : undefined)), null, `${method} ${path}`);
   }
   assert.equal(
     db.prepare('SELECT boosted_until FROM listings WHERE id=?')

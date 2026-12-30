@@ -178,6 +178,13 @@ export function abuseRateLimitFor(
   if (m === 'POST' && pathname === '/api/analytics/events') {
     return { scope: 'analytics-write', limit: 30, windowMs: 60_000 };
   }
+  if (m === 'POST' && pathname === '/api/referral/open') {
+    return { scope: 'referral-open', limit: 30, windowMs: 60_000 };
+  }
+  if (m === 'POST' && (
+    pathname === '/api/coins/spend' ||
+    /^\/api\/listings\/[^/]+\/boost$/.test(pathname)
+  )) return { scope: 'coins-spend', limit: 30, windowMs: 60_000 };
   if (m === 'POST' && (
     pathname === '/api/search/event'
     || pathname === '/api/search/log'

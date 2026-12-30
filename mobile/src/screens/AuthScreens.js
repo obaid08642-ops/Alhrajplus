@@ -14,6 +14,7 @@ import { toLatinDigits } from "../latinDigits";
 import { trackEvent } from "../analytics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { PENDING_ACTION_KEY, parsePendingAction, pendingActionRoute, isAuthenticated } from "../guestGate";
+import { referralOpenPayload } from "../earnedCoins";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -179,7 +180,7 @@ async function resumeOrHome(navigation, user, routeParams) {
     "SavedSearches", "Following", "PriceAlerts", "MyApplications",
     "MyCars", "ListingDetail", "Chat", "Settings", "Main",
     "PhoneVerification", "MfaSecurity", "NotifSettings", "Sessions",
-    "CallHistory", "StorefrontSettings", "SellerProfile"];
+    "CallHistory", "StorefrontSettings", "SellerProfile", "Coins"];
   const returnToName = textOf(field(safeRouteParams, "returnTo"), 80);
   if (RETURN_TO_SCREENS.includes(returnToName)) {
     route = { name: returnToName, params: paramsOf(field(safeRouteParams, "returnParams")) };
@@ -395,7 +396,12 @@ export function LoginScreen(props) {
             setBusy(true);
             try {
               const signedIn = await asyncCallOf(login, credEmail, credPassword);
-              await resumeOrHome(navigation, signedIn, routeParams);
+              if (referral_code) {
+        // Signed-in open links the new account to the referrer.
+        const payload = referralOpenPayload(referral_code);
+        if (payload) { try { await api.post("/referral/open", payload); } catch (_) {} }
+      }
+      await resumeOrHome(navigation, signedIn, routeParams);
             } catch (_) {} finally {
               busyRef.current = false;
               if (aliveRef.current) setBusy(false);
@@ -589,13 +595,34 @@ export function RegisterScreen(props) {
   const userId = idOf(field(user, "id"));
   const register = field(auth, "register");
   const refresh = field(auth, "refresh");
+  const initialRef = (() => { const raw = textOf(field(routeParams, "ref"), 64).trim(); return /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : ""; })();
   const [form, setForm] = useState({
     name: "",
     email: "",
     password: "",
     phone: "",
     country_code: "SA",
+    referral_code: initialRef,
   });
+  const referralOpenedRef = useRef(false);
+  useEffect(() => {
+    // Invitee opened an invite link: record the open once
+    // (fire-and-forget; registration still carries the code).
+    if (!initialRef || referralOpenedRef.current) return;
+    referralOpenedRef.current = true;
+    (async () => {
+      let visitorId = "";
+      try {
+        visitorId = (await AsyncStorage.getItem("hp_visitor_id")) || "";
+        if (!/^[A-Za-z0-9_-]{8,128}$/.test(visitorId)) {
+          visitorId = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}`;
+          await AsyncStorage.setItem("hp_visitor_id", visitorId);
+        }
+      } catch (_) { visitorId = ""; }
+      const payload = referralOpenPayload(initialRef, visitorId);
+      if (payload) { try { api.post("/referral/open", payload).catch(() => {}); } catch (_) {} }
+    })();
+  }, [initialRef]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const aliveRef = useRef(true);
@@ -629,6 +656,7 @@ export function RegisterScreen(props) {
       password: textOf(field(form, "password"), 256),
       phone: textOf(field(form, "phone"), 20),
       country_code: textOf(field(form, "country_code"), 10) || "SA",
+      referral_code: (() => { const raw = textOf(field(form, "referral_code"), 64).trim(); return /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : ""; })(),
     };
     busyRef.current = true;
     setErr("");
@@ -643,8 +671,10 @@ export function RegisterScreen(props) {
         if (aliveRef.current) setErr(textOf(field(validation, "error"), 500) || t("حدث خطأ. حاول مرة أخرى."));
         return;
       }
+      const { referral_code, ...registerForm } = safeForm;
       const signedIn = await asyncCallOf(register, {
-        ...safeForm,
+        ...registerForm,
+        ...(referral_code ? { referral_code } : {}),
         phone: textOf(field(validation, "normalized"), 20) || safeForm.phone
       });
       await resumeOrHome(navigation, signedIn, routeParams);
@@ -671,6 +701,8 @@ export function RegisterScreen(props) {
                     <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={form.email} maxLength={254} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), email: textOf(v, 254) }))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} />
                     <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={form.password} maxLength={256} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), password: textOf(v, 256) }))} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} />
                     <TextInput placeholder={t("رقم الجوال") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={safeThemeColors.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال")} style={styles.input} testID="register-phone-input" />
+
+                    <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={safeThemeColors.textMuted} value={form.referral_code} maxLength={64} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 64).trim() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" />
 
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]}>
                         <Text style={styles.btnText}>{busy ? "..." : t("إنشاء حساب")}</Text>

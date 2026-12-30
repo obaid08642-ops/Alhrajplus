@@ -149,16 +149,21 @@ function b64urlDecode(text) {
 
 export function encodeCursor(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const { kind, country, sig, key, id, sort } = input;
+  const { kind, country, sig, key, id, sort, boost } = input;
   for (const v of [kind, country, sig]) {
     if (typeof v !== 'string' || v.length === 0 || v.length > 64) return null;
   }
   if (typeof key !== 'number' || !Number.isFinite(key) || Math.abs(key) > 1e15) return null;
   if (typeof id !== 'string' || id.length === 0 || id.length > 128) return null;
   if (sort !== undefined && (typeof sort !== 'number' || !Number.isFinite(sort))) return null;
+  if (boost !== undefined &&
+      !(typeof boost === 'number' && Number.isInteger(boost) &&
+        boost >= 0 && boost <= 10)) return null;
   const payload = { v: 1, kind, country, sig, key, id };
   if (typeof sort === 'number') payload.sort = sort;
-  // S06: no boost flag in the keyset tuple — relevance/recency only.
+  // Earned-upgrade strength is part of the keyset tuple: upgraded
+  // listings rank first (transparently, with a badge) until expiry.
+  if (typeof boost === 'number') payload.boost = boost;
   return b64urlEncode(JSON.stringify(payload));
 }
 
@@ -179,10 +184,10 @@ export function decodeCursor(raw, opts) {
   if (typeof parsed.key !== 'number' || !Number.isFinite(parsed.key) || Math.abs(parsed.key) > 1e15) return null;
   if (parsed.sort !== undefined &&
       (typeof parsed.sort !== 'number' || !Number.isFinite(parsed.sort))) return null;
-  // Legacy cursors may carry a boost flag; it is stripped, never used
-  // for ordering (S06), so an in-flight page keeps working fairly.
-  const { boost: _legacyBoost, ...clean } = parsed;
-  return clean;
+  if (parsed.boost !== undefined &&
+      !(typeof parsed.boost === 'number' && Number.isInteger(parsed.boost) &&
+        parsed.boost >= 0 && parsed.boost <= 10)) return null;
+  return parsed;
 }
 
 /** Short stable signature for a filter set (not a security MAC; the country
@@ -562,6 +567,25 @@ export function publicListing(row) {
         is_demo: get('is_demo') ?? 0,
       }, Date.now()),
     } : {}),
+    // Earned-upgrade badge: is_boosted only while a referral-coin
+    // upgrade is live (boost_kind set by the spend path and
+    // boosted_until in the future). Legacy markers never badge.
+    ...(('boosted_until' in row || 'boost_kind' in row) ? (() => {
+      const until = get('boosted_until');
+      const kind = get('boost_kind');
+      const live = (kind === 'boost' || kind === 'feature') &&
+        typeof until === 'number' && Number.isFinite(until) &&
+        until > Date.now();
+      return {
+        is_boosted: live,
+        boost_kind: live ? kind : null,
+        boosted_until: live ? new Date(until).toISOString() : null,
+        boost_badge: live ? {
+          kind, label_key: 'earned_upgrade', earned_only: true,
+          until: new Date(until).toISOString(),
+        } : null,
+      };
+    })() : {}),
     // Legacy FastAPI contract aliases (matrix 2026-12-25: listing detail
     // missed 45 snapshot keys; web/mobile read price/custom_fields/
     // category/city/views/favorites/user_id, never price_minor/attrs).

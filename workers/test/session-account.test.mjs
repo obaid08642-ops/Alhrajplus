@@ -383,11 +383,12 @@ test('GET /me matches the legacy snapshot key set', async () => {
   ]) {
     assert.ok(key in res.body, `missing legacy key ${key}`);
   }
-  // S06: economy fields are gone from the snapshot.
-  for (const key of ['coins_balance', 'coins_level', 'referral_code',
-    'referred_by']) {
-    assert.equal(key in res.body, false, key);
+  // Earned-only fields are back; no level/wallet surface.
+  for (const key of ['coins_balance', 'referral_code', 'referred_by']) {
+    assert.ok(key in res.body, key);
   }
+  assert.equal('coins_level' in res.body, false);
+  assert.equal('wallet' in res.body, false);
   assert.equal(res.body.name, 'Snap Buyer');
   assert.equal(res.body.country_code, 'SA');
   assert.equal(res.body.language, 'ar');

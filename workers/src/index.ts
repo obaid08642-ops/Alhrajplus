@@ -857,9 +857,10 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const { pathname } = url;
   const method = request.method.toUpperCase();
 
-  // S06 no-payments gate: every coin/wallet/boost/showcase/stake/
-  // affiliate/paid-banner surface (and admin economy) is an explicit
+  // No-payments gate: every wallet/purchase/showcase/stake/
+  // affiliate/paid-banner surface (and admin grants) is an explicit
   // 410 before any dispatcher, auth or rate-limit bucket sees it.
+  // Earned referral coins pass through the exact allowlist.
   const gated = economyGate(pathname);
   if (gated) return gated;
 
@@ -1126,8 +1127,8 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const assistResponse = await dispatch(() => handlePhase4AssistRoute(request, env, url));
   if (assistResponse !== null) return assistResponse;
 
-  // Phase 5: analytics only from the former coins module (S06 removed
-  // coins/wallet/missions/referral/ads behind the 410 gate above),
+  // Phase 5: earned referral coins + analytics (wallet/missions/
+  // ads stay behind the 410 gate above),
   // trust/fraud/reports/support/waitlist, and
   // admin/cron/meta. Each returns null outside its routes; already-owned
   // meta/blocks/car-report paths fall through to their earlier owners.
@@ -1360,12 +1361,10 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     ['DELETE FROM translation_cache WHERE cache_key IN (SELECT cache_key FROM translation_cache WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM haggle_events WHERE id IN (SELECT id FROM haggle_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
     ['DELETE FROM possession_challenges WHERE id IN (SELECT id FROM possession_challenges WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
-    // S06 legacy boost/showcase deactivation: ordering and badges no
-    // longer read these markers at all; the sweep additionally clears
-    // every remaining marker (not only elapsed ones) in bounded
-    // batches so no stale visibility state survives in the data. Rows
-    // and history are kept — only the visibility markers are nulled.
-    ['UPDATE listings SET boost_rank = 0, boosted_until = NULL, showcase_until = NULL WHERE id IN (SELECT id FROM listings WHERE boost_rank = 1 OR boosted_until IS NOT NULL OR showcase_until IS NOT NULL LIMIT 500)', []],
+    // Earned-upgrade expiry: clear elapsed upgrades and any legacy
+    // boost/showcase marker in bounded batches. A live upgrade
+    // (boost_kind set, boosted_until in the future) is never touched.
+    ['UPDATE listings SET boost_rank = 0, boosted_until = NULL, showcase_until = NULL, boost_kind = NULL, boost_product_id = NULL, boost_strength = 0 WHERE id IN (SELECT id FROM listings WHERE showcase_until IS NOT NULL OR (boosted_until IS NOT NULL AND (boost_kind IS NULL OR boosted_until <= ?)) OR (boost_rank = 1 AND (boosted_until IS NULL OR boosted_until <= ?)) LIMIT 500)', [now, now]],
   ];
   for (const [sql, binds] of statements) {
     try {

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Heart, MapPin, TrendingUp, Star, Camera } from "lucide-react";
+import { Heart, MapPin, TrendingUp, Star, Camera, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,6 +17,7 @@ import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { ModeBadge } from "@/components/listings/ModeBadge";
 import { PossessionBadge } from "@/components/listings/PossessionBadge";
 import HighlightedText from "@/lib/highlight";
+import { featuredState, fill } from "@/lib/earnedCoins";
 
 
 // Malformed-payload guards: listing rows from grids/search are not
@@ -186,6 +187,11 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 mb-1.5 group-hover:text-[var(--primary)] transition-colors min-h-[2.5em]"><HighlightedText text={listing.title} query={highlightQuery} /></h3>
                 <div>
                     <div className="mb-0.5"><PriceDisplay listing={listing} /></div>
+                    {featuredState(listing).featured && (
+                        <span data-testid={`featured-badge-${listing.id}`} title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-arabic font-bold mb-0.5">
+                            <Sparkles className="w-3 h-3" />{featuredState(listing).until ? fill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}
+                        </span>
+                    )}
                     <ConditionBadgeRow block={listing.condition_block} countryCode={listing.country_code} />
                     <span className="flex flex-wrap gap-1 mb-0.5"><ModeBadge listing={listing} /><PossessionBadge listing={listing} /></span>
                     <DecisionNumbersLine numbers={listing.decision_numbers} currency={resolvePriceDisplay(listing).currency} countryCode={listing.country_code} />

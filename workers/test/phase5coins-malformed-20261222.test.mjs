@@ -75,36 +75,37 @@ test('topup is 410 for every shape; nothing touches the ledger', async () => {
   assert.ok(!db.binds.some(([sql]) => sql.includes('coins_ledger')));
 });
 
-test('economy paths are 410 regardless of country params', async () => {
+test('removed paths 410; earned paths validate country/auth', async () => {
   const db = fakeDb();
   for (const path of [
-    '/api/economy/config?country=EG&country=SA',
-    '/api/economy/config?country=%20EG%20',
-    '/api/coins/me?country=XX',
+    '/api/wallet?country=EG&country=SA',
+    '/api/missions?country=%20EG%20',
   ]) {
     assert.equal((await call(db, 'GET', path)).status, 410, path);
   }
+  // Guest coins/me is auth-gated, never 410 and never a balance.
+  assert.equal((await call(db, 'GET', '/api/coins/me?country=XX')).status, 401);
   const analytics = await call(db, 'POST', '/api/analytics/events',
     { name: 'app_open', country: 'SA', country_code: 'EG' });
   assert.equal(analytics.status, 400);
   assert.ok(!db.binds.some(([sql]) => sql.includes('analytics_events')));
 });
 
-test('ads/referral/missions surfaces are 410, garbage rows irrelevant', async () => {
+test('ads/missions/leaderboard 410; guest spend 401, no DB writes', async () => {
   const db = fakeDb();
   for (const [method, path, body] of [
     ['GET', '/api/ads', undefined],
     ['POST', '/api/ads/ad-1/click', {}],
     ['POST', '/api/ads/ad-1/impression', {}],
-    ['POST', '/api/referral/open', { code: 'ABCD2345', visitor_id: 'v-1' }],
-    ['POST', '/api/referral/open', { code: ' ABCD2345 ', visitor_id: 'v-1' }],
+    ['GET', '/api/referral/leaderboard', undefined],
     ['POST', '/api/missions/daily/claim', {}],
-    ['POST', '/api/coins/spend', { amount: -5 }],
   ]) {
     const r = await call(db, method, path, body);
     assert.equal(r.status, 410, `${method} ${path}`);
   }
-  assert.equal(db.binds.length, 0, 'gate runs before any DB access');
+  const spend = await call(db, 'POST', '/api/coins/spend', { amount: -5 });
+  assert.equal(spend.status, 401, 'guest spend is auth-gated');
+  assert.ok(!db.binds.some(([sql]) => /INSERT INTO coins_ledger/.test(sql)));
 });
 
 test('analytics: bidi prop and huge batch rejected', async () => {
@@ -127,7 +128,7 @@ test('awardPublishCoins: always a no-op, garbage or not', async () => {
     const db = fakeDb();
     const out = await awardPublishCoins(db, env(db), opts);
     assert.deepEqual(out,
-      { awarded: 0, replayed: false, reason: 'feature_removed' });
+      { awarded: 0, replayed: false, reason: 'referral_only' });
     assert.equal(db.binds.length, 0);
   }
 });

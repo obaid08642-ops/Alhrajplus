@@ -14,8 +14,9 @@
 // 409 country_switch_required, never a silent move. Every SQL statement
 // carries country_code = ?. Guest-first: browsing/meta/locations/search
 // need no account; seller/AI/write surfaces answer 401 auth_required.
-// Direct classifieds only: no payment/escrow/shipping/coins anywhere
-// (S06); renew and every other feature here are free for everyone.
+// Direct classifieds only: no payment/escrow/shipping anywhere;
+// coins are referral-earned only (upgrade own listings), renew and
+// every other feature here are free for everyone.
 // External AI providers are not wired in Workers: transcribe/translate/
 // image-search validate input deterministically, then answer an honest
 // 501 provider_not_configured -- never fabricated AI output.
@@ -387,6 +388,7 @@ const LISTING_COLUMNS =
   'l.favorite_count, l.comment_count, l.contact_hidden, l.show_phone, ' +
   'l.sort_at, l.published_at, l.renewed_at, l.expires_at, l.created_at, ' +
   'l.updated_at, l.deleted_at, l.version, ' +
+  'l.boosted_until, l.boost_kind, l.boost_strength, ' +
   '(u.phone_e164 IS NOT NULL) AS seller_has_phone';
 const PUBLIC_PREDICATE =
   "l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
@@ -419,7 +421,12 @@ function validListingRow(r: unknown, country: string): boolean {
     epochMs(r.created_at) && epochMs(r.updated_at) &&
     cleanNullableEpoch(r.deleted_at) &&
     cleanInt(r.version, 0, 1000000000) &&
-    (r.seller_has_phone === 0 || r.seller_has_phone === 1);
+    (r.seller_has_phone === 0 || r.seller_has_phone === 1) &&
+    cleanNullableEpoch(r.boosted_until) &&
+    (r.boost_kind === null || r.boost_kind === undefined ||
+      r.boost_kind === 'boost' || r.boost_kind === 'feature') &&
+    (r.boost_strength === null || r.boost_strength === undefined ||
+      cleanInt(r.boost_strength, 0, 10));
 }
 
 function safeDecode(segment: string): string | null {
@@ -832,16 +839,17 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     'COALESCE(SUM(view_count), 0) AS views_total, ' +
     "COALESCE(SUM(CASE WHEN status = 'active' AND (expires_at IS NULL OR expires_at > ?) THEN view_count ELSE 0 END), 0) AS views_active, " +
     "COALESCE(SUM(CASE WHEN status = 'active' AND (expires_at IS NULL OR expires_at > ?) THEN favorite_count ELSE 0 END), 0) AS favorites_active, " +
+    "SUM(CASE WHEN status = 'active' AND boost_kind IS NOT NULL AND boosted_until IS NOT NULL AND boosted_until > ? AND (expires_at IS NULL OR expires_at > ?) THEN 1 ELSE 0 END) AS featured_active, " +
     "SUM(CASE WHEN status = 'active' AND expires_at IS NOT NULL AND expires_at > ? AND expires_at <= ? THEN 1 ELSE 0 END) AS expiring_soon, " +
     "SUM(CASE WHEN status = 'active' AND (expires_at IS NULL OR expires_at > ?) AND sort_at < ? THEN 1 ELSE 0 END) AS reconfirm_due " +
     'FROM listings WHERE seller_id = ? AND country_code = ? AND deleted_at IS NULL',
-  ).bind(now, now, now, now, now, soon, now, now - 86400_000, actor.user.id, country)
+  ).bind(now, now, now, now, now, now, now, soon, now, now - 86400_000, actor.user.id, country)
     .first<Record<string, number | null>>();
   // Aggregate counts must be real non-negative integers; a garbage
   // aggregate (string/BigInt/NaN) is corrupt data, not a number to echo.
   const aggFields = ['total', 'active', 'pending', 'paused', 'sold', 'expired',
     'rejected', 'other', 'views_total', 'views_active', 'favorites_active',
-    'expiring_soon', 'reconfirm_due'];
+    'featured_active', 'expiring_soon', 'reconfirm_due'];
   if (agg !== null && agg !== undefined &&
       (!isRow(agg) || aggFields.some((f) =>
         !(agg[f] === null || agg[f] === undefined ||
@@ -1028,6 +1036,18 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     return internalError();
   }
 
+  const coinsRow = await actor.db.prepare(
+    'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger ' +
+    'WHERE user_id = ? AND country_code = ? ' +
+    "AND reason IN ('referral', 'boost_spend', 'feature_spend', 'expiry') " +
+    'AND created_at >= COALESCE((SELECT CAST(value_json AS INTEGER) ' +
+    'FROM economy_config WHERE country_code = ? ' +
+    "AND key = 'referral_coins_epoch_ms'), 0)",
+  ).bind(actor.user.id, country, country)
+    .first<{ balance: number }>().catch(() => null);
+  const coinsBalance = coinsRow && cleanInt(
+    coinsRow.balance, -1000000000000, 1000000000000)
+    ? Math.max(0, coinsRow.balance) : 0;
   return jsonNoStore({
     country_code: country,
     generated_at: new Date(now).toISOString(),
@@ -1051,6 +1071,7 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
         unscored: 0,
         basis: 'listing_completeness',
       },
+      featured_active: num(agg?.featured_active),
       expiring_soon_count: num(agg?.expiring_soon),
       reconfirm_due_count: num(agg?.reconfirm_due),
     },
@@ -1067,6 +1088,15 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     chats: {
       conversations: chatAgg?.conversations ?? 0,
       unread: chatAgg?.unread ?? 0,
+    },
+    // Earned-only referral coins: post-epoch referral credits minus
+    // upgrade spends/expiry. Legacy balances are frozen, never shown
+    // as spendable. Coins cannot be bought.
+    coins: {
+      balance: coinsBalance,
+      featured_active: num(agg?.featured_active),
+      purchasable: false,
+      earn_via: ['referral_invite'],
     },
     awaiting_reply: {
       questions: awaitingCounts.questions,
@@ -2064,12 +2094,15 @@ async function searchMultiLocation(
     sql += `AND l.id NOT IN (${hiddenIds.map(() => '?').join(', ')}) `;
     binds.push(...hiddenIds);
   }
-  // S06: relevance first with q, recency otherwise — legacy boost
-  // markers never move a listing ahead of a better/newer match.
+  // Live earned upgrade first (badge visible), then relevance
+  // with q / recency otherwise. Legacy markers never rank.
+  const boostOrder =
+    '(CASE WHEN l.boost_kind IS NOT NULL AND l.boosted_until > ? ' +
+    'THEN MAX(COALESCE(l.boost_strength, 0), 1) ELSE 0 END) DESC, ';
   sql += fts
-    ? 'ORDER BY bm25(listings_fts, 0, 0, 10.0, 1.0), l.sort_at DESC, l.id DESC LIMIT ?'
-    : 'ORDER BY l.sort_at DESC, l.id DESC LIMIT ?';
-  binds.push(limit);
+    ? `ORDER BY ${boostOrder}bm25(listings_fts, 0, 0, 10.0, 1.0), l.sort_at DESC, l.id DESC LIMIT ?`
+    : `ORDER BY ${boostOrder}l.sort_at DESC, l.id DESC LIMIT ?`;
+  binds.push(Date.now(), limit);
   const results = rowsOf<ListingDbRow & { country_code: string }>(
     await db.prepare(sql).bind(...binds).all());
   if (!results || results.some((r) => !validListingRow(r, country))) {

@@ -38,7 +38,6 @@ def mock_db(monkeypatch):
     return db
 
 
-# S06: economy surface removed — explicit 410, data frozen.
 def test_cross_country_referral_attributes_nobody(mock_db, monkeypatch):
     async def fake_session(user, request, mfa_verified=False):
         return "access", "refresh", "sid"
@@ -55,22 +54,29 @@ def test_cross_country_referral_attributes_nobody(mock_db, monkeypatch):
             "id": "inviter", "name": "Inviter", "country_code": "SA",
             "referral_code": "REFSA123", "coins_balance": 0})
         request = SimpleNamespace(base_url="http://test/")
-        # S06: no country attributes anybody; referral is removed.
-        for email, cc, phone in (
-                ("eg@example.com", "EG", "1000000002"),
-                ("sa@example.com", "SA", "500000003")):
-            out = await server.register(server.RegisterIn(
-                name="Invitee", email=email,
-                password="secret-pass-1", phone=phone,
-                country_code=cc, referral_code="REFSA123"),
-                request, SimpleNamespace())
-            assert "referred_by" not in out["user"]
-            assert "referral_code" not in out["user"]
+        eg = await server.register(server.RegisterIn(
+            name="EG Invitee", email="eg@example.com",
+            password="StrongPass@123", phone="1012345678",
+            country_code="EG", referral_code="REFSA123"),
+            request, SimpleNamespace())
+        assert "referred_by" not in eg["user"]
+        eg_row = await mock_db.users.find_one(
+            {"email": "eg@example.com"})
+        assert eg_row["referred_by"] is None
         assert await mock_db.referral_events.count_documents({}) == 0
+        sa = await server.register(server.RegisterIn(
+            name="SA Invitee", email="sa@example.com",
+            password="StrongPass@123", phone="551234567",
+            country_code="SA", referral_code="REFSA123"),
+            request, SimpleNamespace())
+        assert "referred_by" not in sa["user"]
+        sa_row = await mock_db.users.find_one(
+            {"email": "sa@example.com"})
+        assert sa_row["referred_by"] == "REFSA123"
+        assert await mock_db.referral_events.count_documents({}) == 1
     asyncio.run(run())
 
 
-# S06: economy surface removed — explicit 410, data frozen.
 def test_share_open_visitor_rotation_hits_daily_cap(mock_db, monkeypatch):
     async def no_user(_request):
         return None
@@ -96,7 +102,6 @@ def test_share_open_visitor_rotation_hits_daily_cap(mock_db, monkeypatch):
     asyncio.run(run())
 
 
-# S06: economy surface removed — explicit 410, data frozen.
 def test_grant_and_spend_key_mismatch_conflict(mock_db):
     async def run():
         await mock_db.users.insert_one(
@@ -111,12 +116,13 @@ def test_grant_and_spend_key_mismatch_conflict(mock_db):
                 user=admin)
         assert exc.value.status_code == 410
         user = {"id": "u1", "country_code": "SA"}
+        # Generic arbitrary debit stays refused (422): spend is
+        # own-listing upgrade only, never a bare amount/purpose.
         with pytest.raises(HTTPException) as exc:
             await server.coins_spend(
-                server.CoinsSpendIn(amount=10, purpose="spend5",
-                                    idempotency_key="k-spend-1"),
-                user=user)
-        assert exc.value.status_code == 410
+                {"amount": 10, "purpose": "spend5",
+                 "idempotency_key": "k-spend-1"}, user=user)
+        assert exc.value.status_code == 422
         doc = await mock_db.users.find_one({"id": "u1"})
         assert doc["coins_balance"] == 0  # frozen
         assert await mock_db.coins_ledger.count_documents({}) == 0

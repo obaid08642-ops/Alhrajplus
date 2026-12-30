@@ -27,7 +27,7 @@ const safeId = (v) => {
 // engagement) must be listed here, else the row renders with a
 // generic bell and loses its type for icon/link routing. Keep in
 // sync with BUILTIN_TEMPLATES in workers/src/phase6-notifications.ts.
-const KNOWN_TYPES = new Set(["new_message", "chat_message", "missed_call", "listing_offer", "listing_offer_update", "listing_approved", "listing_rejected", "listing_removed", "listing_expiring", "price_drop", "auction", "comment", "comment_reply", "admin_broadcast", "saved_search", "search_alert", "seller_offer", "seller_offer_update", "follower_offer", "listing_expired", "listing_sold", "new_listing", "auction_outbid", "auction_won", "auction_ended", "auction_sold", "auction_bid", "moderation_flagged", "ai_moderation_flagged", "car_document_expiry", "seller_demand", "price_drop_digest", "new_follower", "deal_confirmation", "deal_rating", "incoming_call", "digest", "broadcast", "test", "viewing", "delivery_pin", "delivery_confirmed", "blind_rating_submitted", "blind_rating_revealed", "deal_receipt", "inspection_checklist", "buy_request_response", "bundle_offer", "bundle_update", "rental_update", "reservation_update", "listing_question", "question_answered", "question_rejected", "listing_comment", "comment_rejected", "appeal_approved", "appeal_rejected", "report_resolved", "verification_approved", "verification_rejected", "account_unbanned", "job_application", "job_application_update"]);
+const KNOWN_TYPES = new Set(["new_message", "chat_message", "missed_call", "listing_offer", "listing_offer_update", "listing_approved", "listing_rejected", "listing_removed", "listing_expiring", "price_drop", "auction", "comment", "comment_reply", "admin_broadcast", "saved_search", "search_alert", "seller_offer", "seller_offer_update", "follower_offer", "listing_expired", "listing_sold", "new_listing", "auction_outbid", "auction_won", "auction_ended", "auction_sold", "auction_bid", "moderation_flagged", "ai_moderation_flagged", "car_document_expiry", "seller_demand", "price_drop_digest", "new_follower", "deal_confirmation", "deal_rating", "incoming_call", "digest", "broadcast", "test", "viewing", "delivery_pin", "delivery_confirmed", "blind_rating_submitted", "blind_rating_revealed", "deal_receipt", "inspection_checklist", "buy_request_response", "bundle_offer", "bundle_update", "rental_update", "reservation_update", "listing_question", "question_answered", "question_rejected", "listing_comment", "comment_rejected", "appeal_approved", "appeal_rejected", "report_resolved", "verification_approved", "verification_rejected", "account_unbanned", "job_application", "job_application_update", "coins_granted", "coins_earned", "referral_reward", "referral_qualified", "coins_expiring"]);
 const sanitizeItems = (raw) => {
     if (!Array.isArray(raw)) return [];
     const out = []; const seen = new Set();
@@ -39,8 +39,8 @@ const sanitizeItems = (raw) => {
         seen.add(String(id));
         const item = { id, title: cleanText(getField(x, "title"), 300), body: cleanText(getField(x, "body"), 1000), read: getField(x, "read") === true };
         const type = cleanText(getField(x, "type"), 64) || cleanText(getField(x, "kind"), 64);
-        // Legacy economy notifications have no live surface; hide them.
-        if (type === "coins_granted" || type === "viewing_stake") continue;
+        // Legacy stake notifications have no live surface; hide them. Coins/referral notifications route to /coins.
+        if (type === "viewing_stake") continue;
         item.type = KNOWN_TYPES.has(type) ? type : "";
         for (const k of ["created_at", "ts"]) { const v = getField(x, k); item[k] = typeof v === "string" ? v.slice(0, 64) : (typeof v === "number" && Number.isFinite(v) ? v : ""); }
         let keys = []; try { keys = Object.keys(x).slice(0, 100); } catch (_) {}

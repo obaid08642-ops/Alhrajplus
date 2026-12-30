@@ -17,6 +17,7 @@ import { PossessionBadgeMobile } from "./TrustSweepBitsMobile";
 import HighlightedText from "../highlight";
 import { checkFavorite, setFavoriteCached } from "../listingFlags";
 import { thumbUrl } from "../imageUrl";
+import { featuredState, fill } from "../earnedCoins";
 
 // Quiet relative publish time (slim payload carries created_at).
 // Cache one formatter per language: constructing Intl.RelativeTimeFormat
@@ -240,6 +241,7 @@ function ListingCard(props) {
                 <ModeBadgeMobile listing={listing} />
                 <PossessionBadgeMobile listing={listing} />
                     {facts.length > 0 ? <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text> : null}
+                    {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: "rgba(245,158,11,0.18)", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: "#B45309", fontSize: 9, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
                     <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
                     <DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
                     <ConfirmedAvailableBadgeMobile listing={listing} compact />
@@ -291,7 +293,8 @@ function ListingCard(props) {
                 <View style={styles.footer}>
                     <PriceDisplay listing={listing} />
                 </View>
-                <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
+                {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: "rgba(245,158,11,0.18)", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: "#B45309", fontSize: 9, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
+                    <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
                 <DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
                 <ConfirmedAvailableBadgeMobile listing={listing} compact />
                 {facts.length > 0 && <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text>}

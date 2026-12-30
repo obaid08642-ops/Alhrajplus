@@ -1,58 +1,100 @@
-// S06 — no-payments exposure gate (owner policy, 2026-12-29).
+// No-payments gate + earned-only referral coins (owner decisions
+// 2026-12-29 no payments; 2026-12-30 earned referral coins restored).
 //
-// Shaary is free for every user: no payments, wallets, coin balances,
-// paid/earned visibility boosts, showcases, stakes/wagers, affiliate
-// links or paid banners/ads anywhere in the product. Every legacy
-// economy surface answers an explicit 410 Gone (never a fake success,
-// never a silent 404 that clients retry as a transient error), and no
-// handler behind this gate may credit, debit, grant or burn anything.
+// Shaary has NO payments at all: no wallet, top-up/purchase, checkout,
+// billing, subscriptions/premium, paid boosts, ads/banners, affiliate,
+// stakes/wagers, showcase, or mission/welcome/publish/share rewards.
+// Every such surface answers an explicit 410 Gone (never a fake
+// success, never a silent 404 clients retry as transient).
 //
-// Legacy data is NOT deleted: coin ledgers, referral rows, ads and
-// stake rows stay in D1 frozen for audit. The only legacy writes that
-// remain allowed anywhere in Workers are stake REFUNDS (returning a
-// held stake to its owner, idempotently) and clearing elapsed/legacy
-// boost markers so they can never affect ordering or badges again.
+// The ONLY coin economy that exists: coins earned by inviting others
+// (a fixed configured amount per qualified referral, credited to the
+// referrer) and spent only on upgrading/featuring the earner's own
+// listings. The exact allowlist below is the whole surface:
 //
-// The single exception carved out of the admin patterns below is the
-// legacy meetup-stake dispute settlement queue
-// (/api/admin/meetup-stake-disputes): it exists only to refund old
-// stakes and refuses any burn decision.
+//   GET  /api/coins/me            balance + packages + expiry summary
+//   GET  /api/coins/ledger        own referral-era ledger
+//   POST /api/coins/spend         spend on own listing upgrade
+//   GET  /api/economy/config      public referral/package config
+//   GET  /api/referral/me         own invite code + counts
+//   POST /api/referral/open       record open / link invitee at signup
+//   POST /api/listings/{id}/boost          spend (same core as spend)
+//   GET  /api/listings/{id}/boost/quote    owner quote
+//   DELETE /api/listings/{id}/boost        cancel own boost, no refund
+//   GET  /api/admin/coins/users/{id}       admin read balance/ledger
+//   GET  /api/admin/referrals              admin referral/review queue
+//   POST /api/admin/referrals/{id}/review  human approve/reject only
+//   GET|PUT /api/admin/economy/config      referral/package config only
+//
+// Admin can never grant coins arbitrarily (coins/grant stays 410),
+// and the legacy meetup-stake dispute queue
+// (/api/admin/meetup-stake-disputes) remains refund-only. Legacy
+// ledger rows stay frozen for audit; the spendable balance counts
+// only post-epoch referral credits minus upgrade spends/expiry
+// (migration 0051).
 import { errorJson } from './http.ts';
 
+const ALLOWED_PATTERNS: readonly RegExp[] = [
+  /^\/api\/coins\/(me|ledger|spend)$/,
+  /^\/api\/economy\/config$/,
+  /^\/api\/referral\/(me|open)$/,
+  /^\/api\/listings\/[^/]+\/boost(\/quote)?$/,
+  /^\/api\/admin\/coins\/users\/[^/]+$/,
+  /^\/api\/admin\/referrals(\/[^/]+\/review)?$/,
+  /^\/api\/admin\/economy\/config$/,
+];
+
 const REMOVED_PATTERNS: readonly RegExp[] = [
-  // Whole economy families, including aliases that never existed
+  // Whole removed families, including aliases that never existed
   // (payment/checkout/subscription/affiliate/wager): explicit 410.
-  /^\/api\/(coins|wallet|economy|missions|referral|ads|payments?|checkout|billing|subscriptions?|premium|affiliate|wagers?|stakes?|topup|top-up)(\/|$)/,
-  // Economy segments nested under another family.
+  // coins/economy/referral appear here too; the allowlist above is
+  // checked first, so only their non-allowlisted children are 410.
+  /^\/api\/(coins|wallet|economy|missions|referral|ads|payments?|checkout|billing|subscriptions?|premium|affiliate|wagers?|stakes?|topup|top-up|showcase)(\/|$)/,
+  // Removed segments nested under another family.
   /^\/api\/(?:[^/]+\/)*(coins|wallet|topup|top-up|checkout|affiliate|wager|showcase)(\/|$)/,
-  // Per-listing visibility purchase/state.
-  /^\/api\/listings\/[^/]+\/boost(\/|$)/,
-  // Seller showcase (coin-priced storefront visibility).
+  // Seller showcase (separate visibility purchase): stays removed;
+  // listing upgrade packages are the only spend.
   /^\/api\/seller\/showcase(\/|$)/,
   // Meetup stake placement/config/code/dispute. Free viewing
   // check-in (/api/viewings/{id}/check-in) is NOT matched.
   /^\/api\/viewings\/stake-config(\/|$)/,
   /^\/api\/viewings\/[^/]+\/stake(\/|$)/,
-  // Admin economy: grants, ads/banners, economy/referral config,
-  // finance/economy dashboards, referral boards.
+  // Admin: no grants, ads/banners, finance dashboards, or the
+  // duplicate controls config surface. Read/review/config paths in
+  // the allowlist are checked first.
   /^\/api\/admin\/(coins|ads|economy|referrals|finance)(\/|$)/,
   /^\/api\/admin\/controls\/(economy_config|referrals_config)(\/|$)/,
 ];
 
-/** True when the path is a removed payment/coin/visibility surface. */
-export function isRemovedEconomyPath(pathname: unknown): boolean {
-  if (typeof pathname !== 'string' || pathname.length > 2048) return false;
+function cleanPath(pathname: unknown): string | null {
+  if (typeof pathname !== 'string' || pathname.length > 2048) return null;
   // Trailing slashes and duplicate slashes must not smuggle a removed
   // surface past the gate to a handler that normalizes them.
-  const clean = pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+  return pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+}
+
+/** True for the exact earned-referral-coins allowlist. */
+export function isEarnedCoinsPath(pathname: unknown): boolean {
+  const clean = cleanPath(pathname);
+  return clean !== null && ALLOWED_PATTERNS.some((re) => re.test(clean));
+}
+
+/** True when the path is a removed payment/visibility surface. */
+export function isRemovedEconomyPath(pathname: unknown): boolean {
+  const clean = cleanPath(pathname);
+  if (clean === null) return false;
+  if (ALLOWED_PATTERNS.some((re) => re.test(clean))) return false;
   return REMOVED_PATTERNS.some((re) => re.test(clean));
 }
 
-/** Explicit 410 for every removed economy surface, any method/auth. */
+/** Explicit 410 for every removed surface, any method/auth. */
 export function removedEconomyResponse(): Response {
   return errorJson(410, 'feature_removed', 'feature_removed', {
     reason: 'no_payments_policy',
-    free: true,
+    purchasable: false,
+    coins: 'earned_only_never_money',
+    earn_via: ['referral_invite'],
+    spend_on: ['listing_upgrade'],
   });
 }
 

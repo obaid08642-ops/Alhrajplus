@@ -9,6 +9,7 @@ import rawApi, { API_BASE, formatApiError as rawFormatApiError } from "@/lib/api
 import { markOAuthPending as rawMarkOAuthPending, storeOAuthBinder as rawStoreOAuthBinder } from "@/lib/oauthPending";
 import { toast as rawToast } from "sonner";
 import { toLatinDigits as rawToLatinDigits } from "@/lib/latinDigits";
+import { referralOpenPayload } from "@/lib/earnedCoins";
 import { sanitizeReturnTo as rawSanitizeReturnTo, PENDING_ACTION_KEY, parsePendingAction as rawParsePendingAction, resolvePendingAction as rawResolvePendingAction } from "@/lib/guestGate";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -488,6 +489,24 @@ export function RegisterPage() {
     const [busy, setBusy] = useState(false);
     const signupStartedRef = useRef(false);
     const submitRef = useRef(false);
+    const referralCode = (() => { const raw = searchParams.get("ref"); return typeof raw === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(raw.trim()) ? raw.trim() : ""; })();
+    const referralOpenedRef = useRef(false);
+    useEffect(() => {
+        // Invitee opened an invite link: record the open once
+        // (fire-and-forget; registration still carries the code).
+        if (!referralCode || referralOpenedRef.current) return;
+        referralOpenedRef.current = true;
+        let visitorId = "";
+        try {
+            visitorId = localStorage.getItem("hp_visitor_id") || "";
+            if (!/^[A-Za-z0-9_-]{8,128}$/.test(visitorId)) {
+                visitorId = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}`;
+                localStorage.setItem("hp_visitor_id", visitorId);
+            }
+        } catch (_) { visitorId = ""; }
+        const payload = referralOpenPayload(referralCode, visitorId);
+        if (payload) { try { rawApi.post("/referral/open", payload).catch(() => {}); } catch (_) {} }
+    }, [referralCode]);
     useEffect(() => {
         if (signupStartedRef.current) return;
         signupStartedRef.current = true;
@@ -542,7 +561,12 @@ export function RegisterPage() {
             const chosen = safeCountries.find((c) => c.code === countryCode);
             const cityNames = chosen && Array.isArray(chosen.cities) ? chosen.cities.map((ct) => ct.name_ar) : [];
             const submitForm = { name: safeStr(safeForm.name, 100).trim(), email: safeStr(safeForm.email, 254).trim(), password: pw, phone: safeForm.phone.replace(/\D/g, "").slice(0, 15), country_code: countryCode, city: cityNames.includes(safeStr(safeForm.city, 100).trim()) ? safeStr(safeForm.city, 100).trim() : "" };
-            const signedIn = await register(submitForm);
+            const signedIn = await register(referralCode ? { ...submitForm, referral_code: referralCode } : submitForm);
+            if (referralCode) {
+                // Signed-in open links the new account to the referrer.
+                const payload = referralOpenPayload(referralCode);
+                if (payload) { try { await rawApi.post("/referral/open", payload); } catch (_) {} }
+            }
             nav(postAuthDestination(returnTo, signedIn));
         } catch (e) {
             setErr(errMsg(e));

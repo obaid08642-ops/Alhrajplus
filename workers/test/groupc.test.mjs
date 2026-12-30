@@ -105,6 +105,8 @@ function makeDb() {
     '0007_phase2_social.sql', '0008_phase2_jobs.sql',
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
+    '0018_phase5_coins.sql', '0031_boost_rank_scale.sql',
+    '0051_referral_coins.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }

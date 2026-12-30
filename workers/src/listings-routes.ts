@@ -156,6 +156,10 @@ interface ListingJoinRow extends ListingDbRow {
   moderated_at?: number | null;
   rank?: number;
   sort_key?: number;
+  boosted_until?: number | null;
+  boost_kind?: string | null;
+  boost_strength?: number | null;
+  boost_live_strength?: number;
 }
 export interface Actor {
   user: UserRow;
@@ -170,6 +174,7 @@ export const LISTING_COLUMNS =
   'l.favorite_count, l.comment_count, l.click_count, l.contact_hidden, l.show_phone, ' +
   'l.sort_at, l.published_at, l.renewed_at, l.expires_at, l.created_at, ' +
   'l.updated_at, l.deleted_at, l.version, l.availability_confirmed_at, ' +
+  'l.boosted_until, l.boost_kind, l.boost_strength, ' +
   '(u.phone_e164 IS NOT NULL) AS seller_has_phone, u.status AS seller_status, u.deleted_at AS seller_deleted_at';
 const RANK_EXPR = 'bm25(listings_fts, 0, 0, 10.0, 1.0)';
 const PUBLIC_PREDICATE =
@@ -245,8 +250,11 @@ function listingRowSane(row: unknown): row is ListingJoinRow {
       .every((v) => v === null || v === undefined || safeCount(v) === v) &&
     flag01(r.contact_hidden) && flag01(r.show_phone) &&
     flag01(r.seller_has_phone) &&
+    (r.boost_kind === null || r.boost_kind === undefined ||
+      r.boost_kind === 'boost' || r.boost_kind === 'feature') &&
     [r.sort_at, r.published_at, r.renewed_at, r.expires_at, r.created_at,
-      r.updated_at, r.deleted_at, r.sort_key, r.seller_deleted_at]
+      r.updated_at, r.deleted_at, r.sort_key, r.seller_deleted_at,
+      r.boosted_until, r.boost_strength, r.boost_live_strength]
       .every(optFinite) &&
     (r.version === undefined ||
       (finiteNum(r.version) !== null && Number.isInteger(r.version) &&
@@ -310,12 +318,15 @@ const safeEncodeCursor = (payload: Parameters<typeof encodeCursor>[0]): string |
     return typeof encoded === 'string' && encoded.length <= 1024 ? encoded : null;
   } catch { return null; }
 };
-interface SafeCursor { key: number; id: string; sort?: number }
+interface SafeCursor { key: number; id: string; sort?: number; boost?: number }
 const safeCursor = (raw: unknown): SafeCursor | null => {
   if (!isPlainObj(raw)) return null;
   const key = finiteNum(raw.key);
   if (key === null || cleanId(raw.id) === null) return null;
   if (raw.sort !== undefined && finiteNum(raw.sort) === null) return null;
+  if (raw.boost !== undefined &&
+      !(typeof raw.boost === 'number' && Number.isInteger(raw.boost) &&
+        raw.boost >= 0 && raw.boost <= 10)) return null;
   return raw as unknown as SafeCursor;
 };
 
@@ -524,16 +535,17 @@ function parsePriceBound(raw: string | null): number | null | 'invalid' {
 //   newest (legacy
 //   if/elif-else behaviour). With q and no explicit sort, relevance
 //   (bm25 rank) stays the primary key as before.
-// - S06: no visibility economy — ordering is relevance (with q) or
-//   the chosen sort/recency only. Legacy boosted_until/boost_rank
-//   markers never affect order, badges or the cursor tuple.
+// - Earned upgrade first: a live referral-coin upgrade
+//   (boost_kind + boosted_until > now) is always the first ordering
+//   key (strength DESC), in both paging modes and relevance mode,
+//   with a visible earned-upgrade badge. Legacy markers never do.
 // - page/skip present => offset mode (legacy parity): page is 1-indexed,
 //   skip = (page - 1) * limit and overrides an explicit skip; skip alone
 //   is clamped >= 0; limit clamps to 20 in this mode only.
 // - otherwise cursor (keyset) mode as before, limit default 24 / max 60.
 //   The cursor signature binds the effective sort (+ lat/lng for
 //   nearest/farthest), and the keyset tuple is
-//   (primary key, sort_at, id) so changing sort mid-paging
+//   (upgrade strength, primary key, sort_at, id) so changing sort
 //   is a 400 invalid_cursor, never a silently mixed page.
 // - nearest/farthest need a valid lat/lng (lat|latitude, lng|longitude)
 //   or the answer is 422 lat_lng_required, before any DB work. Distance
@@ -880,10 +892,14 @@ async function browseListings(
   }
   const now = Date.now();
 
-  // Ordering tuple: (primary, sort_at DESC, id) — relevance first
-  // with q, otherwise the chosen sort/recency. S06 removed the
-  // boosted-first key: no coin, payment or legacy marker may move a
-  // listing ahead of a more relevant/newer one.
+  // Ordering tuple: (earned-upgrade strength DESC, primary,
+  // sort_at DESC, id). Only a live upgrade bought with referral-
+  // earned coins (boost_kind set by the spend path, boosted_until
+  // in the future) ranks first, and it carries a visible
+  // earned-upgrade badge (publicListing) until it expires — the
+  // CASE is evaluated against `now`, so expiry ends the priority
+  // immediately, not at the next cron sweep. Legacy markers
+  // (boost_kind NULL) never rank.
   let primaryExpr: string;
   let primaryDir: 'ASC' | 'DESC';
   const primaryBinds: unknown[] = [];
@@ -923,10 +939,14 @@ async function browseListings(
   const idDir = sort === 'oldest' ? 'ASC' : 'DESC';
   const hasSortAtTiebreak = sort !== 'newest' && sort !== 'oldest';
 
-  const binds: unknown[] = [...primaryBinds];
+  const boostedExpr =
+    '(CASE WHEN l.boost_kind IS NOT NULL AND l.boosted_until > ? ' +
+    'THEN MAX(COALESCE(l.boost_strength, 0), 1) ELSE 0 END)';
+  const binds: unknown[] = [now, ...primaryBinds];
   let sql: string;
   const selectCols =
-    `${LISTING_COLUMNS}, ${primaryExpr} AS sort_key`;
+    `${LISTING_COLUMNS}, ${boostedExpr} AS boost_live_strength, ` +
+    `${primaryExpr} AS sort_key`;
   if (fts === null) {
     sql =
       `SELECT ${selectCols} FROM listings l JOIN users u ON u.id = l.seller_id ` +
@@ -1086,6 +1106,7 @@ async function browseListings(
     // Keyset predicate over the full ordering tuple. Each fragment is
     // emitted with fresh binds in textual order.
     const tuple: { expr: string; dir: 'ASC' | 'DESC'; value: unknown; exprBinds: unknown[] }[] = [
+      { expr: boostedExpr, dir: 'DESC', value: cursor.boost ?? 0, exprBinds: [now] },
       { expr: primaryExpr, dir: primaryDir, value: cursor.key, exprBinds: primaryBinds },
       ...(hasSortAtTiebreak
         ? [{ expr: 'l.sort_at', dir: 'DESC' as const, value: cursor.sort ?? 0, exprBinds: [] as unknown[] }]
@@ -1107,7 +1128,7 @@ async function browseListings(
     sql += ` AND (${terms.join(' OR ')})`;
   }
   sql +=
-    ` ORDER BY sort_key ${primaryDir}` +
+    ` ORDER BY boost_live_strength DESC, sort_key ${primaryDir}` +
     (hasSortAtTiebreak ? ', l.sort_at DESC' : '') +
     `, l.id ${idDir} LIMIT ?`;
   const fastest = sort === 'fastest_response';
@@ -1151,6 +1172,9 @@ async function browseListings(
           sig,
           key: finiteNum(last.sort_key) ?? 0,
           id: last.id,
+          boost: typeof last.boost_live_strength === 'number' &&
+            Number.isInteger(last.boost_live_strength)
+            ? Math.max(0, Math.min(10, last.boost_live_strength)) : 0,
           ...(hasSortAtTiebreak ? { sort: finiteNum(last.sort_at) ?? 0 } : {}),
         })
       : null;
@@ -1158,8 +1182,8 @@ async function browseListings(
     {
       items: pageRows.flatMap((row) => {
         try {
-          // No is_boosted/featured badge field: S06 deleted the
-          // paid/earned distinction instead of redefining it.
+          // publicListing stamps is_boosted/badge from the live
+          // earned upgrade (boost_kind + boosted_until > now).
           return [publicListing(row)];
         } catch { return []; }
       }),

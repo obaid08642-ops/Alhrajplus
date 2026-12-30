@@ -25,6 +25,7 @@ const VisitorsPanel = lazy(() => import("@/components/admin/VisitorsPanel"));
 const LogsPanel = lazy(() => import("@/components/admin/LogsPanel"));
 const ThemePanel = lazy(() => import("@/components/admin/ThemePanel"));
 const MonitoringPanel = lazy(() => import("@/components/admin/MonitoringPanel"));
+const CoinsReferralsPanel = lazy(() => import("@/components/admin/CoinsReferralsPanel"));
 const SEOPanel = lazy(() => import("@/components/admin/SEOPanel"));
 const StatsPanel = lazy(() => import("@/components/admin/StatsPanel"));
 const ListingLifecyclePanel = lazy(() => import("@/components/admin/ListingLifecyclePanel"));
@@ -44,7 +45,7 @@ const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
 function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
 function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
-const ADMIN_TAB_KEYS = ["overview","stats","analytics","visitors","moderation","appeals","licences","kyc","seriousness","questions","banned_words","listings","lifecycle","data_integrity","users","team","controls","reports","insights","reports_center","seo","monitoring","notifications","fraud","geo","logs","theme","buy_requests","support","ai","ops"];
+const ADMIN_TAB_KEYS = ["overview","stats","analytics","visitors","moderation","appeals","licences","kyc","seriousness","questions","banned_words","listings","lifecycle","data_integrity","users","team","controls","reports","insights","reports_center","seo","monitoring","notifications","fraud","geo","logs","theme","buy_requests","support","ai","ops","coins_referrals"];
 const ADMIN_COUNTRY_CODES = ["ALL","SA","AE","KW","QA","BH","OM","EG"];
 function safeTabKey(v) { try { return typeof v === "string" && ADMIN_TAB_KEYS.includes(v) ? v : ""; } catch (_) { return ""; } }
 function safeAdminCountryScope(v) { try { const r = rawSafeCountryScope(v); if (typeof r === "string" && ADMIN_COUNTRY_CODES.includes(r)) return r; } catch (_) {} try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return ADMIN_COUNTRY_CODES.includes(s) ? s : "ALL"; } catch (_) { return "ALL"; } }
@@ -156,6 +157,7 @@ export default function AdminPage() {
         { key: "support", label: tr("تذاكر الدعم"), icon: LifeBuoy },
         { key: "ai", label: tr("مزودو الذكاء الاصطناعي"), icon: Sparkles },
         { key: "ops", label: tr("أعلام الميزات وتنظيف الوسائط"), icon: Flag },
+        { key: "coins_referrals", label: tr("مراجعة الإحالات والعملات المكتسبة"), icon: Sparkles },
     ];
 
     const paletteResults = filterAdminTabs(tabs, safePaletteQ).slice(0, 12);
@@ -298,6 +300,7 @@ export default function AdminPage() {
                 {safeTab === "support" && <AdminSupportPanel />}
                 {safeTab === "ai" && <AIProvidersPanel />}
                 {safeTab === "ops" && <><FeatureFlagsPanel /><MediaCleanupPanel /><AdminToolsPanel /></>}
+                {safeTab === "coins_referrals" && <CoinsReferralsPanel />}
                 </Suspense>
                 </div>
             </main>

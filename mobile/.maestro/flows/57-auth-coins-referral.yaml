@@ -1,0 +1,18 @@
+appId: com.harajplus.app
+---
+# Earned-only coins + referral screen (balance/ledger/invite link).
+# No payment surface may appear here.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: shaary://coins
+- extendedWaitUntil:
+    visible:
+      id: "coins-screen"
+    timeout: 60000
+- assertVisible:
+    id: "coins-balance-card"
+- assertVisible:
+    id: "referral-card"
+- assertVisible:
+    id: "coins-ledger"
+- takeScreenshot: coins-referral

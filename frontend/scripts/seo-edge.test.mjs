@@ -182,7 +182,9 @@ test("HEAD unknown is 404, HEAD country is 200", async () => {
 test("classifier agrees with App.js route inventory spot checks", () => {
   assert.equal(seoMetaFor("/reels").robots, "noindex, follow");
   assert.equal(seoMetaFor("/flights").redirect, "/");
-  assert.equal(seoMetaFor("/wallet").redirect, "/profile");
+  assert.equal(seoMetaFor("/wallet").redirect, "/coins");
+  assert.equal(seoMetaFor("/referral").redirect, "/coins");
+  assert.equal(seoMetaFor("/coins").robots, "noindex, follow");
   assert.equal(seoMetaFor("/qa/deals").canonicalPath, "/qa/deals");
   assert.equal(seoMetaFor("/auth/snapchat/callback").status, 200);
 });

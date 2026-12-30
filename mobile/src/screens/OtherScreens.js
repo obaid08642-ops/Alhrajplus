@@ -10,6 +10,8 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { AppealBlockMobile, QualitySummaryMobile, ReconfirmPromptMobile } from "../components/SellerOpsBitsMobile";
 import { listingStatusLabelAr, listingStatusTone } from "../displayNameGate";
+import { featuredState } from "../earnedCoins";
+import EarnedCoinsUpgradeModal from "../components/EarnedCoinsUpgradeModal";
 
 // FlatList perf defaults reused across screens — defined ONCE so we don't
 // re-allocate inline objects on every render.
@@ -151,6 +153,7 @@ export function MyListingsScreen({
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [loadError, setLoadError] = useState(false);
+  const [upgradeItem, setUpgradeItem] = useState(null);
   const seqRef = useRef(0); const busyRef = useRef("");
   const load = useCallback(async (showSpinner = true) => {
     const seq = ++seqRef.current;
@@ -201,6 +204,7 @@ export function MyListingsScreen({
             </View>
             {["active", "expired"].includes(item.status) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6, paddingHorizontal: 2, alignItems: "center" }}>
               {item.status === "active" && !reconfirmDue[item.id] && <TouchableOpacity testID={`avail-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تأكيد التوفر")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "confirm-availability")} style={styles.actionBtn}><Text style={styles.actionText}>{t("تأكيد التوفر")}</Text></TouchableOpacity>}
+              {item.status === "active" && <TouchableOpacity testID={`upgrade-${item.id}`} accessibilityRole="button" accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")} onPress={() => setUpgradeItem(item)} style={[styles.actionBtn, { backgroundColor: "#FEF3C7" }]}><Text style={[styles.actionText, { color: "#B45309" }]}>{featuredState(item).featured ? t("إعلان مميز بالعملات المكتسبة") : t("ترقية الإعلان بالعملات المكتسبة")}</Text></TouchableOpacity>}
               <TouchableOpacity testID={`renew-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تجديد الإعلان")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "renew")} style={styles.actionBtn}><Text style={styles.actionText}>{t("تجديد الإعلان")}</Text></TouchableOpacity>
               {Number.isFinite(item.days_left) && item.status === "active" && <Text testID={`expiry-${item.id}`} style={{ fontSize: 10, color: item.days_left <= 3 ? "#B45309" : palette.textMuted, fontWeight: item.days_left <= 3 ? "800" : "400" }}>{t("ينتهي خلال")} {item.days_left} {t("يوم")}</Text>}
               {item.status === "expired" && <Text style={{ fontSize: 10, color: "#DC2626", fontWeight: "800" }}>{t("انتهى — جدّده ليظهر مجددًا")}</Text>}
@@ -218,6 +222,7 @@ export function MyListingsScreen({
     </TouchableOpacity>
   </View>);
   return <SafeAreaView testID="my-listings-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
+            <EarnedCoinsUpgradeModal listing={upgradeItem} visible={Boolean(upgradeItem)} onClose={() => setUpgradeItem(null)} onOpenCoins={() => { setUpgradeItem(null); try { navigation?.navigate?.("Coins"); } catch (_) {} }} onDone={(result) => setItems((rows) => rows.map((x) => String(x.id) === String(upgradeItem?.id) ? { ...x, is_featured: true, featured_until: result.featuredUntil || x.featured_until } : x))} />
             <View style={styles.titleRow}>
                 <Text style={[styles.title, { color: palette.text }]}>{t("إعلاناتي")}</Text>
                 <TouchableOpacity onPress={() => { try { navigation?.navigate?.("Post"); } catch (_) {} }} accessibilityRole="button" accessibilityLabel={t("+ إضافة")} style={styles.addBtn} testID="mylistings-add-btn">

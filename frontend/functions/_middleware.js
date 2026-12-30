@@ -172,6 +172,7 @@ const NOINDEX_TITLES = {
   "/verify-seller": "توثيق البائع",
   "/support": "الدعم",
   "/notifications": "الإشعارات",
+  "/coins": "العملات المكتسبة والدعوات",
   "/search": "البحث",
   "/map": "الخريطة",
   "/admin": "الإدارة",
@@ -228,8 +229,8 @@ function seoMetaFor(pathname) {
   const legacyChat = /^\/chat\/([^/]+)$/.exec(pathname);
   if (legacyChat) return { redirect: `/chat?convo=${legacyChat[1]}` };
   if (pathname === "/sell") return { redirect: "/post" };
-  // Removed economy surfaces heal to live screens (SPA mirrors this).
-  if (pathname === "/wallet") return { redirect: "/profile" };
+  // Earned-only coins live at /coins; legacy wallet links heal there.
+  if (pathname === "/wallet" || pathname === "/referral") return { redirect: "/coins" };
   if (pathname === "/flights") return { redirect: "/" };
   if (/^\/admin\/listings\/[^/]+$/.test(pathname)) {
     return { redirect: "/admin?tab=moderation" };

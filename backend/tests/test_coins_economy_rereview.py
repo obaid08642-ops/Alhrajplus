@@ -39,7 +39,8 @@ def run(coro):
 
 async def _user(db, uid="seller", balance=0, **extra):
     doc = {"id": uid, "name": uid, "country_code": "SA",
-           "coins_balance": balance, "email_verified": True,
+           "coins_balance": balance, "coins_era_balance": balance,
+           "email_verified": True,
            "created_at": (NOW - timedelta(days=30)).isoformat(),
            "referral_code": f"REF-{uid}".upper()}
     doc.update(extra)
@@ -73,8 +74,6 @@ def test_coins_log_same_key_raises_not_silent(db):
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_concurrent_award_same_key_mints_once(db):
     async def go():
         await _user(db, balance=0)
@@ -87,24 +86,21 @@ def test_concurrent_award_same_key_mints_once(db):
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_concurrent_spend_same_key_charges_once(db):
     async def go():
         user = await _user(db, balance=100)
-        for _ in range(2):
-            with pytest.raises(HTTPException) as exc:
-                await server.coins_spend(
-                    server.CoinsSpendIn(
-                        amount=10, purpose="boost",
-                        idempotency_key="spend-same-1"), user)
-            assert exc.value.status_code == 410
-        assert await _balance(db) == 100
+        await _listing(db, "l1")
+        body = {"listing_id": "l1", "product_id": "boost_24h",
+                "idempotency_key": "spend-same-1"}
+        out = await server.coins_spend(body, user)
+        assert out["charged_coins"] == 10
+        out2 = await server.coins_spend(body, user)
+        assert out2["duplicate"] is True
+        assert out2["charged_coins"] == 0
+        assert await _balance(db) == 90  # charged exactly once
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_stuck_releasing_rollover_reclaimed(db):
     async def go():
         await _user(db, balance=0)
@@ -132,8 +128,6 @@ def test_cap_claims_concurrent_exact(db):
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_expiry_full_lot_despite_low_balance(db):
     async def go():
         await _user(db, balance=5)
@@ -149,59 +143,66 @@ def test_expiry_full_lot_despite_low_balance(db):
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_sold_featured_does_not_block_concurrent(db):
     async def go():
-        user = await _user(db, balance=100)
+        user = await _user(db, balance=1000)
         await _listing(db, "sold1", status="sold", is_boosted=True,
-                       boost_until=(NOW + timedelta(hours=5)
-                                    ).isoformat())
-        await _listing(db, "l2")
-        # Legacy marker cleared; new boost refused for everyone.
-        assert await server._process_boost_expiry(
-            NOW.isoformat()) == 1
-        with pytest.raises(HTTPException) as exc:
-            await server.boost_listing("l2", user, {})
-        assert exc.value.status_code == 410
+                       boost_until=(NOW + timedelta(hours=5)).isoformat())
+        await _listing(db, "live1")
+        assert await server._user_featured_count("seller", NOW) == 0
+        out = await server.boost_listing(
+            "live1", user, {"product_id": "feature_1h",
+                            "expected_cost": 15})
+        assert out["charged_coins"] == 15
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_unboost_refeature_same_hour_ledgers_each_charge(db):
     async def go():
-        user = await _user(db, balance=100)
-        await _listing(db, "l1", is_boosted=True,
-                       boost_until=(NOW + timedelta(hours=1)
-                                    ).isoformat())
-        for coro in (server.unboost_listing("l1", user),
-                     server.boost_listing("l1", user, {})):
-            with pytest.raises(HTTPException) as exc:
-                await coro
-            assert exc.value.status_code == 410
-        assert await _balance(db) == 100
-        assert await db.coins_ledger.count_documents({}) == 0
+        user = await _user(db, balance=1000)
+        await _listing(db, "l1")
+        await db.coins_ledger.create_index(
+            [("user_id", 1), ("idempotency_key", 1)], unique=True)
+        out = await server.boost_listing(
+            "l1", user, {"product_id": "feature_1h",
+                         "expected_cost": 15})
+        assert out["charged_coins"] == 15
+        await server.unboost_listing("l1", user)
+        out = await server.boost_listing(
+            "l1", user, {"product_id": "feature_1h",
+                         "expected_cost": 15})
+        assert out["charged_coins"] == 15
+        assert await _balance(db) == 970
+        rows = await db.coins_ledger.find(
+            {"purpose": "listing_boost"}).to_list(length=10)
+        assert len(rows) == 2
+        assert sum(r["amount"] for r in rows) == -30
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_monthly_earned_net_of_clawback_in_wallet(db):
     async def go():
-        user = await _user(db, balance=42)
-        with pytest.raises(HTTPException) as exc:
-            await server.coins_me(user)
-        assert exc.value.status_code == 410
-        with pytest.raises(HTTPException) as exc:
-            await server.coins_ledger(user=user)
-        assert exc.value.status_code == 410
-        assert await _balance(db) == 42  # frozen audit balance
+        await _user(db)
+        # Referral is the only earn path: publish/welcome mint 0,
+        # a qualified-referral award is what monthly_earned counts.
+        doc = await _listing(db, "l1")
+        await server._coins_on_listing_approved(doc, NOW)
+        out = await server._coins_award(
+            "seller", 35, "referral_reward", "qualified_referral",
+            "invitee-1", "referral_reward:test-1", {})
+        assert out["awarded"] == 35
+        me = await server.coins_me({"id": "seller"})
+        assert me["monthly_earned"] == 35
+        assert me["balance"] == 35
+        # Listing deletion claws back nothing (no publish earn).
+        await server._coins_clawback_listing(
+            "l1", "deleted", NOW + timedelta(days=3))
+        me = await server.coins_me({"id": "seller"})
+        assert me["monthly_earned"] == 35
+        assert me["monthly_earn_remaining"] == 165  # cap min(600, 200)
+        assert me["welcome_claimed"] is False
     run(go())
 
-
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_share_monthly_cap_releases_daily_slot(db, monkeypatch):
     async def go():
         await _user(db, "sharer")

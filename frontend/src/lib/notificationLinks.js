@@ -163,8 +163,9 @@ export function notificationUrl(notification) {
     if (chat) return `/chat?convo=${chat[1]}${chat[2] ? `&${chat[2].slice(1)}` : ""}`;
     if (explicit === "/sell" || explicit.startsWith("/sell?")) return `/post${explicit.slice(5)}`;
     if (/^\/admin\/listings\/[^/?#]+$/.test(explicit)) return "/admin?tab=moderation";
-    // Removed economy surfaces: legacy deep links heal to live screens.
-    if (explicit === "/wallet" || explicit.startsWith("/wallet?")) return "/profile";
+    // Earned-only coins: legacy wallet links heal to /coins.
+    if (explicit === "/wallet" || explicit.startsWith("/wallet?")
+        || explicit === "/referral" || explicit.startsWith("/referral?")) return "/coins";
     if (explicit === "/flights" || explicit.startsWith("/flights?")) return "/";
     return explicit;
   }
@@ -210,6 +211,8 @@ export function notificationUrl(notification) {
   if (type === "new_follower" || type === "follower") {
     return senderId ? `/seller/${encodeURIComponent(senderId)}` : "/profile";
   }
+  if (["coins_granted", "coins_earned", "referral_reward", "referral_qualified",
+       "referral", "coins", "coins_expiring"].includes(type)) return "/coins";
   if (type === "auction" && listingId) return `/auctions?openBidFor=${encodeURIComponent(listingId)}`;
   if (LISTING_TYPES.has(type) && listingId) {
     const isComment = ["comment", "comment_reply", "listing_comment"].includes(type);

@@ -45,7 +45,7 @@ export const DEEP_LINK_SECTIONS = [
   "my-reports", "viewings", "adjacent", "seller-tools", "hidden-listings",
   "verify-seller", "offers", "buy-requests", "support", "my-cars",
   "my-applications", "car-report", "market-report", "settings",
-  "price-alerts", "saved-searches", "following", "phone-verification",
+  "price-alerts", "saved-searches", "following", "phone-verification", "coins",
   "calls", "ai", "page",
 ];
 

@@ -113,12 +113,12 @@ const AUTH_RULES = [
   ['POST', /^\/api\/listings\/?$/, 'publish'],
   ['PUT', /^\/api\/listings\/[^/]+\/?$/, 'publish'],
   ['DELETE', /^\/api\/listings\/[^/]+\/?$/, 'publish'],
-  ['POST', /^\/api\/listings\/[^/]+\/(renew|republish|pause|resume|mark-sold)\/?$/, 'publish'],
+  ['POST', /^\/api\/listings\/[^/]+\/(renew|republish|pause|resume|mark-sold|boost)\/?$/, 'publish'],
   ['POST', /^\/api\/listings\/[^/]+\/(comments|questions)\/?$/, 'comment'],
   ['*', /^\/api\/chat\b/, 'message'],
   ['GET', /^\/api\/listings\/[^/]+\/contact\/?$/, 'reveal_contact'],
   ['POST', /^\/api\/listings\/[^/]+\/reveal-contact\/?$/, 'reveal_contact'],
-  ['*', /^\/api\/(favorites|following|notifications|auth\/me|users\/me|reports|blocks)\b/, 'personal'],
+  ['*', /^\/api\/(favorites|following|notifications|auth\/me|users\/me|coins|referral\/me|reports|blocks)\b/, 'personal'],
   ['POST', /^\/api\/sellers\/[^/]+\/follow\/?$/, 'personal'],
   ['DELETE', /^\/api\/sellers\/[^/]+\/follow\/?$/, 'personal'],
 ];
@@ -130,6 +130,7 @@ const PUBLIC_MUTATIONS = [
   /^\/api\/auth\/(otp|google|apple|snapchat|x|login|register|forgot-password|reset-password|resend-verification|verify-email|refresh)\b/,
   /^\/api\/search\/empty\/?$/,
   /^\/api\/(valuation|tools\/finance-calculator)\/?$/,
+  /^\/api\/referral\/open\/?$/,
 ];
 
 // Canonical form for CLASSIFICATION ONLY (never routing): spelling variants

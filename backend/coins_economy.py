@@ -1,18 +1,28 @@
-"""RETIRED (S06, owner policy 2026-12-29): no payments/coins/boosts.
+"""Earned-only referral coins (S06 amended, owner 2026-12-30).
 
-This module is frozen legacy logic kept only so historical data
-and old imports keep parsing; nothing in server.py may award,
-spend, price or rank with it any more (see backend/no_payments.py
-and the _coin_mutation choke point). Referral/share rewards are
-forced off in normalize_economy_config whatever a stored admin
-config says. Do not wire new callers to this module.
+No payments, wallet, purchase or top-up anywhere. The only coins
+that exist are earned by inviting others: a qualified invite pays
+the fixed referral amount below to the INVITER only (20; the
+invitee earns 0 and there are no milestones — Workers contract,
+workers/src/phase5-coins.ts), capped per month and per network,
+country-isolated, and spent only on featuring/upgrading the
+owner's own listings (boost/feature packages below). Welcome /
+publish / share / mission earning is retired: those defaults stay
+only so historical data parses, share rewards are forced off in
+normalize_economy_config, and server.py refuses every earn/spend
+purpose except qualified referral and listing boost (see
+backend/no_payments.py and the _coin_mutation choke point).
+Referral amounts/caps are pinned to the owner-fixed numbers in
+normalize_economy_config: a stored admin config (admin economy
+config itself is 410) cannot change what an invite pays.
 
 Coins economy core rules (Slices A+B) — pure logic, no DB access.
 
 Owner model (COINS-ECONOMY-AR.md): listings are free and unlimited,
 renew/republish every 24h is free, and Coins are EARNED ONLY — there
 is no purchase, top-up, cash wallet, or payment provider anywhere.
-Coins are spent only on featuring a listing for 1h / 2h / 24h.
+Coins are spent only on the Workers packages: boost_24h 10/24h,
+feature_1h 15/1h, feature_24h 30/24h.
 
 Scarcity comes from the earn rate plus three guardrails enforced here
 and wired in server.py:
@@ -23,21 +33,25 @@ and wired in server.py:
 - disclosed scarcity pricing: above 15% featured share the price
   rises 50%, quoted to the user before any charge.
 
-Coins expire 180 days after they are earned (14-day warning hook in
-server.py); lots earned before this economy shipped carry no
-``metadata.expires_at`` and are grandfathered (never expire), because
-the published policy promised advance notice before any expiry.
+Referral-era coins expire 180 days after they are earned (14-day
+warning in server.py). Pre-epoch (legacy) balances are FROZEN and
+never spendable: Mongo has no migration-stamped epoch like Workers
+0051, so server.py stamps every referral-era credit/spend/expiry
+with ``metadata.referral_era`` and maintains the spendable era
+balance in ``users.coins_era_balance`` (absent = 0 = all legacy
+frozen); ``users.coins_balance`` remains the legacy-inclusive total
+for audit. Legacy lots never expire and never fund a spend.
 Monthly earning is capped (default 600) via ``_coins_award`` in
 server.py, the interface every Slice B earn hook routes through.
 
 Slice B earning (design sections 4, 5, 7): publish 5/approved
-listing capped 30/day with cumulative milestones, held pending
-48h and clawed back on delete/reject within 7 days; duplicate
-fingerprints never re-earn. Qualified invites (verified + approved
-listing + 7-day-old account) pay 20/20 with milestones, capped
-200/month with rollover. Welcome 30 once on verification,
-share-open 1 capped 10/day. Levels 1-4 drive concurrent limits
-(Slice A) and feature discounts (L3 10%, L4 15%).
+listing capped 30/day, held pending 48h and clawed back on
+delete/reject within 7 days; duplicate fingerprints never re-earn.
+Qualified invites (verified + approved listing + 7-day-old account)
+pay the inviter 20 only, capped 200/month with rollover. Welcome
+30 once on verification, share-open 1 capped 10/day. (All of those
+non-referral earn paths and level discounts are retired by S06;
+levels remain a display signal, concurrent limit is a flat 3.)
 """
 from __future__ import annotations
 
@@ -49,32 +63,40 @@ from typing import Optional
 
 ECONOMY_VERSION = 2
 
-# Feature products replace the old Boost ladder (24h=100 / 72h=250 /
-# 7d=500). The 100-coins-per-day anchor is kept; short bursts are new.
+# Workers contract packages (phase5-coins.ts DEFAULT_CONFIG),
+# pinned: a stored legacy admin config can neither reprice nor
+# resurrect a removed product (admin economy config is 410).
 DEFAULT_FEATURE_PRODUCTS = [
-    {"id": "feature_1h", "cost": 15, "duration_hours": 1, "strength": 1},
-    {"id": "feature_2h", "cost": 25, "duration_hours": 2, "strength": 1},
-    {"id": "feature_24h", "cost": 100, "duration_hours": 24, "strength": 1},
+    {"id": "boost_24h", "kind": "boost", "cost": 10,
+     "duration_hours": 24, "strength": 1},
+    {"id": "feature_1h", "kind": "feature", "cost": 15,
+     "duration_hours": 1, "strength": 1},
+    {"id": "feature_24h", "kind": "feature", "cost": 30,
+     "duration_hours": 24, "strength": 2},
 ]
-ALLOWED_FEATURE_HOURS = (1, 2, 24)
-# In-flight clients may still send the old 24h id (same price/duration);
-# the 72h/7d products are removed and must not resolve.
-LEGACY_PRODUCT_ALIASES = {"boost_24h": "feature_24h"}
-REMOVED_PRODUCT_IDS = {"boost_72h", "boost_7d"}
+ALLOWED_FEATURE_HOURS = (1, 24)
+LEGACY_PRODUCT_ALIASES = {}
+REMOVED_PRODUCT_IDS = {"boost_72h", "boost_7d", "feature_2h"}
+# Referral-era constants (Workers contract).
+REFERRAL_COINS = 20
+REFERRAL_INVITEE_COINS = 0
+COINS_EXPIRY_DAYS = 180
+COINS_EXPIRY_WARNING_DAYS = 14
+CONCURRENT_FEATURED_LIMIT = 3
 
 ECONOMY_DEFAULTS = {
     "referral_coins": 20,
-    "referral_invitee_coins": 20,
+    "referral_invitee_coins": 0,
     "share_open_coins": 1,
-    "referral_enabled": False,
+    "referral_enabled": True,
     "share_rewards_enabled": False,
     # Concurrent featured listings by level (design section 5).
-    "concurrent_featured_limit": 1,
-    "level_concurrent_limits": {"1": 1, "2": 2, "3": 3, "4": 3},
+    "concurrent_featured_limit": 3,
+    "level_concurrent_limits": {"1": 3, "2": 3, "3": 3, "4": 3},
     # Inventory guardrails (design section 3).
-    "inventory_cap_pct": 20,
+    "inventory_cap_pct": 100,
     "scarcity_threshold_pct": 15,
-    "scarcity_markup_pct": 50,
+    "scarcity_markup_pct": 0,
     # Coin lifetime + monthly earn ceiling (design section 4).
     "coins_expiry_days": 180,
     "coins_expiry_warning_days": 14,
@@ -84,10 +106,9 @@ ECONOMY_DEFAULTS = {
     "publish_daily_cap": 30,
     "publish_hold_hours": 48,
     "publish_clawback_days": 7,
-    "publish_milestones": {"5": 25, "10": 50, "25": 100,
-                           "50": 200, "100": 400, "250": 800},
-    "referral_milestones": {"5": 50, "10": 120, "25": 300,
-                            "50": 700},
+    # No milestones in the Workers contract (inviter 20 flat).
+    "publish_milestones": {},
+    "referral_milestones": {},
     "referral_monthly_cap": 200,
     "referral_qualify_days": 7,
     "share_daily_cap": 10,
@@ -99,7 +120,7 @@ ECONOMY_DEFAULTS = {
     "referral_network_monthly_cap": 200,
     "welcome_network_daily_cap": 300,
     # Level feature discounts (design section 5).
-    "level_discounts": {"3": 10, "4": 15},
+    "level_discounts": {},
 }
 
 # Public/admin-visible economy keys, in display order.
@@ -222,9 +243,9 @@ def normalize_level_discounts(raw) -> dict:
 def normalize_products(raw) -> Optional[list]:
     """Validate an admin product list; None when unusable.
 
-    Durations are restricted to the owner-approved 1h/2h/24h set so an
-    admin edit (or a stale stored config) cannot resurrect the removed
-    72h/7d ladder. Prices stay admin-configurable.
+    Durations are restricted to the Workers 1h/24h set so a stale
+    stored config cannot resurrect the removed 2h/72h/7d ladder.
+    (normalize_economy_config pins the contract packages anyway.)
     """
     if not isinstance(raw, list) or not raw:
         return None
@@ -244,7 +265,10 @@ def normalize_products(raw) -> Optional[list]:
                 or not (1 <= strength <= 100)):
             return None
         seen.add(pid)
-        products.append({"id": pid, "cost": cost,
+        kind = str(item.get("kind") or "").strip().lower()
+        if kind not in ("boost", "feature"):
+            kind = "boost" if pid.startswith("boost") else "feature"
+        products.append({"id": pid, "kind": kind, "cost": cost,
                          "duration_hours": hours, "strength": strength})
     return products or None
 
@@ -268,23 +292,34 @@ def normalize_economy_config(stored, welcome_default: int) -> dict:
     for key, (lo, hi) in _INT_BOUNDS.items():
         if key in stored:
             cfg[key] = _clamp_int(stored.get(key), cfg[key], lo, hi)
-    # S06: referral/share rewards are removed; a stored admin
-    # config cannot re-enable them.
-    cfg["referral_enabled"] = False
+    # S06 amended (owner 2026-12-30): referral earn is the ONLY
+    # earn path and pays the fixed numbers above; a stored admin
+    # config can neither disable it, reprice it, nor re-enable
+    # share (or any other) earning.
+    cfg["referral_enabled"] = True
     cfg["share_rewards_enabled"] = False
-    cfg["level_concurrent_limits"] = normalize_level_limits(
-        stored.get("level_concurrent_limits"),
-        cfg["concurrent_featured_limit"])
-    cfg["publish_milestones"] = normalize_milestones(
-        stored.get("publish_milestones"), "publish_milestones")
-    cfg["referral_milestones"] = normalize_milestones(
-        stored.get("referral_milestones"), "referral_milestones")
-    cfg["level_discounts"] = normalize_level_discounts(
-        stored.get("level_discounts"))
-    products = None
-    if _clamp_int(stored.get("economy_version"), 0, 0, 10 ** 6) >= ECONOMY_VERSION:
-        products = normalize_products(stored.get("boost_products"))
-    cfg["boost_products"] = products or [dict(p) for p in DEFAULT_FEATURE_PRODUCTS]
+    for _key in ("referral_coins", "referral_invitee_coins",
+                 "referral_monthly_cap",
+                 "referral_network_monthly_cap",
+                 "referral_qualify_days", "monthly_earn_cap"):
+        cfg[_key] = ECONOMY_DEFAULTS[_key]
+    # Workers-contract pinning: invitee 0, no milestones, flat
+    # concurrent limit 3, no level discount / scarcity markup /
+    # inventory cap (package price is the exact charge), expiry
+    # 180d + 14d warning, contract packages. A stored legacy config
+    # can change none of these.
+    cfg["referral_invitee_coins"] = REFERRAL_INVITEE_COINS
+    cfg["coins_expiry_days"] = COINS_EXPIRY_DAYS
+    cfg["coins_expiry_warning_days"] = COINS_EXPIRY_WARNING_DAYS
+    cfg["concurrent_featured_limit"] = CONCURRENT_FEATURED_LIMIT
+    cfg["level_concurrent_limits"] = dict(
+        ECONOMY_DEFAULTS["level_concurrent_limits"])
+    cfg["inventory_cap_pct"] = 100
+    cfg["scarcity_markup_pct"] = 0
+    cfg["publish_milestones"] = {}
+    cfg["referral_milestones"] = {}
+    cfg["level_discounts"] = {}
+    cfg["boost_products"] = [dict(p) for p in DEFAULT_FEATURE_PRODUCTS]
     return cfg
 
 

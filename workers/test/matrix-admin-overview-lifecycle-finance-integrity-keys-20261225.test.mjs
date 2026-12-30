@@ -129,10 +129,10 @@ test('overview parity 7 keys + native kept', async () => {
     users: 2, new_users_24h: 2, active_listings: 2,
     pending_moderation: 1, open_reports: 2, messages_24h: 1,
     total_views: 35, total_clicks: 5,
+    coins_issued_7d: 0, coins_spent_7d: 20,
   });
-  // S06: no economy KPIs on the admin overview.
-  assert.equal('coins_issued_7d' in json.kpis, false);
-  assert.equal('coins_spent_7d' in json.kpis, false);
+  // Earned-coin KPIs only; no revenue/finance KPIs.
+  assert.equal('revenue_7d' in json.kpis, false);
   assert.equal(json.daily_7d.length, 7);
   assert.equal(json.daily_7d[6].users, 2);
   assert.deepEqual(json.top_categories, [{ category: 'cat-eg', count: 2 }]);

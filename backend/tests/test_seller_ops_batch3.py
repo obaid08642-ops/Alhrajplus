@@ -293,15 +293,16 @@ def test_dashboard_aggregates_isolation_blocks(db):
     assert counts["views_active"] == 170
     assert counts["quality"]["average"] == 60.0
     assert counts["quality"]["scored"] == 3
-    # S06: no featured/boost counts on the seller dashboard.
-    assert "featured_active" not in counts
+    # Earned-coins featured count is on the seller dashboard.
+    assert counts["featured_active"] == 1
     assert counts["expiring_soon_count"] == 1
     assert counts["reconfirm_due_count"] == 1
     assert out["offers"]["total"] == 3  # blocked + EG excluded
     assert out["offers"]["pending"] == 2
     assert out["offers"]["actionable"] == 1  # expired pending excluded
     assert out["chats"] == {"conversations": 1, "unread": 3}
-    assert "coins" not in out
+    assert out["coins"]["featured_active"] == 1
+    assert out["coins"]["featured_limit"] >= 1
     assert out["reports_on_my_listings"] == {
         "total": 2, "open": 1, "action_taken": 1,
         "no_violation": 0, "closed": 0}
@@ -658,15 +659,15 @@ def test_reconfirm_sweep_prompt_once_then_expire_after_grace(db):
         ])
         counts = await server._process_listing_lifecycle(NOW)
         assert counts["reconfirm_prompted"] == 1  # stale1 only
-        # S06: legacy boost no longer exempts reconfirm expiry.
-        assert counts["reconfirm_expired"] == 2  # prompted1 + boosted1
+        # A running earned feature exempts reconfirm expiry.
+        assert counts["reconfirm_expired"] == 1  # prompted1 only
         rows = {r["id"]: r async for r in db.listings.find({}, {"_id": 0})}
         assert rows["stale1"]["status"] == "active"
         assert rows["stale1"]["reconfirm_prompted_at"]
         assert rows["prompted1"]["status"] == "expired"
         assert rows["prompted1"]["expired_reason"] == \
             "reconfirmation_timeout"
-        assert rows["boosted1"]["status"] == "expired"
+        assert rows["boosted1"]["status"] == "active"
         assert rows["answered1"]["status"] == "active"
         # Second sweep: no re-prompt for the same confirmation.
         counts = await server._process_listing_lifecycle(NOW)
@@ -940,14 +941,16 @@ def test_dashboard_exact_reconfirm_count_and_robust_coins(db):
             listing(f"stale{i}", created=NOW - timedelta(days=40),
                     confirmed=NOW - timedelta(days=20))
             for i in range(60)])
-        user = {**SELLER, "coins_balance": "120.9",
+        user = {**SELLER, "coins_balance": "999.9",
+                "coins_era_balance": "120.9",
                 "coins_level": "bad"}
         dash = await server.seller_dashboard(Response(), user=user)
         assert dash["listings"]["reconfirm_due_count"] == 60
         assert len(dash["action_lists"]["reconfirm_due"]) == 5
-        # S06: malformed legacy coin fields cannot break the
-        # dashboard because no coins block is served at all.
-        assert "coins" not in dash
+        # Malformed coin fields cannot break the dashboard; the
+        # earned-coins block reads them defensively.
+        assert dash["coins"]["balance"] == 120
+        assert dash["coins"]["level"] == 1
         due = await server.reconfirm_due_listings(
             Response(), limit=5, user=SELLER)
         assert due["total"] == 60 and len(due["items"]) == 5

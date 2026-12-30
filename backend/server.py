@@ -1887,16 +1887,20 @@ app.add_middleware(_PerfMiddleware)
 
 
 class _NoPaymentsGateMiddleware:
-    """S06: explicit 410 for every removed economy surface.
+    """S06 amended (owner 2026-12-30): explicit 410 for every
+    removed payment/economy surface; the only exception is the
+    exact earned-only referral-coins paths in no_payments.py
+    (referral me/open, coins me/ledger, economy config, own-listing
+    boost quote/spend/unboost).
 
     Pure ASGI, registered LAST so it runs FIRST — before auth,
     CSRF, rate limits and routing — for any method, guest or
-    member, exactly like workers/src/no-payments.ts. Legacy
+    member, exactly like workers/src/no-payments.ts. Removed legacy
     handlers stay in the file (frozen data, audit) but are
-    unreachable over HTTP; internal choke points below also
-    refuse to mint/debit so no non-route flow can revive them.
-    The one carve-out is the admin meetup-stake dispute queue
-    (refund-only settlement of legacy stakes)."""
+    unreachable over HTTP; internal choke points below also refuse
+    every earn/spend purpose except qualified referral and listing
+    boost, so no non-route flow can revive wallet/payment/etc.
+    The admin meetup-stake dispute queue stays refund-only."""
 
     def __init__(self, app):
         self.app = app
@@ -2950,10 +2954,11 @@ async def _rotate_auth_session(user: dict, request: Request, session_id: str, ol
 _USER_SECRET_FIELDS = ("_id", "password_hash", "mfa_secret",
                        "mfa_recovery_hashes", "mfa_last_totp_counter",
                        "coins_network_hash", "coins_device_hash",
-                       # S06: frozen economy fields never serialize.
-                       "coins_balance", "coins_level", "balance",
-                       "referral_code", "referral_points",
-                       "referred_by")
+                       # Wallet/legacy fields never serialize. Own
+                       # earned-coins balance/level and referral
+                       # code DO (owner 2026-12-30; self-only
+                       # serializer, balance also on /coins/me).
+                       "balance", "referral_points", "referred_by")
 
 
 def _public_user(user: dict) -> dict:
@@ -4349,9 +4354,22 @@ async def register(body: RegisterIn, request: Request, response: Response):
     if existing:
         raise HTTPException(400, "البريد أو رقم الجوال مسجل مسبقاً")
     uid = str(uuid.uuid4())
-    # S06: referral/affiliate attribution removed — a referral_code
-    # in the payload attributes nobody and creates no reward event.
+    # Earned-only referral (owner 2026-12-30): a referral_code
+    # attributes this signup to its inviter for a later qualified-
+    # invite award. Self-referral is impossible (the inviter row
+    # already exists, this account does not yet); duplicate
+    # email/phone is refused above, so one person cannot re-register
+    # to farm invites; total country isolation — a code from another
+    # market attributes nobody; a banned inviter earns nothing.
     referred_by = None
+    if body.referral_code:
+        rcode = body.referral_code.strip().upper()[:32]
+        ref_user = await db.users.find_one({"referral_code": rcode})
+        if (ref_user and ref_user.get("banned") is not True
+                and country_code_or_default(
+                    ref_user.get("country_code"), "SA")
+                == body.country_code):
+            referred_by = rcode
     user = {
         "id": uid,
         "name": body.name.strip(),
@@ -4383,6 +4401,16 @@ async def register(body: RegisterIn, request: Request, response: Response):
     await db.users.insert_one(user)
     await _analytics_event("signup_completed", user_id=uid,
                            country_code=body.country_code)
+    if referred_by:
+        # Pending only: coins pay on qualification (verified +
+        # approved listing + 7-day-old account), never on signup.
+        # Upsert keyed by invitee_id: one invitee, one event, ever.
+        cfg = await _economy_config()
+        await db.referral_events.update_one(
+            {"invitee_id": uid},
+            {"$setOnInsert": {"id": str(uuid.uuid4()), "inviter_code": referred_by, "invitee_id": uid, "status": "pending", "reward_points": int(cfg.get("referral_coins", 20)), "country_code": body.country_code, "qualification": "verified+approved_listing+7d", "review_status": "none", "created_at": datetime.now(timezone.utc).isoformat()}},
+            upsert=True,
+        )
     # Send verification email (non-blocking failure)
     try:
         verify_token = secrets.token_urlsafe(32)
@@ -7385,7 +7413,6 @@ def gen_referral_code(name: str) -> str:
 
 @api.get("/referral/me")
 async def get_my_referral(user: dict = Depends(get_current_user)):
-    raise HTTPException(410, "feature_removed")  # S06
     code = user.get("referral_code")
     if not code:
         code = gen_referral_code(user["name"])
@@ -13593,6 +13620,11 @@ async def seller_dashboard(response: Response,
         [("rejected_at", -1), ("created_at", -1)]).limit(5).to_list(
         length=5)
     quality_count = int(agg.get("quality_count") or 0)
+    cfg = await _economy_config()
+    try:
+        level = max(1, int(user.get("coins_level") or 1))
+    except (TypeError, ValueError):
+        level = 1
     return {
         "country_code": active_cc,
         "generated_at": now_iso,
@@ -13610,6 +13642,7 @@ async def seller_dashboard(response: Response,
                 "unscored": max(0, int(agg.get("quality_eligible") or 0)
                                 - quality_count),
             },
+            "featured_active": int(agg.get("featured_active") or 0),
             "expiring_soon_count": int(agg.get("expiring_soon") or 0),
             "reconfirm_due_count": await db.listings.count_documents(
                 _reconfirm_due_count_query(user["id"], active_cc, now)),
@@ -13617,6 +13650,12 @@ async def seller_dashboard(response: Response,
         "offers": offers,
         "chats": {"conversations": int(chats.get("conversations") or 0),
                   "unread": int(chats.get("unread") or 0)},
+        "coins": {
+            "balance": _safe_int(user.get("coins_era_balance")),
+            "level": level,
+            "featured_active": int(agg.get("featured_active") or 0),
+            "featured_limit": _coins_eco.concurrent_limit(cfg, level),
+        },
         "reports_on_my_listings": reports_own,
         "appeals": {"pending": await db.listing_appeals.count_documents(
             {"user_id": user["id"], "country_code": active_cc,
@@ -14628,7 +14667,7 @@ CARD_PROJECTION = {
     "videos": {"$slice": 1}, "created_at": 1,
     "views": 1, "clicks": 1, "favorites": 1, "is_demo": 1,
     "demo_label": 1, "user_id": 1, "status": 1,
-    "listing_format": 1, "auction_end_at": 1,
+    "listing_format": 1, "auction_end_at": 1, "is_boosted": 1,
     # Final sweep A card facts: mode blocks are public; reservation
     # rides status/expiry ONLY (buyer identity never on a card).
     "listing_mode": 1, "barter": 1, "rental_terms": 1,
@@ -15251,7 +15290,7 @@ def _strip_auction_secrets(item):
                    "contact_phone_source", "show_phone",
                    "moderation_flags", "moderation",
                    "seo_localizations", "expiry_reminded_for",
-                   "is_boosted", "showcase_until",
+                   "showcase_until",
                    "boost_until", "boost_product_id", "boost_strength",
                    "boost_country_code", "last_republished_at",
                    "republish_count", "client_draft_id",
@@ -15480,8 +15519,7 @@ def _encode_listing_cursor(item: dict) -> str:
     alone is unstable — ties skip/duplicate rows and boosted rows
     re-enter page 2 (documented leftover, smoke round 7)."""
     import base64 as _b64
-    # S06: first slot kept for cursor-format compat, always False.
-    raw = json.dumps([False,
+    raw = json.dumps([bool(item.get("is_boosted")),
                       item.get("created_at") or "",
                       item.get("id") or ""]).encode()
     return _b64.urlsafe_b64encode(raw).decode().rstrip("=")
@@ -15769,27 +15807,48 @@ async def list_listings(
             else:
                 query["created_at"] = {op: cursor}
         else:
-            # S06: sort is (created_at, id); the legacy boosted
-            # flag in old cursors is ignored, never a rank input.
             _b, _ca, _id = decoded
-            _op = "$gt" if sort == "oldest" else "$lt"
-            clause = {"$or": [
-                {"created_at": {_op: _ca}},
-                {"created_at": _ca, "id": {_op: _id}},
-            ]}
+            if sort == "oldest":
+                # Sort is (boosted desc, created_at asc, id asc):
+                # after a boosted row come later boosted rows, then
+                # every non-boosted row.
+                clause = {"$or": [
+                    {"is_boosted": True, "created_at": {"$gt": _ca}},
+                    {"is_boosted": True, "created_at": _ca,
+                     "id": {"$gt": _id}},
+                    {"is_boosted": {"$ne": True}},
+                ]} if _b else {"$or": [
+                    {"is_boosted": {"$ne": True}, "created_at": {"$gt": _ca}},
+                    {"is_boosted": {"$ne": True}, "created_at": _ca,
+                     "id": {"$gt": _id}},
+                ]}
+            else:
+                clause = {"$or": [
+                    {"is_boosted": {"$ne": True}},
+                    {"is_boosted": True, "created_at": {"$lt": _ca}},
+                    {"is_boosted": True, "created_at": _ca,
+                     "id": {"$lt": _id}},
+                ]} if _b else {"$or": [
+                    {"is_boosted": {"$ne": True}, "created_at": {"$lt": _ca}},
+                    {"is_boosted": {"$ne": True}, "created_at": _ca,
+                     "id": {"$lt": _id}},
+                ]}
             query.setdefault("$and", []).append(clause)
 
-    # S06: ordering is recency/price/views only — legacy boost
-    # markers never rank a listing above another.
-    sort_field = [("created_at", -1), ("id", -1)]
+    # Earned-coins featuring ranks first (owner 2026-12-30), then
+    # the chosen recency/price/views order inside each tier.
+    sort_field = [("is_boosted", -1), ("created_at", -1), ("id", -1)]
     if sort == "oldest":
-        sort_field = [("created_at", 1), ("id", 1)]
+        sort_field = [("is_boosted", -1), ("created_at", 1), ("id", 1)]
     elif sort == "price_asc":
-        sort_field = [("price", 1), ("created_at", -1), ("id", -1)]
+        sort_field = [("is_boosted", -1), ("price", 1),
+                      ("created_at", -1), ("id", -1)]
     elif sort == "price_desc":
-        sort_field = [("price", -1), ("created_at", -1), ("id", -1)]
+        sort_field = [("is_boosted", -1), ("price", -1),
+                      ("created_at", -1), ("id", -1)]
     elif sort == "popular":
-        sort_field = [("views", -1), ("created_at", -1), ("id", -1)]
+        sort_field = [("is_boosted", -1), ("views", -1),
+                      ("created_at", -1), ("id", -1)]
 
     # Slim projection — only the fields a listing card actually renders
     # (shared CARD_PROJECTION, Phase 4 slice 4D-3).
@@ -15877,7 +15936,7 @@ async def list_listings(
         # response-time endpoint remains the per-seller truth.
         pool = await _rdb.listings.find(
             query, projection).sort(
-            [("created_at", -1), ("id", -1)]).limit(
+            [("is_boosted", -1), ("created_at", -1)]).limit(
             500).to_list(length=500)
         _medians = await _seller_response_medians(
             [it.get("user_id") for it in pool],
@@ -16714,11 +16773,11 @@ async def update_notif_settings(body: NotifPrefsIn, user: dict = Depends(get_cur
 
 
 # ============================================================
-# Feature (تمييز) — Coins only, earned never bought (Slice A).
-# Products: 1h=15 / 2h=25 / 24h=100. Guardrails: per-level concurrent
-# limit (default 1), section x city inventory cap 20%, disclosed
-# scarcity price +50% above 15% featured share, no re-feature before
-# the current feature expires. Sort uses (-is_boosted, -created_at).
+# Feature (تمييز) — Coins only, earned never bought.
+# Workers-contract packages: boost_24h 10/24h, feature_1h 15/1h,
+# feature_24h 30/24h (exact charge; no discount/scarcity/inventory
+# cap), flat concurrent limit 3, no re-feature before the current
+# feature expires. Sort uses (-is_boosted, -created_at).
 # ============================================================
 def _public_pool_filter(item: dict, now: datetime) -> Optional[dict]:
     """Country-isolated section x city pool, or None when the listing
@@ -16801,9 +16860,8 @@ async def _feature_quote(item: dict, user: dict, product: dict,
 
 
 @api.get("/listings/{listing_id}/boost/quote")
-async def boost_quote(listing_id: str, product_id: str = "feature_24h",
+async def boost_quote(listing_id: str, product_id: str = "boost_24h",
                       user: dict = Depends(get_current_user)):
-    raise HTTPException(410, "feature_removed")  # S06
     """Pre-charge disclosure: final price (incl. any scarcity markup),
     pool share/cap and the caller's concurrent-featured state. The
     client confirms by sending expected_cost=final_cost to POST boost;
@@ -16815,8 +16873,13 @@ async def boost_quote(listing_id: str, product_id: str = "feature_24h",
          "category": 1, "city": 1, "expires_at": 1, "is_demo": 1})
     if not item:
         raise HTTPException(404, "Listing not found")
-    if item["user_id"] != user["id"] and user.get("role") != "admin":
+    # Earned coins feature the OWNER's own listing only — no admin
+    # or third-party featuring, and never across the country wall.
+    if item["user_id"] != user["id"]:
         raise HTTPException(403, "غير مصرح")
+    if str(item.get("country_code") or "").upper() != \
+            country_code_or_default(user.get("country_code"), "SA"):
+        raise HTTPException(409, "الإعلان ليس في سوقك")
     cfg = await _economy_config()
     product = _coins_eco.resolve_product(cfg, product_id)
     if not product:
@@ -16831,18 +16894,18 @@ async def boost_quote(listing_id: str, product_id: str = "feature_24h",
 
 @api.post("/listings/{listing_id}/boost")
 async def boost_listing(listing_id: str, user: dict = Depends(get_current_user), body: Optional[dict] = None):
-    raise HTTPException(410, "feature_removed")  # S06: no boosts
     item = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1, "is_boosted": 1, "boost_until": 1, "status": 1, "moderation": 1, "country_code": 1, "category": 1, "city": 1, "expires_at": 1, "is_demo": 1})
     if not item:
         raise HTTPException(404, "Listing not found")
-    is_admin = user.get("role") == "admin"
-    if item["user_id"] != user["id"] and not is_admin:
+    # Owner-only spend (owner 2026-12-30): earned coins upgrade
+    # the spender's own listing; there is no free/admin featuring.
+    if item["user_id"] != user["id"]:
         raise HTTPException(403, "غير مصرح")
     # Round 9 (#26): only a publicly-visible listing can be boosted
     # (sold/pending/expired/demo previously charged coins), and the
     # boost country is the LISTING's country, not the caller's.
     _listing_cc = str(item.get("country_code") or "").upper()
-    if not is_admin and _listing_cc != country_code_or_default(
+    if _listing_cc != country_code_or_default(
             user.get("country_code"), "SA"):
         raise HTTPException(409, "الإعلان ليس في سوقك")
     if (item.get("status") != "active"
@@ -16853,10 +16916,30 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
         raise HTTPException(409, "لا يمكن ترويج إعلان غير منشور أو منتهٍ")
     now = datetime.now(timezone.utc)
     cfg = await _economy_config()
-    product = _coins_eco.resolve_product(
-        cfg, str((body or {}).get("product_id") or "feature_24h"))
+    _body = body if isinstance(body, dict) else {}
+    _pid = _body.get("product_id")
+    if _pid is None:
+        # Workers pickProduct: purpose/kind selects the shortest
+        # package of that kind; a bare boost call defaults to boost.
+        _purpose = _body.get("purpose") or _body.get("kind") or "boost"
+        _kind = {"boost": "boost", "boost_spend": "boost",
+                 "feature": "feature",
+                 "feature_spend": "feature"}.get(str(_purpose))
+        if not _kind:
+            raise HTTPException(422, "purpose_invalid")
+        _pid = min((p for p in cfg["boost_products"]
+                    if p.get("kind") == _kind),
+                   key=lambda p: p["duration_hours"])["id"]
+    product = _coins_eco.resolve_product(cfg, str(_pid))
     if not product:
         raise HTTPException(422, "منتج التمييز غير متاح")
+    # Server-priced only: a client amount must match exactly.
+    for _field in ("amount", "coins", "cost", "cost_coins"):
+        if _body.get(_field) is not None and (
+                isinstance(_body[_field], bool)
+                or not isinstance(_body[_field], int)
+                or _body[_field] != int(product["cost"])):
+            raise HTTPException(422, "amount_mismatch")
     product_id = product["id"]
     cost, duration_hours, strength = int(product["cost"]), int(product["duration_hours"]), int(product.get("strength", 1))
     boost_until = (now + timedelta(hours=duration_hours)).isoformat()
@@ -16865,7 +16948,7 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
     # silently, so charging first made points vanish with no ledger
     # row — smoke round 4). Same key for another listing is a conflict.
     _supplied_key = str((body or {}).get("idempotency_key") or "")[:160]
-    if _supplied_key and not is_admin:
+    if _supplied_key:
         _existing = await db.coins_ledger.find_one(
             {"user_id": user["id"], "idempotency_key": _supplied_key},
             {"_id": 0})
@@ -16881,10 +16964,9 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
                         "charged_coins": 0,
                         "balance": await _coins_balance(user["id"])}
             raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
-    if not is_admin:
-        # Slice B: new accounts cannot spend before verified +
-        # approved listing (replay above stays a duplicate).
-        await _coins_assert_can_spend(user)
+    # New accounts cannot spend before verified + approved listing
+    # (idempotent replay above stays a duplicate).
+    await _coins_assert_can_spend(user)
     if item.get("is_boosted") and \
             str(item.get("boost_until") or "") > now.isoformat():
         # No re-feature (and no extension) before expiry. Checked
@@ -16893,41 +16975,39 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
             "code": "already_featured",
             "message": "الإعلان مميز بالفعل؛ يمكن إعادة تمييزه بعد انتهاء التمييز الحالي",
             "boost_until": item.get("boost_until")})
-    # Slice A guardrails, priced and disclosed BEFORE any charge:
+    # Guardrails, priced and disclosed BEFORE any charge:
     # concurrent-featured limit by level, section x city inventory
     # cap, and scarcity markup that the client must confirm via
-    # expected_cost (see GET .../boost/quote). Admins are exempt from
-    # pricing/limits (ops featuring), never from the claim gate below.
-    quote = None
-    if not is_admin:
-        quote = await _feature_quote(item, user, product, cfg, now)
-        if quote["concurrent_reached"]:
+    # expected_cost (see GET .../boost/quote). Nobody is exempt
+    # from pricing/limits: featuring is earned-coins spend only.
+    quote = await _feature_quote(item, user, product, cfg, now)
+    if quote["concurrent_reached"]:
+        raise HTTPException(409, {
+            "code": "concurrent_featured_limit",
+            "message": "وصلت لحد الإعلانات المميزة المتزامنة لمستواك",
+            "quote": quote})
+    if quote["cap_reached"]:
+        raise HTTPException(409, {
+            "code": "featured_inventory_cap",
+            "message": "اكتملت نسبة الإعلانات المميزة في هذا القسم والمدينة حالياً",
+            "quote": quote})
+    _expected = (body or {}).get("expected_cost")
+    if quote["scarcity_applied"] and _expected is None:
+        raise HTTPException(409, {
+            "code": "scarcity_price_confirmation_required",
+            "message": "ارتفع سعر التمييز مؤقتاً بسبب الازدحام؛ أكّد السعر النهائي قبل الخصم",
+            "quote": quote})
+    if _expected is not None:
+        try:
+            _expected = int(_expected)
+        except (TypeError, ValueError):
+            raise HTTPException(422, "expected_cost غير صالح")
+        if _expected != quote["final_cost"]:
             raise HTTPException(409, {
-                "code": "concurrent_featured_limit",
-                "message": "وصلت لحد الإعلانات المميزة المتزامنة لمستواك",
+                "code": "feature_price_changed",
+                "message": "تغيّر سعر التمييز؛ راجع السعر النهائي وأكّده",
                 "quote": quote})
-        if quote["cap_reached"]:
-            raise HTTPException(409, {
-                "code": "featured_inventory_cap",
-                "message": "اكتملت نسبة الإعلانات المميزة في هذا القسم والمدينة حالياً",
-                "quote": quote})
-        _expected = (body or {}).get("expected_cost")
-        if quote["scarcity_applied"] and _expected is None:
-            raise HTTPException(409, {
-                "code": "scarcity_price_confirmation_required",
-                "message": "ارتفع سعر التمييز مؤقتاً بسبب الازدحام؛ أكّد السعر النهائي قبل الخصم",
-                "quote": quote})
-        if _expected is not None:
-            try:
-                _expected = int(_expected)
-            except (TypeError, ValueError):
-                raise HTTPException(422, "expected_cost غير صالح")
-            if _expected != quote["final_cost"]:
-                raise HTTPException(409, {
-                    "code": "feature_price_changed",
-                    "message": "تغيّر سعر التمييز؛ راجع السعر النهائي وأكّده",
-                    "quote": quote})
-        cost = quote["final_cost"]
+    cost = quote["final_cost"]
     # Claim the boost atomically first. This prevents two concurrent taps from
     # both charging the same listing before either request observes is_boosted.
     # Public predicate inside the claim filter itself, so a listing
@@ -16950,7 +17030,7 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
                       {"expires_at": None},
                       {"expires_at": {"$gt": now.isoformat()}}]},
          ]},
-        {"$set": {"is_boosted": True, "boost_until": boost_until, "boost_product_id": product_id, "boost_strength": strength, "boost_country_code": _listing_cc, "boost_claimed_at": now.isoformat()}},
+        {"$set": {"is_boosted": True, "boost_until": boost_until, "boost_product_id": product_id, "boost_kind": product.get("kind"), "boost_strength": strength, "boost_country_code": _listing_cc, "boost_claimed_at": now.isoformat()}},
     )
     if not claim.matched_count:
         current = await db.listings.find_one({"id": listing_id}, {"_id": 0, "boost_until": 1, "is_boosted": 1, "status": 1}) or {}
@@ -16962,7 +17042,7 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
                 "message": "الإعلان مميز بالفعل؛ يمكن إعادة تمييزه بعد انتهاء التمييز الحالي",
                 "boost_until": current.get("boost_until")})
         raise HTTPException(409, "لا يمكن تمييز الإعلان في حالته الحالية")
-    if not is_admin and quote is not None:
+    if quote is not None:
         # Post-claim recount closes the race where two features pass
         # the pre-checks together. Re-review: a plain recount made
         # BOTH racers unclaim; earliest claim wins deterministically
@@ -16999,32 +17079,41 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
                          else "featured_inventory_cap"),
                 "message": "اكتمل حد التمييز الحالي؛ حاول بعد انتهاء تمييز قائم",
                 "quote": quote})
+    if cost < 1:
+        await db.listings.update_one(
+            {"id": listing_id, "boost_until": boost_until},
+            {"$set": {"is_boosted": False},
+             "$unset": {"boost_until": ""}})
+        raise HTTPException(422, "منتج التمييز غير متاح")
     charged = 0
     try:
-        if not is_admin and cost:
-            changed = await db.users.update_one({"id": user["id"], "coins_balance": {"$gte": cost}}, {"$inc": {"coins_balance": -cost}})
-            if not changed.modified_count:
-                raise HTTPException(402, f"رصيد الـCoins غير كافٍ لترويج الإعلان ({cost} Coins)")
-            charged = cost
+        # Atomic guarded debit: the $gte predicate is the balance
+        # check, so concurrent spends can never drive it negative;
+        # any failure below refunds and unclaims the feature.
+        # Era-guarded: frozen pre-epoch balance never funds a spend.
+        changed = await db.users.update_one({"id": user["id"], "coins_era_balance": {"$gte": cost}}, {"$inc": {"coins_balance": -cost, "coins_era_balance": -cost}})
+        if not changed.modified_count:
+            raise HTTPException(402, f"رصيد الـCoins غير كافٍ لترويج الإعلان ({cost} Coins)")
+        charged = cost
         if charged:
             # Default key must be unique per charge: the old
             # hour-bucketed key collided on unboost+re-feature
             # within the hour (charged, no ledger row).
             key = str((body or {}).get("idempotency_key")
                       or f"boost:{listing_id}:{uuid.uuid4()}")[:160]
-            _tx = await _coins_log(user["id"], "spend", -charged, "listing_boost", listing_id, key, {"product_id": product_id, "duration_hours": duration_hours, "strength": strength, "base_cost": (quote or {}).get("base_cost", cost), "discount_pct": (quote or {}).get("discount_pct", 0), "level": (quote or {}).get("level"), "scarcity_applied": bool((quote or {}).get("scarcity_applied")), "featured_share_pct": (quote or {}).get("featured_share_pct")})
+            _tx = await _coins_log(user["id"], "spend", -charged, "listing_boost", listing_id, key, {"product_id": product_id, "kind": product.get("kind"), "duration_hours": duration_hours, "strength": strength, "base_cost": (quote or {}).get("base_cost", cost), "discount_pct": (quote or {}).get("discount_pct", 0), "level": (quote or {}).get("level"), "scarcity_applied": bool((quote or {}).get("scarcity_applied")), "featured_share_pct": (quote or {}).get("featured_share_pct")})
             if _tx.get("ref_id") != listing_id:
                 # Lost a same-key race on another listing: the except
                 # path refunds and unclaims.
                 raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
     except DuplicateKeyError:
         if charged:
-            await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": charged}})
+            await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": charged, "coins_era_balance": charged}})
         await db.listings.update_one({"id": listing_id, "boost_until": boost_until}, {"$set": {"is_boosted": False}, "$unset": {"boost_until": ""}})
         raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
     except Exception:
         if charged:
-            await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": charged}})
+            await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": charged, "coins_era_balance": charged}})
         await db.listings.update_one({"id": listing_id, "boost_until": boost_until}, {"$set": {"is_boosted": False}, "$unset": {"boost_until": ""}})
         raise
     _cache_invalidate()
@@ -17032,19 +17121,14 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
 
 @api.delete("/listings/{listing_id}/boost")
 async def unboost_listing(listing_id: str, user: dict = Depends(get_current_user)):
-    raise HTTPException(410, "feature_removed")  # S06
     item = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1})
     if not item:
         raise HTTPException(404, "Listing not found")
-    if item["user_id"] != user["id"] and user.get("role") != "admin":
+    if item["user_id"] != user["id"]:
         raise HTTPException(403, "غير مصرح")
-    _as_admin = await _require_admin_for_foreign_delete(
-        user, item["user_id"])
     await db.listings.update_one(
         {"id": listing_id},
         {"$set": {"is_boosted": False}, "$unset": {"boost_until": ""}})
-    if _as_admin:
-        await _admin_log(user["id"], "listing_unboost", listing_id)
     _cache_invalidate()
     return {"ok": True, "is_boosted": False}
 
@@ -19287,6 +19371,8 @@ _OWNER_LISTING_CARD_PROJECTION = {
     "updated_at": 1,
     "views": 1,
     "favorites": 1,
+    "is_boosted": 1,
+    "boost_until": 1,
     "auction_end_at": 1,
     "expires_at": 1,
     "renew_count": 1,
@@ -28154,22 +28240,101 @@ async def admin_analytics_breakdown(days: int = 30, dimension: str = "device_typ
     return {"days": days, "dimension": dimension, "rows": rows}
 
 @admin_router.get("/referrals")
-async def admin_referrals(status: str = "", limit: int = 200):
-    raise HTTPException(410, "feature_removed")  # S06
+async def admin_referrals(status: str = "", review_status: str = "",
+                          limit: int = 200):
+    """Admin referral/review queue (Workers contract). Read-only
+    here; approve/reject is POST /admin/referrals/{id}/review.
+    No coin grant or balance edit exists anywhere."""
     limit = max(1, min(limit, 500))
     # Smoke12-B: an unknown status silently widened to "all" (the
     # contact-messages queue already rejects this); raw docs also
     # leaked internal fields (reward_transaction_id) — project.
     if status and status not in {"pending", "qualified", "rewarded", "rejected"}:
         raise HTTPException(422, "invalid_status")
+    if review_status and review_status not in {
+            "none", "flagged", "approved", "rejected"}:
+        raise HTTPException(422, "invalid_review_status")
     query = {"status": status} if status else {}
+    if review_status:
+        query["review_status"] = review_status
     return await db.referral_events.find(
         query,
-        {"_id": 0, "id": 1, "inviter_code": 1, "invitee_id": 1,
-         "status": 1, "reward_points": 1, "reward_coins": 1,
+        {"_id": 0, "id": 1, "inviter_code": 1, "code": 1,
+         "invitee_id": 1, "status": 1, "review_status": 1,
+         "risk_score": 1, "risk_reasons": 1, "reviewed_by": 1,
+         "reviewed_at": 1, "review_reason": 1,
+         "reward_points": 1, "reward_coins": 1,
          "country_code": 1, "qualification": 1, "created_at": 1,
          "qualified_at": 1, "rewarded_at": 1},
     ).sort("created_at", -1).limit(limit).to_list(length=limit)
+
+
+@admin_router.post("/referrals/{event_id}/review")
+async def admin_referral_review(event_id: str, body: dict = None,
+                                user: dict = Depends(require_admin)):
+    """Human approve/reject of a pending referral (Workers
+    phase5-admin contract). Reason is required for BOTH decisions.
+    Reject: event rejected, 0 coins, no ban. Approve: only unblocks
+    qualification — the fixed 20 is credited to the inviter by the
+    same gated qualification path, never granted by the admin."""
+    body = body if isinstance(body, dict) else {}
+    decision = body.get("decision")
+    if decision not in ("approve", "reject"):
+        raise HTTPException(422, "decision_invalid")
+    reason = str(body.get("reason") or "").strip()[:500]
+    if not reason:
+        raise HTTPException(422, "reason_required")
+    event = await db.referral_events.find_one(
+        {"id": event_id}, {"_id": 0})
+    _admin_cc = country_code_or_default(user.get("country_code"), "")
+    if not event or (_admin_cc and country_code_or_default(
+            event.get("country_code"), "SA") != _admin_cc):
+        raise HTTPException(404, "referral_not_found")
+    if event.get("status") != "pending":
+        raise HTTPException(409, "referral_not_pending")
+    now = datetime.now(timezone.utc).isoformat()
+    if decision == "reject":
+        claimed = await db.referral_events.update_one(
+            {"id": event_id, "status": "pending"},
+            {"$set": {"status": "rejected",
+                      "review_status": "rejected",
+                      "reviewed_by": user["id"],
+                      "reviewed_at": now, "review_reason": reason}})
+        if not claimed.modified_count:
+            raise HTTPException(409, "referral_not_pending")
+        await _admin_log(user["id"], "admin.referral.reject",
+                         event_id, {"reason": reason})
+        inviter = await db.users.find_one(
+            {"referral_code": event.get("inviter_code")},
+            {"_id": 0, "id": 1})
+        if inviter:
+            try:
+                await _send_user_notification(
+                    inviter["id"], title="مراجعة دعوة",
+                    body="تم رفض إحدى دعواتك بعد المراجعة.",
+                    ntype="referral_review_rejected", url="/referral",
+                    extra_data={"referral_id": event_id})
+            except Exception:
+                pass
+        return {"ok": True, "id": event_id, "status": "rejected",
+                "review_status": "rejected", "credited_coins": 0}
+    claimed = await db.referral_events.update_one(
+        {"id": event_id, "status": "pending"},
+        {"$set": {"review_status": "approved",
+                  "reviewed_by": user["id"], "reviewed_at": now,
+                  "review_reason": reason}})
+    if not claimed.modified_count:
+        raise HTTPException(409, "referral_not_pending")
+    await _admin_log(user["id"], "admin.referral.approve",
+                     event_id, {"reason": reason})
+    out = await _coins_referral_check_invitee(event["invitee_id"])
+    after = await db.referral_events.find_one(
+        {"id": event_id}, {"_id": 0, "status": 1}) or {}
+    return {"ok": True, "id": event_id,
+            "status": after.get("status", "pending"),
+            "review_status": "approved",
+            "credited_coins": int(out.get("inviter_awarded") or 0)
+            if out.get("qualified") else 0}
 
 @admin_router.get("/referrals/config")
 async def admin_referral_config():
@@ -32667,21 +32832,28 @@ async def _process_due_schedules(now_iso: str) -> int:
 
 
 async def _process_boost_expiry(now_iso: str) -> int:
-    """S06: clear EVERY legacy boost/showcase marker, elapsed or not.
+    """Clear ELAPSED earned-coins features only (owner 2026-12-30).
 
-    Boosts/showcases are removed, so a still-"active" legacy marker
-    must not keep ranking or badging a listing. Listing rows and
-    frozen economy history are kept; only the visibility markers
-    (is_boosted/boost_until/showcase_until) are cleared. The claim
-    update (is_boosted True -> False) makes concurrent workers safe.
+    A feature the owner paid earned coins for runs its full
+    package duration; only boost_until <= now is cleared. Legacy
+    showcase markers are always cleared (showcase stays removed).
+    The claim update (is_boosted True -> False, same boost_until
+    predicate) makes concurrent workers safe.
     """
+    try:
+        await db.listings.update_many(
+            {"showcase_until": {"$exists": True}},
+            {"$unset": {"showcase_until": ""}})
+    except Exception:
+        pass
     expired = 0
     cursor = db.listings.find(
-        {"is_boosted": True},
+        {"is_boosted": True, "boost_until": {"$lte": now_iso}},
         {"_id": 0, "id": 1}).limit(100)
     async for listing in cursor:
         claimed = await db.listings.update_one(
-            {"id": listing["id"], "is_boosted": True},
+            {"id": listing["id"], "is_boosted": True,
+             "boost_until": {"$lte": now_iso}},
             {"$set": {"is_boosted": False},
              "$unset": {"boost_until": "", "showcase_until": ""}})
         if getattr(claimed, "modified_count", 0):
@@ -32941,6 +33113,9 @@ async def _process_listing_lifecycle(now: datetime) -> dict:
             continue
         if not _seller_ops.reconfirm_expire_due(item, now):
             continue
+        boost_until = _seller_ops.parse_dt(item.get("boost_until"))
+        if item.get("is_boosted") and boost_until and boost_until > now:
+            continue  # earned feature still running; next sweep decides
         if _lfmt.is_auction_listing(item):
             auction_end = _trust._parse_dt(item.get("auction_end_at"))
             if not auction_end or auction_end > now:
@@ -39786,8 +39961,11 @@ async def seo_guide_data(slug: str = Query("", max_length=200)):
 
 
 # ============================================================
-# Wallet / Balance system (internal credits — no real payments yet)
-# Used for: boosting listings, premium features. Currency = SAR-equivalent credits.
+# Earned-only referral coins (owner 2026-12-30) — NOT a wallet:
+# no payments, purchase, top-up or cash value ever. Coins are
+# earned only by qualified invites and spent only on featuring /
+# upgrading the owner's own listings. Wallet handlers below stay
+# 410 behind the no_payments gate.
 # ============================================================
 class CoinsSpendIn(BaseModel):
     amount: int = Field(gt=0, le=1_000_000)
@@ -39898,14 +40076,41 @@ async def _wallet_log(user_id: str, kind: str, amount: float, description: str, 
 
 
 async def _coins_balance(user_id: str) -> int:
-    u = await db.users.find_one({"id": user_id}, {"_id": 0, "coins_balance": 1})
-    return int((u or {}).get("coins_balance") or 0)
+    """SPENDABLE referral-era balance (Workers epoch semantics).
+
+    Mongo has no migration-stamped epoch (Workers 0051), so the era
+    is materialized instead: every post-contract referral credit /
+    boost spend / expiry debit moves ``users.coins_era_balance``
+    atomically with the legacy-inclusive ``coins_balance`` total.
+    A legacy row without the era field reads 0 — its whole old
+    balance is frozen and can never fund a spend, exactly like a
+    pre-epoch Workers ledger. Ledger rows are stamped
+    ``metadata.referral_era`` so the era sum is auditable/rebuildable
+    from coins_ledger alone."""
+    u = await db.users.find_one(
+        {"id": user_id}, {"_id": 0, "coins_era_balance": 1})
+    try:
+        return max(0, int((u or {}).get("coins_era_balance") or 0))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+async def _coins_frozen_balance(user_id: str) -> int:
+    """Legacy (pre-epoch) coins: visible for audit, never spendable."""
+    u = await db.users.find_one(
+        {"id": user_id},
+        {"_id": 0, "coins_balance": 1, "coins_era_balance": 1}) or {}
+    try:
+        total = int(u.get("coins_balance") or 0)
+        era = int(u.get("coins_era_balance") or 0)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return max(0, total - era)
 
 
 async def _economy_config() -> dict:
-    # Slice A: feature products are 1h=15 / 2h=25 / 24h=100 (the old
-    # 100/250/500 Boost ladder is removed; a pre-v2 stored config
-    # cannot resurrect it). All guardrails are admin-configurable.
+    # Workers-contract packages pinned in coins_economy:
+    # boost_24h 10/24h, feature_1h 15/1h, feature_24h 30/24h.
     stored = await db.economy_config.find_one({"id": "default"}, {"_id": 0})
     return _coins_eco.normalize_economy_config(stored, _welcome_coins_amount())
 
@@ -39923,14 +40128,15 @@ async def _coins_log(user_id: str, kind: str, amount: int, purpose: str, ref_id:
                 f"coins_ledger idempotency_key {idempotency_key!r}")
     metadata = dict(metadata or {})
     created_at = datetime.now(timezone.utc)
-    if int(amount) > 0 and not metadata.get("expires_at"):
-        # Earned coins expire (default 180d). Lots written before this
-        # economy shipped have no expires_at and are grandfathered.
-        try:
-            _cfg = await _economy_config()
-        except Exception:
-            _cfg = _coins_eco.normalize_economy_config(None, 0)
-        metadata["expires_at"] = _coins_eco.lot_expiry(created_at, _cfg)
+    # Referral-era stamp + 180d lot expiry (Workers contract): the
+    # expiry sweep debits only era lots, FIFO, idempotent per lot.
+    if purpose in ("qualified_referral", "listing_boost",
+                   "coins_expiry"):
+        metadata.setdefault("referral_era", True)
+    if purpose == "qualified_referral" and amount > 0:
+        metadata.setdefault("expires_at", (
+            created_at + timedelta(
+                days=_coins_eco.COINS_EXPIRY_DAYS)).isoformat())
     doc = {"id": str(uuid.uuid4()), "user_id": user_id, "type": kind, "amount": int(amount), "purpose": purpose[:80], "ref_id": ref_id, "idempotency_key": idempotency_key, "status": "completed", "before_balance": before, "after_balance": after, "metadata": metadata, "created_at": created_at.isoformat()}
     await db.coins_ledger.insert_one(doc)
     return {k: v for k, v in doc.items() if k != "_id"}
@@ -39942,28 +40148,50 @@ async def _coin_mutation(user_id: str, amount: int, tx_type: str, purpose: str, 
     Mongo deployments without replica-set transactions use a guarded balance update
     plus a unique idempotency ledger key and compensation on duplicate insertion.
     """
-    # S06: balances are frozen. The ONLY coin movement left is
-    # returning a legacy held meetup stake to its owner; every
-    # earn/spend/hold/expiry/clawback mutation is refused here so
-    # no internal flow (publish, share, mission, sweep, admin)
-    # can mint or debit behind the 410 route gate.
-    if purpose != "meetup_stake_refund":
+    # S06 amended choke point (owner 2026-12-30), Workers contract:
+    # the ONLY coin movements are qualified-referral earn to the
+    # inviter (positive; invitee earns 0, no milestones), own-listing
+    # boost spend and 180d lot expiry (negative, era-guarded, never
+    # negative) and returning a legacy held meetup stake to its
+    # owner (frozen legacy coins, not era/spendable). Every other
+    # earn/spend/hold/clawback/grant mutation is refused here so no
+    # internal flow (welcome, publish, share, mission, admin,
+    # wallet) can mint or debit behind the gate.
+    _allowed = {
+        "qualified_referral": 1,
+        "meetup_stake_refund": 1, "listing_boost": -1,
+        "coins_expiry": -1,
+    }
+    if purpose not in _allowed or not amount \
+            or (amount > 0) != (_allowed[purpose] > 0):
         raise HTTPException(410, "feature_removed")
+    if purpose == "listing_boost":
+        allow_negative = False
     existing = await db.coins_ledger.find_one({"user_id": user_id, "idempotency_key": idempotency_key}, {"_id": 0})
     if existing:
         return existing, True
     before = await _coins_balance(user_id)
+    # Era movements move both balances; the legacy stake refund
+    # moves only the frozen-inclusive total. Debits guard on the
+    # ERA balance, so frozen pre-epoch coins can never be spent
+    # even when the legacy total would cover the charge.
+    _era = purpose != "meetup_stake_refund"
+    _inc = {"coins_balance": amount}
+    if _era:
+        _inc["coins_era_balance"] = amount
     query = {"id": user_id}
     if amount < 0 and not allow_negative:
-        query["coins_balance"] = {"$gte": abs(amount)}
-    changed = await db.users.update_one(query, {"$inc": {"coins_balance": amount}})
+        query["coins_era_balance"] = {"$gte": abs(amount)}
+    changed = await db.users.update_one(query, {"$inc": _inc})
     if not changed.modified_count:
         raise HTTPException(402, "رصيد الـCoins غير كافٍ")
-    after = before + amount
+    after = before + (amount if _era else 0)
     try:
         tx = await _coins_log(user_id, tx_type, amount, purpose, ref_id, idempotency_key, metadata, before, after)
     except DuplicateKeyError:
-        await db.users.update_one({"id": user_id}, {"$inc": {"coins_balance": -amount}})
+        await db.users.update_one(
+            {"id": user_id},
+            {"$inc": {k: -v for k, v in _inc.items()}})
         existing = await db.coins_ledger.find_one({"user_id": user_id, "idempotency_key": idempotency_key}, {"_id": 0})
         if existing:
             return existing, True
@@ -40043,10 +40271,12 @@ async def _coins_award(user_id: str, amount: int, tx_type: str,
     Ledger + idempotency reuse _coin_mutation; lot expiry is stamped
     by _coins_log. Returns {tx, awarded, capped, duplicate, ...}.
     """
-    # S06: earning is removed; award nothing, write nothing.
-    return {"tx": None, "awarded": 0, "capped": int(amount or 0),
-            "duplicate": False, "monthly_earn_cap": 0,
-            "feature_removed": True}
+    # Referral is the only earn path (owner 2026-12-30): welcome /
+    # publish / share / mission awards write nothing.
+    if purpose != "qualified_referral":
+        return {"tx": None, "awarded": 0,
+                "capped": int(amount or 0), "duplicate": False,
+                "monthly_earn_cap": 0, "feature_removed": True}
     amount = int(amount)
     cfg = await _economy_config()
     cap = int(cfg["monthly_earn_cap"])
@@ -40308,8 +40538,7 @@ async def _coins_spend_gate(user_id: str) -> dict:
 
 
 async def _coins_assert_can_spend(user: dict):
-    if user.get("role") == "admin":
-        return
+    # No admin exemption: featuring is earned-coins spend only.
     gate = await _coins_spend_gate(user["id"])
     if not gate["allowed"]:
         raise HTTPException(403, {
@@ -40322,10 +40551,18 @@ async def _coins_assert_can_spend(user: dict):
 async def _coins_on_listing_approved(
         listing: dict, now: Optional[datetime] = None,
         use_request_ip: bool = True) -> dict:
-    """Publish earn on the approval transition only: 5 capped
-    30/day + one-time milestones, pending 48h, duplicate
-    fingerprint earns nothing. Idempotent per listing."""
-    # S06: publish earning removed; write no events/fingerprints.
+    """Listing-approval transition. Publish earning is retired
+    (referral is the only earn path), but an approved listing may
+    complete this seller's own invite qualification (verified +
+    approved + 7 days), so that check still runs here."""
+    now = now or datetime.now(timezone.utc)
+    user_id = (listing or {}).get("user_id")
+    if user_id:
+        try:
+            await _coins_referral_check_invitee(user_id, now)
+            await _coins_recompute_level(user_id)
+        except Exception as exc:
+            logger.warning(f"[coins] referral check {user_id}: {exc}")
     return {"earned": 0, "reason": "feature_removed"}
     now = now or datetime.now(timezone.utc)
     listing = listing or {}
@@ -40594,8 +40831,6 @@ async def _coins_referral_award_inviter(
         metadata: dict, now: datetime) -> dict:
     """Inviter invite coins under the 200/month referral cap (and
     the same cap per network group); excess rolls to next month."""
-    # S06: referral/affiliate rewards removed.
-    return {"awarded": 0, "queued": 0, "reason": "feature_removed"}
     cfg = await _economy_config()
     month, _s, _e = _coins_eco.month_window(now)
     claim = await _claim_cap(
@@ -40634,15 +40869,18 @@ async def _coins_referral_award_inviter(
 async def _coins_referral_check_invitee(
         invitee_id: str, now: Optional[datetime] = None) -> dict:
     """Qualified invite = verified + approved listing + account
-    at least 7 days old. Pays inviter 20 + invitee 20 and inviter
-    milestones once each."""
-    # S06: referral/affiliate rewards removed; rows stay frozen.
-    return {"qualified": False, "reason": "feature_removed"}
+    at least 7 days old. Pays the INVITER 20 only (Workers
+    contract: invitee 0, no milestones). A flagged event waits for
+    human review; a rejected one never pays."""
     now = now or datetime.now(timezone.utc)
     event = await db.referral_events.find_one(
         {"invitee_id": invitee_id, "status": "pending"}, {"_id": 0})
     if not event:
         return {"qualified": False, "reason": "no_pending"}
+    if event.get("review_status") == "flagged":
+        return {"qualified": False, "reason": "flagged_for_review"}
+    if event.get("review_status") == "rejected":
+        return {"qualified": False, "reason": "review_rejected"}
     cfg = await _economy_config()
     if not cfg.get("referral_enabled", True):
         return {"qualified": False, "reason": "disabled"}
@@ -40659,11 +40897,21 @@ async def _coins_referral_check_invitee(
         return {"qualified": False, "verified": verified,
                 "approved_listings": approved, "age_ok": age_ok}
     inviter = await db.users.find_one(
-        {"referral_code": event["inviter_code"]},
-        {"_id": 0, "id": 1, "country_code": 1, "banned": 1})
+        {"referral_code": event["inviter_code"]}, {"_id": 0})
     if not inviter or inviter["id"] == invitee_id \
-            or inviter.get("banned") is True:
+            or inviter.get("banned") is True \
+            or not _coins_user_verified(inviter):
+        # Self-referral / gone / banned / unverified inviter (Workers:
+        # BOTH accounts verified): never pays.
         return {"qualified": False, "reason": "inviter_gone"}
+    # Country isolation re-checked at payout, not only at signup:
+    # event, invitee and inviter must all be the same market.
+    _cc = country_code_or_default(event.get("country_code"), "SA")
+    if (country_code_or_default(invitee.get("country_code"), "SA")
+            != _cc
+            or country_code_or_default(
+                inviter.get("country_code"), "SA") != _cc):
+        return {"qualified": False, "reason": "country_mismatch"}
     claimed = await db.referral_events.update_one(
         {"id": event["id"], "status": "pending"},
         {"$set": {"status": "qualified",
@@ -40675,36 +40923,14 @@ async def _coins_referral_check_invitee(
         {"inviter_code": event["inviter_code"],
          "status": {"$in": ["qualified", "rewarded",
                             "qualified_rollover"]}}) or 0)
-    milestone_total, thresholds = 0, []
-    for threshold, coins in _coins_eco.milestones_due(
-            cfg["referral_milestones"], qualified_count):
-        if await db.coins_milestone_claims.find_one(
-                {"user_id": inviter["id"], "kind": "referral",
-                 "threshold": threshold}, {"_id": 0, "id": 1}):
-            continue
-        try:
-            await db.coins_milestone_claims.insert_one({
-                "id": str(uuid.uuid4()), "user_id": inviter["id"],
-                "kind": "referral", "threshold": threshold,
-                "coins": coins, "listing_id": None,
-                "created_at": now.isoformat()})
-        except DuplicateKeyError:
-            continue
-        milestone_total += coins
-        thresholds.append(threshold)
-    inviter_total = int(cfg["referral_coins"]) + milestone_total
+    # Inviter only, flat 20, no milestones (Workers contract).
+    inviter_total = int(cfg["referral_coins"])
     meta = {"inviter_code": event["inviter_code"],
             "invitee_id": invitee_id,
             "qualification": "verified+approved_listing+7d",
-            "milestone_amount": milestone_total,
-            "milestone_thresholds": thresholds}
+            "milestone_amount": 0, "milestone_thresholds": []}
     inviter_out = await _coins_referral_award_inviter(
         inviter["id"], inviter_total, event["id"], meta, now)
-    invitee_out = await _coins_award_with_rollover(
-        invitee_id, int(cfg["referral_invitee_coins"]),
-        "referral_reward", "qualified_referral_invitee",
-        inviter["id"], f"referral_invitee_reward:{event['id']}",
-        meta, now)
     await db.users.update_one(
         {"id": inviter["id"]},
         {"$inc": {"referral_points": inviter_total}})
@@ -40717,16 +40943,13 @@ async def _coins_referral_check_invitee(
             "reward_points": inviter_total,
             "reward_coins": inviter_out["awarded"],
             "reward_queued": inviter_out["queued"],
-            "invitee_reward_coins": invitee_out.get("awarded", 0),
-            "milestone_amount": milestone_total,
-            "milestone_thresholds": thresholds}})
+            "invitee_reward_coins": 0,
+            "milestone_amount": 0, "milestone_thresholds": []}})
     await _coins_recompute_level(inviter["id"])
     return {"qualified": True, "inviter_awarded":
             inviter_out["awarded"], "inviter_queued":
-            inviter_out["queued"], "invitee_awarded":
-            invitee_out.get("awarded", 0),
-            "milestone": milestone_total,
-            "qualified_count": qualified_count}
+            inviter_out["queued"], "invitee_awarded": 0,
+            "milestone": 0, "qualified_count": qualified_count}
 
 
 # ---------------------------------------------------------- welcome
@@ -40789,12 +41012,10 @@ async def _coins_welcome_award(
 
 async def _coins_on_verified(user_id: str,
                              now: Optional[datetime] = None):
-    """Verification transition: welcome once + invite check +
-    level. Best-effort: never breaks the auth flow."""
-    # S06: no welcome/referral/level economy on verification.
-    return
+    """Verification transition: qualified-invite check + level.
+    No welcome coins (referral is the only earn path).
+    Best-effort: never breaks the auth flow."""
     try:
-        await _coins_welcome_award(user_id, now)
         await _coins_referral_check_invitee(user_id, now)
         await _coins_recompute_level(user_id)
     except Exception as exc:
@@ -40803,6 +41024,11 @@ async def _coins_on_verified(user_id: str,
 
 # ----------------------------------------------------- pending sweep
 async def _release_pending_award(doc: dict, now: datetime) -> dict:
+    # Only referral rollover may ever release; legacy welcome /
+    # publish pending rows stay frozen, unclaimed and unpaid.
+    if doc.get("kind") != "referral_rollover" or doc.get(
+            "purpose") not in (None, "qualified_referral"):
+        return {"released": 0, "reason": "feature_removed"}
     claimed = await db.coins_pending_awards.update_one(
         {"id": doc["id"], "status": "pending"},
         {"$set": {"status": "releasing",
@@ -40867,33 +41093,18 @@ async def _release_pending_award(doc: dict, now: datetime) -> dict:
 async def _process_coins_earn_sweep(
         now: Optional[datetime] = None,
         user_id: Optional[str] = None) -> dict:
-    """Release due publish holds + rollovers, qualify aged
-    invites. Hourly in the worker; user-scoped from coins_me."""
-    # S06: pending awards/referrals stay frozen, never released.
-    return {"publish_released": 0, "publish_clawed": 0,
-            "rollover_released": 0, "referrals_qualified": 0}
+    """Referral-only sweep (owner 2026-12-30): release due referral
+    rollovers and qualify aged invites. Publish holds / welcome
+    rollovers stay frozen forever. Hourly in the worker;
+    user-scoped from coins_me."""
     now = now or datetime.now(timezone.utc)
     counts = {"publish_released": 0, "publish_clawed": 0,
               "rollover_released": 0, "referrals_qualified": 0}
     query = {"status": {"$in": ["pending", "releasing"]},
+             "kind": "referral_rollover",
              "release_at": {"$lte": now.isoformat()}}
     if user_id:
         query["user_id"] = user_id
-    events = await db.coins_publish_events.find(
-        query, {"_id": 0}).limit(200).to_list(length=200)
-    for event in events:
-        if event.get("status") == "releasing":
-            claimed_at = _coins_eco.parse_dt(event.get("claimed_at"))
-            if claimed_at and claimed_at > now - timedelta(hours=1):
-                continue  # another releaser is on it
-            event = {**event, "status": "pending"}
-            await db.coins_publish_events.update_one(
-                {"listing_id": event["listing_id"],
-                 "status": "releasing"},
-                {"$set": {"status": "pending"}})
-        out = await _release_publish_event(event, now)
-        counts["publish_released"] += int(out.get("released") or 0)
-        counts["publish_clawed"] += int(out.get("clawed") or 0)
     pending = await db.coins_pending_awards.find(
         query, {"_id": 0}).limit(200).to_list(length=200)
     for doc in pending:
@@ -40901,8 +41112,6 @@ async def _process_coins_earn_sweep(
             claimed_at = _coins_eco.parse_dt(doc.get("claimed_at"))
             if claimed_at and claimed_at > now - timedelta(hours=1):
                 continue  # another releaser is on it
-            # Re-review: a crashed releaser left rollovers stuck in
-            # "releasing" forever (publish events already reclaim).
             doc = {**doc, "status": "pending"}
             await db.coins_pending_awards.update_one(
                 {"id": doc["id"], "status": "releasing"},
@@ -40925,55 +41134,63 @@ async def _process_coins_earn_sweep(
             counts["referrals_qualified"] += 1
     return counts
 
+async def _era_ledger_rows(user_id: str) -> list:
+    """Referral-era ledger only (epoch equivalent): legacy rows are
+    frozen and never enter lot/expiry math."""
+    rows = await db.coins_ledger.find(
+        {"user_id": user_id, "metadata.referral_era": True},
+        {"_id": 0}).sort("created_at", 1).to_list(length=10000)
+    return [r for r in rows if r.get("purpose") in (
+        "qualified_referral", "listing_boost", "coins_expiry")]
+
 
 async def _coins_expiry_state(user_id: str, cfg: dict,
                               now: Optional[datetime] = None) -> dict:
-    rows = await db.coins_ledger.find(
-        {"user_id": user_id}, {"_id": 0}).sort(
-        "created_at", 1).to_list(length=10000)
+    rows = await _era_ledger_rows(user_id)
     state = _coins_eco.expiring_summary(rows, cfg, now)
     state.pop("expired_lots", None)
     state["expiry_days"] = int(cfg["coins_expiry_days"])
     return state
 
 
-async def _process_coins_expiry(now: Optional[datetime] = None) -> dict:
-    """Hourly sweep: warn 14d (config) before a lot expires, once per
-    lot; deduct expired lots FIFO via the ledger (idempotent per lot).
-    Grandfathered lots (no metadata.expires_at) never expire."""
-    # S06: legacy balances frozen — no expiry debit, no warnings.
-    return {"warned": 0, "expired_coins": 0}
+async def _process_coins_expiry(
+        now: Optional[datetime] = None,
+        user_id: Optional[str] = None) -> dict:
+    """Hourly sweep + lazy on balance reads (Workers): warn 14d
+    before a referral-era lot expires, once per lot; debit expired
+    lots FIFO via the ledger (idempotent expiry:{lot_id}), era
+    balance only. Legacy/pre-epoch lots never expire and are never
+    debited — they stay frozen for audit."""
     now = now or datetime.now(timezone.utc)
     cfg = await _economy_config()
     horizon = now + timedelta(days=int(cfg["coins_expiry_warning_days"]))
+    _q = {"amount": {"$gt": 0}, "metadata.referral_era": True,
+          "metadata.expires_at": {"$lte": horizon.isoformat()}}
+    if user_id:
+        _q["user_id"] = user_id
     rows = await db.coins_ledger.find(
-        {"amount": {"$gt": 0},
-         "metadata.expires_at": {"$lte": horizon.isoformat()}},
-        {"_id": 0, "user_id": 1}).limit(1000).to_list(length=1000)
+        _q, {"_id": 0, "user_id": 1}).limit(1000).to_list(length=1000)
     warned = expired_coins = 0
     for user_id in {r["user_id"] for r in rows if r.get("user_id")}:
-        entries = await db.coins_ledger.find(
-            {"user_id": user_id}, {"_id": 0}).sort(
-            "created_at", 1).to_list(length=10000)
+        entries = await _era_ledger_rows(user_id)
         for lot in _coins_eco.remaining_lots(entries):
             expires = _coins_eco.parse_dt(lot.get("expires_at"))
             if expires is None or expires > horizon:
                 continue
             if expires <= now:
-                # Full lot, even if balance is lower (clawback debt):
-                # a partial deduct under the per-lot idempotency key
-                # could never finish, resurrecting expired coins
-                # against future earnings.
-                deduct = lot["remaining"]
+                deduct = min(lot["remaining"],
+                             await _coins_balance(user_id))
                 if deduct <= 0:
                     continue
-                _tx, duplicate = await _coin_mutation(
-                    user_id, -deduct, "expiry", "coins_expired",
-                    lot.get("lot_id"),
-                    f"coins_expiry:{lot.get('lot_id')}",
-                    {"expires_at": lot.get("expires_at"),
-                     "lot_remaining": lot["remaining"]},
-                    allow_negative=True)
+                try:
+                    _tx, duplicate = await _coin_mutation(
+                        user_id, -deduct, "expiry", "coins_expiry",
+                        lot.get("lot_id"),
+                        f"expiry:{lot.get('lot_id')}",
+                        {"expires_at": lot.get("expires_at"),
+                         "lot_remaining": lot["remaining"]})
+                except HTTPException:
+                    continue
                 if not duplicate:
                     expired_coins += deduct
             else:
@@ -40997,7 +41214,7 @@ async def _process_coins_expiry(now: Optional[datetime] = None) -> dict:
                     body=(f"لديك {lot['remaining']} Coins تنتهي صلاحيتها "
                           f"في {str(lot.get('expires_at'))[:10]}. "
                           "استخدمها في تمييز إعلان قبل انتهائها."),
-                    ntype="coins_expiring", url="/",
+                    ntype="coins_expiring", url="/coins",
                     extra_data={"amount": lot["remaining"],
                                 "expires_at": lot.get("expires_at")})
     return {"warned": warned, "expired_coins": expired_coins}
@@ -41005,9 +41222,21 @@ async def _process_coins_expiry(now: Optional[datetime] = None) -> dict:
 
 @api.get("/economy/config")
 async def economy_config():
-    raise HTTPException(410, "feature_removed")  # S06
+    """Fixed earned-only referral amounts/caps + feature packages.
+    Welcome/publish/share/mission keys are not exposed: those earn
+    paths do not exist. Admin config write stays 410."""
     cfg = await _economy_config()
-    return {k: cfg[k] for k in _coins_eco.ECONOMY_PUBLIC_KEYS}
+    keys = ("referral_coins", "referral_invitee_coins",
+            "referral_enabled", "referral_milestones",
+            "referral_monthly_cap", "referral_qualify_days",
+            "referral_network_monthly_cap", "monthly_earn_cap",
+            "boost_products", "concurrent_featured_limit",
+            "coins_expiry_days", "coins_expiry_warning_days")
+    out = {k: cfg[k] for k in keys}
+    out["packages"] = cfg["boost_products"]
+    out["purchasable"] = False
+    out["earn_via"] = ["referral_invite"]
+    return out
 
 
 @api.put("/admin/economy/config")
@@ -41047,7 +41276,6 @@ async def update_economy_config(body: EconomyConfigIn, user: dict = Depends(requ
 
 @api.post("/referral/open")
 async def referral_open(body: ReferralOpenIn):
-    raise HTTPException(410, "feature_removed")  # S06
     code = body.code.upper().strip()
     owner = await db.users.find_one({"referral_code": code}, {"_id": 0, "id": 1, "country_code": 1})
     if not owner: raise HTTPException(404, "رمز الإحالة غير صالح")
@@ -41154,41 +41382,33 @@ async def qualify_listing_share_open(share_id: str, body: ShareOpenIn, request: 
 
 @api.get("/coins/me")
 async def coins_me(user: dict = Depends(get_current_user)):
-    raise HTTPException(410, "feature_removed")  # S06
-    # Opportunistic Slice B maintenance: welcome on verification
-    # (catches OAuth/legacy verified accounts), due holds and
-    # rollovers release, aged invite qualification.
+    """Own earned-only referral-coins balance + recent ledger.
+    Not a wallet: no top-up/purchase/cash-out exists. Opportunistic
+    referral maintenance only (rollover release + aged invite
+    qualification); welcome/publish/share earning does not exist."""
     try:
-        await _coins_welcome_award(user["id"])
         await _process_coins_earn_sweep(user_id=user["id"])
+        await _process_coins_expiry(user_id=user["id"])
     except Exception as exc:
         logger.warning(f"[coins] coins_me sweep {user['id']}: {exc}")
     balance = await _coins_balance(user["id"])
-    ledger = await db.coins_ledger.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(50).to_list(length=50)
+    # Era ledger only (Workers): legacy rows stay frozen for audit
+    # in Mongo but never present as spendable history.
+    ledger = await db.coins_ledger.find(
+        {"user_id": user["id"], "metadata.referral_era": True},
+        {"_id": 0}).sort("created_at", -1).limit(50).to_list(length=50)
     cfg = await _economy_config()
     now = datetime.now(timezone.utc)
     earned = await _coins_month_earned(user["id"], now)
-    # Cap counter is net of clawbacks; the ledger sum is gross and
-    # overstated "earned this month" after a clawback (re-review).
     _cap_doc = await db.coins_earn_caps.find_one(
         {"user_id": user["id"],
          "month": _coins_eco.month_window(now)[0]}, {"_id": 0})
     if _cap_doc:
         earned = int(_cap_doc.get("earned") or 0)
-    _welcome_claimed = bool(await db.coins_ledger.find_one(
-        {"user_id": user["id"],
-         "idempotency_key": "welcome_coins_v1"}, {"_id": 0, "id": 1})
-        or await db.coins_pending_awards.find_one(
-            {"user_id": user["id"], "kind": "welcome_rollover",
-             "status": {"$in": ["pending", "releasing"]}},
-            {"_id": 0, "id": 1}))
     level_state = await _coins_recompute_level(user["id"])
     level = level_state["level"]
-    _pending_publish = await db.coins_publish_events.find(
-        {"user_id": user["id"], "status": {"$in": ["pending", "releasing"]}},
-        {"_id": 0, "amount": 1, "release_at": 1}).limit(100).to_list(length=100)
     _pending_rollover = await db.coins_pending_awards.find(
-        {"user_id": user["id"],
+        {"user_id": user["id"], "kind": "referral_rollover",
          "status": {"$in": ["pending", "releasing"]}},
         {"_id": 0, "amount": 1, "release_at": 1, "kind": 1}).limit(100).to_list(length=100)
     return {"balance": balance, "ledger": ledger,
@@ -41196,30 +41416,46 @@ async def coins_me(user: dict = Depends(get_current_user)):
             "level_state": level_state,
             "level_discount_pct": _coins_eco.level_discount_pct(cfg, level),
             "spend_gate": await _coins_spend_gate(user["id"]),
-            "pending_coins": sum(int(x.get("amount") or 0) for x in _pending_publish + _pending_rollover),
-            "pending_publish": _pending_publish,
+            "pending_coins": sum(int(x.get("amount") or 0) for x in _pending_rollover),
+            "pending_publish": [],
             "pending_rollover": _pending_rollover,
             "concurrent_featured_limit":
                 _coins_eco.concurrent_limit(cfg, level),
             "concurrent_featured_current":
                 await _user_featured_count(user["id"], now),
             "monthly_earned": earned,
-            "monthly_earn_cap": int(cfg["monthly_earn_cap"]),
+            "monthly_earn_cap": min(int(cfg["monthly_earn_cap"]),
+                                    int(cfg["referral_monthly_cap"])),
             "monthly_earn_remaining":
-                max(0, int(cfg["monthly_earn_cap"]) - earned),
-            "welcome_claimed": _welcome_claimed,
-            **await _coins_expiry_state(user["id"], cfg, now)}
+                max(0, min(int(cfg["monthly_earn_cap"]),
+                           int(cfg["referral_monthly_cap"])) - earned),
+            "welcome_claimed": False,
+            "referral_coins": int(cfg["referral_coins"]),
+            "referral_invitee_coins":
+                int(cfg["referral_invitee_coins"]),
+            "referral_monthly_cap":
+                int(cfg["referral_monthly_cap"]),
+            "frozen_balance": await _coins_frozen_balance(user["id"]),
+            "packages": cfg["boost_products"],
+            "boost_products": cfg["boost_products"],
+            "purchasable": False,
+            "earn_via": ["referral_invite"],
+            **{k: (await _coins_expiry_state(user["id"], cfg, now))[k]
+               for k in ("expiring_soon_amount",
+                         "expiring_soon_earliest_at",
+                         "warning_days", "expiry_days")}}
 
 
 @api.get("/coins/ledger")
 async def coins_ledger(limit: int = 50, skip: int = 0, user: dict = Depends(get_current_user)):
-    raise HTTPException(410, "feature_removed")  # S06
-    """Points-only history, newest first. Bare array (legacy shape);
-    page with limit+skip. Balance lives on GET /coins/me."""
+    """Earned-coins history, newest first. Bare array (legacy
+    shape); page with limit+skip. Balance lives on GET /coins/me."""
     limit = max(1, min(int(limit or 50), 200))
     skip = max(0, min(int(skip or 0), 100000))
-    return await db.coins_ledger.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(length=limit)
-
+    return await db.coins_ledger.find(
+        {"user_id": user["id"], "metadata.referral_era": True},
+        {"_id": 0}).sort("created_at", -1).skip(skip).limit(
+            limit).to_list(length=limit)
 
 def _welcome_coins_amount() -> int:
     """Return a bounded, server-side welcome reward without exposing cash credit."""
@@ -41258,29 +41494,40 @@ async def coins_claim_welcome_bonus(user: dict = Depends(get_current_user)):
 
 
 @api.post("/coins/spend")
-async def coins_spend(body: CoinsSpendIn, user: dict = Depends(get_current_user)):
-    raise HTTPException(410, "feature_removed")  # S06: frozen balances
-    if body.idempotency_key:
-        existing = await db.coins_ledger.find_one({"user_id": user["id"], "idempotency_key": body.idempotency_key}, {"_id": 0})
-        if existing:
-            # Smoke round 5: same key, different spend silently
-            # reported success for the old amount.
-            if int(existing.get("amount") or 0) != -body.amount or existing.get("purpose") != body.purpose:
-                raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لعملية مختلفة")
-            return {"success": True, "duplicate": True, "balance": await _coins_balance(user["id"]), "transaction": existing}
-    await _coins_assert_can_spend(user)
-    changed = await db.users.update_one({"id": user["id"], "coins_balance": {"$gte": body.amount}}, {"$inc": {"coins_balance": -body.amount}})
-    if not changed.modified_count:
-        raise HTTPException(402, "رصيد الـCoins غير كافٍ")
-    try:
-        tx = await _coins_log(user["id"], "spend", -body.amount, body.purpose, body.ref_id, body.idempotency_key)
-    except DuplicateKeyError:
-        await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": body.amount}})
-        existing = await db.coins_ledger.find_one({"user_id": user["id"], "idempotency_key": body.idempotency_key}, {"_id": 0})
-        if existing and (int(existing.get("amount") or 0) != -body.amount or existing.get("purpose") != body.purpose):
-            raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لعملية مختلفة")
-        return {"success": True, "duplicate": True, "balance": await _coins_balance(user["id"]), "transaction": existing}
-    return {"success": True, "balance": await _coins_balance(user["id"]), "transaction": tx}
+async def coins_spend(body: dict = None,
+                      user: dict = Depends(get_current_user)):
+    """POST /api/coins/spend (Workers contract): spend earned
+    referral coins ONLY on upgrading/featuring the spender's own
+    listing — the same priced core as POST /listings/{id}/boost,
+    never an arbitrary debit. Body: listing_id (required),
+    product_id or purpose/kind (boost|feature), optional
+    amount/coins/cost (must equal the server price exactly),
+    idempotency_key (required, 8-128 chars)."""
+    body = body if isinstance(body, dict) else {}
+    _allowed = {"product_id", "purpose", "kind", "listing_id",
+                "amount", "coins", "cost", "cost_coins",
+                "idempotency_key", "client_spend_id"}
+    _unknown = sorted(set(body) - _allowed)
+    if _unknown:
+        raise HTTPException(422, {"code": "unknown_fields",
+                                  "fields": _unknown})
+    _idem = body.get("idempotency_key") or body.get("client_spend_id")
+    if (body.get("idempotency_key") and body.get("client_spend_id")
+            and body["idempotency_key"] != body["client_spend_id"]):
+        raise HTTPException(422, "idempotency_key_conflict")
+    if not isinstance(_idem, str) or not 8 <= len(_idem) <= 128:
+        raise HTTPException(422, "idempotency_key_required")
+    _listing_id = body.get("listing_id")
+    if not isinstance(_listing_id, str) or not _listing_id.strip():
+        raise HTTPException(422, "listing_id_invalid")
+    if body.get("product_id") is None and not (
+            body.get("purpose") or body.get("kind")):
+        raise HTTPException(422, "purpose_invalid")
+    out = await boost_listing(
+        _listing_id.strip(), user=user,
+        body={**body, "idempotency_key": _idem})
+    return {**out, "listing_id": _listing_id.strip(),
+            "success": True}
 
 
 # NOT @admin_router: that router is included into `api` far above
@@ -41331,13 +41578,13 @@ async def wallet_topup(body: WalletTopupIn, user: dict = Depends(require_admin))
 
     Administrators grant points only, through POST /admin/coins/grant.
     """
-    raise HTTPException(410, "تم إيقاف الرصيد النقدي نهائياً؛ المنصة لا تحتفظ بأموال — منح النقاط يتم من أدوات الإدارة الخاصة بالنقاط فقط")
+    raise HTTPException(410, "تم إيقاف الرصيد النقدي نهائياً؛ المنصة لا تحتفظ بأموال ولا تبيع عملات")
 
 
 @api.post("/wallet/claim-welcome-bonus")
 async def wallet_claim_welcome_bonus(user: dict = Depends(get_current_user)):
     """Retired cash-bonus endpoint retained only to reject old clients honestly."""
-    raise HTTPException(410, "تم إيقاف مكافأة الرصيد النقدي؛ استخدم مكافأة الـCoins إن كانت مفعلة")
+    raise HTTPException(410, "تم إيقاف مكافأة الرصيد النقدي؛ العملات تُكتسب بالإحالة فقط")
 
 
 # ============================================================
@@ -41429,7 +41676,7 @@ async def wallet_spend(body: WalletSpendIn, user: dict = Depends(get_current_use
 
     Use POST /coins/spend or the listing boost flow, which charges Coins only.
     """
-    raise HTTPException(410, "تم إيقاف الإنفاق النقدي نهائياً؛ الإنفاق بالنقاط فقط عبر /coins/spend وزر الترويج")
+    raise HTTPException(410, "تم إيقاف الإنفاق النقدي نهائياً؛ عملات الإحالة المكتسبة تُصرف فقط على تمييز إعلانك")
 
 
 # ============================================================
@@ -42295,7 +42542,7 @@ async def multi_location_search(locations: str = "",
     rows = await db.listings.find(
         query, {"_id": 0, "search_blob": 0, "search_tokens": 0,
                 "search_prefixes": 0, "seo_localizations": 0},
-    ).sort([("created_at", -1), ("id", -1)]).limit(
+    ).sort([("is_boosted", -1), ("created_at", -1)]).limit(
         limit).to_list(length=limit)
     for _row in rows:
         _strip_auction_secrets(_row)

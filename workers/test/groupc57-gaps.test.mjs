@@ -60,7 +60,7 @@ const ledger = (db, id, user, cc, delta, after, reason, key) =>
   db.prepare('INSERT INTO coins_ledger (id,user_id,country_code,delta,balance_after,reason,ref_type,ref_id,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .run(id, user, cc, delta, after, reason, 'test', id, key, Date.now());
 
-test('legacy balance frozen: /api/coins/me is 410 for a member', async () => {
+test('legacy balance frozen: coins/me reads 0 for a member', async () => {
   const { db, env } = makeEnv();
   ledger(db, 'c1', 'u-EG', 'EG', 100, 100, 'welcome_bonus', 'k-eg-1');
   db.prepare("UPDATE users SET country_code='SA' WHERE id='u-EG'").run();
@@ -68,8 +68,10 @@ test('legacy balance frozen: /api/coins/me is 410 for a member', async () => {
   const tok = await token(db, 'u-EG', 'SA');
   const res = await call(env, '/api/coins/me',
     { headers: { authorization: `Bearer ${tok}` } });
-  assert.equal(res.status, 410);
-  assert.equal((await res.json()).reason, 'no_payments_policy');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.balance, 0);
+  assert.equal(body.purchasable, false);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM coins_ledger').get().n, 2);
 });
 
@@ -78,7 +80,7 @@ test('publish hook awards nothing and writes no ledger row', async () => {
   const out = await awardPublishCoins(env.DB, env,
     { sellerId: 'u-EG', country: 'EG', listingId: 'l-EG' });
   assert.deepEqual(out,
-    { awarded: 0, replayed: false, reason: 'feature_removed' });
+    { awarded: 0, replayed: false, reason: 'referral_only' });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM coins_ledger').get().n, 0);
 });
 

@@ -175,9 +175,9 @@ const profileOf = (user: Row): Row => {
   } catch { return {}; }
 };
 
-// Owner profile shape. S06: no coins_balance/coins_level/referral
-// fields — the coin/referral economy is removed and legacy balances
-// stay frozen in D1, never exposed as a spendable surface.
+// Owner profile shape. coins_balance is the spendable referral-era
+// balance only (post-epoch referral credits minus upgrade spends/
+// expiry); legacy balances stay frozen and are never exposed.
 async function presentMe(db: D1Database, user: Row): Promise<Row> {
   const profile = profileOf(user);
   const phone = typeof user.phone_e164 === 'string' ? user.phone_e164 : null;
@@ -194,6 +194,24 @@ async function presentMe(db: D1Database, user: Row): Promise<Row> {
   const identity = await one(
     "SELECT status, expires_at FROM trust_identity_verifications " +
     "WHERE user_id = ? AND country_code = ? AND kind = 'identity'");
+  const coins = await one(
+    'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger ' +
+    'WHERE user_id = ?1 AND country_code = ?2 ' +
+    "AND reason IN ('referral','boost_spend','feature_spend','expiry') " +
+    'AND created_at >= COALESCE((SELECT CAST(value_json AS INTEGER) ' +
+    'FROM economy_config WHERE country_code = ?2 ' +
+    "AND key = 'referral_coins_epoch_ms'), 0)");
+  const referral = await one(
+    'SELECT code FROM referral_profiles ' +
+    'WHERE user_id = ? AND country_code = ?');
+  const referred = await one(
+    'SELECT code FROM referral_events ' +
+    'WHERE invitee_id = ? AND country_code = ?');
+  const coinsBalance = typeof coins.balance === 'number' &&
+    Number.isSafeInteger(coins.balance)
+    ? Math.max(0, coins.balance) : 0;
+  const codeOf = (v: unknown): string | null =>
+    typeof v === 'string' && /^[A-Za-z0-9_-]{6,32}$/.test(v) ? v : null;
   const vis = typeof user.presence_visibility === 'string' &&
     ['everyone', 'contacts', 'nobody'].includes(user.presence_visibility)
     ? user.presence_visibility : null;
@@ -219,6 +237,9 @@ async function presentMe(db: D1Database, user: Row): Promise<Row> {
           updated_at: typeof resumeRow.updated_at === 'number'
             ? resumeRow.updated_at : null }
       : null,
+    coins_balance: coinsBalance,
+    referral_code: codeOf(referral.code),
+    referred_by: codeOf(referred.code),
     trust_score: typeof profile.trust_score === 'number' &&
       Number.isFinite(profile.trust_score)
       ? Math.max(0, Math.min(100, Math.round(profile.trust_score))) : 50,

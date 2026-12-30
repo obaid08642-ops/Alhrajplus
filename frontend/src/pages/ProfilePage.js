@@ -17,6 +17,8 @@ import {
 } from "@/lib/locationSelection";
 import { toast } from "sonner";
 const KycPanel = lazy(() => import("@/components/account/KycPanel"));
+const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgradeDialog"));
+import { featuredState } from "@/lib/earnedCoins";
 import { PriceAlertsPanel, VoiceCallHistoryPanel, StorefrontSettingsForm, ResendVerificationButton, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 
@@ -218,6 +220,7 @@ export default function ProfilePage() {
     const [verification, setVerification] = useState(null);
     const [offers, setOffers] = useState([]);
     const [offerBusy, setOfferBusy] = useState("");
+    const [upgradeListing, setUpgradeListing] = useState(null);
     const isAdmin = canAccessAdmin(user);
     const adminMfaRequired = adminMfaEnrollmentRequired(user);
     const safeTab = ["listings","favorites","offers"].includes(tab) ? tab : "listings";
@@ -365,6 +368,7 @@ export default function ProfilePage() {
             {/* Quick menu — Settings / About / Terms / Contact / Logout */}
             <div className="bg-[var(--surface)] rounded-3xl border border-[var(--border)] mb-6 overflow-hidden">
                 <Link to="/favorites" data-testid="menu-favorites" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Heart className="w-5 h-5 text-red-500" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("المفضلة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
+                <Link to="/coins" data-testid="menu-coins" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Sparkles className="w-5 h-5 text-amber-600" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("العملات المكتسبة والدعوات")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/price-alerts" data-testid="menu-price-alerts" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Bell className="w-5 h-5 text-amber-600" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("تنبيهات الأسعار")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/watchlist" data-testid="menu-watchlist" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Bell className="w-5 h-5 text-amber-600" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("قائمة المتابعة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/seller-dashboard" data-testid="menu-seller-dashboard" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><LayoutDashboard className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("لوحة البائع")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
@@ -460,6 +464,12 @@ export default function ProfilePage() {
                 </button>
             </div>
 
+            {upgradeListing && (
+                <Suspense fallback={null}>
+                    <EarnedCoinsUpgradeDialog listing={upgradeListing} onClose={() => setUpgradeListing(null)}
+                        onDone={(result) => setMyListings((rows) => cleanListings(rows).map((x) => x.id === upgradeListing.id ? { ...x, is_featured: true, featured_until: result.featuredUntil || x.featured_until } : x))} />
+                </Suspense>
+            )}
             {safeTab === "listings" ? (
                 safeMyListings.length === 0 ? (
                     <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)]">
@@ -476,7 +486,7 @@ export default function ProfilePage() {
                                     <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${listingStatusTone(l.status) === "positive" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : listingStatusTone(l.status) === "negative" ? "bg-red-500/10 text-red-700 dark:text-red-300" : listingStatusTone(l.status) === "info" ? "bg-sky-500/10 text-sky-700 dark:text-sky-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}>{tr(listingStatusLabelAr(l.status, l.status_label))}</span>
                                 </div>
                                 {l.status === "active" && <div className="absolute inset-x-2 bottom-6 z-10 flex gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                                    <span data-testid={`free-fair-exposure-${l.id}`} className="flex-1 bg-emerald-500/90 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{tr("ظهور مجاني عادل")}</span>
+                                    <button type="button" data-testid={`upgrade-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setUpgradeListing(l); }} className="flex-1 bg-amber-500/95 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{featuredState(l).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}</button>
                                 </div>}
                                 <button data-testid={`del-listing-${l.id}`} aria-label={tr("حذف الإعلان")} onClick={() => removeListing(l.id)} className="absolute top-2 left-2 z-20 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
                                     <Trash2 className="w-3.5 h-3.5" />

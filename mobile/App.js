@@ -71,6 +71,7 @@ const getOffersScreen = () => require("./src/screens/OffersScreen").default;
 const getPhoneVerificationScreen = () => require("./src/screens/PhoneVerificationScreen").default;
 const getListingDetailScreen = () => require("./src/screens/ListingDetailScreen").default;
 const getProfileScreen = () => require("./src/screens/ProfileScreen").default;
+const getCoinsScreen = () => require("./src/screens/CoinsScreen").default;
 const getPostScreen = () => require("./src/screens/PostScreen").default;
 const getChatScreen = () => require("./src/screens/ChatScreen").default;
 const getMapScreen = () => require("./src/screens/MapScreen").default;
@@ -248,6 +249,7 @@ function Navigation() {
                 Auctions: "auctions",
                 Deals: "deals",
                 MyListings: "my-listings",
+                Coins: "coins",
                 SellerDashboard: "seller-dashboard",
                 MyReports: "my-reports",
                 // Admin is web-only (parity decision): no mobile
@@ -327,6 +329,7 @@ function Navigation() {
                 <Stack.Screen name="Favorites" getComponent={getFavoritesScreen} options={{ title: t("المفضلة") }} />
                 <Stack.Screen name="Watchlist" getComponent={getWatchlistScreen} options={{ title: t("قائمة المتابعة") }} />
                 <Stack.Screen name="MyListings" getComponent={getMyListingsScreen} options={{ title: t("إعلاناتي") }} />
+                <Stack.Screen name="Coins" getComponent={getCoinsScreen} options={{ title: t("العملات المكتسبة والدعوات") }} />
                 <Stack.Screen name="SellerDashboard" getComponent={getSellerDashboardScreen} options={{ title: t("لوحة البائع") }} />
                 <Stack.Screen name="MyReports" getComponent={getMyReportsScreen} options={{ title: t("بلاغاتي") }} />
                 <Stack.Screen name="Viewings" getComponent={getViewingsScreen} options={{ title: t("مواعيد المعاينة") }} />

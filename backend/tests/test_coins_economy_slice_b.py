@@ -1,10 +1,9 @@
-"""Slice B coins economy: earning, invites, welcome, share,
-levels/discounts, anti-farming (COINS-ECONOMY-AR.md sections
-4, 5, 7). Publish 5/approved cap 30/day + milestones, 48h hold,
-7d clawback, duplicate fingerprint; qualified invites 20/20 +
-milestones cap 200/mo rollover; welcome 30 once; share 1 cap
-10/day; levels 1-4 with 10/15% feature discounts; spend locked
-until verified + approved listing.
+"""Slice B coins economy: referral earning, levels, anti-farming.
+Owner 2026-12-30 / Workers contract: qualified invites pay the
+inviter 20 only (invitee 0, no milestones), cap 200/mo rollover,
+the ONLY earn path; publish / welcome / share earning is retired
+(asserted zero/410 below); levels 1-4 are a display signal (no
+feature discounts); spend locked until verified + approved listing.
 """
 import asyncio
 import os
@@ -38,7 +37,8 @@ def run(coro):
 
 async def _user(db, uid="seller", balance=0, **extra):
     doc = {"id": uid, "name": uid, "country_code": "SA",
-           "coins_balance": balance, "email_verified": True,
+           "coins_balance": balance, "coins_era_balance": balance,
+           "email_verified": True,
            "created_at": (NOW - timedelta(days=30)).isoformat(),
            "referral_code": f"REF-{uid}".upper()}
     doc.update(extra)
@@ -65,8 +65,6 @@ async def _balance(db, uid="seller"):
 
 
 # ------------------------------------------------------------ publish
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_publish_pending_48h_then_releases(db):
     async def go():
         await _user(db)
@@ -85,8 +83,6 @@ def test_publish_pending_48h_then_releases(db):
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_publish_daily_cap_30_and_milestone_once(db):
     async def go():
         await _user(db)
@@ -99,17 +95,15 @@ def test_publish_daily_cap_30_and_milestone_once(db):
     run(go())
 
 
-def test_publish_milestones_ladder_pure():
-    cfg = eco.normalize_economy_config(None, 30)
-    assert eco.milestones_due(cfg["publish_milestones"], 250) == [
-        (5, 25), (10, 50), (25, 100), (50, 200), (100, 400),
-        (250, 800)]
-    assert eco.milestones_due(cfg["referral_milestones"], 50) == [
-        (5, 50), (10, 120), (25, 300), (50, 700)]
+def test_no_milestones_in_contract():
+    cfg = eco.normalize_economy_config(
+        {"publish_milestones": {"5": 25},
+         "referral_milestones": {"5": 50}}, 30)
+    assert cfg["publish_milestones"] == {}
+    assert cfg["referral_milestones"] == {}
+    assert eco.milestones_due(cfg["referral_milestones"], 50) == []
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_duplicate_fingerprint_no_reearn(db):
     async def go():
         await _user(db)
@@ -121,8 +115,6 @@ def test_duplicate_fingerprint_no_reearn(db):
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_clawback_pending_and_released_within_7d(db):
     async def go():
         await _user(db, balance=5)
@@ -139,8 +131,6 @@ def test_clawback_pending_and_released_within_7d(db):
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_pending_not_released_while_moderation_pending(db):
     async def go():
         await _user(db)
@@ -172,42 +162,77 @@ async def _invite(db, invitee="invitee", inviter="inviter",
         await server._coins_on_listing_approved(doc, NOW)
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
-def test_invite_qualification_triple_gate_20_20(db):
+def test_invite_qualification_triple_gate_inviter_only(db):
     async def go():
-        await _user(db, "inviter", balance=7)
-        await _user(db, "invitee", balance=3)
-        await db.referral_events.insert_one({
-            "id": "ref1", "invitee_id": "invitee",
-            "inviter_code": "REF-INVITER", "status": "pending",
-            "created_at": (NOW - timedelta(days=30)).isoformat()})
-        out = await server._coins_referral_check_invitee(
-            "invitee", NOW)
+        # Email alone (old rule) no longer pays.
+        await _invite(db, approved=False)
+        out = await server._coins_referral_check_invitee("invitee", NOW)
         assert out["qualified"] is False
-        assert await _balance(db, "inviter") == 7
-        assert await _balance(db, "invitee") == 3
-        row = await db.referral_events.find_one({"id": "ref1"})
-        assert row["status"] == "pending"  # frozen audit row
+        assert await _balance(db, "inviter") == 0
+        # Approved listing but account too young: still pending.
+        await db.users.update_one(
+            {"id": "invitee"},
+            {"$set": {"created_at": NOW.isoformat()}})
+        doc = await _listing(db, "ad-1", uid="invitee")
+        await server._coins_on_listing_approved(doc, NOW)
+        out = await server._coins_referral_check_invitee("invitee", NOW)
+        assert out["qualified"] is False and out["age_ok"] is False
+        # All three conditions: 20 inviter, 0 invitee, once.
+        await db.users.update_one(
+            {"id": "invitee"},
+            {"$set": {"created_at":
+                      (NOW - timedelta(days=8)).isoformat()}})
+        out = await server._coins_referral_check_invitee("invitee", NOW)
+        assert out["qualified"] is True
+        assert out["inviter_awarded"] == 20
+        assert out["invitee_awarded"] == 0
+        assert await _balance(db, "inviter") == 20
+        assert await _balance(db, "invitee") == 0
+        out = await server._coins_referral_check_invitee("invitee", NOW)
+        assert out["qualified"] is False
+        assert await _balance(db, "inviter") == 20
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
-def test_invite_milestone_and_monthly_cap_rollover(db):
+def test_invite_monthly_cap_rollover_no_milestone(db):
     async def go():
-        await _user(db, "inviter", balance=0)
-        out = await server._coins_referral_award_inviter(
-            "inviter", 500, "ref1", {}, NOW)
-        assert out["awarded"] == 0
-        assert await _balance(db, "inviter") == 0
-        assert await db.coins_pending_awards.count_documents({}) == 0
+        await _user(db, "inviter")
+        # Pre-claim most of this month's referral cap.
+        month, _s, _e = eco.month_window(NOW)
+        await db.coins_cap_counters.insert_one({
+            "id": "seed", "kind": "referral_month",
+            "scope": "inviter", "period": month, "used": 190})
+        for i in range(5):
+            invitee = f"inv{i}"
+            await _user(
+                db, invitee,
+                created_at=(NOW - timedelta(days=9)).isoformat())
+            await db.referral_events.insert_one({
+                "id": f"ref-{i}", "inviter_code": "REF-INVITER",
+                "invitee_id": invitee, "status": "pending",
+                "country_code": "SA",
+                "created_at": (NOW - timedelta(days=9)).isoformat()})
+            doc = await _listing(db, f"ad-{i}", uid=invitee)
+            await server._coins_on_listing_approved(doc, NOW)
+        # 5 qualified: 5x20 = 100 intended, no milestone; cap room
+        # was 10, so 10 now and 90 rolls to next month.
+        assert await _balance(db, "inviter") == 10
+        pending = await db.coins_pending_awards.find(
+            {"user_id": "inviter", "kind": "referral_rollover",
+             "status": "pending"}).to_list(length=20)
+        assert sum(p["amount"] for p in pending) == 90
+        event = await db.referral_events.find_one({"id": "ref-4"})
+        assert event["milestone_amount"] == 0
+        assert event["invitee_reward_coins"] == 0
+        # Next month sweep releases the rollover (cap resets).
+        nxt = server._next_month_start(NOW) + timedelta(days=1)
+        sweep = await server._process_coins_earn_sweep(nxt)
+        assert sweep["rollover_released"] == 90
+        assert await _balance(db, "inviter") == 100
     run(go())
 
 
 # ----------------------------------------------------- welcome / share
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_welcome_30_once_on_verification(db):
     async def go():
         await _user(db, "newbie", phone_verified=True)
@@ -222,8 +247,6 @@ def test_welcome_30_once_on_verification(db):
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_share_open_1_cap_10_day(db, monkeypatch):
     async def no_user(_request):
         return None
@@ -250,8 +273,6 @@ def test_share_open_1_cap_10_day(db, monkeypatch):
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_share_network_group_cap(db, monkeypatch):
     async def no_user(_request):
         return None
@@ -294,35 +315,63 @@ def test_levels_computation_pure():
     assert eco.compute_level(**{**base, "qualified_invites": 25}) == 4
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
-def test_level_maintained_and_discount_in_feature_pricing(db):
+def test_level_maintained_no_discount_exact_price(db):
     async def go():
-        user = await _user(db, balance=100)
-        await _listing(db, "l1")
-        with pytest.raises(HTTPException) as exc:
-            await server.boost_quote("l1", user=user)
-        assert exc.value.status_code == 410
-        with pytest.raises(HTTPException) as exc:
-            await server.boost_listing("l1", user, {})
-        assert exc.value.status_code == 410
-        assert await _balance(db) == 100
+        user = await _user(db, balance=1000)
+        for i in range(50):
+            await _listing(db, f"l{i}")
+        for i in range(3):
+            await db.ratings.insert_one({
+                "id": f"r{i}", "author_id": f"a{i}",
+                "seller_id": "seller", "stars": 5,
+                "country_code": "SA"})
+        state = await server._coins_recompute_level("seller")
+        assert state["level"] == 3
+        doc = await db.users.find_one({"id": "seller"})
+        assert doc["coins_level"] == 3
+        quote = await server.boost_quote(
+            "l0", product_id="feature_24h", user=user)
+        q = quote["quote"]
+        # Workers contract: no level discount, exact package price.
+        assert q["level"] == 3 and q["discount_pct"] == 0
+        assert q["base_cost"] == 30 and q["final_cost"] == 30
+        assert q["concurrent_limit"] == 3
+        out = await server.boost_listing(
+            "l0", user=user,
+            body={"product_id": "feature_24h",
+                  "idempotency_key": "disc-1", "expected_cost": 30})
+        assert out["charged_coins"] == 30
+        # L4 ambassador: 25 qualified invites, still exact price.
+        for i in range(25):
+            await db.referral_events.insert_one({
+                "id": f"ref-{i}", "inviter_code": "REF-SELLER",
+                "invitee_id": f"inv{i}", "status": "rewarded"})
+        state = await server._coins_recompute_level("seller")
+        assert state["level"] == 4
+        quote = await server.boost_quote(
+            "l1", product_id="feature_1h", user=user)
+        q = quote["quote"]
+        assert q["discount_pct"] == 0 and q["final_cost"] == 15
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
-def test_new_account_cannot_spend_until_verified_and_approved(db):
+def test_coins_spend_only_own_listing_upgrade(db):
     async def go():
         user = await _user(db, balance=100)
-        # Nobody can spend, verified or not: surface removed.
+        await _listing(db, "l1")
+        # Arbitrary debit (no listing/product) is refused 422.
         with pytest.raises(HTTPException) as exc:
             await server.coins_spend(
-                server.CoinsSpendIn(amount=5, purpose="boost",
-                                    idempotency_key="spend-0001"),
-                user)
-        assert exc.value.status_code == 410
+                {"amount": 5, "purpose": "boost",
+                 "idempotency_key": "spend-0001"}, user)
+        assert exc.value.status_code == 422
         assert await _balance(db) == 100
+        # Own-listing upgrade via spend works at the exact price.
+        out = await server.coins_spend(
+            {"listing_id": "l1", "product_id": "feature_1h",
+             "idempotency_key": "spend-0002"}, user)
+        assert out["charged_coins"] == 15
+        assert await _balance(db) == 85
     run(go())
 
 
@@ -330,14 +379,15 @@ def test_config_defaults_slice_b(db):
     cfg = run(server._economy_config())
     assert cfg["welcome_coins"] == 30
     assert cfg["referral_coins"] == 20
-    assert cfg["referral_invitee_coins"] == 20
+    assert cfg["referral_invitee_coins"] == 0
     assert cfg["share_open_coins"] == 1
     assert cfg["share_daily_cap"] == 10
     assert cfg["publish_coins"] == 5
     assert cfg["publish_daily_cap"] == 30
     assert cfg["publish_hold_hours"] == 48
     assert cfg["referral_monthly_cap"] == 200
-    assert cfg["level_discounts"] == {"3": 10, "4": 15}
+    assert cfg["level_discounts"] == {}
+    assert cfg["coins_expiry_days"] == 180
 
 
 def test_poisoned_ledger_rows_do_not_crash_lot_replay():

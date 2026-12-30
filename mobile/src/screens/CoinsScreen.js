@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator, Alert, RefreshControl, ScrollView, Share,
+  StyleSheet, Text, TouchableOpacity, View,
+} from "react-native";
+import { Coins as CoinsIcon, Gift, Share2, Sparkles, Users } from "lucide-react-native";
+import api from "../api";
+import { useAuth } from "../AuthContext";
+import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
+import { SITE_URL } from "../siteConfig";
+import {
+  fill, inviteLink, normalizeCoinsMe, normalizeEconomyConfig,
+  normalizeLedger, normalizeReferral, purposeLabelKey,
+} from "../earnedCoins";
+
+// Earned-only coins + referral screen (NOT a wallet; mobile twin of
+// web CoinsPage): balance, ledger, invite link/code, referral counts
+// and the exact server-defined reward. No purchase/top-up/payment UI.
+export default function CoinsScreen({ navigation }) {
+  const { user } = useAuth();
+  const { t, lang } = useI18n();
+  const { palette } = useThemeMode();
+  const locale = { ar: "ar-SA", en: "en-US", fr: "fr-FR", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD" }[lang] || "en-US";
+  const num = (v) => Number(v || 0).toLocaleString(locale);
+  const dateTime = (iso) => (iso
+    ? new Date(iso).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : "");
+
+  const [coins, setCoins] = useState(null);
+  const [referral, setReferral] = useState(null);
+  const [ledger, setLedger] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const seqRef = useRef(0);
+
+  const load = useCallback(async (showSpinner = true) => {
+    if (!user) return;
+    const seq = ++seqRef.current;
+    if (showSpinner) setLoading(true);
+    const [coinsRes, referralRes, ledgerRes] = await Promise.allSettled([
+      api.get("/coins/me"),
+      api.get("/referral/me"),
+      api.get("/coins/ledger", { params: { limit: 100 } }),
+    ]);
+    if (seq !== seqRef.current) return;
+    let normalized = coinsRes.status === "fulfilled"
+      ? normalizeCoinsMe(coinsRes.value?.data) : null;
+    const ref = referralRes.status === "fulfilled"
+      ? normalizeReferral(referralRes.value?.data) : null;
+    if (normalized && normalized.rewardCoins === null && ref?.rewardCoins != null) {
+      normalized = { ...normalized, rewardCoins: ref.rewardCoins,
+        inviteeRewardCoins: normalized.inviteeRewardCoins ?? ref.inviteeRewardCoins };
+    }
+    if (normalized && normalized.rewardCoins === null) {
+      try {
+        const cfg = normalizeEconomyConfig((await api.get("/economy/config")).data);
+        if (seq !== seqRef.current) return;
+        normalized = { ...normalized, rewardCoins: cfg.rewardCoins,
+          inviteeRewardCoins: normalized.inviteeRewardCoins ?? cfg.inviteeRewardCoins };
+      } catch (_) { /* reward unknown: shown as — */ }
+    }
+    setCoins(normalized);
+    setReferral(ref);
+    setLedger(ledgerRes.status === "fulfilled"
+      ? normalizeLedger(ledgerRes.value?.data) : null);
+    setLoadError(!normalized && !ref);
+    setLoading(false);
+    setRefreshing(false);
+  }, [user]);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (!user) {
+    return (
+      <View testID="coins-guest" style={[styles.center, { backgroundColor: palette.bg }]}>
+        <CoinsIcon size={44} color={palette.textMuted} />
+        <Text style={[styles.guestText, { color: palette.textMuted }]}>
+          {t("سجّل دخولك لعرض عملاتك المكتسبة ودعواتك")}
+        </Text>
+        <TouchableOpacity testID="coins-guest-login-btn" accessibilityRole="button"
+          accessibilityLabel={t("تسجيل الدخول")}
+          onPress={() => { try { navigation?.navigate?.("Login", { returnTo: "Coins" }); } catch (_) {} }}
+          style={[styles.primaryBtn, { backgroundColor: palette.primary }]}>
+          <Text style={styles.primaryBtnText}>{t("تسجيل الدخول")}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const link = inviteLink(referral, SITE_URL);
+  const shareLink = async () => {
+    if (!link) return;
+    try {
+      await Share.share({ message: link, url: link });
+    } catch (_) {
+      try { Alert.alert(t("خطأ"), t("تعذر نسخ رابط الدعوة")); } catch (_) {}
+    }
+  };
+
+  return (
+    <ScrollView testID="coins-screen" style={{ backgroundColor: palette.bg }}
+      contentContainerStyle={styles.content}
+      refreshControl={(
+        <RefreshControl refreshing={refreshing}
+          onRefresh={() => { setRefreshing(true); load(false); }} />
+      )}>
+      <Text style={[styles.h1, { color: palette.text }]}>{t("العملات المكتسبة والدعوات")}</Text>
+      <Text style={[styles.sub, { color: palette.textMuted }]}>
+        {t("عملات مكتسبة فقط بالإحالة والدعوة — لا شراء ولا شحن ولا محفظة نقدية.")}
+      </Text>
+
+      {loadError && (
+        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: "#EF4444" }]}
+          accessibilityRole="alert" testID="coins-load-error">
+          <Text style={{ color: palette.text }}>
+            {t("تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى.")}
+          </Text>
+          <TouchableOpacity accessibilityRole="button" onPress={() => load()}
+            style={[styles.primaryBtn, { backgroundColor: palette.primary, marginTop: 10, alignSelf: "flex-start" }]}>
+            <Text style={styles.primaryBtnText}>{t("إعادة المحاولة")}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <View style={[styles.balanceCard, { borderColor: "rgba(245,158,11,0.5)" }]} testID="coins-balance-card">
+        <View style={styles.row}>
+          <CoinsIcon size={20} color="#B45309" />
+          <Text style={{ color: palette.text }}>{t("رصيد العملات المكتسبة")}</Text>
+        </View>
+        <Text style={styles.balance} testID="coins-balance">
+          {loading ? "—" : coins?.balance != null ? num(coins.balance) : "—"}
+        </Text>
+        <TouchableOpacity testID="coins-upgrade-link" accessibilityRole="button"
+          accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}
+          onPress={() => { try { navigation?.navigate?.("MyListings"); } catch (_) {} }}
+          style={styles.upgradeBtn}>
+          <Sparkles size={16} color="#fff" />
+          <Text style={styles.primaryBtnText}>{t("ترقية الإعلان بالعملات المكتسبة")}</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]} testID="referral-card">
+        <View style={styles.row}>
+          <Gift size={20} color={palette.primary} />
+          <Text style={[styles.h2, { color: palette.text }]}>{t("رابط الدعوة")}</Text>
+        </View>
+        <View style={[styles.row, { marginTop: 10 }]}>
+          <Users size={16} color={palette.primary} />
+          <Text style={{ color: palette.text, flex: 1 }} testID="referral-reward">
+            {coins?.rewardCoins != null
+              ? fill(t("مكافأة الدعوة المؤهلة: {n} عملة لك"), { n: num(coins.rewardCoins) })
+              : "—"}
+            {coins?.inviteeRewardCoins > 0
+              ? ` · ${fill(t("ومكافأة صديقك: {n} عملة"), { n: num(coins.inviteeRewardCoins) })}`
+              : ""}
+          </Text>
+        </View>
+        <Text style={{ color: palette.text, marginTop: 8 }} testID="referral-counts">
+          {t("عدد الإحالات")}: {referral ? num(referral.invitedCount) : "—"}
+          {referral?.qualifiedCount != null
+            ? ` · ${t("إحالات مؤهلة")}: ${num(referral.qualifiedCount)}` : ""}
+        </Text>
+        {!!referral?.code && (
+          <Text style={{ color: palette.textMuted, marginTop: 8 }}>
+            {t("كود الدعوة")}:{" "}
+            <Text style={{ color: palette.primary, fontWeight: "900" }} testID="referral-code">
+              {referral.code}
+            </Text>
+          </Text>
+        )}
+        <View style={[styles.linkBox, { backgroundColor: palette.surfaceElevated, borderColor: palette.border }]}>
+          <Text numberOfLines={1} style={{ color: palette.text, fontSize: 12 }} testID="referral-link">
+            {link || "—"}
+          </Text>
+        </View>
+        <TouchableOpacity testID="share-referral-link-btn" accessibilityRole="button"
+          accessibilityLabel={t("مشاركة رابط الدعوة")} disabled={!link}
+          accessibilityState={{ disabled: !link }}
+          onPress={shareLink}
+          style={[styles.primaryBtn, { backgroundColor: palette.primary, marginTop: 10 },
+            !link && { opacity: 0.5 }]}>
+          <Share2 size={16} color="#fff" />
+          <Text style={styles.primaryBtnText}>{t("مشاركة رابط الدعوة")}</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, padding: 0, overflow: "hidden" }]} testID="coins-ledger">
+        <Text style={[styles.h2, { color: palette.text, padding: 16, paddingBottom: 8 }]}>
+          {t("سجل العملات المكتسبة")}
+        </Text>
+        {loading ? (
+          <ActivityIndicator size="large" color={palette.primary} style={{ marginVertical: 24 }} />
+        ) : !ledger ? (
+          <Text style={[styles.empty, { color: palette.textMuted }]}>
+            {t("تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى.")}
+          </Text>
+        ) : ledger.length === 0 ? (
+          <Text style={[styles.empty, { color: palette.textMuted }]}>{t("لا توجد حركات بعد")}</Text>
+        ) : ledger.map((tx) => (
+          <View key={tx.id} testID={`coins-tx-${tx.id}`}
+            style={[styles.txRow, { borderTopColor: palette.border }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: palette.text, fontWeight: "700" }} numberOfLines={1}>
+                {t(purposeLabelKey(tx))}
+              </Text>
+              <Text style={{ color: palette.textMuted, fontSize: 10 }}>{dateTime(tx.createdAt)}</Text>
+            </View>
+            <Text style={{ fontWeight: "900", fontSize: 16,
+              color: tx.amount > 0 ? "#059669" : "#DC2626" }}>
+              {tx.amount > 0 ? "+" : ""}{num(tx.amount)}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 16, paddingBottom: 120 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 },
+  guestText: { fontSize: 15, fontWeight: "700", textAlign: "center" },
+  h1: { fontSize: 20, fontWeight: "900", marginBottom: 4 },
+  h2: { fontSize: 16, fontWeight: "900" },
+  sub: { fontSize: 12, lineHeight: 18, marginBottom: 16 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  card: { borderWidth: 1, borderRadius: 20, padding: 16, marginBottom: 16 },
+  balanceCard: {
+    borderWidth: 1, borderRadius: 24, padding: 20, marginBottom: 16,
+    backgroundColor: "rgba(245,158,11,0.1)",
+  },
+  balance: { fontSize: 42, fontWeight: "900", color: "#B45309", marginVertical: 6 },
+  upgradeBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start",
+    backgroundColor: "#F59E0B", borderRadius: 999, paddingHorizontal: 16,
+    paddingVertical: 10, marginTop: 8,
+  },
+  primaryBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start",
+    borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10,
+  },
+  primaryBtnText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  linkBox: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginTop: 12 },
+  empty: { textAlign: "center", fontSize: 12, padding: 24 },
+  txRow: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1,
+  },
+});

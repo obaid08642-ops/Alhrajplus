@@ -1,5 +1,5 @@
-// S06: legacy coin balances are frozen per-country audit data; the
-// balance surface is 410 and publishing awards nothing.
+// Legacy coin balances are frozen per-country audit data; the
+// earned-only balance reads 0 for them and publishing awards nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -44,7 +44,7 @@ const ledger = (db, id, user, cc, delta, after, key) =>
   db.prepare('INSERT INTO coins_ledger (id,user_id,country_code,delta,balance_after,reason,ref_type,ref_id,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .run(id, user, cc, delta, after, 'welcome_bonus', 'test', id, key, Date.now());
 
-test('legacy balance frozen: /api/coins/me is 410, rows untouched', async () => {
+test('legacy balance frozen: coins/me reads 0, rows untouched', async () => {
   const { db, env } = makeEnv();
   ledger(db, 'c1', 'u-EG', 'EG', 100, 100, 'k-eg-1');
   db.prepare("UPDATE users SET country_code='SA' WHERE id='u-EG'").run();
@@ -56,8 +56,10 @@ test('legacy balance frozen: /api/coins/me is 410, rows untouched', async () => 
   const req = new Request('https://example.test/api/coins/me',
     { headers: { authorization: `Bearer ${tok}` } });
   const res = await handlePhase5CoinsRoute(req, env, new URL(req.url));
-  assert.equal(res.status, 410);
-  assert.equal((await res.json()).code, 'feature_removed');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.balance, 0);
+  assert.equal(body.purchasable, false);
   // Frozen: neither country's legacy rows moved or vanished.
   assert.equal(db.prepare(
     "SELECT COALESCE(SUM(delta),0) AS b FROM coins_ledger WHERE country_code='EG'").get().b, 100);
@@ -71,7 +73,7 @@ test('publish hook awards nothing and writes no ledger row', async () => {
     const out = await awardPublishCoins(env.DB, env,
       { sellerId: 'u-EG', country: 'EG', listingId: 'l-EG' });
     assert.deepEqual(out,
-      { awarded: 0, replayed: false, reason: 'feature_removed' });
+      { awarded: 0, replayed: false, reason: 'referral_only' });
   }
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM coins_ledger').get().n, 0);
 });

@@ -64,9 +64,11 @@ describe("formerly hardcoded labels go through tr()", () => {
     for (const label of ["أقدم من شهر", "أقدم من شهرين", "أقدم من 6 أشهر", "أقدم من سنة", "أقدم من 5 سنوات", "كل الحالات", "نشط", "مباع", "موقوف"]) { // i18n-data: dictionary keys / language autonyms under test, not UI copy
       expect(lifecycle).toContain(`{tr("${label}")}`);
     }
-    // S06: economy/referral admin surfaces are removed, not relabelled.
+    // S06 amendment: read-only earned-coins/referral review exists;
+    // the old grant/config economy panels stay deleted.
     expect(fs.existsSync(path.join(SRC, "components/admin/ReferralsPanel.js"))).toBe(false);
     expect(fs.existsSync(path.join(SRC, "components/admin/EconomyPanel.js"))).toBe(false);
+    expect(fs.existsSync(path.join(SRC, "components/admin/CoinsReferralsPanel.js"))).toBe(true);
     const visitors = read("components/admin/VisitorsPanel.js");
     for (const label of ["24 ساعة", "7 أيام", "30 يومًا", "90 يومًا", "كل الأجهزة", "جوال", "جهاز لوحي", "كمبيوتر"]) { // i18n-data: dictionary keys / language autonyms under test, not UI copy
       expect(visitors).toContain(`{tr("${label}")}`);

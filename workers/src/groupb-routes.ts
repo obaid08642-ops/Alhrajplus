@@ -3,7 +3,8 @@
 //   GET    /api/listings/reconfirm-due
 //   GET    /api/listings/trending
 //   POST   /api/listings/{id}/shares
-//   (S06: /api/listings/{id}/boost* removed — explicit 410)
+//   POST|DELETE /api/listings/{id}/boost, GET .../boost/quote
+//   (owned by phase5-coins: earned referral coins only)
 //   PUT|GET /api/listings/{id}/car-timeline
 //   POST   /api/listings/{id}/confirm-availability
 //   PUT|GET|DELETE /api/listings/{id}/moving-mode
@@ -284,6 +285,7 @@ const COLUMNS =
   'l.show_phone, l.sort_at, l.published_at, l.renewed_at, l.expires_at, ' +
   'l.created_at, l.updated_at, l.deleted_at, l.version, ' +
   'l.availability_confirmed_at, l.reconfirm_prompted_at, ' +
+  'l.boosted_until, l.boost_kind, l.boost_strength, ' +
   '(u.phone_e164 IS NOT NULL) AS seller_has_phone, ' +
   'c.slug AS category_slug, c.parent_id AS category_parent_id';
 const FROM =
@@ -466,6 +468,10 @@ function cleanListingRow(
     availability_confirmed_at: timeOrNull(raw.availability_confirmed_at),
     reconfirm_prompted_at: timeOrNull(raw.reconfirm_prompted_at),
     seller_has_phone: flagOf(raw.seller_has_phone),
+    boosted_until: timeOrNull(raw.boosted_until),
+    boost_kind: raw.boost_kind === 'boost' || raw.boost_kind === 'feature'
+      ? raw.boost_kind : null,
+    boost_strength: intIn(raw.boost_strength, 0, 10) ?? 0,
     category_slug: categorySlug, category_parent_id: parentId,
   } as GroupBListingRow;
 }
