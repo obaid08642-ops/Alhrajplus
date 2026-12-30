@@ -86,6 +86,7 @@ const getMyListingsScreen = () => require("./src/screens/OtherScreens").MyListin
 const getDealsScreen = () => require("./src/screens/OtherScreens").DealsScreen;
 const getAuctionsScreen = () => require("./src/screens/AuctionsScreen").default;
 const getAIAssistantScreen = () => require("./src/screens/AIAssistantScreen").default;
+const getBuyingAgentScreen = () => require("./src/screens/BuyingAgentScreen").default;
 const getBuyRequestsScreen = () => require("./src/screens/WorkflowScreens").BuyRequestsScreen;
 const getSupportTicketsScreen = () => require("./src/screens/WorkflowScreens").SupportTicketsScreen;
 const getMyApplicationsScreen = () => require("./src/screens/JobsScreens").MyApplicationsScreen;
@@ -96,6 +97,9 @@ const getMyReportsScreen = () => require("./src/screens/SellerOpsScreens").MyRep
 const getViewingsScreen = () => require("./src/screens/TrustScreens").ViewingsScreen;
 const getGuidesScreen = () => require("./src/screens/TrustScreens").GuidesScreen;
 const getAdjacentScreen = () => require("./src/screens/AdjacentScreens").AdjacentScreen;
+const getFreeSectionScreen = () => require("./src/screens/FreeGrowthScreens").FreeSectionScreen;
+const getEntitiesScreen = () => require("./src/screens/FreeGrowthScreens").EntitiesScreen;
+const getEntityScreen = () => require("./src/screens/FreeGrowthScreens").EntityScreen;
 const getReauditGapsScreen = () => require("./src/screens/ReauditGapsScreen").ReauditGapsScreen;
 const getHiddenListingsScreen = () => require("./src/screens/ParityScreens").HiddenListingsScreen;
 const getVerifySellerScreen = () => require("./src/screens/ParityScreens").VerifySellerScreen;
@@ -288,6 +292,9 @@ function Navigation() {
                 // admin screen, menu row or deep link is registered.
                 Viewings: "viewings/:id?",
                 Adjacent: "adjacent",
+                FreeSection: "free",
+                Entities: "entities",
+                Entity: "entity/:entityId",
                 Trust: "trust",
                 Guides: "guides/:slug?",
                 SellerTools: "seller-tools",
@@ -305,6 +312,7 @@ function Navigation() {
                 Favorites: "favorites",
                 Post: "post",
                 AIAssistant: "ai",
+                BuyingAgent: "buying-agent",
                 Settings: "settings",
                 AccountSettings: "settings/account",
                 MfaSecurity: "settings/mfa",
@@ -368,6 +376,9 @@ function Navigation() {
                 <Stack.Screen name="MyReports" getComponent={getMyReportsScreen} options={{ title: t("بلاغاتي") }} />
                 <Stack.Screen name="Viewings" getComponent={getViewingsScreen} options={{ title: t("مواعيد المعاينة") }} />
                 <Stack.Screen name="Adjacent" getComponent={getAdjacentScreen} options={{ title: t("الحزم والحجز والإيجار والمقايضة") }} />
+                <Stack.Screen name="FreeSection" getComponent={getFreeSectionScreen} options={{ title: t("القسم المجاني — عطاء وإعادة استخدام") }} />
+                <Stack.Screen name="Entities" getComponent={getEntitiesScreen} options={{ title: t("المعارض والوكالات — مجانًا") }} />
+                <Stack.Screen name="Entity" getComponent={getEntityScreen} options={{ title: t("صفحة الكيان") }} />
                 <Stack.Screen name="SellerTools" getComponent={getReauditGapsScreen} options={{ title: t("أدوات البائع والبحث") }} />
                 <Stack.Screen name="Trust" getComponent={getTrustSweepScreen} options={{ title: t("مركز الثقة — التقييم الأعمى والجدية والتوثيق") }} />
                 <Stack.Screen name="Guides" getComponent={getGuidesScreen} options={{ title: t("أدلة الشراء الآمن") }} />
@@ -394,6 +405,7 @@ function Navigation() {
                 <Stack.Screen name="Deals" getComponent={getDealsScreen} options={{ title: t("صفقات اليوم") }} />
                 <Stack.Screen name="Auctions" getComponent={getAuctionsScreen} options={{ title: t("المزادات") }} />
                 <Stack.Screen name="AIAssistant" getComponent={getAIAssistantScreen} options={{ title: t("المساعد الذكي") }} />
+                <Stack.Screen name="BuyingAgent" getComponent={getBuyingAgentScreen} options={{ title: t("وكيل الشراء") }} />
                 <Stack.Screen name="BuyRequests" getComponent={getBuyRequestsScreen} options={{ title: t("طلبات الشراء") }} />
                 <Stack.Screen name="Support" getComponent={getSupportTicketsScreen} options={{ title: t("الدعم والمساعدة") }} />
                 <Stack.Screen name="SupportTicketDetail" getComponent={getSupportTicketDetailScreen} options={{ title: t("تفاصيل تذكرة الدعم") }} />

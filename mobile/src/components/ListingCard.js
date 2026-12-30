@@ -11,6 +11,7 @@ import { useI18n } from "../I18nContext";
 import PriceDisplay, { priceInfo } from "./PriceDisplay";
 import { ConditionBadgeRowMobile } from "./ConditionBlockMobile";
 import { DecisionNumbersLineMobile } from "./DecisionNumbersMobile";
+import { CardStatsLineMobile, GiveawayBadgeMobile } from "./CardStatsMobile";
 import { HideListingButtonMobile } from "./HideMuteButtonsMobile";
 import { ConfirmedAvailableBadgeMobile } from "./SellerOpsBitsMobile";
 import { ModeBadgeMobile } from "./AdjacentBitsMobile";
@@ -257,7 +258,7 @@ function ListingCard(props) {
                     {facts.length > 0 ? <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text> : null}
                     {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 9, minHeight: 22, justifyContent: "center", paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
                     <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
-                    <DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
+                    <GiveawayBadgeMobile listing={listing} /><CardStatsLineMobile listing={listing} /><DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
                     <ConfirmedAvailableBadgeMobile listing={listing} compact />
                     {description ? <Text style={styles.desc} numberOfLines={2}>{description}</Text> : null}
                     <View style={styles.wideFoot}>
@@ -310,7 +311,7 @@ function ListingCard(props) {
                 {trustTier && <TrustMeaningMobile trust={listing.seller_trust} compact />}
                 {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 9, minHeight: 22, justifyContent: "center", paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
                     <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
-                <DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
+                <GiveawayBadgeMobile listing={listing} /><CardStatsLineMobile listing={listing} /><DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
                 <ConfirmedAvailableBadgeMobile listing={listing} compact />
                 {facts.length > 0 && <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text>}
                 <View style={styles.cityRow}>

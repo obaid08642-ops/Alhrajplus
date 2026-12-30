@@ -154,7 +154,11 @@ export function SearchPage() {
     // Slice C trust filters (seller_type / verified_only / min_trust /
     // has_real_price / photo_only), deep-linkable like the rest.
     const [sellerType, setSellerType] = useState(["individual","trader"].includes(searchParams.get("seller_type")) ? searchParams.get("seller_type") : "");
-    const [verifiedOnly, setVerifiedOnly] = useState(searchParams.get("verified_only") === "true");
+    // S32a: verifiedOnly is the seller-verified (reviewed licence)
+    // filter; legacy verified_only deep links land on it.
+    const [verifiedOnly, setVerifiedOnly] = useState(searchParams.get("verified_only") === "true" || searchParams.get("seller_verified_only") === "true");
+    const [phoneVerifiedOnly, setPhoneVerifiedOnly] = useState(searchParams.get("phone_verified_only") === "true");
+    const [confirmedDealsOnly, setConfirmedDealsOnly] = useState(searchParams.get("confirmed_deals_only") === "true");
     const [minTrust, setMinTrust] = useState(["contact_verified","established","trusted"].includes(searchParams.get("min_trust")) ? searchParams.get("min_trust") : "");
     const [hasRealPrice, setHasRealPrice] = useState(searchParams.get("has_real_price") === "true");
     const [photoOnly, setPhotoOnly] = useState(searchParams.get("photo_only") === "true");
@@ -203,7 +207,8 @@ export function SearchPage() {
     const clearAllFilters = () => {
         setDays(""); setMinPrice(""); setMaxPrice(""); setCategoryKey("");
         setSubcategoryKey(""); setCfFilters({}); setSellerType("");
-        setVerifiedOnly(false); setMinTrust(""); setHasRealPrice(false);
+        setVerifiedOnly(false); setPhoneVerifiedOnly(false);
+        setConfirmedDealsOnly(false); setMinTrust(""); setHasRealPrice(false);
         setPhotoOnly(false); setHasVideo(false); setMinRating("");
         setLocationFilter({});
     };
@@ -267,7 +272,9 @@ export function SearchPage() {
                 if (safeMinPrice) params.min_price = Math.round(Number(safeMinPrice) * 100);
                 if (safeMaxPrice) params.max_price = Math.round(Number(safeMaxPrice) * 100);
                 if (safeSellerType) params.seller_type = safeSellerType;
-                if (verifiedOnly === true) params.verified_only = true;
+                if (verifiedOnly === true) { params.verified_only = true; params.seller_verified_only = true; }
+                if (phoneVerifiedOnly === true) params.phone_verified_only = true;
+                if (confirmedDealsOnly === true) params.confirmed_deals_only = true;
                 if (safeMinTrust) params.min_trust = safeMinTrust;
                 if (hasRealPrice === true) params.has_real_price = true;
                 if (photoOnly === true) params.photo_only = true;
@@ -319,7 +326,7 @@ export function SearchPage() {
             } finally { if (seq === searchSeqRef.current) setLoading(false); }
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly, hasVideo, minRating, retryNonce]);
+    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, phoneVerifiedOnly, confirmedDealsOnly, minTrust, hasRealPrice, photoOnly, hasVideo, minRating, retryNonce]);
 
     const loadMoreResults = async () => {
         if (safeLoading || safeLoadingMore || !safeHasMore || loadMoreInflightRef.current) return;
@@ -332,7 +339,9 @@ export function SearchPage() {
         if (safeInt(rawBase.min_price) > 0) base.min_price = safeInt(rawBase.min_price);
         if (safeInt(rawBase.max_price) > 0) base.max_price = safeInt(rawBase.max_price);
         if (["individual","trader"].includes(rawBase.seller_type)) base.seller_type = rawBase.seller_type;
-        if (rawBase.verified_only === true) base.verified_only = true;
+        if (rawBase.verified_only === true || rawBase.seller_verified_only === true) { base.verified_only = true; base.seller_verified_only = true; }
+        if (rawBase.phone_verified_only === true) base.phone_verified_only = true;
+        if (rawBase.confirmed_deals_only === true) base.confirmed_deals_only = true;
         if (["contact_verified","established","trusted"].includes(rawBase.min_trust)) base.min_trust = rawBase.min_trust;
         if (rawBase.has_real_price === true) base.has_real_price = true;
         if (rawBase.photo_only === true) base.photo_only = true;
@@ -381,7 +390,10 @@ export function SearchPage() {
         ...(safeCategoryKey && safeSubcategoryKey ? { sub: safeSubcategoryKey } : {}),
         ...(safeCategoryKey ? cfParams(safeCfFilters) : {}),
         ...(safeSellerType ? { seller_type: safeSellerType } : {}),
+        ...(verifiedOnly === true ? { seller_verified_only: "true" } : {}),
         ...(verifiedOnly === true ? { verified_only: "true" } : {}),
+        ...(phoneVerifiedOnly === true ? { phone_verified_only: "true" } : {}),
+        ...(confirmedDealsOnly === true ? { confirmed_deals_only: "true" } : {}),
         ...(safeMinTrust ? { min_trust: safeMinTrust } : {}),
         ...(hasRealPrice === true ? { has_real_price: "true" } : {}),
         ...(photoOnly === true ? { photo_only: "true" } : {}),
@@ -414,7 +426,9 @@ export function SearchPage() {
         setSubcategoryKey(safeKey(searchParams.get("sub")));
         setCfFilters(cfFromSearchParams(searchParams));
         setSellerType(["individual","trader"].includes(searchParams.get("seller_type")) ? searchParams.get("seller_type") : "");
-        setVerifiedOnly(searchParams.get("verified_only") === "true");
+        setVerifiedOnly(searchParams.get("verified_only") === "true" || searchParams.get("seller_verified_only") === "true");
+        setPhoneVerifiedOnly(searchParams.get("phone_verified_only") === "true");
+        setConfirmedDealsOnly(searchParams.get("confirmed_deals_only") === "true");
         setMinTrust(["contact_verified","established","trusted"].includes(searchParams.get("min_trust")) ? searchParams.get("min_trust") : "");
         setHasRealPrice(searchParams.get("has_real_price") === "true");
         setPhotoOnly(searchParams.get("photo_only") === "true");
@@ -452,6 +466,9 @@ export function SearchPage() {
                 max_price: safeMaxPrice ? Number(safeMaxPrice) : null,
                 seller_type: safeSellerType || null,
                 verified_only: verifiedOnly === true,
+                seller_verified_only: verifiedOnly === true,
+                phone_verified_only: phoneVerifiedOnly === true,
+                confirmed_deals_only: confirmedDealsOnly === true,
                 min_trust: safeMinTrust || null,
                 has_real_price: hasRealPrice === true,
                 photo_only: photoOnly === true,
@@ -538,13 +555,15 @@ export function SearchPage() {
                 {/* Active filter chips: every applied filter is visible
                     and removable in one tap; removal re-runs the search
                     and rewrites the shareable URL. */}
-                {(safeCategoryKey || safeMinPrice || safeMaxPrice || safeSellerType || verifiedOnly || safeMinTrust || hasRealPrice || photoOnly || hasVideo || safeMinRating || selectionLeaf(safeLocationFilter)?.id) && (
+                {(safeCategoryKey || safeMinPrice || safeMaxPrice || safeSellerType || verifiedOnly || phoneVerifiedOnly || confirmedDealsOnly || safeMinTrust || hasRealPrice || photoOnly || hasVideo || safeMinRating || selectionLeaf(safeLocationFilter)?.id) && (
                     <div data-testid="active-filter-chips" className="mt-3 flex flex-wrap gap-2">
                         {safeCategoryKey && <Chip selected onClick={() => { setCategoryKey(""); setSubcategoryKey(""); setCfFilters({}); }} data-testid="chip-category">{(safeCategories.find((c) => c.key === safeCategoryKey) || {}).name || safeCategoryKey}<X className="w-4 h-4" /></Chip>}
                         {(safeMinPrice || safeMaxPrice) && <Chip selected onClick={() => { setMinPrice(""); setMaxPrice(""); }} data-testid="chip-price">{safeMinPrice || "0"} - {safeMaxPrice || "∞"}<X className="w-4 h-4" /></Chip>}
                         {selectionLeaf(safeLocationFilter)?.id && <Chip selected onClick={() => setLocationFilter({})} data-testid="chip-location">{selectionPathLabel(safeLocationFilter, lang)}<X className="w-4 h-4" /></Chip>}
                         {safeSellerType && <Chip selected onClick={() => setSellerType("")} data-testid="chip-seller-type">{tr(safeSellerType === "trader" ? "تاجر" : "فرد")}<X className="w-4 h-4" /></Chip>}
-                        {verifiedOnly === true && <Chip selected onClick={() => setVerifiedOnly(false)} data-testid="chip-verified">{tr("حساب موثّق فقط")}<X className="w-4 h-4" /></Chip>}
+                        {verifiedOnly === true && <Chip selected onClick={() => setVerifiedOnly(false)} data-testid="chip-verified">{tr("بائع موثّق فقط (ترخيص مُراجَع)")}<X className="w-4 h-4" /></Chip>}
+                        {phoneVerifiedOnly === true && <Chip selected onClick={() => setPhoneVerifiedOnly(false)} data-testid="chip-phone-verified">{tr("هاتف موثّق فقط")}<X className="w-4 h-4" /></Chip>}
+                        {confirmedDealsOnly === true && <Chip selected onClick={() => setConfirmedDealsOnly(false)} data-testid="chip-confirmed-deals">{tr("لديه صفقة مؤكدة على الأقل")}<X className="w-4 h-4" /></Chip>}
                         {photoOnly === true && <Chip selected onClick={() => setPhotoOnly(false)} data-testid="chip-photo">{tr("إعلانات بصور فقط")}<X className="w-4 h-4" /></Chip>}
                         {hasVideo === true && <Chip selected onClick={() => setHasVideo(false)} data-testid="chip-video">{tr("إعلانات بفيديو فقط")}<X className="w-4 h-4" /></Chip>}
                         {hasRealPrice === true && <Chip selected onClick={() => setHasRealPrice(false)} data-testid="chip-real-price">{tr("بأسعار حقيقية فقط")}<X className="w-4 h-4" /></Chip>}
@@ -561,6 +580,7 @@ export function SearchPage() {
                         {/* Slice C trust filters */}
                         <div data-testid="trust-filters" className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/60 p-3 space-y-2">
                             <div className="text-xs font-black font-arabic text-[var(--text)]">{tr("فلاتر الثقة")}</div>
+                            <p data-testid="trust-filter-meaning" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr("الهاتف الموثّق يعني إثبات ملكية الرقم، والبائع الموثّق يعني ترخيصًا مُراجَعًا لا تحقق هوية، والصفقة المؤكدة أكّدها الطرفان على المنصة — سجل سابق لا ضمان لصفقتك.")}</p>
                             <div className="grid grid-cols-2 gap-2">
                                 <label className="text-[11px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
                                     <span className="block">{tr("نوع البائع")}</span>
@@ -592,7 +612,9 @@ export function SearchPage() {
                             </div>
                             <div className="flex flex-wrap gap-2">
                                 {[
-                                    ["verified-only", verifiedOnly === true, setVerifiedOnly, tr("حساب موثّق فقط")],
+                                    ["phone-verified-only", phoneVerifiedOnly === true, setPhoneVerifiedOnly, tr("هاتف موثّق فقط")],
+                                    ["verified-only", verifiedOnly === true, setVerifiedOnly, tr("بائع موثّق فقط (ترخيص مُراجَع)")],
+                                    ["confirmed-deals-only", confirmedDealsOnly === true, setConfirmedDealsOnly, tr("لديه صفقة مؤكدة على الأقل")],
                                     ["photo-only", photoOnly === true, setPhotoOnly, tr("إعلانات بصور فقط")],
                                     ["real-price", hasRealPrice === true, setHasRealPrice, tr("بأسعار حقيقية فقط")],
                                     ["has-video", hasVideo === true, setHasVideo, tr("إعلانات بفيديو فقط")],
@@ -673,7 +695,7 @@ export function SearchPage() {
                 <div data-testid="zero-result-recovery" className="bg-[var(--surface)] rounded-[20px] p-6 text-center border border-[var(--border)]"><EmptyState icon="search" title={t("no_results")} />
                     <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{tr("جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة")}</p>
                     <div className="mt-5 flex flex-wrap justify-center gap-2">
-                        {zeroResultRecovery({ query: safeQ, filters: { days: safeDaysValue, minPrice: safeMinPrice, maxPrice: safeMaxPrice, categoryKey: safeCategoryKey, subcategoryKey: safeSubcategoryKey, sellerType: safeSellerType, verifiedOnly: verifiedOnly === true, minTrust: safeMinTrust, hasRealPrice: hasRealPrice === true, photoOnly: photoOnly === true, hasVideo: hasVideo === true, minRating: safeMinRating, locationFilter: safeLocationFilter, cfFilters: safeCfFilters } }).map((action) => {
+                        {zeroResultRecovery({ query: safeQ, filters: { days: safeDaysValue, minPrice: safeMinPrice, maxPrice: safeMaxPrice, categoryKey: safeCategoryKey, subcategoryKey: safeSubcategoryKey, sellerType: safeSellerType, verifiedOnly: verifiedOnly === true || phoneVerifiedOnly === true || confirmedDealsOnly === true, minTrust: safeMinTrust, hasRealPrice: hasRealPrice === true, photoOnly: photoOnly === true, hasVideo: hasVideo === true, minRating: safeMinRating, locationFilter: safeLocationFilter, cfFilters: safeCfFilters } }).map((action) => {
                             const cls = "min-h-11 inline-flex items-center px-4 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text)] hover:bg-[var(--primary)]/15";
                             if (action.id === "clear_filters") return <button key={action.id} type="button" data-testid="recovery-clear-filters" onClick={clearAllFilters} className={cls}>{tr("مسح كل الفلاتر")}</button>;
                             if (action.id === "broaden") return <button key={action.id} type="button" data-testid="recovery-broaden" onClick={() => setQ(action.query)} className={cls}>{tr("وسّع البحث")}: {action.query}</button>;

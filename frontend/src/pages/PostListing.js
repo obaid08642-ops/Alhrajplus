@@ -101,6 +101,13 @@ function cleanForm(raw) { const f = isObj(raw) ? raw : {}; const out = {}; const
   out.defects_declaration = cleanDefects(get("defects_declaration", null));
   out.listing_mode = ["standard","barter","rental"].includes(get("listing_mode", "standard")) ? get("listing_mode", "standard") : "standard";
   out.barter = isObj(get("barter", null)) ? (deepForm(get("barter", null)) || null) : null;
+  const gw = get("giveaway", null);
+  out.giveaway = isObj(gw) ? {
+    kind: ["giveaway","reuse","donation"].includes(gw.kind) ? gw.kind : "giveaway",
+    condition: ["new","like_new","good","used","needs_repair"].includes(gw.condition) ? gw.condition : "good",
+    pickup_only: gw.pickup_only !== false,
+    no_resale_pledge: gw.no_resale_pledge === true,
+  } : null;
   if (out.barter) { out.barter.want_category = safeKey(out.barter.want_category); out.barter.want_text = safeStr(out.barter.want_text, 500); out.barter.cash_difference = ["none","pay","receive","either"].includes(out.barter.cash_difference) ? out.barter.cash_difference : "none"; }
   out.rental_terms = isObj(get("rental_terms", null)) ? (deepForm(get("rental_terms", null)) || null) : null;
   if (out.rental_terms) { for (const k of ["min_days","max_days","min_condition_photos"]) if (k in out.rental_terms) out.rental_terms[k] = safeInt(out.rental_terms[k], 365); if ("deposit_amount" in out.rental_terms) out.rental_terms.deposit_amount = out.rental_terms.deposit_amount == null ? null : safeNum(out.rental_terms.deposit_amount); }
@@ -319,6 +326,7 @@ export default function PostListing() {
         // Final sweep A: listing mode blocks (draft-safe, no PII).
         listing_mode: "standard",
         barter: null,
+        giveaway: null,
         rental_terms: null,
         short_video: null,
         min_offer_amount: "",
@@ -1238,6 +1246,7 @@ export default function PostListing() {
             defects_declaration: f.defects_declaration,
             listing_mode: f.listing_mode,
             barter: f.listing_mode === "barter" ? f.barter : null,
+            giveaway: mode === "free" && f.giveaway ? f.giveaway : null,
             rental_terms: f.listing_mode === "rental" ? f.rental_terms : null,
             short_video: f.short_video && f.short_video.enabled ? f.short_video : null,
             min_offer_amount: f.listing_mode === "standard" && strictPrice(f.min_offer_amount)
@@ -2069,6 +2078,7 @@ export default function PostListing() {
     const priceMode = priceModeOf(form);
     const setPriceMode = (mode) => { if (!["fixed","negotiable","free","on_request"].includes(mode)) return; setForm((f) => ({
         ...f,
+        giveaway: mode === "free" ? (f.giveaway || { kind: "giveaway", condition: "good", pickup_only: true, no_resale_pledge: false }) : f.giveaway,
         custom_fields: { ...f.custom_fields, price_mode: mode, negotiable: undefined },
     })); };
 
@@ -2698,6 +2708,39 @@ export default function PostListing() {
                                                on_request: tr("عند التواصل"), free: tr("مجاني") }[mode]}
                                         </button>
                                     ))}
+                                </div>
+                            )}
+                            {!isAuction && priceMode === "free" && (
+                                <div data-testid="giveaway-box" className="rounded-2xl border border-[var(--success)]/40 bg-[var(--success)]/10 p-3 mb-2">
+                                    <p className="text-xs font-arabic font-black text-[var(--text)]">
+                                        {tr("عطاء بسعر صفر مقصود — سيظهر في القسم المجاني")}
+                                    </p>
+                                    <div className="flex flex-wrap gap-2 mt-2">
+                                        <select aria-label={tr("نوع العطاء")} data-testid="giveaway-kind"
+                                            value={(form.giveaway || {}).kind || "giveaway"}
+                                            onChange={(e) => setForm((f) => ({ ...f, giveaway: { kind: "giveaway", condition: "good", pickup_only: true, no_resale_pledge: false, ...(f.giveaway || {}), kind: e.target.value } }))}
+                                            className="min-h-12 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic-body text-sm">
+                                            <option value="giveaway">{tr("عطاء مجاني")}</option>
+                                            <option value="reuse">{tr("إعادة استخدام")}</option>
+                                            <option value="donation">{tr("تبرع")}</option>
+                                        </select>
+                                        <select aria-label={tr("حالة السلعة")} data-testid="giveaway-condition"
+                                            value={(form.giveaway || {}).condition || "good"}
+                                            onChange={(e) => setForm((f) => ({ ...f, giveaway: { kind: "giveaway", condition: "good", pickup_only: true, no_resale_pledge: false, ...(f.giveaway || {}), condition: e.target.value } }))}
+                                            className="min-h-12 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic-body text-sm">
+                                            <option value="new">{tr("جديد")}</option>
+                                            <option value="like_new">{tr("كالجديد")}</option>
+                                            <option value="good">{tr("حالة جيدة")}</option>
+                                            <option value="used">{tr("مستعمل")}</option>
+                                            <option value="needs_repair">{tr("يحتاج إصلاحًا")}</option>
+                                        </select>
+                                    </div>
+                                    <label className="flex gap-2 mt-2 text-xs font-arabic-body text-[var(--text)] min-h-12 items-center">
+                                        <input type="checkbox" data-testid="giveaway-pledge" className="w-5 h-5 shrink-0"
+                                            checked={Boolean((form.giveaway || {}).no_resale_pledge)}
+                                            onChange={(e) => setForm((f) => ({ ...f, giveaway: { kind: "giveaway", condition: "good", pickup_only: true, ...(f.giveaway || {}), no_resale_pledge: e.target.checked } }))} />
+                                        {tr("أتعهد أن هذا عطاء مجاني كليًا بلا أي مقابل، وأن المستلم لن يعيد بيعه")}
+                                    </label>
                                 </div>
                             )}
                             {(isAuction || ["fixed", "negotiable"].includes(priceMode)) && (

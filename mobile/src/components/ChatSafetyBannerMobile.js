@@ -87,6 +87,17 @@ export function flaggedSafetyOf(messages, currentUserId) {
   return { latest, latestId: plainMessageIdOf(safeGet(latest, "id")), codes };
 }
 
+// S32a always-on proactive note; flagged banner below fires only
+// after a risky message. Same copy as phone-reveal warning.
+export function ChatSafetyNoteMobile() { const { palette } = useThemeMode();
+  const t = safeTOf(useI18nOf());
+  return (
+    <View testID="chat-payment-safety-note" style={{ marginHorizontal: 12, marginTop: 8, borderWidth: 1, borderColor: palette.warning, backgroundColor: palette.primaryTintBg, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}>
+      <Text style={{ color: palette.warning, fontSize: 11, lineHeight: 16, fontWeight: "700", textAlign: "right" }}>{t("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</Text>
+    </View>
+  );
+}
+
 export default function ChatSafetyBannerMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const messages = safeGet(props, "messages");
   const currentUserId = safeGet(props, "currentUserId");
