@@ -209,6 +209,13 @@ const SCRUB_STATEMENTS = [
   "UPDATE support_tickets SET subject = '...' WHERE user_id = ?1",
   'UPDATE reports SET details = NULL WHERE reporter_id = ?1',
   "UPDATE reports SET details = NULL WHERE target_type = 'user' AND target_id = ?1",
+  // U-017 context snapshot holds a frozen copy of reported content;
+  // erasure must scrub it wherever the erased user authored it,
+  // filed the report, or was its user target.
+  `UPDATE reports SET context_snapshot_json = NULL
+     WHERE reporter_id = ?1
+        OR (target_type = 'user' AND target_id = ?1)
+        OR json_extract(context_snapshot_json, '$.author_id') = ?1`,
   "UPDATE audit_log SET details_json = '{}', ip_hash = NULL WHERE actor_id = ?1",
   `UPDATE listing_offers SET message = NULL, decision_message = NULL,
      history_json = '[]', client_offer_id = NULL, client_action_id = NULL

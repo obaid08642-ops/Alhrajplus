@@ -59,11 +59,22 @@ function auctionStateOf(data) {
   const nested = field(data, "auction_state");
   return nested && typeof nested === "object" && !Array.isArray(nested) ? plainCopyOf(nested) : {};
 }
-// New contract: integer minor units (*_minor = major x 100), major aliases kept.
-function majorOfMinor(v) {
+// Contract: integer minor units, major aliases kept. Factor is the
+// LISTING market's ISO exponent: KWD/BHD/OMR x1000, rest x100.
+function minorFactorOf(listing) {
+  for (const k of ["country_code", "currency_code", "currency"]) {
+    const code = typeof field(listing, k) === "string"
+      ? field(listing, k).trim().toUpperCase() : "";
+    if (["KW", "BH", "OM", "KWD", "BHD", "OMR"].includes(code)) return 1000;
+    if (["SA", "AE", "QA", "EG", "SAR", "AED", "QAR", "EGP"].includes(code)) return 100;
+  }
+  return 100;
+}
+function majorOfMinor(v, factor = 100) {
   const n = typeof v === "number" ? v
     : (typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN);
-  return Number.isSafeInteger(n) && n >= 0 && n <= 1e14 ? n / 100 : null;
+  return Number.isSafeInteger(n) && n >= 0 && n <= 1e15
+    ? n / (factor === 1000 ? 1000 : 100) : null;
 }
 function majorOf(...vals) {
   for (const v of vals) {
@@ -238,6 +249,7 @@ export default function AuctionsScreen(props) { const { palette } = useThemeMode
 }
 function AuctionCard(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const listing = plainCopyOf(field(props, "listing"));
+  const minorFactor = minorFactorOf(listing);
   const onBidRaw = field(props, "onBid");
   const t = useSafeT();
   const nav = safeHookValue(useNavigation);
@@ -247,13 +259,13 @@ function AuctionCard(props) { const { palette } = useThemeMode(); const styles =
   const state = auctionStateOf(listing);
   const bidCount = Math.max(0, Math.floor(finiteOf(
     field(listing, "bid_count") ?? field(state, "bid_count"), 0)));
-  const startPrice = majorOfMinor(field(listing, "start_price_minor"))
-    ?? majorOfMinor(field(state, "start_price_minor"))
+  const startPrice = majorOfMinor(field(listing, "start_price_minor"), minorFactor)
+    ?? majorOfMinor(field(state, "start_price_minor"), minorFactor)
     ?? majorOf(field(state, "starting_bid")) ?? 0;
-  const rawCurrent = majorOfMinor(field(listing, "current_price_minor"))
-    ?? majorOfMinor(field(state, "current_price_minor"))
+  const rawCurrent = majorOfMinor(field(listing, "current_price_minor"), minorFactor)
+    ?? majorOfMinor(field(state, "current_price_minor"), minorFactor)
     ?? majorOf(field(state, "current_bid"),
-      majorOfMinor(field(top, "amount_minor")), field(top, "amount"),
+      majorOfMinor(field(top, "amount_minor"), minorFactor), field(top, "amount"),
       field(listing, "price"));
   // current_price_minor equals the start price before any bid.
   const hasTop = bidCount > 0 || !!idOf(field(top, "id"))
@@ -341,6 +353,7 @@ function AuctionCountdown(props) { const { palette } = useThemeMode(); const sty
 function BidModal(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const user = safeUserOf(field(props, "user"));
   const listing = plainCopyOf(field(props, "listing"));
+  const minorFactor = minorFactorOf(listing);
   const onCloseRaw = field(props, "onClose");
   const onPlacedRaw = field(props, "onPlaced");
   const onClose = () => { try { if (typeof onCloseRaw === "function") onCloseRaw(); } catch (_) {} };
@@ -388,20 +401,20 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
   // then the legacy custom_fields/auction_meta locations.
   const customFields = plainCopyOf(field(listing, "custom_fields"));
   const auctionMeta = plainCopyOf(field(listing, "auction_meta"));
-  const rawIncrement = majorOfMinor(field(state, "min_increment_minor"))
-    ?? majorOfMinor(field(listing, "min_increment_minor"))
+  const rawIncrement = majorOfMinor(field(state, "min_increment_minor"), minorFactor)
+    ?? majorOfMinor(field(listing, "min_increment_minor"), minorFactor)
     ?? majorOf(field(state, "min_increment"), field(listing, "min_increment"),
       field(customFields, "min_increment"), field(customFields, "bid_increment"),
       field(auctionMeta, "min_increment"), field(auctionMeta, "bid_increment"),
       field(listing, "bid_increment")) ?? 0;
   const minIncrement = rawIncrement > 0 ? Math.min(rawIncrement, 1000000000) : 1;
-  const startAmount = majorOfMinor(field(state, "start_price_minor"))
-    ?? majorOfMinor(field(listing, "start_price_minor"))
+  const startAmount = majorOfMinor(field(state, "start_price_minor"), minorFactor)
+    ?? majorOfMinor(field(listing, "start_price_minor"), minorFactor)
     ?? majorOf(field(state, "starting_bid")) ?? 0;
-  const rawCurrent = majorOfMinor(field(state, "current_price_minor"))
-    ?? majorOfMinor(field(listing, "current_price_minor"))
+  const rawCurrent = majorOfMinor(field(state, "current_price_minor"), minorFactor)
+    ?? majorOfMinor(field(listing, "current_price_minor"), minorFactor)
     ?? majorOf(field(state, "current_bid"),
-      majorOfMinor(field(top, "amount_minor")), field(top, "amount"),
+      majorOfMinor(field(top, "amount_minor"), minorFactor), field(top, "amount"),
       field(listing, "price"));
   // current_price_minor equals the start price before any bid.
   const currentAmount = Math.max(0, hasTop && rawCurrent != null ? rawCurrent
@@ -421,9 +434,9 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
     }
     const amountText = textOf(amount, 30).trim();
     const val = /^\d+(\.\d+)?$/.test(amountText) ? Number(amountText) : NaN;
-    const amountMinor = Number.isFinite(val) ? Math.round(val * 100) : NaN;
+    const amountMinor = Number.isFinite(val) ? Math.round(val * minorFactor) : NaN;
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0
-      || val > 1000000000000 || amountMinor < Math.round(minRequired * 100)) {
+      || val > 1000000000000 || amountMinor < Math.round(minRequired * minorFactor)) {
       Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${numberTextOf(minRequired)} (${t("زيادة لا تقل عن")} ${numberTextOf(minIncrement)})`);
       return;
     }
@@ -497,7 +510,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
                                             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.bidName}>{textOf(field(plainCopyOf(item), "bidder_name"), 200) || t("مستخدم")}</Text>{!!field(plainCopyOf(item), "verified") && <BadgeCheck size={14} color={safeColors.primary} />}{index === 0 && <Text style={{
                   color: safeColors.primary, fontWeight: "800"
                 }}>{t("(الأعلى)")}</Text>}</View>
-                                            <Text style={styles.bidAmount}>{numberTextOf(majorOfMinor(field(plainCopyOf(item), "amount_minor")) ?? field(plainCopyOf(item), "amount"))}</Text>
+                                            <Text style={styles.bidAmount}>{numberTextOf(majorOfMinor(field(plainCopyOf(item), "amount_minor"), minorFactor) ?? field(plainCopyOf(item), "amount"))}</Text>
                                         </View>} />
                             </View>}
                     </View>

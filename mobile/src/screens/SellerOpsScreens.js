@@ -32,7 +32,7 @@ import {
 } from "../sellerOps";
 import {
     reportReasonLabelKey, reportStatusLabelKey, reportOutcomeLabelKey,
-    isReportTerminalStatus,
+    isReportTerminalStatus, reportContextPreview,
 } from "../reportReasons";
 
 function field(obj, key) {
@@ -602,6 +602,8 @@ export function MyReportsScreen(props) { const { palette } = useThemeMode(); con
                         const terminal = isReportTerminalStatus(status);
                         const reasonKey = reportReasonLabelKey(field(r, "reason"));
                         const details = textOf(field(r, "details"), 2000).trim();
+                        const contextPreview = reportContextPreview(
+                            field(r, "context_snapshot"));
                         const listingId = idOf(field(r, "listing_id"))
                             || (field(r, "target_type") === "listing"
                                 ? idOf(field(r, "target_id")) : "");
@@ -639,6 +641,13 @@ export function MyReportsScreen(props) { const { palette } = useThemeMode(); con
                                     <Text style={s.bodyText}>
                                         <Text style={s.strongText}>{t("السبب")}: </Text>{t(reasonKey)}{details ? ` — ${details}` : ""}
                                     </Text>
+                                )}
+                                {!!contextPreview && (
+                                    <View testID={reportId ? `my-report-context-${reportId}` : undefined}
+                                        style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 12, backgroundColor: palette.surfaceElevated, padding: 10 }}>
+                                        <Text style={s.strongText}>{t("لقطة سياق البلاغ")}</Text>
+                                        <Text style={s.bodyText}>{contextPreview}</Text>
+                                    </View>
                                 )}
                                 {!!outcomeKey && (
                                     <Text style={s.strongText}>

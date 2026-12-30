@@ -8,9 +8,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform,
+  ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Platform,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { uploadSignedUri } from "../signedUpload";
+import {
+  STORE_DAYS, normalizeStoreHours, serializeStoreHours, invalidStoreDays,
+} from "../storeHours";
 import { useNavigation } from "@react-navigation/native";
 import {
   Bell, Headset, LogOut, Phone, PhoneIncoming,
@@ -721,7 +727,7 @@ export function CallHistoryScreen(props) {
 // 7c. Seller storefront settings — PUT /users/me/storefront
 //     Prefill from GET /sellers/{own id} (public store fields).
 // ---------------------------------------------------------------------------
-export function StorefrontSettingsScreen(props) { 
+export function StorefrontSettingsScreen(props) {
   const navigation = field(plainCopyOf(props), "navigation");
   const navTo = useNavToOf(navigation, ["SellerProfile"]);
   const aliveRef = useRef(true);
@@ -734,12 +740,28 @@ export function StorefrontSettingsScreen(props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ store_name: "", store_description: "", store_logo: "", store_cover: "", hours_note: "" });
-  const [existingHours, setExistingHours] = useState(null);
+  const [uploading, setUploading] = useState("");
+  const [form, setForm] = useState({ store_name: "", store_description: "", store_logo: "", store_cover: "" });
+  const [hours, setHours] = useState(() => normalizeStoreHours(null));
+  const [picker, setPicker] = useState(null); // {day, field: open|close}
   const set = (key, value) => {
-    if (!["store_name", "store_description", "store_logo", "store_cover", "hours_note"].includes(key)) return;
+    if (!["store_name", "store_description", "store_logo", "store_cover"].includes(key)) return;
     setForm((x) => ({ ...plainCopyOf(x), [key]: textOf(value, 1000) }));
   };
+  const setDay = (key, patch) => setHours((h) => {
+    const days = field(plainCopyOf(h), "days") || {};
+    const current = recordOf(field(days, key));
+    return { ...plainCopyOf(h), days: { ...days,
+      [key]: { open: "09:00", close: "22:00", closed: false,
+        ...current, ...patch, configured: true } } };
+  });
+  const copyToAll = (key) => setHours((h) => {
+    const days = field(plainCopyOf(h), "days") || {};
+    const src = recordOf(field(days, key));
+    const next = {};
+    for (const { key: k } of STORE_DAYS) next[k] = { ...src, configured: true };
+    return { ...plainCopyOf(h), days: next };
+  });
 
   const load = useCallback(async () => {
     if (!user) { setLoading(false); return; }
@@ -750,25 +772,21 @@ export function StorefrontSettingsScreen(props) {
       const res = await api.get(`/sellers/${encodeURIComponent(ownId)}`);
       if (!aliveRef.current) return;
       const data = recordOrNull(field(res, "data"));
-      const hours = recordOrNull(field(data, "business_hours"));
-      setExistingHours(hours);
+      setHours(normalizeStoreHours(field(data, "business_hours")));
       setForm({
         store_name: textOf(field(data, "store_name"), 100) || textOf(field(user, "store_name"), 100),
         store_description: textOf(field(data, "store_description"), 1000) || textOf(field(user, "store_description"), 1000),
         store_logo: textOf(field(data, "store_logo"), 500) || textOf(field(user, "store_logo"), 500),
         store_cover: textOf(field(data, "store_cover"), 500) || textOf(field(user, "store_cover"), 500),
-        hours_note: textOf(field(hours, "note"), 200) || textOf(field(hours, "text"), 200),
       });
     } catch (e) {
       if (!aliveRef.current) return;
-      // Prefill is best-effort: keep whatever the account already carries and
-      // say so, instead of blocking the form behind a failed read.
       setError(errorTextOf(e, t("تعذر تحميل البيانات")));
       setForm({
         store_name: textOf(field(user, "store_name"), 100),
         store_description: textOf(field(user, "store_description"), 1000),
         store_logo: textOf(field(user, "store_logo"), 500),
-        store_cover: textOf(field(user, "store_cover"), 500), hours_note: "",
+        store_cover: textOf(field(user, "store_cover"), 500),
       });
     } finally { if (aliveRef.current) setLoading(false); }
   }, [user, t]);
@@ -776,27 +794,52 @@ export function StorefrontSettingsScreen(props) {
 
   if (!user) return <GuestGate testID="storefront-guest" returnTo="StorefrontSettings" />;
 
-  const save = async () => { // double-tap save guard
+  // U-005: logo (1:1) / cover (3:1) pick with native crop, then the
+  // signed upload (scope "store"); URL persists on save.
+  const pickImage = async (kind) => {
+    if (saveBusyRef.current || uploading) return;
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm?.granted) throw new Error("authorization_denied");
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: kind === "logo" ? [1, 1] : [3, 1],
+        quality: 0.9,
+      });
+      const asset = result?.assets?.[0];
+      if (result?.canceled || !asset?.uri) return;
+      setUploading(kind);
+      const uploaded = await uploadSignedUri({
+        api, uri: asset.uri, kind: "image", scope: "store",
+        mimeType: asset.mimeType || "image/jpeg",
+        width: asset.width, height: asset.height,
+      });
+      if (!uploaded?.url) throw new Error("upload_failed");
+      if (aliveRef.current) {
+        set(kind === "logo" ? "store_logo" : "store_cover", uploaded.url);
+      }
+    } catch (e) {
+      if (aliveRef.current) Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر رفع الصورة")));
+    } finally { if (aliveRef.current) setUploading(""); }
+  };
+
+  const save = async () => {
     if (saveBusyRef.current) return;
-    const safeForm = plainCopyOf(form);
-    const logo = textOf(field(safeForm, "store_logo"), 500).trim();
-    const cover = textOf(field(safeForm, "store_cover"), 500).trim();
-    const httpsOk = (u) => !u || /^https:\/\/[^\s]{1,2048}$/.test(u); // empty/non-https url: no save
-    if (!httpsOk(logo) || !httpsOk(cover)) {
-      Alert.alert(t("خطأ"), t("تعذر حفظ إعدادات المتجر"));
+    if (invalidStoreDays(hours).length) {
+      Alert.alert(t("خطأ"), t("تحقق من ساعات العمل: وقت الإغلاق لا يساوي وقت الفتح."));
       return;
     }
+    const safeForm = plainCopyOf(form);
     saveBusyRef.current = true;
     setSaving(true);
     try {
-      const business_hours = { ...plainCopyOf(existingHours), note: textOf(field(safeForm, "hours_note"), 200).trim() };
-      if (!business_hours.note) delete business_hours.note;
       await api.put("/users/me/storefront", {
         store_name: textOf(field(safeForm, "store_name"), 100).trim(),
         store_description: textOf(field(safeForm, "store_description"), 1000).trim(),
-        store_logo: logo || null,
-        store_cover: cover || null,
-        business_hours,
+        store_logo: textOf(field(safeForm, "store_logo"), 500).trim() || null,
+        store_cover: textOf(field(safeForm, "store_cover"), 500).trim() || null,
+        business_hours: serializeStoreHours(hours),
       });
       try { if (typeof refresh === "function") await refresh(); } catch (_) { /* saved already */ }
       if (aliveRef.current) Alert.alert(t("تم"), t("تم حفظ إعدادات المتجر"));
@@ -818,14 +861,59 @@ export function StorefrontSettingsScreen(props) {
       placeholder={textOf(placeholder, 200)}
       placeholderTextColor={field(palette, "textMuted")}
       multiline={field(opts, "multiline") === true}
-      autoCapitalize={field(opts, "url") === true ? "none" : "sentences"}
-      keyboardType={field(opts, "url") === true ? "url" : "default"}
       maxLength={maxLength}
       accessibilityLabel={textOf(placeholder, 200)}
       style={[s.field, { color: field(palette, "text"), backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }, field(opts, "multiline") === true && s.multiline]}
       testID={`storefront-${key}`}
     />
     );
+  };
+
+  const imageField = (kind, label) => {
+    const url = textOf(field(plainCopyOf(form),
+      kind === "logo" ? "store_logo" : "store_cover"), 500);
+    return (
+      <View testID={`storefront-${kind}`}>
+        <Text style={[s.label, { color: field(palette, "text") }]}>{label}</Text>
+        {!!url && (
+          <Image source={{ uri: url }} resizeMode="cover"
+            testID={`storefront-${kind}-preview`}
+            style={kind === "logo"
+              ? { width: 80, height: 80, borderRadius: 20, marginBottom: 8 }
+              : { width: "100%", height: 96, borderRadius: 16, marginBottom: 8 }} />
+        )}
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <TouchableOpacity onPress={() => pickImage(kind)}
+            disabled={Boolean(uploading) || saving}
+            style={[s.primaryBtn, (Boolean(uploading) || saving) && s.disabled]}
+            testID={`storefront-${kind}-upload`}
+            accessibilityRole="button"
+            accessibilityLabel={kind === "logo" ? t("رفع الشعار") : t("رفع الغلاف")}>
+            {uploading === kind
+              ? <ActivityIndicator color={palette.onMedia} size="small" />
+              : <Text style={s.primaryBtnText}>{kind === "logo" ? t("رفع الشعار") : t("رفع الغلاف")}</Text>}
+          </TouchableOpacity>
+          {!!url && (
+            <TouchableOpacity
+              onPress={() => set(kind === "logo" ? "store_logo" : "store_cover", "")}
+              style={s.revokeBtn} testID={`storefront-${kind}-remove`}
+              accessibilityRole="button" accessibilityLabel={t("حذف الصورة")}>
+              <Text style={s.revokeText}>{t("حذف الصورة")}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  const pickerDate = () => {
+    const days = field(plainCopyOf(hours), "days") || {};
+    const day = recordOf(field(days, field(picker, "day")));
+    const raw = textOf(field(day, field(picker, "field")), 5);
+    const m = /^(\d{2}):(\d{2})$/.exec(raw);
+    const d = new Date();
+    d.setHours(m ? Number(m[1]) : 9, m ? Number(m[2]) : 0, 0, 0);
+    return d;
   };
 
   return (
@@ -839,12 +927,76 @@ export function StorefrontSettingsScreen(props) {
             {formField("store_name", t("اسم المتجر"), { maxLength: 100 })}
             <Text style={[s.label, { color: field(palette, "text") }]}>{t("وصف المتجر")}</Text>
             {formField("store_description", t("وصف المتجر"), { multiline: true, maxLength: 1000 })}
-            <Text style={[s.label, { color: field(palette, "text") }]}>{t("رابط شعار المتجر")}</Text>
-            {formField("store_logo", "https://…", { url: true })}
-            <Text style={[s.label, { color: field(palette, "text") }]}>{t("رابط غلاف المتجر")}</Text>
-            {formField("store_cover", "https://…", { url: true })}
+            {imageField("logo", t("شعار المتجر"))}
+            {imageField("cover", t("غلاف المتجر"))}
             <Text style={[s.label, { color: field(palette, "text") }]}>{t("ساعات العمل")}</Text>
-            {formField("hours_note", t("ساعات العمل"), { maxLength: 200 })}
+            {STORE_DAYS.map(({ key, label }) => {
+              const days = field(plainCopyOf(hours), "days") || {};
+              const day = recordOf(field(days, key));
+              const closed = field(day, "configured") === true
+                && field(day, "closed") === true;
+              return (
+                <View key={key} testID={`storefront-day-${key}`}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                  <Text style={{ width: 72, fontWeight: "800", color: field(palette, "text") }}>{t(label)}</Text>
+                  <TouchableOpacity onPress={() => setDay(key, { closed: !closed })}
+                    testID={`storefront-day-${key}-closed`}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: closed }}
+                    accessibilityLabel={`${t(label)} ${t("مغلق")}`}
+                    style={[s.revokeBtn, { borderWidth: 1, borderRadius: 999,
+                      borderColor: field(palette, "border"),
+                      backgroundColor: closed ? palette.dangerBg : field(palette, "surface") }]}>
+                    <Text style={{ fontWeight: "800", fontSize: 12,
+                      color: closed ? palette.danger : field(palette, "textMuted") }}>{t("مغلق")}</Text>
+                  </TouchableOpacity>
+                  {["open", "close"].map((f) => (
+                    <TouchableOpacity key={f} disabled={closed}
+                      onPress={() => setPicker({ day: key, field: f })}
+                      testID={`storefront-day-${key}-${f}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t(label)} ${f === "open" ? t("من") : t("إلى")}`}
+                      style={[s.field, { backgroundColor: field(palette, "surface"),
+                        borderColor: field(palette, "border"), opacity: closed ? 0.4 : 1 }]}>
+                      <Text style={{ color: field(palette, "text"), fontWeight: "700" }}>
+                        {textOf(field(day, f), 5) || (f === "open" ? "09:00" : "22:00")}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity onPress={() => copyToAll(key)}
+                    testID={`storefront-day-${key}-copy`}
+                    accessibilityRole="button" accessibilityLabel={t("نسخ إلى كل الأيام")}
+                    style={s.revokeBtn}>
+                    <Text style={{ fontWeight: "800", fontSize: 12, color: field(safeColors, "primary") }}>{t("نسخ إلى كل الأيام")}</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+            <TextInput
+              value={textOf(field(plainCopyOf(hours), "note"), 200)}
+              onChangeText={(v) => setHours((h) => ({ ...plainCopyOf(h), note: textOf(v, 200) }))}
+              placeholder={t("ملاحظة ساعات العمل")}
+              placeholderTextColor={field(palette, "textMuted")}
+              maxLength={200}
+              accessibilityLabel={t("ملاحظة ساعات العمل")}
+              style={[s.field, { color: field(palette, "text"), backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]}
+              testID="storefront-hours-note"
+            />
+            {picker && (
+              <DateTimePicker value={pickerDate()} mode="time" is24Hour
+                display={platformOSOf() === "ios" ? "spinner" : "default"}
+                testID="storefront-time-picker"
+                onChange={(_e, selected) => {
+                  const target = picker;
+                  setPicker(null);
+                  if (selected instanceof Date
+                      && !Number.isNaN(selected.getTime()) && target) {
+                    const hh = String(selected.getHours()).padStart(2, "0");
+                    const mm = String(selected.getMinutes()).padStart(2, "0");
+                    setDay(target.day, { [target.field]: `${hh}:${mm}`, closed: false });
+                  }
+                }} />
+            )}
             <TouchableOpacity onPress={save} disabled={saving} style={[s.primaryBtn, s.saveBtn, saving && s.disabled]} testID="storefront-save"
               accessibilityRole="button" accessibilityLabel={t("حفظ إعدادات المتجر")}
               accessibilityState={{ disabled: saving, busy: saving }}>

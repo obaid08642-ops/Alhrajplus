@@ -34,7 +34,7 @@ export function signedIntentBody(opts) {
     const o = opts && typeof opts === "object" ? opts : {};
     const kind = ["image", "video", "audio", "document"].includes(o.kind)
         ? o.kind : null;
-    const scope = ["listing", "chat", "avatar", "story"].includes(o.scope)
+    const scope = ["listing", "chat", "avatar", "story", "store"].includes(o.scope)
         ? o.scope : null;
     const size = positiveInt(o.sizeBytes);
     const mime = normalizeSignedMime(o.mimeType);

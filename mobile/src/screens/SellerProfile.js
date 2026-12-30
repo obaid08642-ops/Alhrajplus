@@ -19,6 +19,7 @@ import {
 import { BadgeCheck, Star, MessageCircle } from "lucide-react-native";
 import ReportDialogMobile from "../components/ReportDialogMobile";
 import { blockedByMeOf } from "../reportReasons";
+import { storeHoursRows, isStoreOpenNow } from "../storeHours";
 
 const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
 const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
@@ -237,6 +238,7 @@ export default function SellerProfileScreen(props) {
     </View>;
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} testID="seller-profile-screen">
             <ReportDialogMobile visible={reportOpenRaw===true}
+              contextPreview={seller.store_name || seller.name || ""}
               title={t("الإبلاغ عن المستخدم")} initialReason="scam"
               onClose={()=>setReportOpen(false)} onSubmit={submitReportSeller} />
             <View style={[s.header, { paddingTop: 18 }]}>
@@ -244,6 +246,12 @@ export default function SellerProfileScreen(props) {
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text accessibilityRole="header" style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color={palette.success} accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
                 {blocked && <Text accessibilityRole="alert" style={[s.muted, { color: palette.danger, fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
                 {(seller.store_description || seller.bio) ? <Text style={s.bio}>{seller.store_description || seller.bio}</Text> : null}
+                {(() => { const { rows, note } = storeHoursRows(seller.business_hours); const openNow = isStoreOpenNow(seller.business_hours); if (!rows.length && !note) return null; return (
+                  <View testID="seller-business-hours" style={{ alignItems: "center", marginTop: 6 }}>
+                    <Text style={[s.muted, { fontWeight: "800", color: themeColors.text }]}>{t("ساعات العمل")}{openNow !== null ? <Text testID="seller-open-now" style={{ color: openNow ? palette.success : palette.danger }}>{` · ${openNow ? t("مفتوح الآن") : t("مغلق")}`}</Text> : null}</Text>
+                    {rows.map((row) => <Text key={row.key} testID={`seller-hours-${row.key}`} style={s.muted}>{t(row.label)}: {row.closed ? t("مغلق") : `${row.open} – ${row.close}`}</Text>)}
+                    {note ? <Text style={s.muted}>{note}</Text> : null}
+                  </View>); })()}
                 {seller.store_slug ? <Text style={s.muted}>{seller.store_slug}</Text> : null}
                 {(seller.city || seller.created_year) ? <Text style={s.muted}>{[seller.city, seller.created_year ? `${t("عضو منذ")} ${seller.created_year}` : null].filter(Boolean).join(" · ")}</Text> : null}
                 {seller.verified ? <Text style={[s.muted, { color: palette.success, fontWeight: "800" }]}>{t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}</Text> : null}

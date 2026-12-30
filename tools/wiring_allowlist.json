@@ -78,7 +78,6 @@
     "/api/job-applications/{}/withdraw": "no web/mobile client call yet; wire or delete in its slice [U-043/jobs]",
     "/api/listing-comments/{}/moderate": "no web/mobile client call yet; wire or delete in its slice [U-037/listings]",
     "/api/listing-questions/{}/moderate": "no web/mobile client call yet; wire or delete in its slice [U-037/listings]",
-    "/api/listings/stories/{}/view": "no web/mobile client call yet; wire or delete in its slice [U-037/listings]",
     "/api/listings/{}/boost/quote": "no web/mobile client call yet; wire or delete in its slice [U-037/listings]",
     "/api/listings/{}/price-drop-schedule/{}": "no web/mobile client call yet; wire or delete in its slice [U-037/listings]",
     "/api/locations/admin/import": "admin surface, no web/mobile client call yet [U-009/locations]",

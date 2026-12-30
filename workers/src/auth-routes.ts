@@ -1208,6 +1208,17 @@ export async function handleTelegramWebhook(
     const chat = message && isRow(message.chat) ? message.chat : null;
     const chatId = chat && typeof chat.id === 'number' &&
       Number.isSafeInteger(chat.id) && chat.id !== 0 ? String(chat.id) : null;
+    // U-100: a login identity is the PERSON, never a chat. In a group
+    // chat.id is the shared group id (negative), so approving a nonce
+    // there would mint/bind a shared group account any member could
+    // later claim. Approval/contact/reply require a private chat
+    // where from.id === chat.id (Telegram always sends chat.type and
+    // from on message updates; absence fails closed).
+    const fromRow = message && isRow(message.from) ? message.from : null;
+    const isPrivateSender = Boolean(chatId && chat &&
+      chat.type === 'private' && fromRow &&
+      typeof fromRow.id === 'number' &&
+      Number.isSafeInteger(fromRow.id) && String(fromRow.id) === chatId);
     const text = message && typeof message.text === 'string'
       ? message.text.trim() : '';
     // S09 phone proof: a shared contact proves the number itself
@@ -1216,7 +1227,7 @@ export async function handleTelegramWebhook(
     // pending claim for this linked chat. Anything else is ignored.
     const contact = message && isRow(message.contact) ? message.contact : null;
     const from = message && isRow(message.from) ? message.from : null;
-    if (chatId && contact && from && dbOk(env.DB) &&
+    if (isPrivateSender && chatId && contact && from && dbOk(env.DB) &&
         typeof contact.phone_number === 'string' &&
         typeof contact.user_id === 'number' &&
         typeof from.id === 'number' && contact.user_id === from.id &&
@@ -1258,7 +1269,7 @@ export async function handleTelegramWebhook(
     const startParam = text.startsWith('/start ')
       ? text.slice('/start '.length).trim() : '';
     let approved = false;
-    if (chatId && TELEGRAM_NONCE_RE.test(startParam) && dbOk(env.DB)) {
+    if (isPrivateSender && chatId && TELEGRAM_NONCE_RE.test(startParam) && dbOk(env.DB)) {
       try {
         const updated = metaChanges(await env.DB.prepare(
           "UPDATE telegram_login_nonces SET status = 'approved', chat_id = ?, approved_at = ? " +
@@ -1268,7 +1279,7 @@ export async function handleTelegramWebhook(
       } catch { approved = false; }
     }
     // Always 200 for an authenticated update Telegram should not retry.
-    if (chatId && (text === '/start' || text.startsWith('/start ') || text === '')) {
+    if (isPrivateSender && chatId && (text === '/start' || text.startsWith('/start ') || text === '')) {
       const reply = approved
         ? 'Shaary: sign-in approved. Return to Shaary to continue.'
         : 'Shaary sign-in: open Shaary and tap the Telegram sign-in ' +

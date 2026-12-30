@@ -281,7 +281,7 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                             <Text style={s.title}>
                                 {textOf(item.listing_title, 160)}</Text>
                             <Text style={s.body}>
-                                {t("تقييمك مخفي ولا يراه الطرف الآخر حتى يقيّم هو أيضًا أو تنتهي المهلة، ولا يمكن تعديله بعد الإرسال.")}
+                                {t("تقييمك مخفي ولا يراه الطرف الآخر حتى يقيّم هو أيضًا أو تنتهي المهلة، ويمكنك تعديله أو حذفه ما دام تقييمك.")}
                             </Text>
                             <View style={s.chipsRow}>
                                 {[1, 2, 3, 4, 5].map((value) => (
@@ -333,10 +333,48 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                             <Text style={s.title}>
                                 {textOf(rating.listing_title, 160)}</Text>
                             <Text style={s.body}>
-                                {rating.status === "revealed"
+                                {rating.mine === true || rating.status === "revealed"
                                     ? `${Math.round(clampOf(rating.stars, 0, 5))}/5 · ${textOf(rating.comment, 500)}`
                                     : t("تقييم مخفي — يظهر عند تقييم الطرفين أو انتهاء المهلة")}
                             </Text>
+                            {dateTextOf(rating.created_at) ? (
+                                <Text style={s.body}>
+                                    {dateTextOf(rating.created_at)}
+                                    {rating.edited === true ? ` · ${t("معدّل")}` : ""}
+                                </Text>
+                            ) : null}
+                            {rating.mine === true && idOf(rating.id) ? (
+                                <View>
+                                    <View style={s.chipsRow}>
+                                        {[1, 2, 3, 4, 5].map((value) => (
+                                            <TouchableOpacity accessibilityRole="button" key={value}
+                                                accessibilityLabel={t("تعديل التقييم")}
+                                                disabled={busyId === rating.id}
+                                                onPress={() => act(rating.id, () =>
+                                                    api.patch(`/deal-ratings/${encId(rating.id)}`, {
+                                                        stars: value,
+                                                        comment: textOf(rating.comment, 500),
+                                                    }), t("عُدّل تقييمك"))}
+                                                style={[s.chip,
+                                                    Math.round(clampOf(rating.stars, 0, 5)) === value
+                                                        && s.chipActive]}>
+                                                <Text style={[s.chipText,
+                                                    Math.round(clampOf(rating.stars, 0, 5)) === value
+                                                        && s.chipTextActive]}>
+                                                    {value}{" "}<Star size={12} color={palette.warning} fill={palette.warning} /></Text>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+                                    <TouchableOpacity accessibilityRole="button" style={s.primaryBtn}
+                                        disabled={busyId === rating.id}
+                                        onPress={() => act(rating.id, () =>
+                                            api.delete(`/deal-ratings/${encId(rating.id)}`),
+                                            t("حُذف تقييمك"))}>
+                                        <Text style={s.primaryBtnText}>
+                                            {t("حذف تقييمي")}</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            ) : null}
                         </View>
                     )))}
             </View>
