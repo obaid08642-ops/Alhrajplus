@@ -390,6 +390,24 @@ const RTL_LANGS = ["ar", "ur"];
 // Module-level mutable language state. Updated by I18nProvider on every render.
 // Allows `tr()` to be imported and called from any component (even those that don't call useI18n()).
 // React re-renders consumers when language changes, so tr() will see the latest lang.
+// Owner rule (2026-12-31): a supported device language wins; a detected
+// but unsupported language (e.g. German) falls back to English, the
+// global lingua franca; only a detection failure (no valid language tag
+// at all) falls back to Arabic, since the audience is primarily Arabic.
+// A saved manual choice always overrides detection (see _manualLang).
+export function resolveDeviceLanguage(candidates) {
+    let sawValidTag = false;
+    for (const raw of Array.isArray(candidates) ? candidates.slice(0, 32) : []) {
+        if (typeof raw !== "string" || raw.length > 35) continue;
+        const cleaned = raw.trim().toLowerCase().replace(/_/g, "-");
+        if (!/^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/.test(cleaned)) continue;
+        sawValidTag = true;
+        const lang = _normalizeLang(raw);
+        if (lang) return lang;
+    }
+    return sawValidTag ? "en" : "ar";
+}
+
 function detectDeviceLanguage() {
     try {
         if (typeof navigator === "undefined") return "ar";
@@ -398,16 +416,11 @@ function detectDeviceLanguage() {
         // constructor for a device reporting "__proto__"/"constructor",
         // and a throwing navigator getter crashed module init.
         const listed = navigator.languages;
-        const candidates = [
+        return resolveDeviceLanguage([
             ...(Array.isArray(listed) ? listed.slice(0, 32) : []),
             navigator.language,
-        ];
-        for (const raw of candidates) {
-            const lang = _normalizeLang(raw);
-            if (lang) return lang;
-        }
-    } catch (_) { /* fall through to the Arabic default */ }
-    return "ar";
+        ]);
+    } catch (_) { return "ar"; /* detection failure: Arabic default */ }
 }
 
 // Blocked storage (privacy/iframe contexts) throws on access; language
