@@ -2140,7 +2140,7 @@ module.exports = {
     "تم تحديد موقعك. اختر المدينة يدوياً.": "Votre position a été détectée. Choisissez la ville manuellement.",
     "تم تفعيل التنبيه": "Alerte activée",
     "تم حظر المستخدم": "Utilisateur bloqué",
-    "تم حفظ البحث. سننبهك عند ظهور نتائج جديدة.": "Recherche enregistrée. Nous vous notifierons des nouvelles annonces.",
+    "تم حفظ البحث. سننبهك عند ظهور نتائج جديدة.": "Recherche enregistrée. Nous vous alerterons dès que de nouveaux résultats apparaîtront.",
     "تم!": "Terminé !",
     "تمليك": "Propriété",
     "تنبيهات الأسعار": "Alertes de prix",
@@ -2931,4 +2931,7 @@ module.exports = {
     "حسابك نشط ولا يحتاج إلى استئناف.": "Votre compte est actif et n'a pas besoin d'appel.",
     "سبب الاستئناف": "Motif de l'appel",
     "سجل الدخول أولاً برمز التحقق، وسيظهر لك رابط الاستئناف إذا كان حسابك محظورًا.": "Connectez-vous d'abord avec un code de vérification ; si votre compte est banni, un lien d'appel apparaîtra.",
+    "هل تقصد؟": "Vouliez-vous dire ?",
+    "تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى.": "Impossible de charger les résultats. Vérifiez votre connexion et réessayez.",
+    "بحث بالفلاتر": "Recherche filtrée",
 };

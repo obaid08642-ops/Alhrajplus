@@ -2149,7 +2149,7 @@ module.exports = {
     "تم تحديد موقعك. اختر المدينة يدوياً.": "Location found. Choose city manually",
     "تم تفعيل التنبيه": "Alert activated",
     "تم حظر المستخدم": "User blocked",
-    "تم حفظ البحث. سننبهك عند ظهور نتائج جديدة.": "Search saved. We'll notify you of new results.",
+    "تم حفظ البحث. سننبهك عند ظهور نتائج جديدة.": "Search saved. We will alert you when new results appear.",
     "تم!": "Done!",
     "تمليك": "Ownership transfer",
     "تنبيهات الأسعار": "Price alerts",
@@ -2931,4 +2931,7 @@ module.exports = {
     "حسابك نشط ولا يحتاج إلى استئناف.": "Your account is active and does not need an appeal.",
     "سبب الاستئناف": "Reason for appeal",
     "سجل الدخول أولاً برمز التحقق، وسيظهر لك رابط الاستئناف إذا كان حسابك محظورًا.": "Sign in first with a verification code; if your account is banned, an appeal link will appear.",
+    "هل تقصد؟": "Did you mean?",
+    "تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى.": "Could not load results. Check your connection and try again.",
+    "بحث بالفلاتر": "Filtered search",
 };
