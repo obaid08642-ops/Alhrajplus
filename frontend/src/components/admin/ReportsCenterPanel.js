@@ -74,7 +74,8 @@ export default function ReportsCenterPanel({ country = "ALL" }) {
         const params = code ? { days: d, country_code: code } : { days: d };
         api.get("/admin/reports/center", { params }).then(({ data: next }) => { if (seq !== seqRef.current) return; setData(next && typeof next === "object" && !Array.isArray(next) ? next : {}); setError(false); }).catch(() => { if (seq === seqRef.current) setError(true); });
     }, [country, days]);
-    useEffect(() => { load(); return () => { seqRef.current++; }; }, [load]);
+    const invalidate = useCallback(() => { seqRef.current++; }, []);
+    useEffect(() => { load(); return () => { invalidate(); }; }, [load, invalidate]);
 
     if (error && !data) return <AdminLoadError message={tr("تعذر تحميل مركز التقارير")} onRetry={load} testId="reports-center-load-error" />;
     if (!data) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
@@ -68,15 +68,15 @@ export default function ModerationPanel({ country = "ALL" }) {
     };
 
     const [loadError, setLoadError] = useState("");
-    const reload = () => {
+    const reload = useCallback(() => {
         const seq = ++loadSeq.current;
         setLoading(true); setLoadError("");
         api.get("/admin/listings/pending", cc ? { params: { country_code: cc } } : undefined)
             .then(({ data }) => { if (seq === loadSeq.current) setItems(safeItems(data)); })
             .catch((e) => { if (seq === loadSeq.current) { setItems([]); setLoadError(safeDetail(e) || tr("تعذر تحميل البيانات")); } })
             .finally(() => { if (seq === loadSeq.current) setLoading(false); });
-    };
-    useEffect(() => { reload(); return () => { loadSeq.current += 1; }; }, [cc]);
+    }, [cc]);
+    useEffect(() => { reload(); return () => { loadSeq.current += 1; }; }, [reload]);
 
     const approve = async (id) => {
         const safe = safeId(id);

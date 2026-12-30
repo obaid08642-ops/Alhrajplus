@@ -126,21 +126,20 @@ export default function LocationsPanel({ country: adminCountry }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [country, parent?.id, q, level, needsParentOnly, includeInactive]);
 
+    const pickCountry = useCallback((cc) => {
+        if (!COUNTRIES.includes(cc)) return;
+        setCountry(cc); setStack([]); setSelected(null); setForm(null);
+        setQ(""); setLevel(""); setNeedsParentOnly(false);
+    }, []);
+
     useEffect(() => { loadOverview(); }, [loadOverview]);
     useEffect(() => {
         if (COUNTRIES.includes(adminCountry)) pickCountry(adminCountry);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [adminCountry]);
+    }, [adminCountry, pickCountry]);
     useEffect(() => {
         const timer = setTimeout(load, q ? 300 : 0);
         return () => clearTimeout(timer);
     }, [load, q]);
-
-    const pickCountry = (cc) => {
-        if (!COUNTRIES.includes(cc)) return;
-        setCountry(cc); setStack([]); setSelected(null); setForm(null);
-        setQ(""); setLevel(""); setNeedsParentOnly(false);
-    };
 
     const startCreate = () => {
         setSelected(null);

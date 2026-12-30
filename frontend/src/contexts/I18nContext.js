@@ -616,7 +616,7 @@ export function I18nProvider({ children }) {
     // Memoized so consumers do not re-render on every provider render;
     // autoVersion is a dependency so a landed chunk still propagates.
     const value = useMemo(
-        () => ({ lang, setLang: chooseLanguage, t, tr, isRTL, pickName, pickLabel, isAutoLanguage: !manualLanguage, available: _AVAILABLE }),
+        () => ({ lang, setLang: chooseLanguage, t, tr, isRTL, pickName, pickLabel, isAutoLanguage: !manualLanguage, available: _AVAILABLE, autoVersion }),
         [lang, chooseLanguage, t, isRTL, pickName, pickLabel, manualLanguage, autoVersion],
     );
     return (

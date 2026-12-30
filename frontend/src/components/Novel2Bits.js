@@ -200,7 +200,7 @@ export function PriceVotePanel(props) {
         const seq = ++loadSeq.current;
         setData(null);
         if (!listing.id) return;
-        const req = user
+        const req = user?.id
             ? api.get(`/listings/${encodeURIComponent(listing.id)}/price-vote/mine`)
             : api.get(`/listings/${encodeURIComponent(listing.id)}/price-vote`, {
                 params: listing.country_code
@@ -289,7 +289,7 @@ export function HagglePanel(props) {
     const load = useCallback(() => {
         const seq = ++loadSeq.current;
         setRule(null);
-        if (!user || !listing.id) return;
+        if (!user?.id || !listing.id) return;
         api.get(`/listings/${encodeURIComponent(listing.id)}/haggle-rule`)
             .then(({ data }) => {
                 if (loadSeq.current === seq) setRule(normRule(data));

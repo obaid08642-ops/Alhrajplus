@@ -734,7 +734,7 @@ export default function VoiceCallModal(props) {
             .filter((off) => typeof off === "function");
         return () => { clearInterval(pollTimer); offs.forEach((off) => { try { off(); } catch (_) {} }); };
     }, [call?.call_id, call?.video, cleanup, convoId, onActiveChange,
-        other.name, socket, user.id]);
+        other.id, other.name, socket, user.id]);
 
     const acceptIncoming = async () => {
         if (!call || acceptingRef.current) return;

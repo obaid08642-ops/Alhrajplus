@@ -96,6 +96,8 @@ export default function MapCanvas(props) {
   }, [centerKey]);
 
   // Price pins (DOM markers; count is capped at 200 by the API).
+  const itemsKey = JSON.stringify(items.map((i) => [i.id, i.lat, i.lng, i.price, i.distance_km]));
+  const myPosKey = myPos ? myPos.join(",") : "";
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleUrl) return undefined;
@@ -146,8 +148,7 @@ export default function MapCanvas(props) {
     else map.once("load", render);
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(items.map((i) => [i.id, i.lat, i.lng, i.price, i.distance_km])),
-    myPos ? myPos.join(",") : "", styleUrl]);
+  }, [itemsKey, myPosKey, styleUrl]);
 
   if (!styleUrl) {
     return (

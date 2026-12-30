@@ -11,11 +11,12 @@ export default function CompareBar() {
     const [ids, setIds] = useState(() => compareIds());
     const location = useLocation();
     const { user } = useAuth();
+    const userId = user?.id;
     useEffect(() => onCompareChange(setIds), []);
     // Sign-in merges the guest-local set with the account set.
     useEffect(() => {
-        if (user) syncCompareFromAccount().catch(() => {});
-    }, [user?.id]);
+        if (userId) syncCompareFromAccount().catch(() => {});
+    }, [userId]);
     if (!ids.length || location.pathname.startsWith("/compare")) return null;
     const ready = ids.length >= 2;
     return (

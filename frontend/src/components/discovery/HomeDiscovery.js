@@ -6,6 +6,7 @@ import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import ListingCard from "@/components/listings/ListingCard";
+import { firstReasonLabel } from "@/lib/recommendationReasons";
 
 // Phase 4 slice 4W-web items 4+9: home discovery sections backed by
 // GET /listings/trending, /listings/recommended (logged-in),
@@ -47,6 +48,7 @@ function normStories(data) {
         if (!id || seen.has(id)) continue;
         seen.add(id);
         const image = safeUrl(Array.isArray(l.images) ? l.images[0] : "");
+        if (!image) continue; // U-122: never a story card without media
         out.push({ id, title: safeText(l.title, 120), image });
         if (out.length >= 12) break;
     }
@@ -94,7 +96,7 @@ function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabl
         } catch (_) { if (seq === seqRef.current) { setRows(null); setError(true); } }
         finally { if (seq === seqRef.current) { busyRef.current = false; setLoading(false); } }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ep, country, on]);
+    }, [ep, country, on, JSON.stringify(safeParams(params))]);
     useEffect(() => { setRows(null); setError(false); load(); }, [load]);
     const retry = () => { if (!busyRef.current) load(); };
 
@@ -118,7 +120,15 @@ function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabl
                 </div>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                    {rows.map((l) => <ListingCard key={l.id} listing={l} compact />)}
+                    {rows.map((l) => {
+                        const reason = firstReasonLabel(l, tr);
+                        return (
+                            <div key={l.id}>
+                                <ListingCard listing={l} compact />
+                                {reason && <p data-testid="rec-reason" className="mt-1 text-[11px] font-arabic-body text-[var(--text-muted)]">{reason}</p>}
+                            </div>
+                        );
+                    })}
                 </div>
             )}
         </section>
@@ -131,7 +141,22 @@ export function TrendingSection() {
 
 export function RecommendedSection() {
     const { user } = useAuth();
-    return <DiscoverySection testid="home-recommended" icon={Sparkles} heading={tr("مقترحة لك")} endpoint="/listings/recommended" enabled={!!user} />;
+    const [personalize, setPersonalize] = useState(() => {
+        try { return localStorage.getItem("hp_personalize") !== "0"; } catch (_) { return true; }
+    });
+    const toggle = () => {
+        const next = !personalize;
+        setPersonalize(next);
+        try { localStorage.setItem("hp_personalize", next ? "1" : "0"); } catch (_) {}
+    };
+    const action = (
+        <button type="button" onClick={toggle} data-testid="recommended-personalize-toggle"
+            aria-pressed={!personalize}
+            className="ms-auto text-xs text-[var(--text-muted)] font-arabic font-bold min-h-12 inline-flex items-center px-2">
+            {personalize ? tr("إيقاف") : tr("تشغيل")}
+        </button>
+    );
+    return <DiscoverySection testid="home-recommended" icon={Sparkles} heading={tr("مقترحة لك")} endpoint="/listings/recommended" enabled={!!user} action={action} params={personalize ? {} : { personalize: "0" }} />;
 }
 
 export function RecentSection() {
@@ -170,6 +195,11 @@ export function RecentSection() {
 export function StoryStrip() {
     const { country } = useCountry();
     const [rows, setRows] = useState(null);
+    const [viewer, setViewer] = useState(null);
+    const openStory = (l) => {
+        setViewer(l);
+        api.post(`/listings/stories/${encodeURIComponent(l.id)}/view`).catch(() => {});
+    };
     const [error, setError] = useState(false);
     const [loading, setLoading] = useState(false);
     const seqRef = useRef(0);
@@ -185,7 +215,7 @@ export function StoryStrip() {
             if (seq === seqRef.current) setRows(normStories(data));
         } catch (_) {
             try {
-                const { data } = await api.get("/listings", { params: { limit: 20, page: 1, country_code: safeCountry(country) } });
+                const { data } = await api.get("/listings", { params: { limit: 20, page: 1, view: "card", country_code: safeCountry(country) } });
                 if (seq === seqRef.current) setRows(normStories({ items: itemsOf(data).filter(isStory) }));
             } catch (_) { if (seq === seqRef.current) { setRows(null); setError(true); } }
         } finally { if (seq === seqRef.current) { busyRef.current = false; setLoading(false); } }
@@ -213,14 +243,26 @@ export function StoryStrip() {
             ) : (
                 <div className="flex gap-3 overflow-x-auto pb-1" data-testid="home-stories-list">
                     {rows.map((l) => (
-                        <Link key={l.id} to={`/listing/${encodeURIComponent(l.id)}`} data-testid={`story-${l.id}`}
+                        <button type="button" key={l.id} onClick={() => openStory(l)} data-testid={`story-${l.id}`}
                             className="relative w-28 sm:w-32 aspect-[3/4] rounded-[20px] overflow-hidden border border-[var(--border)] bg-[var(--surface-sunken)] shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                             {l.image && (
                                 <img src={l.image} alt={l.title} loading="lazy" decoding="async" width={384} height={512} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform" />
                             )}
                             <span className="absolute inset-x-2 bottom-2 rounded-xl bg-[var(--secondary)]/85 px-2 py-1.5 text-[13px] font-arabic font-bold text-[var(--secondary-fg)] line-clamp-2">{l.title}</span>
-                        </Link>
+                        </button>
                     ))}
+                </div>
+            )}
+            {viewer && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--media-overlay)] p-4" role="dialog" aria-modal="true" aria-label={viewer.title} data-testid="story-viewer" onClick={() => setViewer(null)}>
+                    <div className="relative w-full max-w-sm overflow-hidden rounded-[24px] bg-[var(--surface)]" onClick={(e) => e.stopPropagation()}>
+                        <img src={viewer.image} alt={viewer.title} className="aspect-[3/4] w-full object-cover" />
+                        <div className="flex items-center gap-2 p-3">
+                            <span className="flex-1 truncate font-arabic font-bold text-[var(--text)]">{viewer.title}</span>
+                            <Link to={`/listing/${encodeURIComponent(viewer.id)}`} data-testid="story-viewer-listing" className="rounded-full bg-[var(--primary)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--primary-fg)] min-h-9 inline-flex items-center">{tr("عرض الإعلان")}</Link>
+                            <button type="button" data-testid="story-viewer-close" onClick={() => setViewer(null)} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--text)] min-h-9">{tr("إغلاق")}</button>
+                        </div>
+                    </div>
                 </div>
             )}
         </section>

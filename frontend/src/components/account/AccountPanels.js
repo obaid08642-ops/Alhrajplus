@@ -598,7 +598,7 @@ export function BlockStatusBanner({ userId, onStatus }) {
             .catch(() => { if (!cancelled) setBlocked(null); });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user, uid]);
+    }, [user, selfId, uid]);
     if (blocked !== true) return null;
     const unblock = async () => {
         if (!uid || busyRef.current) return;
@@ -632,7 +632,7 @@ export function BlockToggleButton({ userId }) {
         api.get(`/blocks/${encodeURIComponent(uid)}/status`).then(({ data }) => { if (!cancelled) setBlocked(blockedByMeOf(data)); })
             .catch(() => { if (!cancelled) setBlocked(null); });
         return () => { cancelled = true; };
-    }, [user, uid]);
+    }, [user, selfId, uid]);
     if (!isRecord(user) || !uid || selfId === uid || blocked === null) return null;
     const toggle = async () => {
         if (busyRef.current) return;

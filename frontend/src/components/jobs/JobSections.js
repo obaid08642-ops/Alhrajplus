@@ -186,7 +186,6 @@ export function JobDetailSections({ listing, category, onApply }) {
             .then(({ data }) => { if (active) setEmployer(normEmployer(data, listingId)); })
             .catch(() => {});
         return () => { active = false; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ownerId, safeListing.country_code, seeker, listingId]);
 
     useEffect(() => {
