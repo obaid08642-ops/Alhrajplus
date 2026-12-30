@@ -1203,7 +1203,7 @@ export type AuthState =
   | { state: 'none' }
   | { state: 'unverifiable' }
   | { state: 'invalid' }
-  | { state: 'valid'; claims: SessionClaims };
+  | { state: 'valid'; claims: SessionClaims; mfaVerifiedAt: number | null };
 
 // Session check for the guest-first gate. 'unverifiable' (bearer present but
 // no signing key configured) is distinct from 'invalid' so the router can
@@ -1250,14 +1250,30 @@ async function authenticateRequestInner(request: Request, env: Env): Promise<Aut
   }
   const db = dbOk(countryDb) ? countryDb : env.DB;
   if (!dbOk(db)) return { state: 'unverifiable' };
-  const session: unknown = await db
-    .prepare(
-      'SELECT user_id, token_hash, expires_at, revoked_at FROM sessions WHERE id = ?',
-    )
-    .bind(claims.sid)
-    .first<{
-      user_id: string; token_hash: string; expires_at: number; revoked_at: number | null;
-    }>();
+  type SessionRow = {
+    user_id: string; token_hash: string; expires_at: number;
+    revoked_at: number | null; mfa_verified_at?: number | null;
+  };
+  let session: unknown;
+  try {
+    session = await db
+      .prepare(
+        'SELECT user_id, token_hash, expires_at, revoked_at, mfa_verified_at FROM sessions WHERE id = ?',
+      )
+      .bind(claims.sid)
+      .first<SessionRow>();
+  } catch (err) {
+    // Pre-0052 database (migration not yet applied): ordinary auth
+    // must not break for every user; the missing stamp reads as
+    // unverified, so staff privilege stays fail-closed (S07).
+    if (!/(no such column|has no column named).*mfa_verified_at/i.test(String(err))) throw err;
+    session = await db
+      .prepare(
+        'SELECT user_id, token_hash, expires_at, revoked_at FROM sessions WHERE id = ?',
+      )
+      .bind(claims.sid)
+      .first<SessionRow>();
+  }
   if (
     !isRow(session) ||
     session.user_id !== claims.sub ||
@@ -1269,5 +1285,7 @@ async function authenticateRequestInner(request: Request, env: Env): Promise<Aut
   ) {
     return { state: 'invalid' };
   }
-  return { state: 'valid', claims };
+  const stamp = (session as { mfa_verified_at?: unknown }).mfa_verified_at;
+  return { state: 'valid', claims,
+    mfaVerifiedAt: typeof stamp === 'number' && Number.isSafeInteger(stamp) && stamp > 0 ? stamp : null };
 }

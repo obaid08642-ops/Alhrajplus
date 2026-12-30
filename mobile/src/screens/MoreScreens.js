@@ -486,6 +486,7 @@ export function MfaSecurityScreen({ navigation }) {
   const [statusError, setStatusError] = useState("");
   const [setup, setSetup] = useState(null);
   const [code, setCode] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
   const [newRecoveryCodes, setNewRecoveryCodes] = useState(null);
   const [notice, setNotice] = useState("");
@@ -497,7 +498,7 @@ export function MfaSecurityScreen({ navigation }) {
     catch (e) { setStatus(null); setStatusError(t("تعذر تحميل البيانات")); }
   }, [t, user]);
   useEffect(() => { load(); }, [load]);
-  const enroll = async () => { if (busy) return; setBusy(true); /* double-tap act guard */ setNotice(""); try { const res = await api.post("/auth/mfa/enroll"); setSetup(recOf(recOf(res).data)); } catch (e) { setNotice(t("تعذر بدء التحقق الثنائي")); } finally { setBusy(false); } };
+  const enroll = async () => { if (busy) return; setBusy(true); /* double-tap act guard */ setNotice(""); try { const res = await api.post("/auth/mfa/enroll", currentPassword ? { current_password: textOf(currentPassword, 256) } : {}); setCurrentPassword(""); setSetup(recOf(recOf(res).data)); } catch (e) { setNotice(t("تعذر بدء التحقق الثنائي")); } finally { setBusy(false); } };
   const verify = async () => { if (busy || !textOf(code, 12).trim()) return; setBusy(true); setNotice(""); try { const res = await api.post("/auth/mfa/enroll/verify", { code: textOf(code, 12).trim() }); setSetup({ ...recOf(setup), recovery_codes: stringsOf(recOf(recOf(res).data).recovery_codes, 64) }); setCode(""); await load(); } catch (e) { setNotice(t("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
   const disable = async () => { if (busy || !textOf(code, 12).trim()) return; setBusy(true); setNotice(""); try { await api.post("/auth/mfa/disable", { code: textOf(code, 12).trim() }); setSetup(null); setNewRecoveryCodes(null); setCode(""); await load(); setNotice(t("تم تعطيل التحقق الثنائي. سجّل الدخول مجددًا.")); } catch (e) { setNotice(t("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
   // POST /auth/mfa/recovery-codes {code} — rotates the whole set; the old
@@ -557,7 +558,11 @@ export function MfaSecurityScreen({ navigation }) {
           </View>
         </>
       ) : !setup ? (
-        <TouchableOpacity onPress={enroll} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll"><Text style={s.btnText}>{t("تفعيل التحقق بخطوتين")}</Text></TouchableOpacity>
+        <View style={s.enableBioBox}>
+          <Text style={s.enableBioText}>{t("أدخل كلمة المرور الحالية لتأكيد هويتك قبل تفعيل التحقق بخطوتين")}</Text>
+          <TextInput placeholder={t("كلمة المرور الحالية")} value={currentPassword} onChangeText={(v) => setCurrentPassword(textOf(v, 256))} maxLength={256} secureTextEntry autoComplete="current-password" accessibilityLabel={t("كلمة المرور الحالية")} style={s.input} testID="mobile-mfa-current-password" />
+          <TouchableOpacity onPress={enroll} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll"><Text style={s.btnText}>{t("تفعيل التحقق بخطوتين")}</Text></TouchableOpacity>
+        </View>
       ) : null}
       <TouchableOpacity onPress={() => goNav(navigation, "Sessions")} style={[s.btn, { marginTop: 14 }]} testID="mobile-mfa-sessions">
         <Text style={s.btnText}>{t("جلسات تسجيل الدخول")}</Text>
