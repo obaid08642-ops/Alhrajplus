@@ -198,8 +198,9 @@ export default function CategoryPage() {
                 else if (safeFilters.city) params.city = safeFilters.city;
                 const minPrice = strictPrice(safeFilters.min_price);
                 const maxPrice = strictPrice(safeFilters.max_price);
-                if (minPrice) params.min_price = minPrice;
-                if (maxPrice) params.max_price = maxPrice;
+                // Browse contract is minor units; inputs are major.
+                if (minPrice) params.min_price = Math.round(Number(minPrice) * 100);
+                if (maxPrice) params.max_price = Math.round(Number(maxPrice) * 100);
                 params.sort = safeFilters.sort;
                 if (safeFilters.days) params.days = safeFilters.days;
                 Object.assign(params, cfParams(safeCfFilters));

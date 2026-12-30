@@ -11,12 +11,13 @@ import TrustBadge from "@/components/listings/TrustBadge";
 import LocationPicker from "@/components/LocationPicker";
 import {
     selectionLeaf as rawSelectionLeaf, selectionPathLabel as rawSelectionPathLabel, selectionNames as rawSelectionNames,
+    selectionToIds as rawSelectionToIds,
     fetchSelectionById as rawFetchSelectionById, resolveLegacySelection as rawResolveLegacySelection,
 } from "@/lib/locationSelection";
 import TaxonomyFilters, { cfParams as rawCfParams, cfFromSearchParams as rawCfFromSearchParams } from "@/components/TaxonomyFilters";
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
 import { zeroResultRecovery as rawZeroResultRecovery, normalizeRecentSearches as rawNormalizeRecentSearches, pushRecentSearch as rawPushRecentSearch } from "@/lib/searchRecovery";
-import { Search as SearchIcon, Mic, Image as ImageIcon, Loader2 } from "lucide-react";
+import { Search as SearchIcon, Mic, Loader2, BellPlus } from "lucide-react";
 import { toast } from "sonner";
 
 // Leaflet deferred: only MapPage mounts this chunk; SearchPage never fetches it.
@@ -68,8 +69,9 @@ function useCountry() { let r = {}; try { const v = rawUseCountry(); if (isObj(v
 function useFeatureFlag(name) { try { return rawUseFeatureFlag(safeKey(name)) === true; } catch (_) { return false; } }
 function useSearchParams() { let pair = null; try { pair = rawUseSearchParams(); } catch (_) {} const rawParams = Array.isArray(pair) ? pair[0] : null; const rawSetter = Array.isArray(pair) ? pair[1] : null;
   const params = { get: (k) => { try { const v = rawParams && typeof rawParams.get === "function" ? rawParams.get(k) : null; return typeof v === "string" ? safeStr(v, 500) : null; } catch (_) { return null; } },
-    entries: function* () { try { if (rawParams && typeof rawParams.entries === "function") { for (const [k, v] of rawParams.entries()) yield [safeKey(k), safeStr(v, 500)]; } } catch (_) {} } };
-  const setter = (next) => { try { if (typeof rawSetter !== "function") return; if (isObj(next)) { const out = {}; for (const k of Object.keys(next).slice(0, 20)) { const key = safeKey(k); if (key) out[key] = safeStr(next[k], 500); } rawSetter(out); } else if (typeof next === "function") rawSetter((prev) => { const v = next(prev); return isObj(v) ? safeCfObject(v) : {}; }); } catch (_) {} };
+    entries: function* () { try { if (rawParams && typeof rawParams.entries === "function") { for (const [k, v] of rawParams.entries()) yield [k, safeStr(v, 500)]; } } catch (_) {} },
+    toString: () => { try { return rawParams && typeof rawParams.toString === "function" ? rawParams.toString() : ""; } catch (_) { return ""; } } };
+  const setter = (next, options) => { try { if (typeof rawSetter !== "function") return; if (isObj(next)) { const out = {}; for (const k of Object.keys(next).slice(0, 60)) { const key = /^[A-Za-z0-9_-]{1,64}$/.test(k) || /^cf\[[a-z0-9_]{1,64}\](\[(min|max)\])?$/.test(k) ? k : ""; if (key && next[k] !== "" && next[k] != null) out[key] = safeStr(String(next[k]), 500); } rawSetter(out, options && options.replace === true ? { replace: true } : undefined); } else if (typeof next === "function") rawSetter((prev) => { const v = next(prev); return isObj(v) ? safeCfObject(v) : {}; }); } catch (_) {} };
   return [params, setter]; }
 function currencyLabelFor(it) { try { return safeCurrency(rawCurrencyLabelFor(cleanListing(it) || {})) || safeCurrency(it && (it.currency_code || it.currency)); } catch (_) { return ""; } }
 function selectionLeaf(sel) { try { const r = rawSelectionLeaf(cleanSelection(sel)); if (!isObj(r)) return null; const id = safeId(r.id); return id ? { ...safeDeep(r), id, name: safeStr(r.name, 200) } : null; } catch (_) { return null; } }
@@ -78,7 +80,8 @@ function selectionPathLabel(sel, lang) { try { return safeStr(rawSelectionPathLa
 async function fetchSelectionById(id, country, lang) { const sid = safeId(id), cc = safeCountry(country); if (!sid || !cc) return {}; try { return cleanSelection(await rawFetchSelectionById(sid, cc, safeLang(lang))); } catch (_) { return {}; } }
 async function resolveLegacySelection(country, city, district, lang) { const cc = safeCountry(country); if (!cc) return {}; try { return cleanSelection(await rawResolveLegacySelection(cc, safeStr(city, 100), safeStr(district, 100), safeLang(lang))); } catch (_) { return {}; } }
 function cfParams(cf) { try { const r = rawCfParams(safeCfObject(cf)); const out = {}; if (isObj(r)) for (const k of Object.keys(r).slice(0, 50)) { const key = safeKey(k); if (!key) continue; const v = r[k]; if (typeof v === "string") { const x = safeStr(v, 200); if (x) out[key] = x; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = v; else if (typeof v === "boolean") out[key] = v; } return out; } catch (_) { return {}; } }
-function cfFromSearchParams(sp) { try { return safeCfObject(rawCfFromSearchParams(sp)); } catch (_) { return {}; } }
+function cfFromSearchParams(sp) { try { const adapter = { forEach: (fn) => { for (const [k, v] of sp.entries()) fn(v, k); } }; return safeCfObject(rawCfFromSearchParams(adapter)); } catch (_) { return {}; } }
+function selectionToIds(sel) { try { const r = rawSelectionToIds(cleanSelection(sel)); const out = {}; if (isObj(r)) for (const k of ["location_id","district_id","city_id","region_id"]) { const id = safeId(r[k]); if (id) out[k] = id; } return out; } catch (_) { return {}; } }
 function cleanRecent(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const it of arr.slice(0, 20)) { const x = safeStr(it, 200).trim(); if (x && !seen.has(x)) { seen.add(x); out.push(x); if (out.length >= 10) break; } } return out; }
 function normalizeRecentSearches(raw) { try { return cleanRecent(rawNormalizeRecentSearches(typeof raw === "string" ? raw.slice(0, 10000) : raw)); } catch (_) { return []; } }
 function pushRecentSearch(prev, value) { const v = safeStr(value, 200).trim(); if (!v) return cleanRecent(prev); try { return cleanRecent(rawPushRecentSearch(cleanRecent(prev), v)); } catch (_) { return cleanRecent([v, ...cleanRecent(prev)]); } }
@@ -97,8 +100,12 @@ export function SearchPage() {
     const { user } = useAuth();
     const { country } = useCountry();
     const { t, tr, lang } = useI18n();
-    const imageSearchEnabled = useFeatureFlag("image_search");
-    const voiceSearchEnabled = useFeatureFlag("voice_search");
+    // S14: no image-search promise (server has no free provider);
+    // voice only where the browser itself recognizes speech for free.
+    const voiceFlag = useFeatureFlag("voice_search");
+    const voiceSearchEnabled = voiceFlag &&
+        typeof window !== "undefined" &&
+        Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
     const [q, setQ] = useState(safeStr(searchParams.get("q"), 200));
     const [results, setResults] = useState([]);
     const [fuzzy, setFuzzy] = useState(false);
@@ -116,9 +123,10 @@ export function SearchPage() {
     const searchSeqRef = useRef(0);
     const [voiceActive, setVoiceActive] = useState(false);
     const [voiceMessage, setVoiceMessage] = useState("");
-    const [imageBusy, setImageBusy] = useState(false);
-    const imageInputRef = useRef(null);
-    const voiceRecorderRef = useRef(null);
+    const [searchError, setSearchError] = useState("");
+    const [didYouMean, setDidYouMean] = useState("");
+    const [retryNonce, setRetryNonce] = useState(0);
+    const [saveBusy, setSaveBusy] = useState(false);
     const [showFilters, setShowFilters] = useState(false);
     const [sortBy, setSortBy] = useState(safeSort(searchParams.get("sort")));
     const [days, setDays] = useState(safeDays(searchParams.get("days")));
@@ -243,8 +251,9 @@ export function SearchPage() {
                 if (safeCategoryKey) params.category = safeCategoryKey;
                 if (safeCategoryKey && safeSubcategoryKey) params.subcategory = safeSubcategoryKey;
                 if (safeCategoryKey) Object.assign(params, cfParams(safeCfFilters));
-                if (safeMinPrice) params.min_price = safeMinPrice;
-                if (safeMaxPrice) params.max_price = safeMaxPrice;
+                // Browse contract is minor units; the inputs are major.
+                if (safeMinPrice) params.min_price = Math.round(Number(safeMinPrice) * 100);
+                if (safeMaxPrice) params.max_price = Math.round(Number(safeMaxPrice) * 100);
                 if (safeSellerType) params.seller_type = safeSellerType;
                 if (verifiedOnly === true) params.verified_only = true;
                 if (safeMinTrust) params.min_trust = safeMinTrust;
@@ -270,6 +279,8 @@ export function SearchPage() {
                 setNextCursor(first.nextCursor);
                 setHasMore(first.hasMore);
                 setFuzzy(isObj(data) && data.fuzzy === true);
+                setDidYouMean(isObj(data) ? safeStr(data.did_you_mean, 200) : "");
+                setSearchError("");
                 // Log a search event so the smart-notif worker can re-engage the user
                 // if they bounce. Fire-and-forget; ignore errors for guests / aborts.
                 if (safeQ.trim().length >= 2) {
@@ -285,10 +296,17 @@ export function SearchPage() {
                         results_count: nextItems.length,
                     }).catch(() => {});
                 }
-            } catch (_) { /* ignore — search aborted or transient network */ } finally { setLoading(false); }
+            } catch (err) {
+                // Explicit error + retry (S14): a network failure is
+                // never rendered as "no results".
+                if (seq === searchSeqRef.current &&
+                    !(err && (err.name === "CanceledError" || err.code === "ERR_CANCELED"))) {
+                    setSearchError(tr("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى."));
+                }
+            } finally { if (seq === searchSeqRef.current) setLoading(false); }
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly, hasVideo, minRating]);
+    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly, hasVideo, minRating, retryNonce]);
 
     const loadMoreResults = async () => {
         if (safeLoading || safeLoadingMore || !safeHasMore || loadMoreInflightRef.current) return;
@@ -298,8 +316,8 @@ export function SearchPage() {
         if (safeDays(rawBase.days)) base.days = safeDays(rawBase.days);
         if (safeKey(rawBase.category)) base.category = safeKey(rawBase.category);
         if (base.category && safeKey(rawBase.subcategory)) base.subcategory = safeKey(rawBase.subcategory);
-        if (strictPrice(rawBase.min_price)) base.min_price = strictPrice(rawBase.min_price);
-        if (strictPrice(rawBase.max_price)) base.max_price = strictPrice(rawBase.max_price);
+        if (safeInt(rawBase.min_price) > 0) base.min_price = safeInt(rawBase.min_price);
+        if (safeInt(rawBase.max_price) > 0) base.max_price = safeInt(rawBase.max_price);
         if (["individual","trader"].includes(rawBase.seller_type)) base.seller_type = rawBase.seller_type;
         if (rawBase.verified_only === true) base.verified_only = true;
         if (["contact_verified","established","trusted"].includes(rawBase.min_trust)) base.min_trust = rawBase.min_trust;
@@ -337,62 +355,115 @@ export function SearchPage() {
         }
     };
 
+    // Shareable URL (S14): every filter is written to the query
+    // string (replace, no history spam); external navigation
+    // (back/forward/shared link) flows back into state.
+    const urlState = {
+        ...(safeQ.trim() ? { q: safeQ.trim() } : {}),
+        ...(safeSortBy !== "newest" ? { sort: safeSortBy } : {}),
+        ...(safeDaysValue ? { days: safeDaysValue } : {}),
+        ...(safeMinPrice ? { min: safeMinPrice } : {}),
+        ...(safeMaxPrice ? { max: safeMaxPrice } : {}),
+        ...(safeCategoryKey ? { category: safeCategoryKey } : {}),
+        ...(safeCategoryKey && safeSubcategoryKey ? { sub: safeSubcategoryKey } : {}),
+        ...(safeCategoryKey ? cfParams(safeCfFilters) : {}),
+        ...(safeSellerType ? { seller_type: safeSellerType } : {}),
+        ...(verifiedOnly === true ? { verified_only: "true" } : {}),
+        ...(safeMinTrust ? { min_trust: safeMinTrust } : {}),
+        ...(hasRealPrice === true ? { has_real_price: "true" } : {}),
+        ...(photoOnly === true ? { photo_only: "true" } : {}),
+        ...(hasVideo === true ? { has_video: "true" } : {}),
+        ...(safeMinRating ? { min_rating: safeMinRating } : {}),
+        ...(selectionLeaf(safeLocationFilter)?.id
+            ? { location_id: selectionLeaf(safeLocationFilter).id } : {}),
+    };
+    const urlStateKey = new URLSearchParams(urlState).toString();
+    const lastWrittenUrlRef = useRef(null);
+    const urlSyncReadyRef = useRef(false);
+    useEffect(() => {
+        if (!urlSyncReadyRef.current) { urlSyncReadyRef.current = true; return; }
+        if (urlStateKey === searchParams.toString()) return;
+        lastWrittenUrlRef.current = urlStateKey;
+        setSearchParams(urlState, { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [urlStateKey]);
+    useEffect(() => {
+        const current = searchParams.toString();
+        if (current === lastWrittenUrlRef.current ||
+            current === urlStateKey) return;
+        // External navigation: adopt the URL state wholesale.
+        setQ(safeStr(searchParams.get("q"), 200));
+        setSortBy(safeSort(searchParams.get("sort")));
+        setDays(safeDays(searchParams.get("days")));
+        setMinPrice(strictPrice(searchParams.get("min")));
+        setMaxPrice(strictPrice(searchParams.get("max")));
+        setCategoryKey(safeKey(searchParams.get("category")));
+        setSubcategoryKey(safeKey(searchParams.get("sub")));
+        setCfFilters(cfFromSearchParams(searchParams));
+        setSellerType(["individual","trader"].includes(searchParams.get("seller_type")) ? searchParams.get("seller_type") : "");
+        setVerifiedOnly(searchParams.get("verified_only") === "true");
+        setMinTrust(["contact_verified","established","trusted"].includes(searchParams.get("min_trust")) ? searchParams.get("min_trust") : "");
+        setHasRealPrice(searchParams.get("has_real_price") === "true");
+        setPhotoOnly(searchParams.get("photo_only") === "true");
+        setHasVideo(searchParams.get("has_video") === "true");
+        setMinRating(["3","3.5","4","4.5"].includes(searchParams.get("min_rating")) ? searchParams.get("min_rating") : "");
+        const locId = safeId(searchParams.get("location_id"));
+        if (locId && country) {
+            fetchSelectionById(locId, country, lang).then((selection) => {
+                if (selection && Object.keys(cleanSelection(selection)).length) {
+                    setLocationFilter(cleanSelection(selection));
+                }
+            }).catch(() => {});
+        } else if (!locId) setLocationFilter({});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams.toString()]);
+
+    const saveCurrentSearch = async () => {
+        if (saveBusy) return;
+        if (!user) {
+            window.location.href = `/login?returnTo=${encodeURIComponent(`/search?${urlStateKey}`)}`;
+            return;
+        }
+        setSaveBusy(true);
+        try {
+            const locIds = selectionToIds(safeLocationFilter);
+            await api.post("/search/save", {
+                q: safeQ.trim(),
+                category: safeCategoryKey || null,
+                subcategory: safeSubcategoryKey || null,
+                city_id: locIds.city_id || null,
+                region_id: locIds.region_id || null,
+                district_id: locIds.district_id || null,
+                location_id: locIds.location_id || null,
+                min_price: safeMinPrice ? Number(safeMinPrice) : null,
+                max_price: safeMaxPrice ? Number(safeMaxPrice) : null,
+                seller_type: safeSellerType || null,
+                verified_only: verifiedOnly === true,
+                min_trust: safeMinTrust || null,
+                has_real_price: hasRealPrice === true,
+                photo_only: photoOnly === true,
+                has_video: hasVideo === true,
+                min_rating: safeMinRating || null,
+                days: safeDaysValue || null,
+                sort: safeSortBy,
+                custom_fields: safeCategoryKey ? safeCfFilters : {},
+            });
+            toast.success(tr("تم حفظ البحث. سننبهك عند ظهور نتائج جديدة."));
+        } catch (err) {
+            toast.error(errorDetail(err, tr("تعذر حفظ البحث. حاول مرة أخرى.")));
+        } finally { setSaveBusy(false); }
+    };
+
     const updateQueryFromAssist = (text) => {
         const query = safeStr(text, 200).trim();
         if (!query) return;
         setQ(query);
-        setSearchParams({ q: query });
-    };
-
-    const transcribeBrowserRecording = async (blob) => {
-        const form = new FormData();
-        form.append("audio", blob, `web-search-${Date.now()}.webm`);
-        const { data } = await api.post("/ai/transcribe", form);
-        if (!isObj(data) || !safeStr(data.text, 200).trim()) throw new Error("empty transcription");
-        updateQueryFromAssist(data.text);
-    };
-
-    const toggleRecordedVoiceFallback = async () => {
-        if (voiceRecorderRef.current) {
-            voiceRecorderRef.current.stop();
-            return;
-        }
-        if (typeof navigator === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
-            setVoiceMessage(tr("المتصفح لا يدعم البحث الصوتي"));
-            return;
-        }
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            const chunks = [];
-            const recorder = new MediaRecorder(stream);
-            recorder.ondataavailable = (event) => { try { if (event && event.data && event.data.size) chunks.push(event.data); } catch (_) {} };
-            recorder.onstop = async () => {
-                voiceRecorderRef.current = null;
-                setVoiceMessage(tr("جارٍ تحويل الصوت إلى نص..."));
-                try {
-                    await transcribeBrowserRecording(new Blob(chunks, { type: recorder.mimeType || "audio/webm" }));
-                    setVoiceMessage("");
-                } catch (_) {
-                    setVoiceMessage(tr("تعذر تحويل التسجيل إلى نص. حاول مرة أخرى."));
-                } finally {
-                    try { stream.getTracks().forEach((track) => { try { track.stop(); } catch (_) {} }); } catch (_) {}
-                    setVoiceActive(false);
-                }
-            };
-            voiceRecorderRef.current = recorder;
-            setVoiceMessage(tr("جارٍ التسجيل... اضغط لإيقافه."));
-            setVoiceActive(true);
-            recorder.start();
-        } catch (_) {
-            setVoiceActive(false);
-            setVoiceMessage(tr("تعذر الوصول إلى الميكروفون. تحقق من إذن المتصفح."));
-        }
     };
 
     const startVoice = () => {
         if (!voiceSearchEnabled) return;
         const SR = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
-        if (!SR) return toggleRecordedVoiceFallback();
+        if (!SR) { setVoiceMessage(tr("المتصفح لا يدعم البحث الصوتي")); return; }
         const locale = { ar: "ar-SA", en: "en-US", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD", fr: "fr-FR" }[safeLang(lang)] || "ar-SA";
         const r = new SR();
         r.lang = locale;
@@ -406,45 +477,12 @@ export function SearchPage() {
         r.start();
     };
 
-    const searchByImage = async (file) => {
-        if (!file || imageBusy === true) return;
-        if (typeof file.type !== "string" || !file.type.startsWith("image/")) {
-            toast.error(tr("اختر ملف صورة صالحًا"));
-            return;
-        }
-        if (!(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0 && file.size <= 5 * 1024 * 1024)) {
-            toast.error(tr("حجم الصورة يجب ألا يتجاوز 5 MB"));
-            return;
-        }
-        setImageBusy(true);
-        try {
-            const imageBase64 = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
-            const { data } = await api.post("/ai/image-search", { image_base64: imageBase64 });
-            if (!isObj(data) || !safeStr(data.query, 200).trim()) throw new Error("empty image query");
-            updateQueryFromAssist(data.query);
-        } catch (error) {
-            toast.error(errorDetail(error, tr("تعذر تحليل الصورة؛ حاول مرة أخرى")));
-        } finally {
-            setImageBusy(false);
-            if (imageInputRef.current) imageInputRef.current.value = "";
-        }
-    };
-
     return (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
             <div className="bg-[var(--surface)] rounded-3xl p-4 border border-[var(--border)] mb-5 sticky top-20 z-30 backdrop-blur-xl">
                 <div className="flex items-center bg-[var(--surface-elevated)] rounded-full px-4 py-2.5 border border-[var(--border)] focus-within:border-[var(--primary)]">
                     <SearchIcon className="w-4 h-4 text-[var(--text-muted)]" />
-                    <input aria-label={t("search_placeholder")} data-testid="search-page-input" value={safeQ} onChange={(e) => setQ(safeStr(e.target.value, 200))} onKeyDown={(e) => e.key === "Enter" && setSearchParams({ q: safeQ })} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
-                    {imageSearchEnabled && <>
-                        <input ref={imageInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => searchByImage(event.target.files?.[0])} />
-                        <button type="button" data-testid="image-search-btn-page" onClick={() => imageInputRef.current?.click()} disabled={imageBusy} title={tr("البحث بالصورة")} aria-label={tr("البحث بالصورة")} className="text-[var(--text-muted)] hover:text-[var(--primary)] disabled:opacity-50">{imageBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}</button>
-                    </>}
+                    <input aria-label={t("search_placeholder")} data-testid="search-page-input" value={safeQ} onChange={(e) => setQ(safeStr(e.target.value, 200))} onKeyDown={(e) => e.key === "Enter" && setRetryNonce((n) => n + 1)} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
                     {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`me-2 p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary)] ${voiceActive ? "animate-pulse text-[var(--danger)]" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
                 </div>
                 {safeVoiceMessage && <p className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">{safeVoiceMessage}</p>}
@@ -452,7 +490,7 @@ export function SearchPage() {
                     <div data-testid="recent-searches" className="mt-3 flex flex-wrap items-center gap-2">
                         <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("عمليات بحث أخيرة")}</span>
                         {safeRecentSearches.map((term) => (
-                            <button key={term} type="button" onClick={() => { setQ(term); setSearchParams({ q: term }); }} className="min-h-11 px-3 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-arabic text-[var(--text)] hover:bg-[var(--primary)]/15">{term}</button>
+                            <button key={term} type="button" onClick={() => setQ(term)} className="min-h-11 px-3 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-arabic text-[var(--text)] hover:bg-[var(--primary)]/15">{term}</button>
                         ))}
                     </div>
                 )}
@@ -461,6 +499,9 @@ export function SearchPage() {
                     <Link data-testid="search-map-link" to={`/map?${new URLSearchParams({ ...(safeQ ? { q: safeQ } : {}), ...(safeCategoryKey ? { category: safeCategoryKey } : {}), ...(safeSubcategoryKey ? { sub: safeSubcategoryKey } : {}) }).toString()}`} className="px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold font-arabic text-[var(--text)] hover:bg-[var(--primary)]/15">{tr("عرض على الخريطة")}</Link>
                     <button data-testid="toggle-filters-btn" onClick={() => setShowFilters(s => !s)} className="px-3 py-1.5 rounded-full bg-[var(--primary)]/15 text-[var(--primary)] text-xs font-bold font-arabic hover:bg-[var(--primary)]/25">
                         {showFilters ? tr("إخفاء الفلاتر") : tr("الفلاتر")}
+                    </button>
+                    <button type="button" data-testid="save-search-btn" onClick={saveCurrentSearch} disabled={saveBusy} className="px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold font-arabic text-[var(--text)] hover:bg-[var(--primary)]/15 disabled:opacity-50 inline-flex items-center gap-1.5">
+                        <BellPlus className="w-3.5 h-3.5" />{saveBusy ? tr("جاري التحميل...") : tr("حفظ البحث والتنبيه")}
                     </button>
                     <select aria-label={tr("ترتيب النتائج")} data-testid="search-sort" value={safeSortBy} onChange={(e) => setSortBy(safeSort(e.target.value))} className="px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text)] font-arabic">
                         <option value="newest">{tr("الأحدث")}</option>
@@ -573,9 +614,15 @@ export function SearchPage() {
             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3">{safeQ ? `${tr("نتائج:")} "${safeQ}"` : tr("كل الإعلانات")} <span className="text-sm text-[var(--text-muted)]">({safeResults.length})</span></h2>
 
             {safeFuzzy && safeQ && safeResults.length > 0 && (
-                <div data-testid="fuzzy-match-banner" className="mb-3 px-4 py-2.5 bg-[var(--accent)]/10 border border-[var(--accent)]/30 rounded-2xl text-sm text-[var(--text)] font-arabic-body flex items-center gap-2">
+                <div data-testid="fuzzy-match-banner" className="mb-3 px-4 py-2.5 bg-[var(--accent)]/10 border border-[var(--accent)]/30 rounded-2xl text-sm text-[var(--text)] font-arabic-body flex flex-wrap items-center gap-2">
                     <SearchIcon className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                    <span>{tr("لم نجد نتائج مطابقة بالضبط، عرضنا نتائج مشابهة لـ")} <strong>&ldquo;{safeQ}&rdquo;</strong></span>
+                    <span>{tr("هل تقصد؟")} {didYouMean ? <button type="button" data-testid="did-you-mean-btn" onClick={() => setQ(didYouMean)} className="font-bold underline">{didYouMean}</button> : null} {tr("عرضنا نتائج مشابهة لـ")} <strong>&ldquo;{safeQ}&rdquo;</strong></span>
+                </div>
+            )}
+            {searchError && (
+                <div data-testid="search-error" role="alert" className="mb-3 px-4 py-3 bg-red-50 border border-red-200 rounded-2xl text-sm text-red-800 font-arabic-body flex flex-wrap items-center gap-3">
+                    <span>{searchError}</span>
+                    <button type="button" data-testid="search-retry-btn" onClick={() => setRetryNonce((n) => n + 1)} className="min-h-11 px-4 rounded-full bg-red-600 text-white text-xs font-bold font-arabic">{tr("إعادة المحاولة")}</button>
                 </div>
             )}
 
@@ -583,7 +630,7 @@ export function SearchPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     {Array.from({ length: 10 }).map((_, i) => <div key={i} className="aspect-[4/3] rounded-2xl bg-[var(--surface-elevated)] animate-pulse"></div>)}
                 </div>
-            ) : safeResults.length === 0 ? (
+            ) : safeResults.length === 0 && !searchError ? (
                 <div data-testid="zero-result-recovery" className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--border)]">
                     <p className="text-[var(--text-muted)] font-arabic-body">{t("no_results")}</p>
                     <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{tr("جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة")}</p>
@@ -591,14 +638,14 @@ export function SearchPage() {
                         {zeroResultRecovery({ query: safeQ, filters: { days: safeDaysValue, minPrice: safeMinPrice, maxPrice: safeMaxPrice, categoryKey: safeCategoryKey, subcategoryKey: safeSubcategoryKey, sellerType: safeSellerType, verifiedOnly: verifiedOnly === true, minTrust: safeMinTrust, hasRealPrice: hasRealPrice === true, photoOnly: photoOnly === true, hasVideo: hasVideo === true, minRating: safeMinRating, locationFilter: safeLocationFilter, cfFilters: safeCfFilters } }).map((action) => {
                             const cls = "min-h-11 inline-flex items-center px-4 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text)] hover:bg-[var(--primary)]/15";
                             if (action.id === "clear_filters") return <button key={action.id} type="button" data-testid="recovery-clear-filters" onClick={clearAllFilters} className={cls}>{tr("مسح كل الفلاتر")}</button>;
-                            if (action.id === "broaden") return <button key={action.id} type="button" data-testid="recovery-broaden" onClick={() => { setQ(action.query); setSearchParams({ q: action.query }); }} className={cls}>{tr("وسّع البحث")}: {action.query}</button>;
+                            if (action.id === "broaden") return <button key={action.id} type="button" data-testid="recovery-broaden" onClick={() => setQ(action.query)} className={cls}>{tr("وسّع البحث")}: {action.query}</button>;
                             if (action.id === "save_alert") return <Link key={action.id} data-testid="recovery-save-alert" to={user ? action.href : `/login?returnTo=${encodeURIComponent(action.href)}`} className={cls}>{tr("نبّهني عند توفر إعلان مطابق")}</Link>;
                             if (action.id === "buy_request") return <Link key={action.id} data-testid="recovery-buy-request" to={user ? action.href : `/login?returnTo=${encodeURIComponent(action.href)}`} className={cls}>{tr("انشر طلب شراء")}</Link>;
                             return <Link key={action.id} data-testid="recovery-browse-all" to={action.href} className={cls}>{tr("تصفح كل الإعلانات")}</Link>;
                         })}
                     </div>
                 </div>
-            ) : (
+            ) : safeResults.length === 0 ? null : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
                     {safeResults.map((l) => <ListingCard key={l.id} listing={l} compact showPriceAlert highlightQuery={safeQ} />)}
                 </div>
