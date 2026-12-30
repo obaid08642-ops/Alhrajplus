@@ -360,6 +360,10 @@ function AppRouter() {
             <Route path="/guides/:slug" element={<Layout><GuidePage /></Layout>} />
             <Route path="/listing/:id" element={<Layout><ListingDetail /></Layout>} />
             <Route path="/seller/:sellerId" element={<Layout><SellerStorefrontPage /></Layout>} />
+            <Route path="/store/:storeSlug" element={<Layout><SellerStorefrontPage /></Layout>} />
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-store`} path={`/${cc}/store/:storeSlug`} element={<Layout><SellerStorefrontPage /></Layout>} />
+            ))}
             <Route path="/company/:employerId" element={<Layout><CompanyPage /></Layout>} />
             <Route path="/my-applications" element={<><NoIndexSEO /><Layout><MyApplicationsPage /></Layout></>} />
             <Route path="/my-cars" element={<><NoIndexSEO /><Layout><MyCarsPage /></Layout></>} />
