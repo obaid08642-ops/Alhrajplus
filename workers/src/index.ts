@@ -48,7 +48,7 @@ import {
 } from './telegram-username.mjs';
 import { handlePhase1Request } from './phase1-routes.ts';
 import {
-  handleListingsRoute, sweepSavedSearchAlerts,
+  handleListingsRoute, sweepListingRetention, sweepSavedSearchAlerts,
 } from './listings-routes.ts';
 import { handleEngagementRoute } from './engagement-routes.ts';
 import { handleS15Route, sweepS15AlertQueue } from './s15-engagement.ts';
@@ -1657,6 +1657,21 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.s15_alert_sweep_failed' });
+      }
+      // S17 listing retention (0062): expired listings archive
+      // after 90 days; deleted listings purge (media bytes +
+      // content) after the 30-day restore window. Hourly, bounded
+      // inside the sweep; pre-0062 D1 reports zeros, and a missing
+      // R2 binding blocks purge instead of claiming bytes deleted.
+      try {
+        const retention = await sweepListingRetention(
+          envWithDb(safe, db), db, now);
+        if (retention.archived || retention.purged ||
+            retention.blockedNoR2) {
+          logCron({ event: 'cron.listing_retention_sweep', ...retention });
+        }
+      } catch {
+        logCron({ event: 'cron.listing_retention_sweep_failed' });
       }
       // Car-document expiry reminders (0039): hourly, bounded
       // 1000 cars per DB inside the sweep; pre-0039 reports zeros.

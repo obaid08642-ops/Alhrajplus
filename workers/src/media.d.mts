@@ -177,3 +177,6 @@ export interface MediaView {
   created_at: number;
 }
 export declare function mediaView(env: Record<string, unknown>, row: MediaRowLike): MediaView;
+export declare function sniffMediaBytes(
+  rawBytes: unknown, mimeType: unknown,
+): { ok: boolean; code: string | null };

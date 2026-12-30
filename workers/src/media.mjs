@@ -643,3 +643,89 @@ export function mediaView(env, row) {
     created_at: intOrNull(safeField(row, 'created_at')) ?? strOrNull(safeField(row, 'created_at')),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Magic-byte + EXIF verification (S17). Declared mime/content-type is
+// client-controlled; the landed bytes must actually be that type,
+// and listing images must carry no EXIF segment (clients re-encode
+// on device/web, which strips it; anything still carrying EXIF --
+// GPS included -- is rejected whole rather than served). GLB must
+// start with the glTF binary magic. Pure: callers pass head bytes.
+// ---------------------------------------------------------------------------
+function bytesStartWith(bytes, sig, offset = 0) {
+  if (bytes.length < offset + sig.length) return false;
+  return sig.every((b, i) => bytes[offset + i] === b);
+}
+function asciiAt(bytes, offset, text) {
+  if (bytes.length < offset + text.length) return false;
+  for (let i = 0; i < text.length; i++) {
+    if (bytes[offset + i] !== text.charCodeAt(i)) return false;
+  }
+  return true;
+}
+function containsAscii(bytes, text, limit) {
+  const end = Math.min(bytes.length, limit ?? bytes.length);
+  outer: for (let i = 0; i + text.length <= end; i++) {
+    for (let j = 0; j < text.length; j++) {
+      if (bytes[i + j] !== text.charCodeAt(j)) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
+
+export function sniffMediaBytes(rawBytes, mimeType) {
+  const bytes = rawBytes instanceof Uint8Array ? rawBytes
+    : rawBytes instanceof ArrayBuffer ? new Uint8Array(rawBytes)
+      : null;
+  if (!bytes || bytes.length < 4 || typeof mimeType !== 'string') {
+    return { ok: false, code: 'media_bytes_unverifiable' };
+  }
+  const mime = mimeType.trim().toLowerCase();
+  let magicOk = false;
+  if (mime === 'image/jpeg') {
+    magicOk = bytesStartWith(bytes, [0xff, 0xd8, 0xff]);
+  } else if (mime === 'image/png') {
+    magicOk = bytesStartWith(bytes,
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  } else if (mime === 'image/webp' || mime === 'audio/webm') {
+    magicOk = mime === 'image/webp'
+      ? asciiAt(bytes, 0, 'RIFF') && asciiAt(bytes, 8, 'WEBP')
+      : bytesStartWith(bytes, [0x1a, 0x45, 0xdf, 0xa3]);
+  } else if (mime === 'video/webm') {
+    magicOk = bytesStartWith(bytes, [0x1a, 0x45, 0xdf, 0xa3]);
+  } else if (mime === 'video/mp4' || mime === 'video/quicktime' ||
+      mime === 'audio/mp4') {
+    magicOk = asciiAt(bytes, 4, 'ftyp');
+  } else if (mime === 'audio/mpeg') {
+    magicOk = asciiAt(bytes, 0, 'ID3') ||
+      (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
+  } else if (mime === 'application/pdf') {
+    magicOk = asciiAt(bytes, 0, '%PDF-');
+  } else if (mime === 'application/msword') {
+    magicOk = bytesStartWith(bytes,
+      [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  } else if (mime ===
+      'application/vnd.openxmlformats-officedocument' +
+      '.wordprocessingml.document') {
+    magicOk = bytesStartWith(bytes, [0x50, 0x4b, 0x03, 0x04]);
+  } else if (mime === 'model/gltf-binary') {
+    magicOk = asciiAt(bytes, 0, 'glTF');
+  } else {
+    return { ok: false, code: 'media_type_unsupported' };
+  }
+  if (!magicOk) return { ok: false, code: 'media_magic_mismatch' };
+  // EXIF: JPEG APP1 "Exif\0\0", PNG eXIf chunk, WebP EXIF chunk.
+  // Scan the head window the caller read (64KB covers metadata
+  // segments, which precede image data in all three formats).
+  if (mime === 'image/jpeg' && containsAscii(bytes, 'Exif\0\0')) {
+    return { ok: false, code: 'media_exif_present' };
+  }
+  if (mime === 'image/png' && containsAscii(bytes, 'eXIf')) {
+    return { ok: false, code: 'media_exif_present' };
+  }
+  if (mime === 'image/webp' && containsAscii(bytes, 'EXIF')) {
+    return { ok: false, code: 'media_exif_present' };
+  }
+  return { ok: true, code: null };
+}

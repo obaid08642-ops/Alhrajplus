@@ -7,6 +7,7 @@ import { normalizeArabic, tokenize, parseCountryCode, SUPPORTED_COUNTRIES } from
 import {
   LEGACY_VALUE_ALIASES, OPTION_LABEL_KEYS,
 } from './legacy-value-aliases.mjs';
+import { minorToMajor } from './currency.mjs';
 
 const ZERO_WIDTH = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -541,7 +542,15 @@ export function publicListing(row) {
     currency_code: scalar(get('currency_code')),
     price_type: scalar(get('price_type')),
     condition: scalar(get('condition')),
-    status: scalar(get('status')),
+    // S17 archive: stored status stays a non-public lifecycle state
+    // ('paused') so every public predicate excludes it unchanged;
+    // archived_at is the archive marker and the projection names it.
+    status: typeof get('archived_at') === 'number' &&
+      Number.isFinite(get('archived_at')) ? 'archived'
+      : scalar(get('status')),
+    is_archived: typeof get('archived_at') === 'number' &&
+      Number.isFinite(get('archived_at')),
+    archived_at: scalar(get('archived_at')),
     attrs,
     // ~110m rounding on every public surface, not just the map: exact
     // seller coordinates are a safety leak. Non-numeric/out-of-range
@@ -608,8 +617,8 @@ export function publicListing(row) {
     city: scalar(get('city_name')),
     region: scalar(get('region_name')),
     district: scalar(get('district_name')),
-    price: typeof priceMinor === 'number' && Number.isFinite(priceMinor) &&
-      priceMinor >= 0 ? priceMinor / 100 : null,
+    price: minorToMajor(priceMinor, scalar(get('currency_code')) ??
+      scalar(get('country_code'))),
     currency: scalar(get('currency_code')),
     views: count(get('view_count')),
     favorites: count(get('favorite_count')),
@@ -1094,7 +1103,8 @@ export function confirmedSoldPrice(deal) {
   if (typeof minor !== 'number' || !Number.isFinite(minor) ||
       minor <= 0) return null;
   return {
-    price: minor / 100,
+    price: minorToMajor(minor, typeof deal.currency_code === 'string'
+      ? deal.currency_code : deal.country_code),
     currency_code: typeof deal.currency_code === 'string' &&
       /^[A-Z]{3}$/.test(deal.currency_code) ? deal.currency_code : null,
     confirmed_at: isoOrNull(deal.confirmed_at),
@@ -1946,4 +1956,174 @@ export function savedSearchMatches(saved, listing, options = {}) {
     if (!q.split(/\s+/).every(tokenOk)) return false;
   }
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Server-side attrs validation against the category schema (S17).
+// The posting clients render fields from categories.attrs_schema_json
+// but nothing enforced them server-side: a direct API call could
+// publish a car/job/real-estate listing with missing required fields,
+// wrong types, or option values outside the taxonomy. This validator
+// is the contract: required (when visible), type, option membership
+// (stable key OR legacy Arabic label, which stored listings still
+// carry), numeric min/max, and text length. Catalog-driven fields
+// (brand/model...) have no inline options; their values are bounded
+// strings here and catalog membership stays a client/search concern.
+// System attrs the pipeline itself writes (images, post_type, ...)
+// are not taxonomy fields and are never rejected here.
+// ---------------------------------------------------------------------------
+export const SYSTEM_ATTRS_KEYS = Object.freeze(new Set([
+  'images', 'videos', 'post_type', 'listing_mode', 'listing_format',
+  'barter', 'rental_terms', 'short_video', 'min_offer_amount',
+  'min_offer_visibility', 'defects_declaration', 'is_auction',
+  'model_3d_url', 'subcategory', 'category', 'contact_phone',
+  'contact_phone_source', 'imei_last4', 'vin_last4', 'seller_type',
+  'screening_questions', 'application_deadline',
+]));
+
+function schemaFieldVisible(field, subcategory, attrs) {
+  const vw = isPlainObject(field.visible_when) ? field.visible_when : null;
+  if (!vw) return true;
+  if (Array.isArray(vw.subcategory_in) &&
+      !vw.subcategory_in.includes(subcategory)) return false;
+  if (Array.isArray(vw.subcategory_not_in) &&
+      vw.subcategory_not_in.includes(subcategory)) return false;
+  if (typeof vw.field === 'string' && vw.field) {
+    const current = attrs[vw.field];
+    const wanted = Array.isArray(vw.in) ? vw.in : [];
+    if (!wanted.some((w) => (typeof w === 'string' ||
+        typeof w === 'number') && String(w) === String(current))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function attrFilled(value) {
+  if (value === undefined || value === null) return false;
+  if (typeof value === 'string') return value.trim() !== '';
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+}
+
+function optionAccepted(field, value) {
+  const detail = Array.isArray(field.options_detail)
+    ? field.options_detail : [];
+  const plain = Array.isArray(field.options) ? field.options : [];
+  if (detail.length === 0 && plain.length === 0) return true;
+  const accepted = new Set();
+  for (const opt of detail) {
+    if (!isPlainObject(opt)) continue;
+    for (const k of ['key', 'value', 'label', 'label_ar', 'label_en']) {
+      if (typeof opt[k] === 'string' || typeof opt[k] === 'number') {
+        accepted.add(String(opt[k]).trim().toLowerCase());
+      }
+    }
+    if (isPlainObject(opt.labels)) {
+      for (const v of Object.values(opt.labels)) {
+        if (typeof v === 'string') accepted.add(v.trim().toLowerCase());
+      }
+    }
+  }
+  for (const opt of plain) {
+    if (typeof opt === 'string' || typeof opt === 'number') {
+      accepted.add(String(opt).trim().toLowerCase());
+    } else if (isPlainObject(opt)) {
+      for (const k of ['key', 'value']) {
+        if (typeof opt[k] === 'string' || typeof opt[k] === 'number') {
+          accepted.add(String(opt[k]).trim().toLowerCase());
+        }
+      }
+    }
+  }
+  // Legacy stored Arabic labels for this field stay valid.
+  const aliases = LEGACY_VALUE_ALIASES[field.key];
+  if (isPlainObject(aliases)) {
+    for (const [label, key] of Object.entries(aliases)) {
+      accepted.add(label.trim().toLowerCase());
+      accepted.add(String(key).trim().toLowerCase());
+    }
+  }
+  return accepted.has(String(value).trim().toLowerCase());
+}
+
+/** fields: merged taxonomy field defs (parent + subcategory).
+ *  Returns { ok, errors: ['attrs.<key>_required'|'_invalid', ...] }. */
+export function validateAttrsAgainstSchema(fields, attrs, subcategory) {
+  const errors = [];
+  const list = Array.isArray(fields) ? fields : [];
+  const values = isPlainObject(attrs) ? attrs : {};
+  const sub = typeof subcategory === 'string' ? subcategory : null;
+  const seen = new Set();
+  for (const field of list) {
+    if (!isPlainObject(field) || typeof field.key !== 'string' ||
+        !field.key || field.key.length > 128 || seen.has(field.key)) {
+      continue;
+    }
+    seen.add(field.key);
+    if (SYSTEM_ATTRS_KEYS.has(field.key)) continue;
+    const subs = Array.isArray(field.subcategories)
+      ? field.subcategories : [];
+    if (subs.length > 0 && sub !== null && !subs.includes(sub)) continue;
+    if (!schemaFieldVisible(field, sub, values)) continue;
+    const value = values[field.key];
+    const filled = attrFilled(value);
+    if (!filled) {
+      if (field.required === true) {
+        errors.push(`attrs.${field.key}_required`);
+      }
+      continue;
+    }
+    const type = String(field.type ?? field.field_type ?? '')
+      .trim().toLowerCase();
+    const bad = () => errors.push(`attrs.${field.key}_invalid`);
+    if (type === 'number' || type === 'integer' || type === 'range') {
+      const num = typeof value === 'number' ? value
+        : typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value.trim())
+          ? Number(value) : NaN;
+      if (!Number.isFinite(num)) { bad(); continue; }
+      if (typeof field.min === 'number' && num < field.min) bad();
+      else if (typeof field.max === 'number' && num > field.max) bad();
+    } else if (type === 'boolean' || type === 'checkbox' ||
+        type === 'toggle') {
+      if (!(typeof value === 'boolean' ||
+          ['true', 'false', '1', '0', 'yes', 'no'].includes(
+            String(value).trim().toLowerCase()))) bad();
+    } else if (type === 'select' || type === 'radio' ||
+        type === 'catalog') {
+      if (!(typeof value === 'string' || typeof value === 'number') ||
+          String(value).length > 200 ||
+          !optionAccepted(field, value)) bad();
+    } else if (type === 'multi' || type === 'multiselect' ||
+        type === 'checkboxes' || type === 'tags') {
+      const arr = Array.isArray(value) ? value : [value];
+      if (arr.length > 50 || arr.some((v) =>
+          !(typeof v === 'string' || typeof v === 'number') ||
+          String(v).length > 200 || !optionAccepted(field, v))) bad();
+    } else if (type === 'date') {
+      if (typeof value !== 'string' ||
+          !/^\d{4}-\d{2}-\d{2}/.test(value)) bad();
+    } else if (type === 'url') {
+      if (typeof value !== 'string' || value.length > 2048 ||
+          !/^https?:\/\/[^\s\\]+$/i.test(value.trim())) bad();
+    } else {
+      // text/textarea/unknown: bounded scalar text only.
+      if (!(typeof value === 'string' || typeof value === 'number') ||
+          String(value).length > 2000) bad();
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+/** Field defs from one attrs_schema_json blob ({} when absent). */
+export function schemaFieldsOf(attrsSchemaJson) {
+  try {
+    const parsed = JSON.parse(
+      typeof attrsSchemaJson === 'string' ? attrsSchemaJson : '{}');
+    if (!isPlainObject(parsed) || !Array.isArray(parsed.fields)) {
+      return [];
+    }
+    return parsed.fields.filter((f) => isPlainObject(f) &&
+      typeof f.key === 'string' && f.key.length <= 128).slice(0, 200);
+  } catch { return []; }
 }
