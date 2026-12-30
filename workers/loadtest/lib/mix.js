@@ -165,16 +165,26 @@ export function buildThresholds(profile) {
   const gate = (expr) => (abort
     ? { threshold: expr, abortOnFail: true, delayAbortEval: '60s' }
     : expr);
+  // Smoke runs only the read families (buildScenarios): gates for
+  // families/metrics that never emit a sample would judge an empty
+  // metric, so they are declared only for profiles that run them.
+  const smoke = profile === 'smoke';
   const thresholds = {
     http_req_failed: [gate('rate<0.01')],
     checks: [gate('rate>0.99')],
-    // WebSocket families: connect time + session errors.
-    ws_connecting: [gate('p(95)<1500')],
-    ws_session_duration: ['p(50)>0'],
-    shaary_ws_errors: [gate('rate<0.02')],
-    shaary_throttled: ['count>=0'],
   };
-  for (const op of OPERATIONS) {
+  if (!smoke) {
+    // WebSocket families: connect time + session errors.
+    thresholds.ws_connecting = [gate('p(95)<1500')];
+    thresholds.ws_session_duration = ['p(50)>0'];
+    thresholds.shaary_ws_errors = [gate('rate<0.02')];
+    thresholds.shaary_throttled = ['count>=0'];
+  }
+  const ops = smoke
+    ? OPERATIONS.filter((op) => ['browse', 'search', 'detail', 'meta']
+      .includes(op.id))
+    : OPERATIONS;
+  for (const op of ops) {
     thresholds['http_req_duration{op:' + op.id + '}'] = [
       gate('p(95)<' + op.p95), gate('p(99)<' + op.p99),
     ];

@@ -1,5 +1,6 @@
 // Phase 2 group B routes: listing adjuncts (30 routes).
 //   POST   /api/listings/quality-score
+//   POST   /api/listings/duplicate-check
 //   GET    /api/listings/reconfirm-due
 //   GET    /api/listings/trending
 //   POST   /api/listings/{id}/shares
@@ -55,6 +56,7 @@ import {
   validateShareInput, validateTradeInInput, validateTranslateInput,
   voteWeight, type CarTimelineEntry, type PriceDropRow, type ShareRow,
 } from './groupb.mjs';
+import { duplicateCandidates } from './seller-ops.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -2181,6 +2183,55 @@ export async function handleGroupBRoute(
   }
 }
 
+async function duplicateCheckRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await actorFor(
+    request, env, 'publish', '/api/listings/duplicate-check', url);
+  if ('error' in actor) return actor.error;
+  const body = await requiredBody(request, actor);
+  if (body instanceof Response) return body;
+  const title = typeof body.title === 'string' ? body.title : '';
+  if (title.length > 120) return validationError(['title']);
+  const category = typeof body.category === 'string'
+    && /^[a-z0-9][a-z0-9_-]*$/.test(body.category) ? body.category : '';
+  if (body.category !== undefined && body.category !== ''
+      && !category) return validationError(['category']);
+  const price = typeof body.price === 'number'
+    && Number.isFinite(body.price) && body.price >= 0
+    && body.price <= 1e12 ? body.price : null;
+  if (body.price !== undefined && body.price !== null
+      && price === null) return validationError(['price']);
+  const listingId = typeof body.listing_id === 'string'
+    && body.listing_id.length <= 128 ? body.listing_id : '';
+  // Own live listings only, account country, bounded scan. City is
+  // stored as city_id in Workers; the draft city name cannot anchor
+  // here, so same_city simply never fires on this surface.
+  const rows = await actor.db.prepare(
+    'SELECT l.id, l.title, l.status, l.price_minor, l.currency_code, ' +
+    'c.slug AS category_slug FROM listings l ' +
+    'JOIN categories c ON c.id = l.category_id ' +
+    'AND c.country_code = l.country_code ' +
+    'WHERE l.seller_id = ? AND l.country_code = ? ' +
+    "AND l.status IN ('active', 'pending_review') " +
+    'AND l.deleted_at IS NULL ' +
+    'ORDER BY l.created_at DESC, l.id DESC LIMIT 200',
+  ).bind(actor.user.id, actor.user.country_code).all();
+  const own = (rows?.results ?? []).filter(isObj).map((r) => ({
+    id: r.id, title: r.title, status: r.status,
+    category: r.category_slug,
+    price: typeof r.price_minor === 'number'
+      ? majorFromMinor(r.price_minor,
+        typeof r.currency_code === 'string' ? r.currency_code : null)
+      : null,
+  }));
+  return jsonNoStore({
+    matches: duplicateCandidates(
+      { title, category, price, listing_id: listingId }, own),
+    country_code: actor.user.country_code,
+  });
+}
+
 async function dispatchGroupBRoute(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
@@ -2194,6 +2245,10 @@ async function dispatchGroupBRoute(
   if (pathname === '/api/listings/quality-score') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     return qualityScoreRoute(request, env, url);
+  }
+  if (pathname === '/api/listings/duplicate-check') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return duplicateCheckRoute(request, env, url);
   }
   if (pathname === '/api/listings/reconfirm-due') {
     if (method !== 'GET') return methodNotAllowed(['GET']);

@@ -6,7 +6,7 @@
 // pending", named exactly. Run from repo root:
 //   node mobile/tests/test_e2e_workflow_owner_gate.cjs
 const fs = require("fs"), path = require("path"), assert = require("assert");
-const ROOT = process.env.REPO_ROOT || process.cwd();
+const ROOT = process.env.REPO_ROOT || path.resolve(__dirname, "..", "..");
 const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/e2e-mobile.yml"), "utf8");
 assert.ok(wf.includes("run-maestro-ios.sh"),
   "OWNER: workflow iOS job must invoke mobile/scripts/run-maestro-ios.sh (parity runner), not inline 2 guest flows");

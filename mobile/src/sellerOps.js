@@ -178,7 +178,9 @@ export function allSellerOpsLabelKeys() {
         QUALITY_TIP_LABELS, REJECTION_REASON_LABELS, APPEAL_DENY_LABELS,
         APPEAL_STATUS_LABELS, REPORT_STATUS_LABELS, REPORT_OUTCOME_LABELS,
         REPORT_SEVERITY_LABELS, REPORT_CATEGORY_LABELS,
-        RECONFIRM_REASON_LABELS, DASHBOARD_BUCKET_LABELS];
+        RECONFIRM_REASON_LABELS, DASHBOARD_BUCKET_LABELS,
+        DUPLICATE_REASON_LABELS, PROFILE_ITEM_LABELS,
+        ATTENTION_REASON_LABELS];
     return Object.freeze([...new Set(maps.flatMap((m) => Object.values(m)))]);
 }
 
@@ -271,3 +273,26 @@ export function confirmedAvailableAt(listing, now = Date.now()) {
     if (!Number.isFinite(t) || t > now) return null;
     return now - t <= 14 * 24 * 3600 * 1000 ? raw : null;
 }
+
+// Duplicate-warning / profile-completeness / needs-attention codes
+// (mirror backend/seller_ops.py; Arabic values are tr()/t() keys).
+export const DUPLICATE_REASON_LABELS = {
+    same_title: "عنوان مطابق", // i18n-data: tr() key
+    similar_title: "عنوان مشابه", // i18n-data: tr() key
+    same_category: "نفس الفئة", // i18n-data: tr() key
+    close_price: "سعر قريب", // i18n-data: tr() key
+    same_city: "نفس المدينة", // i18n-data: tr() key
+};
+export const PROFILE_ITEM_LABELS = {
+    avatar: "أضف صورة شخصية", // i18n-data: tr() key
+    display_name: "اسم واضح", // i18n-data: tr() key
+    city: "المدينة", // i18n-data: tr() key
+    phone_verified: "جوال موثّق", // i18n-data: tr() key
+    bio: "نبذة قصيرة عنك", // i18n-data: tr() key
+    email_verified: "بريد موثّق", // i18n-data: tr() key
+};
+export const ATTENTION_REASON_LABELS = {
+    stale_low_views: "قديم ومشاهداته قليلة — حدّث العنوان أو الصور أو السعر", // i18n-data: tr() key
+    low_quality: "جودة الإعلان ضعيفة — أكمل صوره ووصفه", // i18n-data: tr() key
+    few_photos: "صور قليلة — أضف صورًا أوضح", // i18n-data: tr() key
+};

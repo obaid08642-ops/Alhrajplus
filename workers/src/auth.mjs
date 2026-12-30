@@ -412,7 +412,7 @@ const AUTH_GATE_RULES = [
   ['POST', /^\/api\/listings\/[^/]+\/(renew|republish|pause|resume|mark-sold|boost|confirm-availability|possession-challenge|price-drop-schedule|screening-questions|car-timeline|moving-mode|trade-in|follower-offer|offer-to-interested|haggle-rule|deal-confirmation|deal-receipt|applications|quality-score|risk-preview|suggest-price)\b/, 'publish'],
   ['PUT', /^\/api\/listings\/[^/]+\/(price-drop-schedule|screening-questions|car-timeline|moving-mode|haggle-rule)\b/, 'publish'],
   ['DELETE', /^\/api\/listings\/[^/]+\/(boost|possession-challenge|price-drop-schedule|moving-mode|haggle-rule)\b/, 'publish'],
-  ['POST', /^\/api\/listings\/(quality-score|risk-preview|suggest-price)\/?$/, 'publish'],
+  ['POST', /^\/api\/listings\/(quality-score|duplicate-check|risk-preview|suggest-price)\/?$/, 'publish'],
   ['*', /^\/api\/listings\/me\b/, 'personal'],
   ['POST', /^\/api\/ai\/listing-autofill\b/, 'publish'],
   // Message / contact a seller (chat, masked call, voice).

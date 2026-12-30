@@ -4,8 +4,8 @@
 -- place; rebuild preserving every row, same pattern as 0053), and
 -- an accepted claim stamps who received the item and when on the
 -- listing itself. Completely free: no fee/plan/coin columns.
--- Number 0069 follows 0068; parallel slices may renumber at merge
--- simulation.
+-- Number 0068 follows 0067 (renumbered from 0069 at the
+-- big-PR3 merge simulation).
 
 ALTER TABLE listings ADD COLUMN giveaway_claimed_by TEXT
   REFERENCES users(id) ON DELETE SET NULL;

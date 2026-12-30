@@ -83,6 +83,7 @@ import {
   type LocationRow,
 } from './groupc.mjs';
 import { listingQuality, QUALITY_TIP_AR } from './s20-seller.mjs';
+import { attentionReasons, profileCompleteness } from './seller-ops.mjs';
 
 interface UserRow {
   id: string; country_code: string; display_name: string;
@@ -1013,10 +1014,10 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
 
   // Quality: deterministic completeness score over own live-ish rows.
   const qualityRows = rowsOf<{
-    title: string; description: string; price_minor: number | null;
+    id: string; title: string; description: string; price_minor: number | null;
     attrs_json: string; lat: number | null; lng: number | null; media_count: number;
   }>(await actor.db.prepare(
-    'SELECT l.title, l.description, l.price_minor, l.attrs_json, l.lat, l.lng, ' +
+    'SELECT l.id, l.title, l.description, l.price_minor, l.attrs_json, l.lat, l.lng, ' +
     '(SELECT COUNT(*) FROM media_assets m WHERE m.listing_id = l.id ' +
     "AND m.country_code = l.country_code AND m.status = 'ready' AND m.deleted_at IS NULL) AS media_count " +
     'FROM listings l WHERE l.seller_id = ? AND l.country_code = ? ' +
@@ -1212,6 +1213,53 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
   const coinsBalance = coinsRow && cleanInt(
     coinsRow.balance, -1000000000000, 1000000000000)
     ? Math.max(0, coinsRow.balance) : 0;
+  // Needs-attention (stale/weak own active listings) + honest
+  // profile completeness from account facts only.
+  const qualityById = new Map(qualityRows.map(
+    (r, i) => [r.id, qualityDetails[i]?.score]));
+  const attentionRows = rowsOf<{
+    id: string; title: string; created_at: number;
+    expires_at: number | null; view_count: number; media_count: number;
+  }>(await actor.db.prepare(
+    'SELECT l.id, l.title, l.created_at, l.expires_at, l.view_count, ' +
+    '(SELECT COUNT(*) FROM media_assets m WHERE m.listing_id = l.id ' +
+    "AND m.country_code = l.country_code AND m.status = 'ready' " +
+    'AND m.deleted_at IS NULL) AS media_count ' +
+    'FROM listings l WHERE l.seller_id = ? AND l.country_code = ? ' +
+    "AND l.status = 'active' AND l.deleted_at IS NULL " +
+    'ORDER BY l.created_at ASC, l.id ASC LIMIT 50',
+  ).bind(actor.user.id, country).all());
+  const needsAttention = (attentionRows ?? [])
+    .filter((r) => isRow(r) && cleanId(r.id) && cleanText(r.title, 500))
+    .map((r) => ({ id: r.id, title: r.title,
+      reasons: attentionReasons({ status: 'active',
+        created_at: r.created_at, expires_at: r.expires_at,
+        views: r.view_count, quality_score: qualityById.get(r.id),
+        media_count: r.media_count }, now),
+      views: cleanInt(r.view_count, 0, 1000000000) ? r.view_count : 0 }))
+    .filter((r) => r.reasons.length > 0).slice(0, 5);
+  const profileRow = await actor.db.prepare(
+    'SELECT avatar_media_id, profile_json FROM users WHERE id = ?',
+  ).bind(actor.user.id).first<{
+    avatar_media_id: string | null; profile_json: string;
+  }>().catch(() => null);
+  let profileJson: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(
+      typeof profileRow?.profile_json === 'string'
+        ? profileRow.profile_json : '{}');
+    if (isRow(parsed)) profileJson = parsed;
+  } catch { profileJson = {}; }
+  const completeness = profileCompleteness({
+    avatar_media_id: profileRow?.avatar_media_id ?? '',
+    display_name: actor.user.display_name,
+    city: typeof profileJson.city === 'string' ? profileJson.city : '',
+    city_id: typeof profileJson.city_id === 'string'
+      ? profileJson.city_id : '',
+    bio: typeof profileJson.bio === 'string' ? profileJson.bio : '',
+    phone_verified_at: actor.user.phone_verified_at,
+    email_verified_at: actor.user.email_verified_at,
+  });
   return jsonNoStore({
     country_code: country,
     generated_at: new Date(now).toISOString(),
@@ -1275,6 +1323,7 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     },
     followers: followersRow.n,
     reports_on_my_listings: reports,
+    profile_completeness: completeness,
     appeals: { pending: appealsPending ?? 0, available: appealsPending !== null },
     action_lists: {
       expiring_soon: expiring.map((r) => ({
@@ -1287,6 +1336,7 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
         expires_at: r.expires_at === null ? null : new Date(r.expires_at).toISOString(),
         sort_at: r.sort_at,
       })),
+      needs_attention: needsAttention,
       awaiting_reply: awaitingRows.map((r) => ({
         kind: r.kind, id: r.id, listing_id: r.listing_id,
         title: r.title, body: r.body,
@@ -2506,7 +2556,7 @@ async function carReport(
   const car = await db.prepare(
     'SELECT id, country_code, brand, model, trim, year, color, fuel_type, ' +
     'transmission, mileage_km, documents_json, share_enabled, ' +
-    'share_token_hash ' +
+    'share_token_hash, share_expires_at ' +
     'FROM user_cars WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
   ).bind(carId, resolved.country).first<{
     id: string; country_code: string; brand: string | null; model: string | null;
@@ -2514,10 +2564,15 @@ async function carReport(
     fuel_type: string | null; transmission: string | null;
     mileage_km: number | null; documents_json: string;
     share_enabled: number; share_token_hash: string | null;
+    share_expires_at: number | null;
   }>();
   if (!car || !isRow(car) || car.id !== carId ||
       car.country_code !== resolved.country ||
       car.share_enabled !== 1 ||
+      // U-099: expired (or legacy expiry-less) links are dead links.
+      typeof car.share_expires_at !== 'number' ||
+      !Number.isFinite(car.share_expires_at) ||
+      car.share_expires_at <= Date.now() ||
       typeof car.share_token_hash !== 'string' ||
       !/^[0-9a-f]{64}$/.test(car.share_token_hash)) {
     return notAvailable();

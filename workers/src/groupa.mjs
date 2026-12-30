@@ -394,6 +394,7 @@ export function carOwnerView(car, records, nowMs = Date.now()) {
     plate: strOrNull(car.plate), vin: strOrNull(car.vin),
     share: {
       enabled: shareOn,
+      expires_at: shareOn ? iso(car.share_expires_at) : null,
       token: shareOn ? strOrNull(car.share_token) : null,
     },
     records: sorted.map(carRecordView),
@@ -407,7 +408,8 @@ export function carSummaryView(car, records, nowMs = Date.now()) {
   const view = carBaseView(car, rows, safeNow(nowMs));
   return {
     ...view,
-    share: { enabled: car.share_enabled === 1 || car.share_enabled === true },
+    share: { enabled: car.share_enabled === 1 || car.share_enabled === true,
+      expires_at: (car.share_enabled === 1 || car.share_enabled === true) ? iso(car.share_expires_at) : null },
     records_count: view.summary.records_count,
   };
 }

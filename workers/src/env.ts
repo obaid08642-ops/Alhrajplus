@@ -177,4 +177,7 @@ export interface Env {
   RATE_LIMIT_READ_PER_MIN?: string;
   RATE_LIMIT_WRITE_PER_MIN?: string;
   RATE_LIMIT_AUTH_PER_MIN?: string;
+  // Agent search + MCP per-IP per-minute cap; published in OpenAPI
+  // x-rate-limit and enforced by rate-limit.ts agentRateLimit().
+  RATE_LIMIT_AGENT?: string;
 }

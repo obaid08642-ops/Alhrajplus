@@ -218,6 +218,7 @@ function carRowSane(row: unknown): row is CarDbRow {
       (finiteNum(r.next_service_mileage_km) !== null &&
         (r.next_service_mileage_km as number) >= 0)) &&
     flag01(r.share_enabled) && optBoundedStr(r.share_token_hash, 128) &&
+    optFinite(r.share_expires_at) &&
     (r.listing_id === null || r.listing_id === undefined ||
       cleanId(r.listing_id) !== null) &&
     optFinite(r.created_at) && optFinite(r.updated_at);
@@ -353,7 +354,8 @@ const CAR_COLUMNS =
   'id, country_code, user_id, brand, model, trim, year, color, nickname, ' +
   'photo_url, plate, vin, mileage_km, transmission, fuel_type, ' +
   'documents_json, next_service_date, next_service_mileage_km, ' +
-  'share_enabled, share_token_hash, listing_id, created_at, updated_at';
+  'share_enabled, share_token_hash, share_expires_at, listing_id, ' +
+  'created_at, updated_at';
 const RECORD_COLUMNS =
   'id, car_id, country_code, kind, record_date, title, notes, mileage_km, ' +
   'cost, currency, receipt_url, severity, created_at';
@@ -693,6 +695,12 @@ async function setCarShare(
   if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
     return validationFailed(['enabled_invalid']);
   }
+  // U-099: a share link always expires (default 30d, owner may pick
+  // 1..90d); disabling clears token and expiry together.
+  const days = body.expires_in_days === undefined ? 30 : body.expires_in_days;
+  if (!Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
+    return validationFailed(['expires_in_days_invalid']);
+  }
   const car = await loadCar(actor, carId);
   if (!car) return carNotFound();
   const enabled = body.enabled === true;
@@ -700,10 +708,13 @@ async function setCarShare(
   // previous raw token can never be re-shown (shown once, here).
   const token = enabled ? randomToken() : null;
   const tokenHash = token ? await sha256Hex(token) : null;
+  const nowMs = Date.now();
   const updated = await actor.db.prepare(
     'UPDATE user_cars SET share_enabled = ?, share_token_hash = ?, ' +
-    'updated_at = ? WHERE id = ? AND country_code = ? AND user_id = ?',
-  ).bind(enabled ? 1 : 0, tokenHash, Date.now(), carId,
+    'share_expires_at = ?, updated_at = ? ' +
+    'WHERE id = ? AND country_code = ? AND user_id = ?',
+  ).bind(enabled ? 1 : 0, tokenHash,
+    enabled ? nowMs + (days as number) * 86400000 : null, nowMs, carId,
     actor.user.country_code, actor.user.id).run();
   if (changesOf(updated) === 0) return carNotFound();
   const fresh = await loadCar(actor, carId);

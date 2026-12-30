@@ -10,21 +10,21 @@
 // recent feed (or LISTING_IDS=id1,id2) — random ids would 404 and the
 // gate would measure the 404 path, not listing reads.
 //
-// Usage (staging ONLY — script refuses non-staging hosts):
-//   k6 run -e BASE_URL=https://staging.example.com -e TIER=1m load/k6-2x-peak.js
-//   k6 run -e BASE_URL=https://staging.example.com -e RATE=48 -e DURATION=10m ...
+// Usage (staging ONLY — hard guard in workers/loadtest/lib/guard.js:
+// BASE_URL must be loopback or exactly the declared STAGING_HOST over
+// https with a staging label; production is refused, no override):
+//   k6 run -e BASE_URL=https://staging.example.com -e STAGING_HOST=staging.example.com -e TIER=1m load/k6-2x-peak.js
+//   k6 run -e BASE_URL=https://staging.example.com -e STAGING_HOST=staging.example.com -e RATE=48 -e DURATION=10m ...
 // Gate to pass before ad spend: thresholds below + D1 rows_read audit +
 // queue DLQ empty + p95 recorded in the runbook. Local smoke != this gate.
 import http from "k6/http";
 import { check } from "k6";
+import { assertLoadTarget } from "../../loadtest/lib/guard.js";
 
-const BASE = __ENV.BASE_URL;
-if (!BASE) throw new Error("BASE_URL required (staging URL) — refusing to guess a target");
-const host = BASE.replace(/^https?:\/\//, "").split("/")[0];
-if (/(^|\.)(shaary\.net|alhraj\.online|alhrajplus\.com)$/.test(host.split(":")[0]))
-  throw new Error(`Refusing production host ${host}: load tests never run on production (no override)`);
-if (!/staging|localhost|127\.0\.0\.1/.test(host))
-  throw new Error(`Refusing load test against non-staging host ${host} (name must contain "staging", or localhost).`);
+// Same hard production guard as workers/loadtest/* (S33A): the old
+// substring host check here accepted https://staging@shaary.net
+// (userinfo trick) and staging.shaary.net. (trailing dot).
+const BASE = assertLoadTarget(__ENV.BASE_URL, __ENV).base;
 
 const TIERS = { "100k": 2.4, "1m": 24, "10m": 240 }; // peak Worker rps, docs/02
 const peakRps = Number(__ENV.PEAK_RPS || TIERS[(__ENV.TIER || "1m").toLowerCase()] || 24);

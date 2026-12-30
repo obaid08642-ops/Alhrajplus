@@ -49,6 +49,7 @@ export interface CarRow {
   documents: Record<string, { expiry: string | null }>;
   next_service_date: string | null; next_service_mileage_km: number | null;
   share_enabled: number; share_token_hash: string | null;
+  share_expires_at?: number | null;
   // Transient only: raw token injected into the mint/rotate response
   // view; never a stored column (hash-only at rest).
   share_token?: string | null;

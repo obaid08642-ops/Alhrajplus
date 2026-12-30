@@ -90,9 +90,15 @@ Profiles:
   ladder is ready for that, a single laptop run is not proof of it.
 - `PROFILE=soak` — `PEAK_VUS` held 60m (leaks, queue drift).
 
-Hard production guard (`lib/guard.js`, shared by all three k6
-scripts; automated refusal tests in
-`workers/test/loadtest-guard-s33a.test.mjs`):
+Hard production guard (`lib/guard.js`, shared by all five k6
+scripts — the three here plus `workers/scale-paid/load/k6-2x-peak.js`
+and `k6-ws-chat.js`, wired in the Phase-8 review after their old
+substring checks were found bypassable via userinfo/trailing-dot;
+automated refusal tests in
+`workers/test/loadtest-guard-s33a.test.mjs`). The local Python
+harnesses (`tools/load_burst.py`, `tools/load_http.py`) carry the
+loopback-only counterpart `tools/load_guard.py`
+(tests: `tools/test_load_guard.py`):
 - `BASE` required, no default. `shaary.net` + every subdomain
   (www/api/media/staging.*) and legacy prod domains refused
   unconditionally — declaring them in `STAGING_HOST` does not help.
