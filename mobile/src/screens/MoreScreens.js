@@ -265,7 +265,11 @@ export function NotificationsScreen({
     } catch (_) {}
     const rawData = n.data && typeof n.data === "object" ? n.data : {};
     const data = rawData.payload && typeof rawData.payload === "object" ? { ...rawData.payload, ...rawData } : rawData;
-    const directUrl = textOf(n.url || data.route || data.url || data.deep_link || data.deepLink || data.link, 500);
+    let directUrl = textOf(n.url || data.route || data.url || data.deep_link || data.deepLink || data.link, 500);
+    // S13: legacy support rows stored '/support' + ticket_id in data.
+    if ((directUrl === "/support" || !directUrl) && (data.ticket_id || n.ticket_id)) {
+      directUrl = `/support/${encId(data.ticket_id || n.ticket_id)}`;
+    }
     if (directUrl) { routeFromUrl(directUrl); return; }
     const legacyType = n.type || data.type || "";
     if (["new_message", "message", "chat"].includes(legacyType) && (data.sender_id || data.user_id)) { routeFromUrl(`/chat?to=${encId(data.sender_id || data.user_id)}${data.convo_id ? `&convo=${encId(data.convo_id)}` : ""}`); return; }
@@ -1152,7 +1156,7 @@ export function NotifSettingsScreen({ navigation }) {
       </View>
     </View>;
   };
-  const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")], ["deals", Sparkles, t("صفقات اليوم والمزادات")], ["jobs", FileText, t("تحديثات الوظائف")], ["email_notifications", Mail, t("إشعارات البريد الإلكتروني")]];
+  const ROWS = [["notifications_enabled", Bell, t("كل الإشعارات")], ["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")], ["deals", Sparkles, t("صفقات اليوم والمزادات")], ["jobs", FileText, t("تحديثات الوظائف")], ["email_notifications", Mail, t("إشعارات البريد الإلكتروني")]];
   if (!user) return (<View testID="notif-settings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="notif-settings-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "NotifSettings" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>

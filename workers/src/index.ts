@@ -66,7 +66,7 @@ import { handlePhase4TradeRoute } from './phase4-trade.ts';
 import { handlePhase4AssistRoute } from './phase4-assist.ts';
 import { handlePhase5CoinsRoute } from './phase5-coins.ts';
 import { economyGate } from './no-payments.ts';
-import { handlePhase5TrustRoute } from './phase5-trust.ts';
+import { handlePhase5TrustRoute, sweepSupportEscalations } from './phase5-trust.ts';
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
 import {
   handlePhase6Route, notifyUser, runPhase6Cron,
@@ -1661,6 +1661,21 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.listing_expiry_sweep_failed' });
+      }
+      // S13 support SLA escalation sweep: hourly, bounded 50 per
+      // country inside the sweep, 24h re-escalation cooldown.
+      try {
+        let escalated = 0;
+        for (const cc of ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']) {
+          const swept = await sweepSupportEscalations(
+            envWithDb(safe, db), db, cc, now);
+          escalated += swept.escalated;
+        }
+        if (escalated) {
+          logCron({ event: 'cron.support_escalation_sweep', escalated });
+        }
+      } catch {
+        logCron({ event: 'cron.support_escalation_sweep_failed' });
       }
       try {
         const phase5: unknown = await runPhase5Cron(envWithDb(safe, db), now);

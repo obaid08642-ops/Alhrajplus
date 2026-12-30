@@ -512,7 +512,7 @@ const USER_COLUMNS = 'id, country_code, display_name, email, phone_e164, role, s
 
 type IdentityLookup =
   | { kind: 'user'; user: UserDbRow }
-  | { kind: 'blocked'; status: string }
+  | { kind: 'blocked'; status: string; userId?: string; country?: string }
   | { kind: 'unverified_email_conflict' }
   | { kind: 'malformed' }
   | { kind: 'none' };
@@ -566,7 +566,11 @@ async function findUserForIdentity(
     // fresh account on every login, nor resurrect the old one.
     if (!isRow(rawUser) || rawUser.deleted_at !== null || rawUser.status !== 'active') {
       return { kind: 'blocked',
-        status: isRow(rawUser) && typeof rawUser.status === 'string' ? rawUser.status : 'deleted' };
+        status: isRow(rawUser) && typeof rawUser.status === 'string' ? rawUser.status : 'deleted',
+        ...(isRow(rawUser) && rawUser.deleted_at === null &&
+            cleanId(rawUser.id) && typeof rawUser.country_code === 'string'
+          ? { userId: rawUser.id as string,
+              country: rawUser.country_code as string } : {}) };
     }
     const user = cleanUserRow(rawUser);
     // The row must be the identity's own user, never a different account.
@@ -588,7 +592,10 @@ async function findUserForIdentity(
     if (!isRow(rawUser)) return { kind: 'malformed' };
     if (rawUser.status !== 'active') {
       return { kind: 'blocked',
-        status: typeof rawUser.status === 'string' ? rawUser.status : 'deleted' };
+        status: typeof rawUser.status === 'string' ? rawUser.status : 'deleted',
+        ...(cleanId(rawUser.id) && typeof rawUser.country_code === 'string'
+          ? { userId: rawUser.id as string,
+              country: rawUser.country_code as string } : {}) };
     }
     // Only a real verification timestamp counts as verified; garbage in
     // that column is unverified, never a pre-hijack link.
@@ -734,6 +741,27 @@ async function completeIdentityLogin(args: {
   const lookup = await findUserForIdentity(db, channel, destination);
   if (lookup.kind === 'malformed') return internalError();
   if (lookup.kind === 'blocked') {
+    // S13 ban appeal: identity is proven only after the single-use
+    // consume succeeds, so consume first, then mint a short-lived
+    // appeal-scoped token (type 'ban_appeal' — rejected by every
+    // access-token route). Deleted accounts get no appeal path.
+    if ((lookup.status === 'banned' || lookup.status === 'suspended') &&
+        lookup.userId && lookup.country &&
+        parseSupportedCountry(lookup.country) === lookup.country) {
+      const verdict = await consume();
+      if (verdict === 'error') return internalError();
+      if (verdict !== 'ok') return errorJson(400, 'invalid_code', 'invalid_code');
+      const appealToken = await signSessionJwt(
+        { sub: lookup.userId, country: lookup.country, role: 'user',
+          type: 'ban_appeal' },
+        signingKey, { nowMs, ttlSeconds: 3600 });
+      return errorJson(403, 'account_not_active', 'account_not_active', {
+        account_status: lookup.status,
+        appeal_token: appealToken,
+        appeal_url: '/ban-appeal',
+        appeal_expires_in_seconds: 3600,
+      });
+    }
     return errorJson(403, 'account_not_active', 'account_not_active');
   }
   if (lookup.kind === 'unverified_email_conflict') {

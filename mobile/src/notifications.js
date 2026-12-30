@@ -244,6 +244,18 @@ export function routeFromUrl(rawUrl) {
         safeNavigate(url, "Search", { category });
         return true;
     }
+    // S13: support ticket deep link opens THAT ticket (was: list).
+    m = url.match(/^\/support\/([^/?#]+)/);
+    if (m) {
+        const ticketId = cleanId(m[1]);
+        if (!ticketId) return false;
+        safeNavigate(url, "SupportTicketDetail", { ticketId });
+        return true;
+    }
+    if (url === "/ban-appeal" || url.startsWith("/ban-appeal?")) {
+        safeNavigate(url, "BanAppeal");
+        return true;
+    }
     // Account/digest destinations (periodic digest, listing
     // lifecycle, support, adjacent/trust) — explicit navigate so a
     // cold-start tap never depends on the linking fallback.

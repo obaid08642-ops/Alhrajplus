@@ -148,9 +148,9 @@ const call = (env, path, init) =>
 const bodyOf = async (res) => ({ status: res.status, body: await res.json() });
 const count = (db, sql, ...v) => db.prepare(sql).get(...v).n;
 
-test('route list is 22 unique; blocks/cars-report/seller-analytics pass through', async () => {
-  assert.equal(PHASE5_TRUST_ROUTES.length, 22);
-  assert.equal(new Set(PHASE5_TRUST_ROUTES).size, 22);
+test('route list is 35 unique; blocks/cars-report/seller-analytics pass through', async () => {
+  assert.equal(PHASE5_TRUST_ROUTES.length, 35);
+  assert.equal(new Set(PHASE5_TRUST_ROUTES).size, 35);
   const { db } = makeDb();
   const env = makeEnv(db);
   for (const [path, init] of [

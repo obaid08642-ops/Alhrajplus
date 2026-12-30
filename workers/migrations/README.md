@@ -92,7 +92,9 @@ merge order; S10 therefore takes `0056_s10_account_tokens.sql`
 (renumbered from 0054 in phase-2 gate review, 2026-12-30).
 S11 merged (#707) without a migration, so S12 takes
 `0057_s12_call_signal_retention.sql` (renumbered from 0058).
-The next free number is `0058`; claim it only after checking
+S13 therefore takes `0058_s13_notifications_support.sql`
+(renumbered from 0059 after S12 merged as #708).
+The next free number is `0059`; claim it only after checking
 open PR file lists. Apply 0051, then 0052, then 0053, then
-0054, then 0055, then 0056, then 0057 in lexical order before
-deploying code that reads them.
+0054, then 0055, then 0056, then 0057, then 0058 in lexical
+order before deploying code that reads them.
