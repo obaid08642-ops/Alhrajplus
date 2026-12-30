@@ -13,11 +13,12 @@ import {
   fill, inviteLink, normalizeCoinsMe, normalizeEconomyConfig,
   normalizeLedger, normalizeReferral, purposeLabelKey,
 } from "../earnedCoins";
+import { colors } from "../theme";
 
 // Earned-only coins + referral screen (NOT a wallet; mobile twin of
 // web CoinsPage): balance, ledger, invite link/code, referral counts
 // and the exact server-defined reward. No purchase/top-up/payment UI.
-export default function CoinsScreen({ navigation }) {
+export default function CoinsScreen({ navigation }) { const styles = makeStyles_styles(palette);
   const { user } = useAuth();
   const { t, lang } = useI18n();
   const { palette } = useThemeMode();
@@ -111,7 +112,7 @@ export default function CoinsScreen({ navigation }) {
       </Text>
 
       {loadError && (
-        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: "#EF4444" }]}
+        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.notify }]}
           accessibilityRole="alert" testID="coins-load-error">
           <Text style={{ color: palette.text }}>
             {t("تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى.")}
@@ -123,9 +124,9 @@ export default function CoinsScreen({ navigation }) {
         </View>
       )}
 
-      <View style={[styles.balanceCard, { borderColor: "rgba(245,158,11,0.5)" }]} testID="coins-balance-card">
+      <View style={[styles.balanceCard, { borderColor: palette.warningBg }]} testID="coins-balance-card">
         <View style={styles.row}>
-          <CoinsIcon size={20} color="#B45309" />
+          <CoinsIcon size={20} color={palette.warning} />
           <Text style={{ color: palette.text }}>{t("رصيد العملات المكتسبة")}</Text>
         </View>
         <Text style={styles.balance} testID="coins-balance">
@@ -135,7 +136,7 @@ export default function CoinsScreen({ navigation }) {
           accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}
           onPress={() => { try { navigation?.navigate?.("MyListings"); } catch (_) {} }}
           style={styles.upgradeBtn}>
-          <Sparkles size={16} color="#fff" />
+          <Sparkles size={16} color={palette.onMedia} />
           <Text style={styles.primaryBtnText}>{t("ترقية الإعلان بالعملات المكتسبة")}</Text>
         </TouchableOpacity>
       </View>
@@ -180,7 +181,7 @@ export default function CoinsScreen({ navigation }) {
           onPress={shareLink}
           style={[styles.primaryBtn, { backgroundColor: palette.primary, marginTop: 10 },
             !link && { opacity: 0.5 }]}>
-          <Share2 size={16} color="#fff" />
+          <Share2 size={16} color={palette.onMedia} />
           <Text style={styles.primaryBtnText}>{t("مشاركة رابط الدعوة")}</Text>
         </TouchableOpacity>
       </View>
@@ -204,10 +205,10 @@ export default function CoinsScreen({ navigation }) {
               <Text style={{ color: palette.text, fontWeight: "700" }} numberOfLines={1}>
                 {t(purposeLabelKey(tx))}
               </Text>
-              <Text style={{ color: palette.textMuted, fontSize: 10 }}>{dateTime(tx.createdAt)}</Text>
+              <Text style={{ color: palette.textMuted, fontSize: 11 }}>{dateTime(tx.createdAt)}</Text>
             </View>
             <Text style={{ fontWeight: "900", fontSize: 16,
-              color: tx.amount > 0 ? "#059669" : "#DC2626" }}>
+              color: tx.amount > 0 ? colors.success : colors.danger }}>
               {tx.amount > 0 ? "+" : ""}{num(tx.amount)}
             </Text>
           </View>
@@ -217,7 +218,7 @@ export default function CoinsScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   content: { padding: 16, paddingBottom: 120 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 },
   guestText: { fontSize: 15, fontWeight: "700", textAlign: "center" },
@@ -228,19 +229,19 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 20, padding: 16, marginBottom: 16 },
   balanceCard: {
     borderWidth: 1, borderRadius: 24, padding: 20, marginBottom: 16,
-    backgroundColor: "rgba(245,158,11,0.1)",
+    backgroundColor: palette.warningBg,
   },
-  balance: { fontSize: 42, fontWeight: "900", color: "#B45309", marginVertical: 6 },
+  balance: { fontSize: 42, fontWeight: "900", color: palette.warning, marginVertical: 6 },
   upgradeBtn: {
     flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start",
-    backgroundColor: "#F59E0B", borderRadius: 999, paddingHorizontal: 16,
+    backgroundColor: palette.warning, borderRadius: 999, paddingHorizontal: 16,
     paddingVertical: 10, marginTop: 8,
   },
   primaryBtn: {
     flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start",
     borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10,
   },
-  primaryBtnText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  primaryBtnText: { color: palette.onMedia, fontWeight: "800", fontSize: 13 },
   linkBox: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginTop: 12 },
   empty: { textAlign: "center", fontSize: 12, padding: 24 },
   txRow: {

@@ -78,7 +78,7 @@ function parityTextOf() {
   } catch (_) { return "0/0"; }
 }
 
-export default function AdminDashboardScreen(props) {
+export default function AdminDashboardScreen(props) { const styles = makeStyles_styles(palette);
   const navigation = field(props, "navigation");
   const rawUser = field(safeHookValue(useAuth), "user");
   const user = rawUser && typeof rawUser === "object" && !Array.isArray(rawUser) ? plainCopyOf(rawUser) : null;
@@ -90,7 +90,7 @@ export default function AdminDashboardScreen(props) {
     } catch (_) { return key; }
   }, [tRaw]);
   const palette = plainCopyOf(field(safeHookValue(useThemeMode), "palette"));
-  const paletteBg = typeof field(palette, "bg") === "string" && field(palette, "bg") ? field(palette, "bg") : "#FFFFFF";
+  const paletteBg = typeof field(palette, "bg") === "string" && field(palette, "bg") ? field(palette, "bg") : palette.surface;
   const [stats, setStats] = useState(EMPTY);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -160,32 +160,32 @@ export default function AdminDashboardScreen(props) {
   useEffect(() => { load(); }, [load]);
 
   if (!user) return (<View testID="admin-guest" style={[styles.center, { backgroundColor: paletteBg }]}>
-    <Shield size={42} color={colorOf("primary", "#0F766E")} />
+    <Shield size={42} color={palette.primary} />
     <Text style={styles.error}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="admin-guest-login-btn" onPress={() => navigateOnce("Login")} style={styles.retry}><Text style={styles.retryText}>{t("تسجيل الدخول")}</Text></TouchableOpacity>
   </View>);
-  if (loading) return <View style={[styles.center, { backgroundColor: paletteBg }]} testID="admin-dashboard-screen"><ActivityIndicator size="large" color={colorOf("primary", "#0F766E")} /><Text style={styles.muted}>{t("جاري تحميل لوحة الإدارة...")}</Text></View>;
-  if (error) return <View style={[styles.center, { backgroundColor: paletteBg }]} testID="admin-dashboard-screen"><Shield size={42} color={colorOf("danger", "#DC2626") || "#DC2626"} /><Text style={styles.error}>{error}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={load} disabled={loadBusy} accessibilityState={{ disabled: loadBusy, busy: loadBusy }} style={styles.retry}><RefreshCw size={16} color="#fff" /><Text style={styles.retryText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
+  if (loading) return <View style={[styles.center, { backgroundColor: paletteBg }]} testID="admin-dashboard-screen"><ActivityIndicator size="large" color={palette.primary} /><Text style={styles.muted}>{t("جاري تحميل لوحة الإدارة...")}</Text></View>;
+  if (error) return <View style={[styles.center, { backgroundColor: paletteBg }]} testID="admin-dashboard-screen"><Shield size={42} color={colorOf("danger", palette.danger) || palette.danger} /><Text style={styles.error}>{error}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={load} disabled={loadBusy} accessibilityState={{ disabled: loadBusy, busy: loadBusy }} style={styles.retry}><RefreshCw size={16} color={palette.onMedia} /><Text style={styles.retryText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
 
   const rows = [
-    { key: "users", label: t("المستخدمون"), value: stats.users, Icon: Users, color: "#2563EB", bg: "#DBEAFE" },
-    { key: "listings", label: t("الإعلانات"), value: stats.listings, Icon: FileText, color: "#0EA5E9", bg: "#E0F2FE" },
-    { key: "active", label: t("إعلانات نشطة"), value: stats.active_listings, Icon: Shield, color: "#059669", bg: "#D1FAE5" },
-    { key: "pending", label: t("بانتظار المراجعة"), value: stats.pending_moderation, Icon: Flag, color: "#D97706", bg: "#FEF3C7" },
-    { key: "reports", label: t("بلاغات مفتوحة"), value: stats.open_reports, Icon: Flag, color: "#DC2626", bg: "#FEE2E2" },
-    { key: "messages", label: t("رسائل آخر 24 ساعة"), value: stats.messages_24h, Icon: MessageCircle, color: "#7C3AED", bg: "#EDE9FE" },
-    { key: "views", label: t("إجمالي المشاهدات"), value: stats.total_views, Icon: Eye, color: "#0891B2", bg: "#CFFAFE" },
-    { key: "clicks", label: t("إجمالي النقرات"), value: stats.total_clicks, Icon: MousePointerClick, color: "#BE185D", bg: "#FCE7F3" },
+    { key: "users", label: t("المستخدمون"), value: stats.users, Icon: Users, color: palette.primaryText, bg: palette.primaryTintBg },
+    { key: "listings", label: t("الإعلانات"), value: stats.listings, Icon: FileText, color: palette.primary, bg: palette.primaryTintBg },
+    { key: "active", label: t("إعلانات نشطة"), value: stats.active_listings, Icon: Shield, color: palette.success, bg: palette.successBg },
+    { key: "pending", label: t("بانتظار المراجعة"), value: stats.pending_moderation, Icon: Flag, color: palette.warning, bg: palette.warningBg },
+    { key: "reports", label: t("بلاغات مفتوحة"), value: stats.open_reports, Icon: Flag, color: palette.danger, bg: palette.dangerBg },
+    { key: "messages", label: t("رسائل آخر 24 ساعة"), value: stats.messages_24h, Icon: MessageCircle, color: palette.primaryText, bg: palette.primaryTintBg },
+    { key: "views", label: t("إجمالي المشاهدات"), value: stats.total_views, Icon: Eye, color: palette.primaryText, bg: palette.primaryTintBg },
+    { key: "clicks", label: t("إجمالي النقرات"), value: stats.total_clicks, Icon: MousePointerClick, color: palette.danger, bg: palette.dangerBg },
   ];
 
-  return <ScrollView style={{ flex: 1, backgroundColor: paletteBg }} testID="admin-dashboard-screen" contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colorOf("primary", "#0F766E")} />}>
-    <View style={[styles.hero, shadowCard]}><Shield size={26} color="#fff" /><View style={{ flex: 1 }}><Text style={styles.heroTitle}>{t("لوحة الإدارة")}</Text><Text style={styles.heroSub}>{t("ملخص تشغيلي مباشر من بيانات المنصة")}</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تحديث")} onPress={load} disabled={loadBusy} accessibilityState={{ disabled: loadBusy, busy: loadBusy }} style={styles.heroRefresh}><RefreshCw size={16} color="#fff" /></TouchableOpacity></View>
+  return <ScrollView style={{ flex: 1, backgroundColor: paletteBg }} testID="admin-dashboard-screen" contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={palette.primary} />}>
+    <View style={[styles.hero, shadowCard]}><Shield size={26} color={palette.onMedia} /><View style={{ flex: 1 }}><Text style={styles.heroTitle}>{t("لوحة الإدارة")}</Text><Text style={styles.heroSub}>{t("ملخص تشغيلي مباشر من بيانات المنصة")}</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تحديث")} onPress={load} disabled={loadBusy} accessibilityState={{ disabled: loadBusy, busy: loadBusy }} style={styles.heroRefresh}><RefreshCw size={16} color={palette.onMedia} /></TouchableOpacity></View>
     <View style={styles.grid}>{rows.map(({ key, label, value, Icon, color, bg }) => <View key={key} style={[styles.card, shadowCard]} testID={`admin-stat-${key}`}><View style={[styles.icon, { backgroundColor: bg }]}><Icon size={18} color={color} /></View><Text style={styles.value}>{statTextOf(value)}</Text><Text style={styles.label}>{label}</Text></View>)}</View>
     <OfflineBanner />
     <AdminMonitoringPanel />
     <View style={styles.sections} testID="admin-sections">
       <Text style={styles.sectionsTitle}>{t("أقسام الإدارة")} ({parityTextOf()})</Text>
-      <TextInput testID="admin-sections-search" accessibilityLabel={t("بحث في أقسام الإدارة")} value={sectionQ} onChangeText={(v) => setSectionQ(typeof v === "string" ? v.slice(0, 60) : "")} placeholder={t("بحث في الأقسام...")} placeholderTextColor={colorOf("textMuted", "#64748B")} style={styles.sectionSearch} />
+      <TextInput testID="admin-sections-search" accessibilityLabel={t("بحث في أقسام الإدارة")} value={sectionQ} onChangeText={(v) => setSectionQ(typeof v === "string" ? v.slice(0, 60) : "")} placeholder={t("بحث في الأقسام...")} placeholderTextColor={colorOf("textMuted", palette.textMuted)} style={styles.sectionSearch} />
       {sectionRowsOf(ADMIN_SECTIONS).filter((sec) => !sectionQ.trim() || t(sec.label).includes(sectionQ.trim()) || sec.key.includes(sectionQ.trim().toLowerCase())).map((sec) => (
         <TouchableOpacity key={sec.key} testID={`admin-section-${sec.key}`}
           accessibilityRole="button" accessibilityLabel={t(sec.label)}
@@ -198,19 +198,19 @@ export default function AdminDashboardScreen(props) {
         </TouchableOpacity>
       ))}
     </View>
-    <View style={styles.note}><Shield size={16} color={colorOf("primary", "#0F766E")} /><Text style={styles.noteText}>{t("هذه الشاشة متاحة لحسابات الأدمن فقط. تبقى صلاحية Backend هي الحماية الفعلية لكل بيانات وأوامر الإدارة.")}</Text></View>
+    <View style={styles.note}><Shield size={16} color={palette.primary} /><Text style={styles.noteText}>{t("هذه الشاشة متاحة لحسابات الأدمن فقط. تبقى صلاحية Backend هي الحماية الفعلية لكل بيانات وأوامر الإدارة.")}</Text></View>
   </ScrollView>;
 }
 
-const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }, content: { padding: 14, paddingBottom: 48 }, muted: { color: colorOf("textMuted", "#64748B"), fontSize: 13 }, error: { color: colorOf("text", "#0F172A"), fontSize: 14, fontWeight: "700", textAlign: "center" }, retry: { flexDirection: "row", gap: 7, alignItems: "center", backgroundColor: colorOf("primary", "#0F766E"), borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 }, retryText: { color: "#fff", fontWeight: "800", fontSize: 12 },
-  hero: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colorOf("primary", "#0F766E"), borderRadius: 22, padding: 18, marginBottom: 14 }, heroTitle: { color: "#fff", fontSize: 19, fontWeight: "900" }, heroSub: { color: "rgba(255,255,255,0.88)", fontSize: 12, marginTop: 2 }, heroRefresh: { width: 44, height: 44, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.16)" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, card: { width: "48.5%", backgroundColor: colorOf("surface", "#FFFFFF"), borderRadius: 18, borderWidth: 1, borderColor: colorOf("border", "#E2E8F0"), padding: 13 }, icon: { width: 35, height: 35, borderRadius: 12, alignItems: "center", justifyContent: "center", marginBottom: 9 }, value: { color: colorOf("text", "#0F172A"), fontSize: 22, fontWeight: "900" }, label: { color: colorOf("textMuted", "#64748B"), fontSize: 12, marginTop: 2 },
-  sections: { backgroundColor: colorOf("surface", "#FFFFFF"), borderColor: colorOf("border", "#E2E8F0"), borderWidth: 1, borderRadius: 16, padding: 13, marginTop: 14 },
-  sectionsTitle: { color: colorOf("text", "#0F172A"), fontSize: 15, fontWeight: "900", marginBottom: 8 },
-  sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colorOf("border", "#E2E8F0") },
-  sectionLabel: { flex: 1, color: colorOf("text", "#0F172A"), fontSize: 13, fontWeight: "700" },
-  sectionState: { color: colorOf("textMuted", "#64748B"), fontSize: 12 },
-  sectionSearch: { minHeight: 48, borderWidth: 1, borderColor: colorOf("border", "#E2E8F0"), borderRadius: 12, paddingHorizontal: 12, marginBottom: 8, color: colorOf("text", "#0F172A"), fontSize: 14 },
-  note: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: colorOf("surface", "#FFFFFF"), borderColor: colorOf("border", "#E2E8F0"), borderWidth: 1, borderRadius: 16, padding: 13, marginTop: 14 }, noteText: { flex: 1, color: colorOf("textMuted", "#64748B"), fontSize: 12, lineHeight: 18 },
+const makeStyles_styles = (palette) => StyleSheet.create({
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }, content: { padding: 14, paddingBottom: 48 }, muted: { color: colorOf("textMuted", palette.textMuted), fontSize: 13 }, error: { color: colorOf("text", palette.brandBlack), fontSize: 14, fontWeight: "700", textAlign: "center" }, retry: { flexDirection: "row", gap: 7, alignItems: "center", backgroundColor: palette.primary, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 }, retryText: { color: palette.onMedia, fontWeight: "800", fontSize: 12 },
+  hero: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: palette.primary, borderRadius: 22, padding: 18, marginBottom: 14 }, heroTitle: { color: palette.onPrimary, fontSize: 19, fontWeight: "900" }, heroSub: { color: palette.onPrimary, fontSize: 12, marginTop: 2 }, heroRefresh: { width: 44, height: 44, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: palette.onMediaSoft },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, card: { width: "48.5%", backgroundColor: colorOf("surface", palette.surface), borderRadius: 18, borderWidth: 1, borderColor: colorOf("border", palette.border), padding: 13 }, icon: { width: 35, height: 35, borderRadius: 12, alignItems: "center", justifyContent: "center", marginBottom: 9 }, value: { color: colorOf("text", palette.brandBlack), fontSize: 22, fontWeight: "900" }, label: { color: colorOf("textMuted", palette.textMuted), fontSize: 12, marginTop: 2 },
+  sections: { backgroundColor: colorOf("surface", palette.surface), borderColor: colorOf("border", palette.border), borderWidth: 1, borderRadius: 16, padding: 13, marginTop: 14 },
+  sectionsTitle: { color: colorOf("text", palette.brandBlack), fontSize: 15, fontWeight: "900", marginBottom: 8 },
+  sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colorOf("border", palette.border) },
+  sectionLabel: { flex: 1, color: colorOf("text", palette.brandBlack), fontSize: 13, fontWeight: "700" },
+  sectionState: { color: colorOf("textMuted", palette.textMuted), fontSize: 12 },
+  sectionSearch: { minHeight: 48, borderWidth: 1, borderColor: colorOf("border", palette.border), borderRadius: 12, paddingHorizontal: 12, marginBottom: 8, color: colorOf("text", palette.brandBlack), fontSize: 14 },
+  note: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: colorOf("surface", palette.surface), borderColor: colorOf("border", palette.border), borderWidth: 1, borderRadius: 16, padding: 13, marginTop: 14 }, noteText: { flex: 1, color: colorOf("textMuted", palette.textMuted), fontSize: 12, lineHeight: 18 },
 });

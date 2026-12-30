@@ -1,7 +1,6 @@
 // AIAssistantScreen — mirrors web /app/frontend/src/components/AIAssistantWidget.js (as full screen)
 import { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Modal, ScrollView, Alert } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Send, Bot, Sparkles, RotateCcw, History, Trash2, X } from "lucide-react-native";
 import api from "../api";
@@ -35,7 +34,7 @@ async function getSessionId() {
   return sid&&sid.length<=160&&/^[A-Za-z0-9._~-]{1,128}$/.test(sid.trim())?sid.trim():null;
 }
 const SUGGESTION_KEYS = Object.freeze(["كيف أنشر إعلاناً جديداً؟", "ما متوسط سعر سيارة كامري 2020؟", "هل البيع آمن؟ نصائح للحماية من الاحتيال"]); // i18n-data: keys passed through t() at use site
-export default function AIAssistantScreen() {
+export default function AIAssistantScreen() { const styles = makeStyles_styles(palette);
   const t=safeT(tryCall(()=>useI18n(),null));
   const themeCtx=asObj(tryCall(()=>useThemeMode(),null));
   const palette=asObj(safeGet(themeCtx,"palette"))||{};
@@ -173,15 +172,9 @@ export default function AIAssistantScreen() {
   }}>
             {/* Header */}
             <View style={styles.header}>
-                <LinearGradient colors={[safeColors.primary, safeColors.accent]} style={StyleSheet.absoluteFillObject} start={{
-        x: 0,
-        y: 0
-      }} end={{
-        x: 1,
-        y: 1
-      }} />
+                <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primary }]} />
                 <View style={styles.headerInner}>
-                    <View style={styles.botIcon}><Bot size={20} color={safeColors.primary} /></View>
+                    <View style={styles.botIcon}><Bot size={20} color={palette.primary} /></View>
                     <View style={{
           flex: 1
         }}>
@@ -189,17 +182,17 @@ export default function AIAssistantScreen() {
                         <Text style={styles.headerSub}>{t("اسألني عن أي شيء في شاري")}</Text>
                     </View>
                     <TouchableOpacity accessibilityRole="button" onPress={openHistory} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={historyTitleText}>
-                            <History size={14} color="#fff" />
+                            <History size={14} color={palette.onMedia} />
                         </TouchableOpacity>
                     {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("محادثة جديدة")} onPress={reset} style={styles.resetBtn} testID="ai-reset-btn">
-                            <RotateCcw size={14} color="#fff" />
+                            <RotateCcw size={14} color={palette.onMedia} />
                         </TouchableOpacity>}
                 </View>
             </View>
 
             {/* Messages */}
             {messages.length === 0 ? <View style={styles.empty} testID="ai-empty">
-                    <Sparkles size={40} color={safeColors.primary} style={{
+                    <Sparkles size={40} color={palette.primary} style={{
         opacity: 0.5
       }} />
                     <Text style={styles.emptyTitle}>{t("اقتراحات سريعة:")}</Text>
@@ -210,14 +203,14 @@ export default function AIAssistantScreen() {
       padding: 12
     }} renderItem={({
       item
-    }) => {
+    }) => { const { palette } = useThemeMode();
       const isUser = item.role === "user";
       return <View style={[styles.bubbleWrap, {
         alignItems: isUser ? "flex-end" : "flex-start"
       }]}>
                                 <View style={[styles.bubble, isUser ? styles.userBubble : styles.botBubble]}>
                                     <Text style={[styles.bubbleText, isUser && {
-            color: "#fff"
+            color: palette.onMedia
           }]}>{item.text}</Text>
                                 </View>
                             </View>;
@@ -229,9 +222,9 @@ export default function AIAssistantScreen() {
         gap: 5,
         alignItems: "center"
       }]}>
-                                <ActivityIndicator size="small" color={safeColors.textMuted} />
+                                <ActivityIndicator size="small" color={palette.textMuted} />
                                 <Text style={{
-          color: safeColors.textMuted,
+          color: palette.textMuted,
           fontSize: 12
         }}>{t("يكتب...")}</Text>
                             </View>
@@ -247,10 +240,10 @@ export default function AIAssistantScreen() {
                                 <X size={18} color={safeGet(palette,"textMuted")} />
                             </TouchableOpacity>
                         </View>
-                        {historyLoading ? <ActivityIndicator color={safeColors.primary} style={{ padding: 24 }} testID="ai-history-loading" />
+                        {historyLoading ? <ActivityIndicator color={palette.primary} style={{ padding: 24 }} testID="ai-history-loading" />
                           : historyError ? <View style={{ padding: 16, gap: 10 }}>
-                              <Text accessibilityRole="alert" style={{ color: "#DC2626", fontSize: 13 }}>{historyError}</Text>
-                              <TouchableOpacity accessibilityRole="button" accessibilityLabel={retryText} onPress={loadServerHistory} testID="ai-history-retry"><Text style={{ color: safeColors.primary, fontWeight: "900" }}>{retryText}</Text></TouchableOpacity>
+                              <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: 13 }}>{historyError}</Text>
+                              <TouchableOpacity accessibilityRole="button" accessibilityLabel={retryText} onPress={loadServerHistory} testID="ai-history-retry"><Text style={{ color: palette.primary, fontWeight: "900" }}>{retryText}</Text></TouchableOpacity>
                             </View>
                           : messages.length === 0 ? <Text style={{ color: safeGet(palette,"textMuted"), fontSize: 13, padding: 16 }} testID="ai-history-empty">{t("لا توجد محادثات سابقة مع المساعد")}</Text>
                           : <ScrollView style={{ maxHeight: 380 }}>
@@ -262,7 +255,7 @@ export default function AIAssistantScreen() {
                               ))}
                             </ScrollView>}
                         {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={deleteTitleText} onPress={deleteHistory} style={styles.historyDelete} testID="ai-history-delete">
-                            <Trash2 size={15} color="#DC2626" />
+                            <Trash2 size={15} color={palette.danger} />
                             <Text style={styles.historyDeleteText}>{t("حذف سجل المحادثة")}</Text>
                         </TouchableOpacity>}
                     </View>
@@ -271,16 +264,16 @@ export default function AIAssistantScreen() {
 
             {/* Input bar */}
             <View style={styles.inputBar}>
-                <TextInput accessibilityLabel={inputPlaceholder} accessibilityState={{disabled:busy}} value={input} onChangeText={onInputChange} placeholder={inputPlaceholder} placeholderTextColor={safeColors.textMuted} style={styles.input} testID="ai-input" editable={!busy} multiline maxLength={2000} />
+                <TextInput accessibilityLabel={inputPlaceholder} accessibilityState={{disabled:busy}} value={input} onChangeText={onInputChange} placeholder={inputPlaceholder} placeholderTextColor={palette.textMuted} style={styles.input} testID="ai-input" editable={!busy} multiline maxLength={2000} />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={sendText} accessibilityState={{disabled:busy||!input.trim(),busy}} onPress={() => send()} testID="ai-send-btn" disabled={busy || !input.trim()} style={[styles.sendBtn, (busy || !input.trim()) && {
         opacity: 0.5
       }]}>
-                    {busy ? <ActivityIndicator color="#fff" size="small" /> : <Send size={16} color="#fff" />}
+                    {busy ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Send size={16} color={palette.onMedia} />}
                 </TouchableOpacity>
             </View>
         </KeyboardAvoidingView>;
 }
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   header: {
     paddingTop: 4,
     paddingBottom: 14,
@@ -295,17 +288,17 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 999,
-    backgroundColor: "#fff",
+    backgroundColor: palette.surface,
     alignItems: "center",
     justifyContent: "center"
   },
   headerTitle: {
-    color: "#fff",
+    color: palette.onMedia,
     fontSize: 15,
     fontWeight: "900"
   },
   headerSub: {
-    color: "rgba(255,255,255,0.85)",
+    color: palette.onMedia,
     fontSize: 11,
     marginTop: 1
   },
@@ -313,7 +306,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: "rgba(0,0,0,0.2)",
+    backgroundColor: palette.mediaOverlay,
     alignItems: "center",
     justifyContent: "center"
   },
@@ -323,21 +316,21 @@ const styles = StyleSheet.create({
     gap: 8
   },
   emptyTitle: {
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     textAlign: "center",
     marginTop: 6,
     marginBottom: 6
   },
   suggBtn: {
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: safeColors.border,
+    borderColor: palette.border,
     padding: 12
   },
   suggText: {
-    color: safeColors.text,
+    color: palette.text,
     fontSize: 13,
     fontWeight: "600"
   },
@@ -351,16 +344,16 @@ const styles = StyleSheet.create({
     paddingVertical: 9
   },
   userBubble: {
-    backgroundColor: safeColors.primary
+    backgroundColor: palette.primary
   },
   botBubble: {
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: safeColors.border
+    borderColor: palette.border
   },
   bubbleText: {
     fontSize: 13.5,
-    color: safeColors.text,
+    color: palette.text,
     lineHeight: 20
   },
   inputBar: {
@@ -369,38 +362,38 @@ const styles = StyleSheet.create({
     gap: 6,
     padding: 10,
     borderTopWidth: 1,
-    borderColor: safeColors.border,
-    backgroundColor: safeColors.surface
+    borderColor: palette.border,
+    backgroundColor: palette.surface
   },
   input: {
     flex: 1,
-    backgroundColor: safeColors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 13,
-    color: safeColors.text,
+    color: palette.text,
     maxHeight: 100
   },
   historyBg: {
-    flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center", padding: 20
+    flex: 1, backgroundColor: palette.mediaOverlay, justifyContent: "center", padding: 20
   },
   historySheet: { borderRadius: 20, padding: 16, maxHeight: "85%" },
   historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   historyTitle: { fontSize: 16, fontWeight: "900" },
-  historyRow: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: safeColors.border },
+  historyRow: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: palette.border },
   historyRole: { fontSize: 11, fontWeight: "900", marginBottom: 2 },
   historyText: { fontSize: 13, lineHeight: 19 },
   historyDelete: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7,
-    borderWidth: 1, borderColor: "#DC2626", borderRadius: 14, paddingVertical: 12, marginTop: 14
+    borderWidth: 1, borderColor: palette.danger, borderRadius: 14, paddingVertical: 12, marginTop: 14
   },
-  historyDeleteText: { color: "#DC2626", fontWeight: "900", fontSize: 13 },
+  historyDeleteText: { color: palette.danger, fontWeight: "900", fontSize: 13 },
   sendBtn: {
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: safeColors.primary,
+    backgroundColor: palette.primary,
     alignItems: "center",
     justifyContent: "center"
   }
