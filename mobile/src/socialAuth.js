@@ -46,7 +46,12 @@ async function runOAuthImpl(provider) {
     const returnUrl = Linking.createURL("/auth/callback"); // shaary://auth/callback
     // Ask backend for the provider consent URL with mobile_redirect set so the
     // backend's final redirect uses our custom scheme.
-    const { data } = await api.get(`/auth/${provider}/start`, { params: { mobile_redirect: returnUrl } });
+    let country = "SA";
+    try {
+        const stored = await AsyncStorage.getItem("hp_country");
+        if (typeof stored === "string" && ["EG","SA","AE","KW","QA","BH","OM"].includes(stored)) country = stored;
+    } catch (_) { country = "SA"; }
+    const { data } = await api.get(`/auth/${provider}/start`, { params: { mobile_redirect: returnUrl, country } });
     const authUrl = data?.auth_url;
     if (!authUrl) throw new Error(tr("لم يستطع الخادم بدء جلسة OAuth"));
     // Only ever open an https provider URL: a malformed/compromised
