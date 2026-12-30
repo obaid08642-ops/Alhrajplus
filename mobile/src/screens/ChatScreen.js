@@ -49,6 +49,8 @@ import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
 import { thumbUrl } from "../imageUrl";
 import ChatSafetyBannerMobile, { ChatBlockedNoticeMobile, parseChatBlocked } from "../components/ChatSafetyBannerMobile";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
+import ReportDialogMobile from "../components/ReportDialogMobile";
+import { blockedByMeOf } from "../reportReasons";
 import { ViewingProposeModal } from "../components/TrustBitsMobile";
 import {
   endNativeCall,
@@ -637,6 +639,7 @@ function ChatThread({
   const [chatBlocked, setChatBlocked] = useState(null); // Task B hard-block verdict + draft
   const [guardian, setGuardian] = useState(null); // Novel3 guardian hold
   const [guardianLeft, setGuardianLeft] = useState(0);
+  const [reportDialog, setReportDialog] = useState(null);
   useEffect(() => {
     if (!guardian) return undefined;
     const tick = () => setGuardianLeft(Math.max(0,
@@ -828,7 +831,7 @@ function ChatThread({
   useEffect(() => {
     let alive = true;
     api.get(`/blocks/${encId(other.id)}/status`)
-      .then(({ data }) => { if (alive) setBlocked(!!data?.blocked); })
+      .then(({ data }) => { if (alive) setBlocked(blockedByMeOf(data)); })
       .catch(() => {});
     return () => { alive = false; };
   }, [other.id]);
@@ -1575,18 +1578,7 @@ function ChatThread({
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("خيارات")} onPress={() => {
         Alert.alert(t("خيارات"), `${other.name || t("المستخدم")}`, [{
           text: t("الإبلاغ عن المستخدم"),
-          onPress: async () => {
-            try {
-              await api.post("/reports", {
-                target_type: "user",
-                target_id: other.id,
-                reason: "inappropriate"
-              });
-              Alert.alert(t("تم استلام بلاغك"));
-            } catch (_) {
-              Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ"));
-            }
-          }
+          onPress: () => setReportDialog({ kind: "user" })
         }, {
           text: t("خصوصية المحادثة"),
           onPress: async () => {
@@ -1663,6 +1655,31 @@ function ChatThread({
 
             <ChatSafetyBannerMobile messages={messages} currentUserId={user?.id} />
             <ChatBlockedNoticeMobile blocked={chatBlocked?.verdict} draftText={chatBlocked?.draft} receiverId={other?.id} onDismiss={() => setChatBlocked(null)} />
+            <ReportDialogMobile visible={!!reportDialog}
+              title={reportDialog?.kind === "message" ? t("إبلاغ عن الرسالة") : t("الإبلاغ عن المستخدم")}
+              initialReason="scam"
+              onClose={() => setReportDialog(null)}
+              onSubmit={async (reason, details) => {
+                const target = reportDialog;
+                if (!target) throw new Error("report_target_missing");
+                try {
+                  if (target.kind === "message") {
+                    await api.post(`/chat/messages/${encId(target.id)}/report`, { reason, details });
+                  } else {
+                    const codes = target.kind === "guardian"
+                      ? (target.patterns || []).map(pat => pat.code).filter(Boolean).join(",") : "";
+                    await api.post("/reports", {
+                      target_type: "user", target_id: other.id, reason,
+                      details: [details, codes ? `guardian:${codes}` : ""].filter(Boolean).join(" ").slice(0, 1000),
+                    });
+                    if (target.kind === "guardian") setGuardian(null);
+                  }
+                  Alert.alert(t("تم"), t("تم استلام بلاغك"));
+                } catch (e) {
+                  Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ"));
+                  throw e;
+                }
+              }} />
             {guardian ? (
               <View testID="chat-guardian-hold" style={{ margin: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: "#FCA5A5", backgroundColor: "#FEF2F2" }}>
                 <Text style={{ fontWeight: "900", color: "#B91C1C" }}>{t("حارس المحادثة")}</Text>
@@ -1671,10 +1688,11 @@ function ChatThread({
                 ))}
                 <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
                   <TouchableOpacity style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: "#FCA5A5" }}
-                    onPress={async () => {
-                      try { await api.post("/chat/guardian/check", { text: guardian.text, action: "report" }); } catch (_) {}
-                      setGuardian(null); setInput("");
-                    }} accessibilityRole="button">
+                    onPress={() => {
+                      // Real user report; draft stays in the input.
+                      setInput(guardian.text);
+                      setReportDialog({ kind: "guardian", patterns: guardian.patterns });
+                    }} accessibilityRole="button" testID="chat-guardian-report-btn">
                     <Text style={{ fontWeight: "800", color: "#B91C1C" }}>{t("إبلاغ")}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity disabled={guardianLeft > 0}
@@ -1891,7 +1909,7 @@ function ChatThread({
                         {!String(longPressMsg.id).startsWith("tmp_") ? <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); togglePin(message); }} style={s.lpRow} testID="msg-action-pin" accessibilityRole="button"><Pin size={18} color={safeColors.text} /><Text style={s.lpText}>{pinnedMsgs.some(x => x.id === longPressMsg.id) ? t("إلغاء تثبيت الرسالة") : t("تثبيت الرسالة")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${encId(message.id)}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me" accessibilityRole="button"><Trash2 size={18} color={safeColors.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
                         {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${encId(message.id)}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all" accessibilityRole="button"><Trash2 size={18} color="#DC2626" /><Text style={[s.lpText, { color: "#DC2626" }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
-                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${encId(message.id)}/report`, { reason: "inappropriate_content" }); Alert.alert(t("تم"), t("تم استلام بلاغك")); } catch (_) { Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ")); } }} style={s.lpRow} testID="msg-action-report" accessibilityRole="button"><Flag size={18} color={safeColors.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
+                        <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); setReportDialog({ kind: "message", id: message.id }); }} style={s.lpRow} testID="msg-action-report" accessibilityRole="button"><Flag size={18} color={safeColors.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
                     </View>
                 </TouchableOpacity>
             </Modal>}
