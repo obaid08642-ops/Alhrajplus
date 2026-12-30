@@ -14,7 +14,7 @@ import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { clampLimit, dbForCountry, filterCountryRows } from './logic.mjs';
 import {
   isOptionLabelKey, legacyValueAliasTarget, publicListing,
-  savedSearchMatches, type ListingDbRow,
+  savedSearchMatches, sellerTypeBasis, type ListingDbRow,
 } from './listings.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import {
@@ -355,6 +355,7 @@ import {
   validateQuestionInput,
   moderationStateForText,
   validateRatingInput,
+  savedSearchSignature,
   validateSavedSearchInput,
 } from './engagement.mjs';
 import { scanTextContent } from './content-flags.mjs';
@@ -1564,6 +1565,13 @@ interface SavedSearchRow {
   // Migration 0039 overlay; absent pre-0039 = no custom filter
   // was ever stored.
   custom_fields?: Record<string, unknown>;
+  // Migration 0059 overlay (S14 full filters) + display names.
+  filters?: Record<string, unknown>;
+  category_slug?: string | null;
+  category_name?: string | null;
+  subcategory_slug?: string | null;
+  subcategory_name?: string | null;
+  city_name?: string | null;
 }
 
 function savedSane(r: unknown, country: string, userId?: string): r is SavedSearchRow {
@@ -1578,6 +1586,9 @@ function savedSane(r: unknown, country: string, userId?: string): r is SavedSear
     epochMs(r.created_at) && epochMs(r.updated_at);
 }
 function publicSavedSearch(row: SavedSearchRow) {
+  const filters = row.filters ?? {};
+  const subId = typeof filters.subcategory_id === 'string'
+    ? filters.subcategory_id : null;
   return {
     id: row.id,
     country_code: row.country_code,
@@ -1590,6 +1601,26 @@ function publicSavedSearch(row: SavedSearchRow) {
     alerts_enabled: row.alerts_enabled !== 0 &&
       row.alerts_enabled !== false,
     custom_fields: row.custom_fields ?? {},
+    // S14: full filter set + legacy display aliases both clients
+    // render (category/city names, major-unit prices) so a saved
+    // search list shows exactly what was saved, on web and mobile.
+    filters,
+    subcategory_id: subId,
+    region_id: typeof filters.region_id === 'string'
+      ? filters.region_id : null,
+    district_id: typeof filters.district_id === 'string'
+      ? filters.district_id : null,
+    location_id: typeof filters.location_id === 'string'
+      ? filters.location_id : null,
+    category: row.category_name ?? row.category_slug ?? null,
+    category_slug: row.category_slug ?? null,
+    subcategory: row.subcategory_name ?? row.subcategory_slug ?? null,
+    subcategory_slug: row.subcategory_slug ?? null,
+    city: row.city_name ?? null,
+    min_price: row.min_price_minor === null
+      ? null : row.min_price_minor / 100,
+    max_price: row.max_price_minor === null
+      ? null : row.max_price_minor / 100,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -1607,16 +1638,23 @@ async function overlayAlertsEnabled(
   let found: { results?: unknown[] } | null = null;
   try {
     found = await db.prepare(
-      'SELECT id, alerts_enabled, custom_fields_json ' +
+      'SELECT id, alerts_enabled, custom_fields_json, filters_json ' +
       `FROM saved_searches WHERE id IN (${marks})`,
     ).bind(...ids).all<Record<string, unknown>>();
   } catch {
     try {
       found = await db.prepare(
-        'SELECT id, alerts_enabled FROM saved_searches ' +
-        `WHERE id IN (${marks})`,
+        'SELECT id, alerts_enabled, custom_fields_json ' +
+        `FROM saved_searches WHERE id IN (${marks})`,
       ).bind(...ids).all<Record<string, unknown>>();
-    } catch { /* pre-0038: enabled by default, no custom store */ }
+    } catch {
+      try {
+        found = await db.prepare(
+          'SELECT id, alerts_enabled FROM saved_searches ' +
+          `WHERE id IN (${marks})`,
+        ).bind(...ids).all<Record<string, unknown>>();
+      } catch { /* pre-0038: enabled by default, no custom store */ }
+    }
   }
   if (!found) return;
   const byId = new Map<string, Record<string, unknown>>();
@@ -1636,7 +1674,67 @@ async function overlayAlertsEnabled(
         row.custom_fields = isRow(parsed) ? parsed : {};
       } catch { row.custom_fields = {}; }
     }
+    if (typeof stored.filters_json === 'string' &&
+        stored.filters_json.length <= 8192) {
+      try {
+        const parsed: unknown = JSON.parse(stored.filters_json);
+        row.filters = isRow(parsed) ? parsed : {};
+      } catch { row.filters = {}; }
+    }
   }
+  // Display names for category/subcategory/city (country-fenced).
+  try {
+    const catIds = [...new Set(rows.flatMap((row) => [
+      row.category_id,
+      typeof row.filters?.subcategory_id === 'string'
+        ? row.filters.subcategory_id : null,
+    ]).filter((v): v is string => typeof v === 'string' && !!v))];
+    if (catIds.length) {
+      const cats = await db.prepare(
+        'SELECT id, slug, name_ar FROM categories ' +
+        `WHERE country_code = ? AND id IN (${catIds.map(() => '?').join(',')})`,
+      ).bind(rows[0]!.country_code, ...catIds)
+        .all<Record<string, unknown>>();
+      const byCat = new Map<string, Record<string, unknown>>();
+      for (const c of cats?.results ?? []) {
+        if (isRow(c) && typeof c.id === 'string') byCat.set(c.id, c);
+      }
+      for (const row of rows) {
+        const cat = row.category_id ? byCat.get(row.category_id) : null;
+        if (cat) {
+          row.category_slug = typeof cat.slug === 'string' ? cat.slug : null;
+          row.category_name = typeof cat.name_ar === 'string'
+            ? cat.name_ar : null;
+        }
+        const subId = typeof row.filters?.subcategory_id === 'string'
+          ? row.filters.subcategory_id : null;
+        const sub = subId ? byCat.get(subId) : null;
+        if (sub) {
+          row.subcategory_slug = typeof sub.slug === 'string'
+            ? sub.slug : null;
+          row.subcategory_name = typeof sub.name_ar === 'string'
+            ? sub.name_ar : null;
+        }
+      }
+    }
+    const cityIds = [...new Set(rows.map((row) => row.city_id)
+      .filter((v): v is string => typeof v === 'string' && !!v))];
+    if (cityIds.length) {
+      const cities = await db.prepare(
+        'SELECT id, name_ar FROM locations ' +
+        `WHERE country_code = ? AND id IN (${cityIds.map(() => '?').join(',')})`,
+      ).bind(rows[0]!.country_code, ...cityIds)
+        .all<Record<string, unknown>>();
+      const byCity = new Map<string, string>();
+      for (const c of cities?.results ?? []) {
+        if (isRow(c) && typeof c.id === 'string' &&
+            typeof c.name_ar === 'string') byCity.set(c.id, c.name_ar);
+      }
+      for (const row of rows) {
+        if (row.city_id) row.city_name = byCity.get(row.city_id) ?? null;
+      }
+    }
+  } catch { /* names are display-only; ids/filters still exact */ }
 }
 
 const SAVED_COLUMNS =
@@ -1693,6 +1791,107 @@ async function createSavedSearch(
       return errorJson(400, 'city_not_in_country', 'city_not_in_country', { country });
     }
   }
+  // S14 legacy alias resolution: category/subcategory slugs and a
+  // city slug/name resolve inside the user's country or the save is
+  // rejected explicitly -- a filter is never silently dropped.
+  const filters: Record<string, unknown> = { ...(value.filters ?? {}) };
+  const resolveCategoryRef = async (
+    ref: string,
+  ): Promise<{ id: string; parent_id: string | null } | null> => {
+    const row: unknown = await actor.db.prepare(
+      'SELECT id, parent_id FROM categories WHERE country_code = ? ' +
+      'AND is_active = 1 AND (slug = ? OR id = ?) LIMIT 1',
+    ).bind(country, ref, ref).first();
+    return isRow(row) && cleanId(row.id)
+      ? { id: row.id,
+          parent_id: cleanId(row.parent_id) ? row.parent_id : null }
+      : null;
+  };
+  if (value.legacy?.category) {
+    const resolved = await resolveCategoryRef(value.legacy.category);
+    if (!resolved) {
+      return errorJson(400, 'category_not_in_country',
+        'category_not_in_country', { country });
+    }
+    if (value.category_id !== null &&
+        value.category_id !== resolved.id) {
+      return errorJson(400, 'validation_failed', 'validation_failed',
+        { errors: ['category_conflict'] });
+    }
+    value.category_id = resolved.id;
+  }
+  if (value.legacy?.subcategory) {
+    const resolved = await resolveCategoryRef(value.legacy.subcategory);
+    if (!resolved) {
+      return errorJson(400, 'subcategory_not_in_country',
+        'subcategory_not_in_country', { country });
+    }
+    if (typeof filters.subcategory_id === 'string' &&
+        filters.subcategory_id !== resolved.id) {
+      return errorJson(400, 'validation_failed', 'validation_failed',
+        { errors: ['subcategory_conflict'] });
+    }
+    filters.subcategory_id = resolved.id;
+    if (value.category_id === null && resolved.parent_id) {
+      value.category_id = resolved.parent_id;
+    }
+  }
+  if (typeof filters.subcategory_id === 'string') {
+    const sub = await resolveCategoryRef(filters.subcategory_id);
+    if (!sub || sub.id !== filters.subcategory_id) {
+      return errorJson(400, 'subcategory_not_in_country',
+        'subcategory_not_in_country', { country });
+    }
+    if (value.category_id === null && sub.parent_id) {
+      value.category_id = sub.parent_id;
+    } else if (value.category_id !== null &&
+        sub.parent_id !== null &&
+        sub.parent_id !== value.category_id &&
+        sub.id !== value.category_id) {
+      return errorJson(400, 'validation_failed', 'validation_failed',
+        { errors: ['subcategory_conflict'] });
+    }
+  }
+  for (const key of ['region_id', 'district_id', 'location_id'] as const) {
+    const ref = filters[key];
+    if (typeof ref === 'string') {
+      const row: unknown = await actor.db.prepare(
+        'SELECT id FROM locations WHERE id = ? AND country_code = ? ' +
+        'AND is_active = 1 LIMIT 1',
+      ).bind(ref, country).first();
+      if (!isRow(row) || row.id !== ref) {
+        return errorJson(400, 'location_not_in_country',
+          'location_not_in_country', { country });
+      }
+    }
+  }
+  if (value.legacy?.city && value.city_id === null) {
+    const row: unknown = await actor.db.prepare(
+      'SELECT id FROM locations WHERE country_code = ? ' +
+      'AND is_active = 1 AND (slug = ? OR id = ? OR name_ar = ? ' +
+      "OR name_en = ?) AND level IN ('adm2', 'city') LIMIT 1",
+    ).bind(country, value.legacy.city, value.legacy.city,
+      value.legacy.city, value.legacy.city).first();
+    if (!isRow(row) || !cleanId(row.id)) {
+      return errorJson(400, 'city_not_in_country',
+        'city_not_in_country', { country });
+    }
+    value.city_id = row.id;
+  } else if (value.legacy?.city && value.city_id !== null) {
+    const row: unknown = await actor.db.prepare(
+      'SELECT id FROM locations WHERE country_code = ? ' +
+      'AND (slug = ? OR id = ? OR name_ar = ? OR name_en = ?) LIMIT 1',
+    ).bind(country, value.legacy.city, value.legacy.city,
+      value.legacy.city, value.legacy.city).first();
+    if (isRow(row) && cleanId(row.id) && row.id !== value.city_id) {
+      return errorJson(400, 'validation_failed', 'validation_failed',
+        { errors: ['city_conflict'] });
+    }
+  }
+  value.filters = filters;
+  // Signature after resolution so a slug save dedupes with the
+  // canonical id save of the same search.
+  value.signature = savedSearchSignature(value);
   const customToValidate = isRow(value.custom_fields)
     ? value.custom_fields : {};
   if (Object.keys(customToValidate).length &&
@@ -1736,16 +1935,20 @@ async function createSavedSearch(
   const id = crypto.randomUUID();
   const customFields = value.custom_fields ?? {};
   const hasCustom = Object.keys(customFields).length > 0;
+  const hasFilters = Object.keys(filters).length > 0;
   // Atomic per-user cap, same pattern as reveal/comment limits.
-  const insertSaved = (alertsColumn: boolean, customColumn: boolean) =>
+  const insertSaved = (alertsColumn: boolean, customColumn: boolean,
+      filtersColumn: boolean) =>
     actor.db
       .prepare(
         'INSERT INTO saved_searches (id, user_id, country_code, name, q, q_norm, category_id, ' +
           'city_id, min_price_minor, max_price_minor, signature, created_at, updated_at' +
           (alertsColumn ? ', alerts_enabled' : '') +
-          (customColumn ? ', custom_fields_json' : '') + ') ' +
+          (customColumn ? ', custom_fields_json' : '') +
+          (filtersColumn ? ', filters_json' : '') + ') ' +
           'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?' +
           (alertsColumn ? ', ?' : '') + (customColumn ? ', ?' : '') +
+          (filtersColumn ? ', ?' : '') +
           ' WHERE ' +
           '(SELECT COUNT(*) FROM saved_searches WHERE user_id = ?) < ?',
       )
@@ -1756,24 +1959,32 @@ async function createSavedSearch(
         value.signature, now, now,
         ...(alertsColumn ? [alertsEnabled ? 1 : 0] : []),
         ...(customColumn ? [JSON.stringify(customFields)] : []),
+        ...(filtersColumn ? [JSON.stringify(filters)] : []),
         actor.user.id, SAVED_SEARCH_MAX_PER_USER,
       )
       .run();
-  // Pre-0038/0039 D1 cannot store an opt-out / custom filter;
-  // never silently drop either -- fall back only when the value
-  // being dropped is the default (alerts on, no custom filter).
+  // Pre-migration D1 cannot store an opt-out / custom / full filter;
+  // never silently drop any -- fall back only when the value being
+  // dropped is the default (alerts on, no custom, no filters).
   let inserted = null;
-  const attempts: Array<[boolean, boolean]> = [[true, true]];
-  if (!hasCustom) attempts.push([true, false]);
-  if (alertsEnabled) attempts.push([false, true]);
-  if (alertsEnabled && !hasCustom) attempts.push([false, false]);
-  for (const [alertsColumn, customColumn] of attempts) {
+  const attempts: Array<[boolean, boolean, boolean]> = [[true, true, true]];
+  if (!hasFilters) attempts.push([true, true, false]);
+  if (!hasCustom && !hasFilters) attempts.push([true, false, false]);
+  if (alertsEnabled && !hasFilters) attempts.push([false, true, false]);
+  if (alertsEnabled && !hasCustom && !hasFilters) {
+    attempts.push([false, false, false]);
+  }
+  for (const [alertsColumn, customColumn, filtersColumn] of attempts) {
     try {
-      inserted = await insertSaved(alertsColumn, customColumn);
+      inserted = await insertSaved(alertsColumn, customColumn,
+        filtersColumn);
       break;
     } catch { /* try the next pre-migration shape */ }
   }
   if (inserted === null) {
+    if (hasFilters) {
+      return errorJson(503, 'filters_unavailable', 'filters_unavailable');
+    }
     if (hasCustom) {
       return errorJson(503, 'custom_fields_unavailable',
         'custom_fields_unavailable');
@@ -1796,6 +2007,9 @@ async function createSavedSearch(
   if (!savedSane(row, country, actor.user.id) || row.id !== id) return internalError();
   row.alerts_enabled = alertsEnabled ? 1 : 0;
   row.custom_fields = customFields;
+  row.filters = filters;
+  await overlayAlertsEnabled(actor.db, [row]);
+  row.filters = filters;
   return jsonNoStore(publicSavedSearch(row), 201);
 }
 
@@ -2029,8 +2243,10 @@ async function runSavedSearch(
     ? null
     : expandedFtsQuery(saved.q, { country, synonyms: await loadSynonymMap(actor.db, country) });
   if (saved.q.trim() !== '' && fts === null) {
-    return jsonNoStore({ saved_search: publicSavedSearch(saved), items: [], country, limit });
+    return jsonNoStore({ saved_search: publicSavedSearch(saved),
+      items: [], total: 0, country, limit });
   }
+  const filters = saved.filters ?? {};
   const binds: unknown[] = [country, Date.now()];
   let sql: string;
   if (fts === null) {
@@ -2059,31 +2275,175 @@ async function runSavedSearch(
     'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))';
   binds.push(actor.user.id, country, country, actor.user.id,
     actor.user.id);
-  if (saved.category_id) { sql += ' AND l.category_id = ?'; binds.push(saved.category_id); }
+  // Category tree (S14): parent includes descendants; a saved
+  // subcategory narrows to its branch.
+  const treeFilter = (categoryId: string) => {
+    sql += ' AND l.category_id IN (WITH RECURSIVE tree(id) AS ' +
+      '(SELECT ? UNION ALL SELECT c.id FROM categories c ' +
+      'JOIN tree ON c.parent_id = tree.id WHERE c.country_code = ?) ' +
+      'SELECT id FROM tree)';
+    binds.push(categoryId, country);
+  };
+  if (typeof filters.subcategory_id === 'string') {
+    treeFilter(filters.subcategory_id);
+  } else if (saved.category_id) {
+    treeFilter(saved.category_id);
+  }
   if (saved.city_id) { sql += ' AND l.city_id = ?'; binds.push(saved.city_id); }
+  if (typeof filters.region_id === 'string') {
+    sql += ' AND l.region_id = ?'; binds.push(filters.region_id);
+  }
+  if (typeof filters.district_id === 'string') {
+    sql += ' AND l.district_id = ?'; binds.push(filters.district_id);
+  }
+  if (typeof filters.location_id === 'string') {
+    sql += ' AND (l.city_id = ? OR l.district_id = ? OR l.region_id = ?)';
+    binds.push(filters.location_id, filters.location_id,
+      filters.location_id);
+  }
   if (saved.min_price_minor !== null) { sql += ' AND l.price_minor >= ?'; binds.push(saved.min_price_minor); }
   if (saved.max_price_minor !== null) { sql += ' AND l.price_minor <= ?'; binds.push(saved.max_price_minor); }
-  // custom_fields has no SQL index shape in D1 (attrs_json), so
-  // the run filters in JS over a bounded newest-first scan
-  // (500 rows) with the same matcher dispatch uses; q/category/
-  // city/price already narrowed in SQL above.
+  if (filters.has_real_price === true) {
+    sql += " AND l.price_minor > 0 AND l.price_type IN ('fixed', 'negotiable')";
+  }
+  if (filters.verified_only === true) {
+    sql += ' AND u.licence_verified_at IS NOT NULL';
+  }
+  if (typeof filters.days === 'number') {
+    sql += ' AND l.sort_at >= ?';
+    binds.push(Date.now() - filters.days * 86_400_000);
+  }
+  if (filters.photo_only === true) {
+    sql += ' AND EXISTS (SELECT 1 FROM media_assets ma' +
+      ' WHERE ma.listing_id = l.id AND ma.country_code = ?' +
+      " AND ma.kind = 'image' AND ma.status = 'ready'" +
+      ' AND ma.deleted_at IS NULL)';
+    binds.push(country);
+  }
+  if (filters.has_video === true) {
+    sql += ' AND EXISTS (SELECT 1 FROM media_assets ma' +
+      ' WHERE ma.listing_id = l.id AND ma.country_code = ?' +
+      " AND ma.kind = 'video' AND ma.status = 'ready'" +
+      ' AND ma.deleted_at IS NULL)';
+    binds.push(country);
+  }
+  // Remaining filters (custom_fields, seller_type, min_trust,
+  // min_rating) have no SQL index shape, so the run post-filters in
+  // JS over a bounded scan with the same matcher dispatch uses.
   const customFields = saved.custom_fields ?? {};
   const hasCustom = Object.keys(customFields).length > 0;
-  sql += ' ORDER BY l.sort_at DESC, l.id DESC LIMIT ?';
-  binds.push(hasCustom ? Math.max(limit, 500) : limit);
+  const needsPostFilter = hasCustom ||
+    typeof filters.seller_type === 'string' ||
+    typeof filters.min_trust === 'string' ||
+    typeof filters.min_rating === 'number';
+  const sort = typeof filters.sort === 'string' ? filters.sort : 'newest';
+  // Relevance runs BM25 (same weights as browse). Nearest/farthest/
+  // fastest need live viewer coords/response data a saved search
+  // does not store; they run newest and say so via sort_applied,
+  // never silently pretend.
+  const sortApplied = sort === 'relevance' && fts === null ? 'newest'
+    : ['nearest', 'farthest', 'fastest_response'].includes(sort)
+      ? 'newest' : sort;
+  const orderBy = sortApplied === 'relevance'
+    ? 'bm25(listings_fts, 0, 0, 10.0, 1.0, 3.0) ASC, l.sort_at DESC, l.id DESC'
+    : sort === 'oldest' ? 'l.sort_at ASC, l.id ASC'
+    : sort === 'price_asc'
+      ? 'COALESCE(l.price_minor, 9007199254740991) ASC, l.sort_at DESC, l.id DESC'
+    : sort === 'price_desc'
+      ? 'COALESCE(l.price_minor, -1) DESC, l.sort_at DESC, l.id DESC'
+    : sort === 'popular'
+      ? '(l.view_count + l.favorite_count + l.click_count) DESC, l.sort_at DESC, l.id DESC'
+    : 'l.sort_at DESC, l.id DESC';
+  sql += ` ORDER BY ${orderBy} LIMIT ?`;
+  binds.push(needsPostFilter ? Math.max(limit, 500) : limit + 1);
   const all = await actor.db.prepare(sql).bind(...binds).all<ListingJoinRow>();
   const results = rowsOf<ListingJoinRow>(all);
   if (results === null) return internalError();
   let rows = filterCountryRows<ListingJoinRow>(results, country)
     .filter((row) => listingSane(row, country));
-  if (hasCustom) {
-    rows = rows.filter((row) => savedSearchMatches(
-      { custom_fields: customFields },
-      { attrs_json: row.attrs_json })).slice(0, limit);
+  let total: number | null = null;
+  if (needsPostFilter) {
+    // Stamp seller facts for the matcher (bounded, one query).
+    const sellerIds = [...new Set(rows.map((row) => row.seller_id))]
+      .filter((v) => cleanId(v)).slice(0, 500);
+    const sellerFacts = new Map<string, Record<string, unknown>>();
+    if (sellerIds.length) {
+      try {
+        const found = await actor.db.prepare(
+          'SELECT u.id, u.profile_json, u.phone_verified_at, ' +
+          'u.phone_proof_method, u.email_verified_at, ' +
+          'u.licence_verified_at, u.created_at, ' +
+          '(SELECT AVG(sr.stars) FROM deal_ratings sr ' +
+          'WHERE sr.subject_id = u.id AND sr.country_code = ? ' +
+          "AND sr.status = 'revealed') AS rating_avg, " +
+          '(SELECT COUNT(*) FROM listings lv WHERE lv.seller_id = u.id ' +
+          "AND lv.country_code = ? AND lv.status = 'active' " +
+          'AND lv.deleted_at IS NULL ' +
+          'AND (lv.expires_at IS NULL OR lv.expires_at > ?)) ' +
+          'AS active_count, ' +
+          'us.store_name, us.store_description, us.store_logo, ' +
+          'us.store_cover, us.business_hours_json ' +
+          'FROM users u LEFT JOIN user_storefronts us ' +
+          'ON us.user_id = u.id AND us.country_code = ? ' +
+          `WHERE u.id IN (${sellerIds.map(() => '?').join(',')})`,
+        ).bind(country, country, Date.now(), country, ...sellerIds)
+          .all<Record<string, unknown>>();
+        for (const r of found?.results ?? []) {
+          if (isRow(r) && typeof r.id === 'string') {
+            sellerFacts.set(r.id, r);
+          }
+        }
+      } catch { /* facts unobserved: post-filter fails closed */ }
+    }
+    rows = rows.filter((row) => {
+      const facts = sellerFacts.get(row.seller_id);
+      let attrs: Record<string, unknown> = {};
+      try {
+        const parsed: unknown = JSON.parse(row.attrs_json ?? '{}');
+        if (isRow(parsed)) attrs = parsed;
+      } catch { /* corrupt attrs */ }
+      return savedSearchMatches(
+        { custom_fields: customFields, filters },
+        {
+          attrs_json: row.attrs_json,
+          category_id: row.category_id,
+          city_id: row.city_id,
+          region_id: row.region_id,
+          district_id: row.district_id,
+          price_minor: row.price_minor,
+          price_type: row.price_type,
+          sort_at: row.sort_at,
+          created_at: row.created_at,
+          has_photo: true, has_video: true,
+          seller_type_basis: facts
+            ? sellerTypeBasis(attrs, {
+                profile_json: facts.profile_json,
+                storefront: facts,
+              }, typeof facts.active_count === 'number'
+                ? facts.active_count : 0)
+            : null,
+          seller_phone_verified_at: facts?.phone_verified_at ?? null,
+          seller_phone_proof_method: facts?.phone_proof_method ?? null,
+          seller_email_verified_at: facts?.email_verified_at ?? null,
+          seller_licence_verified_at:
+            facts?.licence_verified_at ?? null,
+          seller_created_at: facts?.created_at ?? null,
+          seller_rating_avg: facts?.rating_avg ?? null,
+        });
+    });
+    total = rows.length <= limit && results.length < 500
+      ? rows.length : null;
+    rows = rows.slice(0, limit);
+  } else {
+    total = rows.length <= limit ? rows.length : null;
+    rows = rows.slice(0, limit);
   }
   return jsonNoStore({
     saved_search: publicSavedSearch(saved),
     items: rows.map(publicListing),
+    total,
+    total_approx: total === null,
+    sort_applied: sortApplied,
     country,
     limit,
   });

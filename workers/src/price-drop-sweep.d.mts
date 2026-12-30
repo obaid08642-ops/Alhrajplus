@@ -12,12 +12,14 @@ export interface PriceDropNotifyInput {
   userId: string; country: string; kind: string; category: string;
   params: {
     listing_id: string; seller_id: string; title: string; pct: number;
-    old_price: number; new_price: number; currency_code?: string;
+    old_price: number; new_price: number; target_price?: number;
+    currency_code?: string;
   };
   deepLink: string; dedupeKey: string;
 }
 export interface PriceDropCounts {
   sent: number; duplicates: number; skipped: number;
+  target_sent: number; target_duplicates: number; target_skipped: number;
 }
 export declare function notifyPriceDrop(
   db: unknown,

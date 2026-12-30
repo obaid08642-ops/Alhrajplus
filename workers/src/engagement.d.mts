@@ -65,6 +65,9 @@ export interface SavedSearchInputValue {
   min_price_minor: number | null;
   max_price_minor: number | null;
   custom_fields: Record<string, unknown>;
+  filters: Record<string, unknown>;
+  legacy: { category: string | null; subcategory: string | null;
+    city: string | null };
   signature: string;
 }
 export declare function validateSavedSearchInput(
@@ -77,7 +80,11 @@ export declare function savedSearchSignature(value: {
   min_price_minor?: number | null;
   max_price_minor?: number | null;
   custom_fields?: Record<string, unknown>;
+  filters?: Record<string, unknown>;
 }): string;
+export declare function cleanSavedSearchFilters(
+  raw: unknown, errors: string[]): Record<string, unknown>;
+export declare function savedFiltersSignature(filters: unknown): string;
 export declare function customFieldsSignature(
   custom: unknown): string;
 

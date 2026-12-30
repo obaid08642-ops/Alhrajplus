@@ -432,7 +432,7 @@ async function featureFlags(_env: Env, db: D1Database, country: string): Promise
 // the real source for theme/flags values and updated_at.
 const CLIENT_CONTRACT_VERSION = '2026.08.19.1';
 const ROLLOUT_FLAG_DEFAULTS: Record<string, boolean> = {
-  image_search: true, voice_search: true, pwa_install: true,
+  image_search: false, voice_search: true, pwa_install: true,
   // S06: no premium tier exists; navigation is the same free nav for all.
   premium_navigation: false,
   // KYC identity-document badge: OFF pending owner legal sign-off.

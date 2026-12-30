@@ -2131,7 +2131,14 @@ async function searchMultiLocation(
     sql += 'AND listings_fts.country_code = ? AND listings_fts MATCH ? ';
     binds.push(country, fts);
   }
-  if (categoryId) { sql += 'AND l.category_id = ? '; binds.push(categoryId); }
+  if (categoryId) {
+    // Parent category includes descendants (S14 category tree).
+    sql += 'AND l.category_id IN (WITH RECURSIVE tree(id) AS ' +
+      '(SELECT ? UNION ALL SELECT c.id FROM categories c ' +
+      'JOIN tree ON c.parent_id = tree.id WHERE c.country_code = ?) ' +
+      'SELECT id FROM tree) ';
+    binds.push(categoryId, country);
+  }
   if (blockedSellers.length) {
     sql += `AND l.seller_id NOT IN (${blockedSellers.map(() => '?').join(', ')}) `;
     binds.push(...blockedSellers);
@@ -2140,13 +2147,14 @@ async function searchMultiLocation(
     sql += `AND l.id NOT IN (${hiddenIds.map(() => '?').join(', ')}) `;
     binds.push(...hiddenIds);
   }
-  // Live earned upgrade first (badge visible), then relevance
-  // with q / recency otherwise. Legacy markers never rank.
+  // Relevance before earned featuring (S14): with q, BM25 ranks
+  // first and a live earned upgrade (transparent badge) only breaks
+  // relevance ties. Without q the earned upgrade still leads browse.
   const boostOrder =
     '(CASE WHEN l.boost_kind IS NOT NULL AND l.boosted_until > ? ' +
     'THEN MAX(COALESCE(l.boost_strength, 0), 1) ELSE 0 END) DESC, ';
   sql += fts
-    ? `ORDER BY ${boostOrder}bm25(listings_fts, 0, 0, 10.0, 1.0), l.sort_at DESC, l.id DESC LIMIT ?`
+    ? `ORDER BY bm25(listings_fts, 0, 0, 10.0, 1.0, 3.0), ${boostOrder}l.sort_at DESC, l.id DESC LIMIT ?`
     : `ORDER BY ${boostOrder}l.sort_at DESC, l.id DESC LIMIT ?`;
   binds.push(Date.now(), limit);
   const results = rowsOf<ListingDbRow & { country_code: string }>(

@@ -87,7 +87,8 @@ function dedupeKey(userId, listingId, newMinor) {
  *  caps, push and the opt-in email channel all apply unchanged.
  *  Returns honest counts; never throws. */
 export async function notifyPriceDrop(db, notify, input) {
-  const out = { sent: 0, duplicates: 0, skipped: 0 };
+  const out = { sent: 0, duplicates: 0, skipped: 0,
+    target_sent: 0, target_duplicates: 0, target_skipped: 0 };
   try {
     if (!db || typeof notify !== 'function' || !isObj(input)) return out;
     const listingId = cleanId(input.listingId);
@@ -95,12 +96,22 @@ export async function notifyPriceDrop(db, notify, input) {
     const country = typeof input.country === 'string' &&
       /^[A-Z]{2}$/.test(input.country) ? input.country : null;
     const pct = priceDropPct(input.oldMinor, input.newMinor);
-    if (!listingId || !sellerId || !country || pct === 0) return out;
+    const isDrop = Number.isInteger(input.oldMinor) &&
+      Number.isInteger(input.newMinor) &&
+      input.newMinor > 0 && input.newMinor < input.oldMinor;
+    if (!listingId || !sellerId || !country || !isDrop) return out;
     const title = typeof input.title === 'string'
       ? input.title.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80)
       : '';
     const currency = typeof input.currency === 'string' &&
       /^[A-Z]{3}$/.test(input.currency) ? input.currency : null;
+    // Target-price alerts fire on ANY crossing drop (even <1%);
+    // favoriter price_drop notices keep the >=1% law below.
+    await notifyTargetPriceAlerts(db, notify, {
+      listingId, sellerId, country, title, currency,
+      oldMinor: input.oldMinor, newMinor: input.newMinor,
+    }, out);
+    if (pct === 0) return out;
     const found = await db.prepare(
       'SELECT f.user_id AS user_id FROM favorites f ' +
       'JOIN users u ON u.id = f.user_id AND u.country_code = f.country_code ' +
@@ -143,6 +154,109 @@ export async function notifyPriceDrop(db, notify, input) {
     }
   } catch { out.skipped += 1; }
   return out;
+}
+
+
+/** One-shot target-price alerts (S14): price_alerts + watches with a
+ *  target at/above the new price (and below the old price, i.e. this
+ *  drop crossed it) notify exactly once. The claim is atomic
+ *  (triggered_at NULL -> now, migration 0059); a transient cap skip
+ *  releases the claim so a later drop retries, while pref/mute skips
+ *  are the user's own choice and consume the alert. Pre-0059 rows
+ *  fall back to the dedupe key alone. Same country/block/hidden/
+ *  seller exclusions as favoriter notices. Never throws. */
+async function notifyTargetPriceAlerts(db, notify, input, out) {
+  const { listingId, sellerId, country, title, currency,
+    oldMinor, newMinor } = input;
+  for (const table of ['price_alerts', 'watches']) {
+    let rows = [];
+    const activeClause = table === 'watches' ? 'AND a.active = 1 ' : '';
+    const baseSql =
+      `SELECT a.id AS alert_id, a.user_id AS user_id, ` +
+      `a.target_price_minor AS target_minor FROM ${table} a ` +
+      'JOIN users u ON u.id = a.user_id AND u.country_code = a.country_code ' +
+      'WHERE a.listing_id = ? AND a.country_code = ? AND a.user_id <> ? ' +
+      activeClause +
+      'AND a.target_price_minor IS NOT NULL ' +
+      'AND a.target_price_minor >= ? AND a.target_price_minor < ? ' +
+      "AND u.status = 'active' AND u.deleted_at IS NULL " +
+      'AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
+      'WHERE h.user_id = a.user_id AND h.listing_id = a.listing_id ' +
+      'AND h.country_code = a.country_code) ' +
+      'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+      'WHERE b.country_code = a.country_code AND ' +
+      '((b.blocker_id = a.user_id AND b.blocked_id = ?) OR ' +
+      '(b.blocker_id = ? AND b.blocked_id = a.user_id))) ' +
+      'ORDER BY a.created_at ASC, a.id ASC LIMIT ?';
+    try {
+      const found = await db.prepare(
+        baseSql.replace('ORDER BY',
+          'AND a.triggered_at IS NULL ORDER BY'),
+      ).bind(listingId, country, sellerId, newMinor, oldMinor,
+        sellerId, sellerId, PRICE_DROP_NOTIFY_LIMIT).all();
+      rows = rowsOf(found);
+    } catch {
+      try {
+        const found = await db.prepare(baseSql)
+          .bind(listingId, country, sellerId, newMinor, oldMinor,
+            sellerId, sellerId, PRICE_DROP_NOTIFY_LIMIT).all();
+        rows = rowsOf(found);
+      } catch { continue; }
+    }
+    for (const row of rows) {
+      const userId = cleanId(row.user_id);
+      const alertId = cleanId(row.alert_id);
+      const target = intIn(row.target_minor, 1, 100000000000000);
+      if (!userId || !alertId || target === null) {
+        out.target_skipped += 1;
+        continue;
+      }
+      // Atomic one-shot claim; a lost race means another drop path
+      // already notified this alert.
+      let claimed = true;
+      try {
+        const res = await db.prepare(
+          `UPDATE ${table} SET triggered_at = ?, updated_at = ? ` +
+          'WHERE id = ? AND country_code = ? AND triggered_at IS NULL',
+        ).bind(Date.now(), Date.now(), alertId, country).run();
+        claimed = changesOf(res) > 0;
+      } catch { claimed = true; /* pre-0059: dedupe key guards */ }
+      if (!claimed) { out.target_duplicates += 1; continue; }
+      const result = await notify({
+        userId,
+        country,
+        kind: 'price_alert',
+        category: 'price_alerts',
+        params: {
+          listing_id: listingId,
+          seller_id: sellerId,
+          title,
+          pct: Math.max(1, Math.round((1 - newMinor / oldMinor) * 100)),
+          old_price: oldMinor / 100,
+          new_price: newMinor / 100,
+          target_price: target / 100,
+          ...(currency ? { currency_code: currency } : {}),
+        },
+        deepLink: `/listing/${listingId}`,
+        dedupeKey: `price_alert:${table}:${alertId}:${target}`,
+      }).catch(() => null);
+      const status = isObj(result) ? result.status : null;
+      if (status === 'sent') out.target_sent += 1;
+      else if (status === 'duplicate') out.target_duplicates += 1;
+      else {
+        out.target_skipped += 1;
+        if (status === 'skipped_cap') {
+          // Transient: release the claim for a later retry.
+          try {
+            await db.prepare(
+              `UPDATE ${table} SET triggered_at = NULL ` +
+              'WHERE id = ? AND country_code = ?',
+            ).bind(alertId, country).run();
+          } catch { /* pre-0059 */ }
+        }
+      }
+    }
+  }
 }
 
 function parseDrops(json) {
@@ -297,5 +411,5 @@ async function applySchedule(db, notify, row, now, out) {
     title: row.title, oldMinor, newMinor,
     currency: row.currency_code,
   });
-  out.notified += notified.sent;
+  out.notified += notified.sent + (notified.target_sent ?? 0);
 }

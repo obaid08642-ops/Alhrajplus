@@ -194,5 +194,6 @@ test('notifyPriceDrop is fail-soft on malformed input', async () => {
   const db = makeDb();
   const r = await notifyPriceDrop(d1Shim(db), async () => ({ status: 'sent' }),
     { listingId: '', sellerId: 'u-seller', country: 'EG', oldMinor: 100, newMinor: 50 });
-  assert.deepEqual(r, { sent: 0, duplicates: 0, skipped: 0 });
+  assert.deepEqual(r, { sent: 0, duplicates: 0, skipped: 0,
+    target_sent: 0, target_duplicates: 0, target_skipped: 0 });
 });

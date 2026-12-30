@@ -579,12 +579,21 @@ async function priceAlerts(
   };
   const current = typeof listing.price_minor === 'number'
     ? listing.price_minor : null;
-  if (current !== null && current <= target) {
-    await db.prepare(
-      'DELETE FROM price_alerts WHERE user_id = ? AND listing_id = ?',
-    ).bind(user.id, listingId).run();
-    return jsonNoStore({ ok: true, alert, triggered: true, stored: false });
+  if (current === null || current <= 0) {
+    return err(422, 'price_not_available',
+      'لا يوجد سعر حالي لهذا الإعلان');
   }
+  // S14: a target at/above the current price means "any drop" (the
+  // clients' default). Store it as current-1 minor so the next real
+  // drop crosses it and notifies once -- never claim success while
+  // storing nothing (the old stored:false silent delete).
+  const anyDrop = target >= current;
+  const effectiveTarget = anyDrop ? current - 1 : target;
+  if (effectiveTarget <= 0) {
+    return err(422, 'invalid_target_price',
+      'target_price must be below the current price');
+  }
+  alert.target_price = effectiveTarget / 100;
   const existing: unknown = await db.prepare(
     'SELECT id FROM price_alerts WHERE user_id = ? AND listing_id = ? AND country_code = ?',
   ).bind(user.id, listingId, country).first();
@@ -596,16 +605,19 @@ async function priceAlerts(
       return err(422, 'row_cap', 'وصلت لحد التنبيهات الأقصى (200)');
     }
   }
-  await db.prepare(
+  const insertAlert = (rearm: boolean) => db.prepare(
     'INSERT INTO price_alerts (id, user_id, listing_id, country_code, target_price_minor, current_price_minor, title, currency_code, created_at, updated_at) ' +
     'VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id, listing_id, country_code) DO UPDATE SET ' +
     'target_price_minor = excluded.target_price_minor, current_price_minor = excluded.current_price_minor, ' +
-    'title = excluded.title, currency_code = excluded.currency_code, updated_at = excluded.updated_at',
-  ).bind(alert.id, user.id, listingId, country, target, current,
+    'title = excluded.title, currency_code = excluded.currency_code, updated_at = excluded.updated_at' +
+    (rearm ? ', triggered_at = NULL' : ''),
+  ).bind(alert.id, user.id, listingId, country, effectiveTarget, current,
     typeof listing.title === 'string' ? listing.title.slice(0, 200) : '',
     typeof listing.currency_code === 'string' ? listing.currency_code : null,
     now, now).run();
-  return jsonNoStore({ ok: true, alert, triggered: false, stored: true });
+  try { await insertAlert(true); } catch { await insertAlert(false); }
+  return jsonNoStore({ ok: true, alert, triggered: false, stored: true,
+    any_drop: anyDrop });
 }
 
 async function watches(
@@ -694,15 +706,17 @@ async function watches(
   const now = Date.now();
   const watchId = isRow(existing) && typeof existing.id === 'string'
     ? existing.id : crypto.randomUUID();
-  await db.prepare(
+  const insertWatch = (rearm: boolean) => db.prepare(
     'INSERT INTO watches (id, user_id, listing_id, country_code, target_price_minor, last_price_minor, active, created_at, updated_at) ' +
     'VALUES (?,?,?,?,?,?,1,?,?) ON CONFLICT(user_id, listing_id, country_code) DO UPDATE SET ' +
     'target_price_minor = excluded.target_price_minor, last_price_minor = excluded.last_price_minor, ' +
-    'active = 1, updated_at = excluded.updated_at',
+    'active = 1, updated_at = excluded.updated_at' +
+    (rearm ? ', triggered_at = NULL' : ''),
   ).bind(watchId, user.id, id, country, target,
     typeof listing.price_minor === 'number' ? listing.price_minor : null,
     isRow(existing) && typeof existing.created_at === 'number'
       ? existing.created_at : now, now).run();
+  try { await insertWatch(true); } catch { await insertWatch(false); }
   const saved: unknown = await db.prepare(
     'SELECT * FROM watches WHERE user_id = ? AND listing_id = ? AND country_code = ?',
   ).bind(user.id, id, country).first();
