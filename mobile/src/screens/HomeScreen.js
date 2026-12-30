@@ -163,7 +163,8 @@ export default function HomeScreen() { const { palette } = useThemeMode();
       const lists = await api.get("/listings", {
         params: {
           limit: LISTINGS_PAGE_LIMIT,
-          page: 1
+          page: 1,
+          view: "card"
         }
       });
       const first = pageStateOf(field(lists, "data"));
@@ -193,7 +194,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
     try {
       let pageParams = { page: Math.max(1, Math.floor(finiteOf(page, 1))), sort: "newest" };
       try { pageParams = plainCopyOf(nextListingPageParams({ cursor: usedCursor, page: pageParams.page, sort: "newest" })); } catch (_) {}
-      const response = await api.get("/listings", { params: pageParams });
+      const response = await api.get("/listings", { params: { ...pageParams, view: "card" } });
       const next = pageStateOf(field(response, "data"), {
         loaded: rowsOf(listings).length
       });
