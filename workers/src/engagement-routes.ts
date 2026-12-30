@@ -511,7 +511,11 @@ async function listMarks(
     .map((row) => ({
       ...publicListing(row),
       [`${MARK_KEY[table]}_at`]: row.marked_at ?? null,
-    }));
+    })) as unknown as Array<Record<string, unknown>>;
+  try {
+    const { attachFullCards } = await import('./s15-engagement.ts');
+    await attachFullCards(env, actor.db, country, items);
+  } catch { /* base cards stand */ }
   // Backend list_hidden_listings/list_favorites echo country_code;
   // the native country key stays alongside.
   return jsonNoStore({ items, country, country_code: country,
@@ -584,6 +588,47 @@ async function removeMark(
   });
 }
 
+/** Atomic favorite/hidden toggle (S15): one call flips state, so
+ *  card hearts never depend on a possibly-stale initial check. */
+async function toggleMark(
+  request: Request, env: Env, url: URL, table: MarkTable, id: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', `/api/favorites/${id}/toggle`);
+  if (!isActor(actor)) return actor.error;
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const listing = await loadEngageableListing(actor, id);
+  if (!listing) return listingNotFound();
+  const removed = await actor.db
+    .prepare(`DELETE FROM ${table} WHERE user_id = ? AND listing_id = ? AND country_code = ?`)
+    .bind(actor.user.id, id, actor.user.country_code)
+    .run();
+  const removedChanges = metaChanges(removed);
+  if (removedChanges === null || removedChanges > 1) return internalError();
+  let marked = false;
+  if (removedChanges === 0) {
+    const inserted = await actor.db
+      .prepare(`INSERT OR IGNORE INTO ${table} (user_id, listing_id, country_code, created_at) VALUES (?, ?, ?, ?)`)
+      .bind(actor.user.id, id, actor.user.country_code, Date.now())
+      .run();
+    if (metaChanges(inserted) === null) return internalError();
+    marked = true;
+  }
+  const fresh = await actor.db
+    .prepare('SELECT favorite_count FROM listings WHERE id = ? AND country_code = ?')
+    .bind(id, actor.user.country_code)
+    .first<{ favorite_count: number }>();
+  return jsonNoStore({
+    listing_id: id,
+    country_code: actor.user.country_code,
+    [MARK_KEY[table]]: marked,
+    ...(table === 'favorites'
+      ? { favorited: marked }
+      : { ok: true, hidden: marked }),
+    favorite_count: fresh?.favorite_count ?? listing.favorite_count,
+  });
+}
+
 async function checkMark(
   request: Request, env: Env, url: URL, table: MarkTable, id: string,
 ): Promise<Response> {
@@ -636,7 +681,14 @@ async function checkMarksBatch(
   // Foreign/missing ids answer false, same as unmarked (no existence oracle).
   const checks: Record<string, boolean> = {};
   for (const id of ids) checks[id] = marked.has(id);
-  return jsonNoStore({ country_code: actor.user.country_code, checks });
+  return jsonNoStore({
+    country_code: actor.user.country_code, checks,
+    // Additive ids arrays: mobile listingFlags reads favorited_ids /
+    // hidden_ids; the checks map stays for web batch consumers.
+    ...(table === 'favorites'
+      ? { favorited_ids: ids.filter((id) => marked.has(id)) }
+      : { hidden_ids: ids.filter((id) => marked.has(id)) }),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -2758,6 +2810,14 @@ async function countListingEvent(
       .run();
     if (metaChanges(bumped) !== 1) return internalError();
   }
+  // S15 real recently-viewed: signed-in same-country views record
+  // (even when the public counter deduped this window).
+  if (kind === 'view' && actor && actor.user.country_code === country) {
+    try {
+      const { recordRecentView } = await import('./s15-engagement.ts');
+      await recordRecentView(db, actor.user.id, country, listingId);
+    } catch { /* history is best-effort beside the counter */ }
+  }
   const finalCounts = await counts();
   if (finalCounts === null) return internalError();
   return jsonNoStore({
@@ -2805,6 +2865,12 @@ async function dispatchEngagementRoute(
     if (pathname === `${prefix}/check-batch`) {
       if (method !== 'GET') return methodNotAllowed(['GET']);
       return checkMarksBatch(request, env, url, table);
+    }
+    const toggle = pathname.match(new RegExp(`^${prefix}/([^/]+)/toggle$`));
+    if (toggle) {
+      if (method !== 'POST') return methodNotAllowed(['POST']);
+      const id = safeDecode(toggle[1]!);
+      return id === null ? listingNotFound() : toggleMark(request, env, url, table, id);
     }
     const check = pathname.match(new RegExp(`^${prefix}/([^/]+)/check$`));
     if (check) {

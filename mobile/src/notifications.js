@@ -274,6 +274,19 @@ export function routeFromUrl(rawUrl) {
         ["/seller-tools", "SellerTools"], ["/viewings", "Viewings"],
         ["/trust-transparency", "TrustTransparency"],
     ];
+    if (url === "/buy-requests" || url.startsWith("/buy-requests?")) {
+        const params = new URLSearchParams(url.split("?")[1] || "");
+        const request = cleanId(params.get("request"));
+        safeNavigate(url, "BuyRequests", request ? { request } : undefined);
+        return true;
+    }
+    if (url === "/compare" || url.startsWith("/compare?")) {
+        const params = new URLSearchParams(url.split("?")[1] || "");
+        const ids = (params.get("ids") || "").split(",").map(cleanId).filter(Boolean).slice(0, 4).join(",");
+        const cc = (params.get("country_code") || "").toUpperCase();
+        safeNavigate(url, "Compare", ids ? { ids, ...( /^[A-Z]{2}$/.test(cc) ? { country_code: cc } : {}) } : undefined);
+        return true;
+    }
     for (const [prefix, screen, params] of explicitRoutes) {
         if (url === prefix || url.startsWith(`${prefix}?`) || url.startsWith(`${prefix}/`)) {
             safeNavigate(url, screen, params);

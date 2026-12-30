@@ -12,6 +12,7 @@ import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
+import LocationPicker, { selectionIds } from "../components/LocationPicker";
 import { MuteButtonMobile } from "../components/HideMuteButtonsMobile";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
 import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList, Mail } from "lucide-react-native";
@@ -969,20 +970,28 @@ export function FollowingScreen({
   
   const [data, setData] = useState({
     categories: [],
-    sellers: []
+    sellers: [],
+    locations: [],
+    totals: {}
   });
+  const [followOffset, setFollowOffset] = useState(0);
+  const [locSel, setLocSel] = useState({});
+  const followCountry = textOf(recOf(recOf(useCountry()).current).code, 8).toUpperCase() || "SA";
+  const [followTotal, setFollowTotal] = useState(0);
   const [sellerMap, setSellerMap] = useState({}); // id -> { name, avatar }
   const [allCats, setAllCats] = useState([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (!user) { setLoading(false); return; }
     api.get("/meta/categories").then(({ data: rows }) => {
-      setAllCats(rowsOf(rows, "key").filter(c => idOf(c.key) && c.key !== "all"));
+      const list = Array.isArray(rows?.items) ? rows.items : rows;
+      setAllCats(rowsOf(list, "key").filter(c => idOf(c.key) && c.key !== "all"));
     }).catch(() => {});
-    api.get("/following").then(async ({
+    api.get("/following", { params: { limit: 50, offset: 0 } }).then(async ({
       data
     }) => {
-      const d = { categories: rowsOf(recOf(data).categories, "category"), sellers: rowsOf(recOf(data).sellers, "seller_id") }; setData(d);
+      const d = { categories: rowsOf(recOf(data).categories, "category"), sellers: rowsOf(recOf(data).sellers, "seller_id"), locations: rowsOf(recOf(data).locations, "location_id"), totals: recOf(recOf(data).totals) }; setData(d);
+      setFollowOffset(50); setFollowTotal(countOf(recOf(data).total));
       // Fetch seller details in parallel so we can show real names.
       const ids = stringsOf(d.sellers.map(x => x.seller_id), 128).filter((x) => idOf(x));
       if (ids.length) {
@@ -1080,6 +1089,62 @@ export function FollowingScreen({
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><User size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{displayName}</Text></View>
                         </TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => { try { await api.post(`/sellers/${encId(s2.seller_id)}/follow`); setData(d => ({ ...d, sellers: d.sellers.filter(x => x.seller_id !== s2.seller_id) })); } catch (_) {} }} testID={`following-seller-unfollow-${s2.seller_id}`}><Trash2 size={18} color={safeColors.danger} style={{ margin: 6 }} /></TouchableOpacity></View>;
     })}
+            <Text style={{
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      fontSize: 13,
+      fontWeight: "800",
+      color: safeColors.textMuted,
+      textAlign: "right"
+    }}>{t("المدن والمناطق")}</Text>
+            <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+                <LocationPicker country={followCountry} value={locSel} onChange={setLocSel} />
+                <TouchableOpacity accessibilityRole="button" testID="follow-location-add"
+                    onPress={async () => {
+                        const ids = recOf(selectionIds(locSel));
+                        const locId = idOf(ids.location_id || ids.city_id || ids.region_id);
+                        if (!locId) return;
+                        try {
+                            const { data: res } = await api.post(`/follow/location/${encId(locId)}`);
+                            setData(d => ({ ...d, locations: rowsOf([...arrOf(d.locations), { location_id: locId, name: textOf(recOf(res).name, 120) }], "location_id") }));
+                        } catch (_) {}
+                    }}
+                    style={{ marginTop: 8, padding: 11, borderRadius: 12, backgroundColor: safeColors.primary, alignItems: "center" }}>
+                    <Text style={{ color: "#fff", fontWeight: "800" }}>{t("متابعة هذه المدينة")}</Text>
+                </TouchableOpacity>
+            </View>
+            {(data.locations || []).length === 0 ? <Text style={{
+      padding: 16,
+      color: safeColors.textMuted,
+      textAlign: "right"
+    }}>{t("لا يوجد")}</Text> : data.locations.map(loc => <View key={loc.location_id} style={s.menuItem}>
+                        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                            <Text style={s.menuLabel}>{textOf(loc.name_ar || loc.name || loc.location_name, 120) || loc.location_id}</Text>
+                        </View>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} testID={`following-location-unfollow-${loc.location_id}`} onPress={async () => {
+        try {
+          await api.delete(`/follow/location/${encId(loc.location_id)}`);
+          setData(d => ({ ...d, locations: (d.locations || []).filter(x => x.location_id !== loc.location_id) }));
+        } catch (_) {}
+      }}>
+                            <Trash2 size={18} color={safeColors.danger} style={{ margin: 6 }} />
+                        </TouchableOpacity>
+                    </View>)}
+            {followOffset < followTotal && <TouchableOpacity accessibilityRole="button" testID="following-load-more" onPress={async () => {
+        try {
+          const { data: more } = await api.get("/following", { params: { limit: 50, offset: followOffset } });
+          setData(d => ({
+            categories: rowsOf([...arrOf(d.categories), ...arrOf(recOf(more).categories)], "category"),
+            sellers: rowsOf([...arrOf(d.sellers), ...arrOf(recOf(more).sellers)], "seller_id"),
+            locations: rowsOf([...arrOf(d.locations), ...arrOf(recOf(more).locations)], "location_id"),
+            totals: recOf(recOf(more).totals),
+          }));
+          setFollowOffset(followOffset + 50);
+          setFollowTotal(countOf(recOf(more).total));
+        } catch (_) {}
+      }} style={{ margin: 16, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: safeColors.border, alignItems: "center" }}>
+                <Text style={{ fontWeight: "800", color: palette.text }}>{t("عرض المزيد")}</Text>
+            </TouchableOpacity>}
         </ScrollView>;
 }
 

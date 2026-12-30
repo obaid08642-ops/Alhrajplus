@@ -2602,6 +2602,15 @@ export async function dispatchSavedSearchAlerts(
 ): Promise<{ matched: number; sent: number; duplicates: number;
   skipped: number }> {
   const counts = { matched: 0, sent: 0, duplicates: 0, skipped: 0 };
+  // S15 buy-match + follow fan-out rides every activation path that
+  // reaches this dispatch (create auto-approve, edit-active,
+  // publish/resume/renew/republish, moderator/admin approve, sweep).
+  // Its queue dedupe makes re-scans safe and edit-to-match alert
+  // once; it runs BEFORE the saved-search stamp early-return.
+  try {
+    const { dispatchS15Alerts } = await import('./s15-engagement.ts');
+    await dispatchS15Alerts(env, db, listing);
+  } catch { /* S15 queue sweep retries; never fail the activation */ }
   try {
     // Already dispatched: renew/resume/edit re-activation must not
     // re-alert (stamp law; dedupe_key is the second guard). A
@@ -2750,27 +2759,36 @@ export async function dispatchSavedSearchAlerts(
       // Parent-category saved searches match child listings (S14).
       `AND (s.category_id IS NULL OR s.category_id IN (${
         categoryIds.map(() => '?').join(',')})) ` +
-      'ORDER BY s.created_at ASC LIMIT 5000';
+      'ORDER BY s.created_at ASC, s.id ASC LIMIT 5000 OFFSET ?';
     const candidateBinds = [listing.country_code, listing.seller_id,
       listing.id, listing.seller_id, listing.seller_id, ...categoryIds];
-    let found;
-    try {
-      found = await db.prepare(candidateSql(true, true, true))
-        .bind(...candidateBinds).all<Record<string, unknown>>();
-    } catch {
+    // Page the FULL candidate set (S15 no-loss fan-out): the old
+    // single LIMIT 5000 silently dropped every later saved search.
+    const candidateRows: Array<Record<string, unknown>> = [];
+    for (let offset = 0; ; offset += 5000) {
+      let found;
       try {
-        found = await db.prepare(candidateSql(true, true, false))
-          .bind(...candidateBinds).all<Record<string, unknown>>();
+        found = await db.prepare(candidateSql(true, true, true))
+          .bind(...candidateBinds, offset).all<Record<string, unknown>>();
       } catch {
         try {
-          found = await db.prepare(candidateSql(true, false, false))
-            .bind(...candidateBinds).all<Record<string, unknown>>();
+          found = await db.prepare(candidateSql(true, true, false))
+            .bind(...candidateBinds, offset).all<Record<string, unknown>>();
         } catch {
-          found = await db.prepare(candidateSql(false, false, false))
-            .bind(...candidateBinds).all<Record<string, unknown>>();
+          try {
+            found = await db.prepare(candidateSql(true, false, false))
+              .bind(...candidateBinds, offset).all<Record<string, unknown>>();
+          } catch {
+            found = await db.prepare(candidateSql(false, false, false))
+              .bind(...candidateBinds, offset).all<Record<string, unknown>>();
+          }
         }
       }
+      const pageRows = safeRows<Record<string, unknown>>(found?.results);
+      candidateRows.push(...pageRows);
+      if (pageRows.length < 5000) break;
     }
+    const found = { results: candidateRows };
     // Country synonyms in saved-search matching (S14), same map as
     // live search; EG dialect never alerts in a Gulf market.
     const synonyms = await loadSynonymMap(db, listing.country_code)
@@ -2783,6 +2801,22 @@ export async function dispatchSavedSearchAlerts(
           { country: listing.country_code, synonyms }));
     counts.matched = matched.length;
     const { notifyUser } = await import('./phase6-notifications.ts');
+    // Overflow past the inline batch is enqueued durably (S15
+    // queue) instead of silently dropped; the sweep drains it.
+    for (const saved of matched.slice(200)) {
+      try {
+        await db.prepare(
+          'INSERT OR IGNORE INTO s15_alert_queue (id, country_code, ' +
+          'kind, recipient_id, listing_id, ref_id, dedupe_key, ' +
+          'deep_link, title, status, attempts, created_at) ' +
+          "VALUES (?, ?, 'saved_search', ?, ?, ?, ?, ?, ?, 'pending', 0, ?)",
+        ).bind(crypto.randomUUID(), listing.country_code, saved.user_id,
+          listing.id, saved.id,
+          `saved_search:${saved.id}:${listing.id}`,
+          `/listing/${listing.id}`, listing.title.slice(0, 120),
+          Date.now()).run();
+      } catch { counts.skipped += 1; }
+    }
     for (const saved of matched.slice(0, 200)) {
       const result: unknown = await notifyUser(env, db, {
         userId: saved.user_id as string,
@@ -4441,50 +4475,161 @@ async function similarListings(
   const db = dbForCountry(env, country);
   if (!db) return dbNotConfigured();
   const now = Date.now();
-  const base = await db
+  // S15 layered similar (06c): the base may be sold/paused/expired
+  // (alternatives matter most then); only deleted/foreign 404s.
+  const base: unknown = await db
     .prepare(
-      'SELECT id, category_id FROM listings WHERE id = ? AND country_code = ? ' +
-        "AND status = 'active' AND deleted_at IS NULL " +
-        'AND (expires_at IS NULL OR expires_at > ?)',
+      'SELECT l.id, l.category_id, l.city_id, l.region_id, ' +
+        'l.district_id, l.price_minor, l.attrs_json, l.title_norm, ' +
+        'c.parent_id AS category_parent_id FROM listings l ' +
+        'LEFT JOIN categories c ON c.id = l.category_id ' +
+        'AND c.country_code = l.country_code ' +
+        'WHERE l.id = ? AND l.country_code = ? AND l.deleted_at IS NULL',
     )
-    .bind(id, country, now)
-    .first<{ id: string; category_id: string }>();
-  if (!base || base.id !== id || cleanId(base.category_id) === null) {
+    .bind(id, country)
+    .first();
+  if (!isPlainObj(base) || base.id !== id ||
+      cleanId(base.category_id) === null) {
     return listingNotFound();
   }
   const limit = safeLimit(clampLimit(url.searchParams.get('limit'), 12, 24), 12, 24);
-  // Similar must honour the same hide/block exclusions as browse;
-  // it previously resurfaced hidden and blocked-seller listings, and
-  // the personalised answer must never enter the shared cache.
   const viewer = await optionalActor(request, env);
   const hideForViewer =
     viewer !== null && viewer.user.country_code === country &&
     cleanId(viewer.user.id) !== null ? viewer.user.id : null;
-  const binds: unknown[] = [country, now, base.category_id, id];
-  let exclusion = '';
-  if (hideForViewer !== null) {
-    exclusion =
-      ' AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
+  const exclusion = hideForViewer !== null
+    ? ' AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
       'WHERE h.user_id = ? AND h.listing_id = l.id AND h.country_code = ?) ' +
       'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? ' +
       'AND ((b.blocker_id = ? AND b.blocked_id = l.seller_id) ' +
-      'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))';
-    binds.push(hideForViewer, country, country, hideForViewer,
-      hideForViewer);
+      'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))'
+    : '';
+  const exclusionBinds = hideForViewer !== null
+    ? [hideForViewer, country, country, hideForViewer, hideForViewer]
+    : [];
+  const parentId = cleanId(base.category_parent_id);
+  // Candidate pool: same category, siblings (same parent), and the
+  // parent category itself; demo excluded where 0020 exists.
+  const poolSql = (demo: boolean) =>
+    `SELECT ${LISTING_COLUMNS}, c.parent_id AS category_parent_id ` +
+    'FROM listings l JOIN users u ON u.id = l.seller_id ' +
+    'LEFT JOIN categories c ON c.id = l.category_id ' +
+    'AND c.country_code = l.country_code ' +
+    `WHERE ${PUBLIC_PREDICATE} AND l.id != ?` +
+    (demo ? ' AND (l.is_demo IS NULL OR l.is_demo = 0)' : '') +
+    ' AND (l.category_id = ?' +
+    (parentId ? ' OR c.parent_id = ? OR l.category_id = ?' : '') +
+    `)${exclusion} ORDER BY l.sort_at DESC, l.id DESC LIMIT 300`;
+  const poolBinds: unknown[] = [country, now, id, base.category_id];
+  if (parentId) poolBinds.push(parentId, parentId);
+  poolBinds.push(...exclusionBinds);
+  let pool: ListingJoinRow[] = [];
+  try {
+    const found = await db.prepare(poolSql(true))
+      .bind(...poolBinds).all<ListingJoinRow>();
+    pool = safeRows<ListingJoinRow>(found?.results).slice(0, 300);
+  } catch {
+    const found = await db.prepare(poolSql(false))
+      .bind(...poolBinds).all<ListingJoinRow>();
+    pool = safeRows<ListingJoinRow>(found?.results).slice(0, 300);
   }
-  binds.push(limit);
-  const { results } = await db
-    .prepare(
-      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
-        `WHERE ${PUBLIC_PREDICATE} AND l.category_id = ? AND l.id != ?` +
-        `${exclusion} ORDER BY l.sort_at DESC, l.id DESC LIMIT ?`,
-    )
-    .bind(...binds)
-    .all<ListingJoinRow>();
-  const rows = filterCountryRows<ListingJoinRow>(
-    safeRows(results), country);
+  // Fallback tier: title-token overlap anywhere in the country so
+  // a lonely category still yields honest alternatives.
+  if (pool.length < limit) {
+    const tokens = (typeof base.title_norm === 'string'
+      ? base.title_norm.split(/\s+/).filter((t) => t.length >= 3)
+      : []).slice(0, 4);
+    if (tokens.length) {
+      const likeSql = (demo: boolean) =>
+        `SELECT ${LISTING_COLUMNS}, c.parent_id AS category_parent_id ` +
+        'FROM listings l JOIN users u ON u.id = l.seller_id ' +
+        'LEFT JOIN categories c ON c.id = l.category_id ' +
+        'AND c.country_code = l.country_code ' +
+        `WHERE ${PUBLIC_PREDICATE} AND l.id != ?` +
+        (demo ? ' AND (l.is_demo IS NULL OR l.is_demo = 0)' : '') +
+        ` AND (${tokens.map(() => 'l.title_norm LIKE ?').join(' OR ')})` +
+        `${exclusion} ORDER BY l.sort_at DESC, l.id DESC LIMIT 100`;
+      const likeBinds: unknown[] = [country, now, id,
+        ...tokens.map((t) => `%${t.replace(/[%_\\]/g, '')}%`),
+        ...exclusionBinds];
+      try {
+        const found = await db.prepare(likeSql(true))
+          .bind(...likeBinds).all<ListingJoinRow>();
+        const seen = new Set(pool.map((r) => r.id));
+        for (const row of safeRows<ListingJoinRow>(found?.results).slice(0, 100)) {
+          if (!seen.has(row.id)) pool.push(row);
+        }
+      } catch { /* fallback is best-effort */ }
+    }
+  }
+  const attrOf = (raw: unknown): Record<string, unknown> => {
+    if (typeof raw !== 'string') return {};
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return isPlainObj(parsed) ? parsed : {};
+    } catch { return {}; }
+  };
+  const pick = (attrs: Record<string, unknown>, keys: string[]): string => {
+    for (const key of keys) {
+      const v = attrs[key];
+      if (typeof v === 'string' && v.trim()) {
+        return normalizeArabic(v.trim()) as string;
+      }
+      if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+    }
+    return '';
+  };
+  const baseAttrs = attrOf(base.attrs_json);
+  const baseBrand = pick(baseAttrs, ['brand', 'make', 'manufacturer']);
+  const baseModel = pick(baseAttrs, ['model']);
+  const baseYear = Number(pick(baseAttrs, ['year', 'model_year'])) || null;
+  const basePrice = typeof base.price_minor === 'number'
+    ? base.price_minor : null;
+  const scored = pool
+    .filter((row) => listingRowSane(row) && row.country_code === country)
+    .map((row) => {
+      const attrs = attrOf(row.attrs_json);
+      const brand = pick(attrs, ['brand', 'make', 'manufacturer']);
+      const model = pick(attrs, ['model']);
+      const year = Number(pick(attrs, ['year', 'model_year'])) || null;
+      const sameCategory = row.category_id === base.category_id;
+      const sameParent = parentId !== null &&
+        (row as unknown as Record<string, unknown>).category_parent_id === parentId;
+      // Tier ladder (lower = closer): model+year, model+year±1,
+      // model+year±2, model, brand, subcategory, parent, token.
+      let tier = 7;
+      if (baseModel && model === baseModel) {
+        if (baseYear && year === baseYear) tier = 0;
+        else if (baseYear && year && Math.abs(year - baseYear) === 1) tier = 1;
+        else if (baseYear && year && Math.abs(year - baseYear) === 2) tier = 2;
+        else tier = 3;
+      } else if (baseBrand && brand === baseBrand) tier = 4;
+      else if (sameCategory) tier = 5;
+      else if (sameParent) tier = 6;
+      const geo = base.district_id && row.district_id === base.district_id
+        ? 0 : row.city_id === base.city_id ? 1
+        : base.region_id && row.region_id === base.region_id ? 2 : 3;
+      const priceGap = basePrice !== null && basePrice > 0 &&
+          typeof row.price_minor === 'number'
+        ? Math.abs(row.price_minor - basePrice) / basePrice : 9;
+      return { row, tier, geo, priceGap };
+    })
+    .sort((a, b) => a.tier - b.tier || a.geo - b.geo ||
+      a.priceGap - b.priceGap ||
+      (b.row.sort_at ?? 0) - (a.row.sort_at ?? 0) ||
+      String(b.row.id).localeCompare(String(a.row.id)))
+    .slice(0, limit);
+  const rows = scored.map((entry) => entry.row);
   await stampDemoFlags(db, rows, country);
   const items = publicRows(rows, country);
+  // Full cards: images + category/city names (06c P1).
+  try {
+    const { attachFullCards } = await import('./s15-engagement.ts');
+    await attachFullCards(env, db, country, items);
+  } catch { /* cards still carry the public projection */ }
+  items.forEach((item, index) => {
+    item.similar_tier = scored[index]?.tier ?? null;
+  });
   return json({ items, country, limit }, 200,
     hideForViewer !== null
       ? { 'cache-control': 'private, no-store', 'x-country-code': country }
@@ -4819,10 +4964,10 @@ async function dispatchListingsRoute(
   const rawMethod = request.method.toUpperCase();
   const method = rawMethod === 'HEAD' ? 'GET' : rawMethod;
 
-  if (pathname === '/api/listings' || pathname === '/api/listings/recent') {
+  if (pathname === '/api/listings') {
     if (method === 'GET') return browseListings(request, env, url);
-    if (method === 'POST' && pathname === '/api/listings') return createListing(request, env);
-    return methodNotAllowed(pathname === '/api/listings' ? ['GET', 'POST'] : ['GET']);
+    if (method === 'POST') return createListing(request, env);
+    return methodNotAllowed(['GET', 'POST']);
   }
   if (pathname === '/api/listings/me/mine') {
     if (method !== 'GET') return methodNotAllowed(['GET']);

@@ -14,6 +14,8 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import ListingCard from "../components/ListingCard";
 import { setHiddenCached } from "../listingFlags";
+import ListingCompareMobile from "../components/ListingCompareMobile";
+import { loadCompareIds } from "../compareStore";
 // FlatList perf defaults — defined once at module scope.
 const FLAT_PERF = {
   initialNumToRender: 8,
@@ -263,8 +265,28 @@ export function VerifySellerScreen() {
 }
 
 // ---------- COMPARE (web ComparePage, GET /seo/compare) ----------
-export function CompareScreen() {
+export function CompareScreen(props) {
     const { t, lang } = useSafeT();
+    const params = plainCopyOf(field(field(props, "route"), "params"));
+    const routeIds = textOf(field(params, "ids"), 500);
+    const routeCountry = textOf(field(params, "country_code") || field(params, "country"), 8).toUpperCase();
+    const [storedIds, setStoredIds] = useState(null);
+    useEffect(() => {
+        let cancelled = false;
+        loadCompareIds().then((ids) => { if (!cancelled) setStoredIds(ids); });
+        return () => { cancelled = true; };
+    }, [routeIds]);
+    const listingMode = routeIds.split(",").filter(Boolean).length >= 2
+        || (storedIds !== null && storedIds.length >= 2);
+    if (listingMode) {
+        return (
+            <ScrollView style={s.wrap} contentContainerStyle={s.content} testID="compare-screen">
+                <Text style={s.title}>{t("مقارنة إعلانات")}</Text>
+                <ListingCompareMobile navigation={field(props, "navigation")}
+                    routeIds={routeIds} routeCountry={routeCountry} />
+            </ScrollView>
+        );
+    }
     const shareRef = useRef(0);
     const [data, setData] = useState(null);
     const [state, setState] = useState("loading");

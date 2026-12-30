@@ -452,6 +452,11 @@ const AUTH_GATE_RULES = [
   // Saved search is personal; search itself is public below.
   ['POST', /^\/api\/search\/save\/?$/, 'personal'],
   ['*', /^\/api\/search\/(saved|history)\b/, 'personal'],
+  // S15: real recently-viewed, saved compare set, follow targets
+  // are personal; compare of public listings stays a guest read.
+  ['*', /^\/api\/listings\/recent\b/, 'personal'],
+  ['*', /^\/api\/compare\/set\b/, 'personal'],
+  ['*', /^\/api\/follow\/(category|location)\b/, 'personal'],
 ];
 
 const PUBLIC_GATE_RULES = [
@@ -461,7 +466,7 @@ const PUBLIC_GATE_RULES = [
   // Sign-in endpoints themselves are guest-reachable by definition.
   ['*', /^\/api\/auth\/(otp|google|apple|snapchat|x|login|register|forgot-password|reset-password|resend-verification|verify-email|refresh)\b/, null],
   ['GET', /^\/api\/listings(\/[^/]+)?\/?$/, null], // browse + detail
-  ['GET', /^\/api\/listings\/(recent|recommended|trending|stories|by-slug\/[^/]+|map\/nearby)\/?$/, null],
+  ['GET', /^\/api\/listings\/(recommended|trending|stories|by-slug\/[^/]+|map\/nearby)\/?$/, null],
   ['GET', /^\/api\/listings\/[^/]+\/(comments|questions|similar|neighbors|share-pack|price-position|valuation|why-we-warn|car-timeline|moving-mode|price-vote|inspection-template)\/?$/, null],
   ['GET', /^\/api\/search\/(suggest|trending|multi-location)\/?$/, null],
   ['POST', /^\/api\/search\/empty\/?$/, null],
@@ -473,6 +478,7 @@ const PUBLIC_GATE_RULES = [
   ['POST', /^\/api\/referral\/open\/?$/, null],
   ['POST', /^\/api\/(valuation|tools\/finance-calculator)\/?$/, null],
   ['GET', /^\/api\/ai\/(providers\/status|price-badge\/[^/]+)\/?$/, null],
+  ['GET', /^\/api\/compare\/listings\/?$/, null],
 ];
 
 export function classifyGuestGate(method, pathname) {

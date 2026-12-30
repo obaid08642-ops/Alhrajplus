@@ -9,6 +9,7 @@ import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { checkFavorite, setFavoriteCached } from "../listingFlags";
+import { subscribeCompare, toggleCompare } from "../compareStore";
 import { featuredState, fill as coinsFill } from "../earnedCoins";
 import EarnedCoinsUpgradeModal from "../components/EarnedCoinsUpgradeModal";
 import { thumbUrl } from "../imageUrl";
@@ -129,7 +130,7 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
   try { navigation?.navigate?.(route, params); } catch {}
 };
 
-const NAV_ROUTES = ["Main", "Login", "Chat", "Post", "StaticPage", "SellerProfile", "Viewings", "Coins"];
+const NAV_ROUTES = ["Main", "Login", "Chat", "Post", "StaticPage", "SellerProfile", "Viewings", "Coins", "Compare"];
 const safeRadius = { sm: 6, md: 10, lg: 14, xl: 20, full: 999, ...recOf(recOf(theme).radius) };
 
 export default function ListingDetailScreen({
@@ -160,6 +161,8 @@ export default function ListingDetailScreen({
   const [listing, setListing] = useState(null);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [similar, setSimilar] = useState([]);
+  const [compareIds, setCompareIds] = useState([]);
+  useEffect(() => subscribeCompare(setCompareIds), []);
   const [neighbors, setNeighbors] = useState(null);
   const [badge, setBadge] = useState(null);
   const [activeImg, setActiveImg] = useState(0);
@@ -221,7 +224,7 @@ export default function ListingDetailScreen({
           viewedListingId.current = l.data.id;
           trackEvent("listing_view", { listing_id: l.data.id, category: l.data.category, country_code: l.data.country_code });
         }
-        api.get(`/listings/${encId(id)}/similar`).then(({ data }) => setSimilar(rowsOf(data))).catch(() => setSimilar([]));
+        api.get(`/listings/${encId(id)}/similar`, { params: { country_code: l.data.country_code } }).then(({ data }) => setSimilar(rowsOf(Array.isArray(data) ? data : recOf(data).items))).catch(() => setSimilar([]));
         api.get(`/ai/price-badge/${encId(id)}`).then(({ data }) => setBadge(recOf(data))).catch(() => setBadge(null));
         api.get(`/listings/${encId(id)}/comments`).then(({ data }) => setComments(rowsOf(Array.isArray(data) ? data : recOf(data).items))).catch(() => setCommentError(t("تعذر تحميل التعليقات")));
         // Fire-and-forget only on the first load; switching language must not
@@ -965,6 +968,22 @@ export default function ListingDetailScreen({
                 {listing.lat && listing.lng && <TouchableOpacity onPress={openInMaps} style={styles.openMapsBtn} testID="mobile-open-in-maps" accessibilityRole="button">
                         <MapPin size={16} color={palette.primary} /><Text style={styles.openMapsText}>{t("افتح في خرائط Google")}</Text>
                     </TouchableOpacity>}
+                <TouchableOpacity testID="mobile-compare-toggle" accessibilityRole="button"
+                    accessibilityState={{ selected: compareIds.includes(String(listing.id)) }}
+                    onPress={async () => {
+                        const r = await toggleCompare(listing.id);
+                        if (!r.ok) Alert.alert(t("المقارنة"), t("يمكنك مقارنة 4 إعلانات كحد أقصى"));
+                    }}
+                    style={styles.openMapsBtn}>
+                    <Text style={styles.openMapsText}>{compareIds.includes(String(listing.id)) ? t("في المقارنة — إزالة") : t("أضف للمقارنة")} ({compareIds.length}/4)</Text>
+                </TouchableOpacity>
+                {compareIds.length >= 2 && (
+                    <TouchableOpacity testID="mobile-compare-open" accessibilityRole="button"
+                        onPress={() => goNav(navigation, "Compare", { ids: compareIds.join(","), country_code: listing.country_code })}
+                        style={styles.openMapsBtn}>
+                        <Text style={styles.openMapsText}>{t("عرض المقارنة")} ({compareIds.length})</Text>
+                    </TouchableOpacity>
+                )}
                 {similar.length > 0 && <>
                         <Text style={styles.sectionTitle}>{t("إعلانات مشابهة")}</Text>
                         <Text style={styles.metaText}>{t("الأقرب إليك أولاً")}</Text>
