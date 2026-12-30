@@ -122,20 +122,20 @@ export default function PriceDisplay({ listing, size = "card", className = "" })
     const fmt = (n) => Number(n).toLocaleString(locale);
     const detail = size === "detail";
     const amountCls = detail
-        ? "font-latin font-black text-3xl sm:text-4xl text-[var(--secondary)] dark:text-[var(--primary)]"
+        ? "font-heading font-bold text-[24px] text-[var(--text)]"
         : size === "wide"
-            ? "font-latin font-black text-lg sm:text-xl text-[var(--primary)]"
-            : "font-latin font-black text-base text-[var(--secondary)] dark:text-[var(--primary)]";
+            ? "font-heading font-bold text-[19px] text-[var(--text)]"
+            : "font-heading font-bold text-[19px] text-[var(--text)]";
     const mutedCls = detail
         ? "text-xl text-[var(--text-muted)] font-arabic"
         : "text-xs text-[var(--text-muted)] font-arabic";
     const subCls = detail
         ? "text-sm text-[var(--text-muted)] font-arabic-body"
-        : "text-[10px] text-[var(--text-muted)] font-arabic-body";
+        : "text-[11px] text-[var(--text-muted)] font-arabic-body";
 
     if (r.kind === "free") {
         return (
-            <span data-testid="price-display" data-price-kind="free" className={`inline-flex items-center rounded-full bg-emerald-600 text-white font-arabic font-black ${detail ? "px-4 py-1.5 text-lg" : "px-2.5 py-0.5 text-xs"} ${className}`}>
+            <span data-testid="price-display" data-price-kind="free" className={`inline-flex items-center rounded-full bg-[var(--success)] text-[var(--on-success)] font-arabic font-black ${detail ? "px-4 py-1.5 text-lg" : "px-2.5 py-0.5 text-xs"} ${className}`}>
                 {tr("مجاني")}
             </span>
         );

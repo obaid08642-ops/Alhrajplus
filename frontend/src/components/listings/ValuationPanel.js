@@ -102,7 +102,7 @@ export function ExpectedDaysLine({ days, className = "" }) {
     return (
         <span data-testid="expected-days-to-sell"
             className={`inline-flex items-center gap-1.5 flex-wrap ${safeText(className, 200)}`}>
-            <Clock className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+            <Clock className="w-3.5 h-3.5 text-[var(--primary-text)] shrink-0" />
             <span>
                 {tr("مدة البيع المتوقعة")}: {fmt(safeDays.median_days)} {tr("يوم")}
                 {safeDays.p25_days !== null && safeDays.p75_days !== null
@@ -146,7 +146,7 @@ export default function ValuationPanel({ listingId, currency }) {
         return (
             <div data-testid="valuation-panel-empty"
                 className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)] flex items-center gap-2">
-                <Scale className="w-4 h-4 shrink-0 text-[var(--primary)]" />
+                <Scale className="w-4 h-4 shrink-0 text-[var(--primary-text)]" />
                 <span>
                     <span className="font-arabic font-bold text-[var(--text)]">{tr("كم يساوي؟")}</span>
                     {" — "}{tr("لا إعلانات مشابهة كافية لتقدير موثوق بعد")}
@@ -172,7 +172,7 @@ export default function ValuationPanel({ listingId, currency }) {
         <div data-testid="valuation-panel"
             className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-3 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)]">
             <div className="flex items-center gap-2 flex-wrap">
-                <Scale className="w-4 h-4 shrink-0 text-[var(--primary)]" />
+                <Scale className="w-4 h-4 shrink-0 text-[var(--primary-text)]" />
                 <span className="font-arabic font-black text-[var(--text)]">{tr("كم يساوي؟")}</span>
                 {sentence && (
                     <span data-testid="valuation-position" className="font-arabic font-bold text-[var(--text)]">
@@ -190,9 +190,10 @@ export default function ValuationPanel({ listingId, currency }) {
                 <div data-testid="price-position-bar" className="mt-2.5"
                     role="img"
                     aria-label={`${tr("السعر مقارنة بالسوق")}: ${Math.round(position.percentile)}%`}>
-                    <div className="relative h-2.5 rounded-full bg-gradient-to-l from-emerald-400 via-sky-400 to-amber-400" dir="ltr">
+                    <div className="relative h-2.5 rounded-full overflow-hidden flex" dir="ltr">
+                        <span className="flex-1 bg-[var(--success)]" /><span className="flex-1 bg-[var(--primary)]" /><span className="flex-1 bg-[var(--warning)]" />
                         <span
-                            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-[3px] border-[var(--text)] shadow"
+                            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-[var(--surface)] border-[3px] border-[var(--text)] shadow"
                             style={{ left: `${position.percentile}%` }}
                         />
                     </div>

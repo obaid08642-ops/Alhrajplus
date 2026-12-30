@@ -107,7 +107,7 @@ export function AdjacentDetailBlocks({ listing }) {
     return (
         <div className="space-y-3">
             {vacation && (
-                <Block icon={<Palmtree className="w-4 h-4 text-[var(--primary)]" />}
+                <Block icon={<Palmtree className="w-4 h-4 text-[var(--primary-text)]" />}
                     title={tr("البائع في إجازة")}>
                     <p className="text-sm text-[var(--text-muted)]">
                         {safeText(vacation.message, 500) || tr("إعلانات البائع موقوفة مؤقتًا حتى عودته")}
@@ -118,7 +118,7 @@ export function AdjacentDetailBlocks({ listing }) {
                 </Block>
             )}
             {isReserved(listing) && (
-                <Block icon={<Lock className="w-4 h-4 text-amber-600" />}
+                <Block icon={<Lock className="w-4 h-4 text-[var(--warning)]" />}
                     title={tr("هذا الإعلان محجوز")}>
                     <p className="text-sm text-[var(--text-muted)]">
                         {tr("حجزه البائع لمشترٍ حتى")}
@@ -128,7 +128,7 @@ export function AdjacentDetailBlocks({ listing }) {
                 </Block>
             )}
             {mode === "barter" && barter && (
-                <Block icon={<ArrowLeftRight className="w-4 h-4 text-[var(--primary)]" />}
+                <Block icon={<ArrowLeftRight className="w-4 h-4 text-[var(--primary-text)]" />}
                     title={tr("مقايضة — عندي / أريد بدلًا")}>
                     <dl className="text-sm space-y-1.5">
                         <div className="flex gap-2">
@@ -148,13 +148,13 @@ export function AdjacentDetailBlocks({ listing }) {
                         </div>
                     </dl>
                     <Link to="/adjacent?tab=barter"
-                        className="inline-block mt-2 text-sm font-black text-[var(--primary)]">
+                        className="inline-block mt-2 text-sm font-black text-[var(--primary-text)]">
                         {tr("تصفح إعلانات المقايضة والمطابقات")}
                     </Link>
                 </Block>
             )}
             {mode === "rental" && terms && (
-                <Block icon={<CalendarClock className="w-4 h-4 text-[var(--primary)]" />}
+                <Block icon={<CalendarClock className="w-4 h-4 text-[var(--primary-text)]" />}
                     title={tr("إيجار باليوم")}>
                     <ul className="text-sm text-[var(--text-muted)] space-y-1.5">
                         <li>{tr("سعر اليوم")}: <b className="text-[var(--text)]">
@@ -179,7 +179,7 @@ export function AdjacentDetailBlocks({ listing }) {
                 </Block>
             )}
             {sold && (
-                <Block icon={<Handshake className="w-4 h-4 text-emerald-600" />}
+                <Block icon={<Handshake className="w-4 h-4 text-[var(--success)]" />}
                     title={tr("سعر بيع مؤكد من الطرفين")}>
                     <p className="text-sm text-[var(--text-muted)]">
                         <b className="text-[var(--text)]">
@@ -196,7 +196,7 @@ export function AdjacentDetailBlocks({ listing }) {
 function Modal({ title, onClose, children }) {
     const trapRef = useFocusTrap(onClose);
     return (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-3"
+        <div className="fixed inset-0 z-50 bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3"
             role="dialog" aria-modal="true" aria-label={title} ref={trapRef}
             onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
             <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
@@ -640,10 +640,10 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
             data-testid="auction-room">
             <div className="flex flex-wrap items-center gap-2 mb-2">
                 <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)]">
-                    <Radio className={`w-4 h-4 ${live ? "text-red-600" : "text-[var(--text-muted)]"}`} />
+                    <Radio className={`w-4 h-4 ${live ? "text-[var(--danger)]" : "text-[var(--text-muted)]"}`} />
                     {tr("غرفة المزاد المباشرة")}
                 </h3>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-black ${live ? "bg-red-600 text-white" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-black ${live ? "bg-[var(--danger)] text-[var(--on-danger)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                     {live ? tr("مباشر الآن") : tr("لا جلسة مباشرة")}
                 </span>
                 <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]">
@@ -700,7 +700,7 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                     {!live ? (
                         <button type="button" disabled={busy}
                             onClick={() => act({ action: "start" })}
-                            className="rounded-xl bg-red-600 text-white px-4 py-2.5 font-black text-sm min-h-12">
+                            className="rounded-xl bg-[var(--danger)] text-[var(--on-danger)] px-4 py-2.5 font-black text-sm min-h-12">
                             {tr("بدء الجلسة المباشرة")}
                         </button>
                     ) : (

@@ -10,12 +10,12 @@ const safeColor = (v, fallback) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/
     ? v.trim().toLowerCase() : fallback);
 const safeTheme = (data) => {
     const t = data && typeof data === "object" && !Array.isArray(data) ? data : {};
-    const primary = safeColor(t.primary_color, "#000000");
+    const primary = safeColor(t.primary_color, "var(--brand-black)");
     return {
         primary_color: primary,
         nav_color: safeColor(t.nav_color, primary),
-        secondary_color: safeColor(t.secondary_color, "#000000"),
-        accent_color: safeColor(t.accent_color, "#000000"),
+        secondary_color: safeColor(t.secondary_color, "var(--brand-black)"),
+        accent_color: safeColor(t.accent_color, "var(--brand-black)"),
         site_name: cleanText(t.site_name, 80),
         tagline_ar: cleanText(t.tagline_ar, 160),
     };
@@ -51,7 +51,7 @@ export default function ThemePanel() {
     return (
         <form onSubmit={save} className="bg-[var(--surface)] rounded-2xl p-5 border border-[var(--border)] space-y-4 max-w-2xl font-arabic-body">
             <h3 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("تخصيص الهوية البصرية")}</h3>
-            {msg && <div role="status" className="bg-[var(--primary)]/10 text-[var(--primary)] rounded-xl p-3 text-sm">{msg}</div>}
+            {msg && <div role="status" className="bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-xl p-3 text-sm">{msg}</div>}
             {loadError && <AdminLoadError message={loadError} onRetry={() => setReloadTick((t) => t + 1)} testId="theme-load-error" />}
             <ColorField label={tr("اللون الأساسي")} value={theme.primary_color} onChange={(v) => patch("primary_color", v)} />
             <ColorField
@@ -75,7 +75,7 @@ export default function ThemePanel() {
 }
 
 function ColorField({ label, value, onChange }) {
-    const safe = safeColor(value, "#000000");
+    const safe = safeColor(value, "var(--brand-black)");
     return (
         <div>
             <label className="block text-sm font-bold mb-1 text-[var(--text)]">{label}</label>

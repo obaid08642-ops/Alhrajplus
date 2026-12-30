@@ -111,7 +111,7 @@ export default function EmployerProfilePanel() {
                         {busy ? tr("جارٍ الحفظ...") : tr("حفظ الملف")}
                     </button>
                     <button type="button" data-testid="employer-delete" disabled={busy} onClick={remove}
-                        className="rounded-xl px-5 py-2.5 font-arabic font-bold text-sm bg-red-500/10 text-red-600 disabled:opacity-50">
+                        className="rounded-xl px-5 py-2.5 font-arabic font-bold text-sm bg-[var(--danger)]/10 text-[var(--danger)] disabled:opacity-50">
                         {tr("حذف الملف")}
                     </button>
                 </div>

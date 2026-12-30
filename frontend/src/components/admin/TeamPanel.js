@@ -182,7 +182,7 @@ export default function TeamPanel({ country = "ALL" }) {
                 <input aria-label={tr("بحث في الفريق")} data-testid="team-filter" value={query} onChange={(e) => setQuery(cleanText(e.target.value, 80))} placeholder={tr("بحث بالاسم أو البريد...")} className="flex-1 min-w-[220px] min-h-[48px] bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 text-sm font-arabic-body text-[var(--text)]" />
                 <button type="button" data-testid="team-export-csv" onClick={() => downloadCsv("admin-team.csv", toCsv(["id", "name", "email", "role", "mfa_enabled"], visible.map((a) => [a.id, a.name, a.email, a.role, a.mfa_enabled === null ? "" : a.mfa_enabled ? 1 : 0])))} className="min-h-[48px] px-3 rounded-xl text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)]">CSV</button>
             </div>
-            {noMfa > 0 && <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-2xl px-4 py-3 text-sm font-arabic font-bold text-red-500" data-testid="team-mfa-warning">{noMfa} {tr("من الفريق بدون تحقق بخطوتين — فعّلوه قبل أي إجراء حساس.")}</div>}
+            {noMfa > 0 && <div role="alert" className="bg-[var(--danger)]/10 border border-[var(--danger)]/30 rounded-2xl px-4 py-3 text-sm font-arabic font-bold text-[var(--danger)]" data-testid="team-mfa-warning">{noMfa} {tr("من الفريق بدون تحقق بخطوتين — فعّلوه قبل أي إجراء حساس.")}</div>}
             <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-x-auto">
                 <table className="w-full text-sm font-arabic-body">
                     <thead className="bg-[var(--surface-elevated)]">
@@ -212,7 +212,7 @@ export default function TeamPanel({ country = "ALL" }) {
                                 <td className="p-3">{a.mfa_enabled === null
                                     ? <span className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("غير معروف من الخادم")}</span>
                                     : a.mfa_enabled
-                                    ? <span className="inline-flex items-center gap-1 text-emerald-600 text-xs font-bold"><ShieldCheck aria-hidden="true" className="w-4 h-4" />{tr("مفعّلة")}</span>
+                                    ? <span className="inline-flex items-center gap-1 text-[var(--success)] text-xs font-bold"><ShieldCheck aria-hidden="true" className="w-4 h-4" />{tr("مفعّلة")}</span>
                                     : <span className="inline-flex items-center gap-1 text-[var(--danger)] text-xs font-bold"><ShieldOff aria-hidden="true" className="w-4 h-4" />{tr("غير مفعّلة")}</span>}</td>
                                 <td className="p-3">
                                     <div className="flex flex-wrap gap-1.5">
@@ -225,7 +225,7 @@ export default function TeamPanel({ country = "ALL" }) {
                                         <button type="button" data-testid={`revoke-${a.id}`}
                                             onClick={() => changeRole(a, "user")}
                                             disabled={busy} aria-busy={busy}
-                                            className="min-h-[48px] bg-[var(--danger)] text-white px-4 py-2 rounded-full text-xs font-bold disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--primary)]">
+                                            className="min-h-[48px] bg-[var(--danger)] text-[var(--on-danger)] px-4 py-2 rounded-full text-xs font-bold disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--primary)]">
                                             {tr("إزالة الصلاحية")}
                                         </button>
                                     </div>

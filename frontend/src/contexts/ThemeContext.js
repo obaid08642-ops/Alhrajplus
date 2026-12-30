@@ -39,6 +39,9 @@ const percent = (v) => /^\d{1,3}(\.\d+)?%$/.test(v) && Number(v.slice(0, -1)) <=
 function remoteColor(value) {
     if (typeof value !== "string" || value.length > 64) return null;
     const trimmed = value.trim();
+    // Identity guard (batch 1): pre-identity palette values stored on
+    // the server must never overwrite Shaary tokens.
+    if (LEGACY_THEME_COLORS.has(trimmed.toLowerCase())) return null;
     if (HEX_RE.test(trimmed) || NAMED_COLORS.has(trimmed.toLowerCase())) return trimmed;
     // Functional colors: channels/alpha/hue must be in range and complete
     // (rgb(999,2), rgba(1,2,3,9), hsl(9999,200%,200%) are not colors).
@@ -60,6 +63,10 @@ function remoteColor(value) {
     return parts.length === 4 && hue && percent(parts[1]) && percent(parts[2])
         && alpha(parts[3]) ? trimmed : null;
 }
+const LEGACY_THEME_COLORS = new Set(("#89cff0 #6daee0 #0a1128 #d4af37 #4fb6e6 #2196d9 "
+    + "#0f1b3a #0f1a35 #151e32 #1e293b #6cc2ee #a8d8ea #e8c547 #b8941f #0b6fa4 #095a86 "
+    + "#8a6d1f #f1f6fa #e8f2fa #0f172a #475569 #64748b #cbd5e1 #e2e8f0 #94a3b8 #334155 "
+    + "#f8fafc #f1f5f9 #2563eb #60a5fa #10b981 #ef4444 #f59e0b #0f766e #01c9ff").split(" "));
 const COLOR_KEYS = ["primary_color", "primary_hover", "secondary_color", "accent_color", "nav_color"];
 // The raw payload must never reach consumers: a non-object, a throwing
 // getter, or an invalid color field would crash or poison rendering.

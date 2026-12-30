@@ -195,7 +195,7 @@ export function DecisionNumbersLine({ numbers, currency, countryCode }) {
     if (!parts.length) return null;
     return (
         <div data-testid="decision-numbers-line"
-            className="flex items-center gap-1 text-xs font-arabic-body font-bold text-[var(--primary)] truncate mb-1">
+            className="flex items-center gap-1 text-xs font-arabic-body font-bold text-[var(--primary-text)] truncate mb-1">
             <Calculator className="w-3 h-3 shrink-0" />
             <span className="truncate">{parts.join(" · ")}{currency ? ` ${currency}` : ""}</span>
             <FlagWarnings numbers={numbers} compact />
@@ -220,7 +220,7 @@ export default function DecisionNumbers({ numbers, currency, countryCode }) {
         <div data-testid="decision-numbers"
             className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3 flex items-center gap-2">
-                <Calculator className="w-4 h-4 text-[var(--primary)]" />
+                <Calculator className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("أرقام الصفقة")}
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -232,7 +232,7 @@ export default function DecisionNumbers({ numbers, currency, countryCode }) {
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body">
                             {tr(decisionLabelKey(row.field, countryCode))}
                         </div>
-                        <div className={`font-latin font-black ${row.emphasis ? "text-lg text-[var(--primary)]" : "text-sm text-[var(--text)]"}`}>
+                        <div className={`font-latin font-black ${row.emphasis ? "text-lg text-[var(--primary-text)]" : "text-sm text-[var(--text)]"}`}>
                             {fmt(row.value)}
                             <span className="text-xs font-arabic-body font-bold text-[var(--text-muted)] ms-1">
                                 {row.months ? tr("شهر") : currency}

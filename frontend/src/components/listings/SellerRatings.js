@@ -27,7 +27,7 @@ function Stars({ value }) {
         <span className="inline-flex items-center gap-0.5" aria-label={`${value}/5`}>
             {[1, 2, 3, 4, 5].map((n) => (
                 <Star key={n} className={`w-3.5 h-3.5 ${n <= value
-                    ? "fill-amber-400 text-amber-400" : "text-[var(--text-muted)]"}`} />
+                    ? "fill-[var(--warning)] text-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
             ))}
         </span>
     );
@@ -147,7 +147,7 @@ export default function SellerRatings({ listing }) {
             className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
             <div className="flex items-center justify-between mb-4">
                 <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2">
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                    <Star className="w-4 h-4 fill-[var(--warning)] text-[var(--warning)]" />
                     {tr("التقييمات")}
                 </h2>
                 {aggregate.average !== null && (
@@ -163,7 +163,7 @@ export default function SellerRatings({ listing }) {
                         <div key={star} className="flex items-center gap-2 text-xs font-latin text-[var(--text-muted)]">
                             <span className="w-3">{star}</span>
                             <div className="flex-1 h-2 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
-                                <div className="h-full bg-amber-400"
+                                <div className="h-full bg-[var(--warning)]"
                                     style={{ width: `${Math.round(
                                         (aggregate.distribution[star]
                                             / aggregate.count) * 100)}%` }} />
@@ -189,7 +189,7 @@ export default function SellerRatings({ listing }) {
                                 onClick={() => setStars(n)}
                                 className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center">
                                 <Star className={`w-7 h-7 ${n <= stars
-                                    ? "fill-amber-400 text-amber-400"
+                                    ? "fill-[var(--warning)] text-[var(--warning)]"
                                     : "text-[var(--text-muted)]"}`} />
                             </button>
                         ))}
@@ -210,7 +210,7 @@ export default function SellerRatings({ listing }) {
                             <button type="button" disabled={busy}
                                 onClick={removeOwn}
                                 data-testid="seller-rating-delete"
-                                className="rounded-xl bg-[var(--surface-elevated)] text-red-600 px-4 py-2 min-h-[48px] font-arabic font-bold text-sm disabled:opacity-50 inline-flex items-center gap-1">
+                                className="rounded-xl bg-[var(--surface-elevated)] text-[var(--danger)] px-4 py-2 min-h-[48px] font-arabic font-bold text-sm disabled:opacity-50 inline-flex items-center gap-1">
                                 <Trash2 className="w-3.5 h-3.5" /> {tr("حذف")}
                             </button>
                         )}
@@ -218,13 +218,13 @@ export default function SellerRatings({ listing }) {
                 </div>
             ) : (
                 <button type="button" onClick={() => nav(loginUrlFor(listingId ? `/listing/${listingId}?resume=comment#comments` : "/"))}
-                    className="w-full mb-4 rounded-xl py-2.5 min-h-[48px] bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">
+                    className="w-full mb-4 rounded-xl py-2.5 min-h-[48px] bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm">
                     {tr("سجل الدخول لكتابة تعليق")}
                 </button>
             ))}
 
             {error ? (
-                <div className="text-xs text-red-600 font-arabic-body flex justify-between gap-2">
+                <div className="text-xs text-[var(--danger)] font-arabic-body flex justify-between gap-2">
                     <span>{error}</span>
                     <button type="button" onClick={() => load()}
                         className="underline font-bold min-h-[48px] px-2">
@@ -257,7 +257,7 @@ export default function SellerRatings({ listing }) {
                         <button type="button" onClick={loadMore}
                             disabled={moreBusy}
                             data-testid="seller-ratings-more"
-                            className="w-full rounded-xl py-2.5 min-h-[48px] bg-[var(--surface)] text-[var(--primary)] font-arabic font-bold text-sm disabled:opacity-50">
+                            className="w-full rounded-xl py-2.5 min-h-[48px] bg-[var(--surface)] text-[var(--primary-text)] font-arabic font-bold text-sm disabled:opacity-50">
                             {moreBusy ? tr("جاري التحميل...") : tr("عرض المزيد")}
                         </button>
                     )}

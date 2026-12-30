@@ -26,9 +26,9 @@ export const TRUST_CRITERION_LABELS = {
 };
 
 const TIER_STYLE = {
-    trusted: "bg-emerald-600/95 text-white", // i18n-data: tr() key, translated in auto_translations.json
+    trusted: "bg-[var(--success)]/95 text-[var(--on-success)]", // i18n-data: tr() key, translated in auto_translations.json
     established: "bg-[var(--primary)]/95 text-[var(--primary-fg)]", // i18n-data: tr() key, translated in auto_translations.json
-    contact_verified: "bg-sky-600/95 text-white", // i18n-data: tr() key, translated in auto_translations.json
+    contact_verified: "bg-[var(--primary)]/95 text-[var(--on-primary)]", // i18n-data: tr() key, translated in auto_translations.json
 };
 
 const TIER_ICON = {
@@ -79,7 +79,7 @@ export function TrustEarnedChips({ trust }) {
         <div>
             <div className="flex flex-wrap gap-1.5" data-testid="trust-earned-chips">
                 {earned.map((key) => (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-xs font-arabic font-bold">
+                    <span key={key} className="inline-flex items-center gap-1 rounded-full bg-[var(--success)]/10 border border-[var(--success)]/30 text-[var(--success)] px-2 py-0.5 text-xs font-arabic font-bold">
                         <BadgeCheck aria-hidden="true" className="w-3 h-3" />
                         {tr(TRUST_CRITERION_LABELS[key])}
                     </span>
