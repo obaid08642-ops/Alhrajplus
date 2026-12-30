@@ -528,7 +528,13 @@ def test_pref_sender_wiring():
     assert 'pref_key="category_alerts"' in inspect.getsource(
         server._notify_category_watchers)
     src = inspect.getsource(server)
-    assert src.count('pref_key="deals"') == 2  # auction outbid + buy-now
+    # U-007: every auction notice (bid/outbid/win/lose/close/buy-now)
+    # flows through the one _auction_notify helper with the deals pref.
+    assert src.count('pref_key="deals"') == 1
+    assert 'async def _auction_notify(' in src
+    for tpl in ("auction_new_bid", "auction_outbid", "auction_won",
+                "auction_lost", "auction_buy_now_winner"):
+        assert tpl in src, tpl
     assert 'pref_key="price_alerts"' in src
     assert 'pref_key="jobs"' in src
 

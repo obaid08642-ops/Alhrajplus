@@ -325,8 +325,10 @@ def test_public_seller_profile_never_leaks_contact(monkeypatch):
     assert "01001234567" not in blob and "secret@example.com" not in blob
     assert "phone" not in profile and "email" not in profile
     assert profile["verified"] is True
+    # U-005: unified hours — day kept, note kept but contact-masked.
     assert profile["business_hours"] == {
-        "sat": {"open": "09:00", "close": "22:00"}}
+        "sat": {"closed": False, "open": "09:00", "close": "22:00"},
+        "note": "call •••"}
 
 
 def test_retention_enforced_at_document_view_and_decision(env):

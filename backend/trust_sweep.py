@@ -98,6 +98,7 @@ def _pin_attempts(delivery: dict) -> int:
 
 DELIVERY_PIN_TTL_HOURS = 72
 DELIVERY_PIN_MAX_ATTEMPTS = 5
+DELIVERY_PIN_MINT_COOLDOWN_SECONDS = 60
 BLIND_RATING_WINDOW_DAYS = 14
 
 
@@ -132,6 +133,23 @@ def delivery_pin_state(deal: dict, now=None) -> str:
     if expires and expires <= now:
         return "expired"
     return "active"
+
+
+def pin_mint_cooldown_remaining(deal: dict, now=None) -> int:
+    """Seconds until an ACTIVE pin may be re-minted (0 = allowed).
+    Re-minting kills the code the other party may hold and spams a
+    notification; locked/expired pins re-mint instantly (recovery)."""
+    now = now or datetime.now(timezone.utc)
+    if delivery_pin_state(deal, now) != "active":
+        return 0
+    created = parse_dt(_subdoc(_subdoc(deal).get("delivery"))
+                       .get("pin_created_at"))
+    if not created:
+        return 0
+    elapsed = (now - created).total_seconds()
+    return max(0, int(DELIVERY_PIN_MINT_COOLDOWN_SECONDS - elapsed)
+               + (1 if elapsed < DELIVERY_PIN_MINT_COOLDOWN_SECONDS
+                  else 0))
 
 
 def blind_window(deal: dict):

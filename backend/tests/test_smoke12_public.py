@@ -93,7 +93,6 @@ def _listing(**over):
 def _client(monkeypatch, **colls):
     monkeypatch.setattr(server, "db", SimpleNamespace(**colls))
     server._RL_BUCKETS.clear()
-    server._AD_EVENT_SEEN.clear()
     server._PUSH_TEST_LAST.clear()
     return TestClient(server.app, raise_server_exceptions=False)
 
@@ -123,9 +122,6 @@ def _clear_overrides():
 
 # ---- rate-limit mapping -------------------------------------------------
 def test_rl_kinds_cover_slice_c_families():
-    assert server._rl_kind("/api/ads/x/click", "POST") == "ads_event"
-    assert server._rl_kind("/api/ads/x/impression", "POST") == "ads_event"
-    assert server._rl_kind("/api/ads") == "ads"
     assert server._rl_kind("/api/push/test", "POST") == "push_test"
     assert server._rl_kind("/api/push/preferences", "PUT") == "push_write"
     assert server._rl_kind("/api/push/unregister", "DELETE") == "push_write"

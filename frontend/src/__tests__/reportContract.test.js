@@ -4,6 +4,7 @@ import {
     REPORT_REASONS, normalizeReportReason, reportReasonLabelKey,
     reportStatusLabelKey, reportOutcomeLabelKey, isReportTerminalStatus,
     parseChatBlockedError, chatAppealPayload, blockedByMeOf, blockedMeOf,
+    cleanReportContext, reportContextPreview,
 } from "../lib/reportReasons";
 
 // S08-C client contract: canonical report reasons, flat chat-block
@@ -134,5 +135,52 @@ describe("no legacy report reasons in entry points", () => {
         expect(users).toContain("{ reason: banReason }");
         const reject = read("frontend/src/components/admin/RejectListingForm.js");
         expect(reject).toContain("reason: `${tr(safeLabel(reasonCode))}");
+    });
+});
+
+describe("U-017 report context snapshot (client renders, never supplies)", () => {
+    test("preview picks evidence text, whitelist caps fields", () => {
+        expect(reportContextPreview({
+            kind: "message", text: "حول عربون", author_name: "x",
+            evil: "y",
+        })).toBe("حول عربون"); // i18n-data: test fixture
+        expect(reportContextPreview({
+            kind: "listing", title: "النترا", listing_title: "النترا",
+        })).toBe("النترا"); // i18n-data: test fixture
+        expect(reportContextPreview(null)).toBeNull();
+        expect(reportContextPreview({ evil: "y" })).toBeNull();
+        expect(cleanReportContext({ text: "a".repeat(5000) }).text)
+            .toHaveLength(1000);
+    });
+    test("confirm dialog: snapshot preview + cancel sends nothing", () => {
+        const root = path.join(__dirname, "..", "..", "..");
+        const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+        for (const rel of ["frontend/src/components/ReportDialog.js",
+            "mobile/src/components/ReportDialogMobile.js"]) {
+            const text = read(rel);
+            expect(text).toContain("report-context-snapshot");
+            expect(text).toContain("report-cancel-btn");
+            // Cancel path is onClose only — no request in the dialog.
+            expect(text).not.toContain("api.post");
+        }
+        // Former one-tap surfaces now open the confirm dialog; the
+        // only report POST lives inside the dialog submit handler.
+        for (const rel of ["frontend/src/components/ChatSafetyBanner.js",
+            "mobile/src/components/ChatSafetyBannerMobile.js",
+            "frontend/src/pages/ReelsPage.js",
+            "mobile/src/screens/ReelsScreen.js"]) {
+            const text = read(rel);
+            expect(text).toMatch(/ReportDialog(Mobile)?/);
+            expect(text).toContain("contextPreview");
+        }
+        const safety = read("frontend/src/components/ChatSafetyBanner.js");
+        expect(safety).not.toContain("onClick={report}");
+        // Snapshot shown to reporter + reviewer.
+        expect(read("frontend/src/pages/MyReportsPage.js"))
+            .toContain("my-report-context-");
+        expect(read("mobile/src/screens/SellerOpsScreens.js"))
+            .toContain("my-report-context-");
+        expect(read("frontend/src/components/admin/ReportsPanel.js"))
+            .toContain("admin-report-context-");
     });
 });

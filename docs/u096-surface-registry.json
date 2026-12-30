@@ -1,0 +1,1214 @@
+{
+ "item": "U-096",
+ "base": "origin/main 17eee9b1 (merge #720)",
+ "date": "2026-12-30",
+ "law_ar": "لا مدفوعات/محفظة/رهان/showcase/مهام؛ عملات مكتسبة بالإحالة فقط؛ Python متقاعد (backend/RETIRED.md) فلا سطح يعتمد عليه",
+ "decisions": {
+  "keep": "يبقى ببند وشرط إغلاق واختبار عقد",
+  "removed": "محذوف/410 ببوابة no-payments؛ أي عودة تفشل الحارس",
+  "deferred-owner": "مؤجل قرار مالك صراحة"
+ },
+ "surfaces": [
+  {
+   "id": "bundles",
+   "name_ar": "عروض الحزم",
+   "decision": "keep",
+   "families": [
+    "bundle-offers"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "bundle_offers",
+    "bundle_presets"
+   ],
+   "routes": [
+    "POST/GET /api/bundle-offers",
+    "GET /api/bundle-offers/mine",
+    "/api/seller/bundle-preset"
+   ],
+   "web": [
+    "frontend/src/pages/AdjacentPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/AdjacentScreens.js",
+    "mobile/src/components/AdjacentBitsMobile.js"
+   ],
+   "note_ar": "اتفاق أوفلاين بخصم حزمة؛ لا دفع/ضمان"
+  },
+  {
+   "id": "reservations",
+   "name_ar": "حجوزات الإعلان",
+   "decision": "keep",
+   "families": [
+    "reservations"
+   ],
+   "listing_actions": [
+    "reserve-request"
+   ],
+   "tables": [
+    "listing_reservations"
+   ],
+   "routes": [
+    "GET /api/reservations/mine",
+    "POST /api/listings/{id}/reserve-request"
+   ],
+   "web": [
+    "frontend/src/pages/AdjacentPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/AdjacentScreens.js"
+   ],
+   "note_ar": "حجز موعد/حجز مؤقت بلا عربون"
+  },
+  {
+   "id": "rentals",
+   "name_ar": "طلبات الإيجار",
+   "decision": "keep",
+   "families": [
+    "rental-requests"
+   ],
+   "listing_actions": [
+    "rental-requests"
+   ],
+   "tables": [
+    "rental_requests"
+   ],
+   "routes": [
+    "GET /api/rental-requests/mine"
+   ],
+   "web": [
+    "frontend/src/pages/AdjacentPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/AdjacentScreens.js"
+   ],
+   "note_ar": "تسجيل اتفاق إيجار أوفلاين؛ صور حالة روابط حاليًا (12c: رفع/كاميرا متابعة)"
+  },
+  {
+   "id": "deal-confirmations",
+   "name_ar": "تأكيد سعر مباع",
+   "decision": "keep",
+   "families": [
+    "deal-confirmations",
+    "sold-prices"
+   ],
+   "listing_actions": [
+    "deal-confirmation"
+   ],
+   "tables": [
+    "deal_confirmations"
+   ],
+   "routes": [
+    "/api/deal-confirmations/",
+    "GET /api/sold-prices/history"
+   ],
+   "web": [
+    "frontend/src/pages/AdjacentPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/AdjacentScreens.js"
+   ],
+   "note_ar": "تاريخ أسعار مجمّع م gated؛ صدق عينة"
+  },
+  {
+   "id": "vacation",
+   "name_ar": "وضع الإجازة",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [],
+   "tables": [
+    "user_vacation_modes"
+   ],
+   "routes": [
+    "/api/users/me/vacation"
+   ],
+   "web": [
+    "frontend/src/pages/AdjacentPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/AdjacentScreens.js"
+   ],
+   "note_ar": "إيقاف إعلانات/إشعارات مؤقتًا"
+  },
+  {
+   "id": "barter",
+   "name_ar": "المقايضة",
+   "decision": "keep",
+   "families": [
+    "barter"
+   ],
+   "listing_actions": [],
+   "tables": [],
+   "routes": [
+    "GET /api/barter/matches",
+    "/api/barter/listings"
+   ],
+   "web": [
+    "frontend/src/pages/AdjacentPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/AdjacentScreens.js"
+   ],
+   "note_ar": "مطابقة فئات؛ لا قيمة نقدية محتجزة"
+  },
+  {
+   "id": "swap-chains",
+   "name_ar": "سلاسل مقايضة ثلاثية",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [],
+   "tables": [],
+   "routes": [
+    "GET /api/barter/swap-chains"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "قراءة فقط"
+  },
+  {
+   "id": "price-vote",
+   "name_ar": "تصويت السعر",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "price-vote",
+    "price-vote/mine"
+   ],
+   "tables": [
+    "price_votes"
+   ],
+   "routes": [
+    "GET|POST|DELETE /api/listings/{id}/price-vote"
+   ],
+   "web": [
+    "frontend/src/components/Novel2Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel2Bits.js"
+   ],
+   "note_ar": "إشارة مجتمعية؛ لا ترتيب مدفوع"
+  },
+  {
+   "id": "haggle",
+   "name_ar": "المساومة/التفاوض المنظم",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "haggle-rule"
+   ],
+   "tables": [
+    "haggle_rules",
+    "haggle_events"
+   ],
+   "routes": [
+    "/api/listings/{id}/haggle-rule (phase4-offers)"
+   ],
+   "web": [
+    "frontend/src/components/Novel2Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel2Bits.js"
+   ],
+   "note_ar": "قواعد رد تلقائي ضمن العروض U-043"
+  },
+  {
+   "id": "deal-receipts-qr",
+   "name_ar": "إيصال صفقة QR",
+   "decision": "keep",
+   "families": [
+    "deal-receipts"
+   ],
+   "listing_actions": [
+    "deal-receipt"
+   ],
+   "tables": [
+    "deal_receipts"
+   ],
+   "routes": [
+    "/api/deal-receipts/",
+    "GET /api/deal-receipts/mine"
+   ],
+   "web": [
+    "frontend/src/components/Novel2Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel2Bits.js"
+   ],
+   "note_ar": "إثبات اتفاق لا إثبات دفع؛ لا ضمان"
+  },
+  {
+   "id": "inspections",
+   "name_ar": "فحص مشترك",
+   "decision": "keep",
+   "families": [
+    "inspections"
+   ],
+   "listing_actions": [
+    "inspections",
+    "inspection-template"
+   ],
+   "tables": [
+    "inspection_checklists"
+   ],
+   "routes": [
+    "GET /api/inspections/mine"
+   ],
+   "web": [
+    "frontend/src/components/Novel2Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel2Bits.js"
+   ],
+   "note_ar": "قائمة فحص طرفين؛ ليست شهادة فحص رسمية"
+  },
+  {
+   "id": "market-heat",
+   "name_ar": "حرارة الطلب",
+   "decision": "keep",
+   "families": [
+    "market"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "demand_events",
+    "demand_signal_sent"
+   ],
+   "routes": [
+    "GET /api/market/heat",
+    "GET /api/market/heat/top",
+    "GET /api/market/price-trend"
+   ],
+   "web": [
+    "frontend/src/components/Novel2Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel2Bits.js"
+   ],
+   "note_ar": "صدق أرقام/عتبات متابعة U-046"
+  },
+  {
+   "id": "market-season",
+   "name_ar": "موسم ذكي",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [],
+   "tables": [],
+   "routes": [
+    "GET /api/market/season"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "قوالب موسمية قراءة فقط"
+  },
+  {
+   "id": "possession-renewals",
+   "name_ar": "تجديد الحيازة",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "possession-challenge",
+    "possession-challenge/complete"
+   ],
+   "tables": [
+    "listing_possession",
+    "possession_challenges"
+   ],
+   "routes": [
+    "GET /api/users/me/possession-renewals"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "OCR مؤجل U-087؛ لا ادعاء تحقق آلي"
+  },
+  {
+   "id": "chat-guardian",
+   "name_ar": "حارس المحادثة",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [],
+   "tables": [],
+   "routes": [
+    "POST /api/chat/guardian/check"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "تحذير احتيال قبل الإرسال U-121"
+  },
+  {
+   "id": "waitlist",
+   "name_ar": "قائمة انتظار/طلب قبل النشر",
+   "decision": "keep",
+   "families": [
+    "waitlist"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "waitlist_entries"
+   ],
+   "routes": [
+    "/api/waitlist",
+    "GET /api/waitlist/demand"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "إشارة طلب مجانية"
+  },
+  {
+   "id": "trust-circle",
+   "name_ar": "دائرة الثقة/التوصية",
+   "decision": "keep",
+   "families": [
+    "trust-circle"
+   ],
+   "listing_actions": [
+    "trust-circle"
+   ],
+   "tables": [
+    "trust_vouches"
+   ],
+   "routes": [
+    "POST /api/trust-circle/vouch",
+    "GET /api/listings/{id}/trust-circle"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js",
+    "frontend/src/pages/TrustPage.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js",
+    "mobile/src/screens/TrustScreens.js"
+   ],
+   "note_ar": "توصية اجتماعية؛ إساءة/حلقات متابعة U-097"
+  },
+  {
+   "id": "why-we-warn",
+   "name_ar": "لماذا نحذّرك",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "why-we-warn"
+   ],
+   "tables": [],
+   "routes": [
+    "GET /api/listings/{id}/why-we-warn (remaining-routes)"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "شفافية إشارات خطر"
+  },
+  {
+   "id": "moving-mode",
+   "name_ar": "وضع المغادرة والنقل",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "moving-mode"
+   ],
+   "tables": [
+    "moving_modes"
+   ],
+   "routes": [
+    "GET|PUT|DELETE /api/listings/{id}/moving-mode"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "موعد نهائي/خصم معلن من البائع"
+  },
+  {
+   "id": "follower-offer",
+   "name_ar": "عرض خاص للمتابعين",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "follower-offer"
+   ],
+   "tables": [
+    "follower_offers"
+   ],
+   "routes": [
+    "POST /api/listings/{id}/follower-offer (phase4-offers)"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "خصم معلن؛ لا أولوية مدفوعة"
+  },
+  {
+   "id": "car-timeline",
+   "name_ar": "خط زمني العداد",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "car-timeline"
+   ],
+   "tables": [
+    "car_timelines",
+    "user_car_records",
+    "user_cars"
+   ],
+   "routes": [
+    "GET|PUT /api/listings/{id}/car-timeline"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js",
+    "frontend/src/pages/MyCarsPage.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js",
+    "mobile/src/screens/MyCarsScreen.js"
+   ],
+   "note_ar": "خصوصية تقرير U-099"
+  },
+  {
+   "id": "deal-stories",
+   "name_ar": "قصص صفقات موثقة",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [],
+   "tables": [
+    "deal_stories"
+   ],
+   "routes": [
+    "GET|POST /api/deal-stories"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "قصة بعد صفقة؛ إشراف/خصوصية"
+  },
+  {
+   "id": "inbox-intents",
+   "name_ar": "صندوق وارد مصنف بالنية",
+   "decision": "keep",
+   "families": [
+    "inbox"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "inbox_intents"
+   ],
+   "routes": [
+    "GET /api/inbox/intents"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "تصنيف محادثات"
+  },
+  {
+   "id": "agreement-summary",
+   "name_ar": "ملخص اتفاق قبل اللقاء",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [],
+   "tables": [],
+   "routes": [
+    "GET /api/chat/agreement-summary",
+    "POST /api/chat/agreement-summary/confirm"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "من داخل محادثة (12c) لا معرّفات يدوية كهدف"
+  },
+  {
+   "id": "unit-groups",
+   "name_ar": "وحدة واحدة بطاقة واحدة",
+   "decision": "keep",
+   "families": [
+    "real-estate"
+   ],
+   "listing_actions": [],
+   "tables": [],
+   "routes": [
+    "GET /api/real-estate/unit-groups"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "تجميع وحدات عقارية"
+  },
+  {
+   "id": "licence-no-fee",
+   "name_ar": "إقرار ترخيص/وظيفة بلا رسوم",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "no-fee-job"
+   ],
+   "tables": [
+    "licence_declarations"
+   ],
+   "routes": [
+    "/api/users/me/licence-declaration",
+    "GET /api/listings/{id}/no-fee-job (jobs-routes)"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "إقرار ذاتي لا ترخيص رسمي"
+  },
+  {
+   "id": "listing-translate",
+   "name_ar": "ترجمة الإعلان",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "translate"
+   ],
+   "tables": [
+    "translation_cache"
+   ],
+   "routes": [
+    "POST /api/ai/translate",
+    "/api/listings/{id}/translate"
+   ],
+   "web": [
+    "frontend/src/components/Novel3Bits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/Novel3Bits.js"
+   ],
+   "note_ar": "حصص AI U-061"
+  },
+  {
+   "id": "price-drop-schedule",
+   "name_ar": "تخفيض سعر مجدول",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "price-drop-schedule",
+    "price-drop-schedule/pause",
+    "price-drop-schedule/resume"
+   ],
+   "tables": [
+    "price_drop_schedules"
+   ],
+   "routes": [
+    "/api/users/me/price-drop-schedules"
+   ],
+   "web": [
+    "frontend/src/components/NovelBits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/NovelBitsMobile.js"
+   ],
+   "note_ar": "مجدول مجاني من البائع"
+  },
+  {
+   "id": "wanted-matches",
+   "name_ar": "مطابقة طلبات الشراء",
+   "decision": "keep",
+   "families": [
+    "buy-requests"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "buy_requests",
+    "buy_request_matches",
+    "buy_request_responses"
+   ],
+   "routes": [
+    "/api/buy-requests",
+    "GET /api/buy-requests/mine"
+   ],
+   "web": [
+    "frontend/src/components/NovelBits.js"
+   ],
+   "mobile": [
+    "mobile/src/components/NovelBitsMobile.js"
+   ],
+   "note_ar": "U-035"
+  },
+  {
+   "id": "viewings",
+   "name_ar": "المعاينات وتسجيل الحضور المجاني",
+   "decision": "keep",
+   "families": [
+    "viewings"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "viewing_appointments"
+   ],
+   "routes": [
+    "/api/viewings/",
+    "GET /api/viewings/meeting-points",
+    "POST /api/viewings/{id}/check-in"
+   ],
+   "web": [
+    "frontend/src/pages/ViewingsPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/TrustScreens.js"
+   ],
+   "note_ar": "بلا رهان؛ check-in مجاني فقط"
+  },
+  {
+   "id": "deal-ratings",
+   "name_ar": "تقييم الصفقات",
+   "decision": "keep",
+   "families": [
+    "deal-ratings"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "deal_ratings"
+   ],
+   "routes": [
+    "GET /api/deal-ratings/mine",
+    "PATCH/DELETE /api/deal-ratings/{id}"
+   ],
+   "web": [
+    "frontend/src/pages/TrustPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/TrustScreens.js"
+   ],
+   "note_ar": "تقييم أعمى U-097"
+  },
+  {
+   "id": "seller-offers",
+   "name_ar": "عروض البائع",
+   "decision": "keep",
+   "families": [
+    "seller-offers"
+   ],
+   "listing_actions": [
+    "offer-to-interested"
+   ],
+   "tables": [
+    "seller_offers",
+    "seller_offers_new"
+   ],
+   "routes": [
+    "GET /api/seller-offers/mine"
+   ],
+   "web": [
+    "frontend/src/pages/ReauditGapsPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/ReauditGapsScreen.js"
+   ],
+   "note_ar": "أدوات بائع U-098"
+  },
+  {
+   "id": "collections",
+   "name_ar": "المجموعات المشتركة",
+   "decision": "keep",
+   "families": [
+    "collections"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "collection_items",
+    "collection_members",
+    "shared_collections"
+   ],
+   "routes": [
+    "/api/collections",
+    "GET /api/collections/mine"
+   ],
+   "web": [
+    "frontend/src/pages/AccountCollectionPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/OtherScreens.js"
+   ],
+   "note_ar": "مشاركة قوائم؛ خصوصية أعضاء"
+  },
+  {
+   "id": "giveaway-free",
+   "name_ar": "القسم المجاني/الإهداء",
+   "decision": "keep",
+   "families": [
+    "giveaway",
+    "free-section"
+   ],
+   "listing_actions": [
+    "giveaway/claim"
+   ],
+   "tables": [
+    "giveaway_claims",
+    "giveaway_claims_new"
+   ],
+   "routes": [
+    "GET /api/free-section",
+    "GET /api/giveaway/claims/mine"
+   ],
+   "web": [
+    "frontend/src/pages/FreeSectionPage.js",
+    "frontend/src/pages/EntitiesPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/FreeGrowthScreens.js"
+   ],
+   "note_ar": "مجاني بالكامل؛ بوابة إساءة s32b"
+  },
+  {
+   "id": "trade-ins",
+   "name_ar": "الاستبدال",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [
+    "trade-in"
+   ],
+   "tables": [
+    "trade_ins"
+   ],
+   "routes": [
+    "GET /api/seller/trade-ins",
+    "/api/listings/{id}/trade-in"
+   ],
+   "web": [
+    "frontend/src/pages/ReauditGapsPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/ReauditGapsScreen.js"
+   ],
+   "note_ar": "فرق سعر أوفلاين بين الطرفين"
+  },
+  {
+   "id": "scheduled-renews",
+   "name_ar": "التجديد المجدول",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [],
+   "tables": [
+    "scheduled_renews"
+   ],
+   "routes": [
+    "/api/seller/scheduled-renew",
+    "GET /api/seller/scheduled-renews"
+   ],
+   "web": [
+    "frontend/src/pages/ReauditGapsPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/ReauditGapsScreen.js"
+   ],
+   "note_ar": "مجاني للجميع بعدالة؛ لا ميزة مدفوعة"
+  },
+  {
+   "id": "seriousness",
+   "name_ar": "سجل الجدية واستئنافه",
+   "decision": "keep",
+   "families": [],
+   "listing_actions": [],
+   "tables": [
+    "seriousness_appeals"
+   ],
+   "routes": [
+    "GET /api/users/me/seriousness",
+    "/api/users/me/seriousness/appeals"
+   ],
+   "web": [
+    "frontend/src/pages/TrustPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/TrustSweepScreens.js"
+   ],
+   "note_ar": "عقوبة/استئناف U-097؛ لا حرق عملات"
+  },
+  {
+   "id": "safe-meeting",
+   "name_ar": "قائمة لقاء آمن",
+   "decision": "keep",
+   "families": [
+    "trust"
+   ],
+   "listing_actions": [
+    "meetup-checklist"
+   ],
+   "tables": [
+    "safe_meeting_checklists"
+   ],
+   "routes": [
+    "GET /api/trust/safe-meeting-checklist"
+   ],
+   "web": [
+    "frontend/src/pages/TrustPage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/TrustScreens.js"
+   ],
+   "note_ar": "إرشاد سلامة"
+  },
+  {
+   "id": "listing-stories",
+   "name_ar": "قصص الإعلانات",
+   "decision": "deferred-owner",
+   "families": [],
+   "listing_actions": [],
+   "tables": [],
+   "routes": [
+    "GET /api/listings/stories"
+   ],
+   "web": [
+    "frontend/src/pages/HomePage.js"
+   ],
+   "mobile": [
+    "mobile/src/screens/HomeScreen.js"
+   ],
+   "note_ar": "U-122: دورة حياة/انتهاء/عارض قرار مالك/تنفيذ لاحق؛ لا حذف صامت"
+  },
+  {
+   "id": "wager-stake",
+   "name_ar": "رهان اللقاء/العملات",
+   "decision": "removed",
+   "families": [
+    "wagers",
+    "stakes"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "viewing_stakes"
+   ],
+   "routes": [
+    "410: /api/viewings/{id}/stake",
+    "410: /api/wagers|stakes (no-payments.ts)"
+   ],
+   "web": [],
+   "mobile": [],
+   "note_ar": "مخالف قانون المجانية؛ استرداد legacy فقط phase4-offers؛ الجدول احتفاظ/حذف مالك"
+  },
+  {
+   "id": "showcase",
+   "name_ar": "واجهة عرض مدفوعة showcase",
+   "decision": "removed",
+   "families": [
+    "showcase"
+   ],
+   "listing_actions": [],
+   "tables": [],
+   "routes": [
+    "410: /api/seller/showcase",
+    "410: /api/showcase (no-payments.ts)"
+   ],
+   "web": [],
+   "mobile": [],
+   "note_ar": "ظهور مدفوع ممنوع؛ ترقية بعملات مكتسبة فقط هي البديل المسموح"
+  },
+  {
+   "id": "missions",
+   "name_ar": "المهام/مكافآت المهام",
+   "decision": "removed",
+   "families": [
+    "missions"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "mission_claims"
+   ],
+   "routes": [
+    "410: /api/missions (no-payments.ts)"
+   ],
+   "web": [],
+   "mobile": [],
+   "note_ar": "مكافآت مهام/ترحيب/نشر ممنوعة؛ الجدول احتفاظ/حذف مالك"
+  },
+  {
+   "id": "wallet-payments",
+   "name_ar": "محفظة/مدفوعات/اشتراكات/إعلانات مدفوعة",
+   "decision": "removed",
+   "families": [
+    "wallet",
+    "payments",
+    "payment",
+    "checkout",
+    "billing",
+    "subscriptions",
+    "subscription",
+    "premium",
+    "affiliate",
+    "ads",
+    "topup",
+    "top-up"
+   ],
+   "listing_actions": [],
+   "tables": [
+    "ads",
+    "ad_events",
+    "coins_community_pool",
+    "coins_community_pool_ledger"
+   ],
+   "routes": [
+    "410: /api/wallet|payments|checkout|billing|subscriptions|premium|affiliate|ads|topup"
+   ],
+   "web": [
+    "frontend/src/App.js (/wallet -> /coins redirect)"
+   ],
+   "mobile": [
+    "mobile/src/screens/CoinsScreen.js"
+   ],
+   "note_ar": "عملات مكتسبة بالإحالة فقط (allowlist no-payments.ts)؛ جداول legacy احتفاظ/حذف مالك"
+  }
+ ],
+ "core_families": [
+  "_metrics",
+  "account",
+  "admin",
+  "agent",
+  "ai",
+  "analytics",
+  "auctions",
+  "auth",
+  "blocks",
+  "chat",
+  "cloudinary",
+  "coins",
+  "compare",
+  "contact",
+  "cron",
+  "deals",
+  "discovery",
+  "economy",
+  "favorites",
+  "following",
+  "geo",
+  "health",
+  "hidden-listings",
+  "kyc",
+  "listing-offers",
+  "listings",
+  "locations",
+  "mcp",
+  "media",
+  "meta",
+  "notification-mutes",
+  "notifications",
+  "price-alerts",
+  "push",
+  "referral",
+  "reports",
+  "search",
+  "seller",
+  "seller-entities",
+  "seo",
+  "site",
+  "support",
+  "telegram",
+  "tools",
+  "users",
+  "valuation",
+  "verify",
+  "voice",
+  "watches",
+  "ws"
+ ],
+ "core_listing_actions": [
+  "appeal",
+  "applications",
+  "archive",
+  "boost",
+  "boost/quote",
+  "click",
+  "comments",
+  "confirm-availability",
+  "contact",
+  "copy",
+  "discovery-profile",
+  "mark-sold",
+  "moderate",
+  "neighbors",
+  "offers",
+  "pause",
+  "price-position",
+  "publish",
+  "quality-score",
+  "questions",
+  "reconfirm",
+  "reel-view",
+  "renew",
+  "republish",
+  "restore",
+  "resume",
+  "reveal-contact",
+  "risk-preview",
+  "screening-questions",
+  "share-pack",
+  "shares",
+  "similar",
+  "suggest-price",
+  "valuation",
+  "view"
+ ],
+ "core_tables": [
+  "account_ban_appeals",
+  "admin_appeals",
+  "admin_controls",
+  "ai_assistant_messages",
+  "ai_usage_events",
+  "analytics_events",
+  "apple_native_replays",
+  "auction_room_messages",
+  "auction_room_presence",
+  "auctions",
+  "audit_log",
+  "audit_log_new",
+  "auth_rate_events",
+  "auth_tokens",
+  "auth_tokens_s10",
+  "banned_words",
+  "bids",
+  "blocks",
+  "call_signals",
+  "calls",
+  "categories",
+  "chat_block_allowlist",
+  "chat_block_events",
+  "coins_ledger",
+  "coins_ledger_new",
+  "compare_sets",
+  "contact_messages",
+  "conversation_participants",
+  "conversations",
+  "countries",
+  "data_integrity_runs",
+  "dialect_candidates",
+  "economy_config",
+  "employer_profiles",
+  "favorite_folder_items",
+  "favorite_folders",
+  "favorites",
+  "follows",
+  "fraud_alerts",
+  "hidden_listings",
+  "identities",
+  "indexnow_submissions",
+  "job_applications",
+  "kyc_submissions",
+  "listing_appeals",
+  "listing_comments",
+  "listing_contact_reveals",
+  "listing_counter_events",
+  "listing_drafts",
+  "listing_impressions",
+  "listing_media_url_hashes",
+  "listing_offers",
+  "listing_offers_new",
+  "listing_questions",
+  "listing_shares",
+  "listings",
+  "location_follows",
+  "location_shares",
+  "locations",
+  "media_assets",
+  "media_cleanup_log",
+  "media_dhash_bands",
+  "message_hidden",
+  "message_pins",
+  "message_reactions",
+  "message_stars",
+  "messages",
+  "mfa_challenges",
+  "mfa_recovery_codes",
+  "monitoring_snapshots",
+  "native_token_replays",
+  "notification_broadcast_jobs",
+  "notification_deliveries",
+  "notification_deliveries_new",
+  "notification_mutes",
+  "notification_mutes_new",
+  "notification_preferences",
+  "notification_schedules",
+  "notification_templates",
+  "notifications",
+  "otp_challenges",
+  "outbox",
+  "phase5_visitor_events",
+  "phone_verifications",
+  "price_alerts",
+  "push_subscriptions",
+  "recent_view_prefs",
+  "recent_views",
+  "reel_views",
+  "referral_events",
+  "referral_opens",
+  "referral_profiles",
+  "reports",
+  "s15_alert_queue",
+  "saved_searches",
+  "search_events",
+  "search_history",
+  "search_synonyms",
+  "search_term_votes",
+  "search_terms",
+  "seller_auto_replies",
+  "seller_entities",
+  "seller_entity_audit",
+  "seller_entity_members",
+  "seller_events",
+  "seller_import_runs",
+  "seller_lead_states",
+  "seller_ratings",
+  "seller_team_audit",
+  "seller_team_members",
+  "seo_guides",
+  "seo_settings",
+  "seo_snapshots",
+  "seo_static_pages",
+  "sessions",
+  "share_opens",
+  "store_slug_history",
+  "support_ticket_attachments",
+  "support_ticket_messages",
+  "support_tickets",
+  "telegram_login_nonces",
+  "trust_identity_verifications",
+  "user_last_search",
+  "user_mfa",
+  "user_presence",
+  "user_resumes",
+  "user_storefronts",
+  "users",
+  "verification_reviews",
+  "watches"
+ ]
+}
