@@ -2486,7 +2486,7 @@ async def send_daily_digest_to(user_id: str, *,
     # Smoke15-C: listing titles are seller free text in an HTML email.
     rows = "".join([
         f'<tr><td style="padding:8px;border-bottom:1px solid #E8F2FA">{html_escape(str(l.get("title") or "")[:50], quote=True)}</td>'
-        f'<td style="padding:8px;text-align:center;border-bottom:1px solid #E8F2FA">👁 {int(_views(l))}</td></tr>'
+        f'<td style="padding:8px;text-align:center;border-bottom:1px solid #E8F2FA">{int(_views(l))}</td></tr>'
         for l in top
     ])
 
@@ -6450,7 +6450,7 @@ async def test_push(response: Response, user: dict = Depends(get_current_user)):
             _PUSH_TEST_LAST.pop(k, None)
     res = await _send_push(
         db, [user["id"]],
-        title="🔔 إشعار تجريبي",
+        title="إشعار تجريبي",
         body="تم تفعيل الإشعارات على هذا الجهاز بنجاح",
         url="/profile",
         data={"type": "test"},
@@ -7380,14 +7380,14 @@ async def price_badge(listing_id: str):
     if p < p25:
         return {"badge": "deal", "label": "صفقة ممتازة",
                 "sub": f"أقل من 75% من إعلانات مماثلة (متوسط السوق {int(avg):,})",
-                "color": "emerald", "icon": "🔥", "samples": len(prices)}
+                "color": "emerald", "icon": "", "samples": len(prices)}
     if p > p75:
         return {"badge": "high", "label": "سعر مرتفع",
                 "sub": f"أعلى من 75% من إعلانات مماثلة (متوسط السوق {int(avg):,})",
-                "color": "amber", "icon": "⚡", "samples": len(prices)}
+                "color": "amber", "icon": "", "samples": len(prices)}
     return {"badge": "fair", "label": "سعر مناسب",
             "sub": f"ضمن متوسط السوق ({int(avg):,})",
-            "color": "blue", "icon": "✓", "samples": len(prices)}
+            "color": "blue", "icon": "", "samples": len(prices)}
 
 
 # ============================================================
@@ -7757,11 +7757,11 @@ async def get_my_referral(user: dict = Depends(get_current_user)):
     referral_events = [{k: v for k, v in x.items() if k not in ("invitee_id", "inviter_code")} for x in referral_events]
     badge = None
     if invited >= 25:
-        badge = "موثّق ذهبي ⭐"
+        badge = "موثّق ذهبي"
     elif invited >= 10:
-        badge = "موثّق فضي 🥈"
+        badge = "موثّق فضي"
     elif invited >= 5:
-        badge = "موثّق برونزي 🥉"
+        badge = "موثّق برونزي"
     next_m = 5 if invited < 5 else (10 if invited < 10 else (25 if invited < 25 else (50 if invited < 50 else None)))
     return {"code": code, "invited_count": invited, "badge": badge, "next_milestone": next_m, "reward_points": reward_points, "qualified_count": len(_all_events), "events": referral_events}
 
@@ -8380,6 +8380,38 @@ async def listing_quality_score(body: QualityScoreIn, response: Response,
     result = _quality_for(draft, country_code)
     return {**result, "country_code": country_code,
             "category": category or None, "subcategory": subcategory}
+
+
+class DuplicateCheckIn(QualityScoreIn):
+    listing_id: Optional[str] = Field(default=None, max_length=128)
+
+
+@api.post("/listings/duplicate-check")
+async def listing_duplicate_check(
+        body: DuplicateCheckIn, response: Response,
+        user: dict = Depends(get_current_user)):
+    """Pre-publish duplicate warning against the seller's OWN live
+    listings only (advisory; never blocks publishing, never reads
+    other sellers' listings). Bounded scan of the newest 200 own
+    rows in the active country."""
+    _private_no_store(response)
+    country_code = _require_active_country(
+        user, body.country_code, action="فحص تكرار الإعلان")
+    category = resolve_category_key(
+        str(body.category or "").strip().lower()) \
+        if body.category else ""
+    rows = await db.listings.find(
+        {"user_id": user["id"], **_own_country_clause(country_code),
+         "status": {"$in": ["active", "pending"]}},
+        {"_id": 0, "id": 1, "title": 1, "category": 1, "price": 1,
+         "city": 1, "status": 1, "moderation": 1, "is_demo": 1},
+    ).sort([("created_at", -1), ("id", -1)]).limit(200).to_list(
+        length=200)
+    matches = _seller_ops.duplicate_candidates(
+        {"title": body.title, "category": category,
+         "price": body.price, "city": body.city,
+         "listing_id": body.listing_id}, rows)
+    return {"matches": matches, "country_code": country_code}
 
 
 
@@ -14668,6 +14700,24 @@ async def seller_dashboard(response: Response,
          "appeal_status": 1, "images": {"$slice": 1}}).sort(
         [("rejected_at", -1), ("created_at", -1)]).limit(5).to_list(
         length=5)
+    attention_rows = await db.listings.find(
+        {**own, "status": "active",
+         "moderation": {"$in": ["approved", None]},
+         "seller_banned": {"$ne": True}, "is_demo": {"$ne": True}},
+        {"_id": 0, "id": 1, "title": 1, "status": 1, "moderation": 1,
+         "created_at": 1, "expires_at": 1, "views": 1,
+         "quality_score": 1, "images": 1}).sort(
+        [("created_at", 1), ("id", 1)]).limit(50).to_list(length=50)
+    needs_attention = []
+    for _row in attention_rows:
+        _reasons = _seller_ops.attention_reasons(_row, now)
+        if _reasons:
+            needs_attention.append({
+                "id": _row.get("id"), "title": _row.get("title"),
+                "reasons": _reasons,
+                "views": _safe_int(_row.get("views"))})
+        if len(needs_attention) >= 5:
+            break
     quality_count = int(agg.get("quality_count") or 0)
     cfg = await _economy_config()
     try:
@@ -14706,6 +14756,7 @@ async def seller_dashboard(response: Response,
             "featured_limit": _coins_eco.concurrent_limit(cfg, level),
         },
         "reports_on_my_listings": reports_own,
+        "profile_completeness": _seller_ops.profile_completeness(user),
         "appeals": {"pending": await db.listing_appeals.count_documents(
             {"user_id": user["id"], "country_code": active_cc,
              "status": "pending"})},
@@ -14716,6 +14767,7 @@ async def seller_dashboard(response: Response,
                 "days_left": _trust.days_left(r, now),
             } for r in expiring_rows],
             "reconfirm_due": due_items[:5],
+            "needs_attention": needs_attention,
             "rejected": [{
                 "id": r.get("id"), "title": r.get("title"),
                 "rejection_reason_code": r.get("rejection_reason_code"),
@@ -24225,7 +24277,7 @@ async def delete_chat_message(message_id: str, user: dict = Depends(get_current_
 # Each (user_id, message_id) pair can hold at most one reaction. Sending the
 # same emoji twice removes it (toggle). Sending a different emoji replaces.
 # Reactions are stored INSIDE the message document as a `reactions` dict:
-#   { "❤️": ["userA_id"], "👍": ["userB_id", "userC_id"] }
+#   { "<heart>": ["userA_id"], "<thumbs-up>": ["userB_id", "userC_id"] }
 # This keeps reads cheap (no separate collection join) and writes atomic.
 # ---------------------------------------------------------------------------
 class ReactionIn(BaseModel):
@@ -33240,8 +33292,8 @@ async def admin_notification_test(user: dict = Depends(require_admin)):
     """Send a quick test notification (in-app + push) to the calling admin so
     they can verify the full pipeline (DB insert → Expo Push → Web Push) end
     to end without spamming users."""
-    title = "🔔 إشعار تجريبي من لوحة الأدمن"
-    body = "إذا وصلك هذا الإشعار، فإن نظام الإشعارات يعمل بشكل سليم ✅"
+    title = "إشعار تجريبي من لوحة الأدمن"
+    body = "إذا وصلك هذا الإشعار، فإن نظام الإشعارات يعمل بشكل سليم"
     now = datetime.now(timezone.utc).isoformat()
     route = "/admin"
     _admin_cc = country_code_or_default(user.get("country_code"), "SA")
@@ -34109,21 +34161,21 @@ class NotificationTemplateIn(BaseModel):
 _BUILTIN_TEMPLATES = [
     {"id": "builtin:new-listings", "builtin": True,
      "name": "إعلانات جديدة في بلدك",
-     "title": "🆕 إعلانات جديدة بانتظارك",
+     "title": "إعلانات جديدة بانتظارك",
      "body": "تصفح أحدث الإعلانات في بلدك واعثر على صفقتك القادمة",
      "target": "country", "country_code": None, "category": None,
      "inactive_days": None, "user_id": None, "url": "/",
      "image": None, "recurrence": "none"},
     {"id": "builtin:publish", "builtin": True,
      "name": "دعوة نشر إعلان",
-     "title": "📣 انشر إعلانك مجاناً",
+     "title": "انشر إعلانك مجاناً",
      "body": "عندك شيء للبيع؟ انشره الآن مجاناً ليصل لمشترين في بلدك",
      "target": "all", "country_code": None, "category": None,
      "inactive_days": None, "user_id": None, "url": "/post",
      "image": None, "recurrence": "none"},
     {"id": "builtin:deals", "builtin": True,
      "name": "صفقات اليوم",
-     "title": "🔥 صفقات اليوم",
+     "title": "صفقات اليوم",
      "body": "اكتشف أفضل عروض اليوم قبل أن تنتهي",
      "target": "all", "country_code": None, "category": None,
      "inactive_days": None, "user_id": None, "url": "/deals",
@@ -43632,9 +43684,9 @@ STATIC_PAGES = {
     },
     'contact': {
         'title': 'تواصل معنا',
-        'body': 'للأعمال والإعلان وطلبات الشراكة:\n\n📧 contact@shaary.net\n📧 support@shaary.net\n🌐 الموقع: shaary.net\n\n💬 آلية التواصل: نرد على رسائلكم خلال 24-48 ساعة.',
+        'body': 'للأعمال والإعلان وطلبات الشراكة:\n\ncontact@shaary.net\nsupport@shaary.net\nالموقع: shaary.net\n\nآلية التواصل: نرد على رسائلكم خلال 24-48 ساعة.',
         'title_en': 'Contact Us',
-        'body_en': 'For business, advertising and partnership requests:\n\n📧 contact@shaary.net\n📧 support@shaary.net\n🌐 Website: shaary.net\n\n💬 We reply to your messages within 24-48 hours.',
+        'body_en': 'For business, advertising and partnership requests:\n\ncontact@shaary.net\nsupport@shaary.net\nWebsite: shaary.net\n\nWe reply to your messages within 24-48 hours.',
     },
 }
 # --- END generated STATIC_PAGES ---
@@ -45929,9 +45981,9 @@ async def startup():
     }
     for k, advice in _env_advice.items():
         if not os.environ.get(k, "").strip():
-            logger.warning(f"[env] ⚠️  {k} is NOT set — {advice}")
+            logger.warning(f"[env]  {k} is NOT set — {advice}")
         else:
-            logger.info(f"[env] ✅ {k} configured")
+            logger.info(f"[env] {k} configured")
 
     try:
         # Probe Mongo with a short timeout — if it fails we still come up so
