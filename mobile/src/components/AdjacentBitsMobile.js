@@ -1035,7 +1035,7 @@ export function AdjacentModeFieldMobile(props) {
         safeGet(rental, "min_condition_photos"), 0, 50, 3);
     const videoEnabled = safeGet(shortVideo, "enabled") === true;
     const videoDuration = clampOf(
-        safeGet(shortVideo, "duration_seconds"), 1, 90, 30);
+        safeGet(shortVideo, "duration_seconds"), 1, 60, 30);
     const cleanCategories = listOf(categories, 200, 50)
         .map((c) => {
             const r = recOf(c);
@@ -1226,7 +1226,7 @@ export function AdjacentModeFieldMobile(props) {
                             : { enabled: true,
                                 duration_seconds: clampOf(
                                     safeGet(sv, "duration_seconds"),
-                                    1, 90, 30) },
+                                    1, 60, 30) },
                     };
                 })}>
                 <Text style={s.checkMark} accessibilityRole="text"
@@ -1251,7 +1251,7 @@ export function AdjacentModeFieldMobile(props) {
                             short_video: { ...spreadOf(
                                     safeGet(f, "short_video")),
                                 duration_seconds:
-                                    clampOf(v, 1, 90, 30) },
+                                    clampOf(v, 1, 60, 30) },
                         }))} style={s.input} />
                 </View>
             )}
