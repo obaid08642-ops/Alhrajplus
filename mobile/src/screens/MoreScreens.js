@@ -5,7 +5,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { SUPPORT_EMAIL, CONTACT_EMAIL } from "../siteConfig";
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert } from "react-native";
-import api from "../api";
+import api, { formatApiError } from "../api";
 import { theme, shadow } from "../theme";
 import { useI18n, stripStatusEmoji } from "../I18nContext";
 import { useAuth } from "../AuthContext";
@@ -75,7 +75,7 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
   try { navigation?.navigate?.(route, params); } catch {}
 };
 
-const NAV_ROUTES = ["CategoryListings", "ListingDetail", "Login", "SavedSearches", "Following", "MfaSecurity", "Sessions", "PriceAlerts", "MyCars", "StorefrontSettings", "CallHistory", "Support", "NotifSettings", "Notifications", "StaticPage", "SavedSearchResults", "SellerProfile"];
+const NAV_ROUTES = ["CategoryListings", "ListingDetail", "Login", "SavedSearches", "Following", "MfaSecurity", "Sessions", "AccountSettings", "PriceAlerts", "MyCars", "StorefrontSettings", "CallHistory", "Support", "NotifSettings", "Notifications", "StaticPage", "SavedSearchResults", "SellerProfile"];
 
 const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
   surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
@@ -337,36 +337,14 @@ export function SettingsScreen({
   const authCtx = recOf(useAuth());
   const user = authCtx.user || null;
   const logout = fnOf(authCtx.logout);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  // In-app account deletion (store requirement): confirm, then file
-  // the same deletion request the web settings page files. The
-  // backend soft-deletes and revokes every session immediately;
-  // final erasure follows within the 48h admin-review window, so
-  // the local session must be cleared on success.
+  // In-app account deletion (store requirement) lives in account
+  // settings, where the server re-authentication proof (password /
+  // OTP-or-email code / MFA, emailed confirmation for social-only
+  // accounts) is collected before the 48h-cancel deletion request.
+  // This entry only navigates there; it never files a confirm-only
+  // deletion request.
   const requestAccountDeletion = () => {
-    Alert.alert(t("طلب حذف الحساب"), t("سيتم إرسال طلب حذف حسابك لمراجعته من الإدارة، ولن يُحذف فوراً. هل أنت متأكد؟"), [{
-      text: t("إلغاء"),
-      style: "cancel"
-    }, {
-      text: t("تأكيد"),
-      style: "destructive",
-      onPress: async () => {
-        if (deleteBusy) return;
-        setDeleteBusy(true);
-        try {
-          // Backend contract requires explicit { confirm: true }
-          // (400 confirmation_required otherwise); the destructive
-          // confirm above is that confirmation.
-          await api.post("/auth/request-account-deletion", { confirm: true });
-          await logout();
-          Alert.alert(t("طلب حذف الحساب"), t("تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة."));
-        } catch (_) {
-          Alert.alert(t("طلب حذف الحساب"), t("تعذر إرسال الطلب"));
-        } finally {
-          setDeleteBusy(false);
-        }
-      }
-    }]);
+    goNav(navigation, "AccountSettings");
   };
 
   const LANG_LABELS = {
@@ -391,7 +369,7 @@ export function SettingsScreen({
                     <Globe size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("اللغة")}: {labelOf(LANG_LABELS, lang, t("اللغة"))}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => setCountryOpen(true)} testID="mobile-country-switcher-settings">
-                    <Flag size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("الدولة")}: {textOf(country.flag, 8)} {textOf(country.name_ar || country.name, 80) || t("غير محددة")}</Text>
+                    <Flag size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("دولة التصفح")}: {textOf(country.flag, 8)} {textOf(country.name_ar || country.name, 80) || t("غير محددة")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "SavedSearches")}>
                     <Search size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("الأبحاث المحفوظة")}</Text>
@@ -399,6 +377,7 @@ export function SettingsScreen({
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Following")}>
                     <Users size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("متابعاتي")}</Text>
                 </TouchableOpacity>
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "AccountSettings")} testID="mobile-account-settings"><User size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("إعدادات الحساب")}</Text></TouchableOpacity>}
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MfaSecurity")} testID="mobile-mfa-settings"><Settings size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("التحقق بخطوتين")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Sessions")} testID="mobile-sessions-settings"><ShieldCheck size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("جلسات تسجيل الدخول")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "PriceAlerts")} testID="mobile-price-alerts-settings"><Bell size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("تنبيهات الأسعار")}</Text></TouchableOpacity>
@@ -438,12 +417,18 @@ export function SettingsScreen({
                     <Text style={s.menuLabel}>{t("تواصل معنا")}</Text>
                 </TouchableOpacity>
                 {user && !user.email_verified && <TouchableOpacity style={s.menuItem} testID="mobile-resend-verification" onPress={() => onceAsync("resend-verification", async () => {
-                    try { await api.post("/auth/resend-verification"); Alert.alert(t("إعادة إرسال بريد التحقق"), t("تم")); }
-                    catch (_) { Alert.alert(t("إعادة إرسال بريد التحقق"), t("تعذر تنفيذ الإجراء")); }
+                    try {
+                      const res = await api.post("/auth/resend-verification", { email: textOf(user.email, 254).trim() });
+                      const data = recOf(recOf(res).data);
+                      Alert.alert(t("إعادة إرسال بريد التحقق"),
+                        data.already_verified === true ? t("بريدك موثّق بالفعل")
+                        : data.sent === false ? t("تعذر إرسال بريد التحقق") : t("تم"));
+                    }
+                    catch (e) { Alert.alert(t("إعادة إرسال بريد التحقق"), formatApiError(e)); }
                 })}>
                     <Bell size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
                 </TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={requestAccountDeletion} disabled={deleteBusy} testID="mobile-delete-account">
+                {user && <TouchableOpacity style={s.menuItem} onPress={requestAccountDeletion} testID="mobile-delete-account">
                     <Trash2 size={17} color="#EF4444" /><Text style={[s.menuLabel, { color: "#EF4444" }]}>{t("طلب حذف الحساب")}</Text>
                 </TouchableOpacity>}
             </View>
@@ -464,7 +449,7 @@ export function SettingsScreen({
             <Modal visible={countryOpen} transparent animationType="fade" onRequestClose={() => setCountryOpen(false)}>
                 <TouchableOpacity activeOpacity={1} onPress={() => setCountryOpen(false)} style={s.modalBg}>
                     <View style={s.sheet}>
-                        <Text style={s.sheetTitle}>{t("اختر الدولة")}</Text>
+                        <Text style={s.sheetTitle}>{t("اختر دولة التصفح")}</Text>
                         <ScrollView style={{ maxHeight: 360 }}>
                             {countries.map((c) => (
                                 <TouchableOpacity key={idOf(c.code)} style={[s.sheetRow, idOf(c.code) === idOf(country.code) && s.sheetRowActive]} onPress={async () => { await setCountry(idOf(c.code)); setCountryOpen(false); }} testID={`country-opt-${idOf(c.code)}`}>
@@ -499,11 +484,11 @@ export function MfaSecurityScreen({ navigation }) {
   }, [t, user]);
   useEffect(() => { load(); }, [load]);
   const enroll = async () => { if (busy) return; setBusy(true); /* double-tap act guard */ setNotice(""); try { const res = await api.post("/auth/mfa/enroll", currentPassword ? { current_password: textOf(currentPassword, 256) } : {}); setCurrentPassword(""); setSetup(recOf(recOf(res).data)); } catch (e) { setNotice(t("تعذر بدء التحقق الثنائي")); } finally { setBusy(false); } };
-  const verify = async () => { if (busy || !textOf(code, 12).trim()) return; setBusy(true); setNotice(""); try { const res = await api.post("/auth/mfa/enroll/verify", { code: textOf(code, 12).trim() }); setSetup({ ...recOf(setup), recovery_codes: stringsOf(recOf(recOf(res).data).recovery_codes, 64) }); setCode(""); await load(); } catch (e) { setNotice(t("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
-  const disable = async () => { if (busy || !textOf(code, 12).trim()) return; setBusy(true); setNotice(""); try { await api.post("/auth/mfa/disable", { code: textOf(code, 12).trim() }); setSetup(null); setNewRecoveryCodes(null); setCode(""); await load(); setNotice(t("تم تعطيل التحقق الثنائي. سجّل الدخول مجددًا.")); } catch (e) { setNotice(t("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
+  const verify = async () => { if (busy || !textOf(code, 12).trim()) return; setBusy(true); setNotice(""); try { const res = await api.post("/auth/mfa/enroll/verify", { code: textOf(code, 12).trim() }); setSetup({ ...recOf(setup), recovery_codes: stringsOf(recOf(recOf(res).data).recovery_codes, 64) }); setCode(""); await load(); } catch (e) { setNotice(formatApiError(e)); } finally { setBusy(false); } };
+  const disableConfirmed = async () => { if (busy || !textOf(code, 12).trim()) return; setBusy(true); setNotice(""); try { await api.post("/auth/mfa/disable", { code: textOf(code, 12).trim() }); setSetup(null); setNewRecoveryCodes(null); setCode(""); await load(); setNotice(t("تم تعطيل التحقق الثنائي. سجّل الدخول مجددًا.")); } catch (e) { setNotice(formatApiError(e)); } finally { setBusy(false); } };
   // POST /auth/mfa/recovery-codes {code} — rotates the whole set; the old
   // codes stop working immediately, so this needs the current TOTP code.
-  const regenerateRecoveryCodes = async () => {
+  const regenerateConfirmed = async () => {
     if (!recoveryCode.trim() || busy) return;
     setBusy(true); setNotice("");
     try {
@@ -512,10 +497,33 @@ export function MfaSecurityScreen({ navigation }) {
       setRecoveryCode("");
       await load();
     } catch (e) {
-      setNotice(t("رمز التحقق غير صحيح"));
+      setNotice(formatApiError(e));
     } finally { setBusy(false); }
   };
+  const disable = () => {
+    if (busy || !textOf(code, 12).trim()) return;
+    Alert.alert(t("تعطيل التحقق بخطوتين"), t("ستفقد حماية إضافية لحسابك وستحتاج تسجيل الدخول مجددًا. هل أنت متأكد؟"), [
+      { text: t("إلغاء"), style: "cancel" },
+      { text: t("تعطيل"), style: "destructive", onPress: disableConfirmed },
+    ]);
+  };
+  const regenerateRecoveryCodes = () => {
+    if (!recoveryCode.trim() || busy) return;
+    Alert.alert(t("إنشاء رموز استرداد جديدة"), t("ستُلغى رموز الاسترداد القديمة فورًا. هل أنت متأكد؟"), [
+      { text: t("إلغاء"), style: "cancel" },
+      { text: t("إنشاء"), style: "destructive", onPress: regenerateConfirmed },
+    ]);
+  };
+  const openOtpauth = async () => {
+    const uri = textOf(recOf(setup).otpauth_url || recOf(setup).otpauth_uri, 2048);
+    if (!uri.startsWith("otpauth://")) return;
+    try { await Linking.openURL(uri); }
+    catch (_) { setNotice(t("تعذر فتح تطبيق المصادقة. أدخل المفتاح يدويًا.")); }
+  };
   const shownCodes = stringsOf(recOf(setup).recovery_codes, 64).length ? stringsOf(recOf(setup).recovery_codes, 64) : stringsOf(newRecoveryCodes, 64);
+  const shareRecoveryCodes = async () => {
+    try { await Share.share({ message: shownCodes.join("\n") }); } catch (_) {}
+  };
   if (!user) return (<View testID="mfa-security-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="mfa-security-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "MfaSecurity" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
@@ -533,12 +541,14 @@ export function MfaSecurityScreen({ navigation }) {
         <View style={s.enableBioBox} testID="mobile-mfa-recovery-codes">
           <Text style={s.enableBioText}>{t("احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.")}</Text>
           <Text selectable style={s.staticBody}>{shownCodes.join("\n")}</Text>
+          <TouchableOpacity onPress={shareRecoveryCodes} testID="mobile-mfa-recovery-share" accessibilityRole="button"><Text style={[s.staticBody, { color: safeColors.primary, fontWeight: "900" }]}>{t("نسخ أو تنزيل رموز الاسترداد")}</Text></TouchableOpacity>
         </View>
       ) : null}
       {setup && !setup.recovery_codes ? (
         <View style={s.enableBioBox}>
           <Text style={s.enableBioText}>{t("أضف المفتاح التالي في تطبيق المصادقة ثم أدخل الرمز:")}</Text>
           <Text selectable style={s.staticBody}>{textOf(setup.secret, 128)}</Text>
+          {textOf(setup.otpauth_url || setup.otpauth_uri, 2048).startsWith("otpauth://") ? <TouchableOpacity onPress={openOtpauth} testID="mobile-mfa-otpauth-open" accessibilityRole="button"><Text style={[s.staticBody, { color: safeColors.primary, fontWeight: "900" }]}>{t("فتح في تطبيق المصادقة")}</Text></TouchableOpacity> : null}
           <TextInput placeholder={t("رمز من 6 أرقام")} value={code} onChangeText={(v) => setCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} style={s.input} testID="mobile-mfa-enroll-code" />
           <TouchableOpacity onPress={verify} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll-verify"><Text style={s.btnText}>{t("تأكيد وتفعيل")}</Text></TouchableOpacity>
         </View>

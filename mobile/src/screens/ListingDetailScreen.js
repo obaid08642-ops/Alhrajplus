@@ -3,7 +3,7 @@ import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, A
 import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, MoreHorizontal, Tag, Box, CalendarClock, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import api from "../api";
+import api, { formatApiError } from "../api";
 import { SITE_URL } from "../siteConfig";
 import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
@@ -101,7 +101,7 @@ const safeParse = (v, fallback) => { // corrupt storage: fallback, never throw
   try { const r = JSON.parse(textOf(v, 2000000) || "null"); return r ?? fallback; }
   catch { return fallback; }
 };
-const detailOf = (e) => textOf(recOf(recOf(recOf(e).response).data).detail, 500); // safe error, no raw e.response
+const detailOf = (e) => { try { return formatApiError(e); } catch (_) { return ""; } }; // S10: translated, never raw English detail
 const detailRecOf = (e) => recOf(recOf(recOf(recOf(e).response).data).detail);
 const statusOf = (e) => countOf(recOf(recOf(e).response).status);
 const urlOf = (v) => { // scheme whitelist: unknown never opened raw
@@ -372,7 +372,12 @@ export default function ListingDetailScreen({
   };
   const toggleFav = async () => {
     if (!tapGuard("listing-fav")) return; // double-tap guard
-    if (!user) { goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } }); return; }
+    if (!user) {
+      const pending = createPendingAction("comment", { listingId: id, sellerId: listing?.seller?.id });
+      if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
+      goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id, resume: "comment" } });
+      return;
+    }
     const previous = fav;
     setFav(!previous);
     try {
@@ -387,7 +392,12 @@ export default function ListingDetailScreen({
   };
   const submitComment = async () => {
     if (commentBusy || !tapGuard("listing-comment")) return; // double-tap guard
-    if (!user) { goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } }); return; }
+    if (!user) {
+      const pending = createPendingAction("comment", { listingId: id, sellerId: listing?.seller?.id });
+      if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
+      goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id, resume: "comment" } });
+      return;
+    }
     const text = commentText.trim();
     if (!text) return;
     setCommentBusy(true); setCommentError("");
@@ -583,11 +593,15 @@ export default function ListingDetailScreen({
   // an account; stash the pending action so login resumes here
   // instead of dropping the intent (guestGate.js, #397).
   const gateGuest = (action) => {
-    const gate = guestGate(action, user, { listingId: listing?.id || id });
+    const context = { listingId: listing?.id || id, sellerId: listing?.seller?.id };
+    const gate = guestGate(action, user, context);
     if (!gate.requiresAuth) return false;
-    const pending = createPendingAction(action, { listingId: listing?.id || id });
+    const pending = createPendingAction(action, context);
     if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
-    goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } });
+    goNav(navigation, "Login", {
+      returnTo: "ListingDetail",
+      returnParams: { id, resume: action },
+    });
     return true;
   };
   const revealNumber = async () => {
@@ -633,6 +647,32 @@ export default function ListingDetailScreen({
       seller_name: listing.seller.name, listing,
     });
   };
+  // Resume-after-login (S10): the guest's exact action replays once
+  // — reveal shows the number, comment scrolls to the composer,
+  // contact opens the seller chat. Guarded by a ref so a re-render
+  // or focus change never replays it.
+  const resumeDoneRef = useRef("");
+  useEffect(() => {
+    const resume = recOf(recOf(route).params)?.resume;
+    if (!user || !listing || typeof resume !== "string") return;
+    const key = `${listing.id}:${resume}`;
+    if (resumeDoneRef.current === key) return;
+    if (resume === "reveal_number") {
+      resumeDoneRef.current = key;
+      revealNumber();
+    } else if (resume === "comment") {
+      if (commentsY == null) return;
+      resumeDoneRef.current = key;
+      const timer = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, commentsY - 24), animated: true }), 150);
+      return () => clearTimeout(timer);
+    } else if (resume === "contact") {
+      resumeDoneRef.current = key;
+      openChat();
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, listing?.id, commentsY, recOf(recOf(route).params)?.resume]);
+
   const reportListing = () => setReportDialog({ kind: "listing" });
   return <View style={[styles.wrap, { backgroundColor: palette.bg }]} {...listingSwipeResponder.panHandlers}>
         <ReportDialogMobile visible={!!reportDialog}

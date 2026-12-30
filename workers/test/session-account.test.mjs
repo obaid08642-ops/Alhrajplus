@@ -408,14 +408,25 @@ test('PUT profile: basics update, country explicit supported only', async () => 
   assert.equal(res.status, 200);
   assert.equal(res.body.name, 'New Name');
   assert.equal(res.body.language, 'en');
-  assert.equal(res.body.country_code, 'EG');
+  // S10: country_code is browse-only; the account country stays SA.
+  assert.equal(res.body.country_code, 'SA');
+  assert.equal(res.body.browse_country_code, 'EG');
   assert.equal(res.body.presence_visibility, 'nobody');
   // Unsupported country: 400, no substitution, stored value untouched.
   const auth2 = { ...auth, user: await store.getUserById('user-1') };
   const bad = await handleUpdateProfile(deps(store), auth2, { country_code: 'US' }, NOW + 6);
   assert.equal(bad.status, 400);
   assert.equal(bad.body.code, 'unsupported_country');
-  assert.equal((await store.getUserById('user-1')).country_code, 'EG');
+  assert.equal((await store.getUserById('user-1')).country_code, 'SA');
+  // Account transfer needs the explicit confirmation, then it moves.
+  const unconfirmed = await handleUpdateProfile(deps(store), auth2,
+    { account_country_code: 'EG' }, NOW + 7);
+  assert.equal(unconfirmed.status, 400);
+  assert.equal(unconfirmed.body.code, 'country_transfer_confirmation_required');
+  const moved = await handleUpdateProfile(deps(store), auth2,
+    { account_country_code: 'EG', confirm_country_transfer: true }, NOW + 8);
+  assert.equal(moved.status, 200);
+  assert.equal(moved.body.country_code, 'EG');
   for (const badCountry of [42, '', 'SAU', null]) {
     const r = await handleUpdateProfile(deps(store), auth2, { country: badCountry }, NOW);
     assert.equal(r.status, 400, String(badCountry));
@@ -451,12 +462,20 @@ test('PUT profile rejects protected-field changes and malformed values', async (
     { display_name: '' }, { display_name: 'x'.repeat(81) }, { display_name: 7 },
     { locale: 'arabic' }, { locale: 3 },
     { presence_visibility: 'friends' },
-    { city_id: 'sa-ruh' }, // unbuilt field fails loud, not silently dropped
   ]) {
     const res = await handleUpdateProfile(deps(store), auth, input, NOW);
     assert.equal(res.status, 400, JSON.stringify(input));
   }
   assert.equal((await store.getUserById('user-1')).role, 'user');
+  // S10: city/avatar/show_phone are built fields now and persist.
+  const prof = await handleUpdateProfile(deps(store), auth,
+    { city: 'الرياض', city_id: 'sa-ruh', show_phone: false,
+      avatar_url: 'https://example.com/a.png' }, NOW);
+  assert.equal(prof.status, 200);
+  assert.equal(prof.body.city, 'الرياض');
+  assert.equal(prof.body.city_id, 'sa-ruh');
+  assert.equal(prof.body.show_phone, false);
+  assert.equal(prof.body.avatar_url, 'https://example.com/a.png');
 });
 
 // ---------------------------------------------------------------------------
@@ -598,7 +617,7 @@ test('social identity owned by another user conflicts; identities list is safe',
 // Deletion + providers
 // ---------------------------------------------------------------------------
 
-test('deletion: confirm required, soft-deletes, revokes all, keeps identities', async () => {
+test('deletion: confirm + re-auth required, soft-deletes, revokes all, keeps identities', async () => {
   const store = makeStore();
   seedIdentity(store);
   const a = await login(store);
@@ -611,7 +630,14 @@ test('deletion: confirm required, soft-deletes, revokes all, keeps identities', 
     (await handleRequestAccountDeletion(deps(store), a.auth, { confirm: 'yes' }, NOW)).status,
     400,
   );
-  const res = await handleRequestAccountDeletion(deps(store), a.auth, { confirm: true }, NOW + 1);
+  // Confirm alone (stolen session) never deletes.
+  assert.equal(
+    (await handleRequestAccountDeletion(deps(store), a.auth, { confirm: true }, NOW + 1)).status,
+    403,
+  );
+  const res = await handleRequestAccountDeletion(
+    deps(store, { verifyDeletionReauth: async ({ body }) => body.code === '123456' }),
+    a.auth, { confirm: true, code: '123456' }, NOW + 1);
   assert.equal(res.status, 200);
   assert.equal(res.body.success, true);
   assert.equal(res.body.revoked_count, 2);
@@ -627,7 +653,7 @@ test('providers status: flags only, secrets never in the body', async () => {
   const res = handleProvidersStatus({
     GOOGLE_CLIENT_ID: 'id-value',
     GOOGLE_CLIENT_SECRET: 'super-secret-value',
-    GOOGLE_REDIRECT_URI: 'https://example.com/cb',
+    GOOGLE_REDIRECT_URI: 'https://example.com/api/auth/google/callback',
     TELEGRAM_BOT_TOKEN: 'bot-secret-value',
   });
   assert.equal(res.status, 200);

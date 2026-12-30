@@ -106,6 +106,7 @@ export const PROFILE_COLUMNS = [
   'locale',
   'country_code',
   'presence_visibility',
+  'profile_json',
 ];
 
 // ---------------------------------------------------------------------------
@@ -589,6 +590,14 @@ export function presentMe(user, extras = {}) {
     avatar_url: safeUrl(sget(extra, 'avatar_url') ?? sget(profile, 'avatar_url')),
     bio: typeof bioRaw === 'string' ? bioRaw.slice(0, 2000) : '',
     city: strOrNull(sget(extra, 'city') ?? sget(profile, 'city'), 120),
+    city_id: strOrNull(sget(profile, 'city_id'), 120),
+    location_id: strOrNull(sget(profile, 'location_id'), 120),
+    show_phone: sget(profile, 'show_phone') !== false,
+    // Browse country is a viewing preference only; it never rewrites
+    // the account country or the stored city (S10/U-120).
+    browse_country_code: SUPPORTED_COUNTRIES.includes(
+      sget(profile, 'browse_country_code'))
+      ? profile.browse_country_code : null,
     country_code: SUPPORTED_COUNTRIES.includes(sget(row, 'country_code'))
       ? row.country_code
       : null,
@@ -650,6 +659,9 @@ const FORBIDDEN_PROFILE_FIELDS = ['role', 'status', 'email', 'phone', 'phone_e16
 const KNOWN_PROFILE_INPUTS = new Set([
   'display_name', 'name', 'locale', 'language',
   'country_code', 'country', 'presence_visibility',
+  'avatar_url', 'bio', 'city', 'city_id', 'location_id', 'show_phone',
+  'browse_country_code', 'account_country_code',
+  'confirm_country_transfer',
   ...FORBIDDEN_PROFILE_FIELDS,
 ]);
 
@@ -713,16 +725,82 @@ export async function handleUpdateProfile(deps, auth, input, nowMs) {
     }
     patch.locale = locale.trim().toLowerCase();
   }
-  const country = pick('country_code', 'country');
-  if (country !== undefined) {
-    // Explicit country must be supported; unsupported is 400 with NO
-    // substitution (country isolation). Absent country = unchanged.
-    const code = typeof country === 'string' ? country.trim().toUpperCase() : '';
+  // Browse vs account country (S10/U-120): country_code/country/
+  // browse_country_code is the marketplace the user is LOOKING at.
+  // It is stored as a preference and must never rewrite the account
+  // country or wipe the stored city -- the web CountryContext sends
+  // exactly this on a browse switch. Moving the ACCOUNT is a
+  // separate explicit act: account_country_code +
+  // confirm_country_transfer=true, and only then does the city clear
+  // (a location never crosses borders implicitly).
+  const profile = { ...parseProfileJson(user) };
+  let profileDirty = false;
+  const browse = pick('browse_country_code', 'country_code', 'country');
+  if (browse !== undefined) {
+    const code = typeof browse === 'string' ? browse.trim().toUpperCase() : '';
     if (!SUPPORTED_COUNTRIES.includes(code)) {
       return fail(400, 'unsupported_country', { supported: [...SUPPORTED_COUNTRIES] });
     }
-    patch.country_code = code;
+    profile.browse_country_code = code;
+    profileDirty = true;
   }
+  if (input.account_country_code !== undefined) {
+    const code = typeof input.account_country_code === 'string'
+      ? input.account_country_code.trim().toUpperCase() : '';
+    if (!SUPPORTED_COUNTRIES.includes(code)) {
+      return fail(400, 'unsupported_country', { supported: [...SUPPORTED_COUNTRIES] });
+    }
+    if (code !== sget(user, 'country_code') &&
+        input.confirm_country_transfer !== true) {
+      return fail(400, 'country_transfer_confirmation_required', {
+        account_country: sget(user, 'country_code'),
+        requested_country: code,
+        warning: 'account_country_transfer_clears_city',
+      });
+    }
+    if (code !== sget(user, 'country_code')) {
+      patch.country_code = code;
+      delete profile.city; delete profile.city_id;
+      delete profile.location_id; delete profile.region_id;
+      profileDirty = true;
+    }
+  }
+  if (input.avatar_url !== undefined) {
+    if (input.avatar_url === null || input.avatar_url === '') {
+      delete profile.avatar_url; profileDirty = true;
+    } else if (typeof input.avatar_url === 'string' &&
+        /^https:\/\/[^/\s]+/i.test(input.avatar_url.trim()) &&
+        input.avatar_url.trim().length <= 500 &&
+        !INVISIBLE_RE.test(input.avatar_url)) {
+      profile.avatar_url = input.avatar_url.trim(); profileDirty = true;
+    } else return fail(400, 'invalid_avatar_url');
+  }
+  if (input.bio !== undefined) {
+    if (typeof input.bio !== 'string' || input.bio.length > 1000 ||
+        INVISIBLE_RE.test(input.bio)) return fail(400, 'invalid_bio');
+    profile.bio = input.bio; profileDirty = true;
+  }
+  if (input.show_phone !== undefined) {
+    if (typeof input.show_phone !== 'boolean') {
+      return fail(400, 'invalid_show_phone');
+    }
+    profile.show_phone = input.show_phone; profileDirty = true;
+  }
+  const cityId = pick('city_id', 'location_id');
+  if (input.city !== undefined || cityId !== undefined) {
+    const cityName = typeof input.city === 'string' ? input.city.trim() : '';
+    if (input.city !== undefined &&
+        (typeof input.city !== 'string' || cityName.length > 100 ||
+         INVISIBLE_RE.test(input.city))) return fail(400, 'invalid_city');
+    if (cityId !== undefined && cityId !== null && cityId !== '' &&
+        !strOrNull(cityId, 120)) return fail(400, 'invalid_city');
+    if (cityName) profile.city = cityName; else delete profile.city;
+    if (strOrNull(cityId, 120)) {
+      profile.city_id = cityId; profile.location_id = cityId;
+    } else { delete profile.city_id; delete profile.location_id; }
+    profileDirty = true;
+  }
+  if (profileDirty) patch.profile_json = JSON.stringify(profile);
   if (input.presence_visibility !== undefined) {
     if (!PRESENCE_VISIBILITIES.includes(input.presence_visibility)) {
       return fail(400, 'invalid_presence_visibility', {
@@ -736,13 +814,17 @@ export async function handleUpdateProfile(deps, auth, input, nowMs) {
   const updated = await store.updateUserProfile(sget(user, 'id'), patch, nowMs);
   if (!isPlainObject(updated)) return fail(404, 'account_not_found');
   const identities = await store.listIdentities(sget(user, 'id'));
-  return ok(
-    presentMe(updated, {
-      linked_providers: Array.isArray(identities)
-        ? identities.filter(isPlainObject).map((i) => sget(i, 'provider'))
-        : [],
-    }),
-  );
+  const presented = presentMe(updated, {
+    linked_providers: Array.isArray(identities)
+      ? identities.filter(isPlainObject).map((i) => sget(i, 'provider'))
+      : [],
+  });
+  // A transferred account's session JWT still carries the old country
+  // claim; say so instead of letting routes fail mysteriously.
+  return ok(patch.country_code
+    ? { ...presented, account_country_transferred: true,
+        requires_relogin: true }
+    : presented);
 }
 
 // ---------------------------------------------------------------------------
@@ -980,6 +1062,17 @@ export async function handleRequestAccountDeletion(deps, auth, input, nowMs) {
   if (!store) return fail(503, 'provider_not_configured');
   if (!authUserId(auth)) return fail(401, 'unauthorized');
   if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  // S10 deletion re-auth: confirm + session alone never deletes.
+  // The routed handler (phase1-routes) verifies the proof itself;
+  // this core only proceeds when the caller injects a verifier
+  // that accepts the supplied proof (password / OTP code / MFA).
+  const verify = isPlainObject(deps) ? sget(deps, 'verifyDeletionReauth') : null;
+  if (typeof verify !== 'function') return fail(403, 'reauth_required');
+  let verified = false;
+  try {
+    verified = await verify({ userId: authUserId(auth), body, nowMs }) === true;
+  } catch { verified = false; }
+  if (!verified) return fail(403, 'reauth_failed');
   const fresh = await store.getUserById(authUserId(auth));
   const freshUser = isPlainObject(fresh) ? fresh : sget(auth, 'user');
   if (
@@ -1012,6 +1105,8 @@ const PROVIDER_ENV_KEYS = [
   'SNAPCHAT_CLIENT_ID', 'SNAPCHAT_CLIENT_SECRET', 'SNAPCHAT_REDIRECT_URI',
   'EMAIL_OTP_FROM', 'RESEND_API_KEY', 'EMAIL_API_KEY', 'TELEGRAM_BOT_TOKEN',
   'TELEGRAM_BOT_USERNAME', 'TELEGRAM_WEBHOOK_SECRET',
+  'PASSWORD_AUTH_MODE', 'PASSWORD_VERIFIER_URL', 'PASSWORD_VERIFIER_KEY',
+  'MFA_ENCRYPTION_KEY',
 ];
 export function handleProvidersStatus(env = {}) {
   // Read only the known flag keys through sget: a throwing getter in env
@@ -1224,7 +1319,8 @@ export function createD1Store(db) {
       const cols = PROFILE_COLUMNS.filter((c) => c in body);
       for (const c of cols) {
         // Profile columns are short strings; objects/numbers never bind.
-        if (body[c] !== null && (typeof body[c] !== 'string' || body[c].length > 255)) {
+        if (body[c] !== null && (typeof body[c] !== 'string' ||
+            body[c].length > (c === 'profile_json' ? 65536 : 255))) {
           throw new TypeError('invalid_patch');
         }
       }

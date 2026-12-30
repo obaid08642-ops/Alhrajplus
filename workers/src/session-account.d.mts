@@ -114,12 +114,17 @@ export interface SessionAccountDeps {
   signingKey?: string;
   adminMfaRequired?: boolean;
   consumeOtpChallenge?: (input: {
-    channel: 'email' | 'phone';
+    channel: 'email' | 'phone' | 'telegram';
     destination: string;
     code: string;
     purpose: 'verify_contact';
     nowMs: number;
   }) => Promise<{ ok: boolean; reason?: string }>;
+  verifyDeletionReauth?: (input: {
+    userId: string;
+    body: Record<string, unknown>;
+    nowMs: number;
+  }) => Promise<boolean>;
   newId?: () => string;
   accessTtlSeconds?: number;
   refreshTtlSeconds?: number;

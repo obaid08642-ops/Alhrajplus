@@ -30,7 +30,16 @@ test('GET /api/auth/providers: all false when nothing is configured', async () =
     email_otp: false,
     telegram_otp: false,
     telegram_bot_username: null,
-    password_optional: true,
+    password_optional: false,
+    password: false,
+    password_auth: false,
+    password_login: false,
+    password_register: false,
+    password_reset: false,
+    email_verification: false,
+    mfa_user: false,
+    sms_otp: false,
+    whatsapp_otp: false,
   });
 });
 

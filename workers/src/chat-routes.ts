@@ -1771,6 +1771,43 @@ async function handleStarred(request: Request, env: Env): Promise<Response> {
   });
 }
 
+// GET /api/blocks: my blocked list (privacy panel). Country-scoped,
+// own rows only; display name/avatar of the blocked user, nothing else.
+async function handleBlocksList(
+  request: Request, env: Env,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'message', '/api/blocks');
+  if (!isActor(actor)) return actor.error;
+  const rows = rowsOf(await actor.db.prepare(
+    'SELECT b.blocked_id AS user_id, b.created_at, u.display_name, ' +
+    'u.profile_json FROM blocks b JOIN users u ON u.id = b.blocked_id ' +
+    'WHERE b.blocker_id = ? AND b.country_code = ? ' +
+    'AND u.country_code = ? ORDER BY b.created_at DESC LIMIT 200',
+  ).bind(actor.user.id, actor.user.country_code,
+    actor.user.country_code).all(), 200);
+  const items = rows
+    .filter((r) => cleanId(r.user_id))
+    .map((r) => {
+      let avatar: string | null = null;
+      try {
+        const profile: unknown = JSON.parse(
+          typeof r.profile_json === 'string' ? r.profile_json : '{}');
+        if (isRow(profile) && cleanText(profile.avatar_url, 1, 2048)) {
+          avatar = profile.avatar_url;
+        }
+      } catch { avatar = null; }
+      return {
+        user_id: r.user_id, id: r.user_id, blocked_id: r.user_id,
+        name: cleanText(r.display_name, 1, 120) ? r.display_name : null,
+        display_name: cleanText(r.display_name, 1, 120)
+          ? r.display_name : null,
+        avatar_url: avatar,
+        created_at: cleanTsOrNull(r.created_at) ? r.created_at : null,
+      };
+    });
+  return jsonNoStore({ items, blocked: items });
+}
+
 async function handleBlocks(
   request: Request, env: Env, method: string, targetId: string,
   action: string | null,
@@ -3062,6 +3099,11 @@ async function handlePhase4RouteInner(
     return null;
   }
 
+  if (parts[0] === 'api' && parts[1] === 'blocks' && parts.length === 2) {
+    return method === 'GET'
+      ? handleBlocksList(request, env)
+      : methodNotAllowed(['GET']);
+  }
   if (parts[0] === 'api' && parts[1] === 'blocks' && parts.length >= 3) {
     const targetId = parts[2] as string;
     if (parts.length === 4 && parts[3] === 'status') {

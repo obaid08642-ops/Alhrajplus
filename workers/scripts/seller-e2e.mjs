@@ -104,9 +104,14 @@ export function planSteps(env) {
     // Account deletion only for an account this run created via OTP
     // and only on explicit opt-in; a supplied-token seller is never
     // deleted by a proof run.
+    // S10 deletion re-auth: a fresh verify_contact OTP code
+    // (E2E_DELETE_OTP_CODE) proves the inbox again before deletion.
     ['cleanup-delete-account',
       !has('SELLER_TOKEN') && has('E2E_SELLER_EMAIL')
-        && env.E2E_DELETE_ACCOUNT === '1' ? seller : ['E2E_DELETE_ACCOUNT=1']],
+        && env.E2E_DELETE_ACCOUNT === '1'
+        ? [...seller,
+            ...(has('E2E_DELETE_OTP_CODE') ? [] : ['E2E_DELETE_OTP_CODE'])]
+        : ['E2E_DELETE_ACCOUNT=1']],
   ];
   return steps
     // A supplied-token seller is never deleted, so that step is not
@@ -136,7 +141,7 @@ async function call(base, method, path, token, body, raw) {
   return { status: res.status, json };
 }
 
-export async function requestOtp(env, fetchImpl) {
+export async function requestOtp(env, fetchImpl, purpose = 'login') {
   const base = assertSafeBase(env.BASE, env.ALLOW_PROD_E2E);
   if (!env.E2E_SELLER_EMAIL) throw new Error('E2E_SELLER_EMAIL is required');
   const doCall = fetchImpl
@@ -146,7 +151,7 @@ export async function requestOtp(env, fetchImpl) {
     channel: 'email',
     identifier: env.E2E_SELLER_EMAIL,
     country_code: (env.E2E_COUNTRY || 'EG').toUpperCase(),
-    purpose: 'login',
+    purpose,
   });
 }
 
@@ -323,8 +328,8 @@ export async function runSellerE2e(env, fetchImpl) {
         const r = await doCall('DELETE', '/api/media/' + mediaId, sellerToken);
         record(step.id, r.status === 200 || r.status === 204, 'status=' + r.status);
       } else if (step.id === 'cleanup-delete-account') {
-        const r = await doCall('POST', '/api/auth/me/delete', sellerToken,
-          { confirm: true });
+        const r = await doCall('POST', '/api/auth/request-account-deletion', sellerToken,
+          { confirm: true, code: env.E2E_DELETE_OTP_CODE });
         record(step.id, r.status === 200 && r.json?.success === true,
           'status=' + r.status);
       }

@@ -61,6 +61,21 @@ test('planSteps marks missing inputs as skipped, never passed', () => {
     E2E_CATEGORY_ID: 'c', E2E_CITY_ID: 't' });
   assert.deepEqual(otpMode.find((s) => s.id === 'cleanup-delete-account').missing,
     ['E2E_DELETE_ACCOUNT=1']);
+  const deleteMode = planSteps({ E2E_SELLER_EMAIL: 'e@example.invalid',
+    E2E_OTP_CODE: '123456', ADMIN_TOKEN: 'a', E2E_DELETE_ACCOUNT: '1',
+    E2E_CATEGORY_ID: 'c', E2E_CITY_ID: 't' });
+  // Deletion re-auth: without a fresh verify_contact code the step
+  // is skipped (proof incomplete), never passed on confirm alone.
+  assert.deepEqual(
+    deleteMode.find((s) => s.id === 'cleanup-delete-account').missing,
+    ['E2E_DELETE_OTP_CODE']);
+  const deleteReady = planSteps({ E2E_SELLER_EMAIL: 'e@example.invalid',
+    E2E_OTP_CODE: '123456', E2E_DELETE_OTP_CODE: '654321',
+    ADMIN_TOKEN: 'a', E2E_DELETE_ACCOUNT: '1',
+    E2E_CATEGORY_ID: 'c', E2E_CITY_ID: 't' });
+  assert.deepEqual(
+    deleteReady.find((s) => s.id === 'cleanup-delete-account').missing,
+    []);
 });
 
 test('redact never leaves a token in a report line', () => {

@@ -86,6 +86,16 @@ const CONTROL_OR_BIDI_RE = /[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u202a-\u202
 const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const ROLES = ['user', 'moderator', 'admin'];
 const PURPOSES = ['login', 'register', 'verify_contact'];
+const ACCOUNT_LANGUAGES = ['ar', 'en', 'ur', 'hi', 'bn', 'fr'];
+// Registration language (S10): absent = default 'ar' at creation;
+// present-but-unsupported = loud 400 before any code is consumed.
+function cleanLanguage(body: Record<string, unknown>): string | null | undefined {
+  const raw = body.language ?? body.locale;
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw !== 'string') return undefined;
+  const lang = raw.trim().toLowerCase().split('-')[0] ?? '';
+  return ACCOUNT_LANGUAGES.includes(lang) ? lang : undefined;
+}
 
 function isRow(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
@@ -452,15 +462,17 @@ async function handleOtpRequestInner(request: Request, env: Env): Promise<Respon
     );
   }
   // A fresh code supersedes every earlier unconsumed code for this
-  // destination: otherwise consuming the newest resurrects an older
+  // destination AND purpose (S10: a verify_contact code for deletion
+  // re-auth must not kill a pending login code, or vice versa):
+  // otherwise consuming the newest resurrects an older
   // still-valid code as a second login (replay chain). If superseding
   // cannot be proven, do not send: invalidate the fresh challenge
   // (best effort) and fail closed instead of leaving two live codes.
   let superseded: number | null = null;
   try {
     superseded = metaChanges(await env.DB.prepare(
-      'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND consumed_at IS NULL AND id <> ?',
-    ).bind(nowMs, channel, destination, challenge.id).run());
+      'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND purpose = ? AND consumed_at IS NULL AND id <> ?',
+    ).bind(nowMs, channel, destination, purpose, challenge.id).run());
   } catch { superseded = null; }
   if (superseded === null) {
     try {
@@ -611,6 +623,10 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
       body.platform !== 'android' && body.platform !== 'ios') {
     return errorJson(400, 'invalid_platform', 'invalid_platform');
   }
+  const language = cleanLanguage(body as Record<string, unknown>);
+  if (language === undefined) {
+    return errorJson(400, 'unsupported_language', 'unsupported_language');
+  }
   if (!dbOk(env.DB) || !signingKeyOk(env.SESSION_SIGNING_KEY)) return notConfigured(channel);
   const db = env.DB;
   const nowMs = Date.now();
@@ -621,6 +637,7 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
               expires_at, consumed_at
          FROM otp_challenges
         WHERE channel = ? AND destination = ? AND consumed_at IS NULL
+          AND purpose IN ('login', 'register')
         ORDER BY created_at DESC LIMIT 1`,
     )
     .bind(channel, destination)
@@ -685,7 +702,7 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
   }
 
   return completeIdentityLogin({
-    request, env, channel, destination, country,
+    request, env, channel, destination, country, language,
     platform: body.platform === 'web' || body.platform === 'android' ||
         body.platform === 'ios' ? body.platform : null,
     consume: async () => {
@@ -706,7 +723,7 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
 // 2026-12-29) so both flows enforce identical invariants.
 async function completeIdentityLogin(args: {
   request: Request; env: Env; channel: OtpChannel; destination: string;
-  country: string; platform: string | null;
+  country: string; platform: string | null; language?: string | null;
   consume: () => Promise<'ok' | 'lost' | 'error'>;
 }): Promise<Response> {
   const { request, env, channel, destination, country, consume } = args;
@@ -758,13 +775,14 @@ async function completeIdentityLogin(args: {
              (id, country_code, display_name, email, phone_e164, locale, role,
               status, email_verified_at, phone_verified_at, last_seen_at,
               created_at, updated_at)
-           VALUES (?, ?, ?, ?, NULL, 'ar', 'user', 'active', ?, NULL, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, NULL, ?, 'user', 'active', ?, NULL, ?, ?, ?)`,
         )
         .bind(
           newUser.id,
           newUser.country_code,
           newUser.display_name,
           newUser.email,
+          args.language ?? 'ar',
           channel === 'email' ? nowMs : null,
           nowMs,
           nowMs,
@@ -1078,6 +1096,10 @@ export async function handleTelegramLoginStatus(
         body.platform !== 'android' && body.platform !== 'ios') {
       return errorJson(400, 'invalid_platform', 'invalid_platform');
     }
+    const language = cleanLanguage(body as Record<string, unknown>);
+    if (language === undefined) {
+      return errorJson(400, 'unsupported_language', 'unsupported_language');
+    }
     if (!dbOk(env.DB) || !signingKeyOk(env.SESSION_SIGNING_KEY)) {
       return notConfigured('telegram');
     }
@@ -1117,7 +1139,7 @@ export async function handleTelegramLoginStatus(
     if (!destination) return errorJson(400, 'invalid_nonce', 'invalid_nonce');
     return completeIdentityLogin({
       request, env, channel: 'telegram', destination,
-      country: nonceRow.country_code as string,
+      country: nonceRow.country_code as string, language,
       platform: body.platform === 'web' || body.platform === 'android' ||
           body.platform === 'ios' ? body.platform : null,
       consume: async () => {

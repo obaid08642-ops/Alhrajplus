@@ -131,6 +131,7 @@ export default function ProfileScreen() {
   const auth = plainCopyOf(safeHookValue(useAuth));
   const user = safeUserOf(field(auth, "user"));
   const logout = field(auth, "logout");
+  const sessionState = textOf(field(auth, "sessionState"), 20);
   const refreshUser = field(auth, "refresh");
   const nav = safeHookValue(useNavigation);
   const insets = plainCopyOf(safeHookValue(useSafeAreaInsets));
@@ -188,8 +189,8 @@ export default function ProfileScreen() {
                         <LinearGradient colors={[safeColors.primary, "#7CCAEC"]} style={StyleSheet.absoluteFillObject} />
                         <User size={36} color="#fff" />
                     </View>
-                    <Text style={s.guestTitle}>{t("مرحباً بك في شاري")}</Text>
-                    <Text style={s.guestSub}>{t("سجّل دخولك لإدارة إعلاناتك ومفضلتك")}</Text>
+                    <Text style={s.guestTitle}>{sessionState === "unverified" ? t("تعذر التحقق من جلستك") : t("مرحباً بك في شاري")}</Text>
+                    <Text style={s.guestSub}>{sessionState === "unverified" ? t("حسابك ما زال مسجلًا على هذا الجهاز. تحقق من الاتصال ثم أعد المحاولة.") : t("سجّل دخولك لإدارة إعلاناتك ومفضلتك")}</Text>
                     <View style={{
           flexDirection: "row",
           gap: 10,
@@ -226,15 +227,18 @@ export default function ProfileScreen() {
     verifyRef.current = true;
     setVerifyBusy(true);
     try {
-      const response = plainCopyOf(await api.post("/auth/resend-verification"));
+      // The endpoint requires {email} (U-119: the body-less post
+      // always answered 400) and replies with a generic success.
+      const accountEmail = textOf(field(user, "email"), 254).trim();
+      const response = plainCopyOf(await api.post("/auth/resend-verification", { email: accountEmail }));
       const data = plainCopyOf(field(response, "data"));
       if (field(data, "already_verified") === true) {
         if (aliveRef.current) alertOf(t("تم"), t("بريدك موثّق بالفعل"));
         try { await callOf(refreshUser); } catch (_) {}
-      } else if (field(data, "sent") === true) {
-        if (aliveRef.current) alertOf(t("تم"), `${t("تم إرسال بريد التحقق")}\n${t("تحقق من بريدك الإلكتروني")}`);
+      } else if (field(data, "sent") === false) {
+        if (aliveRef.current) alertOf(t("تنبيه"), t("تعذر إرسال بريد التحقق"));
       } else if (aliveRef.current) {
-        alertOf(t("تنبيه"), t("تعذر إرسال بريد التحقق"));
+        alertOf(t("تم"), `${t("تم إرسال بريد التحقق")}\n${t("تحقق من بريدك الإلكتروني")}`);
       }
     } catch (e) {
       if (aliveRef.current) alertOf(t("خطأ"), errorTextOf(e, t("تعذر إرسال بريد التحقق")));
@@ -368,6 +372,7 @@ export default function ProfileScreen() {
                 <MenuRow icon={FileText} label={t("تقديماتي")} onPress={() => go("MyApplications")} testID="menu-my-applications" />
                 <MenuRow icon={Settings} label={t("ملف سيارتي")} onPress={() => go("MyCars")} testID="menu-my-cars" />
                 <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => go("Notifications")} />
+                <MenuRow icon={User} label={t("إعدادات الحساب")} onPress={() => go("AccountSettings")} testID="menu-account-settings" />
                 <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => go("Settings")} />
                 <MenuRow icon={UsersIcon} label={t("متابعاتي")} onPress={() => go("Following")} />
                 <MenuRow icon={Bell} label={t("قائمة المتابعة")} onPress={() => go("Watchlist")} testID="profile-watchlist" />

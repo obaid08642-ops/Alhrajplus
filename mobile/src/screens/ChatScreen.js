@@ -31,7 +31,7 @@ import AudioModuleDefault from "expo-audio/build/AudioModule";
 import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from "expo-audio";
 const AudioRecorder = AudioModuleDefault?.AudioRecorder;
 import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, Video, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag, Star, Pencil, Pin, BellOff, Archive, FileText } from "lucide-react-native";
-import api from "../api";
+import api, { formatApiError } from "../api";
 import { SITE_URL } from "../siteConfig";
 import { useAuth } from "../AuthContext";
 import { useChatSocket } from "../useChatSocket";
@@ -151,7 +151,7 @@ const safeParse = (v, fallback) => { // corrupt storage: fallback, never throw
   try { const r = JSON.parse(textOf(v, 2000000) || "null"); return r ?? fallback; }
   catch { return fallback; }
 };
-const detailOf = (e) => textOf(recOf(recOf(recOf(e).response).data).detail, 500); // safe error, no raw e.response
+const detailOf = (e) => { try { return formatApiError(e); } catch (_) { return ""; } }; // S10: translated, never raw English detail
 const detailRecOf = (e) => recOf(recOf(recOf(recOf(e).response).data).detail);
 const statusOf = (e) => countOf(recOf(recOf(e).response).status);
 const urlOf = (v) => { // scheme whitelist: unknown never opened raw
@@ -481,7 +481,7 @@ export default function ChatScreen() {
                 </View>
                 <Text style={s.guestTitle}>{t("الرسائل")}</Text>
                 <Text style={s.guestSub}>{t("سجّل دخولك للتواصل مع البائعين والمشترين")}</Text>
-                <TouchableOpacity onPress={() => { const gate = guestGate("contact", user, { listingId: initialListing }); if (gate.requiresAuth) { const pending = createPendingAction("contact", { listingId: initialListing }); if (pending) AsyncStorage.setItem("hp_pending_guest_action", JSON.stringify(pending)).catch(() => {}); } goNav(nav, "Login", { returnTo: "Chat" }); }} style={s.guestBtn} testID="chat-guest-login-btn" accessibilityRole="button">
+                <TouchableOpacity onPress={() => { const ctx = { listingId: initialListing?.id || recOf(recOf(route).params).listing_id, sellerId: initialTo }; const gate = guestGate("contact", user, ctx); if (gate.requiresAuth) { const pending = createPendingAction("contact", ctx); if (pending) AsyncStorage.setItem("hp_pending_guest_action", JSON.stringify(pending)).catch(() => {}); } goNav(nav, "Login", { returnTo: "Chat", returnParams: { to: initialTo, listing_id: ctx.listingId } }); }} style={s.guestBtn} testID="chat-guest-login-btn" accessibilityRole="button">
                     <Text style={s.guestBtnText}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
             </View>;

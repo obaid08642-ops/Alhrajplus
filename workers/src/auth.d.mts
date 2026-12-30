@@ -122,6 +122,10 @@ export const PASSWORD_MIN_LENGTH: number;
 export const PASSWORD_MAX_LENGTH: number;
 export const PASSWORD_PBKDF2_ITERATIONS: number;
 export function validatePassword(pw: unknown): string | null;
+export const PASSWORD_POLICY: {
+  min_length: number; max_length: number;
+  requires_letter: boolean; requires_digit: boolean;
+};
 export function hashPassword(password: string, iterations?: number): Promise<string>;
 export function verifyPassword(password: unknown, stored: unknown): Promise<boolean>;
 export const DUMMY_PASSWORD_HASH: string;

@@ -83,10 +83,12 @@ t('text/plain body -> 400', async () => { const r = await call('POST', '/api/aut
 const TOK = 'a'.repeat(64);
 t('verify-email duplicate token param -> 400', async () => { const r = await call('GET', `/api/auth/verify-email?token=${TOK}&token=${TOK}`); eq(r.status, 400); });
 t('verify-email fake changes -> 500 not success', async () => {
-  globalThis.__on('FROM auth_tokens', { first: { id: 't1', user_id: 'u-eg' } });
+  globalThis.__on('FROM auth_tokens', { first: { id: 't1', user_id: 'u-eg',
+    purpose: 'verify_email', expires_at: NOW + 3600000, consumed_at: null } });
   globalThis.__on('UPDATE auth_tokens SET consumed_at', { run: { meta: { changes: 1 } } });
   globalThis.__on('UPDATE users SET email_verified_at', { run: { meta: { changes: 0 } } });
-  const r = await call('GET', `/api/auth/verify-email?token=${TOK}`); eq(r.status, 500); });
+  // S10: confirmation is POST; GET is a non-consuming probe.
+  const r = await call('POST', '/api/auth/verify-email', { token: TOK }); eq(r.status, 500); });
 t('verify-email garbage user_id -> 400 unbound update', async () => {
   globalThis.__on('FROM auth_tokens', { first: { id: 't1', user_id: { evil: 1 } } });
   const r = await call('GET', `/api/auth/verify-email?token=${TOK}`); eq(r.status, 400);
@@ -137,7 +139,8 @@ t('login garbage user country -> 401', async () => { envPatch = { PASSWORD_AUTH_
 t('reset password aliases conflict -> 400', async () => { envPatch = { PASSWORD_AUTH_MODE: 'local_pbkdf2' };
   const r = await call('POST', '/api/auth/reset-password', { token: TOK, new_password: 'Password123!', password: 'Different123!' }); eq(r.status, 400); });
 t('reset session revoke batch throw -> 500 not success', async () => { envPatch = { PASSWORD_AUTH_MODE: 'local_pbkdf2' };
-  globalThis.__on('FROM auth_tokens', { first: { id: 't1', user_id: 'u-eg' } });
+  globalThis.__on('FROM auth_tokens', { first: { id: 't1', user_id: 'u-eg',
+    purpose: 'password_reset', expires_at: NOW + 3600000, consumed_at: null } });
   let n = 0; const origBatch = db.batch;
   db.batch = async (stmts) => { n++; if (n === 2) throw new Error('revoke boom secret');
     const out = []; for (const s of stmts) out.push(await s.run()); return out; };

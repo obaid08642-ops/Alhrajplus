@@ -254,22 +254,71 @@ export function telegramOtpReady(env = {}, usernameOverride) {
     username !== null;
 }
 
+// A redirect URI only counts when the official callback can actually
+// land on it: https (http only for localhost dev), no credentials, and
+// the path is that provider's own callback route. A planted typo'd or
+// foreign redirect must read not-configured, not strand the user at
+// the provider with a redirect_uri_mismatch.
+function officialRedirect(raw, provider) {
+  if (!present(raw) || typeof raw !== 'string' || raw.length > 2048) return false;
+  try {
+    const u = new URL(raw.trim());
+    if (u.username || u.password) return false;
+    if (u.protocol !== 'https:' &&
+        !(u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))) {
+      return false;
+    }
+    return u.pathname === `/api/auth/${provider}/callback` ||
+      u.pathname === `/auth/${provider}/callback` ||
+      u.pathname === `/api/auth/${provider}/callback-redirect`;
+  } catch { return false; }
+}
+
 export function providerFlags(env = {}) {
   const e = isRecord(env) ? env : {};
   const get = (key) => ownValue(e, key);
+  const emailReady = present(get('EMAIL_OTP_FROM')) &&
+    (present(get('RESEND_API_KEY')) || present(get('EMAIL_API_KEY')));
+  // Password capability is honest (S10/U-119): the default otp_only
+  // mode answers register/login/reset with 503, so no client may show
+  // a password form from these flags in that mode. External mode
+  // counts only with a verifier URL + key planted.
+  const pwMode = typeof get('PASSWORD_AUTH_MODE') === 'string'
+    ? get('PASSWORD_AUTH_MODE').trim().toLowerCase() : '';
+  const passwordAuth = pwMode === 'local_pbkdf2' ||
+    (pwMode === 'external' && present(get('PASSWORD_VERIFIER_URL')) &&
+     present(get('PASSWORD_VERIFIER_KEY')));
   return {
-    google: present(get('GOOGLE_CLIENT_ID')) && present(get('GOOGLE_CLIENT_SECRET')) && present(get('GOOGLE_REDIRECT_URI')),
-    apple: present(get('APPLE_CLIENT_ID')) && present(get('APPLE_TEAM_ID')) && present(get('APPLE_KEY_ID')) && present(get('APPLE_PRIVATE_KEY')) && present(get('APPLE_REDIRECT_URI')),
-    x: present(get('X_CLIENT_ID')) && present(get('X_CLIENT_SECRET')) && present(get('X_REDIRECT_URI')),
-    snapchat: present(get('SNAPCHAT_CLIENT_ID')) && present(get('SNAPCHAT_CLIENT_SECRET')) && present(get('SNAPCHAT_REDIRECT_URI')),
-    email_otp: present(get('EMAIL_OTP_FROM')) && (present(get('RESEND_API_KEY')) || present(get('EMAIL_API_KEY'))),
+    google: present(get('GOOGLE_CLIENT_ID')) && present(get('GOOGLE_CLIENT_SECRET')) && officialRedirect(get('GOOGLE_REDIRECT_URI'), 'google'),
+    apple: present(get('APPLE_CLIENT_ID')) && present(get('APPLE_TEAM_ID')) && present(get('APPLE_KEY_ID')) && present(get('APPLE_PRIVATE_KEY')) && officialRedirect(get('APPLE_REDIRECT_URI'), 'apple'),
+    x: present(get('X_CLIENT_ID')) && present(get('X_CLIENT_SECRET')) && officialRedirect(get('X_REDIRECT_URI'), 'x'),
+    snapchat: present(get('SNAPCHAT_CLIENT_ID')) && present(get('SNAPCHAT_CLIENT_SECRET')) && officialRedirect(get('SNAPCHAT_REDIRECT_URI'), 'snapchat'),
+    email_otp: emailReady,
     // Sync/planted view only: index.ts may upgrade this after deriving
     // the username from getMe when TELEGRAM_BOT_USERNAME is not planted.
     telegram_otp: telegramOtpReady(e),
     // Public (not a secret): clients link to https://t.me/<username>.
     telegram_bot_username: normalizeTelegramBotUsername(get('TELEGRAM_BOT_USERNAME')),
-    // Password is optional by product rule; flag only says the option exists.
-    password_optional: true,
+    // True only when a password form can actually complete; clients
+    // hide password login/register/forgot when false (OTP/social are
+    // the honest alternatives, named in the 503 bodies).
+    password_optional: passwordAuth,
+    // Unified capability keys (S10 contract): every client reads the
+    // same names -- password/password_auth/password_login for sign-in,
+    // password_register for signup, password_reset for forgot/reset.
+    password: passwordAuth,
+    password_auth: passwordAuth,
+    password_login: passwordAuth,
+    password_register: passwordAuth,
+    // Forgot/reset additionally needs mail delivery for the link.
+    password_reset: passwordAuth && emailReady,
+    email_verification: emailReady,
+    // User MFA (TOTP) enrolls only with its encryption key planted.
+    mfa_user: present(get('MFA_ENCRYPTION_KEY')),
+    // No SMS/WhatsApp channel exists by owner decision; say so in the
+    // contract instead of letting clients guess.
+    sms_otp: false,
+    whatsapp_otp: false,
   };
 }
 
