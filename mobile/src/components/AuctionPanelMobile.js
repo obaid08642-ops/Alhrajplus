@@ -57,18 +57,28 @@ export function moneyOf(v) {
   return n != null && Number.isFinite(n) && n >= 0 && n <= MAX_MONEY ? n : null;
 }
 
-// New server contract: money travels as integer minor units
-// (*_minor = major x 100) with major aliases kept for compatibility.
+// Server contract: money travels as integer minor units with major
+// aliases kept. Minor factor is the LISTING market's ISO exponent:
+// KWD/BHD/OMR x1000, the rest x100 (never the viewer's market).
+export function minorFactorOf(record) {
+  const r = isRecord(record) ? record : {};
+  for (const k of ["country_code", "currency_code", "currency"]) {
+    const code = typeof r[k] === "string" ? r[k].trim().toUpperCase() : "";
+    if (["KW", "BH", "OM", "KWD", "BHD", "OMR"].includes(code)) return 1000;
+    if (["SA", "AE", "QA", "EG", "SAR", "AED", "QAR", "EGP"].includes(code)) return 100;
+  }
+  return 100;
+}
 export function minorOf(v) {
   let n = null;
   if (typeof v === "number") n = v;
   else if (typeof v === "string" && v.trim().length <= 20 && /^\d+$/.test(v.trim())) n = Number(v.trim());
-  return n != null && Number.isSafeInteger(n) && n >= 0 && n <= MAX_MONEY * 100 ? n : null;
+  return n != null && Number.isSafeInteger(n) && n >= 0 && n <= MAX_MONEY * 1000 ? n : null;
 }
 
-export function majorOfMinor(v) {
+export function majorOfMinor(v, factor = 100) {
   const minor = minorOf(v);
-  return minor == null ? null : minor / 100;
+  return minor == null ? null : minor / (factor === 1000 ? 1000 : 100);
 }
 
 let clientBidSeq = 0;
@@ -83,14 +93,14 @@ export function auctionCurrencyOf(v) {
     && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : "ر.س"; // i18n-data: source key rendered via tr()/t() or test fixture
 }
 
-export function auctionBidsOf(bids) {
+export function auctionBidsOf(bids, factor = 100) {
   if (!Array.isArray(bids)) return [];
   const seen = new Map();
   const rows = [];
   for (const b of bids) {
     if (!isRecord(b)) continue;
     // amount is major; amount_minor is the canonical minor value.
-    const amount = majorOfMinor(b.amount_minor) ?? moneyOf(b.amount);
+    const amount = moneyOf(b.amount) ?? majorOfMinor(b.amount_minor, factor);
     if (amount == null) continue;
     const id = plainAuctionIdOf(b.id);
     const seq = minorOf(b.seq);
@@ -161,18 +171,20 @@ export function resolveAuctionView(listingProp, stateProp, bidsProp, nowRaw = Da
   // Detail payloads nest the same state under listing.auction_state;
   // active-list rows carry the *_minor fields at the top level.
   const nested = isRecord(listing.auction_state) ? listing.auction_state : {};
-  const bidRows = auctionBidsOf(bidsProp);
+  const minorFactor = minorFactorOf(listing.country_code || listing.currency_code
+    ? listing : (state.country_code || state.currency_code ? state : nested));
+  const bidRows = auctionBidsOf(bidsProp, minorFactor);
   const pick = (...vals) => vals.find((v) => v != null) ?? null;
   const starting = pick(
-    majorOfMinor(state.start_price_minor), majorOfMinor(nested.start_price_minor),
-    majorOfMinor(listing.start_price_minor),
+    majorOfMinor(state.start_price_minor, minorFactor), majorOfMinor(nested.start_price_minor, minorFactor),
+    majorOfMinor(listing.start_price_minor, minorFactor),
     moneyOf(state.starting_bid), moneyOf(nested.starting_bid),
     moneyOf(listing.price)) ?? 0;
   const bidCount = bidCountOf(
     pick(state.bid_count, nested.bid_count, listing.bid_count), bidRows.length);
   const rawCurrent = pick(
-    majorOfMinor(state.current_price_minor), majorOfMinor(nested.current_price_minor),
-    majorOfMinor(listing.current_price_minor),
+    majorOfMinor(state.current_price_minor, minorFactor), majorOfMinor(nested.current_price_minor, minorFactor),
+    majorOfMinor(listing.current_price_minor, minorFactor),
     moneyOf(state.current_bid), moneyOf(nested.current_bid));
   // current_price_minor equals the start price before any bid; only a
   // real bid (count/rows, or a price above start) makes it the top bid.
@@ -180,8 +192,8 @@ export function resolveAuctionView(listingProp, stateProp, bidsProp, nowRaw = Da
     && (bidCount > 0 || bidRows.length > 0 || rawCurrent > starting)
     ? rawCurrent : (bidRows[0]?.amount ?? 0);
   const minRaw = pick(
-    majorOfMinor(state.min_increment_minor), majorOfMinor(nested.min_increment_minor),
-    majorOfMinor(listing.min_increment_minor),
+    majorOfMinor(state.min_increment_minor, minorFactor), majorOfMinor(nested.min_increment_minor, minorFactor),
+    majorOfMinor(listing.min_increment_minor, minorFactor),
     moneyOf(state.min_increment), moneyOf(nested.min_increment));
   const minIncrement = minRaw != null && minRaw > 0 ? minRaw : 1;
   const custom = isRecord(listing.custom_fields) ? listing.custom_fields : {};
@@ -204,8 +216,8 @@ export function resolveAuctionView(listingProp, stateProp, bidsProp, nowRaw = Da
     minIncrement,
     minRequired: Math.min(MAX_MONEY, (topAmount || starting) + minIncrement),
     buyNow: pick(
-      majorOfMinor(state.buy_now_price_minor), majorOfMinor(nested.buy_now_price_minor),
-      majorOfMinor(listing.buy_now_price_minor),
+      majorOfMinor(state.buy_now_price_minor, minorFactor), majorOfMinor(nested.buy_now_price_minor, minorFactor),
+      majorOfMinor(listing.buy_now_price_minor, minorFactor),
       moneyOf(state.buy_now_price), moneyOf(nested.buy_now_price)) ?? 0,
     endAt,
     status,
@@ -216,6 +228,7 @@ export function resolveAuctionView(listingProp, stateProp, bidsProp, nowRaw = Da
     hasReserve: state.has_reserve === true || nested.has_reserve === true,
     reserveMet: state.reserve_met === true || nested.reserve_met === true,
     bidRows,
+    minorFactor,
   };
 }
 
@@ -261,6 +274,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [convoId, setConvoId] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
 
   const view = resolveAuctionView(listing, state, bids);
@@ -314,9 +328,9 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
       Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
       return;
     }
-    const amountMinor = Math.round(val * 100);
+    const amountMinor = Math.round(val * view.minorFactor);
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0
-      || amountMinor < Math.round(minRequired * 100)) {
+      || amountMinor < Math.round(minRequired * view.minorFactor)) {
       Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
       return;
     }
@@ -361,8 +375,10 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
                 { client_bid_id: clientBidIdOf("buy-now") });
               if (!aliveRef.current) return;
               setState((prev) => ({ ...plainCopyOf(prev), ended: true,
-                current_bid: buyNow, current_price_minor: Math.round(buyNow * 100) }));
+                current_bid: buyNow, current_price_minor: Math.round(buyNow * view.minorFactor) }));
               applyResponseState(res);
+              const cid = field(field(res, "data"), "conversation_id");
+              if (typeof cid === "string" && cid) setConvoId(cid);
               setNotice(t("مبروك! اشتريت بسعر الشراء الفوري — تواصل مع البائع لإتمام البيع مباشرة"));
               refresh();
             } catch (e) {
@@ -441,6 +457,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
   return (
     <View style={styles.panel} testID="auction-panel" onLayout={typeof onLayout === "function" ? onLayout : undefined}>
       <ReportDialogMobile visible={reportOpen}
+        contextPreview={typeof field(listing, "title") === "string" ? field(listing, "title") : ""}
         title={t("الإبلاغ عن الإعلان")} initialReason="scam"
         onClose={() => setReportOpen(false)}
         onSubmit={async (reason, details) => {
@@ -569,6 +586,13 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
         </>
       )}
       {!!textOf(notice, 300) && <Text style={styles.notice} testID="auction-notice" accessibilityLiveRegion="polite">{textOf(notice, 300)}</Text>}
+      {!!convoId && (
+        <TouchableOpacity testID="auction-open-conversation" accessibilityRole="button"
+          onPress={() => callOf(field(safeProps, "onOpenConversation"), convoId)}
+          style={styles.buyNowBtn}>
+          <Text style={styles.buyNowBtnText}>{t("فتح المحادثة")}</Text>
+        </TouchableOpacity>
+      )}
 
       {bidRows.length > 0 && (
         <View style={{ marginTop: 12 }}>

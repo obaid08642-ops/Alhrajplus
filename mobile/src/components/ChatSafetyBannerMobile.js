@@ -6,6 +6,7 @@ import api from "../api";
 import { useI18n } from "../I18nContext";
 import { parseChatBlockedError, chatAppealPayload } from "../reportReasons";
 import { useThemeMode } from "../ThemeContext";
+import ReportDialogMobile from "./ReportDialogMobile";
 
 // Slice B (competitor gap batch 1): chat scam-warning banner —
 // mobile mirror of web ChatSafetyBanner.js. Server flags risky
@@ -105,7 +106,7 @@ export default function ChatSafetyBannerMobile(props) { const { palette } = useT
   const nav = navOf();
   const [dismissedFor, setDismissedFor] = useState(null);
   const [reportedFor, setReportedFor] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [reportDialogOpen, setReportDialogOpen] = useState(false);
 
   const flagged = useMemo(
     () => flaggedSafetyOf(messages, currentUserId),
@@ -113,21 +114,15 @@ export default function ChatSafetyBannerMobile(props) { const { palette } = useT
 
   if (!flagged || dismissedFor === flagged.latestId) return null;
 
-  const report = async () => {
-    if (busy || reportedFor === flagged.latestId) return;
-    setBusy(true);
-    try {
-      await api.post(`/chat/messages/${flagged.latestId}/report`, {
-        reason: "scam",
-        details: `safety_warning:${flagged.codes.join(",")}`,
-      });
-      setReportedFor(flagged.latestId);
-      alertOf(t("تم استلام بلاغك"));
-    } catch (_) {
-      alertOf(t("تعذر إرسال البلاغ"));
-    } finally {
-      setBusy(false);
-    }
+  // U-017: confirm dialog first; cancelling sends zero requests.
+  const submitReport = async (reason, details) => {
+    await api.post(`/chat/messages/${flagged.latestId}/report`, {
+      reason,
+      details: [details, `safety_warning:${flagged.codes.join(",")}`]
+        .filter(Boolean).join(" ").slice(0, 1000),
+    });
+    setReportedFor(flagged.latestId);
+    alertOf(t("تم استلام بلاغك"));
   };
 
   return (
@@ -149,10 +144,10 @@ export default function ChatSafetyBannerMobile(props) { const { palette } = useT
           ))}
         </View>
         <View style={styles.actions}>
-          <TouchableOpacity onPress={report} disabled={busy || reportedFor === flagged.latestId}
-            style={[styles.reportBtn, (busy || reportedFor === flagged.latestId) && { opacity: 0.5 }]}
+          <TouchableOpacity onPress={() => setReportDialogOpen(true)} disabled={reportedFor === flagged.latestId}
+            style={[styles.reportBtn, reportedFor === flagged.latestId && { opacity: 0.5 }]}
             accessibilityRole="button" accessibilityLabel={t("إبلاغ عن الرسالة")}
-            accessibilityState={{ disabled: busy || reportedFor === flagged.latestId }}
+            accessibilityState={{ disabled: reportedFor === flagged.latestId }}
             testID="chat-safety-report-btn">
             <Flag size={14} color={palette.onMedia} />
             <Text style={styles.reportText}>{t("إبلاغ عن الرسالة")}</Text>
@@ -165,6 +160,14 @@ export default function ChatSafetyBannerMobile(props) { const { palette } = useT
           </TouchableOpacity>
         </View>
       </View>
+      <ReportDialogMobile visible={reportDialogOpen}
+        title={t("إبلاغ عن الرسالة")} initialReason="scam"
+        contextPreview={typeof safeGet(flagged.latest, "text") === "string"
+          ? safeGet(flagged.latest, "text")
+          : (typeof safeGet(flagged.latest, "body") === "string"
+            ? safeGet(flagged.latest, "body") : "")}
+        onClose={() => setReportDialogOpen(false)}
+        onSubmit={submitReport} />
       <TouchableOpacity onPress={() => setDismissedFor(flagged.latestId)}
         accessibilityRole="button"
         accessibilityLabel={t("إخفاء التحذير")}

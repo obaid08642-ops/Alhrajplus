@@ -47,7 +47,8 @@ function cleanAwaiting(raw) { try { if (!isObj(raw)) return null; const deal_id 
   return { deal_id, listing_title: safeStr(raw.listing_title, 500) }; } catch (_) { return null; } }
 function cleanRatingItem(raw) { try { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null;
   const stars = typeof raw.stars === "number" && Number.isInteger(raw.stars) && raw.stars >= 1 && raw.stars <= 5 ? raw.stars : null;
-  return { id, listing_title: safeStr(raw.listing_title, 500), status: safeKey(raw.status), mine: raw.mine === true, stars, comment: safeStr(raw.comment, 1000) }; } catch (_) { return null; } }
+  const created = typeof raw.created_at === "number" && Number.isFinite(raw.created_at) ? new Date(raw.created_at).toISOString() : safeDateTime(raw.created_at);
+  return { id, listing_title: safeStr(raw.listing_title, 500), status: safeKey(raw.status), mine: raw.mine === true, stars, comment: safeStr(raw.comment, 1000), created_at: created, edited: raw.edited === true }; } catch (_) { return null; } }
 function cleanEvent(raw) { try { if (!isObj(raw)) return null; const key = safeId(raw.key); if (!key) return null;
   return { key, kind: safeKey(raw.kind), weight: safeSigned(raw.weight, 1000), listing_title: safeStr(raw.listing_title, 500),
     at: safeDateTime(raw.at), excluded_by_appeal: raw.excluded_by_appeal === true, appeal_status: safeKey(raw.appeal_status) }; } catch (_) { return null; } }
@@ -239,13 +240,31 @@ export default function TrustPage() {
         if (!dealId) return null;
         const form = isObj(ratingForms) && isObj(ratingForms[dealId]) ? ratingForms[dealId] : {};
         const stars = typeof form.stars === "number" && Number.isInteger(form.stars)
-            && form.stars >= 1 && form.stars <= 5 ? form.stars : 5;
+            && form.stars >= 1 && form.stars <= 5 ? form.stars : 0;
+        if (!stars) return null; // P12: never a default 5-star rating
         return act(dealId, () => api.post(
             `/deal-confirmations/${dealId}/blind-rating`, {
                 stars,
                 comment: safeStr(form.comment, 500),
                 would_deal_again: typeof form.would_deal_again === "boolean" ? form.would_deal_again : null,
             }), "أُرسل تقييمك مخفيًا");
+    };
+
+    // P12 U-021: author edits/deletes own blind rating (hidden or
+    // revealed); the backend syncs the public copy and aggregate.
+    const editOwnRating = (item, stars) => {
+        const ratingId = safeId(isObj(item) ? item.id : null);
+        if (!ratingId || !Number.isInteger(stars) || stars < 1 || stars > 5) return null;
+        return act(ratingId, () => api.patch(`/deal-ratings/${ratingId}`, {
+            stars, comment: safeStr(item.comment, 500),
+        }), tr("عُدّل تقييمك"));
+    };
+    const deleteOwnRating = async (item) => {
+        const ratingId = safeId(isObj(item) ? item.id : null);
+        if (!ratingId) return null;
+        if (!(await confirmDialog(tr("حذف تقييمك نهائيًا؟")))) return null;
+        return act(ratingId, () => api.delete(`/deal-ratings/${ratingId}`),
+            tr("حُذف تقييمك"));
     };
 
     const appealEvent = async (event) => {
@@ -372,11 +391,11 @@ export default function TrustPage() {
                                             title={item.listing_title}
                                             actions={
                                                 <button className={btnPrimary}
-                                                    disabled={busyId === item.deal_id}
+                                                    disabled={busyId === item.deal_id || !form.stars}
                                                     onClick={() => submitRating(item)}>
                                                     {tr("إرسال التقييم المخفي")}</button>
                                             }>
-                                            <p>{tr("تقييمك مخفي حتى يقيّم الطرف الآخر أو تنتهي النافذة، ولا يمكن تعديله بعد الإرسال.")}</p>
+                                            <p>{tr("تقييمك مخفي حتى يقيّم الطرف الآخر أو تنتهي النافذة، ويمكنك تعديله أو حذفه ما دام تقييمك.")}</p>
                                             <div className="flex gap-1 py-1"
                                                 role="radiogroup"
                                                 aria-label={tr("النجوم")}>
@@ -386,7 +405,7 @@ export default function TrustPage() {
                                                         onClick={() => setRatingForms(
                                                             (p) => ({ ...(isObj(p) ? p : {}), [item.deal_id]: { ...form, stars: n } }))}
                                                         className="min-w-11 min-h-11 flex items-center justify-center">
-                                                        <Star className={`w-6 h-6 ${n <= (form.stars || 5) ? "text-[var(--warning)] fill-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
+                                                        <Star className={`w-6 h-6 ${n <= (form.stars || 0) ? "text-[var(--warning)] fill-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
                                                     </button>
                                                 ))}
                                             </div>
@@ -429,6 +448,30 @@ export default function TrustPage() {
                                             {item.stars != null
                                                 ? <>{" · "}{item.stars}{" "}<Star aria-hidden="true" className="inline w-3.5 h-3.5 align-[-2px] fill-[var(--warning)] text-[var(--warning)]" /></> : ""}</p>
                                         {item.comment && <p>{item.comment}</p>}
+                                        {item.created_at && (
+                                            <p className="font-latin text-xs">
+                                                {fmtDate(item.created_at)}
+                                                {item.edited ? ` · ${tr("معدّل")}` : ""}
+                                            </p>
+                                        )}
+                                        {item.mine && (
+                                            <div className="flex flex-wrap items-center gap-1 pt-1">
+                                                {[1, 2, 3, 4, 5].map((n) => (
+                                                    <button key={n} type="button"
+                                                        aria-label={`${tr("تعديل التقييم")} ${n}/5`}
+                                                        disabled={busyId === item.id}
+                                                        onClick={() => editOwnRating(item, n)}
+                                                        className="min-w-11 min-h-11 flex items-center justify-center">
+                                                        <Star className={`w-5 h-5 ${item.stars != null && n <= item.stars ? "text-[var(--warning)] fill-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
+                                                    </button>
+                                                ))}
+                                                <button type="button" className={btn}
+                                                    disabled={busyId === item.id}
+                                                    onClick={() => deleteOwnRating(item)}>
+                                                    {tr("حذف تقييمي")}
+                                                </button>
+                                            </div>
+                                        )}
                                     </Card>
                                 ))}
                             </div>
