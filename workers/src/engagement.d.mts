@@ -14,6 +14,7 @@ export declare const COUNTER_WINDOW_MS: Readonly<{ view: number; click: number }
 export declare function parseClientId(raw: unknown): string | null;
 export declare function parseIdBatch(raw: unknown): string[] | null;
 export declare function moderationStateForText(text: unknown): 'approved' | 'pending';
+export declare function contentModerationStateForText(text: unknown): 'approved' | 'pending';
 
 export interface CommentInputValue {
   body: string;

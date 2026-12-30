@@ -23,6 +23,7 @@ import {
   extractIdentifiersForPublish,
   isActor,
   pricePercentileJsonForPublish,
+  maybeEvaluateFraudAfterCreate,
   moderationFlagsForListing,
   notifyAdminsModerationFlagged,
   riskHoldDecision,
@@ -1736,6 +1737,15 @@ async function publishDraft(
     "AND status = 'publishing'",
   ).bind(listingId, now, now + DRAFT_TOMBSTONE_DAYS * DAY_MS, draftId,
     country, actor.user.id).run();
+  // S08: publishing a create draft is a publish like direct
+  // create -- crossing the velocity bands (>5/1h or >20/24h)
+  // proactively evaluates the account for the HUMAN fraud
+  // queue (never auto-ban/hide, fail-safe). Edit drafts create
+  // no listing, so they do not move publish velocity.
+  if (!isEdit) {
+    await maybeEvaluateFraudAfterCreate(
+      actor.db, country, actor.user.id, now);
+  }
   const listing = await loadListingCountry(actor, listingId);
   const publicView: unknown = listing ? publicListing(listing) : null;
   return jsonNoStore({

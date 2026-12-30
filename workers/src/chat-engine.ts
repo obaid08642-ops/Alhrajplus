@@ -318,6 +318,7 @@ function blockVerdict(
 function blockedResult(
   verdict: { blocked: boolean; codes: string[];
     raw: Parameters<typeof blockErrorDetail>[0] },
+  blockEventId?: string,
 ): EngineResult {
   let detail: Record<string, unknown> = {};
   try {
@@ -327,6 +328,9 @@ function blockedResult(
       if (cleaned) detail = cleaned;
     }
   } catch { detail = {}; }
+  // Name the exact block event so the appeal binds to it, not to
+  // whatever block happens to be latest when the user taps appeal.
+  if (blockEventId) detail = { ...detail, block_event_id: blockEventId };
   return {
     status: 422,
     body: err(422, 'chat_message_blocked', detail).body,
@@ -334,9 +338,135 @@ function blockedResult(
   };
 }
 
+/** Approved-appeal allowlist: exact-text-hash only, bounded uses,
+ *  expiring. Peek here; consume atomically just before the message
+ *  insert so a later validation failure never burns the allowance.
+ *  Pre-0051 DBs have no table: fail closed (still blocked). */
+async function allowlistPeek(
+  db: D1Database, country: string, userId: string, textHash: string, now: number,
+): Promise<string | null> {
+  try {
+    const row = await db.prepare(
+      'SELECT id FROM chat_block_allowlist WHERE country_code = ? AND user_id = ? ' +
+      'AND text_hash = ? AND uses < max_uses AND expires_at > ? ' +
+      'ORDER BY created_at ASC LIMIT 1',
+    ).bind(country, userId, textHash, now).first<{ id: string }>();
+    return isPlainObj(row) && cleanId(row.id) !== null ? row.id : null;
+  } catch { return null; }
+}
+async function allowlistConsume(
+  db: D1Database, allowlistId: string, now: number,
+): Promise<boolean> {
+  try {
+    const res: unknown = await db.prepare(
+      'UPDATE chat_block_allowlist SET uses = uses + 1 ' +
+      'WHERE id = ? AND uses < max_uses AND expires_at > ?',
+    ).bind(allowlistId, now).run();
+    const changes = isPlainObj(res) && isPlainObj(res.meta)
+      ? res.meta.changes : undefined;
+    return changes === 1;
+  } catch { return false; }
+}
+
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** ONE allowlist text normalization for every surface (S08):
+ *  strip control/bidi characters, then trim. Send/edit used to
+ *  hash strip-only text while the auction room hashed
+ *  strip+trim and forwards hashed the stored body, so the same
+ *  approved text could spend its allowance on one surface and
+ *  stay blocked on another. Block events now always store the
+ *  normalized hash, so a newly approved appeal is spendable
+ *  identically on send, edit, forward, auction room and the
+ *  guardian pre-check. */
+export const normalizeAllowlistText = (text: string): string =>
+  stripText(text).trim();
+
+/** The hash a NEW block event (and therefore a newly approved
+ *  allowlist row) carries for this text. */
+export async function allowlistTextHash(text: string): Promise<string> {
+  return sha256Hex(normalizeAllowlistText(text));
+}
+
+/** Candidate hashes for matching an EXISTING allowlist/block
+ *  row: the unified strip+trim hash first, then the legacy
+ *  forms older rows may carry (strip-only from send/edit,
+ *  raw as typed from the appeal-by-text path). A different
+ *  text still matches none of them. */
+export async function allowlistTextHashes(
+  text: string,
+): Promise<string[]> {
+  const forms = [normalizeAllowlistText(text), stripText(text), text];
+  const hashes: string[] = [];
+  for (const form of forms) {
+    const hash = await sha256Hex(form);
+    if (!hashes.includes(hash)) hashes.push(hash);
+  }
+  return hashes;
+}
+
+/** Allowlist lookup for one exact text under the unified
+ *  normalization, with legacy-hash fallback (see
+ *  allowlistTextHashes). Shared by send, edit, forward,
+ *  auction-room and guardian paths: every surface that runs
+ *  the same hard block honors the same approved appeal.
+ *  Peek only -- the allowance is consumed once, by row id,
+ *  via allowlistConsume's conditional UPDATE (uses <
+ *  max_uses) just before the write lands, so whichever
+ *  candidate form matched is the row that gets spent. */
+export async function allowlistPeekForText(
+  db: D1Database, country: string, userId: string,
+  text: string, now: number,
+): Promise<string | null> {
+  for (const hash of await allowlistTextHashes(text)) {
+    const id = await allowlistPeek(db, country, userId, hash, now);
+    if (id !== null) return id;
+  }
+  return null;
+}
+
+/** Record an appealable block event (edit / forward / room
+ *  paths; send records its own inline). Returns the event id
+ *  for the blocked response, or undefined when the insert
+ *  itself fails -- the block still stands either way.
+ *  Repeated blocks queue the human fraud review exactly like
+ *  the send path (never an auto-ban). */
+async function recordBlockEvent(
+  db: D1Database, input: {
+    country: string; senderId: string;
+    receiverId: string | null; conversationId: string | null;
+    codes: string[]; text: string; now: number;
+  },
+): Promise<string | undefined> {
+  try {
+    const blockEventId = crypto.randomUUID();
+    await db.prepare(
+      'INSERT INTO chat_block_events (id, country_code, sender_id, receiver_id, ' +
+      'conversation_id, codes_json, text_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).bind(
+      blockEventId, input.country, input.senderId,
+      input.receiverId, input.conversationId,
+      JSON.stringify(input.codes),
+      await allowlistTextHash(input.text), input.now,
+    ).run();
+    try {
+      const recent = await db.prepare(
+        'SELECT COUNT(*) AS n FROM chat_block_events WHERE country_code = ? ' +
+        'AND sender_id = ? AND created_at >= ?',
+      ).bind(input.country, input.senderId,
+        input.now - 30 * 86400_000)
+        .first<{ n: number }>();
+      if (isPlainObj(recent) && typeof recent.n === 'number' &&
+          recent.n >= 3) {
+        const { evaluateFraud } = await import('./phase5-trust.ts');
+        await evaluateFraud(db, input.country, input.senderId);
+      }
+    } catch { /* human queue retry on next event */ }
+    return blockEventId;
+  } catch { return undefined; }
 }
 const parseJson = <T>(raw: string | null, fallback: T): T => {
   if (typeof raw !== 'string' || raw.length > 131072) return fallback;
@@ -835,20 +965,46 @@ async function sendMessageImpl(
     return err(403, 'messaging_unavailable');
   }
 
-  // Hard guard: external links / phone numbers / OTP never persist.
+  // Hard guard: external links / phone numbers / OTP never persist --
+  // unless a human approved an appeal for this exact text (unified strip+trim hash),
+  // which grants a bounded number of re-sends of that text only.
+  let allowlistId: string | null = null;
+  let blockedVerdict: ReturnType<typeof blockVerdict> = null;
+  let forwardBlocked = false;
   if (send.text) {
     const verdict = blockVerdict(send.text, ctx.allowedHosts);
     if (!verdict) return internalError();
     if (verdict.blocked) {
-      await ctx.db.prepare(
-        'INSERT INTO chat_block_events (id, country_code, sender_id, receiver_id, ' +
-        'conversation_id, codes_json, text_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(
-        crypto.randomUUID(), ctx.country, ctx.actorId, other?.user_id ?? null,
-        ctx.conversationId, JSON.stringify(verdict.codes),
-        await sha256Hex(send.text), ctx.now,
-      ).run();
-      return blockedResult(verdict);
+      allowlistId = await allowlistPeekForText(
+        ctx.db, ctx.country, ctx.actorId, send.text, ctx.now);
+      if (allowlistId === null) {
+        const blockEventId = crypto.randomUUID();
+        await ctx.db.prepare(
+          'INSERT INTO chat_block_events (id, country_code, sender_id, receiver_id, ' +
+          'conversation_id, codes_json, text_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        ).bind(
+          blockEventId, ctx.country, ctx.actorId, other?.user_id ?? null,
+          ctx.conversationId, JSON.stringify(verdict.codes),
+          await allowlistTextHash(send.text), ctx.now,
+        ).run();
+        // Proactive fraud queue (human review only, never auto-ban):
+        // repeated guard blocks evaluate the account without waiting
+        // for a report. Best-effort; never fails the block response.
+        try {
+          const recent = await ctx.db.prepare(
+            'SELECT COUNT(*) AS n FROM chat_block_events WHERE country_code = ? ' +
+            'AND sender_id = ? AND created_at >= ?',
+          ).bind(ctx.country, ctx.actorId, ctx.now - 30 * 86400_000)
+            .first<{ n: number }>();
+          if (isPlainObj(recent) && typeof recent.n === 'number' &&
+              recent.n >= 3) {
+            const { evaluateFraud } = await import('./phase5-trust.ts');
+            await evaluateFraud(ctx.db, ctx.country, ctx.actorId);
+          }
+        } catch { /* human queue retry on next event */ }
+        return blockedResult(verdict, blockEventId);
+      }
+      blockedVerdict = verdict;
     }
   }
 
@@ -908,7 +1064,25 @@ async function sendMessageImpl(
     if (!send.text && source.body) {
       const verdict = blockVerdict(source.body, ctx.allowedHosts);
       if (!verdict) return internalError();
-      if (verdict.blocked) return err(422, 'forward_blocked_content');
+      if (verdict.blocked) {
+        // Same hard block as send: an approved appeal for this
+        // exact forwarded text spends its one allowance here
+        // (consumed atomically below, just before insert).
+        allowlistId = await allowlistPeekForText(
+          ctx.db, ctx.country, ctx.actorId, source.body, ctx.now);
+        if (allowlistId === null) {
+          const blockEventId = await recordBlockEvent(ctx.db, {
+            country: ctx.country, senderId: ctx.actorId,
+            receiverId: other?.user_id ?? null,
+            conversationId: ctx.conversationId,
+            codes: verdict.codes, text: source.body, now: ctx.now,
+          });
+          return err(422, 'forward_blocked_content',
+            blockEventId ? { block_event_id: blockEventId } : {});
+        }
+        blockedVerdict = verdict;
+        forwardBlocked = true;
+      }
     }
   }
 
@@ -929,6 +1103,13 @@ async function sendMessageImpl(
   );
   const mergedWarnings = warningsSafe(mergedRaw);
   if (!mergedWarnings) return internalError();
+  if (allowlistId !== null &&
+      !(await allowlistConsume(ctx.db, allowlistId, ctx.now))) {
+    // Allowance was spent/expired between peek and insert: the exact
+    // text is blocked again, with a fresh appealable event.
+    if (forwardBlocked) return err(422, 'forward_blocked_content');
+    return blockedVerdict ? blockedResult(blockedVerdict) : internalError();
+  }
   await ctx.db.batch([
     ctx.db.prepare(
       'INSERT INTO messages (id, conversation_id, country_code, sender_id, ' +
@@ -1217,9 +1398,29 @@ async function editMessageImpl(
   if (text.length > 4000) return err(400, 'text_too_long');
   const verdict = blockVerdict(text, ctx.allowedHosts);
   if (!verdict) return internalError();
-  if (verdict.blocked) return blockedResult(verdict);
+  // Same hard block as send: an approved appeal for this exact
+  // text spends its one allowance on the edit (peek now,
+  // consume atomically just before the UPDATE so a validation
+  // failure never burns it; a spent allowance re-blocks).
+  let allowlistId: string | null = null;
+  if (verdict.blocked) {
+    allowlistId = await allowlistPeekForText(
+      ctx.db, ctx.country, ctx.actorId, text, ctx.now);
+    if (allowlistId === null) {
+      const blockEventId = await recordBlockEvent(ctx.db, {
+        country: ctx.country, senderId: ctx.actorId,
+        receiverId: null, conversationId: ctx.conversationId,
+        codes: verdict.codes, text, now: ctx.now,
+      });
+      return blockedResult(verdict, blockEventId);
+    }
+  }
   const warnings = warningsSafe(detectSafetyWarnings(text, row.seq - 1));
   if (!warnings) return internalError();
+  if (allowlistId !== null &&
+      !(await allowlistConsume(ctx.db, allowlistId, ctx.now))) {
+    return blockedResult(verdict);
+  }
   await ctx.db.prepare(
     'UPDATE messages SET body = ?, edited_at = ?, safety_warnings_json = ? WHERE id = ?',
   ).bind(text.trim(), ctx.now, JSON.stringify(warnings), messageId).run();
@@ -2307,9 +2508,28 @@ async function roomMessageImpl(
   }
   const verdict = blockVerdict(input.body, ctx.allowedHosts);
   if (!verdict) return internalError();
-  if (verdict.blocked) return blockedResult(verdict);
+  // Same hard block as chat send: an approved appeal for this
+  // exact room text spends its one allowance here (peek now,
+  // consume atomically just before the insert batch).
+  let allowlistId: string | null = null;
+  if (verdict.blocked) {
+    allowlistId = await allowlistPeekForText(
+      ctx.db, ctx.country, ctx.actorId, input.body, ctx.now);
+    if (allowlistId === null) {
+      const blockEventId = await recordBlockEvent(ctx.db, {
+        country: ctx.country, senderId: ctx.actorId,
+        receiverId: null, conversationId: null,
+        codes: verdict.codes, text: input.body, now: ctx.now,
+      });
+      return blockedResult(verdict, blockEventId);
+    }
+  }
   const seq = auction.last_room_seq + 1;
   if (!seqOk(seq)) return internalError();
+  if (allowlistId !== null &&
+      !(await allowlistConsume(ctx.db, allowlistId, ctx.now))) {
+    return blockedResult(verdict);
+  }
   const id = crypto.randomUUID();
   await ctx.db.batch([
     ctx.db.prepare(

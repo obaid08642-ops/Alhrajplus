@@ -27,9 +27,12 @@ import {
 import SellerFeaturePanelsMobile from "../components/SellerFeaturePanelsMobile";
 import {
     DASHBOARD_BUCKET_LABELS, REPORT_CATEGORY_LABELS,
-    REPORT_OUTCOME_LABELS, REPORT_SEVERITY_LABELS, REPORT_STATUS_LABELS,
-    labelKey,
+    REPORT_SEVERITY_LABELS, labelKey,
 } from "../sellerOps";
+import {
+    reportReasonLabelKey, reportStatusLabelKey, reportOutcomeLabelKey,
+    isReportTerminalStatus,
+} from "../reportReasons";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -590,13 +593,16 @@ export function MyReportsScreen(props) {
                     {safeRows.map((r, reportIndex) => {
                         const reportId = idOf(field(r, "id"));
                         const status = textOf(field(r, "status"), 80);
-                        const statusKey = labelKeyOf(REPORT_STATUS_LABELS, status);
+                        const statusKey = reportStatusLabelKey(status);
                         const categoryKey = labelKeyOf(REPORT_CATEGORY_LABELS, field(r, "category"));
                         const severityKey = labelKeyOf(REPORT_SEVERITY_LABELS, field(r, "severity"));
-                        const outcomeKey = labelKeyOf(REPORT_OUTCOME_LABELS, field(r, "outcome_code"));
-                        const terminal = ["action_taken", "no_violation", "closed"].includes(status);
-                        const reason = textOf(field(r, "reason"), 2000).trim();
-                        const listingId = idOf(field(r, "listing_id"));
+                        const outcomeKey = reportOutcomeLabelKey(r);
+                        const terminal = isReportTerminalStatus(status);
+                        const reasonKey = reportReasonLabelKey(field(r, "reason"));
+                        const details = textOf(field(r, "details"), 2000).trim();
+                        const listingId = idOf(field(r, "listing_id"))
+                            || (field(r, "target_type") === "listing"
+                                ? idOf(field(r, "target_id")) : "");
                         return (
                             <View key={reportId || `report-${reportIndex}`} testID={reportId ? `my-report-${reportId}` : undefined}
                                 style={[s.reportCard, shadowCard]}>
@@ -607,7 +613,7 @@ export function MyReportsScreen(props) {
                                     }]}>
                                         <Text style={[s.chipText, {
                                             color: terminal ? "#047857" : "#B45309",
-                                        }]}>{statusKey ? t(statusKey) : status}</Text>
+                                        }]}>{statusKey ? t(statusKey) : t("تم الاستلام")}</Text>
                                     </View>
                                     {!!categoryKey && (
                                         <View style={[s.chip, { backgroundColor: "rgba(79,182,230,0.15)" }]}>
@@ -627,9 +633,9 @@ export function MyReportsScreen(props) {
                                         {fmt(field(r, "created_at"), true)}
                                     </Text>
                                 </View>
-                                {!!reason && (
+                                {!!reasonKey && (
                                     <Text style={s.bodyText}>
-                                        <Text style={s.strongText}>{t("السبب")}: </Text>{reason}
+                                        <Text style={s.strongText}>{t("السبب")}: </Text>{t(reasonKey)}{details ? ` — ${details}` : ""}
                                     </Text>
                                 )}
                                 {!!outcomeKey && (

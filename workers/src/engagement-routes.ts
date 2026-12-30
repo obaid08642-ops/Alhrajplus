@@ -357,6 +357,7 @@ import {
   validateRatingInput,
   validateSavedSearchInput,
 } from './engagement.mjs';
+import { scanTextContent } from './content-flags.mjs';
 
 interface ListingJoinRow extends ListingDbRow {
   seller_has_phone?: number;
@@ -775,6 +776,14 @@ async function createComment(
       !['approved', 'pending'].includes(value.moderation_state)) {
     return errorJson(400, 'validation_failed', 'validation_failed', { errors });
   }
+  // S08-A: country banned_words layer over the seed/pattern
+  // scan already applied in validateCommentInput.
+  if (value.moderation_state === 'approved' &&
+      (await scanTextContent(
+        actor.db, actor.user.country_code, value.body))
+        .flags.length > 0) {
+    value.moderation_state = 'pending';
+  }
   if (await pairBlocked(actor.db, actor.user.country_code, actor.user.id, listing.seller_id)) {
     return listingNotFound();
   }
@@ -1079,6 +1088,14 @@ async function createQuestion(
       !cleanId(value.client_id) ||
       !['approved', 'pending'].includes(value.moderation_state)) {
     return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  }
+  // S08-A: country banned_words layer over the seed/pattern
+  // scan already applied in validateQuestionInput.
+  if (value.moderation_state === 'approved' &&
+      (await scanTextContent(
+        actor.db, actor.user.country_code, value.question))
+        .flags.length > 0) {
+    value.moderation_state = 'pending';
   }
   if (await pairBlocked(actor.db, actor.user.country_code, actor.user.id, listing.seller_id)) {
     return listingNotFound();

@@ -17,6 +17,7 @@ import ListingCard, { relativeTime } from "../components/ListingCard";
 import { HideListingButtonMobile, MuteButtonMobile } from "../components/HideMuteButtonsMobile";
 import AuctionPanelMobile from "../components/AuctionPanelMobile";
 import PublicRepliesMobile from "../components/PublicRepliesMobile";
+import ReportDialogMobile from "../components/ReportDialogMobile";
 import SellerRatingsMobile from "../components/SellerRatingsMobile";
 import PriceDisplay, { priceInfo, priceLabel, canOfferOrAlert } from "../components/PriceDisplay";
 import { PriceDropLabelMobile, PriceDropPanelMobile } from "../components/NovelBitsMobile";
@@ -186,6 +187,7 @@ export default function ListingDetailScreen({
   const [commentBusy, setCommentBusy] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
   const [commentError, setCommentError] = useState("");
+  const [reportDialog, setReportDialog] = useState(null);
   const [categories, setCategories] = useState([]);
   const [sellerResponseTime, setSellerResponseTime] = useState(null);
   const [loadError, setLoadError] = useState(false);
@@ -412,17 +414,23 @@ export default function ListingDetailScreen({
     } finally { setCommentBusy(false); }
   };
   const deleteComment = comment => Alert.alert(t("حذف التعليق"), t("هل تريد حذف تعليقك؟"), [{ text: t("إلغاء"), style: "cancel" }, { text: t("حذف"), style: "destructive", onPress: async () => { try { await api.delete(`/listing-comments/${encId(comment.id)}`); await refreshComments(); } catch (e) { setCommentError(detailOf(e) || t("تعذر حذف التعليق")); } } }]);
-  const reportComment = comment => Alert.alert(t("إبلاغ عن تعليق"), t("سيتم إرسال البلاغ للمراجعة."), [{ text: t("إلغاء"), style: "cancel" }, { text: t("إبلاغ"), style: "destructive", onPress: async () => { try { await api.post(`/listing-comments/${encId(comment.id)}/report`, { reason: "inappropriate_content" }); Alert.alert(t("تم"), t("تم استلام بلاغك")); } catch (e) { setCommentError(detailOf(e) || t("تعذر إرسال البلاغ")); } } }]);
-  const submitReport = async reason => {
+  const reportComment = comment => setReportDialog({ kind: "comment", id: comment.id });
+  const submitReport = async (reason, details) => {
+    const target = reportDialog;
+    if (!target) throw new Error("report_target_missing");
     try {
-      await api.post("/reports", {
-        target_type: "listing",
-        target_id: id,
-        reason
-      });
+      if (target.kind === "comment") {
+        await api.post(`/listing-comments/${encId(target.id)}/report`, { reason, details });
+      } else {
+        await api.post("/reports", {
+          target_type: "listing", target_id: id, reason, details,
+        });
+      }
       Alert.alert(t("تم"), t("تم استلام بلاغك"));
-    } catch (_) {
+    } catch (e) {
+      if (target.kind === "comment") setCommentError(detailOf(e) || t("تعذر إرسال البلاغ"));
       Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ"));
+      throw e;
     }
   };
   const republish = async () => {
@@ -625,13 +633,12 @@ export default function ListingDetailScreen({
       seller_name: listing.seller.name, listing,
     });
   };
-  const reportListing = () => Alert.alert(t("الإبلاغ عن الإعلان"), t("اختر سبب الإبلاغ"), [
-    { text: t("احتيال"), onPress: () => submitReport("fraud") },
-    { text: t("محتوى غير لائق"), onPress: () => submitReport("inappropriate") },
-    { text: t("مكرر"), onPress: () => submitReport("duplicate") },
-    { text: t("إلغاء"), style: "cancel" },
-  ]);
+  const reportListing = () => setReportDialog({ kind: "listing" });
   return <View style={[styles.wrap, { backgroundColor: palette.bg }]} {...listingSwipeResponder.panHandlers}>
+        <ReportDialogMobile visible={!!reportDialog}
+          title={reportDialog?.kind === "comment" ? t("إبلاغ عن تعليق") : t("الإبلاغ عن الإعلان")}
+          initialReason={reportDialog?.kind === "comment" ? "offensive" : "scam"}
+          onClose={() => setReportDialog(null)} onSubmit={submitReport} />
         {/* Floating back button — top-end (RTL: right). High-contrast pill so
             it works against any image background. Same element as the
             loading/error states (defined above the conditional returns). */}

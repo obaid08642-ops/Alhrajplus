@@ -38,6 +38,10 @@ import { publicListing, statusAfterEdit, type ListingDbRow } from './listings.mj
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import { economyGate } from './no-payments.ts';
 import {
+  detectListingContentFlags, loadCountryBannedWords,
+  persistContentFlags,
+} from './content-flags.mjs';
+import {
   LOCATE_MAX_KM,
   bulkPreview,
   carModels,
@@ -694,6 +698,12 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
       !/^[A-Z]{3}$/.test(currencyRow.currency_code)) {
     return dbNotConfigured();
   }
+  // S08-A: deterministic content scan for every bulk row --
+  // the same producer as direct create/edit (content-flags.mjs).
+  // Country words load once for the whole import; seed +
+  // patterns apply even when the table is unreadable.
+  const contentWords = await loadCountryBannedWords(
+    actor.db, country);
   const results: Record<string, unknown>[] = [];
   const visibilityRefs: Array<{ slug?: unknown; id?: unknown }> = [];
   for (const row of prepared.rows) {
@@ -729,9 +739,18 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
       } else if (row.existing_listing_id) {
         // Content edits of a live listing re-enter moderation
         // (bait-and-switch guard, same rule as the edit route).
-        const nextStatus = statusAfterEdit(row.existing_status ?? 'active', [
-          'title', 'description', 'category_id', 'city_id',
-        ]);
+        // S08-A: a deterministic flag holds pending_review from
+        // ANY non-draft status (paused/sold/hidden included);
+        // a flagged draft stays draft with flags stored, and
+        // publish re-scans through the listings gate.
+        const contentFlags = detectListingContentFlags(
+          row, contentWords.words);
+        const nextStatus = contentFlags.length > 0 &&
+            row.existing_status !== 'draft'
+          ? 'pending_review'
+          : statusAfterEdit(row.existing_status ?? 'active', [
+              'title', 'description', 'category_id', 'city_id',
+            ]);
         const attrs = { ...row.custom_fields };
         if (row.images.length) attrs.images = row.images;
         const updated = await actor.db.prepare(
@@ -749,6 +768,10 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
           nextStatus, now, row.existing_listing_id, actor.user.id, country,
         ).run();
         if (metaChanges(updated) !== 1) throw new Error('row_write_unconfirmed');
+        await persistContentFlags(actor.db, {
+          id: row.existing_listing_id, country,
+          flags: contentFlags, checked: contentWords.checked,
+        });
         entry.status = 'updated';
         entry.listing_id = row.existing_listing_id;
         entry.moderation = nextStatus;
@@ -783,6 +806,11 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
           row.external_id, now, now,
         ).run();
         if (metaChanges(created) !== 1) throw new Error('row_write_unconfirmed');
+        await persistContentFlags(actor.db, {
+          id, country,
+          flags: detectListingContentFlags(row, contentWords.words),
+          checked: contentWords.checked,
+        });
         entry.status = 'created';
         entry.listing_id = id;
         entry.moderation = 'pending_review';
@@ -792,6 +820,21 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
       entry.error = 'row_rejected';
     }
     results.push(entry);
+  }
+  // S08: bulk creation is publish velocity too -- a dealer
+  // import crossing the same bands as direct create (>5/1h or
+  // >20/24h) proactively evaluates the account for the HUMAN
+  // fraud queue (never auto-ban/hide). One evaluation after
+  // the whole import, only when rows were actually created;
+  // fail-safe inside maybeEvaluateFraudAfterCreate, so the
+  // import result never breaks on the fraud queue.
+  if (results.some((r) => r.status === 'created')) {
+    try {
+      const { maybeEvaluateFraudAfterCreate } =
+        await import('./listings-routes.ts');
+      await maybeEvaluateFraudAfterCreate(
+        actor.db, country, actor.user.id, Date.now());
+    } catch { /* human queue retry on next publish */ }
   }
   if (visibilityRefs.length) {
     try {

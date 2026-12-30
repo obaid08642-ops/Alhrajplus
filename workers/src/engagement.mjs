@@ -5,6 +5,7 @@
 // key, stamped from the account row / resolved browse country, never
 // trusted from the client body.
 import { normalizeArabic } from './logic.mjs';
+import { detectContentFlags } from './content-flags.mjs';
 
 export const COMMENT_MAX_LENGTH = 2000;
 export const QUESTION_MAX_LENGTH = 1000;
@@ -146,6 +147,21 @@ export function moderationStateForText(text) {
   return PHONE_LIKE.test(t) || LINK_LIKE.test(t) ? 'pending' : 'approved';
 }
 
+/** S08-A: comments/questions also wait for a moderator when the
+ *  deterministic content scan trips (built-in banned seed,
+ *  external_link, bank_request, offsite_contact -- the same
+ *  producer as listing publish). Country banned_words are
+ *  layered on in engagement-routes, which owns D1 access.
+ *  Answers/ratings keep moderationStateForText only: there a
+ *  pending verdict is a hard 400, and an honest review saying
+ *  "طلب تحويل بنكي" must not be blocked outright. */
+export function contentModerationStateForText(text) {
+  if (moderationStateForText(text) === 'pending') return 'pending';
+  if (typeof text !== 'string') return 'approved';
+  return detectContentFlags(text).length > 0
+    ? 'pending' : 'approved';
+}
+
 function validateTextBody(body, field, maxLength) {
   if (!isPlainObject(body)) return { ok: false, errors: ['body_invalid'] };
   const raw = own(body, field);
@@ -180,7 +196,7 @@ export function validateCommentInput(body) {
         body: text.value,
         client_id: clientId,
         parent_id: parentId,
-        moderation_state: moderationStateForText(text.value),
+        moderation_state: contentModerationStateForText(text.value),
       },
     };
   } catch { return { ok: false, errors: ['body_invalid'] }; }
@@ -198,7 +214,7 @@ export function validateQuestionInput(body) {
       value: {
         question: text.value,
         client_id: clientId,
-        moderation_state: moderationStateForText(text.value),
+        moderation_state: contentModerationStateForText(text.value),
       },
     };
   } catch { return { ok: false, errors: ['body_invalid'] }; }

@@ -27,6 +27,9 @@ import { monitoringAlertStatus, sendMonitoringTestAlert } from './monitoring-ale
 import { eraseAccount, listPendingErasures } from './account-erasure.mjs';
 import { economyGate, removedEconomyResponse } from './no-payments.ts';
 import {
+  isDeterministicContentFlag, sanitizeStoredFlags,
+} from './content-flags.mjs';
+import {
   loadCoinsConfig, validateCoinsConfigPatch, qualifyReferrals,
   expireReferralCoins, coinsBalance,
 } from './phase5-coins.ts';
@@ -2024,18 +2027,12 @@ async function adminListings(ctx: Ctx, url: URL, pendingOnly: boolean): Promise<
       riskLevelById.set(row.id,
         row.risk_level === 'low' || row.risk_level === 'medium' ||
         row.risk_level === 'high' ? row.risk_level : null);
-      if (typeof row.moderation_flags_json === 'string' &&
-          row.moderation_flags_json.length <= 4096) {
-        try {
-          const parsed: unknown =
-            JSON.parse(row.moderation_flags_json);
-          if (Array.isArray(parsed) && parsed.length <= 32 &&
-              parsed.every((f) => typeof f === 'string' &&
-                /^[a-z0-9][a-z0-9_:\-]{0,63}$/.test(f))) {
-            flagsById.set(row.id, [...new Set(parsed as string[])]);
-          }
-        } catch { /* corrupt flags read as unknown (null) */ }
-      }
+      // sanitizeStoredFlags accepts banned_word:<Arabic>; the
+      // old ASCII-only check read every Arabic content hold as
+      // corrupt/unknown in the panel.
+      const cleanFlags = sanitizeStoredFlags(
+        row.moderation_flags_json);
+      if (cleanFlags !== null) flagsById.set(row.id, cleanFlags);
     }
   }
   return jsonNoStore({
@@ -2173,18 +2170,12 @@ async function listingLifecycle(ctx: Ctx, url: URL): Promise<Response> {
     }
     for (const row of safeRows(found?.results, ctx.country)) {
       if (typeof row.id !== 'string') continue;
-      if (typeof row.moderation_flags_json === 'string' &&
-          row.moderation_flags_json.length <= 4096) {
-        try {
-          const parsed: unknown =
-            JSON.parse(row.moderation_flags_json);
-          if (Array.isArray(parsed) && parsed.length <= 32 &&
-              parsed.every((f) => typeof f === 'string' &&
-                /^[a-z0-9][a-z0-9_:\-]{0,63}$/.test(f))) {
-            flagsById.set(row.id, [...new Set(parsed as string[])]);
-          }
-        } catch { /* corrupt flags read as unknown (null) */ }
-      }
+      // sanitizeStoredFlags accepts banned_word:<Arabic>; the
+      // old ASCII-only check read every Arabic content hold as
+      // corrupt/unknown in the panel.
+      const cleanFlags = sanitizeStoredFlags(
+        row.moderation_flags_json);
+      if (cleanFlags !== null) flagsById.set(row.id, cleanFlags);
       signalById.set(row.id,
         row.signal === 1 ? true : row.signal === 0 ? false : null);
       if (typeof row.risk_signals_json === 'string' &&
@@ -2336,7 +2327,33 @@ async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, 
   if (!body) return bad('body_invalid');
   const countryError = bodyCountryError(ctx, url, body);
   if (countryError) return countryError;
-  const reason = str(body.reason, 500);
+  // Reject panel contract: {reason_code (12-code enum), reason_note}
+  // -- both must reach the seller. Legacy {reason} keeps working.
+  const REJECTION_CODES = [
+    'prohibited_content', 'stolen_or_counterfeit', 'fraud_suspected',
+    'misleading_info', 'duplicate_listing', 'wrong_category',
+    'missing_required_info', 'contact_info_in_listing',
+    'price_manipulation', 'license_missing', 'spam', 'other',
+  ];
+  let reasonCode: string | null = null;
+  let reasonNote: string | null = null;
+  if (body.reason_code !== undefined && body.reason_code !== null) {
+    if (typeof body.reason_code !== 'string' ||
+        !REJECTION_CODES.includes(body.reason_code)) {
+      return bad('invalid_reason_code');
+    }
+    reasonCode = body.reason_code;
+  }
+  if (body.reason_note !== undefined && body.reason_note !== null) {
+    reasonNote = str(body.reason_note, 500);
+    if (reasonNote === null || reasonNote.length < 3) {
+      return bad('invalid_reason_note');
+    }
+  }
+  const legacyReason = str(body.reason, 500);
+  const reason = reasonCode && reasonNote
+    ? `${reasonCode}: ${reasonNote}`.slice(0, 500)
+    : reasonCode ?? reasonNote ?? legacyReason;
   const row = await loadScopedListing(ctx, lid);
   if (!row || row.seller_id === ctx.actor.user.id) return notFoundRow('listing_not_found');
   const now = Date.now();
@@ -2357,26 +2374,28 @@ async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, 
     if (!['pending_review', 'hidden', 'rejected'].includes(String(row.status))) {
       return errorJson(409, 'invalid_transition', 'invalid_transition', { status: row.status });
     }
-    // Approving clears the risk routing record (risk_high /
-    // risk:<code>); other flags preserved, corrupt flags
-    // left untouched. Pre-0042 has no flag store to clear.
+    // Approving is the human release for BOTH holds: the risk
+    // routing record (risk_high / risk:<code>) and the S08-A
+    // deterministic content flags (banned_word:* /
+    // external_link / bank_request / offsite_contact) clear
+    // together -- otherwise the seller's next pause/resume
+    // re-holds an approved listing on the stale content flag.
+    // sanitizeStoredFlags accepts banned_word:<Arabic> (the
+    // old ASCII-only parse read it corrupt and cleared
+    // nothing). Other provenance flags preserved; corrupt
+    // flags left untouched. Pre-0042 has no flag store.
     let clearedFlags: string[] | null = null;
     try {
       const flagRow = await ctx.db.prepare(
         'SELECT moderation_flags_json FROM listings ' +
         'WHERE id = ? AND country_code = ?',
       ).bind(lid, ctx.country).first<Row>();
-      if (typeof flagRow?.moderation_flags_json === 'string' &&
-          flagRow.moderation_flags_json.length <= 4096) {
-        const parsed: unknown =
-          JSON.parse(flagRow.moderation_flags_json);
-        if (Array.isArray(parsed) && parsed.length <= 32 &&
-            parsed.every((f) => typeof f === 'string' &&
-              /^[a-z0-9][a-z0-9_:\-]{0,63}$/.test(f))) {
-          clearedFlags = [...new Set(parsed as string[])]
-            .filter((f) => f !== 'risk_high' &&
-              !f.startsWith('risk:'));
-        }
+      const stored = sanitizeStoredFlags(
+        flagRow?.moderation_flags_json);
+      if (stored !== null) {
+        clearedFlags = stored.filter((f) =>
+          f !== 'risk_high' && !f.startsWith('risk:') &&
+          !isDeterministicContentFlag(f));
       } else if (flagRow &&
           flagRow.moderation_flags_json === null) {
         clearedFlags = [];
@@ -2401,9 +2420,16 @@ async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, 
       "UPDATE listings SET status = 'rejected', moderation_reason = ?, moderated_at = ?, moderated_by = ?, " +
       'version = version + 1, updated_at = ? WHERE id = ? AND country_code = ?',
     ).bind(reason, now, ctx.actor.user.id, now, lid, ctx.country).run();
+    try {
+      await ctx.db.prepare(
+        'UPDATE listings SET rejection_reason_code = ?, rejection_reason_note = ? ' +
+        'WHERE id = ? AND country_code = ?',
+      ).bind(reasonCode, reasonNote, lid, ctx.country).run();
+    } catch { /* pre-0051: combined moderation_reason still carries both */ }
   }
   await audit(ctx, `admin.listings.${decision}`, 'listing', lid,
-    reason ?? `admin.listings.${decision}`, { from_status: row.status });
+    reason ?? `admin.listings.${decision}`,
+    { from_status: row.status, reason_code: reasonCode, reason_note: reasonNote });
   // The seller must hear the decision: before this hook an approved
   // listing went live silently and a rejected/removed one vanished
   // with no signal except a my-listings status card the seller may
@@ -2423,7 +2449,7 @@ async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, 
         kind: decision === 'approve' ? 'listing_approved'
           : decision === 'reject' ? 'listing_rejected' : 'listing_removed',
         category: 'transactional',
-        params: { listing_id: lid, title, decision },
+        params: { listing_id: lid, title, decision, reason_code: reasonCode, reason_note: reasonNote, reason },
         deepLink: decision === 'approve' ? `/listing/${lid}` : '/my-listings',
         dedupeKey: `admin_decision:${lid}:${decision}:` +
           `${typeof row.version === 'number' ? row.version : now}`,
@@ -2467,7 +2493,7 @@ async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, 
   // only -- no media queue or related-row cascade exists, so those
   // counts are honestly 0, never invented cleanup numbers.
   return jsonNoStore({
-    id: lid, decision,
+    id: lid, decision, reason_code: reasonCode, reason_note: reasonNote, reason,
     status: decision === 'approve' ? 'active'
       : decision === 'reject' ? 'rejected' : 'deleted',
     ...(decision === 'approve'
@@ -2685,6 +2711,28 @@ async function questionsRoute(ctx: Ctx, request: Request, url: URL, qid: string 
   return jsonNoStore({ id: qid, moderation_state: approve ? 'approved' : 'rejected' });
 }
 
+// Panel vocabulary <-> canonical DB status (S08-B). The panel sends
+// under_review/action_taken/no_violation and filters open/closed;
+// the DB stores reviewing/actioned/dismissed. Both spellings work.
+const REPORT_STATUS_ALIASES: Record<string, string> = {
+  open: 'open', received: 'open',
+  reviewing: 'reviewing', under_review: 'reviewing',
+  actioned: 'actioned', action_taken: 'actioned',
+  dismissed: 'dismissed', no_violation: 'dismissed',
+};
+const reportReviewStatus = (status: unknown): string =>
+  status === 'open' ? 'received' : status === 'reviewing' ? 'under_review'
+    : status === 'actioned' ? 'action_taken'
+      : status === 'dismissed' ? 'no_violation' : String(status ?? '');
+const REPORT_OUTCOMES: Record<string, string[]> = {
+  actioned: ['listing_removed', 'seller_warned', 'account_action',
+    'content_removed', 'duplicate'],
+  dismissed: ['no_violation_found', 'insufficient_evidence', 'duplicate'],
+};
+const reportCategory = (reason: unknown): string =>
+  reason === 'scam' ? 'fraud' : reason === 'prohibited_item' ? 'prohibited'
+    : reason === 'spam' ? 'spam' : reason === 'offensive' ? 'safety' : 'other';
+
 async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | null, rid: string | null, action: string | null): Promise<Response> {
   if (rid !== null && action !== null) {
     const body = await readBody(request);
@@ -2693,14 +2741,46 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
     if (countryError) return countryError;
     let status = 'actioned';
     if (action === 'status') {
-      status = typeof body.status === 'string' ? body.status : '';
-      if (!['open', 'reviewing', 'actioned', 'dismissed'].includes(status)) return bad('status_invalid');
+      const raw = typeof body.status === 'string' ? body.status : '';
+      const mapped = REPORT_STATUS_ALIASES[raw];
+      if (!mapped) return bad('status_invalid');
+      status = mapped;
     } else if (body.status !== undefined) {
-      if (body.status !== 'actioned' && body.status !== 'dismissed') return bad('status_invalid');
-      status = body.status;
+      const mapped = typeof body.status === 'string'
+        ? REPORT_STATUS_ALIASES[body.status] : undefined;
+      if (mapped !== 'actioned' && mapped !== 'dismissed') {
+        return bad('status_invalid');
+      }
+      status = mapped;
     }
+    // Panel transition extras: outcome_code (must fit the terminal
+    // status), severity override, internal note (never to reporter).
+    let outcomeCode: string | null = null;
+    if (body.outcome_code !== undefined && body.outcome_code !== null &&
+        body.outcome_code !== '') {
+      const allowed = REPORT_OUTCOMES[status] ?? [];
+      if (typeof body.outcome_code !== 'string' ||
+          !allowed.includes(body.outcome_code)) {
+        return bad('invalid_outcome_code');
+      }
+      outcomeCode = body.outcome_code;
+    }
+    let severity: string | null = null;
+    if (body.severity !== undefined && body.severity !== null &&
+        body.severity !== '') {
+      if (!['low', 'medium', 'high', 'critical'].includes(String(body.severity))) {
+        return bad('severity_invalid');
+      }
+      // DB severity tops out at 'high'; panel 'critical' maps to it
+      // with a 12h SLA instead of the 24h high SLA.
+      severity = body.severity === 'critical' ? 'high' : String(body.severity);
+    }
+    const note = body.note === undefined || body.note === null || body.note === ''
+      ? null : str(body.note, 500);
+    if (body.note !== undefined && body.note !== null && body.note !== '' &&
+        note === null) return bad('note_invalid');
     const row: unknown = await ctx.db.prepare(
-      'SELECT id, country_code, status, reporter_id, target_type, target_id FROM reports WHERE id = ?',
+      'SELECT id, country_code, status, reporter_id, target_type, target_id, severity, sla_due_at FROM reports WHERE id = ?',
     ).bind(rid).first();
     if (!isPlainObj(row) || row.id !== rid ||
         row.country_code !== ctx.country ||
@@ -2713,47 +2793,106 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
       row.status === 'dismissed';
     if (alreadyClosed && resolved) {
       return jsonNoStore({
-        id: rid, status: row.status, updated: 0, already_closed: true,
+        id: rid, status: row.status,
+        review_status: reportReviewStatus(row.status),
+        updated: 0, already_closed: true,
       });
     }
+    const slaDue = severity === null ? row.sla_due_at
+      : now + (body.severity === 'critical' ? 12 : severity === 'high' ? 24
+        : severity === 'medium' ? 72 : 120) * 3600_000;
     const res = await ctx.db.prepare(
-      'UPDATE reports SET status = ?, resolved_by = ?, resolved_at = ? WHERE id = ? AND country_code = ?',
-    ).bind(status, resolved ? ctx.actor.user.id : null, resolved ? now : null, rid, ctx.country).run();
+      'UPDATE reports SET status = ?, resolved_by = ?, resolved_at = ?, ' +
+      'severity = COALESCE(?, severity), sla_due_at = ?, updated_at = ? ' +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(status, resolved ? ctx.actor.user.id : null,
+      resolved ? now : null, severity, slaDue, now, rid, ctx.country).run();
+    try {
+      await ctx.db.prepare(
+        'UPDATE reports SET outcome_code = COALESCE(?, outcome_code), ' +
+        'internal_note = COALESCE(?, internal_note) ' +
+        'WHERE id = ? AND country_code = ?',
+      ).bind(outcomeCode, note, rid, ctx.country).run();
+    } catch { /* pre-0051: outcome/note live in the audit row below */ }
+    const auditReason = str(body.reason, 500) ?? note ??
+      outcomeCode ?? `admin.reports.${action}`;
     await audit(ctx, `admin.reports.${action}`, 'report', rid,
-      str(body.reason, 500) ?? `admin.reports.${action}`, { from: row.status, to: status });
+      auditReason, {
+        from: row.status, to: status, outcome_code: outcomeCode,
+        severity: severity ?? row.severity, note,
+        target_type: row.target_type, target_id: row.target_id,
+      });
     if (resolved && changesOf(res) > 0) {
       await notifyDecision(ctx, {
         userId: row.reporter_id, kind: 'report_resolved',
-        params: { report_id: rid, status },
-        deepLink: row.target_type === 'listing' &&
-          cleanId(row.target_id) !== null
-          ? `/listing/${row.target_id as string}` : '/notifications',
-        dedupeKey: `report_resolved:${rid}:${now}`,
+        params: {
+          report_id: rid, status,
+          review_status: reportReviewStatus(status),
+          outcome_code: outcomeCode,
+          outcome: reportReviewStatus(status),
+        },
+        deepLink: '/my-reports',
+        dedupeKey: `report_resolved:${rid}:${status}`,
       });
     }
     return jsonNoStore({
-      id: rid, status, updated: changesOf(res), already_closed: false,
+      id: rid, status, review_status: reportReviewStatus(status),
+      outcome_code: outcomeCode, severity: severity ?? row.severity,
+      sla_due_at: typeof slaDue === 'number'
+        ? new Date(slaDue).toISOString() : null,
+      updated: changesOf(res), already_closed: false,
     });
   }
   if (sub === null) {
     const page = paging(url);
     if ('error' in page) return page.error;
     const binds: unknown[] = [ctx.country];
-    let sql = 'SELECT id, country_code, reporter_id, target_type, target_id, reason, details, status, resolved_by, resolved_at, created_at ' +
-      'FROM reports WHERE country_code = ?';
+    let where = 'FROM reports WHERE country_code = ?';
     const status = url.searchParams.get('status');
     if (status) {
-      if (!['open', 'reviewing', 'actioned', 'dismissed'].includes(status)) return bad('status_invalid');
-      sql += ' AND status = ?'; binds.push(status);
+      if (status === 'closed') {
+        where += " AND status IN ('actioned', 'dismissed')";
+      } else if (status === 'open') {
+        where += " AND status IN ('open', 'reviewing')";
+      } else if (REPORT_STATUS_ALIASES[status]) {
+        where += ' AND status = ?'; binds.push(REPORT_STATUS_ALIASES[status]);
+      } else return bad('status_invalid');
     }
     const targetType = url.searchParams.get('target_type');
     if (targetType) {
       if (!/^[a-z0-9_-]{1,40}$/.test(targetType)) return bad('target_type_invalid');
-      sql += ' AND target_type = ?'; binds.push(targetType);
+      where += ' AND target_type = ?'; binds.push(targetType);
     }
-    sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-    const { results } = await ctx.db.prepare(sql).bind(...binds, page.limit, page.offset).all<Row>();
-    return jsonNoStore({ items: safeRows(results, ctx.country), country: ctx.country, limit: page.limit, offset: page.offset });
+    const total = await count(ctx.db,
+      `SELECT COUNT(*) n ${where}`, ...binds);
+    const cols = 'id, country_code, reporter_id, target_type, target_id, reason, ' +
+      'details, status, severity, sla_due_at, resolved_by, resolved_at, created_at';
+    let results: Row[];
+    try {
+      results = (await ctx.db.prepare(
+        `SELECT ${cols}, outcome_code, internal_note ${where} ` +
+        'ORDER BY created_at DESC LIMIT ? OFFSET ?',
+      ).bind(...binds, page.limit, page.offset).all<Row>()).results;
+    } catch {
+      results = (await ctx.db.prepare(
+        `SELECT ${cols} ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      ).bind(...binds, page.limit, page.offset).all<Row>()).results;
+    }
+    const items = safeRows(results, ctx.country).map((r) => ({
+      ...r,
+      review_status: reportReviewStatus(r.status),
+      category: reportCategory(r.reason),
+      outcome_code: typeof r.outcome_code === 'string' ? r.outcome_code : null,
+      sla_due_at: typeof r.sla_due_at === 'number'
+        ? new Date(r.sla_due_at).toISOString() : null,
+      sla_target_hours: r.severity === 'high' ? 24
+        : r.severity === 'medium' ? 72 : 120,
+    }));
+    return jsonNoStore({
+      items, country: ctx.country, country_code: ctx.country,
+      limit: page.limit, offset: page.offset, skip: page.offset, total,
+      has_more: page.offset + items.length < total,
+    });
   }
   if (sub === 'center' || sub === 'funnel') {
     const { results: byStatus } = await ctx.db.prepare(
@@ -3105,20 +3244,97 @@ async function fraudAlerts(ctx: Ctx, url: URL): Promise<Response> {
 async function appealsList(ctx: Ctx, url: URL, kind: string): Promise<Response> {
   const page = paging(url);
   if ('error' in page) return page.error;
+  const rawStatus = url.searchParams.get('status');
+  // Panel vocabularies: listing denied/superseded, seriousness
+  // accepted/all, '' = all. Canonical DB: pending/approved/rejected
+  // (seriousness_appeals: pending/accepted/rejected).
+  let status: string | null = null;
+  if (rawStatus) {
+    if (rawStatus === 'all') status = null;
+    else if (rawStatus === 'denied') status = 'rejected';
+    else if (rawStatus === 'superseded') status = 'superseded';
+    else if (['pending', 'approved', 'rejected', 'accepted'].includes(rawStatus)) {
+      status = rawStatus;
+    } else return bad('status_invalid');
+  }
+  if (kind === 'seriousness') {
+    // Creation writes seriousness_appeals (gap-routes); the queue
+    // must read that same table or it is empty forever. Legacy
+    // seriousness rows in admin_appeals stay visible too (the
+    // decide path already falls through to them), status mapped
+    // approved -> accepted, event_key honestly null.
+    const binds: unknown[] = [ctx.country];
+    let sql = 'SELECT id, country_code, user_id, event_key, reason, status, ' +
+      'decision_note, decided_by, decided_at, created_at ' +
+      'FROM seriousness_appeals WHERE country_code = ?';
+    let legacy = 'SELECT id, country_code, user_id, NULL AS event_key, ' +
+      'reason, CASE status WHEN \'approved\' THEN \'accepted\' ' +
+      'ELSE status END AS status, decision_reason AS decision_note, ' +
+      'decided_by, decided_at, created_at FROM admin_appeals ' +
+      "WHERE country_code = ? AND kind = 'seriousness'";
+    if (status) {
+      const canonical = status === 'approved' ? 'accepted' : status;
+      const legacyStatus = status === 'accepted' ? 'approved' : status;
+      sql += ' AND status = ?';
+      binds.push(canonical);
+      legacy += ' AND status = ?';
+      binds.push(ctx.country, legacyStatus);
+    } else {
+      binds.push(ctx.country);
+    }
+    sql = `${sql} UNION ALL ${legacy}`;
+    const total = await count(ctx.db,
+      `SELECT COUNT(*) n FROM (${sql})`, ...binds);
+    sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
+    const { results } = await ctx.db.prepare(sql)
+      .bind(...binds, page.limit, page.offset).all<Row>();
+    return jsonNoStore({
+      items: safeRows(results, ctx.country).map((r) => ({
+        ...r, kind: 'seriousness',
+      })),
+      country: ctx.country, country_code: ctx.country,
+      limit: page.limit, offset: page.offset, skip: page.offset, total,
+      has_more: page.offset + results.length < total,
+    });
+  }
   const binds: unknown[] = [ctx.country, kind];
-  let sql = 'SELECT id, country_code, kind, user_id, listing_id, status, reason, decision_reason, decided_by, decided_at, created_at ' +
-    'FROM admin_appeals WHERE country_code = ? AND kind = ?';
-  const status = url.searchParams.get('status');
-  if (status) {
-    if (!['pending', 'approved', 'rejected'].includes(status)) return bad('status_invalid');
-    sql += ' AND status = ?'; binds.push(status);
+  let sql = 'SELECT a.id, a.country_code, a.kind, a.user_id, a.listing_id, ' +
+    'a.status, a.reason, a.decision_reason, a.decided_by, a.decided_at, ' +
+    'a.created_at, l.title AS listing_title, l.moderation_reason AS listing_moderation_reason ' +
+    'FROM admin_appeals a LEFT JOIN listings l ON l.id = a.listing_id ' +
+    'AND l.country_code = a.country_code ' +
+    'WHERE a.country_code = ? AND a.kind = ?';
+  if (status === 'superseded') {
+    sql += " AND a.status = 'superseded'";
+  } else if (status) {
+    sql += ' AND a.status = ?';
+    binds.push(status === 'accepted' ? 'approved' : status);
   }
   const total = await count(ctx.db,
     `SELECT COUNT(*) n FROM (${sql})`, ...binds);
-  sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-  const { results } = await ctx.db.prepare(sql).bind(...binds, page.limit, page.offset).all<Row>();
+  sql += ' ORDER BY a.created_at DESC LIMIT ? OFFSET ?';
+  const { results } = await ctx.db.prepare(sql)
+    .bind(...binds, page.limit, page.offset).all<Row>();
+  const items = safeRows(results, ctx.country).map((r) => {
+    const { listing_title, listing_moderation_reason, ...rest } = r;
+    const modReason = typeof listing_moderation_reason === 'string'
+      ? listing_moderation_reason : null;
+    const codeMatch = modReason?.match(/^([a-z_]{3,40}):\s/);
+    return {
+      ...rest,
+      message: r.reason,
+      decision_note: r.decision_reason,
+      panel_status: r.status === 'rejected' ? 'denied' : r.status,
+      listing: r.listing_id ? {
+        title: typeof listing_title === 'string' ? listing_title : '',
+        images: [], country_code: r.country_code,
+        rejection_reason_code: codeMatch ? codeMatch[1] : null,
+        rejection_reason_note: modReason,
+      } : null,
+    };
+  });
   return jsonNoStore({
-    items: safeRows(results, ctx.country), country: ctx.country,
+    items, country: ctx.country,
     country_code: ctx.country, limit: page.limit, offset: page.offset,
     skip: page.offset, total,
     has_more: page.offset + results.length < total,
@@ -3132,13 +3348,73 @@ async function appealDecide(
   if (!body) return bad('body_invalid');
   const countryError = bodyCountryError(ctx, url, body);
   if (countryError) return countryError;
+  // Panel decisions: approve/deny (listing), approved/rejected
+  // (fraud), accepted/rejected (seriousness). All map canonical.
   const decision = typeof body.decision === 'string' ? body.decision
     : typeof body.status === 'string' ? body.status : '';
-  const status = decision === 'approve' || decision === 'approved' ? 'approved'
-    : decision === 'reject' || decision === 'rejected' ? 'rejected' : null;
+  const status = ['approve', 'approved', 'accept', 'accepted'].includes(decision)
+    ? 'approved'
+    : ['deny', 'denied', 'reject', 'rejected'].includes(decision)
+      ? 'rejected' : null;
   if (!status) return bad('decision_invalid');
-  const reason = str(body.reason, 500);
-  if (!reason) return bad('reason_required');
+  // Reason arrives as reason (fraud), note (listing/seriousness), or
+  // reason_code (listing deny). Any one satisfies the audit reason;
+  // approve with no note at all is a valid panel action.
+  const reasonCode = str(body.reason_code, 64);
+  if (body.reason_code !== undefined && body.reason_code !== null &&
+      body.reason_code !== '' && reasonCode === null) {
+    return bad('reason_code_invalid');
+  }
+  const note = str(body.note, 500) ?? str(body.decision_note, 500);
+  const reason = str(body.reason, 500) ?? note ?? reasonCode ??
+    `admin.${kind}_appeals.${status}`;
+  const decisionReason = note ?? str(body.reason, 500) ?? reasonCode;
+  const now = Date.now();
+
+  if (kind === 'seriousness') {
+    const row: unknown = await ctx.db.prepare(
+      'SELECT id, country_code, user_id, event_key, status ' +
+      'FROM seriousness_appeals WHERE id = ?',
+    ).bind(appealId).first();
+    if (isPlainObj(row) && row.id === appealId &&
+        row.country_code === ctx.country && cleanId(row.user_id) !== null) {
+      if (row.status !== 'pending') {
+        return errorJson(409, 'already_decided', 'already_decided',
+          { status: row.status });
+      }
+      const next = status === 'approved' ? 'accepted' : 'rejected';
+      const res = await ctx.db.prepare(
+        'UPDATE seriousness_appeals SET status = ?, decision_note = ?, ' +
+        "decided_by = ?, decided_at = ?, updated_at = ? " +
+        "WHERE id = ? AND country_code = ? AND status = 'pending'",
+      ).bind(next, decisionReason, ctx.actor.user.id, now, now,
+        appealId, ctx.country).run();
+      if (changesOf(res) === 0) {
+        return errorJson(409, 'already_decided', 'already_decided');
+      }
+      // Side effect: 'accepted' excludes event_key from the user's
+      // seriousness score (gap-routes seriousnessFor reads this row).
+      await audit(ctx, 'admin.seriousness_appeals.decide',
+        'seriousness_appeal', appealId, reason,
+        { status: next, event_key: row.event_key, reason_code: reasonCode });
+      await notifyDecision(ctx, {
+        userId: row.user_id,
+        kind: status === 'approved' ? 'appeal_approved' : 'appeal_rejected',
+        params: {
+          appeal_id: appealId, appeal_kind: 'seriousness',
+          event_key: row.event_key, decision: next, note: decisionReason,
+        },
+        deepLink: '/profile',
+        dedupeKey: `appeal_decision:${appealId}:${next}`,
+      });
+      return jsonNoStore({
+        id: appealId, kind, status: next, decision: next,
+        event_key: row.event_key,
+      });
+    }
+    // Fall through to admin_appeals for legacy seriousness rows.
+  }
+
   const appeal: unknown = await ctx.db.prepare(
     'SELECT id, country_code, kind, user_id, listing_id, status FROM admin_appeals WHERE id = ?',
   ).bind(appealId).first();
@@ -3148,17 +3424,27 @@ async function appealDecide(
       !(appeal.listing_id === null || appeal.listing_id === undefined ||
         cleanId(appeal.listing_id) !== null) ||
       !boundedStr(appeal.status, 32)) {
+    // Fraud panel decide also carries chat-block appeals (trace
+    // appeals are block events): route those to the chat decider.
+    if (kind === 'fraud') {
+      return chatAppealDecide(ctx, appealId, status, reason, body);
+    }
     return notFoundRow('appeal_not_found');
   }
   if (appeal.status !== 'pending') {
     return errorJson(409, 'already_decided', 'already_decided', { status: appeal.status });
   }
-  const now = Date.now();
   const res = await ctx.db.prepare(
     "UPDATE admin_appeals SET status = ?, decision_reason = ?, decided_by = ?, decided_at = ?, updated_at = ? " +
     "WHERE id = ? AND country_code = ? AND status = 'pending'",
-  ).bind(status, reason, ctx.actor.user.id, now, now, appealId, ctx.country).run();
+  ).bind(status, decisionReason, ctx.actor.user.id, now, now, appealId, ctx.country).run();
   if (changesOf(res) === 0) return errorJson(409, 'already_decided', 'already_decided');
+  try {
+    await ctx.db.prepare(
+      'UPDATE admin_appeals SET decision_code = ? WHERE id = ? AND country_code = ?',
+    ).bind(reasonCode, appealId, ctx.country).run();
+  } catch { /* pre-0051: code is in decision_reason/audit */ }
+  let sideEffect: string | null = null;
   if (kind === 'listing') {
     // Mirror the decision into the trust group's listing_appeals row.
     await ctx.db.prepare(
@@ -3167,27 +3453,171 @@ async function appealDecide(
   }
   // Human-only side effects, each explicit in the request:
   if (status === 'approved' && kind === 'listing' && appeal.listing_id) {
-    await ctx.db.prepare(
+    const up = await ctx.db.prepare(
       "UPDATE listings SET status = 'pending_review', version = version + 1, updated_at = ? " +
       "WHERE id = ? AND country_code = ? AND status IN ('rejected','hidden')",
     ).bind(now, appeal.listing_id, ctx.country).run();
+    sideEffect = changesOf(up) > 0 ? 'listing_pending_review' : 'listing_unchanged';
   }
   if (status === 'approved' && kind === 'fraud' && body.lift_ban === true) {
-    await ctx.db.prepare(
+    const up = await ctx.db.prepare(
       "UPDATE users SET status = 'active', banned_reason = NULL, banned_at = NULL, banned_by = NULL, updated_at = ? " +
       "WHERE id = ? AND country_code = ? AND status = 'banned'",
     ).bind(now, appeal.user_id, ctx.country).run();
+    sideEffect = changesOf(up) > 0 ? 'ban_lifted' : 'ban_unchanged';
   }
-  await audit(ctx, `admin.${kind}_appeals.decide`, 'admin_appeal', appealId, reason, { status });
+  await audit(ctx, `admin.${kind}_appeals.decide`, 'admin_appeal', appealId,
+    reason, { status, reason_code: reasonCode, note, side_effect: sideEffect });
   await notifyDecision(ctx, {
     userId: appeal.user_id,
     kind: status === 'approved' ? 'appeal_approved' : 'appeal_rejected',
-    params: { appeal_id: appealId, appeal_kind: kind,
-      ...(appeal.listing_id ? { listing_id: appeal.listing_id } : {}) },
+    params: {
+      appeal_id: appealId, appeal_kind: kind, decision: status,
+      reason_code: reasonCode, note: decisionReason,
+      ...(appeal.listing_id ? { listing_id: appeal.listing_id } : {}),
+    },
     deepLink: appeal.listing_id ? '/my-listings' : '/profile',
     dedupeKey: `appeal_decision:${appealId}:${status}`,
   });
-  return jsonNoStore({ id: appealId, kind, status });
+  return jsonNoStore({
+    id: appealId, kind, status,
+    panel_status: status === 'rejected' ? 'denied' : status,
+    reason_code: reasonCode, side_effect: sideEffect,
+  });
+}
+
+// --- Chat-block appeals (admin queue + decide + allowlist) -------------------
+// Approving grants re-sending the exact same text (unified strip+trim SHA-256 hash)
+// once within 7 days; any different text stays blocked. Rejecting
+// grants nothing. The user is notified either way; every decide is
+// audited with actor + reason + country.
+const CHAT_ALLOWLIST_MAX_USES = 1;
+const CHAT_ALLOWLIST_TTL_MS = 7 * DAY;
+
+async function chatAppealsList(ctx: Ctx, url: URL): Promise<Response> {
+  const page = paging(url);
+  if ('error' in page) return page.error;
+  const rawStatus = url.searchParams.get('status') ?? 'pending';
+  const statusMap: Record<string, string | null> = {
+    pending: 'pending', open: 'pending', approved: 'approved',
+    rejected: 'rejected', denied: 'rejected', all: null, '': null,
+  };
+  if (!(rawStatus in statusMap)) return bad('status_invalid');
+  const status = statusMap[rawStatus];
+  const binds: unknown[] = [ctx.country];
+  let sql = 'SELECT id, country_code, sender_id, receiver_id, conversation_id, ' +
+    'codes_json, text_hash, appeal_status, appeal_note, appealed_at, created_at ' +
+    'FROM chat_block_events WHERE country_code = ?';
+  if (status) { sql += ' AND appeal_status = ?'; binds.push(status); }
+  else sql += " AND appeal_status <> 'none'";
+  const total = await count(ctx.db,
+    `SELECT COUNT(*) n FROM (${sql})`, ...binds);
+  sql += ' ORDER BY appealed_at DESC, created_at DESC LIMIT ? OFFSET ?';
+  const { results } = await ctx.db.prepare(sql)
+    .bind(...binds, page.limit, page.offset).all<Row>();
+  const items = safeRows(results, ctx.country).map((r) => {
+    let codes: string[] = [];
+    try {
+      const parsed: unknown = JSON.parse(String(r.codes_json ?? '[]'));
+      if (Array.isArray(parsed)) {
+        codes = parsed.filter((c): c is string =>
+          typeof c === 'string' && /^[a-z_]{1,40}$/.test(c)).slice(0, 10);
+      }
+    } catch { codes = []; }
+    const { codes_json, ...rest } = r;
+    return {
+      ...rest, codes, status: r.appeal_status,
+      user_id: r.sender_id,
+    };
+  });
+  return jsonNoStore({
+    items, country: ctx.country, country_code: ctx.country,
+    limit: page.limit, offset: page.offset, skip: page.offset, total,
+    has_more: page.offset + results.length < total,
+  });
+}
+
+async function chatAppealDecide(
+  ctx: Ctx, appealId: string, status: 'approved' | 'rejected',
+  reason: string, body: Row,
+): Promise<Response> {
+  const event: unknown = await ctx.db.prepare(
+    'SELECT id, country_code, sender_id, receiver_id, codes_json, text_hash, ' +
+    'appeal_status FROM chat_block_events WHERE id = ?',
+  ).bind(appealId).first();
+  if (!isPlainObj(event) || event.id !== appealId ||
+      event.country_code !== ctx.country ||
+      cleanId(event.sender_id) === null ||
+      typeof event.text_hash !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(event.text_hash) ||
+      !boundedStr(event.appeal_status, 32)) {
+    return notFoundRow('appeal_not_found');
+  }
+  if (event.appeal_status !== 'pending') {
+    return errorJson(409, 'already_decided', 'already_decided',
+      { status: event.appeal_status });
+  }
+  const now = Date.now();
+  const res = await ctx.db.prepare(
+    "UPDATE chat_block_events SET appeal_status = ? " +
+    "WHERE id = ? AND country_code = ? AND appeal_status = 'pending'",
+  ).bind(status, appealId, ctx.country).run();
+  if (changesOf(res) === 0) {
+    return errorJson(409, 'already_decided', 'already_decided');
+  }
+  try {
+    await ctx.db.prepare(
+      'UPDATE chat_block_events SET appeal_decided_by = ?, ' +
+      'appeal_decided_at = ?, appeal_decision_reason = ? ' +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(ctx.actor.user.id, now, reason.slice(0, 500),
+      appealId, ctx.country).run();
+  } catch { /* pre-0051 stamps */ }
+  let allowlist: Row | null = null;
+  if (status === 'approved') {
+    const expiresAt = now + CHAT_ALLOWLIST_TTL_MS;
+    try {
+      await ctx.db.prepare(
+        'INSERT OR IGNORE INTO chat_block_allowlist (id, country_code, user_id, ' +
+        'block_event_id, text_hash, max_uses, uses, created_at, expires_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)',
+      ).bind(crypto.randomUUID(), ctx.country, event.sender_id, appealId,
+        event.text_hash, CHAT_ALLOWLIST_MAX_USES, now, expiresAt).run();
+      allowlist = {
+        max_uses: CHAT_ALLOWLIST_MAX_USES, uses: 0,
+        expires_at: new Date(expiresAt).toISOString(),
+        scope: 'exact_text_only',
+      };
+    } catch {
+      // No allowlist table (pre-0051): approval must not silently
+      // promise a re-send that will still block. Roll the decision
+      // back to pending so it can be decided after migration.
+      await ctx.db.prepare(
+        "UPDATE chat_block_events SET appeal_status = 'pending' " +
+        'WHERE id = ? AND country_code = ?',
+      ).bind(appealId, ctx.country).run().catch(() => undefined);
+      return errorJson(503, 'allowlist_not_migrated', 'allowlist_not_migrated');
+    }
+  }
+  await audit(ctx, 'admin.chat_appeals.decide', 'chat_block_event', appealId,
+    reason, {
+      status, sender_id: event.sender_id,
+      allowlist_max_uses: status === 'approved' ? CHAT_ALLOWLIST_MAX_USES : 0,
+    });
+  await notifyDecision(ctx, {
+    userId: event.sender_id,
+    kind: status === 'approved' ? 'chat_appeal_approved' : 'chat_appeal_rejected',
+    params: {
+      appeal_id: appealId, block_event_id: appealId, decision: status,
+      max_uses: status === 'approved' ? CHAT_ALLOWLIST_MAX_USES : 0,
+      note: str(body.note, 500),
+    },
+    deepLink: '/chat',
+    dedupeKey: `chat_appeal_decision:${appealId}:${status}`,
+  });
+  return jsonNoStore({
+    id: appealId, kind: 'chat', status, allowlist,
+  });
 }
 
 async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
@@ -3209,6 +3639,67 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
   const { results: recentAudit } = await ctx.db.prepare(
     'SELECT action, actor_kind, created_at FROM audit_log WHERE target_type = ? AND target_id = ? ORDER BY created_at DESC LIMIT 20',
   ).bind('user', uid).all<Row>();
+  // Panel shape (FraudPanel normTrace): nested user/score/activity,
+  // block_events, listings, chat_metadata, appeals. Appeals are the
+  // user's pending chat-block appeals (status 'open' is what the
+  // panel renders decide buttons for; decide routes to
+  // chatAppealDecide via fraud/appeals/{id}/decide) plus pending
+  // fraud appeals. Metadata only throughout.
+  const alertRow: unknown = await ctx.db.prepare(
+    'SELECT score, level, reasons_json FROM fraud_alerts WHERE user_id = ? ' +
+    'AND country_code = ? ORDER BY last_seen_at DESC LIMIT 1',
+  ).bind(uid, ctx.country).first();
+  let breakdown: Row[] = [];
+  let scoreValue = 0;
+  let scoreLevel = 'low';
+  if (isPlainObj(alertRow) && typeof alertRow.score === 'number') {
+    scoreValue = alertRow.score;
+    scoreLevel = boundedStr(alertRow.level, 32) ? alertRow.level : 'low';
+    try {
+      const parsed: unknown = JSON.parse(String(alertRow.reasons_json ?? '[]'));
+      if (Array.isArray(parsed)) {
+        breakdown = parsed.slice(0, 20).filter(isPlainObj).map((r) => ({
+          label_ar: boundedStr(r.key, 120) ? r.key : '',
+          value: boundedStr(r.detail, 200) ? r.detail : '',
+          points: typeof r.points === 'number' ? r.points : 0,
+        }));
+      }
+    } catch { breakdown = []; }
+  }
+  const { results: blockEvents } = await ctx.db.prepare(
+    'SELECT id, codes_json, appeal_status, created_at FROM chat_block_events ' +
+    'WHERE sender_id = ? AND country_code = ? ORDER BY created_at DESC LIMIT 50',
+  ).bind(uid, ctx.country).all<Row>();
+  const parseCodes = (raw: unknown): string[] => {
+    try {
+      const parsed: unknown = JSON.parse(String(raw ?? '[]'));
+      return Array.isArray(parsed)
+        ? parsed.filter((c): c is string =>
+          typeof c === 'string' && /^[a-z_]{1,40}$/.test(c)).slice(0, 10)
+        : [];
+    } catch { return []; }
+  };
+  const blockList = safeRows(blockEvents).map((r) => ({
+    id: r.id, codes: parseCodes(r.codes_json),
+    appeal_status: r.appeal_status, created_at: r.created_at,
+  }));
+  const { results: listingRows } = await ctx.db.prepare(
+    'SELECT id, title, status FROM listings WHERE seller_id = ? ' +
+    'AND country_code = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 10',
+  ).bind(uid, ctx.country).all<Row>();
+  const messagesSent = await count(ctx.db,
+    'SELECT COUNT(*) n FROM messages WHERE sender_id = ? AND country_code = ?',
+    uid, ctx.country);
+  const chatAppeals = blockList
+    .filter((b) => b.appeal_status === 'pending')
+    .map((b) => ({ id: b.id, status: 'open', codes: b.codes, kind: 'chat' }));
+  const { results: fraudAppealRows } = await ctx.db.prepare(
+    "SELECT id, status FROM admin_appeals WHERE user_id = ? AND country_code = ? " +
+    "AND kind = 'fraud' AND status = 'pending' ORDER BY created_at DESC LIMIT 20",
+  ).bind(uid, ctx.country).all<Row>();
+  const fraudAppeals = safeRows(fraudAppealRows).map((r) => ({
+    id: r.id, status: 'open', codes: [], kind: 'fraud',
+  }));
   await audit(ctx, 'admin.fraud.trace', 'user', uid, accessReason);
   return jsonNoStore({
     user_id: uid, country: ctx.country, role: user.role, status: user.status,
@@ -3217,6 +3708,21 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
     blocks_by: blocksBy, blocks_against: blocksAgainst,
     active_sessions: sessions, fraud_alerts: alerts,
     recent_admin_actions: safeRows(recentAudit),
+    user: {
+      id: uid,
+      name: boundedStr(user.display_name, 200) ? user.display_name : '',
+    },
+    score: { score: scoreValue, level: scoreLevel, breakdown },
+    activity: { listings_total: listings, messages_sent: messagesSent },
+    block_events: blockList,
+    chat_metadata: [],
+    appeals: [...chatAppeals, ...fraudAppeals],
+    listings_detail: safeRows(listingRows).map((r) => ({
+      id: r.id, title: r.title, status: r.status,
+      moderation: r.status === 'pending_review' ? 'pending'
+        : r.status === 'rejected' ? 'rejected' : 'approved',
+      country_code: ctx.country,
+    })),
   });
 }
 
@@ -4526,6 +5032,27 @@ async function handlePhase5AdminRouteInner(
   const seriousnessPut = p.match(/^seriousness-appeals\/([^/]+)$/);
   if (method === 'PUT' && seriousnessPut) {
     return appealDecide(ctx, request, url, safeDecode(seriousnessPut[1]!) ?? '', 'seriousness');
+  }
+  if (get && p === 'chat-appeals') return chatAppealsList(ctx, url);
+  // decide + resolve alias: same handler, same contract.
+  const chatAppealDecideMatch =
+    p.match(/^chat-appeals\/([^/]+)\/(?:decide|resolve)$/);
+  if (method === 'POST' && chatAppealDecideMatch) {
+    const body = await readBody(request);
+    if (!body) return bad('body_invalid');
+    const countryError = bodyCountryError(ctx, url, body);
+    if (countryError) return countryError;
+    const decision = typeof body.decision === 'string' ? body.decision
+      : typeof body.status === 'string' ? body.status : '';
+    const status = ['approve', 'approved', 'accept', 'accepted'].includes(decision)
+      ? 'approved' as const
+      : ['deny', 'denied', 'reject', 'rejected'].includes(decision)
+        ? 'rejected' as const : null;
+    if (!status) return bad('decision_invalid');
+    const reason = str(body.reason, 500) ?? str(body.note, 500) ??
+      str(body.reason_code, 64) ?? `admin.chat_appeals.${status}`;
+    return chatAppealDecide(ctx,
+      safeDecode(chatAppealDecideMatch[1]!) ?? '', status, reason, body);
   }
   const trace = p.match(/^fraud\/users\/([^/]+)\/trace$/);
   if (get && trace) return fraudTrace(ctx, url, safeDecode(trace[1]!) ?? '');
