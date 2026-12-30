@@ -70,6 +70,7 @@ function d1Shim(db) {
 }
 const envWith = (db) => ({
   DB: d1Shim(db), SESSION_SIGNING_KEY: KEY, DEFAULT_COUNTRY: 'EG',
+  R2_PUBLIC_BASE_URL: 'https://media.example.com',
 });
 // Real sessions only (#337): phase-2 routes require a sid claim backed
 // by a live, unrevoked sessions row — sid-less tokens are rejected.
@@ -107,6 +108,7 @@ function makeDb() {
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
     '0018_phase5_coins.sql', '0031_boost_rank_scale.sql',
     '0051_referral_coins.sql', '0015_phase4_offers_viewings_deals.sql',
+    '0064_s19_reels_map.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -639,13 +641,20 @@ test('unit-groups, car report token gate, short-videos cursor, delete answer', a
   for (const id of ['vid-1', 'vid-2']) {
     db.prepare(
       'INSERT INTO media_assets (id,country_code,owner_id,listing_id,kind,r2_key,mime_type,size_bytes,duration_ms,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-    ).run(`media-${id}`, 'EG', 'seller-eg', id, 'video', `eg/video/${id}.mp4`,
+    ).run(`media-${id}`, 'EG', 'seller-eg', id, 'video',
+      `eg/media/listing/seller-eg/media-${id}-main.mp4`,
       'video/mp4', 1000, 30000, 'ready', now);
   }
   res = await call(db, '/api/listings/short-videos?country_code=EG&limit=1');
   body = await res.json();
   assert.equal(body.items.length, 1);
   assert.equal(body.items[0].id, 'vid-1');
+  // S19 playable contract: real URL, not just media_id.
+  assert.deepEqual(body.items[0].videos,
+    ['https://media.example.com/eg/media/listing/seller-eg/media-vid-1-main.mp4']);
+  assert.equal(body.items[0].video_url, body.items[0].videos[0]);
+  assert.equal(body.items[0].video.url, body.items[0].videos[0]);
+  assert.equal(body.max_duration_ms, 60000);
   assert.ok(body.next_cursor);
   assert.equal(body.total, null);
   res = await call(db,

@@ -43,8 +43,13 @@ import {
   cleanAutofillResult,
   geoDetectBody,
   geoReverseBody,
+  countryCenter,
+  haversineKm,
+  mapStyleConfig,
   parseMapBounds,
   parseMapLimit,
+  parseNearParams,
+  parsePriceRange,
   parseReverseParams,
   roundCoord,
   sharePack,
@@ -498,6 +503,14 @@ async function loadPublicListing(
 }
 
 // --- Map / nearby -------------------------------------------------------
+// S19 contract: category_id (parent includes descendants) / city_id /
+// q / bounds / near (lat+lng+radius_km) / price range in minor units.
+// Every pin carries price (minor + major + currency), category/city
+// ids+slugs+names, and distance_km when a near point was given. The
+// response also carries the camera center (selected city, else
+// country capital viewport), the basemap style config (production
+// provider, never OSM Foundation tiles) and coordinate coverage for
+// the country so an empty map is explainable, not mysterious.
 async function mapNearby(request: Request, env: Env, url: URL): Promise<Response> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
@@ -523,34 +536,73 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
     return errorJson(400, q !== null && q.length > 200 ? 'q_too_long' : 'q_invalid',
       q !== null && q.length > 200 ? 'q_too_long' : 'q_invalid');
   }
-  const categoryId = singleParam(url, 'category_id', 'category_id_invalid');
+  // Legacy clients sent category=<slug>; it was silently ignored
+  // before S19 (the audit's silent-filter bug). Resolve it honestly:
+  // a slug/id in this country becomes category_id, anything else 400.
+  let categoryId = singleParam(url, 'category_id', 'category_id_invalid');
+  const legacyCategory = singleParam(url, 'category', 'category_invalid');
   const cityId = singleParam(url, 'city_id', 'city_id_invalid');
   if (categoryId !== null && !cleanId(categoryId)) fail(400, 'category_id_invalid');
   if (cityId !== null && !cleanId(cityId)) fail(400, 'city_id_invalid');
+  if (legacyCategory !== null &&
+      (legacyCategory.length > 80 || legacyCategory !== legacyCategory.trim() ||
+       CONTROL_OR_BIDI_RE.test(legacyCategory))) {
+    fail(400, 'category_invalid');
+  }
+  const nearParsed = parseNearParams((name) => singleParam(url, name, 'near_params_invalid'));
+  if ('error' in nearParsed) return errorJson(400, nearParsed.error, nearParsed.error);
+  const near = nearParsed.near;
+  const priceParsed = parsePriceRange((name) => singleParam(url, name, 'price_range_invalid'));
+  if ('error' in priceParsed) return errorJson(400, priceParsed.error, priceParsed.error);
   const db = dbFor(env, country);
   if (!db) return dbNotConfigured();
+  if (legacyCategory) {
+    const row = firstRow(await db.prepare(
+      'SELECT id, country_code FROM categories WHERE country_code = ? ' +
+      'AND is_active = 1 AND (slug = ? OR id = ?)',
+    ).bind(country, legacyCategory.toLowerCase(), legacyCategory).first());
+    if (!row || row.country_code !== country || !cleanId(row.id)) {
+      return errorJson(400, 'category_not_in_country', 'category_not_in_country');
+    }
+    if (categoryId !== null && categoryId !== row.id) {
+      return errorJson(400, 'category_conflict', 'category_conflict');
+    }
+    categoryId = row.id;
+  }
   const scopedError = await validateScopedIds(db, country, categoryId, cityId);
   if (scopedError) return scopedError;
 
-  const binds: unknown[] = [country, Date.now()];
+  const now = Date.now();
+  const binds: unknown[] = [country, now];
   let sql =
     'SELECT l.id, l.country_code, l.slug, l.title, l.price_minor, ' +
-    'l.currency_code, l.category_id, l.city_id, l.lat, l.lng, l.sort_at ' +
-    'FROM listings l ';
+    'l.currency_code, l.category_id, l.city_id, l.lat, l.lng, l.sort_at, ' +
+    'cat.slug AS category_slug, cat.name_ar AS category_name_ar, ' +
+    'loc.name_ar AS city_name_ar ' +
+    'FROM listings l JOIN users u ON u.id = l.seller_id ' +
+    'LEFT JOIN categories cat ON cat.id = l.category_id ' +
+    'AND cat.country_code = l.country_code ' +
+    'LEFT JOIN locations loc ON loc.id = l.city_id ' +
+    'AND loc.country_code = l.country_code ';
   const fts = q
     ? expandedFtsQuery(q, { country, synonyms: await loadSynonymMap(db, country) })
     : null;
   if (fts !== null && (typeof fts !== 'string' || fts.length > 2000)) fail(500, 'internal_error');
+  const tiles = mapStyleConfig(env as unknown as Record<string, unknown>);
   if (q && fts === null) {
     // A query with no searchable tokens matches nothing; it must never
     // widen into an unfiltered country map.
-    return json({ items: [], country, count: 0 }, 200,
-      publicCacheHeaders(country, explicit));
+    return json({
+      items: [], country, count: 0, tiles,
+      center: await mapCenter(db, country, cityId),
+      coverage: await mapCoverage(db, country, now),
+    }, 200, publicCacheHeaders(country, explicit));
   }
   if (fts) {
     sql += 'JOIN listings_fts ON listings_fts.listing_id = l.id ';
   }
-  sql += `WHERE ${PUBLIC_PREDICATE} AND l.lat IS NOT NULL AND l.lng IS NOT NULL `;
+  sql += `WHERE ${PUBLIC_PREDICATE} AND u.status = 'active' ` +
+    'AND u.deleted_at IS NULL AND l.lat IS NOT NULL AND l.lng IS NOT NULL ';
   if (fts) {
     sql += 'AND listings_fts.country_code = ? AND listings_fts MATCH ? ';
     binds.push(country, fts);
@@ -558,12 +610,44 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
   const b = parsed.bounds;
   if (b.min_lat !== null) { sql += 'AND l.lat BETWEEN ? AND ? '; binds.push(b.min_lat, b.max_lat); }
   if (b.min_lng !== null) { sql += 'AND l.lng BETWEEN ? AND ? '; binds.push(b.min_lng, b.max_lng); }
-  if (categoryId) { sql += 'AND l.category_id = ? '; binds.push(categoryId); }
-  if (cityId) { sql += 'AND l.city_id = ? '; binds.push(cityId); }
+  if (categoryId) {
+    // Parent category includes its descendants (same law as search).
+    sql += 'AND l.category_id IN (WITH RECURSIVE sub(id) AS (' +
+      'SELECT id FROM categories WHERE id = ? AND country_code = ? ' +
+      'UNION ALL SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id ' +
+      'WHERE c.country_code = ?) SELECT id FROM sub) ';
+    binds.push(categoryId, country, country);
+  }
+  if (cityId) {
+    sql += 'AND (l.city_id = ? OR l.region_id = ? OR l.district_id = ?) ';
+    binds.push(cityId, cityId, cityId);
+  }
+  if (priceParsed.min_price_minor !== null) {
+    sql += 'AND l.price_minor IS NOT NULL AND l.price_minor >= ? ';
+    binds.push(priceParsed.min_price_minor);
+  }
+  if (priceParsed.max_price_minor !== null) {
+    sql += 'AND l.price_minor IS NOT NULL AND l.price_minor <= ? ';
+    binds.push(priceParsed.max_price_minor);
+  }
+  if (near) {
+    // Bounding-box prefilter (index-friendly), exact haversine below.
+    const latDelta = near.radius_km / 111.32;
+    const lngDelta = near.radius_km /
+      (111.32 * Math.max(0.01, Math.cos((near.lat * Math.PI) / 180)));
+    sql += 'AND l.lat BETWEEN ? AND ? AND l.lng BETWEEN ? AND ? ';
+    binds.push(
+      Math.max(-90, near.lat - latDelta), Math.min(90, near.lat + latDelta),
+      Math.max(-180, near.lng - lngDelta), Math.min(180, near.lng + lngDelta),
+    );
+  }
+  // Near queries rank by distance, so fetch a bounded candidate set
+  // and sort in memory; plain viewport queries keep recency order.
+  const fetchLimit = near ? Math.min(1000, limit * 5) : limit;
   sql += 'ORDER BY l.sort_at DESC, l.id DESC LIMIT ?';
-  binds.push(limit);
+  binds.push(fetchLimit);
   const result: unknown = await db.prepare(sql).bind(...binds).all();
-  const pins = rowsOf(result, limit)
+  let pins = rowsOf(result, fetchLimit)
     .filter((r) => r.country_code === country && cleanId(r.id) &&
       cleanText(r.title, 1, 500) &&
       (r.price_minor === null || cleanInt(r.price_minor, 0, 1000000000000)) &&
@@ -572,15 +656,95 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
       typeof r.lat === 'number' && Number.isFinite(r.lat) && Math.abs(r.lat) <= 90 &&
       typeof r.lng === 'number' && Number.isFinite(r.lng) && Math.abs(r.lng) <= 180 &&
       cleanTs(r.sort_at))
-    .map((r) => ({
-      id: r.id, slug: cleanSlug(r.slug) ? r.slug : null, title: r.title,
-      price_minor: r.price_minor, currency_code: r.currency_code,
-      category_id: r.category_id ?? null, city_id: r.city_id ?? null,
-      country_code: country,
-      lat: roundCoord(r.lat as number), lng: roundCoord(r.lng as number),
-    }));
-  return json({ items: pins, country, count: pins.length }, 200,
-    publicCacheHeaders(country, explicit));
+    .map((r) => {
+      const lat = roundCoord(r.lat as number);
+      const lng = roundCoord(r.lng as number);
+      const distanceKm = near && lat !== null && lng !== null
+        ? Math.round(haversineKm(near.lat, near.lng, lat, lng) * 10) / 10
+        : null;
+      return {
+        id: r.id, slug: cleanSlug(r.slug) ? r.slug : null, title: r.title,
+        price_minor: r.price_minor,
+        price: r.price_minor === null ? null
+          : minorToMajor(r.price_minor as number, r.currency_code as string),
+        currency_code: r.currency_code, currency: r.currency_code,
+        category_id: r.category_id ?? null,
+        category: cleanSlug(r.category_slug) ? r.category_slug : null,
+        category_name_ar: cleanText(r.category_name_ar, 1, 200)
+          ? r.category_name_ar : null,
+        city_id: r.city_id ?? null,
+        city: cleanText(r.city_name_ar, 1, 200) ? r.city_name_ar : null,
+        country_code: country,
+        lat, lng, distance_km: distanceKm,
+      };
+    });
+  if (near) {
+    pins = pins
+      .filter((p) => p.distance_km !== null && p.distance_km <= near.radius_km)
+      .sort((a, z) => (a.distance_km ?? 0) - (z.distance_km ?? 0))
+      .slice(0, limit);
+  }
+  return json({
+    items: pins, country, count: pins.length, tiles,
+    center: await mapCenter(db, country, cityId),
+    coverage: await mapCoverage(db, country, now),
+    filters: {
+      category_id: categoryId, city_id: cityId, q: q ?? null,
+      bounds: b, near,
+      min_price_minor: priceParsed.min_price_minor,
+      max_price_minor: priceParsed.max_price_minor,
+    },
+  }, 200, publicCacheHeaders(country, explicit));
+}
+
+/** Camera center: the selected location's own coordinates when it
+ *  has them, else the country capital viewport. Source is named so
+ *  clients never present a country center as the viewer's position. */
+async function mapCenter(
+  db: D1Database, country: string, cityId: string | null,
+): Promise<Record<string, unknown> | null> {
+  if (cityId) {
+    const row = firstRow(await db.prepare(
+      'SELECT id, name_ar, lat, lng FROM locations WHERE id = ? ' +
+      'AND country_code = ? AND is_active = 1',
+    ).bind(cityId, country).first());
+    if (row && typeof row.lat === 'number' && Number.isFinite(row.lat) &&
+        Math.abs(row.lat) <= 90 && typeof row.lng === 'number' &&
+        Number.isFinite(row.lng) && Math.abs(row.lng) <= 180) {
+      return {
+        lat: roundCoord(row.lat), lng: roundCoord(row.lng), zoom: 11,
+        source: 'city', city_id: cityId,
+        city_ar: cleanText(row.name_ar, 1, 200) ? row.name_ar : null,
+      };
+    }
+  }
+  return countryCenter(country);
+}
+
+/** Coordinate coverage for the country: how many public listings can
+ *  appear on the map at all. Measured live per request (two counts),
+ *  so an empty map distinguishes "no listings" from "listings exist
+ *  but carry no coordinates". */
+async function mapCoverage(
+  db: D1Database, country: string, now: number,
+): Promise<Record<string, unknown>> {
+  const row = firstRow(await db.prepare(
+    'SELECT COUNT(*) AS total, ' +
+    'SUM(CASE WHEN l.lat IS NOT NULL AND l.lng IS NOT NULL THEN 1 ELSE 0 END) AS with_coords ' +
+    'FROM listings l JOIN users u ON u.id = l.seller_id ' +
+    `WHERE ${PUBLIC_PREDICATE} AND u.status = 'active' AND u.deleted_at IS NULL`,
+  ).bind(country, now).first());
+  const total = row && cleanInt(row.total, 0, 1000000000) ? row.total : 0;
+  const withCoords = row && cleanInt(row.with_coords, 0, 1000000000)
+    ? row.with_coords : 0;
+  return {
+    country_code: country,
+    active_listings: total,
+    with_coordinates: withCoords,
+    without_coordinates: Math.max(0, total - withCoords),
+    coverage_pct: total > 0
+      ? Math.round((withCoords / total) * 1000) / 10 : null,
+  };
 }
 
 // --- Seller public profile + listings -----------------------------------

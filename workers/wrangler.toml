@@ -89,6 +89,13 @@ CORS_ORIGINS = "https://shaary.net,https://www.shaary.net"
 # R2 media naming (bucket shaary-media live since 2026-12-27).
 R2_BUCKET = "shaary-media"
 R2_PUBLIC_BASE_URL = "https://media.shaary.net"
+# S19 discovery-map basemap (MapLibre style). OpenFreeMap public
+# instance: production vector tiles, free, no API key/limits,
+# attribution via MapLibre. No SLA -- self-host OpenFreeMap and
+# repoint MAP_STYLE_URL to own the supply. Never tile.openstreetmap.org
+# (OSM Foundation tiles are not a production provider; code rejects it).
+MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+MAP_TILE_PROVIDER = "OpenFreeMap"
 # R2 is the primary media store; Cloudinary is transitional (legacy
 # objects only). Safe to preset before the R2 S3 presign secrets
 # (R2_ACCOUNT_ID/R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY) are planted:

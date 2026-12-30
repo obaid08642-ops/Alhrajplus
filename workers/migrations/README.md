@@ -102,13 +102,15 @@ S16 therefore takes `0061_ai_usage_quota_idempotency.sql`
 (renumbered from 0062 after S15 merged as #711).
 S17 therefore takes `0062_s17_listing_lifecycle.sql`
 (renumbered from 0063 after S16 merged as #712; merged as #713).
-S18 therefore takes `0063_s18_offers_complete.sql` (renumbered
-from 0064 when main was merged after #712, 2026-12-30).
-The next free number is `0064`; claim it only after checking
+S18 therefore takes `0063_s18_offers_complete.sql`
+(renumbered from 0064 in merge order after S17).
+S19 therefore takes `0064_s19_reels_map.sql`
+(renumbered from 0065 in merge order after S18).
+The next free number is `0065`; claim it only after checking
 open PR file lists. Apply 0051, then 0052, then 0053, then
 0054, then 0055, then 0056, then 0057, then 0058, then 0059,
-then 0060, then 0061, then 0062, then 0063 in lexical order
-before deploying code that reads them.
+then 0060, then 0061, then 0062, then 0063, then 0064 in
+lexical order before deploying code that reads them.
 
 **Warning -- 0062 is not idempotent:** its KW/BH/OM minor-unit
 x10 scaling must run exactly once, in a single maintenance step

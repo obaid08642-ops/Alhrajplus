@@ -5,6 +5,15 @@ export interface MapBounds { min_lat: number | null; max_lat: number | null; min
 export function parseMapBounds(params: URLSearchParams | Record<string, string | null>): { bounds: MapBounds } | { error: string };
 export function parseMapLimit(raw: string | null): number | null;
 export function roundCoord(n: number | null | undefined): number | null;
+export const MAP_STYLE_DEFAULT_URL: string;
+export const MAP_STYLE_ATTRIBUTION: string;
+export interface MapStyleConfig { provider: string; style_url: string | null; attribution: string; configured: boolean; reason?: string; self_hostable: boolean }
+export function mapStyleConfig(env?: Record<string, unknown>): MapStyleConfig;
+export const COUNTRY_CENTERS: Readonly<Record<string, { lat: number; lng: number; zoom: number; city_ar: string }>>;
+export function countryCenter(country: string): { lat: number; lng: number; zoom: number; city_ar: string; source: string } | null;
+export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number;
+export function parseNearParams(get: (name: string) => string | null): { near: { lat: number; lng: number; radius_km: number } | null } | { error: string };
+export function parsePriceRange(get: (name: string) => string | null): { min_price_minor: number | null; max_price_minor: number | null } | { error: string };
 export function validateCollectionInput(body: unknown): { title: string; listingIds: string[] } | { error: string };
 export function validateListingIdInput(body: unknown): string | null;
 export function formatMinor(minor: number, currency?: string | null): string;

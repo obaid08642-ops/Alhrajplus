@@ -709,6 +709,7 @@ export default function ListingDetailScreen({
       seller_name: listing.seller.name, listing,
     });
   };
+  const reportListing = () => setReportDialog({ kind: "listing" });
   // Resume-after-login (S10): the guest's exact action replays once
   // — reveal shows the number, comment scrolls to the composer,
   // contact opens the seller chat. Guarded by a ref so a re-render
@@ -735,7 +736,6 @@ export default function ListingDetailScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, listing?.id, commentsY, recOf(recOf(route).params)?.resume]);
 
-  const reportListing = () => setReportDialog({ kind: "listing" });
   return <View style={[styles.wrap, { backgroundColor: palette.bg }]} {...listingSwipeResponder.panHandlers}>
         <ReportDialogMobile visible={!!reportDialog}
           title={reportDialog?.kind === "comment" ? t("إبلاغ عن تعليق") : t("الإبلاغ عن الإعلان")}

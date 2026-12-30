@@ -76,6 +76,127 @@ export function roundCoord(n) {
   return typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 1000) / 1000 : null;
 }
 
+// --- S19 discovery map ------------------------------------------------------
+// Default basemap: OpenFreeMap public instance (production vector
+// tiles, free, no API key, no view limits; attribution is added by
+// MapLibre from the style). The OSM Foundation tile servers
+// (tile.openstreetmap.org) are NOT a production tile provider and
+// must never be pointed at by the app, so that host is rejected even
+// if an operator configures it. MAP_STYLE_URL overrides the style
+// (e.g. a self-hosted OpenFreeMap instance) with no code change.
+export const MAP_STYLE_DEFAULT_URL =
+  'https://tiles.openfreemap.org/styles/liberty';
+export const MAP_STYLE_ATTRIBUTION =
+  'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
+
+export function mapStyleConfig(env = {}) {
+  const raw = env && typeof env === 'object' ? env.MAP_STYLE_URL : null;
+  const providerRaw = env && typeof env === 'object'
+    ? env.MAP_TILE_PROVIDER : null;
+  const provider = typeof providerRaw === 'string' &&
+    /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/.test(providerRaw.trim())
+    ? providerRaw.trim() : 'OpenFreeMap';
+  if (raw === null || raw === undefined || raw === '') {
+    return {
+      provider, style_url: MAP_STYLE_DEFAULT_URL,
+      attribution: MAP_STYLE_ATTRIBUTION, configured: true,
+      self_hostable: true,
+    };
+  }
+  let parsed = null;
+  try { parsed = new URL(String(raw)); } catch { parsed = null; }
+  const host = parsed ? parsed.hostname.toLowerCase() : '';
+  const ok = parsed && parsed.protocol === 'https:' &&
+    !parsed.username && !parsed.password && !parsed.search &&
+    !parsed.hash && host.includes('.') &&
+    host !== 'tile.openstreetmap.org' &&
+    !host.endsWith('.tile.openstreetmap.org');
+  if (!ok) {
+    // Explicitly unconfigured: clients must show a blocked-map state
+    // (pins list still works), never a silent OSM-tile fallback.
+    return {
+      provider, style_url: null, attribution: MAP_STYLE_ATTRIBUTION,
+      configured: false, reason: 'map_style_url_invalid',
+      self_hostable: true,
+    };
+  }
+  return {
+    provider, style_url: parsed.href,
+    attribution: MAP_STYLE_ATTRIBUTION, configured: true,
+    self_hostable: true,
+  };
+}
+
+// Country map centers (capital-area viewports) for the seven markets.
+// Used only as the initial camera when neither the viewer position
+// nor a selected city nor any pin is known -- never as a fake
+// "near you" claim.
+export const COUNTRY_CENTERS = Object.freeze({
+  SA: { lat: 24.7136, lng: 46.6753, zoom: 6, city_ar: 'الرياض' },
+  AE: { lat: 24.4539, lng: 54.3773, zoom: 7, city_ar: 'أبوظبي' },
+  KW: { lat: 29.3759, lng: 47.9774, zoom: 9, city_ar: 'مدينة الكويت' },
+  QA: { lat: 25.2854, lng: 51.531, zoom: 9, city_ar: 'الدوحة' },
+  BH: { lat: 26.2285, lng: 50.586, zoom: 10, city_ar: 'المنامة' },
+  OM: { lat: 23.588, lng: 58.3829, zoom: 8, city_ar: 'مسقط' },
+  EG: { lat: 30.0444, lng: 31.2357, zoom: 7, city_ar: 'القاهرة' },
+});
+
+export function countryCenter(country) {
+  const c = COUNTRY_CENTERS[String(country || '').toUpperCase()];
+  return c ? { ...c, source: 'country' } : null;
+}
+
+export function haversineKm(lat1, lng1, lat2, lng2) {
+  const rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLng = rad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/** Near-me filter: lat+lng+radius_km arrive together or not at all.
+ *  A partial trio is an error, never a silently widened country map. */
+export function parseNearParams(get) {
+  const latRaw = get('lat');
+  const lngRaw = get('lng');
+  const radiusRaw = get('radius_km');
+  const present = [latRaw, lngRaw, radiusRaw]
+    .filter((v) => v !== null && v !== undefined && v !== '').length;
+  if (present === 0) return { near: null };
+  if (present !== 3) return { error: 'near_params_incomplete' };
+  const lat = parseCoord(latRaw, 90);
+  const lng = parseCoord(lngRaw, 180);
+  const radius = parseDecimal(radiusRaw);
+  if (lat === null || lat === 'invalid' || lng === null ||
+      lng === 'invalid' || radius === 'invalid' ||
+      radius < 0.1 || radius > 500) {
+    return { error: 'near_params_invalid' };
+  }
+  return { near: { lat, lng, radius_km: radius } };
+}
+
+/** Price filter in minor units (the stored truth): integers only,
+ *  min <= max, either side may stand alone. */
+export function parsePriceRange(get) {
+  const parse = (raw) => {
+    if (raw === null || raw === undefined || raw === '') return null;
+    const n = parseDecimal(raw);
+    if (n === 'invalid' || !Number.isSafeInteger(n) || n < 0 ||
+        n > 1000000000000) return 'invalid';
+    return n;
+  };
+  const min = parse(get('min_price_minor'));
+  const max = parse(get('max_price_minor'));
+  if (min === 'invalid' || max === 'invalid') {
+    return { error: 'price_range_invalid' };
+  }
+  if (min !== null && max !== null && min > max) {
+    return { error: 'price_range_inverted' };
+  }
+  return { min_price_minor: min, max_price_minor: max };
+}
+
 export function validateCollectionInput(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'body_invalid' };
   const title = typeof body.title === 'string' ? body.title.trim() : '';
