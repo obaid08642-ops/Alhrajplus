@@ -28999,5 +28999,348 @@
     "hi": "फ़िल्टर की गई खोज",
     "bn": "ফিল্টার করা অনুসন্ধান",
     "fr": "Recherche filtrée"
+  },
+  "ردود البائعين": {
+    "en": "Seller replies",
+    "ur": "بیچنے والوں کے جوابات",
+    "hi": "विक्रेताओं के जवाब",
+    "bn": "বিক্রেতাদের উত্তর",
+    "fr": "Réponses des vendeurs"
+  },
+  "لا ردود بعد؛ سيصلك إشعار عند رد بائع": {
+    "en": "No replies yet; you will be notified when a seller replies",
+    "ur": "ابھی کوئی جواب نہیں؛ بیچنے والے کے جواب پر آپ کو اطلاع ملے گی",
+    "hi": "अभी कोई जवाब नहीं; विक्रेता के जवाब पर आपको सूचना मिलेगी",
+    "bn": "এখনো কোনো উত্তর নেই; বিক্রেতা উত্তর দিলে জানানো হবে",
+    "fr": "Aucune réponse pour le moment ; vous serez averti quand un vendeur répondra"
+  },
+  "عرض إعلان البائع": {
+    "en": "View seller's listing",
+    "ur": "بیچنے والے کا اشتہار دیکھیں",
+    "hi": "विक्रेता का विज्ञापन देखें",
+    "bn": "বিক্রেতার বিজ্ঞাপন দেখুন",
+    "fr": "Voir l'annonce du vendeur"
+  },
+  "محادثة البائع": {
+    "en": "Chat with seller",
+    "ur": "بیچنے والے سے بات کریں",
+    "hi": "विक्रेता से चैट करें",
+    "bn": "বিক্রেতার সাথে চ্যাট করুন",
+    "fr": "Discuter avec le vendeur"
+  },
+  "المقارنة": {
+    "en": "Compare",
+    "ur": "موازنہ",
+    "hi": "तुलना",
+    "bn": "তুলনা",
+    "fr": "Comparaison"
+  },
+  "قارن الآن": {
+    "en": "Compare now",
+    "ur": "ابھی موازنہ کریں",
+    "hi": "अभी तुलना करें",
+    "bn": "এখনই তুলনা করুন",
+    "fr": "Comparer maintenant"
+  },
+  "اختر إعلانًا آخر للمقارنة": {
+    "en": "Pick another listing to compare",
+    "ur": "موازنے کے لیے ایک اور اشتہار منتخب کریں",
+    "hi": "तुलना के लिए एक और विज्ञापन चुनें",
+    "bn": "তুলনার জন্য আরেকটি বিজ্ঞাপন বেছে নিন",
+    "fr": "Choisissez une autre annonce à comparer"
+  },
+  "مسح المقارنة": {
+    "en": "Clear comparison",
+    "ur": "موازنہ صاف کریں",
+    "hi": "तुलना साफ़ करें",
+    "bn": "তুলনা মুছুন",
+    "fr": "Effacer la comparaison"
+  },
+  "متابَع — إلغاء": {
+    "en": "Following — unfollow",
+    "ur": "فالو کر رہے ہیں — ختم کریں",
+    "hi": "फ़ॉलो कर रहे हैं — हटाएँ",
+    "bn": "ফলো করছেন — বাতিল",
+    "fr": "Suivi — ne plus suivre"
+  },
+  "متابعة جديدها": {
+    "en": "Follow new listings",
+    "ur": "نئے اشتہارات فالو کریں",
+    "hi": "नए विज्ञापन फ़ॉलो करें",
+    "bn": "নতুন বিজ্ঞাপন ফলো করুন",
+    "fr": "Suivre les nouvelles annonces"
+  },
+  "المناطق والمدن": {
+    "en": "Regions and cities",
+    "ur": "علاقے اور شہر",
+    "hi": "क्षेत्र और शहर",
+    "bn": "অঞ্চল ও শহর",
+    "fr": "Régions et villes"
+  },
+  "تابع مدينة أو منطقة من صفحة التصنيف ليصلك جديدها": {
+    "en": "Follow a city or region from a category page to get its new listings",
+    "ur": "نئے اشتہارات کے لیے زمرے کے صفحے سے شہر یا علاقہ فالو کریں",
+    "hi": "नए विज्ञापन पाने के लिए श्रेणी पेज से शहर या क्षेत्र फ़ॉलो करें",
+    "bn": "নতুন বিজ্ঞাপন পেতে ক্যাটাগরি পেজ থেকে শহর বা অঞ্চল ফলো করুন",
+    "fr": "Suivez une ville ou une région depuis une page de catégorie pour recevoir ses nouvelles annonces"
+  },
+  "مجلداتي الخاصة": {
+    "en": "My private folders",
+    "ur": "میرے نجی فولڈرز",
+    "hi": "मेरे निजी फ़ोल्डर",
+    "bn": "আমার ব্যক্তিগত ফোল্ডার",
+    "fr": "Mes dossiers privés"
+  },
+  "مجلدات خاصة بك وحدك لتنظيم مفضلتك — لا يراها أحد غيرك": {
+    "en": "Private folders only you can see, to organize your favorites",
+    "ur": "صرف آپ کے لیے نجی فولڈرز، پسندیدہ منظم کرنے کے لیے — کوئی اور نہیں دیکھ سکتا",
+    "hi": "केवल आपके लिए निजी फ़ोल्डर, पसंदीदा व्यवस्थित करने के लिए — कोई और नहीं देख सकता",
+    "bn": "শুধু আপনার জন্য ব্যক্তিগত ফোল্ডার, পছন্দ সাজাতে — অন্য কেউ দেখতে পায় না",
+    "fr": "Des dossiers privés que vous seul voyez, pour organiser vos favoris"
+  },
+  "اسم المجلد": {
+    "en": "Folder name",
+    "ur": "فولڈر کا نام",
+    "hi": "फ़ोल्डर का नाम",
+    "bn": "ফোল্ডারের নাম",
+    "fr": "Nom du dossier"
+  },
+  "إنشاء مجلد": {
+    "en": "Create folder",
+    "ur": "فولڈر بنائیں",
+    "hi": "फ़ोल्डर बनाएँ",
+    "bn": "ফোল্ডার তৈরি করুন",
+    "fr": "Créer un dossier"
+  },
+  "أضف مفضلتي الحالية": {
+    "en": "Add my current favorites",
+    "ur": "میرے موجودہ پسندیدہ شامل کریں",
+    "hi": "मेरे वर्तमान पसंदीदा जोड़ें",
+    "bn": "আমার বর্তমান পছন্দ যোগ করুন",
+    "fr": "Ajouter mes favoris actuels"
+  },
+  "إعادة تسمية": {
+    "en": "Rename",
+    "ur": "نام بدلیں",
+    "hi": "नाम बदलें",
+    "bn": "নাম বদলান",
+    "fr": "Renommer"
+  },
+  "حذف المجلد": {
+    "en": "Delete folder",
+    "ur": "فولڈر حذف کریں",
+    "hi": "फ़ोल्डर हटाएँ",
+    "bn": "ফোল্ডার মুছুন",
+    "fr": "Supprimer le dossier"
+  },
+  "إزالة من المجلد": {
+    "en": "Remove from folder",
+    "ur": "فولڈر سے ہٹائیں",
+    "hi": "फ़ोल्डर से हटाएँ",
+    "bn": "ফোল্ডার থেকে সরান",
+    "fr": "Retirer du dossier"
+  },
+  "المجلد فارغ بعد": {
+    "en": "The folder is still empty",
+    "ur": "فولڈر ابھی خالی ہے",
+    "hi": "फ़ोल्डर अभी खाली है",
+    "bn": "ফোল্ডারটি এখনো খালি",
+    "fr": "Le dossier est encore vide"
+  },
+  "متابعة هذه المدينة": {
+    "en": "Follow this city",
+    "ur": "اس شہر کو فالو کریں",
+    "hi": "इस शहर को फ़ॉलो करें",
+    "bn": "এই শহর ফলো করুন",
+    "fr": "Suivre cette ville"
+  },
+  "مقارنة إعلانات": {
+    "en": "Compare listings",
+    "ur": "اشتہارات کا موازنہ",
+    "hi": "विज्ञापनों की तुलना",
+    "bn": "বিজ্ঞাপনের তুলনা",
+    "fr": "Comparer des annonces"
+  },
+  "بعض الإعلانات لم تعد متاحة في هذه الدولة": {
+    "en": "Some listings are no longer available in this country",
+    "ur": "کچھ اشتہارات اس ملک میں اب دستیاب نہیں",
+    "hi": "कुछ विज्ञापन इस देश में अब उपलब्ध नहीं हैं",
+    "bn": "কিছু বিজ্ঞাপন এই দেশে আর পাওয়া যাচ্ছে না",
+    "fr": "Certaines annonces ne sont plus disponibles dans ce pays"
+  },
+  "مشاركة المقارنة": {
+    "en": "Share comparison",
+    "ur": "موازنہ شیئر کریں",
+    "hi": "तुलना साझा करें",
+    "bn": "তুলনা শেয়ার করুন",
+    "fr": "Partager la comparaison"
+  },
+  "أضف للمقارنة": {
+    "en": "Add to compare",
+    "ur": "موازنے میں شامل کریں",
+    "hi": "तुलना में जोड़ें",
+    "bn": "তুলনায় যোগ করুন",
+    "fr": "Ajouter à la comparaison"
+  },
+  "كل الفئات الفرعية": {
+    "en": "All subcategories",
+    "ur": "تمام ذیلی زمرے",
+    "hi": "सभी उपश्रेणियाँ",
+    "bn": "সব উপবিভাগ",
+    "fr": "Toutes les sous-catégories"
+  },
+  "إعلان البائع": {
+    "en": "Seller's listing",
+    "ur": "بیچنے والے کا اشتہار",
+    "hi": "विक्रेता का विज्ञापन",
+    "bn": "বিক্রেতার বিজ্ঞাপন",
+    "fr": "Annonce du vendeur"
+  },
+  "تعذر تحميل طلبات الشراء": {
+    "en": "Could not load buy requests",
+    "ur": "خریداری درخواستیں لوڈ نہیں ہو سکیں",
+    "hi": "खरीद अनुरोध लोड नहीं हो सके",
+    "bn": "ক্রয় অনুরোধ লোড করা যায়নি",
+    "fr": "Impossible de charger les demandes d'achat"
+  },
+  "تم إرسال ردك لصاحب الطلب": {
+    "en": "Your reply was sent to the requester",
+    "ur": "آپ کا جواب درخواست گزار کو بھیج دیا گیا",
+    "hi": "आपका जवाब अनुरोधकर्ता को भेज दिया गया",
+    "bn": "আপনার উত্তর অনুরোধকারীকে পাঠানো হয়েছে",
+    "fr": "Votre réponse a été envoyée au demandeur"
+  },
+  "لا طلبات شراء مفتوحة في دولتك حاليًا": {
+    "en": "No open buy requests in your country right now",
+    "ur": "اس وقت آپ کے ملک میں کوئی کھلی خریداری درخواست نہیں",
+    "hi": "अभी आपके देश में कोई खुला खरीद अनुरोध नहीं",
+    "bn": "এখন আপনার দেশে কোনো খোলা ক্রয় অনুরোধ নেই",
+    "fr": "Aucune demande d'achat ouverte dans votre pays pour le moment"
+  },
+  "أرسلت ردك على هذا الطلب": {
+    "en": "You replied to this request",
+    "ur": "آپ نے اس درخواست کا جواب دیا",
+    "hi": "आपने इस अनुरोध का जवाब दिया",
+    "bn": "আপনি এই অনুরোধের উত্তর দিয়েছেন",
+    "fr": "Vous avez répondu à cette demande"
+  },
+  "رسالتك للباحث عن المنتج": {
+    "en": "Your message to the buyer",
+    "ur": "خریدار کے لیے آپ کا پیغام",
+    "hi": "खरीदार के लिए आपका संदेश",
+    "bn": "ক্রেতার জন্য আপনার বার্তা",
+    "fr": "Votre message à l'acheteur"
+  },
+  "جاري الإرسال…": {
+    "en": "Sending…",
+    "ur": "بھیجا جا رہا ہے…",
+    "hi": "भेजा जा रहा है…",
+    "bn": "পাঠানো হচ্ছে…",
+    "fr": "Envoi…"
+  },
+  "لدي هذا المنتج — رد": {
+    "en": "I have this item — reply",
+    "ur": "میرے پاس یہ چیز ہے — جواب دیں",
+    "hi": "मेरे पास यह वस्तु है — जवाब दें",
+    "bn": "আমার কাছে এই পণ্য আছে — উত্তর দিন",
+    "fr": "J'ai cet article — répondre"
+  },
+  "اختر إعلانين إلى أربعة للمقارنة من زر المقارنة على البطاقة أو صفحة الإعلان": {
+    "en": "Pick 2 to 4 listings to compare using the compare button on a card or listing page",
+    "ur": "کارڈ یا اشتہار صفحے پر موازنہ بٹن سے 2 سے 4 اشتہارات منتخب کریں",
+    "hi": "कार्ड या विज्ञापन पेज पर तुलना बटन से 2 से 4 विज्ञापन चुनें",
+    "bn": "কার্ড বা বিজ্ঞাপন পেজের তুলনা বোতাম দিয়ে 2 থেকে 4টি বিজ্ঞাপন বেছে নিন",
+    "fr": "Choisissez 2 à 4 annonces à comparer avec le bouton de comparaison sur une carte ou une annonce"
+  },
+  "إعلانات لم تعد متاحة": {
+    "en": "Listings no longer available",
+    "ur": "اشتہارات اب دستیاب نہیں",
+    "hi": "विज्ञापन अब उपलब्ध नहीं",
+    "bn": "বিজ্ঞাপন আর পাওয়া যাচ্ছে না",
+    "fr": "Annonces plus disponibles"
+  },
+  "اسم مجلد جديد": {
+    "en": "New folder name",
+    "ur": "نئے فولڈر کا نام",
+    "hi": "नए फ़ोल्डर का नाम",
+    "bn": "নতুন ফোল্ডারের নাম",
+    "fr": "Nom du nouveau dossier"
+  },
+  "اكتب الاسم الجديد في حقل اسم المجلد أولًا": {
+    "en": "Type the new name in the folder name field first",
+    "ur": "پہلے فولڈر نام کے خانے میں نیا نام لکھیں",
+    "hi": "पहले फ़ोल्डर नाम फ़ील्ड में नया नाम लिखें",
+    "bn": "আগে ফোল্ডারের নামের ঘরে নতুন নাম লিখুন",
+    "fr": "Saisissez d'abord le nouveau nom dans le champ du dossier"
+  },
+  "يمكنك مقارنة 4 إعلانات كحد أقصى": {
+    "en": "You can compare up to 4 listings",
+    "ur": "آپ زیادہ سے زیادہ 4 اشتہارات کا موازنہ کر سکتے ہیں",
+    "hi": "आप अधिकतम 4 विज्ञापनों की तुलना कर सकते हैं",
+    "bn": "আপনি সর্বোচ্চ 4টি বিজ্ঞাপন তুলনা করতে পারেন",
+    "fr": "Vous pouvez comparer jusqu'à 4 annonces"
+  },
+  "في المقارنة — إزالة": {
+    "en": "In comparison — remove",
+    "ur": "موازنے میں ہے — ہٹائیں",
+    "hi": "तुलना में है — हटाएँ",
+    "bn": "তুলনায় আছে — সরান",
+    "fr": "Dans la comparaison — retirer"
+  },
+  "عرض المقارنة": {
+    "en": "View comparison",
+    "ur": "موازنہ دیکھیں",
+    "hi": "तुलना देखें",
+    "bn": "তুলনা দেখুন",
+    "fr": "Voir la comparaison"
+  },
+  "المدن والمناطق": {
+    "en": "Cities and regions",
+    "ur": "شہر اور علاقے",
+    "hi": "शहर और क्षेत्र",
+    "bn": "শহর ও অঞ্চল",
+    "fr": "Villes et régions"
+  },
+  "الميزانية غير صالحة": {
+    "en": "Invalid budget",
+    "ur": "بجٹ درست نہیں",
+    "hi": "बजट अमान्य है",
+    "bn": "বাজেট সঠিক নয়",
+    "fr": "Budget invalide"
+  },
+  "الميزانية من أكبر من الميزانية إلى": {
+    "en": "Budget from is greater than budget to",
+    "ur": "بجٹ از بجٹ تک سے زیادہ ہے",
+    "hi": "बजट से, बजट तक से बड़ा है",
+    "bn": "বাজেট থেকে বাজেট পর্যন্তের চেয়ে বড়",
+    "fr": "Le budget minimum dépasse le budget maximum"
+  },
+  "سوق الطلبات": {
+    "en": "Requests market",
+    "ur": "درخواستوں کی مارکیٹ",
+    "hi": "अनुरोध बाज़ार",
+    "bn": "অনুরোধের বাজার",
+    "fr": "Marché des demandes"
+  },
+  "كلمات مفتاحية مفصولة بفواصل": {
+    "en": "Keywords separated by commas",
+    "ur": "کوما سے الگ کلیدی الفاظ",
+    "hi": "अल्पविराम से अलग कीवर्ड",
+    "bn": "কমা দিয়ে আলাদা কীওয়ার্ড",
+    "fr": "Mots-clés séparés par des virgules"
+  },
+  "تنبيهي عند ظهور إعلان مطابق": {
+    "en": "Alert me when a matching listing appears",
+    "ur": "مماثل اشتہار آنے پر مجھے اطلاع دیں",
+    "hi": "मिलता-जुलता विज्ञापन आने पर मुझे सूचित करें",
+    "bn": "মিলে যাওয়া বিজ্ঞাপন এলে আমাকে জানান",
+    "fr": "Me prévenir quand une annonce correspondante paraît"
+  },
+  "طلباتي السابقة": {
+    "en": "My previous requests",
+    "ur": "میری پچھلی درخواستیں",
+    "hi": "मेरे पिछले अनुरोध",
+    "bn": "আমার আগের অনুরোধ",
+    "fr": "Mes demandes précédentes"
   }
 }
