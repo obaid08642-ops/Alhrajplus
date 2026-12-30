@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { RefreshCw } from "lucide-react";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const inputCls = "w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 min-h-12 text-sm text-[var(--text)]";
 const sectionCls = "p-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] space-y-3";
@@ -46,13 +47,15 @@ export default function ControlsPanel() {
     const [saved, setSaved] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
+    const [loadedOnce, setLoadedOnce] = useState(false);
     const [busyKeys, setBusyKeys] = useState({});
     const busyRef = useRef(new Set());
     const loadSeq = useRef(0);
 
     const load = async () => {
         const seq = ++loadSeq.current;
-        setLoading(true); setError("");
+        setLoading(true); setError(""); setLoadError("");
         try {
             const [c1, c2, c3, c4, c5] = await Promise.all([
                 api.get("/admin/controls/catalog"), api.get("/admin/controls/countries"),
@@ -65,7 +68,8 @@ export default function ControlsPanel() {
             setBanner(normBanner(c3.data?.value));
             setModeration(normModeration(c4.data?.value));
             setLifecycle(normLifecycle(c5.data?.value));
-        } catch (e) { if (seq === loadSeq.current) setError(errText(e, tr("تعذر تحميل البيانات"))); }
+            setLoadedOnce(true);
+        } catch (e) { if (seq === loadSeq.current) setLoadError(errText(e, tr("تعذر تحميل البيانات"))); }
         finally { if (seq === loadSeq.current) setLoading(false); }
     };
     useEffect(() => { load(); }, []);
@@ -92,7 +96,10 @@ export default function ControlsPanel() {
         }
     };
 
-    if (loading) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
+    if (loading && !loadedOnce) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
+    // Never present (or let the admin save) local defaults as if they
+    // were the server controls after a failed load.
+    if (loadError && !loadedOnce) return <AdminLoadError message={loadError} onRetry={load} testId="controls-load-error" />;
 
     return (
         <div className="space-y-4" data-testid="admin-controls-panel">
@@ -101,6 +108,7 @@ export default function ControlsPanel() {
                 <button type="button" onClick={load} className="p-2 min-w-12 min-h-12 flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button>
             </div>
             {error && <div className="p-3 rounded-xl bg-red-500/10 text-red-600 text-sm">{error}</div>}
+            {loadError && loadedOnce && <AdminLoadError message={loadError} onRetry={load} testId="controls-load-error" />}
             {saved && <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-600 text-sm">{saved}</div>}
 
             <section className={sectionCls}>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const cleanText = (v, max) => (typeof v === "string"
     ? v.replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "").slice(0, max)
@@ -24,18 +25,22 @@ export default function ThemePanel() {
     const [theme, setTheme] = useState(() => safeTheme(null));
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState("");
+    const [loadError, setLoadError] = useState("");
+    const [loaded, setLoaded] = useState(false);
+    const [reloadTick, setReloadTick] = useState(0);
     const busyRef = useRef(false);
     useEffect(() => {
         let cancelled = false;
+        setLoadError("");
         api.get("/meta/theme")
-            .then(({ data }) => { if (!cancelled) setTheme(safeTheme(data)); })
-            .catch(() => { if (!cancelled) setMsg(tr("فشل الحفظ")); });
+            .then(({ data }) => { if (!cancelled) { setTheme(safeTheme(data)); setLoaded(true); } })
+            .catch(() => { if (!cancelled) setLoadError(tr("تعذر تحميل البيانات")); });
         return () => { cancelled = true; };
-    }, []);
+    }, [reloadTick]);
     const patch = (key, value) => setTheme((prev) => ({ ...prev, [key]: value }));
     const save = async (e) => {
         e.preventDefault();
-        if (busyRef.current) return;
+        if (busyRef.current || !loaded) return;
         busyRef.current = true;
         setBusy(true); setMsg("");
         try {
@@ -47,6 +52,7 @@ export default function ThemePanel() {
         <form onSubmit={save} className="bg-[var(--surface)] rounded-2xl p-5 border border-[var(--border)] space-y-4 max-w-2xl font-arabic-body">
             <h3 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("تخصيص الهوية البصرية")}</h3>
             {msg && <div role="status" className="bg-[var(--primary)]/10 text-[var(--primary)] rounded-xl p-3 text-sm">{msg}</div>}
+            {loadError && <AdminLoadError message={loadError} onRetry={() => setReloadTick((t) => t + 1)} testId="theme-load-error" />}
             <ColorField label={tr("اللون الأساسي")} value={theme.primary_color} onChange={(v) => patch("primary_color", v)} />
             <ColorField
                 label={tr("لون شريط التنقل السفلي (اختياري — الافتراضي نفس اللون الأساسي)")}
@@ -63,7 +69,7 @@ export default function ThemePanel() {
                 <label className="block text-sm font-bold mb-1 text-[var(--text)]">{tr("شعار رئيسي")}</label>
                 <input aria-label={tr("شعار رئيسي")} maxLength={160} value={theme.tagline_ar || ""} onChange={(e) => patch("tagline_ar", cleanText(e.target.value, 160))} className="w-full min-h-[48px] bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]" />
             </div>
-            <button type="submit" data-testid="save-theme-btn" disabled={busy} aria-busy={busy} className="min-h-[48px] bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-arabic font-bold text-sm disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--primary)]">{busy ? tr("جاري الحفظ...") : tr("حفظ")}</button>
+            <button type="submit" data-testid="save-theme-btn" disabled={busy || !loaded} aria-busy={busy} className="min-h-[48px] bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-arabic font-bold text-sm disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--primary)]">{busy ? tr("جاري الحفظ...") : tr("حفظ")}</button>
         </form>
     );
 }

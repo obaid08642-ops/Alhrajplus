@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 // Phase 4 slice 4W-web item 7: admin feature-flags panel
 // (GET/PUT /admin/feature-flags) and media-cleanup action panel
@@ -54,13 +55,14 @@ const normCleanupLog=(data)=>(Array.isArray(data?.items)?data.items:[]).filter(i
 
 export function FeatureFlagsPanel() {
     const [liveInfra, setLiveInfra] = useState(null);
+    const [liveInfraError, setLiveInfraError] = useState("");
     useEffect(() => {
         // Camera-live seam status (honest label; flag off and
         // missing provider legs both read not_configured).
         let cancelled = false;
         api.get("/admin/live-infra")
             .then(({ data }) => { if (!cancelled) setLiveInfra(normLiveInfra(data)); })
-            .catch(() => { if (!cancelled) setLiveInfra(null); });
+            .catch((e) => { if (!cancelled) { setLiveInfra(null); setLiveInfraError(errText(e, tr("تعذر تحميل البيانات"))); } });
         return () => { cancelled = true; };
     }, []);
     const [flags, setFlags] = useState(null);
@@ -103,6 +105,7 @@ export function FeatureFlagsPanel() {
                 <button type="button" onClick={load} className={`${ghost} ms-auto`}><RefreshCw className="w-3.5 h-3.5" /> {tr("تحديث")}</button>
             </div>
             {updatedAt && <p className={`${muted} mb-3`}>{tr("آخر تحديث")}: {new Date(updatedAt).toLocaleString()}</p>}
+            {liveInfraError && <p className="text-xs font-arabic-body text-[var(--danger)] mb-3" role="alert" data-testid="live-infra-error">{liveInfraError}</p>}
             {liveInfra && (
                 <p className={`${muted} mb-3`} data-testid="live-infra-status">
                     {tr("بث الكاميرا المباشر")}{": "}
@@ -138,14 +141,16 @@ export function MediaCleanupPanel() {
     const [scan, setScan] = useState(null);
     const [selected, setSelected] = useState({});
     const [log, setLog] = useState(null);
+    const [logError, setLogError] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
     const logSeq = useRef(0);
     const busyRef = useRef(new Set());
     const loadLog = useCallback(async () => {
         const seq = ++logSeq.current;
+        setLogError("");
         try { const { data } = await api.get("/admin/media-cleanup/log", { params: { limit: 20 } }); if (seq === logSeq.current) setLog(normCleanupLog(data)); }
-        catch (_) { if (seq === logSeq.current) setLog(null); }
+        catch (e) { if (seq === logSeq.current) { setLog(null); setLogError(errText(e, tr("تعذر تحميل البيانات"))); } }
     }, []);
     useEffect(() => { loadLog(); }, [loadLog]);
     const runScan = async () => {
@@ -216,7 +221,8 @@ export function MediaCleanupPanel() {
                 </div>
             )}
             <h3 className="font-arabic font-bold text-sm text-[var(--text)] mt-5 mb-2">{tr("سجل التنظيف")}</h3>
-            {log === null ? <p className={muted}>{tr("تعذر تحميل البيانات")}</p>
+            {logError ? <AdminLoadError message={logError} onRetry={loadLog} testId="media-log-load-error" />
+                : log === null ? <p className={muted}>{tr("جاري التحميل...")}</p>
                 : log.length === 0 ? <p className={muted}>{tr("لا توجد بيانات بعد")}</p>
                 : <div className="space-y-1.5">{log.map((row, i) => (
                     <div key={row.id || i} className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs font-arabic-body text-[var(--text-muted)]">

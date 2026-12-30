@@ -4,6 +4,8 @@ import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useDateFmt } from "@/components/seller/SellerOpsBits";
 import Pagination from "@/components/admin/Pagination";
+import { confirmDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 // Admin seriousness-appeal queue (was API-only): list by status and
 // the panel's country filter, paginated with the server total, and
@@ -43,11 +45,18 @@ function DecisionForm({ appeal, onDone }) {
     const busyRef = useRef(false);
     const decide = async (decision) => {
         if (!APPEAL_STATUSES.slice(1).includes(decision) || !safeId(appeal?.id) || busyRef.current) return;
+        // Server contract: decision approve|reject + required reason.
+        const reason = note.trim().slice(0, 500);
+        if (!reason) { setError(tr("ملاحظة القرار مطلوبة كسبب للحسم")); return; }
+        let ok = false;
+        try { ok = await confirmDialog(`${decision === "accepted" ? tr("تأكيد قبول الاعتراض") : tr("تأكيد رفض الاعتراض")}؟\n${tr("السبب")}: ${reason}`); } catch (_) { return; }
+        if (!ok || busyRef.current) return;
         busyRef.current = true;
         setBusy(true); setError("");
         try {
             await api.put(`/admin/seriousness-appeals/${encodeURIComponent(appeal.id)}`, {
-                decision, note: note.trim().slice(0, 500) || undefined,
+                decision: decision === "accepted" ? "approve" : "reject",
+                reason, note: reason,
             });
             try { onDone?.(); } catch { /* reload handles its own errors */ }
         } catch (e) {
@@ -131,10 +140,10 @@ export default function SeriousnessAppealsPanel({ country = "ALL" }) {
                     <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
-            {error && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
+            {error && <AdminLoadError message={error} onRetry={reload} testId="seriousness-load-error" />}
             {loading && items.length === 0 ? (
                 <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div>
-            ) : items.length === 0 ? (
+            ) : error ? null : items.length === 0 ? (
                 <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body">{tr("لا توجد اعتراضات")}</div>
             ) : items.map((a) => (
                 <div key={a.id} data-testid={`seriousness-appeal-${a.id}`}

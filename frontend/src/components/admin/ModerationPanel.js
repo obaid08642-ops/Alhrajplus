@@ -5,6 +5,7 @@ import { tr } from "@/contexts/I18nContext";
 import { Flag, Trash2, Check, X } from "lucide-react";
 import RejectListingForm from "@/components/admin/RejectListingForm";
 import { confirmDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const cleanText = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, max) : "");
 const safeId = (v) => {
@@ -42,7 +43,8 @@ const safeItems = (v) => {
 };
 const safeDetail = (err) => cleanText(err?.response?.data?.detail, 300).trim();
 
-export default function ModerationPanel() {
+export default function ModerationPanel({ country = "ALL" }) {
+    const cc = /^[A-Z]{2}$/.test(country || "") ? country : "";
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [rejecting, setRejecting] = useState(null);
@@ -65,15 +67,16 @@ export default function ModerationPanel() {
         return FLAG_LABELS[c] || c;
     };
 
+    const [loadError, setLoadError] = useState("");
     const reload = () => {
         const seq = ++loadSeq.current;
-        setLoading(true);
-        api.get("/admin/listings/pending")
+        setLoading(true); setLoadError("");
+        api.get("/admin/listings/pending", cc ? { params: { country_code: cc } } : undefined)
             .then(({ data }) => { if (seq === loadSeq.current) setItems(safeItems(data)); })
-            .catch(() => { if (seq === loadSeq.current) setItems([]); })
+            .catch((e) => { if (seq === loadSeq.current) { setItems([]); setLoadError(safeDetail(e) || tr("تعذر تحميل البيانات")); } })
             .finally(() => { if (seq === loadSeq.current) setLoading(false); });
     };
-    useEffect(() => { reload(); return () => { loadSeq.current += 1; }; }, []);
+    useEffect(() => { reload(); return () => { loadSeq.current += 1; }; }, [cc]);
 
     const approve = async (id) => {
         const safe = safeId(id);
@@ -96,6 +99,7 @@ export default function ModerationPanel() {
     };
 
     if (loading) return <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div>;
+    if (loadError) return <AdminLoadError message={loadError} onRetry={reload} testId="moderation-load-error" />;
     if (items.length === 0) return (
         <div className="space-y-3">
             {error && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}

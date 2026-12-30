@@ -4,6 +4,8 @@ import { Check, RefreshCw, X } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useDateFmt } from "@/components/seller/SellerOpsBits";
+import { confirmDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 import {
     APPEAL_DENY_CODES, APPEAL_DENY_LABELS, APPEAL_STATUS_LABELS,
     REJECTION_REASON_LABELS, labelKey,
@@ -55,11 +57,22 @@ function AppealRow({ appeal, onDone }) {
             setError(tr("اختر سبب رفض الاستئناف"));
             return;
         }
+        // Server contract: decision approve|reject + required reason.
+        const reason = (decision === "deny"
+            ? [denyCode, note.trim()].filter(Boolean).join(" — ")
+            : note.trim() || tr("قبول الاستئناف وإعادة المراجعة")).slice(0, 500);
+        let confirmed = false;
+        try {
+            confirmed = await confirmDialog(
+                `${decision === "approve" ? tr("تأكيد قبول الاستئناف") : tr("تأكيد رفض الاستئناف")} — ${listing.title || a.listing_id || a.id}\n${tr("السبب")}: ${reason}`);
+        } catch (_) { return; }
+        if (!confirmed || busyRef.current) return;
         busyRef.current = true;
         setBusy(decision); setError("");
         try {
             await api.post(`/admin/listings/appeals/${encodeURIComponent(a.id)}/decide`, {
-                decision,
+                decision: decision === "deny" ? "reject" : "approve",
+                reason,
                 reason_code: decision === "deny" ? denyCode : undefined,
                 note: note.trim().slice(0, 500) || undefined,
             });
@@ -204,10 +217,10 @@ export default function AppealsPanel({ country = "ALL" }) {
                     <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
-            {error && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
+            {error && <AdminLoadError message={error} onRetry={load} testId="appeals-load-error" />}
             {loading && rows.length === 0 ? (
                 <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div>
-            ) : rows.length === 0 ? (
+            ) : error ? null : rows.length === 0 ? (
                 <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body" data-testid="appeals-empty">
                     {tr("لا استئنافات في هذه الحالة")}
                 </div>

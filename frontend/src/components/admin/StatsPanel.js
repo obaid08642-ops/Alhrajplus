@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const cleanText = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, max) : "");
 const safeCount = (v) => {
@@ -37,14 +38,19 @@ const safeRows = (v, key) => {
 
 export default function StatsPanel() {
     const [stats, setStats] = useState(null);
+    const [loadError, setLoadError] = useState("");
+    const [reloadTick, setReloadTick] = useState(0);
     useEffect(() => {
         let cancelled = false;
+        setLoadError("");
         api.get("/admin/stats")
             .then(({ data }) => { if (!cancelled) setStats(data && typeof data === "object" && !Array.isArray(data) ? data : {}); })
-            .catch(() => { if (!cancelled) setStats({}); });
+            .catch((e) => { if (!cancelled) { setStats(null); setLoadError(cleanText(e?.response?.data?.detail, 300) || tr("تعذر تحميل البيانات")); } });
         return () => { cancelled = true; };
-    }, []);
-    if (!stats) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
+    }, [reloadTick]);
+    if (!stats) return loadError
+        ? <AdminLoadError message={loadError} onRetry={() => setReloadTick((t) => t + 1)} testId="stats-load-error" />
+        : <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
     const items = [
         { label: tr("إجمالي المستخدمين"), value: safeCount(stats.users) },
         { label: tr("مستخدمون جدد (24س)"), value: safeCount(stats.new_users_24h) },

@@ -3,6 +3,7 @@ import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Check, X, RefreshCw } from "lucide-react";
 import RejectListingForm from "@/components/admin/RejectListingForm";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 // safe-helpers-start
 const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
@@ -29,6 +30,7 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(false);
     const [countryData, setCountryData] = useState(null);
+    const [countryError, setCountryError] = useState("");
     const [rejecting, setRejecting] = useState(null);
     const [actionError, setActionError] = useState("");
     const [busyId, setBusyId] = useState("");
@@ -44,15 +46,15 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
         if (cc !== "ALL") {
             try {
                 const { data } = await api.get(`/admin/country-overview?country_code=${encodeURIComponent(cc)}`);
-                if (seq === loadSeq.current) setCountryData(normCountryOverview(data));
-            } catch { if (seq === loadSeq.current) setCountryData(null); }
+                if (seq === loadSeq.current) { setCountryData(normCountryOverview(data)); setCountryError(""); }
+            } catch (e) { if (seq === loadSeq.current) { setCountryData(null); setCountryError(errText(e, tr("تعذر تحميل البيانات"))); } }
         } else if (seq === loadSeq.current) {
-            setCountryData(null);
+            setCountryData(null); setCountryError("");
         }
     }, [country]);
     useEffect(() => { load(); }, [load]);
 
-    if (error) return <div className="p-6 text-center font-arabic text-[var(--danger)]">{tr("تعذر تحميل نظرة عامة")}</div>;
+    if (error) return <AdminLoadError message={tr("تعذر تحميل نظرة عامة")} onRetry={load} testId="overview-load-error" />;
     if (!data) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
 
     const k = data.kpis || {};
@@ -85,6 +87,7 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
                 <button type="button" onClick={load} className="flex items-center gap-1.5 min-h-[48px] text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><RefreshCw className="w-3.5 h-3.5" />{tr("تحديث")}</button>
             </div>
 
+            {countryError && <AdminLoadError message={countryError} onRetry={load} testId="overview-country-error" />}
             {countryData && (
                 <div className="bg-[var(--surface)] border border-[var(--accent)]/50 rounded-2xl p-4" data-testid="overview-country">
                     <div className="font-arabic font-black text-sm text-[var(--text)] mb-3">{tr("نظرة الدولة")} — {countryData.country_code} · {countryData.currency}</div>

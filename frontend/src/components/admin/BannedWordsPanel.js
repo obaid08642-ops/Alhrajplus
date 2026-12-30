@@ -4,6 +4,7 @@ import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { Flag, Trash2 } from "lucide-react";
 import { confirmDialog } from "@/lib/appDialog";
+import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const cleanText = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, max) : "");
 const safeItems = (v) => {
@@ -29,21 +30,23 @@ export default function BannedWordsPanel() {
     const [newWord, setNewWord] = useState("");
     const [busy, setBusy] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const busyRef = useRef(false);
     const loadSeq = useRef(0);
 
     const load = async () => {
         const seq = ++loadSeq.current;
-        setLoading(true);
+        setLoading(true); setLoadError("");
         try {
             const { data } = await api.get("/admin/banned-words");
             if (seq !== loadSeq.current) return;
             const rec = data && typeof data === "object" && !Array.isArray(data) ? data : {};
             setItems(safeItems(rec.items));
             setActiveCount(safeActiveCount(rec.active));
-        } catch (_) {
+        } catch (e) {
             if (seq !== loadSeq.current) return;
             setItems([]); setActiveCount(0);
+            setLoadError(safeDetail(e) || tr("تعذر تحميل البيانات"));
         } finally { if (seq === loadSeq.current) setLoading(false); }
     };
     useEffect(() => { load(); return () => { loadSeq.current += 1; }; }, []);
@@ -72,7 +75,7 @@ export default function BannedWordsPanel() {
         try {
             await api.delete(`/admin/banned-words/${encodeURIComponent(w)}`);
             await load();
-        } catch (_) { /* swallow */ }
+        } catch (err) { toast.error(safeDetail(err) || tr("تعذر تنفيذ الإجراء")); }
         finally { busyRef.current = false; setBusy(false); }
     };
 
@@ -100,7 +103,9 @@ export default function BannedWordsPanel() {
                 <input aria-label={tr("بحث في القائمة...")} data-testid="bw-filter" placeholder={tr("بحث في القائمة...")} value={filter} onChange={(e) => setFilter(cleanText(e.target.value, 60))} maxLength={60} className="w-full min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body" />
             </div>
 
-            {loading ? (
+            {loadError && !loading ? (
+                <AdminLoadError message={loadError} onRetry={load} testId="banned-words-load-error" />
+            ) : loading ? (
                 <div className="text-center font-arabic text-[var(--text-muted)] p-6">{tr("جاري التحميل...")}</div>
             ) : (
                 <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
