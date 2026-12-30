@@ -124,7 +124,10 @@ export default function AIAssistantScreen() {
       if(newSid)await storageSet(SESSION_KEY,newSid);
       if(genRef.current!==genAtStart)return false;
       const reply=str(safeGet(data,"reply"),4000);
-      setMessages(cleanMessages([...next.slice(-99),{role:"assistant",text:reply.trim()?reply:unreachableText}]));
+      const srcRaw=safeGet(data,"sources");
+      const sources=Array.isArray(srcRaw)?srcRaw.slice(0,5).map((x)=>{const o=asObj(x)||{};return `${str(safeGet(o,"title"),120)} (${str(safeGet(o,"url"),200)})`}).filter((x)=>x.length>3):[];
+      const full=reply.trim()&&sources.length?`${reply}\n${t("المصادر")}: ${sources.join(" · ")}`:reply;
+      setMessages(cleanMessages([...next.slice(-99),{role:"assistant",text:full.trim()?full:unreachableText}]));
       return true;
     }catch(e){
       if(genRef.current!==genAtStart)return false;

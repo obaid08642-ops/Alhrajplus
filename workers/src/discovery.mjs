@@ -4,6 +4,7 @@
 // answers only from Cloudflare cf.country, reverse geocoding is null
 // until a real provider is wired.
 import { isSupportedCountry, normalizeArabic } from './logic.mjs';
+import { maskAiText } from './ai-listing.mjs';
 
 export const COLLECTION_MAX_ITEMS = 100;
 export const COLLECTION_MAX_MEMBERS = 50;
@@ -216,8 +217,8 @@ export function cleanAutofillResult(raw, categories) {
       out.subcategory_key = raw.subcategory_key;
     }
   }
-  out.title = autofillText(raw.title, 120);
-  out.description = autofillText(raw.description, 2000);
+  out.title = maskAiText(autofillText(raw.title, 120) ?? '');
+  out.description = maskAiText(autofillText(raw.description, 2000) ?? '');
   out.confidence = autofillConfidence(raw.confidence);
   const sugg = Array.isArray(raw.field_suggestions)
     ? raw.field_suggestions.slice(0, 20) : [];
@@ -227,7 +228,7 @@ export function cleanAutofillResult(raw, categories) {
         !/^[a-z][a-z0-9_]{0,63}$/.test(item.key) ||
         item.key === 'vin' || item.key === 'imei') continue;
     let value = null;
-    if (typeof item.value === 'string') value = autofillText(item.value, 200);
+    if (typeof item.value === 'string') value = maskAiText(autofillText(item.value, 200) ?? '');
     else if (typeof item.value === 'number' && Number.isFinite(item.value)) {
       value = item.value;
     } else if (typeof item.value === 'boolean') value = item.value;
@@ -268,6 +269,31 @@ export function validateAiInput(body) {
       return { error: 'price_invalid' };
     }
     value.price = body.price;
+  }
+  // S16: custom_fields actually narrow the comparable-price sample
+  // (brand/model/condition/year). Bounded scalar map only; unknown
+  // keys are kept out of the value so they cannot widen the surface.
+  const cf = {};
+  const cfSource = body.custom_fields && typeof body.custom_fields === 'object' &&
+      !Array.isArray(body.custom_fields) ? body.custom_fields : null;
+  if (body.custom_fields !== undefined && body.custom_fields !== null && !cfSource) {
+    return { error: 'custom_fields_invalid' };
+  }
+  for (const key of ['brand', 'make', 'car_brand', 'phone_brand', 'model',
+      'car_model', 'phone_model', 'condition', 'year', 'model_year']) {
+    const v = cfSource?.[key] ?? body[key];
+    if (v === undefined || v === null) continue;
+    if ((typeof v !== 'string' && typeof v !== 'number') ||
+        String(v).length > 80) return { error: 'custom_fields_invalid' };
+    cf[key] = v;
+  }
+  if (Object.keys(cf).length) value.custom_fields = cf;
+  if (body.lang !== undefined && body.lang !== null) {
+    if (typeof body.lang !== 'string' ||
+        !['ar', 'en', 'ur', 'hi', 'bn', 'fr'].includes(body.lang.toLowerCase())) {
+      return { error: 'lang_invalid' };
+    }
+    value.lang = body.lang.toLowerCase();
   }
   return { value };
 }

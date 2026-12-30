@@ -16,7 +16,9 @@
 // The manipulator is injected/lazily required so unit tests run in
 // plain Node and an older binary without the native module degrades
 // honestly instead of hard-failing (static require in try/catch).
-import { planImage, MAX_IMAGE_DIM, THUMB_DIM, IMAGE_QUALITY } from "./mediaCompression.js";
+import { planImage, MAX_IMAGE_DIM, THUMB_DIM, IMAGE_QUALITY,
+    AI_IMAGE_MAX_BYTES } from "./mediaCompression.js";
+import { qualityFromPngBase64 } from "./pngGray.js";
 import { normalizeCountry } from "./chatClientState.js";
 
 let cachedManipulator;
@@ -85,11 +87,13 @@ function cleanDims(dims) {
     return width && height ? { width, height } : null;
 }
 
-async function encodeOne(mod, uri, rawDims) {
+async function encodeOne(mod, uri, rawDims, opts = {}) {
     const dims = cleanDims(rawDims);
     if (!dims) throw new Error("encode_failed");
     const SaveFormat = safeGet(mod, "SaveFormat") || {};
-    const rawFormat = safeGet(SaveFormat, "WEBP") || safeGet(SaveFormat, "JPEG");
+    const rawFormat = opts.format === "png"
+        ? safeGet(SaveFormat, "PNG")
+        : safeGet(SaveFormat, "WEBP") || safeGet(SaveFormat, "JPEG");
     const format = (typeof rawFormat === "string" && /^[A-Za-z0-9_-]{1,16}$/.test(rawFormat))
         || (typeof rawFormat === "number" && Number.isFinite(rawFormat))
         ? rawFormat : "webp";
@@ -101,7 +105,7 @@ async function encodeOne(mod, uri, rawDims) {
             ctx.resize({ width: dims.width, height: dims.height });
             const ref = await ctx.renderAsync();
             try {
-                return await ref.saveAsync({ compress: IMAGE_QUALITY, format });
+                return await ref.saveAsync({ compress: IMAGE_QUALITY, format, base64: opts.base64 === true });
             } finally {
                 // A throwing release() must not discard a successful encode.
                 try { ref.release?.(); } catch (_) {}
@@ -112,7 +116,7 @@ async function encodeOne(mod, uri, rawDims) {
     }
     return mod.manipulateAsync(uri,
         [{ resize: { width: dims.width, height: dims.height } }],
-        { compress: IMAGE_QUALITY, format });
+        { compress: IMAGE_QUALITY, format, base64: opts.base64 === true });
 }
 
 // Encoded results come from a native module: validate before trusting.
@@ -124,8 +128,11 @@ function cleanEncoded(result, dims) {
     const dim = (value, fallback) => (typeof value === "number"
         && Number.isFinite(value) && value > 0 && value <= 100000
         ? Math.max(1, Math.floor(value)) : fallback);
+    const base64 = safeGet(result, "base64");
     return { uri, width: dim(safeGet(result, "width"), dims.width),
-        height: dim(safeGet(result, "height"), dims.height) };
+        height: dim(safeGet(result, "height"), dims.height),
+        base64: typeof base64 === "string" && base64.length <= 4_000_000
+            ? base64 : null };
 }
 
 /**
@@ -186,6 +193,54 @@ export async function resizeImageAsset(asset, options) {
         return { ok: true, degraded: false, error: null, main, thumb };
     } catch (_) {
         return { ok: false, main: null, thumb: null, degraded: false,
+            error: "image_unreadable" };
+    }
+}
+
+
+/**
+ * S16 AI image: ONE re-encoded (EXIF-stripped) <=1600px image as a
+ * data URL under the unified 2MiB contract, plus on-device quality
+ * (blur/brightness/dHash from a 64x64 PNG sample). Fail closed when
+ * the manipulator is absent: the original is NEVER sent to AI.
+ * -> { ok, dataUrl, width, height, quality, error }
+ */
+export async function aiImageAsset(asset, options) {
+    const resized = await resizeImageAsset(asset, options);
+    if (!resized.ok || !resized.main?.uri) {
+        return { ok: false, imageBase64: null, quality: null,
+            error: resized.error || "image_unreadable" };
+    }
+    const mod = safeGet(options, "manipulator") !== undefined
+        ? safeGet(options, "manipulator") : loadManipulator();
+    try {
+        const main = cleanEncoded(await encodeOne(mod, resized.main.uri,
+            { width: resized.main.width, height: resized.main.height },
+            { base64: true }),
+            { width: resized.main.width, height: resized.main.height });
+        if (!main?.base64) throw new Error("encode_failed");
+        const sizeBytes = Math.floor(main.base64.length * 3 / 4);
+        if (sizeBytes > AI_IMAGE_MAX_BYTES) {
+            return { ok: false, imageBase64: null, quality: null,
+                error: "image_too_large" };
+        }
+        // Raw base64: the server sniffs magic bytes, so a wrong
+        // declared mime can never reject a valid re-encode.
+        let quality = { brightness: null, blur_score: null,
+            warnings: [], dhash: null };
+        try {
+            const sample = await encodeOne(mod, resized.main.uri,
+                { width: 64, height: 64 }, { format: "png", base64: true });
+            if (typeof sample?.base64 === "string") {
+                quality = qualityFromPngBase64(sample.base64);
+            }
+        } catch (_) { /* quality is advisory */ }
+        return { ok: true, error: null,
+            imageBase64: main.base64,
+            width: main.width, height: main.height, quality,
+            mainUri: resized.main.uri };
+    } catch (_) {
+        return { ok: false, imageBase64: null, quality: null,
             error: "image_unreadable" };
     }
 }

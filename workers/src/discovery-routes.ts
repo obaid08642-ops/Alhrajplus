@@ -25,6 +25,15 @@ import { seriousnessFor, verificationBlock } from './gap-routes.ts';
 import { computeTrust } from './trust-truth.ts';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import {
+  AI_AUTOFILL_DAILY_QUOTA, AI_IMAGE_MAX_BYTES, AI_IMAGE_MAX_DIM,
+  cleanImageQuality, maskAiText, narrowingKeys, parseAiImage,
+  priceNarrowingAttrs, validateFieldSuggestions,
+  type NarrowingAttrs,
+} from './ai-listing.mjs';
+import {
+  cleanIdempotencyKey, finishAiCall, reserveAiCall, sha256HexText,
+} from './ai-usage.ts';
+import {
   COLLECTION_MAX_ITEMS,
   COLLECTION_MAX_MEMBERS,
   aiDescriptionBody,
@@ -1154,12 +1163,6 @@ async function addCollectionItem(
 // delete, leave, remove item/member. Joining by bare id is closed:
 // a non-member needs the owner's current invite token (hash only
 // stored; rotating revokes every previously shared invite).
-async function sha256HexText(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    'SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)]
-    .map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 async function loadCollectionFor(
   actor: Actor, collectionId: string, need: 'owner' | 'member' | 'any',
 ): Promise<Record<string, unknown> | null> {
@@ -1449,6 +1452,7 @@ interface ValuationTarget {
   cityPresent: boolean;
   excludeId: string | null;
   subjectPrice: number | null;
+  attrs?: NarrowingAttrs | null;
 }
 interface CategoryRow { id: string; slug: string; parent_id: string | null }
 
@@ -1509,6 +1513,8 @@ async function valuationBody(
   let days: Record<string, unknown> | null = null;
   let estimateSamples = 0;
   let daysSamples = 0;
+  let estimateFilters: string[] = [];
+  let daysFilters: string[] = [];
   if (db && currency && (target.categoryId || target.subcategoryId)) {
     const now = Date.now();
     const scopes: { name: string; sub: boolean; city: boolean }[] = [];
@@ -1521,7 +1527,52 @@ async function valuationBody(
       scopes.push({ name: 'city_category', sub: false, city: true });
     }
     scopes.push({ name: 'country_category', sub: false, city: false });
-    const scopeWhere = (scope: { sub: boolean; city: boolean }) => {
+    // S16 narrowing: brand/model/condition/year filters on the
+    // comparable sample (attrs_json aliases + condition column).
+    // Narrowed scopes are tried first; widening drops the filters
+    // and says so via filters_applied, never silently.
+    const attrs = target.attrs ?? null;
+    const attrKeys = narrowingKeys(attrs);
+    const attrWhere = (useAttrs: boolean) => {
+      if (!useAttrs || !attrs || attrKeys.length === 0) {
+        return { sql: '', binds: [] as unknown[], keys: [] as string[] };
+      }
+      const clauses: string[] = [];
+      const binds: unknown[] = [];
+      const jsonAny = (keys: string[]) => '(' + keys.map((k) =>
+        `lower(trim(CAST(json_extract(l.attrs_json, '$.${k}') AS TEXT))) = ?`
+      ).join(' OR ') + ')';
+      if (attrs.brand) {
+        const keys = ['brand', 'make', 'car_brand', 'phone_brand'];
+        clauses.push(jsonAny(keys));
+        binds.push(...keys.map(() => attrs.brand));
+      }
+      if (attrs.model) {
+        const keys = ['model', 'car_model', 'phone_model'];
+        clauses.push(jsonAny(keys));
+        binds.push(...keys.map(() => attrs.model));
+      }
+      if (attrs.condition) {
+        clauses.push("(l.condition = ? OR lower(trim(CAST(" +
+          "json_extract(l.attrs_json, '$.condition') AS TEXT))) = ?)");
+        binds.push(attrs.condition, attrs.condition);
+      }
+      if (attrs.year) {
+        clauses.push("(CAST(json_extract(l.attrs_json, '$.year') AS INTEGER) " +
+          'BETWEEN ? AND ? OR CAST(json_extract(l.attrs_json, ' +
+          "'$.model_year') AS INTEGER) BETWEEN ? AND ?)");
+        binds.push(attrs.year - 1, attrs.year + 1,
+          attrs.year - 1, attrs.year + 1);
+      }
+      return { sql: ' AND ' + clauses.join(' AND '), binds, keys: attrKeys };
+    };
+    type Scope = { name: string; sub: boolean; city: boolean; narrowed: boolean };
+    const widened: Scope[] = [];
+    for (const scope of scopes) {
+      if (attrKeys.length) widened.push({ ...scope, narrowed: true });
+      widened.push({ ...scope, narrowed: false });
+    }
+    const scopeWhere = (scope: Scope) => {
       const clauses: string[] = [];
       const binds: unknown[] = [];
       if (scope.sub) {
@@ -1541,9 +1592,13 @@ async function valuationBody(
         clauses.push('l.id <> ?');
         binds.push(target.excludeId);
       }
-      return { sql: clauses.length ? ' AND ' + clauses.join(' AND ') : '', binds };
+      const attr = attrWhere(scope.narrowed);
+      return {
+        sql: (clauses.length ? ' AND ' + clauses.join(' AND ') : '') + attr.sql,
+        binds: [...binds, ...attr.binds], filterKeys: attr.keys,
+      };
     };
-    for (const scope of scopes) {
+    for (const scope of widened) {
       if (scope.city && !target.cityId) continue;
       const where = scopeWhere(scope);
       const rows = rowsOf(await db.prepare(
@@ -1565,8 +1620,13 @@ async function valuationBody(
       const prices = capPerSeller(rows)
         .map((row) => (row.price_minor as number) / 100)
         .sort((a, b) => a - b);
-      estimateSamples = Math.max(estimateSamples, prices.length);
+      if (!scope.narrowed) {
+        estimateSamples = Math.max(estimateSamples, prices.length);
+      } else if (prices.length >= 8) {
+        estimateSamples = prices.length;
+      }
       if (prices.length < 8) continue;
+      estimateFilters = where.filterKeys;
       estimate = {
         median: roundHalfEven(quantileOf(prices, 0.5), 2),
         p25: roundHalfEven(quantileOf(prices, 0.25), 2),
@@ -1575,6 +1635,8 @@ async function valuationBody(
         scope: scope.name,
         confidence: prices.length >= 50 ? 'high'
           : prices.length >= 20 ? 'medium' : 'low',
+        filters_applied: where.filterKeys,
+        price_basis: 'asking_prices',
       };
       const subject = target.subjectPrice;
       if (subject !== null && subject > 0) {
@@ -1597,7 +1659,7 @@ async function valuationBody(
       }
       break;
     }
-    for (const scope of scopes) {
+    for (const scope of widened) {
       if (scope.city && !target.cityId) continue;
       const where = scopeWhere(scope);
       const rows = rowsOf(await db.prepare(
@@ -1618,8 +1680,13 @@ async function valuationBody(
         if (duration >= 0 && duration <= 3650) durations.push(duration);
       }
       durations.sort((a, b) => a - b);
-      daysSamples = Math.max(daysSamples, durations.length);
+      if (!scope.narrowed) {
+        daysSamples = Math.max(daysSamples, durations.length);
+      } else if (durations.length >= 8) {
+        daysSamples = durations.length;
+      }
       if (durations.length < 8) continue;
+      daysFilters = where.filterKeys;
       const median = quantileOf(durations, 0.5);
       days = {
         median_days: roundHalfEven(median, 1),
@@ -1628,6 +1695,7 @@ async function valuationBody(
         samples: durations.length,
         scope: scope.name,
         band: median <= 14 ? 'fast' : median <= 45 ? 'typical' : 'slow',
+        filters_applied: where.filterKeys,
       };
       break;
     }
@@ -1641,6 +1709,9 @@ async function valuationBody(
     expected_days_reason: days ? null : 'insufficient_samples',
     expected_days_samples: daysSamples,
     position,
+    filters_applied: estimateFilters,
+    expected_days_filters_applied: daysFilters,
+    price_basis: 'asking_prices',
     sample_size: estimateSamples,
     confidence: estimate ? estimate.confidence : null,
   };
@@ -1717,32 +1788,57 @@ async function resolveAiTarget(
   return { category, subcategory, cityId, cityEcho };
 }
 
-const AUTOFILL_IMAGE_RE =
-  /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
+// S16 privacy disclosure + manual fallback contract: every autofill
+// answer (success, no provider, quota exhausted, provider failure
+// shape) states that the compressed photo is sent to an external AI
+// provider and that manual posting stays fully available and free.
+const AI_PRIVACY = {
+  photo_sent_to_external_provider: true,
+  provider: 'gemini',
+  exif_stripped_by_client_reencode: true,
+  max_image_dim: AI_IMAGE_MAX_DIM,
+  max_image_bytes: AI_IMAGE_MAX_BYTES,
+  manual_posting_always_available: true,
+  free: true,
+};
+const manualBody = (base: Record<string, unknown>, reason: string,
+  extra: Record<string, unknown> = {}) => ({
+  ...base, configured: false, reason, manual_available: true,
+  privacy: AI_PRIVACY, ...extra,
+});
 
-/** Listing autofill / description aid. With a usable Gemini key the
- *  seller's photo (or typed title/text) becomes a validated draft
- *  suggestion: category must exist in this country's taxonomy, text
- *  is stripped/capped, and the price range comes from comparable
- *  listings, never from the model. Without a key the answer is the
- *  honest-null client shape. Provider failure is a 502 the clients
- *  already surface; posting is never blocked by this aid. */
+// In-isolate replay cache for idempotent retries (10 min): the
+// durable ledger stores only hashes, never the suggestion content,
+// so a lost response can be replayed from memory without a second
+// provider call; after eviction the ledger answers duplicate_request
+// and the manual path remains complete.
+const autofillReplay = new Map<string,
+  { at: number; body: Record<string, unknown> }>();
+
+/** Listing autofill / description aid. One unified image contract
+ *  (web/mobile, photo/video frame): re-encoded EXIF-stripped
+ *  JPEG/PNG/WebP <=1600px <=2MiB, verified by magic bytes + header
+ *  dimensions before any provider call. Category/fields are
+ *  validated against the in-country taxonomy schema, contact/links
+ *  are masked, price comes from narrowed comparables, and a durable
+ *  per-user daily quota + idempotency ledger caps provider cost.
+ *  No provider / quota exhausted = honest manual fallback, free. */
 async function aiAutofill(
   env: Env, country: string, db: D1Database | null,
   currency: string | null, body: Record<string, unknown>,
-  value: Record<string, unknown>,
+  value: Record<string, unknown>, actorId: string,
 ): Promise<Response> {
   const base = aiDescriptionBody(country);
-  let image: { mime: string; data: string } | null = null;
+  let image: { mime: string; data: string; width: number;
+    height: number; sizeBytes: number } | null = null;
   if ('image_base64' in body && body.image_base64 !== null &&
       body.image_base64 !== undefined) {
-    const raw = body.image_base64;
-    const match = typeof raw === 'string' && raw.length <= 5_600_000
-      ? AUTOFILL_IMAGE_RE.exec(raw) : null;
-    if (!match) {
-      return errorJson(400, 'image_base64_invalid', 'image_base64_invalid');
+    const parsed = parseAiImage(body.image_base64);
+    if ('error' in parsed) {
+      return errorJson(400, parsed.error, parsed.error,
+        { manual_available: true, privacy: AI_PRIVACY });
     }
-    image = { mime: `image/${match[1]}`, data: match[2]! };
+    image = parsed;
   }
   for (const key of ['category_key', 'subcategory_key']) {
     if (key in body && body[key] !== null && body[key] !== undefined &&
@@ -1752,26 +1848,44 @@ async function aiAutofill(
       return errorJson(400, `${key}_invalid`, `${key}_invalid`);
     }
   }
+  const idempotencyKey = cleanIdempotencyKey(body.idempotency_key);
+  if (body.idempotency_key !== undefined &&
+      body.idempotency_key !== null && !idempotencyKey) {
+    return errorJson(400, 'idempotency_key_invalid',
+      'idempotency_key_invalid');
+  }
+  const quality = cleanImageQuality(body.image_quality,
+    image ? { width: image.width, height: image.height } : null);
   const resolvedKey = resolveAiProviderKey(env);
   if (!resolvedKey) {
     const status = aiProviderStatus(env);
-    return jsonNoStore({
-      ...base,
-      reason: status.emergent_proxy_key_present
+    return jsonNoStore(manualBody(base,
+      status.emergent_proxy_key_present
         ? 'emergent_proxy_key_unusable_on_workers'
         : 'ai_provider_not_configured',
-    });
+      { image_quality: quality }));
   }
   if (!db) return dbNotConfigured();
-  // In-country taxonomy for the prompt + validation. Bounded; slugs
-  // only leave the server as model context, names stay Arabic labels.
+  // In-country taxonomy + field schemas for prompt and validation.
   const catRows = rowsOf(await db.prepare(
-    'SELECT id, parent_id, slug, name_ar FROM categories ' +
+    'SELECT id, parent_id, slug, name_ar, attrs_schema_json FROM categories ' +
     'WHERE country_code = ? AND is_active = 1 ' +
     'ORDER BY parent_id IS NOT NULL, sort_order, slug LIMIT 600',
   ).bind(country).all(), 600);
   interface TaxCat { id: string; slug: string; name: string;
-    children: { id: string; slug: string; name: string }[] }
+    fields: Record<string, unknown>[];
+    children: { id: string; slug: string; name: string;
+      fields: Record<string, unknown>[] }[] }
+  const fieldsOf = (row: Record<string, unknown>) => {
+    if (typeof row.attrs_schema_json !== 'string' ||
+        row.attrs_schema_json.length > 262144) return [];
+    try {
+      const parsed: unknown = JSON.parse(row.attrs_schema_json);
+      const fields = isRow(parsed) && Array.isArray(parsed.fields)
+        ? parsed.fields : [];
+      return fields.filter(isRow).slice(0, 60) as Record<string, unknown>[];
+    } catch { return []; }
+  };
   const tops = new Map<string, TaxCat>();
   for (const row of catRows) {
     if (!cleanId(row.id) || typeof row.slug !== 'string' ||
@@ -1780,7 +1894,7 @@ async function aiAutofill(
       tops.set(row.id, {
         id: row.id, slug: row.slug,
         name: typeof row.name_ar === 'string' ? row.name_ar.slice(0, 80) : row.slug,
-        children: [],
+        fields: fieldsOf(row), children: [],
       });
     }
   }
@@ -1790,6 +1904,7 @@ async function aiAutofill(
     tops.get(row.parent_id)?.children.push({
       id: row.id, slug: row.slug,
       name: typeof row.name_ar === 'string' ? row.name_ar.slice(0, 80) : row.slug,
+      fields: fieldsOf(row),
     });
   }
   const taxonomy = [...tops.values()].slice(0, 60).map((c) => ({
@@ -1800,9 +1915,25 @@ async function aiAutofill(
     ? body.category_key : null;
   const hintSubcategory = typeof body.subcategory_key === 'string'
     ? body.subcategory_key : null;
+  const hintTop = hintCategory
+    ? [...tops.values()].find((c) => c.slug === hintCategory) : undefined;
+  const hintSub = hintTop && hintSubcategory
+    ? hintTop.children.find((ch) => ch.slug === hintSubcategory)
+    : undefined;
+  // Field schema the model may use: hinted category if chosen, else
+  // the union is too large for a prompt, so fields are validated
+  // after classification against the classified category instead.
+  const promptFields = (hintSub?.fields.length ? hintSub.fields
+    : hintTop?.fields ?? []).slice(0, 30).map((f) => ({
+      key: f.key, type: f.type ?? 'text',
+      options: Array.isArray(f.options)
+        ? f.options.slice(0, 30).map((o: unknown) =>
+            isRow(o) ? o.key : o) : undefined,
+    }));
   const typed = [value.title, value.text, value.description]
     .filter((v): v is string => typeof v === 'string' && v.trim() !== '')
     .join('\n').slice(0, 2000);
+  const lang = typeof value.lang === 'string' ? value.lang : 'ar';
   const prompt = [
     'You draft a classified-ad listing for a direct buyer-seller',
     'marketplace. Reply with ONE JSON object only, no markdown:',
@@ -1812,11 +1943,19 @@ async function aiAutofill(
     ' "confidence": number}]}',
     'Rules: category_key/subcategory_key MUST be copied exactly from',
     'this taxonomy or null; never invent one. Title <= 90 chars,',
-    'description <= 600 chars, in Arabic unless the seller text is',
-    'clearly another language. Describe only what is visible/stated;',
+    'description <= 600 chars.',
+    lang === 'ar'
+      ? 'Write in Arabic matching the seller country dialect if clear.'
+      : `Write in language code ${lang}.`,
+    'Describe only what is visible/stated;',
     'never invent brand, model, condition, price, phone, or defects.',
-    'No payment/shipping/guarantee promises. field_suggestions: at',
-    'most 8 obvious attributes (e.g. brand, condition, color, size).',
+    'Never include phone numbers, links, emails or social handles.',
+    'No payment/shipping/guarantee promises.',
+    promptFields.length
+      ? 'field_suggestions: ONLY these category fields, values must ' +
+        `match type/options exactly: ${JSON.stringify(promptFields)}`
+      : 'field_suggestions: at most 8 obvious attributes (brand, ' +
+        'condition, color, size); they will be schema-validated.',
     `Taxonomy (country ${country}): ${JSON.stringify(taxonomy)}`,
     hintCategory ? `Seller-chosen category hint: ${hintCategory}` : '',
     hintSubcategory ? `Seller-chosen subcategory hint: ${hintSubcategory}` : '',
@@ -1827,6 +1966,34 @@ async function aiAutofill(
   if (image) {
     parts.push({ inline_data: { mime_type: image.mime, data: image.data } });
   }
+  // Quota + idempotency reservation BEFORE the provider call.
+  const requestHash = await sha256HexText(JSON.stringify({
+    country, image: image ? await sha256HexText(image.data) : null,
+    typed, hintCategory, hintSubcategory, lang,
+  }));
+  const replayKey = idempotencyKey
+    ? `${country}:${actorId}:${idempotencyKey}` : null;
+  const reserved = await reserveAiCall(db, {
+    country, actorId, feature: 'listing_autofill',
+    dailyQuota: AI_AUTOFILL_DAILY_QUOTA,
+    idempotencyKey, requestHash,
+  });
+  if (!reserved.ok) {
+    if (reserved.reason === 'duplicate_request' && replayKey) {
+      const cached = autofillReplay.get(replayKey);
+      if (cached && Date.now() - cached.at < 600_000) {
+        return jsonNoStore({ ...cached.body, duplicate: true });
+      }
+    }
+    const status = reserved.reason === 'quota_exceeded' ? 429
+      : reserved.reason === 'quota_unavailable' ? 503 : 409;
+    return errorJson(status, reserved.reason, reserved.reason, {
+      manual_available: true, privacy: AI_PRIVACY,
+      quota: { daily_limit: AI_AUTOFILL_DAILY_QUOTA,
+        used_today: reserved.usedToday },
+    });
+  }
+  const reservation = reserved.reservation;
   let answerText = '';
   try {
     const response = await fetch(
@@ -1848,7 +2015,14 @@ async function aiAutofill(
       },
     );
     if (!response.ok) {
-      return errorJson(502, 'ai_provider_error', 'ai_provider_error');
+      await finishAiCall(db, reservation,
+        response.status === 429 ? 'provider_429' : 'provider_error');
+      return errorJson(response.status === 429 ? 429 : 502,
+        response.status === 429 ? 'ai_provider_rate_limited'
+          : 'ai_provider_error',
+        response.status === 429 ? 'ai_provider_rate_limited'
+          : 'ai_provider_error',
+        { manual_available: true, privacy: AI_PRIVACY });
     }
     const payload: unknown = await response.json();
     const candidates = isRow(payload) && Array.isArray(payload.candidates)
@@ -1862,13 +2036,18 @@ async function aiAutofill(
         part.text.length <= 16000 ? part.text : '')
       .join('');
   } catch {
-    return errorJson(502, 'ai_provider_error', 'ai_provider_error');
+    await finishAiCall(db, reservation, 'provider_error');
+    return errorJson(502, 'ai_provider_error', 'ai_provider_error',
+      { manual_available: true, privacy: AI_PRIVACY });
   }
   let parsed: unknown = null;
   try { parsed = JSON.parse(answerText); } catch { parsed = null; }
   if (!isRow(parsed)) {
-    return errorJson(502, 'ai_provider_error', 'ai_provider_error');
+    await finishAiCall(db, reservation, 'invalid_response');
+    return errorJson(502, 'ai_provider_error', 'ai_provider_error',
+      { manual_available: true, privacy: AI_PRIVACY });
   }
+  await finishAiCall(db, reservation, 'success');
   const clean = cleanAutofillResult(parsed, taxonomy) as {
     category_key: string | null; subcategory_key: string | null;
     title: string | null; description: string | null;
@@ -1876,23 +2055,33 @@ async function aiAutofill(
     field_suggestions: { key: string; value: unknown;
       confidence: number | null }[];
   };
-  // Price range from comparable listings in the validated category,
-  // never from the model. No category / thin market = honest nulls.
-  let range: Record<string, unknown> = {
-    min: null, max: null, mid: null, confidence: null, sample_size: 0,
-  };
-  let priceConfidence: number | null = null;
   const top = clean.category_key
     ? [...tops.values()].find((c) => c.slug === clean.category_key)
-    : undefined;
+    : hintTop;
   const sub = top && clean.subcategory_key
     ? top.children.find((ch) => ch.slug === clean.subcategory_key)
-    : undefined;
+    : hintSub;
+  // Schema validation against the classified (or hinted) category:
+  // unknown keys / out-of-options values are dropped, never shown.
+  const schemaFields = [
+    ...(top?.fields ?? []),
+    ...(sub && sub.fields !== top?.fields ? sub.fields : []),
+  ];
+  const fieldSuggestions = validateFieldSuggestions(
+    clean.field_suggestions, schemaFields);
+  // Price range from comparables narrowed by validated brand/model/
+  // condition/year, never from the model.
+  let range: Record<string, unknown> = {
+    min: null, max: null, mid: null, confidence: null, sample_size: 0,
+    scope: null, filters_applied: [], price_basis: 'asking_prices',
+  };
+  let priceConfidence: number | null = null;
   if (top) {
     const valued = await valuationBody(db, country, currency, null, {
       categoryId: top.id, subcategoryId: sub?.id ?? null,
       cityId: null, cityPresent: false, excludeId: null,
       subjectPrice: null,
+      attrs: priceNarrowingAttrs(fieldSuggestions),
     });
     const estimate = isRow(valued.estimate) ? valued.estimate : null;
     if (estimate) {
@@ -1903,15 +2092,22 @@ async function aiAutofill(
         confidence: priceConfidence,
         sample_size: typeof valued.sample_size === 'number'
           ? valued.sample_size : 0,
+        scope: estimate.scope ?? null,
+        filters_applied: estimate.filters_applied ?? [],
+        price_basis: 'asking_prices',
       };
     } else if (typeof valued.sample_size === 'number') {
       range = { ...range, sample_size: valued.sample_size };
     }
   }
-  return jsonNoStore({
+  const resultBody: Record<string, unknown> = {
     ...base,
-    configured: true, reason: null,
-    title: clean.title, description: clean.description,
+    configured: true, reason: null, manual_available: true,
+    privacy: AI_PRIVACY, image_quality: quality,
+    quota: { daily_limit: AI_AUTOFILL_DAILY_QUOTA,
+      used_today: reserved.usedToday },
+    title: maskAiText(clean.title ?? ''),
+    description: maskAiText(clean.description ?? ''),
     category_id: top?.id ?? null, subcategory_id: sub?.id ?? null,
     category_key: clean.category_key,
     subcategory_key: clean.subcategory_key,
@@ -1920,19 +2116,26 @@ async function aiAutofill(
     suggested_price_min: range.min, suggested_price_max: range.max,
     sample_size: range.sample_size,
     suggested_price_range: range,
-    field_suggestions: clean.field_suggestions,
-    attributes: clean.field_suggestions.length > 0
-      ? Object.fromEntries(clean.field_suggestions.map(
-          (f) => [f.key, f.value]))
+    field_suggestions: fieldSuggestions,
+    attributes: fieldSuggestions.length > 0
+      ? Object.fromEntries(fieldSuggestions.map((f) => [f.key, f.value]))
       : null,
     price_suggestion: range.mid,
-  });
+  };
+  if (replayKey) {
+    if (autofillReplay.size >= 500) {
+      const oldest = autofillReplay.keys().next().value;
+      if (oldest !== undefined) autofillReplay.delete(oldest);
+    }
+    autofillReplay.set(replayKey, { at: Date.now(), body: resultBody });
+  }
+  return jsonNoStore(resultBody);
 }
 
 // --- Honest AI helpers -----------------------------------------------------
 async function aiHelper(
   request: Request, env: Env, url: URL, kind: 'price' | 'valuation' | 'description',
-  listingId: string | null = null,
+  listingId: string | null = null, actorId = '',
 ): Promise<Response> {
   // Autofill carries one compressed photo as a data URL (web/mobile
   // compress before sending); the generic 64 KiB cap made every real
@@ -2012,6 +2215,7 @@ async function aiHelper(
       cityPresent: target.cityId !== null || target.cityEcho !== null,
       excludeId: null,
       subjectPrice: null,
+      attrs: priceNarrowingAttrs(valid.value.custom_fields),
     });
     const estimate = isRow(valued.estimate) ? valued.estimate : null;
     const confidence = estimate?.confidence === 'high' ? 0.9
@@ -2028,8 +2232,11 @@ async function aiHelper(
       sample_size: typeof valued.sample_size === 'number'
         ? valued.sample_size : 0,
       confidence,
+      confidence_label: estimate ? estimate.confidence : null,
       method: estimate ? 'comparable_listings' : null,
       scope: estimate ? estimate.scope : null,
+      filters_applied: estimate ? estimate.filters_applied ?? [] : [],
+      price_basis: 'asking_prices',
       currency: currency ?? null,
       note: estimate ? null
         : '\u0644\u0627 \u062a\u0648\u062c\u062f '
@@ -2062,6 +2269,7 @@ async function aiHelper(
       excludeId: listingId,
       subjectPrice: typeof value.price === 'number' && value.price > 0
         ? value.price : null,
+      attrs: priceNarrowingAttrs(value.custom_fields),
     });
     return jsonNoStore({
       ...body,
@@ -2071,7 +2279,7 @@ async function aiHelper(
       city: cityEcho ?? cityId,
     });
   }
-  return aiAutofill(env, country, db, currency, body, valid.value);
+  return aiAutofill(env, country, db, currency, body, valid.value, actorId);
 }
 
 async function listingValuation(request: Request, env: Env, url: URL, id: string): Promise<Response> {
@@ -2108,6 +2316,14 @@ async function listingValuation(request: Request, env: Env, url: URL, id: string
     cityPresent: cleanId(row.city_id),
     excludeId: id,
     subjectPrice,
+    attrs: priceNarrowingAttrs((() => {
+      try {
+        const parsed: unknown = typeof row.attrs_json === 'string'
+          ? JSON.parse(row.attrs_json) : {};
+        return { ...(isRow(parsed) ? parsed : {}),
+          condition: row.condition ?? (isRow(parsed) ? parsed.condition : null) };
+      } catch { return { condition: row.condition ?? null }; }
+    })()),
   }));
 }
 
@@ -2156,7 +2372,7 @@ async function routeDiscovery(
     if (!isActor(actor)) return actor.error;
     const mismatch = actorCountryMismatch({}, actor, url);
     if (mismatch) return mismatch;
-    return aiHelper(request, env, url, 'description');
+    return aiHelper(request, env, url, 'description', null, actor.user.id);
   }
   if (pathname === '/api/ai/providers/status') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
@@ -2187,6 +2403,12 @@ async function routeDiscovery(
       // provider key is configured.
       price_suggest: true, valuation: true,
       description_aid: ai.configured,
+      image_contract: { max_dim: AI_IMAGE_MAX_DIM,
+        max_bytes: AI_IMAGE_MAX_BYTES,
+        formats: ['image/jpeg', 'image/png', 'image/webp'],
+        exif_stripped_by_client_reencode: true },
+      daily_quota: { listing_autofill: AI_AUTOFILL_DAILY_QUOTA },
+      manual_posting_always_available: true, free: true,
     });
   }
   if (pathname === '/api/geo/detect-country') {

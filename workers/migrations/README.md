@@ -98,7 +98,10 @@ S14 therefore takes `0059_s14_arabic_search.sql`
 (renumbered from 0060 after S13 merged as #709).
 S15 therefore takes `0060_s15_buy_follow_compare.sql`
 (renumbered from 0061 after S14 merged as #710).
-The next free number is `0061`; claim it only after checking
+S16 therefore takes `0061_ai_usage_quota_idempotency.sql`
+(renumbered from 0062 after S15 merged as #711).
+The next free number is `0062`; claim it only after checking
 open PR file lists. Apply 0051, then 0052, then 0053, then
 0054, then 0055, then 0056, then 0057, then 0058, then 0059,
-then 0060 in lexical order before deploying code that reads them.
+then 0060, then 0061 in lexical order before deploying code
+that reads them.
