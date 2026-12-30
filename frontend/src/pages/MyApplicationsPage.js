@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { applicationPageParams, applicationPageState, appendUniqueById } from "@/lib/cursorPaging";
 import { useI18n } from "@/contexts/I18nContext";
 import { APPLICATION_STATUS } from "@/components/jobs/JobSections";
+import EmployerProfilePanel from "@/components/jobs/EmployerProfilePanel";
 import { Briefcase, FileText, RefreshCw, Users } from "lucide-react";
 import { toast } from "sonner";
 
@@ -211,6 +212,7 @@ export default function MyApplicationsPage() {
                     <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
+            {tab === "inbox" && <EmployerProfilePanel />}
             <div className="flex gap-2 mb-4">
                 {[["mine", tr("تقديماتي")], ["inbox", tr("المتقدمون لوظائفي")]].map(([key, label]) => (
                     <button key={key} onClick={() => setParams(key === "inbox" ? { tab: "inbox" } : {})}

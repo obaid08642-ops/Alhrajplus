@@ -52,6 +52,7 @@ import {
 // renderer so the gallery/title/price/quick-facts path stays lean.
 const ListingSpecs = lazy(() => import("@/components/ListingSpecs"));
 import CarFileTrustBlock from "@/components/CarFileTrustBlock";
+import TradeInPanel from "@/components/TradeInPanel";
 import PriceDisplay, { resolvePriceDisplay as rawResolvePriceDisplay, priceActionsAllowed as rawPriceActionsAllowed } from "@/components/listings/PriceDisplay";
 import { JobDetailSections, ApplyModal, isJobListing as rawIsJobListing, isSeekerListing as rawIsSeekerListing } from "@/components/jobs/JobSections";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
@@ -59,7 +60,7 @@ import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from
 import { trackEvent as rawTrackEvent, getAnalyticsIds as rawGetAnalyticsIds } from "@/lib/analytics";
 import { toast } from "sonner";
 import SafetyNotice from "@/components/SafetyNotice";
-import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
+import { choiceDialog as rawChoiceDialog, confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 import { guestGate as rawGuestGate, stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -89,7 +90,7 @@ const SORT_KEYS = ["newest","oldest","price_asc","price_desc","popular","nearest
 function safeSort(v) { return SORT_KEYS.includes(v) ? v : "newest"; }
 function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : ""; return ["1","7","30"].includes(s) ? s : ""; }
 function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
-function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 20)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 10) break; } } return out; }
+function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 40)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 30) break; } } return out; }
 function cleanSeller(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { out.has_phone = raw.has_phone === true; } catch (_) { out.has_phone = false; } try { out.phone_reveal_available = raw.phone_reveal_available === true; } catch (_) { out.phone_reveal_available = false; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
 function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
 function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
@@ -127,6 +128,7 @@ function buildSrcSet(v, widths) { const u = safeUrl(v); if (!u) return undefined
 function trackEvent(name, props) { try { rawTrackEvent(safeKey(name), safePrimitives(props)); } catch (_) {} }
 function getAnalyticsIds() { try { return safePrimitives(rawGetAnalyticsIds()); } catch (_) { return {}; } }
 async function confirmDialog(msg) { try { return (await rawConfirmDialog(safeStr(msg, 1000))) === true; } catch (_) { return false; } }
+async function choiceDialog(msg, choices) { try { const r = await rawChoiceDialog(safeStr(msg, 1000), choices); return typeof r === "string" ? r : null; } catch (_) { return null; } }
 async function promptDialog(msg, initial) { try { const r = await rawPromptDialog(safeStr(msg, 1000), safeStr(initial, 200)); return typeof r === "string" ? safeStr(r, 1000) : null; } catch (_) { return null; } }
 const GUEST_ACTIONS = ["reveal_number","contact","comment","publish"];
 function guestGate(action, user, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; const cleanCtx = { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId) }; let r = {}; try { const v = rawGuestGate(act, cleanUser(user), cleanCtx); if (isObj(v)) r = v; } catch (_) {} const fallback = cleanCtx.listingId ? `/listing/${cleanCtx.listingId}` : "/"; const target = safeInternalPath(r.returnTo); return { requiresAuth: r.requiresAuth === true || !user, returnTo: target && target.startsWith("/listing/") ? target : fallback }; }
@@ -178,6 +180,8 @@ export default function ListingDetail() {
     useEffect(() => onCompareChange(setCompareList), []);
     const [descExpanded, setDescExpanded] = useState(false);
     const [rawComments, setComments] = useState([]);
+    const [commentsTotal, setCommentsTotal] = useState(null);
+    const [commentsBusy, setCommentsBusy] = useState(false);
     const [commentText, setCommentText] = useState("");
     const [commentClientId, setCommentClientId] = useState("");
     const [commentBusy, setCommentBusy] = useState(false);
@@ -254,9 +258,11 @@ export default function ListingDetail() {
                 api.get(`/listings/${normalizedListing.id}/neighbors`, { params: { country_code: normalizedListing.country_code || undefined } })
                     .then(({ data }) => { if (!cancelled) setNeighbors(cleanNeighbors(data)); })
                     .catch(() => { if (!cancelled) setNeighbors(null); });
-                api.get(`/listings/${normalizedListing.id}/comments`).then(({ data }) => {
-                    if (!cancelled) setComments(cleanComments(itemsOf(data)));
-                }).catch(() => { if (!cancelled) setComments([]); });
+                api.get(`/listings/${normalizedListing.id}/comments`, { params: { limit: 50, offset: 0 } }).then(({ data }) => {
+                    if (cancelled) return;
+                    setComments(cleanComments(itemsOf(data)));
+                    setCommentsTotal(isObj(data) && Number.isInteger(data.total) ? data.total : null);
+                }).catch(() => { if (!cancelled) { setComments([]); setCommentsTotal(null); } });
                 if (normalizedListing.user_id) {
                     api.get(`/sellers/${normalizedListing.user_id}/trust`).then(({ data }) => {
                         if (!cancelled) setSellerTrust(isObj(data) ? safeDeep(data) : null);
@@ -396,10 +402,27 @@ export default function ListingDetail() {
 
     const refreshComments = async () => {
         try {
-            const { data } = await api.get(`/listings/${listing.id}/comments`);
+            const { data } = await api.get(`/listings/${listing.id}/comments`, { params: { limit: 50, offset: 0 } });
             setComments(cleanComments(itemsOf(data)));
+            setCommentsTotal(isObj(data) && Number.isInteger(data.total) ? data.total : null);
             setCommentError("");
         } catch (e) { setCommentError(errorDetail(e, tr("تعذر تحميل التعليقات"))); }
+    };
+    // S17 pagination: every comment stays reachable (limit/offset +
+    // server total); nothing is silently cut at the first page.
+    const loadMoreComments = async () => {
+        if (commentsBusy || !claimAction("comments-more")) return;
+        setCommentsBusy(true);
+        try {
+            const { data } = await api.get(`/listings/${listing.id}/comments`, { params: { limit: 50, offset: comments.length } });
+            const page = cleanComments(itemsOf(data));
+            setComments((items) => {
+                const seen = new Set(cleanComments(items).map((c) => c.id));
+                return cleanComments([...cleanComments(items), ...page.filter((c) => !seen.has(c.id))]);
+            });
+            if (isObj(data) && Number.isInteger(data.total)) setCommentsTotal(data.total);
+        } catch (e) { setCommentError(errorDetail(e, tr("تعذر تحميل التعليقات"))); }
+        finally { setCommentsBusy(false); releaseAction("comments-more"); }
     };
     const submitComment = async (e) => {
         if (e && typeof e.preventDefault === "function") e.preventDefault();
@@ -412,14 +435,15 @@ export default function ListingDetail() {
         if (!commentClientId) setCommentClientId(requestId);
         try {
             const { data } = await api.post(`/listings/${listing.id}/comments`, { text, parent_id: safeReplyTo ? safeReplyTo.id : null, client_comment_id: requestId });
-            const created = cleanComment(data); if (created) setComments((items) => cleanComments([created, ...cleanComments(items).filter((item) => item.id !== created.id)]));
+            const created = cleanComment(data); if (created) { setComments((items) => cleanComments([created, ...cleanComments(items).filter((item) => item.id !== created.id)])); setCommentsTotal((n) => (Number.isInteger(n) ? n + 1 : n)); }
             setCommentText(""); setCommentClientId(""); setReplyTo(null);
         } catch (e) {
             // A write can succeed before a transient response failure reaches
             // the client. Reconcile with the stable key before showing an error.
             try {
-                const { data } = await api.get(`/listings/${listing.id}/comments`);
+                const { data } = await api.get(`/listings/${listing.id}/comments`, { params: { limit: 50, offset: 0 } });
                 const items = cleanComments(itemsOf(data));
+                if (isObj(data) && Number.isInteger(data.total)) setCommentsTotal(data.total);
                 const accepted = items.find((item) => item.client_comment_id === requestId);
                 if (accepted) {
                     setComments(items);
@@ -506,19 +530,68 @@ export default function ListingDetail() {
         } finally { releaseAction("mark-sold"); }
     };
 
+    // S17: deleting is a three-way explicit choice. The old dialog
+    // mapped Cancel -> delete-only, so Escape/outside-click deleted
+    // the listing. Now only the named buttons act; cancel, Escape
+    // and outside click resolve null and send NOTHING.
     const handleDelete = async () => {
         if (!isOwner || !claimAction("delete-listing")) return;
         try {
-            const sold = await confirmDialog(tr("هل تم بيع المنتج؟ اختر OK = تم البيع، Cancel = حذف فقط"));
-            if (sold) {
+            const choice = await choiceDialog(
+                tr("ماذا تريد أن تفعل بهذا الإعلان؟ الحذف قابل للاستعادة خلال 30 يوماً من إعلاناتي."),
+                [
+                    { value: "sold", label: tr("تم البيع"), primary: true },
+                    { value: "delete", label: tr("حذف الإعلان"), danger: true },
+                    { value: "cancel", label: tr("إلغاء") },
+                ]);
+            if (choice === "sold") {
                 await api.post(`/listings/${listing.id}/mark-sold`);
+                toast.success(tr("✅ شكراً، نتمنى لك بيعاً موفقاً دائماً!"));
+                nav("/profile");
+            } else if (choice === "delete") {
+                const { data } = await api.delete(`/listings/${listing.id}`);
+                const until = isObj(data) && typeof data.restore_until === "number"
+                    ? new Date(data.restore_until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") : "";
+                toast.success(until
+                    ? `${tr("تم حذف الإعلان")} — ${tr("قابل للاستعادة حتى")} ${until}`
+                    : tr("تم حذف الإعلان"));
+                nav("/profile");
             }
-            await api.delete(`/listings/${listing.id}`);
-            toast.success(sold ? tr("✅ شكراً، نتمنى لك بيعاً موفقاً دائماً!") : tr("تم حذف الإعلان"));
-            nav("/profile");
+            // cancel / null: deliberately no request at all.
         } catch (e) {
             toast.error(errorDetail(e, tr("تعذر الحذف")));
         } finally { releaseAction("delete-listing"); }
+    };
+
+    // S17 lifecycle: archive / restore / copy (owner only). Restore
+    // of an active/expired listing re-enters moderation server-side.
+    const handleArchiveToggle = async () => {
+        if (!isOwner || !claimAction("archive")) return;
+        const archived = listing.status === "archived" || listing.is_archived === true;
+        try {
+            if (!await confirmDialog(archived
+                ? tr("استعادة الإعلان من الأرشيف؟ قد يعود للمراجعة قبل الظهور.")
+                : tr("أرشفة الإعلان؟ سيختفي من القوائم ويمكنك استعادته أي وقت."))) return;
+            await api.post(`/listings/${listing.id}/${archived ? "restore" : "archive"}`);
+            toast.success(archived ? tr("تمت استعادة الإعلان") : tr("تمت أرشفة الإعلان"));
+            const r = await api.get(`/listings/${listing.id}`);
+            const fresh = cleanListing(r && r.data);
+            if (fresh) setListing(fresh); else nav("/profile");
+        } catch (e) {
+            toast.error(errorDetail(e, tr("تعذر تنفيذ الإجراء")));
+        } finally { releaseAction("archive"); }
+    };
+    const handleCopy = async () => {
+        if (!isOwner || !claimAction("copy-listing")) return;
+        try {
+            if (!await confirmDialog(tr("نسخ الإعلان كإعلان جديد؟ سيمر النسخ بالمراجعة قبل النشر."))) return;
+            const { data } = await api.post(`/listings/${listing.id}/copy`);
+            const copyId = safeId(isObj(data) ? (data.id || (isObj(data.listing) ? data.listing.id : null)) : null);
+            toast.success(tr("تم نسخ الإعلان وهو قيد المراجعة"));
+            if (copyId) nav(`/listing/${copyId}`); else nav("/profile");
+        } catch (e) {
+            toast.error(errorDetail(e, tr("تعذر نسخ الإعلان")));
+        } finally { releaseAction("copy-listing"); }
     };
 
 
@@ -768,6 +841,12 @@ export default function ListingDetail() {
                     )}
                     <PossessionAction listing={listing} />
                     <OfferToInterestedAction listing={listing} />
+                    <button data-testid="archive-listing-btn" onClick={handleArchiveToggle} className="bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                        {listing.status === "archived" || listing.is_archived === true ? tr("استعادة من الأرشيف") : tr("أرشفة")}
+                    </button>
+                    <button data-testid="copy-listing-btn" onClick={handleCopy} className="bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                        {tr("نسخ الإعلان")}
+                    </button>
                     <button data-testid="delete-listing-btn" onClick={handleDelete} className="bg-red-500/10 hover:bg-red-500/20 text-red-600 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <Trash2 className="w-3 h-3" /> {tr("حذف")}
                     </button>
@@ -856,12 +935,26 @@ export default function ListingDetail() {
                             <button data-testid="share-btn" onClick={async () => {
                                 if (!claimAction("share")) return;
                                 const origin = typeof window !== "undefined" && window.location ? safeUrl(window.location.origin) : "";
-                                let url = origin ? `${origin}/listing/${listing.id}` : `/listing/${listing.id}`;
+                                // S17 canonical share URL: /{cc}/listings/{slug}
+                                // from the server share-pack (country + slug),
+                                // never the bare /listing/{id} form when the
+                                // canonical parts are known.
+                                const cc = safeCountry(listing.country_code).toLowerCase();
+                                const slug = safeKey(listing.slug);
+                                let url = cc && slug
+                                    ? `${origin}/${cc}/listings/${slug}`
+                                    : (origin ? `${origin}/listing/${listing.id}` : `/listing/${listing.id}`);
+                                try {
+                                    const pack = await api.get(`/listings/${listing.id}/share-pack`, { params: listing.country_code ? { country_code: listing.country_code } : {} });
+                                    const packUrl = safeUrl(isObj(pack.data) ? (pack.data.canonical_url || pack.data.url) : "");
+                                    if (packUrl && origin) { const parsed = new URL(packUrl, origin); if (parsed.origin === origin) url = parsed.href; }
+                                } catch (_) { /* canonical fallback above stands */ }
                                 try {
                                     const clientShareId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : "") || `share_${Date.now()}_${Math.random().toString(36).slice(2)}`;
                                     const { data } = await api.post(`/listings/${listing.id}/shares`, { client_share_id: clientShareId, channel: typeof navigator !== "undefined" && navigator.share ? "native" : "copy" });
-                                    const sharedUrl = safeUrl(isObj(data) ? data.url : ""); if (sharedUrl && origin) { const parsed = new URL(sharedUrl, origin); if (parsed.origin === origin) url = parsed.href; }
-                                } catch (_) { /* Guests keep a normal public link; no reward is claimed. */ }
+                                    const sharedUrl = safeUrl(isObj(data) ? (data.canonical_url || data.url) : "");
+                                    if (sharedUrl && origin) { const parsed = new URL(sharedUrl, origin); if (parsed.origin === origin && /\/[a-z]{2}\/listings\//.test(parsed.pathname)) url = parsed.href; }
+                                } catch (_) { /* Guests keep the canonical public link; no reward is claimed. */ }
                                 const shareData = { title: listing.title, text: `${listing.title} - ${tr("شاري")}`, url };
                                 try {
                                     if (typeof navigator !== "undefined" && navigator.share) {
@@ -1028,15 +1121,27 @@ export default function ListingDetail() {
                         </div>
                     )}
 
+                    {!isOwner && listing.category === "cars" && listing.status === "active" && (
+                        <TradeInPanel listing={listing} user={user}
+                            onLogin={() => goLoginForAction("contact")} />
+                    )}
                     {/* Public Replies (moderated Q&A) before comments */}
                     <PublicReplies listing={listing} />
                     {/* Seller ratings (backend needs this listing context) */}
                     <SellerRatings listing={listing} />
                     {/* Public comments */}
                     <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
-                        <div className="flex items-center justify-between mb-4"><h2 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("التعليقات")}</h2><span className="text-xs text-[var(--text-muted)] font-latin">{comments.length}</span></div>
+                        <div className="flex items-center justify-between mb-4"><h2 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("التعليقات")}</h2><span className="text-xs text-[var(--text-muted)] font-latin">{Number.isInteger(commentsTotal) ? commentsTotal : comments.length}</span></div>
                         {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{safeReplyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {safeReplyTo.author.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={safeCommentText} onChange={(e) => setCommentText(safeStr(e.target.value, 1000))} maxLength={1000} placeholder={safeReplyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy === true || !safeCommentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy === true ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{safeStr(commentError, 300) && <div className="mb-3 text-xs text-red-600 font-arabic-body flex justify-between gap-2"><span>{safeStr(commentError, 300)}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
-                        {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.filter((comment) => !comment.parent_id).map((comment) => <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${safeId(new URLSearchParams(location.search).get("comment")) === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} />{comments.filter((reply) => reply.parent_id === comment.id).map((reply) => <div key={reply.id} id={`comment-${reply.id}`} className={`mt-2 ms-4 border-s-2 border-[var(--primary)]/30 ps-3 ${safeId(new URLSearchParams(location.search).get("comment")) === reply.id ? "rounded-xl ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={reply} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} /></div>)}</div>)}</div>}
+                        {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.map((comment) => {
+                            const parent = comment.parent_id ? comments.find((c) => c.id === comment.parent_id) : null;
+                            return <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${comment.parent_id ? "ms-4 border-s-2 border-[var(--primary)]/30" : ""} ${safeId(new URLSearchParams(location.search).get("comment")) === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}>{comment.parent_id && <p className="text-[11px] text-[var(--text-muted)] font-arabic mb-1">{tr("رد على")} {parent ? (parent.author.name || tr("مستخدم")) : tr("تعليق سابق")}</p>}<CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} /></div>;
+                        })}</div>}
+                        {Number.isInteger(commentsTotal) && comments.length < commentsTotal && (
+                            <button data-testid="comments-load-more" onClick={loadMoreComments} disabled={commentsBusy} className="mt-4 w-full rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm disabled:opacity-50">
+                                {commentsBusy ? tr("جارٍ التحميل...") : `${tr("تحميل المزيد من التعليقات")} (${comments.length}/${commentsTotal})`}
+                            </button>
+                        )}
                     </div>
 
                 </div>

@@ -59,12 +59,12 @@ function safePrimitives(raw, maxStr = 500) { const out = {}; try { if (!isObj(ra
 function safeDeep(v, depth = 0) { try { if (typeof v === "string") return safeStr(v, 1000); if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e15, Math.min(v, 1e15)) : 0; if (typeof v === "boolean" || v === null) return v; if (depth >= 4) return null; if (Array.isArray(v)) { const out = []; for (const it of v.slice(0, 100)) { try { out.push(safeDeep(it, depth + 1)); } catch (_) { out.push(null); } } return out; } if (isObj(v)) { const out = {}; for (const k of Object.keys(v).slice(0, 100)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) || k === "__proto__" || k === "constructor" || k === "prototype") continue; try { out[k] = safeDeep(v[k], depth + 1); } catch (_) {} } return out; } return null; } catch (_) { return null; } }
 function cleanList(raw, cleaner, cap = 200) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, cap)) { let c = null; try { c = cleaner(it); } catch (_) { c = null; } const key = c && (c.id || c.key); if (c && key && !seen.has(key)) { seen.add(key); out.push(c); } } return out; }
 function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
-function strictPrice(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : ""; return /^\d{1,12}(\.\d{1,2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function strictPrice(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : ""; return /^\d{1,12}(\.\d{1,3})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
 const SORT_KEYS = ["newest","oldest","price_asc","price_desc","popular","nearest","farthest"];
 function safeSort(v) { return SORT_KEYS.includes(v) ? v : "newest"; }
 function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : ""; return ["1","7","30"].includes(s) ? s : ""; }
 function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
-function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 20)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 10) break; } } return out; }
+function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 40)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 30) break; } } return out; }
 function cleanSeller(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { out.has_phone = raw.has_phone === true; } catch (_) { out.has_phone = false; } try { out.phone_reveal_available = raw.phone_reveal_available === true; } catch (_) { out.phone_reveal_available = false; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
 function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
 function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
@@ -80,7 +80,7 @@ function useI18n() { let r = {}; try { const v = rawUseI18n(); if (isObj(v)) r =
 function useAuth() { let r = {}; try { const v = rawUseAuth(); if (isObj(v)) r = v; } catch (_) {} let user = null, loading = false; try { user = cleanUser(r.user); } catch (_) {} try { loading = r.loading === true; } catch (_) {} const logout = async (...a) => { try { if (typeof r.logout === "function") return await r.logout(...a); } catch (_) {} return undefined; }; const updateUser = (patch) => { try { if (typeof r.updateUser === "function") return r.updateUser(isObj(patch) ? (safeDeep(patch) || {}) : patch); } catch (_) {} return undefined; }; return { user, loading, logout, updateUser }; }
 function useCountry() { let r = {}; try { const v = rawUseCountry(); if (isObj(v)) r = v; } catch (_) {} let country = ""; try { country = safeCountry(r.country); } catch (_) {} const setCountry = (v) => { const c = safeCountry(v); if (!c) return; try { if (typeof r.setCountry === "function") r.setCountry(c); } catch (_) {} }; const openPicker = (...a) => { try { if (typeof r.openPicker === "function") return r.openPicker(...a); } catch (_) {} return undefined; }; return { country, setCountry, openPicker }; }
 // --- PostListing hardening helpers (local slice) ---
-function cleanMedia(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const it of arr.slice(0, 40)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 20) break; } } return out; }
+function cleanMedia(raw, cap = 30) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const it of arr.slice(0, 60)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= cap) break; } } return out; }
 function deepForm(v, depth = 0) { try { if (typeof v === "string") return safeStr(v, 5000); if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e15, Math.min(v, 1e15)) : null; if (typeof v === "boolean" || v === null) return v; if (depth >= 4) return null; if (Array.isArray(v)) return v.slice(0, 50).map((it) => { try { return deepForm(it, depth + 1); } catch (_) { return null; } }); if (isObj(v)) { const out = {}; for (const k of Object.keys(v).slice(0, 100)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) || ["__proto__","constructor","prototype"].includes(k)) continue; try { const val = deepForm(v[k], depth + 1); if (val !== undefined) out[k] = val; } catch (_) {} } return out; } return null; } catch (_) { return null; } }
 function cleanCfForm(raw, stripIdentifiers = false) { const out = isObj(raw) ? (deepForm(raw) || {}) : {}; if (stripIdentifiers) { delete out.vin; delete out.imei; } try { if ("model_3d_url" in out) out.model_3d_url = safeUrl(raw.model_3d_url); } catch (_) { out.model_3d_url = ""; } for (const k of ["image_thumbnails","video_posters"]) { try { if (k in out) out[k] = cleanMedia(raw[k]); } catch (_) { out[k] = []; } } for (const k of ["is_story","is_auction","negotiable"]) { if (k in out && out[k] !== true) delete out[k]; } for (const k of ["post_type","price_mode","pricing_type","auction_duration","seller_type","salary_currency","salary_period"]) { try { if (k in out) { const v = safeKey(raw[k]); if (v) out[k] = v; else delete out[k]; } } catch (_) { delete out[k]; } } try { if ("end_date" in out && out.end_date) { const d = safeDateTime(out.end_date); if (d) out.end_date = d; } } catch (_) {} return out; }
 function cleanDefects(raw) { if (!isObj(raw)) return null; let status = ""; try { status = ["none_declared","has_defects"].includes(raw.status) ? raw.status : ""; } catch (_) {} if (!status) return null; let items = []; try { items = Array.isArray(raw.items) ? raw.items.slice(0, 20).map((it) => typeof it === "string" ? safeStr(it, 500) : (deepForm(it) || {})).filter((it) => it !== "") : []; } catch (_) {} return { status, items }; }
@@ -89,7 +89,7 @@ function cleanForm(raw) { const f = isObj(raw) ? raw : {}; const out = {}; const
   out.title = safeStr(get("title", ""), 1000); out.description = safeStr(get("description", ""), 20000);
   const priceRaw = get("price", ""); out.price = typeof priceRaw === "number" && Number.isFinite(priceRaw) ? String(priceRaw) : safeStr(priceRaw, 64);
   out.currency = safeCurrency(get("currency", "")); out.custom_fields = cleanCfForm(get("custom_fields", {}));
-  out.images = cleanMedia(get("images", [])); out.videos = cleanMedia(get("videos", []));
+  out.images = cleanMedia(get("images", []), 30); out.videos = cleanMedia(get("videos", []), 5);
   out.city = safeStr(get("city", ""), 200); out.district = safeStr(get("district", ""), 200);
   out.location = cleanSelection(get("location", {})); out.lat = safeLat(get("lat", null)); out.lng = safeLng(get("lng", null));
   out.show_phone = get("show_phone", true) !== false;
@@ -168,7 +168,8 @@ function generatedDescription(lines) { try { const clean = Array.isArray(lines) 
 function isMeaningfulDraft(form) { try { return rawIsMeaningfulDraft(cleanForm(form)) === true; } catch (_) { const f = cleanForm(form); return Boolean(f.category || f.title || f.description || f.images.length); } }
 function makeClientId(prefix) { try { const r = rawMakeClientId(safeKey(prefix) || "web"); const s = safeStr(r, 128); if (s && /^[A-Za-z0-9_-]+$/.test(s)) return s; } catch (_) {} return `web_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`; }
 // Explicit auction terms for the publish body (new server contract):
-// major form values -> *_minor (x100), duration/end_date -> ends_at
+// major form values -> *_minor at the ISO scale of the form currency
+// (x1000 for KWD/BHD/OMR, x100 otherwise), duration/end_date -> ends_at
 // (epoch ms, computed at publish time). The draft payload is left
 // untouched — custom_fields still carries the form values for restore,
 // and the server may also derive terms from it.
@@ -178,7 +179,8 @@ function buildAuctionTerms(form) { try {
     const isAuction = cf.is_auction === true || form.category === "auctions"
         || form.listing_format === "auction";
     if (!isAuction) return null;
-    const minor = (v) => { const t = strictPrice(v); return t ? Math.round(Number(t) * 100) : 0; };
+    const scale = ["KWD", "BHD", "OMR"].includes(safeCurrency(form.currency)) ? 1000 : 100;
+    const minor = (v) => { const t = strictPrice(v); return t ? Math.round(Number(t) * scale) : 0; };
     const start = minor(form.price) || minor(cf.starting_bid);
     if (!(start > 0)) return null;
     const terms = { start_price_minor: start };
@@ -843,8 +845,31 @@ export default function PostListing() {
         const type = ["image","video","model"].includes(typeArg) ? typeArg : "image";
         setErr("");
         let arr = [];
-        try { arr = Array.from(files || []).filter((f) => f && typeof f === "object" && typeof f.size === "number" && Number.isFinite(f.size) && f.size > 0).slice(0, 20); } catch (_) { arr = []; }
+        try { arr = Array.from(files || []).filter((f) => f && typeof f === "object" && typeof f.size === "number" && Number.isFinite(f.size) && f.size > 0); } catch (_) { arr = []; }
         if (!arr.length) return;
+        // S17 media caps enforced before any upload starts: 30
+        // images / 5 videos per listing, counting what is already
+        // attached. Excess files are refused with a clear message,
+        // never silently dropped after uploading.
+        if (type !== "model") {
+            const cap = type === "image" ? 30 : 5;
+            const current = type === "image" ? form.images.length : form.videos.length;
+            const room = Math.max(0, cap - current);
+            if (room === 0) {
+                setErr(type === "image"
+                    ? tr("وصلت للحد الأقصى: 30 صورة للإعلان")
+                    : tr("وصلت للحد الأقصى: 5 فيديوهات للإعلان"));
+                return;
+            }
+            if (arr.length > room) {
+                setErr(type === "image"
+                    ? tr("الحد الأقصى 30 صورة — سيتم رفع ما يكفي فقط")
+                    : tr("الحد الأقصى 5 فيديوهات — سيتم رفع ما يكفي فقط"));
+                arr = arr.slice(0, room);
+            }
+        } else {
+            arr = arr.slice(0, 1);
+        }
         // Seed the progress tracker so the UI shows all files at 0% immediately.
         const seeds = arr.map((f, i) => ({
             id: `${Date.now()}-${i}`,
@@ -2599,7 +2624,7 @@ export default function PostListing() {
                     {form.images.length + form.videos.length > 0 && !form.custom_fields?.is_story ? (
                         <details data-testid="media-summary-details">
                             <summary className="font-arabic font-bold text-base text-[var(--text)] cursor-pointer">
-                                {t("upload_media")} — {form.images.length} {tr("صورة")} · {form.videos.length} {tr("فيديو")} · {tr("إضافة المزيد")}
+                                {t("upload_media")} — {form.images.length}/30 {tr("صورة")} · {form.videos.length}/5 {tr("فيديو")} · {tr("إضافة المزيد")}
                             </summary>
                             <div className="mt-3 space-y-4">
                                 {fieldErrors.media && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.media}</p>}
