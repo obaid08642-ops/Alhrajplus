@@ -88,7 +88,7 @@ function storeUrlFor(platform) { try { return safeUrl(rawStoreUrlFor(safeKey(pla
 const STORE_URLS = (() => { const out = { appstore: "", playstore: "", appgallery: "" }; try { if (isObj(RAW_STORE_URLS)) for (const k of Object.keys(out)) { try { out[k] = safeUrl(RAW_STORE_URLS[k]); } catch (_) {} } } catch (_) {} return out; })();
 function cleanStats(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; for (const k of ["total_listings","active_listings","favorites_count"]) { try { out[k] = safeInt(raw[k]); } catch (_) { out[k] = 0; } } try { out.joined_at = safeDateTime(raw.joined_at); } catch (_) { out.joined_at = null; } return out; }
 function cleanVerification(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.tier = ["identity","contact","none"].includes(raw.tier) ? raw.tier : ""; } catch (_) { out.tier = ""; } try { out.identity_expired = raw.identity_expired === true; } catch (_) { out.identity_expired = false; } try { out.identity_expires_at = safeDateTime(raw.identity_expires_at); } catch (_) { out.identity_expires_at = null; } return out; }
-function cleanOffer(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.listing_id = safeId(raw.listing_id); } catch (_) { out.listing_id = null; } try { out.amount = safeNum(raw.amount); } catch (_) { out.amount = 0; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.status = ["pending","accepted","rejected","expired","countered"].includes(raw.status) ? raw.status : "pending"; } catch (_) { out.status = "pending"; } try { out.is_seller = raw.is_seller === true; } catch (_) { out.is_seller = false; } try { out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { out.listing = cleanListing(raw.listing); } catch (_) { out.listing = null; } if (out.listing && !out.listing_id) out.listing_id = out.listing.id; return out; }
+function cleanOffer(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.listing_id = safeId(raw.listing_id); } catch (_) { out.listing_id = null; } try { out.amount = safeNum(raw.amount); } catch (_) { out.amount = 0; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.status = ["pending","accepted","rejected","expired","countered","withdrawn","superseded","auto_rejected"].includes(raw.status) ? raw.status : "pending"; } catch (_) { out.status = "pending"; } try { out.is_seller = raw.is_seller === true; } catch (_) { out.is_seller = false; } try { out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { out.listing = cleanListing(raw.listing); } catch (_) { out.listing = null; } if (out.listing && !out.listing_id) out.listing_id = out.listing.id; return out; }
 function cleanOffers(raw) { return cleanList(raw, cleanOffer, 200); }
 
 // Bold country card — primary entry point for changing country (per UX spec).
@@ -264,7 +264,7 @@ export default function ProfilePage() {
 
     const decideOffer = async (offer, action) => {
         const clean = cleanOffer(offer);
-        if (!clean || !["accept","reject","counter"].includes(action)) return;
+        if (!clean || !["accept","reject","counter","withdraw"].includes(action)) return;
         if (offerBusy === clean.id || !claimAction(`offer:${clean.id}`)) return;
         let counter_amount;
         try {
@@ -273,9 +273,18 @@ export default function ProfilePage() {
                 counter_amount = safeNum(strictPrice(entered));
                 if (!counter_amount) return;
             }
+            const asking = safeNum(clean.listing?.price);
+            const confirmFlags = {};
+            if (action === "counter" && asking > 0 && counter_amount > asking) {
+                if (!await confirmDialog(tr("عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟"))) return;
+                confirmFlags.confirm_above_asking = true;
+            } else if (action === "counter" && asking > 0 && counter_amount * 4 < asking) {
+                if (!await confirmDialog(tr("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"))) return;
+                confirmFlags.confirm_far_below_asking = true;
+            }
             setOfferBusy(clean.id);
-            await api.patch(`/listing-offers/${clean.id}`, { action, counter_amount });
-            setOffers((items) => cleanOffers(items).map((item) => item.id === clean.id ? { ...item, status: action === "accept" ? "accepted" : action === "reject" ? "rejected" : "countered", amount: counter_amount || item.amount } : item));
+            const { data } = await api.patch(`/listing-offers/${clean.id}`, { action, counter_amount, ...confirmFlags });
+            setOffers((items) => cleanOffers(items).map((item) => item.id === clean.id ? { ...item, status: (data && data.status) || item.status, amount: counter_amount || item.amount, conversation_id: (data && data.conversation_id) || item.conversation_id } : item));
         } catch (e) { toast.error(errorDetail(e, tr("تعذر تحديث العرض"))); }
         finally { setOfferBusy(""); releaseAction(`offer:${clean.id}`); }
     };
@@ -504,16 +513,26 @@ export default function ProfilePage() {
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{(offer.listing && offer.listing.title) || tr("إعلان غير متاح")}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{offer.is_seller ? tr("عرض وارد") : tr("عرضي")} · {offer.amount.toLocaleString()} {offer.currency || ""}</div>
-                                    {offer.expires_at && !["accepted", "rejected", "expired"].includes(offer.status) && <div className="text-[10px] text-amber-600 font-arabic-body">{tr("ينتهي")}: {new Date(offer.expires_at).toLocaleString()}</div>}
+                                    {offer.expires_at && ["pending", "countered"].includes(offer.status) && <div className="text-[10px] text-amber-600 font-arabic-body">{tr("ينتهي")}: {new Date(offer.expires_at).toLocaleString()}</div>}
                                 </div>
                                 <div className="flex flex-col items-end gap-1.5">
-                                    <span className={`text-[10px] font-arabic font-bold rounded-full px-2 py-1 ${offer.status === "accepted" ? "bg-emerald-100 text-emerald-700" : offer.status === "rejected" || offer.status === "expired" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{offer.status === "accepted" ? tr("مقبول") : offer.status === "rejected" ? tr("مرفوض") : offer.status === "expired" ? tr("منتهي") : offer.status === "countered" ? tr("عرض مضاد") : tr("قيد المراجعة")}</span>
+                                    <span className={`text-[10px] font-arabic font-bold rounded-full px-2 py-1 ${offer.status === "accepted" ? "bg-emerald-100 text-emerald-700" : offer.status === "rejected" || offer.status === "expired" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{offer.status === "accepted" ? tr("مقبول") : offer.status === "rejected" ? tr("مرفوض") : offer.status === "expired" ? tr("منتهي") : offer.status === "countered" ? tr("عرض مضاد") : offer.status === "withdrawn" ? tr("مسحوب") : offer.status === "superseded" ? tr("أُغلق لقبول عرض آخر") : tr("قيد المراجعة")}</span>
                                     {offer.is_seller && offer.status === "pending" && (
                                         <div className="flex gap-1">
                                             <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "accept"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-emerald-600 text-white rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>
                                             <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "counter"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-amber-100 text-amber-700 rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>
                                             <button type="button" data-testid={`reject-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "reject"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-red-100 text-red-700 rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("رفض")}</button>
                                         </div>
+                                    )}
+                                    {!offer.is_seller && ["pending", "countered"].includes(offer.status) && (
+                                        <div className="flex gap-1">
+                                            {offer.status === "countered" && <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "accept"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-emerald-600 text-white rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>}
+                                            {offer.status === "countered" && <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "counter"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-amber-100 text-amber-700 rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>}
+                                            <button type="button" data-testid={`withdraw-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "withdraw"); }} disabled={offerBusy === offer.id} className="text-[10px] bg-red-100 text-red-700 rounded-lg px-2 py-1 font-arabic font-bold disabled:opacity-50">{tr("سحب العرض")}</button>
+                                        </div>
+                                    )}
+                                    {offer.status === "accepted" && offer.conversation_id && (
+                                        <Link to={`/chat?convo=${encodeURIComponent(offer.conversation_id)}`} onClick={(e) => e.stopPropagation()} className="text-[10px] bg-[var(--primary)]/10 text-[var(--primary)] rounded-lg px-2 py-1 font-arabic font-bold">{tr("فتح المحادثة")}</Link>
                                     )}
                                 </div>
                             </Link>

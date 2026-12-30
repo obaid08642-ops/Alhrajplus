@@ -492,10 +492,21 @@ export default function ListingDetail() {
         const amount = safeNum(safeOfferAmount);
         if (!amount) return toast.error(tr("أدخل قيمة عرض صحيحة"));
         if (offerSaving === true || !claimAction("offer")) return;
+        // S18 amount warnings: above asking / far below asking needs
+        // an explicit confirm; the server enforces the same rule.
+        const asking = safeNum(listing.price);
+        const confirmFlags = {};
+        if (asking > 0 && amount > asking) {
+            if (!await confirmDialog(tr("عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟"))) return;
+            confirmFlags.confirm_above_asking = true;
+        } else if (asking > 0 && amount * 4 < asking) {
+            if (!await confirmDialog(tr("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"))) return;
+            confirmFlags.confirm_far_below_asking = true;
+        }
         setOfferSaving(true);
         try {
             const client_offer_id = (typeof globalThis !== "undefined" && globalThis.crypto && typeof globalThis.crypto.randomUUID === "function" ? globalThis.crypto.randomUUID() : "") || `web-offer-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-            await api.post(`/listings/${listing.id}/offers`, { amount, message: safeOfferMessage, client_offer_id });
+            await api.post(`/listings/${listing.id}/offers`, { amount, message: safeOfferMessage, client_offer_id, ...confirmFlags });
             setShowOffer(false);
             setOfferAmount("");
             setOfferMessage("");
