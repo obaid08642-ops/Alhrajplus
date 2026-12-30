@@ -22,6 +22,8 @@ import ReportDialog from "@/components/ReportDialog";
 import SellerRatings from "@/components/listings/SellerRatings";
 import ConditionBlock from "@/components/listings/ConditionBlock";
 import DecisionNumbers from "@/components/listings/DecisionNumbers";
+import MeetupChecklist from "@/components/listings/MeetupChecklist";
+import { CardStatsLine, GiveawayBadge } from "@/components/listings/CardStats";
 import ValuationPanel from "@/components/listings/ValuationPanel";
 import { SellerResponseTimeLine } from "@/components/listings/SellerResponseTime";
 import { ConfirmedAvailableBadge } from "@/components/seller/SellerOpsBits";
@@ -776,7 +778,7 @@ export default function ListingDetail() {
                                 <Eye className="w-3.5 h-3.5" /> {tr("إظهار رقم الجوال")}
                             </button>
                         )}
-                        {showPhone === true && phone && !isOwner && (
+                        {!isOwner && (
                             <p data-testid={variant === "desktop" ? "payment-safety-warning" : "payment-safety-warning-mobile"} role="note" className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-[11px] leading-5 font-bold font-arabic text-[var(--warning)]">{tr("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</p>
                         )}
                         <button type="button" data-testid={variant === "desktop" ? "whatsapp-link" : "whatsapp-link-mobile"} onClick={whatsappSeller} disabled={revealBusy === true} className="w-full bg-[var(--success)] text-[var(--on-success)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic hover:opacity-90 disabled:opacity-60">
@@ -1026,7 +1028,10 @@ export default function ListingDetail() {
 
                     {/* Decision numbers (batch 2): down/installment/term + total,
                         over/paid on takeover; flags never hidden. */}
+                    <GiveawayBadge listing={listing} />
+                    <CardStatsLine listing={listing} />
                     <DecisionNumbers numbers={listing.decision_numbers} currency={priceInfo.currency} countryCode={listing.country_code} />
+                    <MeetupChecklist listing={listing} />
 
                     {/* Auction inside the page (4D-4): bid without leaving */}
                     {isAuction && (
