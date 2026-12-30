@@ -3,9 +3,7 @@ import { useParams as rawUseParams, Link, useNavigate as rawUseNavigate, useLoca
 import api from "@/lib/api";
 import { telLink as rawTelLink, whatsappLink as rawWhatsappLink, normalizePhone as rawNormalizePhone } from "@/lib/phone";
 import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, BadgeCheck, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause, CalendarClock, Scale } from "lucide-react";
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import L from "@/lib/leafletIcons";
+const MapCanvas = lazy(() => import("@/components/MapCanvas"));
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
@@ -136,16 +134,6 @@ function stashPendingAction(storage, action, ctx) { const act = GUEST_ACTIONS.in
 function cleanComment(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.user_id = safeId(raw.user_id) || safeId(isObj(raw.author) ? raw.author.id : null); } catch (_) { out.user_id = null; } try { out.parent_id = safeId(raw.parent_id); } catch (_) { out.parent_id = null; } try { out.text = safeStr(raw.text, 2000); } catch (_) { out.text = ""; } try { out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { out.client_comment_id = safeStr(raw.client_comment_id, 128); } catch (_) { out.client_comment_id = ""; } try { const a = isObj(raw.author) ? raw.author : {}; out.author = { id: safeId(a.id), name: safeStr(a.name, 200), verified: a.verified === true }; } catch (_) { out.author = { id: null, name: "", verified: false }; } return out; }
 function cleanComments(raw) { return cleanList(raw, cleanComment, 500); }
 function cleanNeighbors(raw) { if (!isObj(raw)) return null; const one = (v) => { const l = cleanListing(v); return l ? { id: l.id, slug: l.slug } : null; }; try { return { previous: one(raw.previous), next: one(raw.next) }; } catch (_) { return null; } }
-
-function buildLocationIcon() {
-    return L.divIcon({
-        className: "listing-location-pin-wrap",
-        iconSize: [28, 28],
-        iconAnchor: [14, 26],
-        popupAnchor: [0, -24],
-        html: `<div style="width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--primary,#0a7);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)"></div>`,
-    });
-}
 
 export default function ListingDetail() {
     const { id } = useParams();
@@ -1098,17 +1086,11 @@ export default function ListingDetail() {
                                 </a>
                             </div>
                             <div className="h-72 mt-4">
-                                <MapContainer center={[listing.lat, listing.lng]} zoom={14} className="w-full h-full" scrollWheelZoom={false}>
-                                    <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; OpenStreetMap' />
-                                    <Marker position={[listing.lat, listing.lng]} icon={buildLocationIcon()}>
-                                        <Popup>
-                                            <div className="font-arabic">
-                                                <div className="font-bold">{listing.title}</div>
-                                                <a href={`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`} target="_blank" rel="noopener noreferrer" className="text-[var(--primary)] underline text-xs">{tr("افتح الاتجاهات")}</a>
-                                            </div>
-                                        </Popup>
-                                    </Marker>
-                                </MapContainer>
+                                <Suspense fallback={<div className="w-full h-full" aria-busy="true" />}>
+                                    <MapCanvas singlePin scrollWheelZoom={false}
+                                        center={[listing.lat, listing.lng]} zoom={14}
+                                        items={[{ id: listing.id, title: listing.title, lat: listing.lat, lng: listing.lng, price: listing.price, currency_code: listing.currency_code || listing.currency, city: listing.city }]} />
+                                </Suspense>
                             </div>
                         </div>
                     )}

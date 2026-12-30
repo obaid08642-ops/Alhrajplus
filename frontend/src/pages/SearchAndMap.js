@@ -1,4 +1,5 @@
-import { currencyLabelFor as rawCurrencyLabelFor } from "../lib/currency";
+import { currencyLabelFor as rawCurrencyLabelFor, majorToMinor as rawMajorToMinor } from "../lib/currency";
+import { cleanMapPins, countryCenter, isTimeoutError, mapParams } from "@/lib/reelsMap";
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { Link, useSearchParams as rawUseSearchParams } from "react-router-dom";
 import api from "@/lib/api";
@@ -20,8 +21,8 @@ import { zeroResultRecovery as rawZeroResultRecovery, normalizeRecentSearches as
 import { Search as SearchIcon, Mic, Loader2, BellPlus } from "lucide-react";
 import { toast } from "sonner";
 
-// Leaflet deferred: only MapPage mounts this chunk; SearchPage never fetches it.
-const MapLeaflet = lazy(() => import("@/components/MapLeaflet"));
+// MapLibre deferred: only MapPage mounts this chunk; SearchPage never fetches it.
+const MapCanvas = lazy(() => import("@/components/MapCanvas"));
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
@@ -669,52 +670,119 @@ export function MapPage() {
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
     const [myPos, setMyPos] = useState(null);
-    const [categoryFilter, setCategoryFilter] = useState(safeKey(searchParams.get("category")));
+    // S19: category_id is the canonical filter (the old category=<slug>
+    // was silently ignored by the server). A legacy ?category=<slug>
+    // link resolves to the id once categories load.
+    const [categoryId, setCategoryId] = useState(safeId(searchParams.get("category_id")) || "");
+    const legacyCategorySlug = safeKey(searchParams.get("category"));
+    const [cityId, setCityId] = useState(safeId(searchParams.get("city_id")) || "");
     const [query, setQuery] = useState(safeStr(searchParams.get("q"), 200));
     const [categories, setCategories] = useState([]);
-    const subFilter = safeKey(searchParams.get("sub"));
-    const center = [24.7136, 46.6753];
-    const safeItems = cleanMapItems(items);
-    const safeCategoryFilter = safeKey(categoryFilter);
+    const [cities, setCities] = useState([]);
+    const [bounds, setBounds] = useState(null);
+    const [radiusKm, setRadiusKm] = useState(0);
+    const [minPrice, setMinPrice] = useState("");
+    const [maxPrice, setMaxPrice] = useState("");
+    const [tiles, setTiles] = useState(undefined);
+    const [center, setCenter] = useState(null);
+    const [coverage, setCoverage] = useState(null);
+    const [retryNonce, setRetryNonce] = useState(0);
+    const safeItems = cleanMapPins(items);
     const safeQuery = safeStr(query, 200);
-    const safeMapCategories = cleanCategories(categories).filter((c) => c.key !== "all");
+    const safeMapCategories = cleanCategories(categories).filter((c) => c.key !== "all" && safeId(c.id));
     const safeMyPos = Array.isArray(myPos) && safeLat(myPos[0]) != null && safeLng(myPos[1]) != null ? [safeLat(myPos[0]), safeLng(myPos[1])] : null;
     const safeLoadError = safeStr(loadError, 300);
+    const countryCenterFallback = countryCenter(country);
+    const mapCenter = safeMyPos
+        || (center && safeLat(center.lat) != null && safeLng(center.lng) != null
+            ? [safeLat(center.lat), safeLng(center.lng)]
+            : countryCenterFallback
+                ? [countryCenterFallback.lat, countryCenterFallback.lng]
+                : [24.7136, 46.6753]);
+    const mapZoom = safeMyPos ? 13
+        : (center && Number.isFinite(center.zoom) ? center.zoom
+            : countryCenterFallback ? countryCenterFallback.zoom : 6);
 
     useEffect(() => {
-        api.get("/meta/categories", { params: { lang } })
+        const cc = safeCountry(country) || undefined;
+        api.get("/meta/categories", { params: { lang, country_code: cc } })
             .then(({ data }) => setCategories(cleanCategories(itemsOf(data)).filter((c) => c.key !== "all")))
             .catch(() => setCategories([]));
-    }, [lang]);
+        api.get("/locations/children", { params: { country: cc, level: "adm2", limit: 200 } })
+            .then(({ data }) => {
+                const rows = itemsOf(data);
+                setCities(rows.filter((c) => safeId(c && c.id)).slice(0, 200)
+                    .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) })));
+            })
+            .catch(() => setCities([]));
+    }, [lang, country]);
 
     useEffect(() => {
+        if (categoryId || !legacyCategorySlug || !safeMapCategories.length) return;
+        const match = safeMapCategories.find((c) => c.key === legacyCategorySlug);
+        if (match && safeId(match.id)) setCategoryId(safeId(match.id));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [categories]);
+
+    useEffect(() => {
+        const controller = new AbortController();
         const timer = setTimeout(() => {
-            const params = { limit: 500 };
-            if (safeCountry(country)) params.country_code = safeCountry(country);
-            if (safeCategoryFilter) params.category = safeCategoryFilter;
-            if (subFilter) params.subcategory = subFilter;
-            if (safeQuery.trim()) params.q = safeQuery.trim();
+            const near = safeMyPos && radiusKm > 0
+                ? { lat: safeMyPos[0], lng: safeMyPos[1], radius_km: radiusKm } : null;
+            const toMinor = (v) => {
+                const n = Number(v);
+                return v !== "" && Number.isFinite(n) && n >= 0
+                    ? rawMajorToMinor(n, safeCountry(country)) : undefined;
+            };
+            const params = mapParams({
+                country: safeCountry(country),
+                categoryId: safeId(categoryId) || undefined,
+                cityId: safeId(cityId) || undefined,
+                q: safeQuery,
+                bounds: near ? null : bounds,
+                near,
+                minPriceMinor: toMinor(minPrice),
+                maxPriceMinor: toMinor(maxPrice),
+            });
             setLoading(true);
             setLoadError("");
-            api.get("/listings/map/nearby", { params })
+            api.get("/listings/map/nearby", { params, signal: controller.signal, timeout: 15000 })
                 .then(({ data }) => {
-                    const next = cleanMapItems(itemsOf(data));
-                    setItems(next);
-                    if (!Array.isArray(data) && !(isObj(data) && Array.isArray(data.items))) setLoadError(tr("تعذر قراءة بيانات الخريطة"));
+                    if (!isObj(data) || !Array.isArray(data.items)) {
+                        setItems([]);
+                        setLoadError(tr("تعذر قراءة بيانات الخريطة"));
+                        return;
+                    }
+                    setItems(cleanMapPins(data.items));
+                    setTiles(isObj(data.tiles) ? data.tiles : undefined);
+                    setCenter(isObj(data.center) ? data.center : null);
+                    setCoverage(isObj(data.coverage) ? data.coverage : null);
                 })
-                .catch(() => { setItems([]); setLoadError(tr("تعذر تحميل الإعلانات على الخريطة")); })
-                .finally(() => setLoading(false));
+                .catch((err) => {
+                    if (err && (err.code === "ERR_CANCELED" || err.name === "CanceledError")) return;
+                    setItems([]);
+                    setLoadError(isTimeoutError(err)
+                        ? tr("انتهت مهلة تحميل الخريطة، تحقق من الاتصال وحاول مجددًا")
+                        : tr("تعذر تحميل الإعلانات على الخريطة"));
+                })
+                .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         }, 350);
-        return () => clearTimeout(timer);
-    }, [country, categoryFilter, subFilter, query]);
+        return () => { clearTimeout(timer); controller.abort(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [country, categoryId, cityId, query, bounds, radiusKm, minPrice, maxPrice, retryNonce]);
 
     const locate = () => {
         if (typeof navigator === "undefined" || !navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
         navigator.geolocation.getCurrentPosition(
-            (pos) => { const lat = safeLat(pos && pos.coords && pos.coords.latitude), lng = safeLng(pos && pos.coords && pos.coords.longitude); if (lat != null && lng != null) setMyPos([lat, lng]); else toast.error(tr("تعذر الوصول للموقع")); },
-            () => toast.error(tr("تعذر الوصول للموقع"))
+            (pos) => { const lat = safeLat(pos && pos.coords && pos.coords.latitude), lng = safeLng(pos && pos.coords && pos.coords.longitude); if (lat != null && lng != null) { setMyPos([lat, lng]); if (!radiusKm) setRadiusKm(25); } else toast.error(tr("تعذر الوصول للموقع")); },
+            () => toast.error(tr("تعذر الوصول للموقع")),
+            { timeout: 10000 }
         );
     };
+
+    const emptyText = coverage && coverage.active_listings > 0 && coverage.with_coordinates === 0
+        ? tr("توجد إعلانات نشطة لكن بلا إحداثيات بعد")
+        : tr("لا توجد إعلانات بإحداثيات مطابقة في هذه المنطقة");
 
     return (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
@@ -722,23 +790,63 @@ export function MapPage() {
                 <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)]">{tr("الإعلانات على الخريطة")} <span className="text-sm text-[var(--text-muted)]">({safeItems.length})</span></h1>
                 <div className="flex flex-wrap items-center gap-2">
                     <input aria-label={tr("بحث في الخريطة...")} data-testid="map-search-input" value={safeQuery} onChange={(e) => setQuery(safeStr(e.target.value, 200))} placeholder={tr("بحث في الخريطة...")} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic outline-none focus:border-[var(--primary)]" />
-                    <select aria-label={tr("الفئة")} data-testid="map-category-filter" value={safeCategoryFilter} onChange={(e) => setCategoryFilter(safeKey(e.target.value))} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic">
+                    <select aria-label={tr("الفئة")} data-testid="map-category-filter" value={safeId(categoryId) || ""} onChange={(e) => setCategoryId(safeId(e.target.value) || "")} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic">
                         <option value="">{tr("كل الفئات")}</option>
-                        {safeMapCategories.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+                        {safeMapCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <select aria-label={tr("المدينة")} data-testid="map-city-filter" value={safeId(cityId) || ""} onChange={(e) => setCityId(safeId(e.target.value) || "")} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic">
+                        <option value="">{tr("كل المدن")}</option>
+                        {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <input aria-label={tr("أدنى سعر")} data-testid="map-min-price" type="number" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value.slice(0, 12))} placeholder={tr("أدنى سعر")} className="w-24 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic outline-none" />
+                    <input aria-label={tr("أعلى سعر")} data-testid="map-max-price" type="number" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.slice(0, 12))} placeholder={tr("أعلى سعر")} className="w-24 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic outline-none" />
+                    <select aria-label={tr("نطاق المسافة")} data-testid="map-radius-filter" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value) || 0)} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic">
+                        <option value={0}>{tr("كل المسافات")}</option>
+                        {[5, 10, 25, 50, 100].map((km) => <option key={km} value={km}>{km} {tr("كم")}</option>)}
                     </select>
                     <button data-testid="map-locate-btn" onClick={locate} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 font-bold text-xs flex items-center gap-1.5 font-arabic">
                         {tr("موقعي الحالي")}
                     </button>
                 </div>
             </div>
+            {coverage && (
+                <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mb-2" data-testid="map-coverage">
+                    {tr("إعلانات بإحداثيات")}: {safeInt(coverage.with_coordinates)} / {safeInt(coverage.active_listings)}
+                    {coverage.coverage_pct != null ? ` (${coverage.coverage_pct}%)` : ""}
+                </p>
+            )}
             <div className="relative h-[70vh] rounded-3xl overflow-hidden border border-[var(--border)]">
-                {loading && <div className="absolute z-[1000] m-3 rounded-full bg-[var(--surface)]/90 px-3 py-2 text-xs font-arabic shadow">{tr("جاري تحميل الخريطة...")}</div>}
-                {safeLoadError && <div className="absolute z-[1000] left-1/2 -translate-x-1/2 mt-3 rounded-xl bg-red-50 text-red-700 px-3 py-2 text-xs font-arabic shadow">{safeLoadError}</div>}
-                {!loading && !safeLoadError && safeItems.length === 0 && <div className="absolute z-[1000] left-1/2 -translate-x-1/2 mt-3 rounded-xl bg-[var(--surface)]/95 px-3 py-2 text-xs font-arabic shadow">{tr("لا توجد إعلانات بإحداثيات في هذه الدولة بعد")}</div>}
+                {loading && <div className="absolute z-[1000] m-3 rounded-full bg-[var(--surface)]/90 px-3 py-2 text-xs font-arabic shadow" role="status">{tr("جاري تحميل الخريطة...")}</div>}
+                {safeLoadError && (
+                    <div className="absolute z-[1000] left-1/2 -translate-x-1/2 mt-3 rounded-xl bg-red-50 text-red-700 px-3 py-2 text-xs font-arabic shadow flex items-center gap-2" role="alert" data-testid="map-error">
+                        <span>{safeLoadError}</span>
+                        <button type="button" data-testid="map-retry-btn" onClick={() => setRetryNonce((n) => n + 1)} className="font-bold underline">{tr("إعادة المحاولة")}</button>
+                    </div>
+                )}
+                {!loading && !safeLoadError && safeItems.length === 0 && <div className="absolute z-[1000] left-1/2 -translate-x-1/2 mt-3 rounded-xl bg-[var(--surface)]/95 px-3 py-2 text-xs font-arabic shadow" data-testid="map-empty">{emptyText}</div>}
                 <Suspense fallback={<div className="w-full h-full" aria-busy="true" />}>
-                    <MapLeaflet items={safeItems} myPos={safeMyPos} center={center} />
+                    <MapCanvas items={safeItems} myPos={safeMyPos} center={mapCenter} zoom={mapZoom} tiles={tiles}
+                        onBoundsChange={(b) => setBounds((prev) => {
+                            const key = (x) => x ? [x.min_lat, x.max_lat, x.min_lng, x.max_lng].map((v) => Number(v).toFixed(4)).join(",") : "";
+                            return key(prev) === key(b) ? prev : b;
+                        })} />
                 </Suspense>
             </div>
+            {safeItems.length > 0 && (
+                <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" data-testid="map-pin-list">
+                    {safeItems.slice(0, 30).map((it) => (
+                        <li key={it.id}>
+                            <Link to={`/listing/${encodeURIComponent(it.id)}`} className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-arabic">
+                                <span className="truncate text-[var(--text)]">{it.title}</span>
+                                <span className="shrink-0 font-bold text-[var(--primary)]">
+                                    {it.price != null && it.price > 0 ? `${it.price.toLocaleString()} ${it.currency_code}` : ""}
+                                    {it.distance_km != null ? ` · ${it.distance_km} ${tr("كم")}` : ""}
+                                </span>
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            )}
         </div>
     );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
-import { Heart, MessageCircle, Share2, ChevronUp, ChevronDown, Volume2, VolumeX, ArrowLeft, Clapperboard, Plus, Pause, Play } from "lucide-react";
+import { Heart, MessageCircle, Share2, ChevronUp, ChevronDown, Volume2, VolumeX, ArrowLeft, Clapperboard, Plus, Pause, Play, Flag, Ban, Eye } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { loginUrlFor } from "@/lib/guestGate";
 import { tr } from "@/contexts/I18nContext";
@@ -9,6 +9,8 @@ import { useCountry } from "@/contexts/CountryContext";
 import { toast } from "sonner";
 import PriceDisplay from "@/components/listings/PriceDisplay";
 import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "@/lib/cursorPaging";
+import { cleanReels as cleanReelsContract, isTimeoutError, reelReportPayload, REEL_REPORT_REASONS } from "@/lib/reelsMap";
+import { REPORT_REASON_LABELS } from "@/lib/reportReasons";
 
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -18,28 +20,12 @@ function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v)
 function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/")) return s.startsWith("//") ? "" : s; const u = new URL(s); if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return ""; return u.href; } catch (_) { return ""; } }
 function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
 
-function cleanReel(raw) {
-    try {
-        if (!isObj(raw)) return null;
-        const id = safeId(raw.id);
-        if (!id) return null;
-        const rawVideos = Array.isArray(raw.videos) && raw.videos.length
-            ? raw.videos : [raw.video_url || raw.video];
-        const videos = rawVideos.map(safeUrl).filter(Boolean).slice(0, 5);
-        if (!videos.length) return null;
-        return { ...raw, id, videos, title: safeStr(raw.title, 300),
-            city: safeStr(raw.city, 100), user_id: safeId(raw.user_id),
-            images: (Array.isArray(raw.images) ? raw.images : []).map(safeUrl).filter(Boolean).slice(0, 10) };
-    } catch (_) { return null; }
-}
 function cleanReels(raw) {
-    const out = [], seen = new Set();
-    if (!Array.isArray(raw)) return out;
-    for (const it of raw.slice(0, 200)) {
-        const r = cleanReel(it);
-        if (r && !seen.has(r.id)) { seen.add(r.id); out.push(r); }
-    }
-    return out;
+    // S19 contract: videos[]/video_url + poster + reel_view_count;
+    // unplayable rows are dropped by the shared cleaner.
+    return cleanReelsContract(raw).map((r) => ({
+        ...r, title: safeStr(r.title, 300), city: safeStr(r.city, 100),
+    }));
 }
 function safeCursor(v) {
     try {
@@ -74,38 +60,60 @@ export default function ReelsPage() {
     const [loadingMore, setLoadingMore] = useState(false);
     const feedGenRef = useRef(0);
     const scrollerRef = useRef(null);
+    const [categoryId, setCategoryId] = useState("");
+    const [cityId, setCityId] = useState("");
+    const [categories, setCategories] = useState([]);
+    const [cities, setCities] = useState([]);
+    const [reportFor, setReportFor] = useState(null);
+    const [viewCounts, setViewCounts] = useState({});
+    const viewedRef = useRef(new Set());
+
+    useEffect(() => {
+        let alive = true;
+        const cc = /^[A-Za-z]{2}$/.test(String(country || "")) ? String(country).toUpperCase() : undefined;
+        api.get("/meta/categories", { params: { country_code: cc } })
+            .then(({ data }) => {
+                if (!alive) return;
+                const rows = Array.isArray(data?.items) ? data.items : [];
+                setCategories(rows.filter((c) => safeId(c?.id)).slice(0, 100)
+                    .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) })));
+            }).catch(() => { if (alive) setCategories([]); });
+        api.get("/locations/children", { params: { country: cc, level: "adm2", limit: 200 } })
+            .then(({ data }) => {
+                if (!alive) return;
+                const rows = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+                setCities(rows.filter((c) => safeId(c?.id)).slice(0, 200)
+                    .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) })));
+            }).catch(() => { if (alive) setCities([]); });
+        return () => { alive = false; };
+    }, [country]);
 
     const loadReels = useCallback(async (signal) => {
         setLoading(true);
         setLoadError("");
         try {
-            // Final sweep A: declared short-videos lead the feed.
             feedGenRef.current += 1;
             const cc = /^[A-Za-z]{2}$/.test(String(country || "")) ? String(country).toUpperCase() : undefined;
-            let shortItems = [];
-            try {
-                const { data: shortData } = await api.get("/listings/short-videos", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: cc }, signal });
-                if (signal?.aborted) return;
-                const first = pageState(shortData);
-                shortItems = cleanReels(first.items);
-                setNextCursor(first.nextCursor);
-            } catch (_) { if (!signal?.aborted) setNextCursor(null); /* feed still loads below */ }
-            const { data } = await api.get("/listings", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: cc }, signal });
+            const params = { limit: LISTINGS_PAGE_LIMIT, country_code: cc };
+            if (safeId(categoryId)) params.category_id = safeId(categoryId);
+            if (safeId(cityId)) params.city_id = safeId(cityId);
+            const { data } = await api.get("/listings/short-videos", { params, signal, timeout: 15000 });
             if (signal?.aborted) return;
-            const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-            const seenIds = new Set(shortItems.map((i) => i.id));
-            setReels([...shortItems,
-                ...cleanReels(items).filter((i) => !seenIds.has(i.id))]);
+            const first = pageState(data);
+            setReels(cleanReels(first.items));
+            setNextCursor(first.nextCursor);
             setActive(0);
         } catch (err) {
             let code = "", ename = ""; try { code = err?.code; ename = err?.name; } catch (_) {}
             if (code === "ERR_CANCELED" || ename === "CanceledError" || ename === "AbortError") return;
             setReels([]);
-            setLoadError(tr("تعذر تحميل الفيديوهات"));
+            setLoadError(isTimeoutError(err)
+                ? tr("انتهت مهلة تحميل الفيديوهات، تحقق من الاتصال وحاول مجددًا")
+                : tr("تعذر تحميل الفيديوهات"));
         } finally {
             if (!signal?.aborted) setLoading(false);
         }
-    }, [country]);
+    }, [country, categoryId, cityId]);
 
     useEffect(() => {
         const ctrl = new AbortController();
@@ -123,14 +131,64 @@ export default function ReelsPage() {
         });
     }, [active, reels, paused]);
 
+    // Count a view once per reel per session (server dedupes per
+    // viewer per day; guests key on a local anonymous device id).
+    useEffect(() => {
+        const reel = reels[active];
+        const id = safeId(reel?.id);
+        if (!id || viewedRef.current.has(id)) return;
+        viewedRef.current.add(id);
+        let deviceId = "";
+        try {
+            deviceId = window.localStorage.getItem("shaary_reel_device") || "";
+            if (!/^[A-Za-z0-9_-]{8,128}$/.test(deviceId)) {
+                deviceId = (window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`).replace(/[^A-Za-z0-9_-]/g, "");
+                window.localStorage.setItem("shaary_reel_device", deviceId);
+            }
+        } catch (_) {}
+        const cc = /^[A-Za-z]{2}$/.test(String(country || "")) ? String(country).toUpperCase() : undefined;
+        api.post(`/listings/${encodeURIComponent(id)}/reel-view`,
+            { device_id: deviceId || undefined },
+            { params: { country_code: cc }, timeout: 10000 })
+            .then(({ data }) => {
+                if (isObj(data) && Number.isFinite(data.reel_view_count)) {
+                    setViewCounts((v) => ({ ...v, [id]: data.reel_view_count }));
+                }
+            }).catch(() => {});
+    }, [active, reels, country]);
+
+    const reportReel = async (l, reason) => {
+        const payload = reelReportPayload(l?.id, reason);
+        if (!payload) return;
+        if (!user) return nav(loginUrlFor("/reels"));
+        try {
+            await api.post("/reports", payload);
+            toast.success(tr("تم إرسال البلاغ"));
+            setReportFor(null);
+        } catch (_) { toast.error(tr("تعذر إرسال البلاغ")); }
+    };
+
+    const blockSeller = async (l) => {
+        const uid = safeId(l?.user_id) || safeId(l?.seller_id);
+        if (!uid) return;
+        if (!user) return nav(loginUrlFor("/reels"));
+        try {
+            await api.post(`/blocks/${encodeURIComponent(uid)}`);
+            toast.success(tr("تم حظر البائع"));
+            setReels((prev) => prev.filter((r) => (safeId(r.user_id) || safeId(r.seller_id)) !== uid));
+        } catch (_) { toast.error(tr("تعذر حظر البائع")); }
+    };
+
     const loadMoreReels = useCallback(async () => {
         if (!nextCursor || loadingMore) return;
         setLoadingMore(true);
         const gen = feedGenRef.current;
         try {
             const cc = /^[A-Za-z]{2}$/.test(String(country || "")) ? String(country).toUpperCase() : undefined;
-            const { data } = await api.get("/listings/short-videos", {
-                params: { limit: LISTINGS_PAGE_LIMIT, country_code: cc, cursor: nextCursor } });
+            const params = { limit: LISTINGS_PAGE_LIMIT, country_code: cc, cursor: nextCursor };
+            if (safeId(categoryId)) params.category_id = safeId(categoryId);
+            if (safeId(cityId)) params.city_id = safeId(cityId);
+            const { data } = await api.get("/listings/short-videos", { params, timeout: 15000 });
             if (gen !== feedGenRef.current) return;
             const next = pageState(data);
             const fresh = cleanReels(next.items);
@@ -140,7 +198,7 @@ export default function ReelsPage() {
             // Rejected/expired cursor: stop paging, keep the feed.
             if (gen === feedGenRef.current) setNextCursor(null);
         } finally { setLoadingMore(false); }
-    }, [nextCursor, loadingMore, country]);
+    }, [nextCursor, loadingMore, country, categoryId, cityId]);
 
     const onScroll = (e) => {
         const h = Number(e?.target?.clientHeight), top = Number(e?.target?.scrollTop);
@@ -193,6 +251,23 @@ export default function ReelsPage() {
         } catch (_) {}
     };
 
+    const filterBar = (
+        <div className="flex flex-wrap gap-2 justify-center" data-testid="reels-filters">
+            <select aria-label={tr("الفئة")} data-testid="reels-category-filter" value={categoryId}
+                onChange={(e) => setCategoryId(safeId(e.target.value) || "")}
+                className="bg-black/60 text-white border border-white/30 rounded-full px-3 py-2 text-xs font-arabic">
+                <option value="">{tr("كل الفئات")}</option>
+                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <select aria-label={tr("المدينة")} data-testid="reels-city-filter" value={cityId}
+                onChange={(e) => setCityId(safeId(e.target.value) || "")}
+                className="bg-black/60 text-white border border-white/30 rounded-full px-3 py-2 text-xs font-arabic">
+                <option value="">{tr("كل المدن")}</option>
+                {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+        </div>
+    );
+
     if (loading) return (
         <div className="min-h-[60vh] flex items-center justify-center" role="status" aria-live="polite">
             <div className="text-center max-w-md px-4">
@@ -217,7 +292,8 @@ export default function ReelsPage() {
             <div className="text-center max-w-md px-4">
                 <Clapperboard className="w-16 h-16 text-[var(--primary)] mx-auto mb-3" strokeWidth={1.7} />
                 <h2 className="font-arabic font-black text-2xl text-[var(--text)] mb-2">{tr("لا توجد فيديوهات متاحة الآن")}</h2>
-                <p className="text-sm text-[var(--text-muted)] font-arabic-body mb-4">{tr("لا توجد فيديوهات بعد. كن أول من يرفع فيديو لمنتجاته!")}</p>
+                <p className="text-sm text-[var(--text-muted)] font-arabic-body mb-4">{(categoryId || cityId) ? tr("لا توجد فيديوهات مطابقة لهذه الفلاتر") : tr("لا توجد فيديوهات بعد. كن أول من يرفع فيديو لمنتجاته!")}</p>
+                <div className="mb-4">{filterBar}</div>
                 <Link to="/post" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("أنشر إعلان بفيديو")}</Link>
             </div>
         </div>
@@ -234,10 +310,13 @@ export default function ReelsPage() {
                 <span className="text-xs font-arabic font-bold">{tr("ارفع ستوري")}</span>
             </Link>
 
+            <div className="absolute top-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] inset-x-0 z-30 flex justify-center pointer-events-none">
+                <div className="pointer-events-auto">{filterBar}</div>
+            </div>
             <div ref={scrollerRef} onScroll={onScroll} className="h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar">
                 {reels.map((l, i) => (
                     <div key={l.id} className="h-full w-full snap-start relative flex items-center justify-center">
-                        <video ref={(el) => (refs.current[i] = el)} src={l.videos[0]} muted={muted} playsInline preload={i === active ? "metadata" : "none"} poster={l.images?.[0] || undefined} onTimeUpdate={(e) => {
+                        <video ref={(el) => (refs.current[i] = el)} src={l.videos[0]} muted={muted} playsInline preload={i === active ? "metadata" : "none"} poster={l.poster_url || l.images?.[0] || undefined} onTimeUpdate={(e) => {
                             // React can clear synthetic-event.currentTarget before a deferred functional
                             // state updater runs. Capture the native media element synchronously.
                             const video = e.currentTarget;
@@ -254,7 +333,10 @@ export default function ReelsPage() {
                             <Link to={`/listing/${encodeURIComponent(l.id)}`} className="block text-white mb-3">
                                 <h3 className="font-arabic font-bold text-base line-clamp-2 mb-1">{l.title}</h3>
                                 <div className="text-white [&_*]:!text-white"><PriceDisplay listing={l} size="wide" /></div>
-                                <div className="text-xs text-white/70 font-arabic-body">{l.city}</div>
+                                <div className="text-xs text-white/70 font-arabic-body flex items-center gap-2">
+                                    <span>{l.city}</span>
+                                    <span className="inline-flex items-center gap-1" data-testid={`reel-views-${l.id}`}><Eye className="w-3.5 h-3.5" />{safeNum(viewCounts[l.id] ?? l.reel_view_count)}</span>
+                                </div>
                             </Link>
                             {/* Twin CTA row — owner mandate: never leave the
                                 bottom of the reel empty. Primary = view ad,
@@ -281,6 +363,19 @@ export default function ReelsPage() {
                             <button data-testid={`reel-fav-${l.id}`} onClick={() => toggleFav(l)} className="flex flex-col items-center gap-1"><div className={`w-11 h-11 rounded-full backdrop-blur flex items-center justify-center ${favs[l.id] ? "bg-red-500" : "bg-white/15"}`}><Heart className={`w-5 h-5 ${favs[l.id] ? "fill-white" : ""}`} /></div><span className="text-[10px]">{tr("مفضلة")}</span></button>
                             <button data-testid={`reel-msg-${l.id}`} onClick={() => messageSeller(l)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center"><MessageCircle className="w-5 h-5" /></div><span className="text-[10px]">{tr("رسالة")}</span></button>
                             <button data-testid={`reel-share-${l.id}`} onClick={() => shareReel(l)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center"><Share2 className="w-5 h-5" /></div><span className="text-[10px]">{tr("شارك")}</span></button>
+                            <button data-testid={`reel-report-${l.id}`} onClick={() => user ? setReportFor(reportFor === l.id ? null : l.id) : nav(loginUrlFor("/reels"))} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center"><Flag className="w-5 h-5" /></div><span className="text-[10px]">{tr("إبلاغ")}</span></button>
+                            <button data-testid={`reel-block-${l.id}`} onClick={() => blockSeller(l)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center"><Ban className="w-5 h-5" /></div><span className="text-[10px]">{tr("حظر")}</span></button>
+                            {reportFor === l.id && (
+                                <div className="absolute end-14 bottom-0 w-48 rounded-2xl bg-black/85 backdrop-blur p-2 flex flex-col gap-1" data-testid={`reel-report-menu-${l.id}`}>
+                                    {REEL_REPORT_REASONS.map((reason) => (
+                                        <button key={reason} data-testid={`reel-report-${l.id}-${reason}`}
+                                            onClick={() => reportReel(l, reason)}
+                                            className="text-start text-xs font-arabic px-3 py-2 rounded-xl hover:bg-white/15">
+                                            {tr(REPORT_REASON_LABELS[reason] || reason)}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                             <button onClick={() => goTo(active - 1)} disabled={active === 0} className="flex flex-col items-center gap-1 disabled:opacity-35" aria-label={tr("السابق")}><div className="w-11 h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center"><ChevronUp className="w-5 h-5" /></div></button>
                             <button onClick={() => setPaused((v) => !v)} className="flex flex-col items-center gap-1" aria-label={paused ? tr("تشغيل") : tr("إيقاف مؤقت")}><div className="w-11 h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center">{paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}</div></button>
                             <button onClick={() => setMuted(!muted)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center">{muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}</div></button>

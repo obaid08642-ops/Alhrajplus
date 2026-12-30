@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNavigate as rawUseNavigate, useSearchParams as rawUseSearchParams } from "react-router-dom";
 import { compressImageFile as rawCompressImageFile, captureVideoPoster as rawCaptureVideoPoster, validateVideo as rawValidateVideo } from "@/lib/mediaCompression";
@@ -16,8 +16,8 @@ import { Upload, X, Image as ImageIcon, Video, ChevronRight, Check, MapPin, Chev
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
-import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
+const MapCanvas = lazy(() => import("@/components/MapCanvas"));
+import { countryCenter } from "@/lib/reelsMap";
 import LocationPicker from "@/components/LocationPicker";
 import { ExpectedDaysLine } from "@/components/listings/ValuationPanel";
 import QualityScorePanel from "@/components/listings/QualityScore";
@@ -101,7 +101,7 @@ function cleanForm(raw) { const f = isObj(raw) ? raw : {}; const out = {}; const
   if (out.barter) { out.barter.want_category = safeKey(out.barter.want_category); out.barter.want_text = safeStr(out.barter.want_text, 500); out.barter.cash_difference = ["none","pay","receive","either"].includes(out.barter.cash_difference) ? out.barter.cash_difference : "none"; }
   out.rental_terms = isObj(get("rental_terms", null)) ? (deepForm(get("rental_terms", null)) || null) : null;
   if (out.rental_terms) { for (const k of ["min_days","max_days","min_condition_photos"]) if (k in out.rental_terms) out.rental_terms[k] = safeInt(out.rental_terms[k], 365); if ("deposit_amount" in out.rental_terms) out.rental_terms.deposit_amount = out.rental_terms.deposit_amount == null ? null : safeNum(out.rental_terms.deposit_amount); }
-  const sv = get("short_video", null); out.short_video = isObj(sv) && sv.enabled === true ? { enabled: true, duration_seconds: Math.min(600, Math.max(1, safeInt(sv.duration_seconds, 600) || 30)) } : null;
+  const sv = get("short_video", null); out.short_video = isObj(sv) && sv.enabled === true ? { enabled: true, duration_seconds: Math.min(60, Math.max(1, safeInt(sv.duration_seconds, 60) || 30)) } : null;
   const mo = get("min_offer_amount", ""); out.min_offer_amount = mo == null ? "" : (typeof mo === "number" && Number.isFinite(mo) ? String(mo) : safeStr(mo, 64));
   out.min_offer_visibility = get("min_offer_visibility", "public") === "private" ? "private" : "public";
   const pt = safeKey(get("post_type", "")); if (pt) out.post_type = pt;
@@ -2701,11 +2701,15 @@ export default function PostListing() {
                         <summary className="text-xs font-arabic font-bold text-[var(--primary)] cursor-pointer">{tr("تحديد أدق على الخريطة (اختياري)")}</summary>
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-2">{tr("الدبوس اختياري: اضغط على الخريطة أو استخدم زر الموقع الحالي")}</p>
                     <div className="h-64 sm:h-80 rounded-2xl overflow-hidden border border-[var(--border)] mt-2">
-                        <MapContainer center={[form.lat != null ? form.lat : 24.7136, form.lng != null ? form.lng : 46.6753]} zoom={form.lat != null ? 14 : 6} className="w-full h-full">
-                            <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; OpenStreetMap' />
-                            <ClickHandler onClick={(latlng) => { const lat = safeLat(latlng && latlng.lat), lng = safeLng(latlng && latlng.lng); if (lat == null || lng == null) return; pinManualRef.current = true; setForm((f) => ({ ...f, lat, lng })); }} />
-                            {form.lat != null && form.lng != null && <Marker position={[form.lat, form.lng]} /> }
-                        </MapContainer>
+                        <Suspense fallback={<div className="w-full h-full" aria-busy="true" />}>
+                            <MapCanvas
+                                center={form.lat != null && form.lng != null ? [form.lat, form.lng]
+                                    : (() => { const c = countryCenter(activeCountryCode); return c ? [c.lat, c.lng] : [24.7136, 46.6753]; })()}
+                                zoom={form.lat != null ? 14 : (countryCenter(activeCountryCode)?.zoom || 6)}
+                                items={form.lat != null && form.lng != null
+                                    ? [{ id: "pin", title: tr("موقع الإعلان"), lat: form.lat, lng: form.lng }] : []}
+                                onMapClick={(latlng) => { const lat = safeLat(latlng && latlng.lat), lng = safeLng(latlng && latlng.lng); if (lat == null || lng == null) return; pinManualRef.current = true; setForm((f) => ({ ...f, lat, lng })); }} />
+                        </Suspense>
                     </div>
                     {form.lat != null && <div className="text-xs text-[var(--success)] font-arabic-body">{tr("✓ تم تحديد الموقع")}</div>}
                     </details>
@@ -2954,8 +2958,8 @@ export default function PostListing() {
                             {form.short_video?.enabled && (
                                 <label className="block text-sm font-bold text-[var(--text)] mt-2">
                                     {tr("مدة الفيديو بالثواني")}
-                                    <input type="number" min="1" max="90" value={form.short_video.duration_seconds ?? 30}
-                                        onChange={(e) => setForm((f) => ({ ...f, short_video: { ...f.short_video, duration_seconds: safeInt(e && e.target ? e.target.value : 0, 600) } }))}
+                                    <input type="number" min="1" max="60" value={form.short_video.duration_seconds ?? 30}
+                                        onChange={(e) => setForm((f) => ({ ...f, short_video: { ...f.short_video, duration_seconds: Math.min(60, safeInt(e && e.target ? e.target.value : 0, 60)) } }))}
                                         className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                 </label>
                             )}
@@ -3119,11 +3123,6 @@ export default function PostListing() {
             </div>
         </div>
     );
-}
-
-function ClickHandler({ onClick }) {
-    useMapEvents({ click: (e) => { try { if (typeof onClick === "function") onClick(e && e.latlng ? e.latlng : null); } catch (_) {} } });
-    return null;
 }
 
 function EntryCard({ icon: Icon, label, sub, color, accent, border, onClick, testId }) {
