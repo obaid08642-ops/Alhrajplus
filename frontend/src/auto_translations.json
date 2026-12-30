@@ -28741,216 +28741,6 @@
     "bn": "এই কাজের আগে আপনাকে আপনার পরিচয় নিশ্চিত করতে হবে।",
     "fr": "Vous devez confirmer votre identité avant cette action."
   },
-  "إذا حُظر حسابك وترى أن القرار غير صحيح، اشرح السبب وسيُراجع استئنافك مجانًا.": {
-    "en": "If your account was banned and you believe the decision is wrong, explain why and your appeal will be reviewed free of charge.",
-    "ur": "اگر آپ کا اکاؤنٹ بند کر دیا گیا ہے اور آپ سمجھتے ہیں کہ فیصلہ غلط ہے تو وجہ بیان کریں؛ آپ کی اپیل کا مفت جائزہ لیا جائے گا۔",
-    "hi": "यदि आपका खाता प्रतिबंधित किया गया है और आपको लगता है कि निर्णय गलत है, तो कारण बताएं; आपकी अपील की निःशुल्क समीक्षा की जाएगी।",
-    "bn": "আপনার অ্যাকাউন্ট নিষিদ্ধ করা হলে এবং সিদ্ধান্তটি ভুল মনে হলে কারণ ব্যাখ্যা করুন; আপনার আপিল বিনামূল্যে পর্যালোচনা করা হবে।",
-    "fr": "Si votre compte a été banni et que vous estimez la décision incorrecte, expliquez pourquoi ; votre appel sera examiné gratuitement."
-  },
-  "إرفاق ملف": {
-    "en": "Attach a file",
-    "ur": "فائل منسلک کریں",
-    "hi": "फ़ाइल संलग्न करें",
-    "bn": "ফাইল সংযুক্ত করুন",
-    "fr": "Joindre un fichier"
-  },
-  "إسناد إليّ": {
-    "en": "Assign to me",
-    "ur": "مجھے تفویض کریں",
-    "hi": "मुझे सौंपें",
-    "bn": "আমাকে অর্পণ করুন",
-    "fr": "Me l'attribuer"
-  },
-  "إعادة فتح التذكرة": {
-    "en": "Reopen ticket",
-    "ur": "ٹکٹ دوبارہ کھولیں",
-    "hi": "टिकट फिर खोलें",
-    "bn": "টিকিট আবার খুলুন",
-    "fr": "Rouvrir le ticket"
-  },
-  "إغلاق التذكرة": {
-    "en": "Close ticket",
-    "ur": "ٹکٹ بند کریں",
-    "hi": "टिकट बंद करें",
-    "bn": "টিকিট বন্ধ করুন",
-    "fr": "Fermer le ticket"
-  },
-  "استئناف حظر الحساب": {
-    "en": "Account ban appeal",
-    "ur": "اکاؤنٹ پابندی کی اپیل",
-    "hi": "खाता प्रतिबंध अपील",
-    "bn": "অ্যাকাউন্ট নিষেধাজ্ঞার আপিল",
-    "fr": "Appel contre le bannissement du compte"
-  },
-  "استئنافات حظر الحساب": {
-    "en": "Account ban appeals",
-    "ur": "اکاؤنٹ پابندی کی اپیلیں",
-    "hi": "खाता प्रतिबंध अपीलें",
-    "bn": "অ্যাকাউন্ট নিষেধাজ্ঞার আপিলসমূহ",
-    "fr": "Appels contre les bannissements de compte"
-  },
-  "اشرح لماذا ترى أن الحظر غير صحيح": {
-    "en": "Explain why you believe the ban is wrong",
-    "ur": "بتائیں کہ آپ کے خیال میں پابندی کیوں غلط ہے",
-    "hi": "बताएं कि आपको प्रतिबंध गलत क्यों लगता है",
-    "bn": "নিষেধাজ্ঞা কেন ভুল মনে করেন তা ব্যাখ্যা করুন",
-    "fr": "Expliquez pourquoi vous estimez le bannissement incorrect"
-  },
-  "السلامة": {
-    "en": "Safety",
-    "ur": "حفاظت",
-    "hi": "सुरक्षा",
-    "bn": "নিরাপত্তা",
-    "fr": "Sécurité"
-  },
-  "المرفقات": {
-    "en": "Attachments",
-    "ur": "منسلکات",
-    "hi": "संलग्नक",
-    "bn": "সংযুক্তি",
-    "fr": "Pièces jointes"
-  },
-  "المسند إليه": {
-    "en": "Assignee",
-    "ur": "تفویض شدہ",
-    "hi": "सौंपा गया व्यक्ति",
-    "bn": "অর্পিত ব্যক্তি",
-    "fr": "Attribué à"
-  },
-  "بانتظار الدعم": {
-    "en": "Waiting for support",
-    "ur": "سپورٹ کے جواب کا انتظار",
-    "hi": "सहायता के उत्तर की प्रतीक्षा",
-    "bn": "সহায়তার উত্তরের অপেক্ষায়",
-    "fr": "En attente de l'assistance"
-  },
-  "بحث في التذاكر": {
-    "en": "Search tickets",
-    "ur": "ٹکٹ تلاش کریں",
-    "hi": "टिकट खोजें",
-    "bn": "টিকিট খুঁজুন",
-    "fr": "Rechercher des tickets"
-  },
-  "تجاوزت المهلة": {
-    "en": "Deadline exceeded",
-    "ur": "مہلت گزر گئی",
-    "hi": "समय-सीमा पार हो गई",
-    "bn": "সময়সীমা অতিক্রম করেছে",
-    "fr": "Délai dépassé"
-  },
-  "تصعيد": {
-    "en": "Escalate",
-    "ur": "اعلیٰ سطح پر بھیجیں",
-    "hi": "उच्च स्तर पर भेजें",
-    "bn": "ঊর্ধ্বতন পর্যায়ে পাঠান",
-    "fr": "Escalader"
-  },
-  "تم إرسال الاستئناف وسيُراجع من فريق الدعم": {
-    "en": "Your appeal has been sent and will be reviewed by the support team",
-    "ur": "آپ کی اپیل بھیج دی گئی ہے اور سپورٹ ٹیم اس کا جائزہ لے گی",
-    "hi": "आपकी अपील भेज दी गई है और सहायता टीम इसकी समीक्षा करेगी",
-    "bn": "আপনার আপিল পাঠানো হয়েছে এবং সহায়তা দল এটি পর্যালোচনা করবে",
-    "fr": "Votre appel a été envoyé et sera examiné par l'équipe d'assistance"
-  },
-  "تم رفض الاستئناف": {
-    "en": "Appeal rejected",
-    "ur": "اپیل مسترد کر دی گئی",
-    "hi": "अपील अस्वीकार कर दी गई",
-    "bn": "আপিল প্রত্যাখ্যান করা হয়েছে",
-    "fr": "Appel rejeté"
-  },
-  "تم قبول الاستئناف": {
-    "en": "Appeal approved",
-    "ur": "اپیل منظور کر لی گئی",
-    "hi": "अपील स्वीकृत कर ली गई",
-    "bn": "আপিল অনুমোদিত হয়েছে",
-    "fr": "Appel approuvé"
-  },
-  "حسابك نشط ولا يحتاج إلى استئناف.": {
-    "en": "Your account is active and does not need an appeal.",
-    "ur": "آپ کا اکاؤنٹ فعال ہے اور اسے اپیل کی ضرورت نہیں۔",
-    "hi": "आपका खाता सक्रिय है और अपील की आवश्यकता नहीं है।",
-    "bn": "আপনার অ্যাকাউন্ট সক্রিয় এবং আপিলের প্রয়োজন নেই।",
-    "fr": "Votre compte est actif et n'a pas besoin d'appel."
-  },
-  "حل وإغلاق": {
-    "en": "Resolve and close",
-    "ur": "حل کر کے بند کریں",
-    "hi": "समाधान करके बंद करें",
-    "bn": "সমাধান করে বন্ধ করুন",
-    "fr": "Résoudre et fermer"
-  },
-  "سبب الاستئناف": {
-    "en": "Reason for appeal",
-    "ur": "اپیل کی وجہ",
-    "hi": "अपील का कारण",
-    "bn": "আপিলের কারণ",
-    "fr": "Motif de l'appel"
-  },
-  "سجل الدخول أولاً برمز التحقق، وسيظهر لك رابط الاستئناف إذا كان حسابك محظورًا.": {
-    "en": "Sign in first with a verification code; if your account is banned, an appeal link will appear.",
-    "ur": "پہلے تصدیقی کوڈ سے سائن ان کریں؛ اگر آپ کا اکاؤنٹ بند ہے تو اپیل کا لنک ظاہر ہوگا۔",
-    "hi": "पहले सत्यापन कोड से साइन इन करें; यदि आपका खाता प्रतिबंधित है तो अपील लिंक दिखाई देगा।",
-    "bn": "প্রথমে যাচাইকরণ কোড দিয়ে সাইন ইন করুন; আপনার অ্যাকাউন্ট নিষিদ্ধ থাকলে আপিলের লিঙ্ক দেখা যাবে।",
-    "fr": "Connectez-vous d'abord avec un code de vérification ; si votre compte est banni, un lien d'appel apparaîtra."
-  },
-  "قبول الاستئناف وفك الحظر": {
-    "en": "Approve appeal and lift ban",
-    "ur": "اپیل منظور کر کے پابندی ختم کریں",
-    "hi": "अपील स्वीकृत करके प्रतिबंध हटाएं",
-    "bn": "আপিল অনুমোদন করে নিষেধাজ্ঞা তুলুন",
-    "fr": "Approuver l'appel et lever le bannissement"
-  },
-  "مرفق": {
-    "en": "Attachment",
-    "ur": "منسلکہ",
-    "hi": "संलग्नक",
-    "bn": "সংযুক্তি",
-    "fr": "Pièce jointe"
-  },
-  "مستوى التصعيد": {
-    "en": "Escalation level",
-    "ur": "اعلیٰ سطح پر بھیجنے کا درجہ",
-    "hi": "उच्च स्तर का दर्जा",
-    "bn": "ঊর্ধ্বতন পর্যায়ের স্তর",
-    "fr": "Niveau d'escalade"
-  },
-  "مشكلة تقنية": {
-    "en": "Technical issue",
-    "ur": "تکنیکی مسئلہ",
-    "hi": "तकनीकी समस्या",
-    "bn": "প্রযুক্তিগত সমস্যা",
-    "fr": "Problème technique"
-  },
-  "منخفض": {
-    "en": "Low",
-    "ur": "کم",
-    "hi": "कम",
-    "bn": "কম",
-    "fr": "Faible"
-  },
-  "مهلة أول رد": {
-    "en": "First-response deadline",
-    "ur": "پہلے جواب کی مہلت",
-    "hi": "पहले उत्तर की समय-सीमा",
-    "bn": "প্রথম উত্তরের সময়সীমা",
-    "fr": "Délai de première réponse"
-  },
-  "مهلة الحل": {
-    "en": "Resolution deadline",
-    "ur": "حل کی مہلت",
-    "hi": "समाधान की समय-सीमा",
-    "bn": "সমাধানের সময়সীমা",
-    "fr": "Délai de résolution"
-  },
-  "كل الإشعارات": {
-    "en": "All notifications",
-    "ur": "تمام اطلاعات",
-    "hi": "सभी सूचनाएं",
-    "bn": "সব বিজ্ঞপ্তি",
-    "fr": "Toutes les notifications"
-  },
   "هل تقصد؟": {
     "en": "Did you mean?",
     "ur": "کیا آپ کا مطلب ہے؟",
@@ -29342,6 +29132,678 @@
     "hi": "मेरे पिछले अनुरोध",
     "bn": "আমার আগের অনুরোধ",
     "fr": "Mes demandes précédentes"
+  },
+  "مزود بلاطات الخريطة غير مهيأ حاليًا": {
+    "en": "Map tile provider is not configured yet",
+    "ur": "نقشے کے ٹائل فراہم کنندہ کی ترتیب ابھی نہیں ہوئی",
+    "hi": "मानचित्र टाइल प्रदाता अभी कॉन्फ़िगर नहीं है",
+    "bn": "মানচিত্র টাইল প্রদানকারী এখনো কনফিগার করা হয়নি",
+    "fr": "Le fournisseur de tuiles de carte n'est pas encore configuré"
+  },
+  "تعذر تحميل بلاطات الخريطة": {
+    "en": "Could not load map tiles",
+    "ur": "نقشے کی ٹائلیں لوڈ نہیں ہو سکیں",
+    "hi": "मानचित्र टाइल लोड नहीं हो सके",
+    "bn": "মানচিত্রের টাইল লোড করা যায়নি",
+    "fr": "Impossible de charger les tuiles de la carte"
+  },
+  "موقع الإعلان": {
+    "en": "Listing location",
+    "ur": "اشتہار کا مقام",
+    "hi": "विज्ञापन का स्थान",
+    "bn": "বিজ্ঞাপনের অবস্থান",
+    "fr": "Emplacement de l'annonce"
+  },
+  "انتهت مهلة تحميل الفيديوهات، تحقق من الاتصال وحاول مجددًا": {
+    "en": "Loading videos timed out; check your connection and try again",
+    "ur": "ویڈیوز لوڈ ہونے کا وقت ختم ہو گیا؛ کنکشن چیک کر کے دوبارہ کوشش کریں",
+    "hi": "वीडियो लोड होने का समय समाप्त हो गया; कनेक्शन जांचकर फिर प्रयास करें",
+    "bn": "ভিডিও লোডের সময় শেষ; সংযোগ পরীক্ষা করে আবার চেষ্টা করুন",
+    "fr": "Le chargement des vidéos a expiré ; vérifiez votre connexion et réessayez"
+  },
+  "تم إرسال البلاغ": {
+    "en": "Report sent",
+    "ur": "رپورٹ بھیج دی گئی",
+    "hi": "रिपोर्ट भेज दी गई",
+    "bn": "রিপোর্ট পাঠানো হয়েছে",
+    "fr": "Signalement envoyé"
+  },
+  "تم حظر البائع": {
+    "en": "Seller blocked",
+    "ur": "بیچنے والے کو بلاک کر دیا گیا",
+    "hi": "विक्रेता को ब्लॉक कर दिया गया",
+    "bn": "বিক্রেতাকে ব্লক করা হয়েছে",
+    "fr": "Vendeur bloqué"
+  },
+  "تعذر حظر البائع": {
+    "en": "Could not block the seller",
+    "ur": "بیچنے والے کو بلاک نہیں کیا جا سکا",
+    "hi": "विक्रेता को ब्लॉक नहीं किया जा सका",
+    "bn": "বিক্রেতাকে ব্লক করা যায়নি",
+    "fr": "Impossible de bloquer le vendeur"
+  },
+  "كل المدن": {
+    "en": "All cities",
+    "ur": "تمام شہر",
+    "hi": "सभी शहर",
+    "bn": "সব শহর",
+    "fr": "Toutes les villes"
+  },
+  "لا توجد فيديوهات مطابقة لهذه الفلاتر": {
+    "en": "No videos match these filters",
+    "ur": "ان فلٹرز سے ملتی جلتی کوئی ویڈیو نہیں",
+    "hi": "इन फ़िल्टरों से मेल खाने वाले वीडियो नहीं हैं",
+    "bn": "এই ফিল্টারের সাথে মিলে এমন ভিডিও নেই",
+    "fr": "Aucune vidéo ne correspond à ces filtres"
+  },
+  "انتهت مهلة تحميل الخريطة، تحقق من الاتصال وحاول مجددًا": {
+    "en": "Loading the map timed out; check your connection and try again",
+    "ur": "نقشہ لوڈ ہونے کا وقت ختم ہو گیا؛ کنکشن چیک کر کے دوبارہ کوشش کریں",
+    "hi": "मानचित्र लोड होने का समय समाप्त हो गया; कनेक्शन जांचकर फिर प्रयास करें",
+    "bn": "মানচিত্র লোডের সময় শেষ; সংযোগ পরীক্ষা করে আবার চেষ্টা করুন",
+    "fr": "Le chargement de la carte a expiré ; vérifiez votre connexion et réessayez"
+  },
+  "توجد إعلانات نشطة لكن بلا إحداثيات بعد": {
+    "en": "There are active listings but none have coordinates yet",
+    "ur": "فعال اشتہارات موجود ہیں مگر ابھی کسی کے کوآرڈینیٹس نہیں",
+    "hi": "सक्रिय विज्ञापन हैं लेकिन अभी किसी के निर्देशांक नहीं हैं",
+    "bn": "সক্রিয় বিজ্ঞাপন আছে কিন্তু এখনো কোনোটির স্থানাঙ্ক নেই",
+    "fr": "Il y a des annonces actives mais aucune n'a encore de coordonnées"
+  },
+  "لا توجد إعلانات بإحداثيات مطابقة في هذه المنطقة": {
+    "en": "No listings with coordinates match in this area",
+    "ur": "اس علاقے میں کوآرڈینیٹس والے مماثل اشتہارات نہیں",
+    "hi": "इस क्षेत्र में निर्देशांक वाले मेल खाने वाले विज्ञापन नहीं हैं",
+    "bn": "এই এলাকায় স্থানাঙ্কসহ মিলে এমন বিজ্ঞাপন নেই",
+    "fr": "Aucune annonce avec coordonnées ne correspond dans cette zone"
+  },
+  "أدنى سعر": {
+    "en": "Minimum price",
+    "ur": "کم از کم قیمت",
+    "hi": "न्यूनतम मूल्य",
+    "bn": "সর্বনিম্ন দাম",
+    "fr": "Prix minimum"
+  },
+  "أعلى سعر": {
+    "en": "Maximum price",
+    "ur": "زیادہ سے زیادہ قیمت",
+    "hi": "अधिकतम मूल्य",
+    "bn": "সর্বোচ্চ দাম",
+    "fr": "Prix maximum"
+  },
+  "نطاق المسافة": {
+    "en": "Distance range",
+    "ur": "فاصلے کی حد",
+    "hi": "दूरी की सीमा",
+    "bn": "দূরত্বের পরিসর",
+    "fr": "Rayon de distance"
+  },
+  "كل المسافات": {
+    "en": "All distances",
+    "ur": "تمام فاصلے",
+    "hi": "सभी दूरियाँ",
+    "bn": "সব দূরত্ব",
+    "fr": "Toutes les distances"
+  },
+  "إعلانات بإحداثيات": {
+    "en": "Listings with coordinates",
+    "ur": "کوآرڈینیٹس والے اشتہارات",
+    "hi": "निर्देशांक वाले विज्ञापन",
+    "bn": "স্থানাঙ্কসহ বিজ্ঞাপন",
+    "fr": "Annonces avec coordonnées"
+  },
+  "لا توجد فيديوهات بعد": {
+    "en": "No videos yet",
+    "ur": "ابھی کوئی ویڈیو نہیں",
+    "hi": "अभी कोई वीडियो नहीं",
+    "bn": "এখনো কোনো ভিডিও নেই",
+    "fr": "Aucune vidéo pour le moment"
+  },
+  "إعلان على الخريطة": {
+    "en": "listings on the map",
+    "ur": "نقشے پر اشتہارات",
+    "hi": "मानचित्र पर विज्ञापन",
+    "bn": "মানচিত্রে বিজ্ঞাপন",
+    "fr": "annonces sur la carte"
+  },
+  "أدخل سيارتك وقيمتها كما تقدّرها": {
+    "en": "Enter your car and its value as you estimate it",
+    "ur": "اپنی گاڑی اور اس کی قیمت درج کریں جیسا آپ اندازہ لگاتے ہیں",
+    "hi": "अपनी कार और उसका मूल्य दर्ज करें जैसा आप अनुमान लगाते हैं",
+    "bn": "আপনার গাড়ি ও আপনার অনুমান অনুযায়ী এর মূল্য দিন",
+    "fr": "Saisissez votre voiture et sa valeur telle que vous l'estimez"
+  },
+  "تم إرسال طلب الاستبدال للبائع": {
+    "en": "Trade-in request sent to the seller",
+    "ur": "تبادلے کی درخواست بیچنے والے کو بھیج دی گئی",
+    "hi": "ट्रेड-इन अनुरोध विक्रेता को भेज दिया गया",
+    "bn": "বদলির অনুরোধ বিক্রেতাকে পাঠানো হয়েছে",
+    "fr": "Demande de reprise envoyée au vendeur"
+  },
+  "تعذر إرسال طلب الاستبدال": {
+    "en": "Could not send the trade-in request",
+    "ur": "تبادلے کی درخواست نہیں بھیجی جا سکی",
+    "hi": "ट्रेड-इन अनुरोध नहीं भेजा जा सका",
+    "bn": "বদলির অনুরোধ পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer la demande de reprise"
+  },
+  "استبدل سيارتك": {
+    "en": "Trade in your car",
+    "ur": "اپنی گاڑی کا تبادلہ کریں",
+    "hi": "अपनी कार का ट्रेड-इन करें",
+    "bn": "আপনার গাড়ি বদলি করুন",
+    "fr": "Reprenez votre voiture"
+  },
+  "اعرض سيارتك الحالية كجزء من الثمن. القيمة كما تصرّح بها أنت، والتقييم النهائي عند المعاينة.": {
+    "en": "Offer your current car as part of the price. The value is as you declare it; final valuation is at inspection.",
+    "ur": "اپنی موجودہ گاڑی قیمت کے حصے کے طور پر پیش کریں۔ قیمت آپ کے اعلان کے مطابق ہے؛ حتمی جانچ معائنے پر ہوگی۔",
+    "hi": "अपनी वर्तमान कार को मूल्य के हिस्से के रूप में पेश करें। मूल्य आपके घोषित अनुसार है; अंतिम मूल्यांकन निरीक्षण पर होगा।",
+    "bn": "আপনার বর্তমান গাড়িকে দামের অংশ হিসেবে দিন। মূল্য আপনার ঘোষণা অনুযায়ী; চূড়ান্ত মূল্যায়ন পরিদর্শনে হবে।",
+    "fr": "Proposez votre voiture actuelle en partie du prix. La valeur est celle que vous déclarez ; l'évaluation finale se fait à l'inspection."
+  },
+  "طلب استبدال": {
+    "en": "Trade-in request",
+    "ur": "تبادلے کی درخواست",
+    "hi": "ट्रेड-इन अनुरोध",
+    "bn": "বদলির অনুরোধ",
+    "fr": "Demande de reprise"
+  },
+  "سيارتك الحالية (الماركة والموديل والسنة)": {
+    "en": "Your current car (make, model, year)",
+    "ur": "آپ کی موجودہ گاڑی (برانڈ، ماڈل، سال)",
+    "hi": "आपकी वर्तमान कार (ब्रांड, मॉडल, वर्ष)",
+    "bn": "আপনার বর্তমান গাড়ি (ব্র্যান্ড, মডেল, বছর)",
+    "fr": "Votre voiture actuelle (marque, modèle, année)"
+  },
+  "القيمة التي تقدّرها لسيارتك": {
+    "en": "The value you estimate for your car",
+    "ur": "آپ کی گاڑی کی اندازاً قیمت",
+    "hi": "आपकी कार का अनुमानित मूल्य",
+    "bn": "আপনার গাড়ির অনুমানিক মূল্য",
+    "fr": "La valeur que vous estimez pour votre voiture"
+  },
+  "رسالة اختيارية للبائع": {
+    "en": "Optional message to the seller",
+    "ur": "بیچنے والے کے لیے اختیاری پیغام",
+    "hi": "विक्रेता के लिए वैकल्पिक संदेश",
+    "bn": "বিক্রেতার জন্য ঐচ্ছিক বার্তা",
+    "fr": "Message facultatif au vendeur"
+  },
+  "إرسال طلب الاستبدال": {
+    "en": "Send trade-in request",
+    "ur": "تبادلے کی درخواست بھیجیں",
+    "hi": "ट्रेड-इन अनुरोध भेजें",
+    "bn": "বদলির অনুরোধ পাঠান",
+    "fr": "Envoyer la demande de reprise"
+  },
+  "الفرق التقديري": {
+    "en": "Estimated difference",
+    "ur": "اندازاً فرق",
+    "hi": "अनुमानित अंतर",
+    "bn": "আনুমানিক পার্থক্য",
+    "fr": "Différence estimée"
+  },
+  "سيتواصل معك البائع إن قبل العرض مبدئياً.": {
+    "en": "The seller will contact you if they initially accept the offer.",
+    "ur": "اگر بیچنے والا ابتدائی طور پر پیشکش قبول کرے تو وہ آپ سے رابطہ کرے گا۔",
+    "hi": "यदि विक्रेता प्रारंभ में प्रस्ताव स्वीकार करता है तो वह आपसे संपर्क करेगा।",
+    "bn": "বিক্রেতা প্রাথমিকভাবে প্রস্তাব গ্রহণ করলে আপনার সাথে যোগাযোগ করবেন।",
+    "fr": "Le vendeur vous contactera s'il accepte initialement l'offre."
+  },
+  "أدخل اسم الشركة": {
+    "en": "Enter the company name",
+    "ur": "کمپنی کا نام درج کریں",
+    "hi": "कंपनी का नाम दर्ज करें",
+    "bn": "কোম্পানির নাম দিন",
+    "fr": "Saisissez le nom de l'entreprise"
+  },
+  "تم حفظ ملف صاحب العمل": {
+    "en": "Employer profile saved",
+    "ur": "آجر کا پروفائل محفوظ ہو گیا",
+    "hi": "नियोक्ता प्रोफ़ाइल सहेजी गई",
+    "bn": "নিয়োগকর্তার প্রোফাইল সংরক্ষিত হয়েছে",
+    "fr": "Profil employeur enregistré"
+  },
+  "تعذر حفظ ملف صاحب العمل": {
+    "en": "Could not save the employer profile",
+    "ur": "آجر کا پروفائل محفوظ نہیں ہو سکا",
+    "hi": "नियोक्ता प्रोफ़ाइल सहेजी नहीं जा सकी",
+    "bn": "নিয়োগকর্তার প্রোফাইল সংরক্ষণ করা যায়নি",
+    "fr": "Impossible d'enregistrer le profil employeur"
+  },
+  "حذف ملف صاحب العمل؟ لن تُحذف إعلانات الوظائف المنشورة.": {
+    "en": "Delete the employer profile? Published job listings will not be deleted.",
+    "ur": "آجر کا پروفائل حذف کریں؟ شائع شدہ ملازمت کے اشتہارات حذف نہیں ہوں گے۔",
+    "hi": "नियोक्ता प्रोफ़ाइल हटाएं? प्रकाशित नौकरी विज्ञापन नहीं हटेंगे।",
+    "bn": "নিয়োগকর্তার প্রোফাইল মুছবেন? প্রকাশিত চাকরির বিজ্ঞাপন মুছবে না।",
+    "fr": "Supprimer le profil employeur ? Les offres d'emploi publiées ne seront pas supprimées."
+  },
+  "تم حذف ملف صاحب العمل": {
+    "en": "Employer profile deleted",
+    "ur": "آجر کا پروفائل حذف ہو گیا",
+    "hi": "नियोक्ता प्रोफ़ाइल हटा दी गई",
+    "bn": "নিয়োগকর্তার প্রোফাইল মোছা হয়েছে",
+    "fr": "Profil employeur supprimé"
+  },
+  "تعذر حذف ملف صاحب العمل": {
+    "en": "Could not delete the employer profile",
+    "ur": "آجر کا پروفائل حذف نہیں ہو سکا",
+    "hi": "नियोक्ता प्रोफ़ाइल हटाई नहीं जा सकी",
+    "bn": "নিয়োগকর্তার প্রোফাইল মোছা যায়নি",
+    "fr": "Impossible de supprimer le profil employeur"
+  },
+  "ملف صاحب العمل": {
+    "en": "Employer profile",
+    "ur": "آجر کا پروفائل",
+    "hi": "नियोक्ता प्रोफ़ाइल",
+    "bn": "নিয়োগকর্তার প্রোফাইল",
+    "fr": "Profil employeur"
+  },
+  "بطاقة شركتك كما تعلنها أنت، وتظهر مع إعلانات الوظائف. الحفظ لا يعني توثيقاً من المنصة.": {
+    "en": "Your company card as you declare it, shown with job listings. Saving does not mean platform verification.",
+    "ur": "آپ کی کمپنی کا کارڈ جیسا آپ اعلان کرتے ہیں، ملازمت کے اشتہارات کے ساتھ ظاہر ہوتا ہے۔ محفوظ کرنا پلیٹ فارم کی تصدیق نہیں ہے۔",
+    "hi": "आपका कंपनी कार्ड जैसा आप घोषित करते हैं, नौकरी विज्ञापनों के साथ दिखता है। सहेजने का अर्थ प्लेटफ़ॉर्म सत्यापन नहीं है।",
+    "bn": "আপনার কোম্পানির কার্ড আপনার ঘোষণা অনুযায়ী, চাকরির বিজ্ঞাপনের সাথে দেখায়। সংরক্ষণ মানে প্ল্যাটফর্ম যাচাই নয়।",
+    "fr": "La carte de votre entreprise telle que vous la déclarez, affichée avec les offres d'emploi. L'enregistrement ne vaut pas vérification par la plateforme."
+  },
+  "نبذة عن الشركة": {
+    "en": "About the company",
+    "ur": "کمپنی کے بارے میں",
+    "hi": "कंपनी के बारे में",
+    "bn": "কোম্পানি সম্পর্কে",
+    "fr": "À propos de l'entreprise"
+  },
+  "حفظ الملف": {
+    "en": "Save profile",
+    "ur": "پروفائل محفوظ کریں",
+    "hi": "प्रोफ़ाइल सहेजें",
+    "bn": "প্রোফাইল সংরক্ষণ করুন",
+    "fr": "Enregistrer le profil"
+  },
+  "الإعلانات المحذوفة قابلة للاستعادة خلال 30 يوماً من الحذف، ثم تُحذف نهائياً مع وسائطها.": {
+    "en": "Deleted listings can be restored within 30 days, then are permanently deleted with their media.",
+    "ur": "حذف شدہ اشتہارات 30 دن کے اندر بحال کیے جا سکتے ہیں، پھر میڈیا سمیت مستقل حذف ہو جاتے ہیں۔",
+    "hi": "हटाए गए विज्ञापन 30 दिनों के भीतर बहाल किए जा सकते हैं, फिर मीडिया सहित स्थायी रूप से हट जाते हैं।",
+    "bn": "মোছা বিজ্ঞাপন ৩০ দিনের মধ্যে ফেরত আনা যায়, তারপর মিডিয়াসহ স্থায়ীভাবে মুছে যায়।",
+    "fr": "Les annonces supprimées peuvent être restaurées sous 30 jours, puis sont définitivement supprimées avec leurs médias."
+  },
+  "استعادة من الأرشيف": {
+    "en": "Restore from archive",
+    "ur": "آرکائیو سے بحال کریں",
+    "hi": "संग्रह से बहाल करें",
+    "bn": "আর্কাইভ থেকে ফেরত আনুন",
+    "fr": "Restaurer depuis les archives"
+  },
+  "استعادة الإعلان": {
+    "en": "Restore listing",
+    "ur": "اشتہار بحال کریں",
+    "hi": "विज्ञापन बहाल करें",
+    "bn": "বিজ্ঞাপন ফেরত আনুন",
+    "fr": "Restaurer l'annonce"
+  },
+  "أرشفة": {
+    "en": "Archive",
+    "ur": "آرکائیو",
+    "hi": "संग्रह",
+    "bn": "আর্কাইভ",
+    "fr": "Archiver"
+  },
+  "نسخ الإعلان": {
+    "en": "Copy listing",
+    "ur": "اشتہار کی نقل",
+    "hi": "विज्ञापन की प्रतिलिपि",
+    "bn": "বিজ্ঞাপন কপি করুন",
+    "fr": "Copier l'annonce"
+  },
+  "قابل للاستعادة حتى": {
+    "en": "Restorable until",
+    "ur": "بحالی کی آخری تاریخ",
+    "hi": "बहाली की अंतिम तिथि",
+    "bn": "ফেরত আনার শেষ তারিখ",
+    "fr": "Restaurable jusqu'au"
+  },
+  "ماذا تريد أن تفعل بهذا الإعلان؟ الحذف قابل للاستعادة خلال 30 يوماً من إعلاناتي.": {
+    "en": "What do you want to do with this listing? Deletion can be undone within 30 days from My listings.",
+    "ur": "اس اشتہار کے ساتھ آپ کیا کرنا چاہتے ہیں؟ حذف میرے اشتہارات سے 30 دن کے اندر واپس لیا جا سکتا ہے۔",
+    "hi": "इस विज्ञापन के साथ आप क्या करना चाहते हैं? हटाना मेरे विज्ञापनों से 30 दिनों के भीतर वापस लिया जा सकता है।",
+    "bn": "এই বিজ্ঞাপন দিয়ে কী করতে চান? মোছা আমার বিজ্ঞাপন থেকে ৩০ দিনের মধ্যে ফেরত নেওয়া যায়।",
+    "fr": "Que voulez-vous faire de cette annonce ? La suppression peut être annulée sous 30 jours depuis Mes annonces."
+  },
+  "استعادة الإعلان من الأرشيف؟ قد يعود للمراجعة قبل الظهور.": {
+    "en": "Restore the listing from archive? It may return to review before appearing.",
+    "ur": "اشتہار آرکائیو سے بحال کریں؟ ظاہر ہونے سے پہلے جائزے میں واپس جا سکتا ہے۔",
+    "hi": "विज्ञापन संग्रह से बहाल करें? दिखने से पहले समीक्षा में लौट सकता है।",
+    "bn": "বিজ্ঞাপন আর্কাইভ থেকে ফেরত আনবেন? দেখানোর আগে পর্যালোচনায় ফিরতে পারে।",
+    "fr": "Restaurer l'annonce des archives ? Elle peut repasser en révision avant d'apparaître."
+  },
+  "أرشفة الإعلان؟ سيختفي من القوائم ويمكنك استعادته أي وقت.": {
+    "en": "Archive the listing? It will disappear from lists and you can restore it anytime.",
+    "ur": "اشتہار آرکائیو کریں؟ یہ فہرستوں سے غائب ہو جائے گا اور آپ کسی وقت بحال کر سکتے ہیں۔",
+    "hi": "विज्ञापन संग्रहित करें? यह सूचियों से गायब हो जाएगा और आप कभी भी बहाल कर सकते हैं।",
+    "bn": "বিজ্ঞাপন আর্কাইভ করবেন? এটি তালিকা থেকে অদৃশ্য হবে এবং যেকোনো সময় ফেরত আনা যাবে।",
+    "fr": "Archiver l'annonce ? Elle disparaîtra des listes et vous pourrez la restaurer à tout moment."
+  },
+  "تمت استعادة الإعلان": {
+    "en": "Listing restored",
+    "ur": "اشتہار بحال ہو گیا",
+    "hi": "विज्ञापन बहाल हो गया",
+    "bn": "বিজ্ঞাপন ফেরত আনা হয়েছে",
+    "fr": "Annonce restaurée"
+  },
+  "تمت أرشفة الإعلان": {
+    "en": "Listing archived",
+    "ur": "اشتہار آرکائیو ہو گیا",
+    "hi": "विज्ञापन संग्रहित हो गया",
+    "bn": "বিজ্ঞাপন আর্কাইভ হয়েছে",
+    "fr": "Annonce archivée"
+  },
+  "نسخ الإعلان كإعلان جديد؟ سيمر النسخ بالمراجعة قبل النشر.": {
+    "en": "Copy the listing as a new listing? The copy will go through review before publishing.",
+    "ur": "اشتہار کو نئے اشتہار کے طور پر نقل کریں؟ نقل اشاعت سے پہلے جائزے سے گزرے گی۔",
+    "hi": "विज्ञापन को नए विज्ञापन के रूप में कॉपी करें? प्रतिलिपि प्रकाशन से पहले समीक्षा से गुजरेगी।",
+    "bn": "বিজ্ঞাপনকে নতুন বিজ্ঞাপন হিসেবে কপি করবেন? কপি প্রকাশের আগে পর্যালোচনায় যাবে।",
+    "fr": "Copier l'annonce comme nouvelle annonce ? La copie passera en révision avant publication."
+  },
+  "تم نسخ الإعلان وهو قيد المراجعة": {
+    "en": "Listing copied and under review",
+    "ur": "اشتہار نقل ہو گیا اور جائزے میں ہے",
+    "hi": "विज्ञापन कॉपी हो गया और समीक्षा में है",
+    "bn": "বিজ্ঞাপন কপি হয়েছে এবং পর্যালোচনায় আছে",
+    "fr": "Annonce copiée et en révision"
+  },
+  "تعذر نسخ الإعلان": {
+    "en": "Could not copy the listing",
+    "ur": "اشتہار نقل نہیں ہو سکا",
+    "hi": "विज्ञापन कॉपी नहीं हो सका",
+    "bn": "বিজ্ঞাপন কপি করা যায়নি",
+    "fr": "Impossible de copier l'annonce"
+  },
+  "تعليق سابق": {
+    "en": "Previous comment",
+    "ur": "پچھلا تبصرہ",
+    "hi": "पिछली टिप्पणी",
+    "bn": "আগের মন্তব্য",
+    "fr": "Commentaire précédent"
+  },
+  "تحميل المزيد من التعليقات": {
+    "en": "Load more comments",
+    "ur": "مزید تبصرے لوڈ کریں",
+    "hi": "और टिप्पणियाँ लोड करें",
+    "bn": "আরও মন্তব্য লোড করুন",
+    "fr": "Charger plus de commentaires"
+  },
+  "وصلت للحد الأقصى: 30 صورة للإعلان": {
+    "en": "You reached the maximum: 30 photos per listing",
+    "ur": "آپ حد تک پہنچ گئے: فی اشتہار 30 تصاویر",
+    "hi": "आप अधिकतम तक पहुँच गए: प्रति विज्ञापन 30 फ़ोटो",
+    "bn": "আপনি সর্বোচ্চে পৌঁছেছেন: প্রতি বিজ্ঞাপনে ৩০টি ছবি",
+    "fr": "Vous avez atteint le maximum : 30 photos par annonce"
+  },
+  "وصلت للحد الأقصى: 5 فيديوهات للإعلان": {
+    "en": "You reached the maximum: 5 videos per listing",
+    "ur": "آپ حد تک پہنچ گئے: فی اشتہار 5 ویڈیوز",
+    "hi": "आप अधिकतम तक पहुँच गए: प्रति विज्ञापन 5 वीडियो",
+    "bn": "আপনি সর্বোচ্চে পৌঁছেছেন: প্রতি বিজ্ঞাপনে ৫টি ভিডিও",
+    "fr": "Vous avez atteint le maximum : 5 vidéos par annonce"
+  },
+  "الحد الأقصى 30 صورة — سيتم رفع ما يكفي فقط": {
+    "en": "Maximum 30 photos — only enough will be uploaded",
+    "ur": "زیادہ سے زیادہ 30 تصاویر — صرف کافی اپ لوڈ ہوں گی",
+    "hi": "अधिकतम 30 फ़ोटो — केवल पर्याप्त अपलोड होंगी",
+    "bn": "সর্বোচ্চ ৩০টি ছবি — শুধু প্রয়োজনীয় আপলোড হবে",
+    "fr": "Maximum 30 photos — seules les nécessaires seront téléversées"
+  },
+  "الحد الأقصى 5 فيديوهات — سيتم رفع ما يكفي فقط": {
+    "en": "Maximum 5 videos — only enough will be uploaded",
+    "ur": "زیادہ سے زیادہ 5 ویڈیوز — صرف کافی اپ لوڈ ہوں گی",
+    "hi": "अधिकतम 5 वीडियो — केवल पर्याप्त अपलोड होंगे",
+    "bn": "সর্বোচ্চ ৫টি ভিডিও — শুধু প্রয়োজনীয় আপলোড হবে",
+    "fr": "Maximum 5 vidéos — seules les nécessaires seront téléversées"
+  },
+  "تعذرت معالجة الصورة على الجهاز لحذف بيانات الموقع منها، فتم إيقاف الإرسال حمايةً لخصوصيتك. حدّث التطبيق وحاول مجدداً.": {
+    "en": "The photo could not be processed on-device to remove location data, so sending was stopped to protect your privacy. Update the app and try again.",
+    "ur": "آلے پر تصویر سے مقام کا ڈیٹا حذف کرنے کی پروسیسنگ نہیں ہو سکی، اس لیے آپ کی پرائیویسی کے لیے بھیجنا روک دیا گیا۔ ایپ اپ ڈیٹ کر کے دوبارہ کوشش کریں۔",
+    "hi": "डिवाइस पर फ़ोटो से स्थान डेटा हटाने की प्रक्रिया नहीं हो सकी, इसलिए आपकी गोपनीयता के लिए भेजना रोक दिया गया। ऐप अपडेट करके फिर प्रयास करें।",
+    "bn": "ডিভাইসে ছবি থেকে অবস্থানের তথ্য মুছতে প্রক্রিয়া করা যায়নি, তাই আপনার গোপনীয়তার জন্য পাঠানো বন্ধ করা হয়েছে। অ্যাপ আপডেট করে আবার চেষ্টা করুন।",
+    "fr": "La photo n'a pas pu être traitée sur l'appareil pour retirer les données de localisation ; l'envoi a été arrêté pour protéger votre vie privée. Mettez à jour l'application et réessayez."
+  },
+  "تعذرت معالجة الصورة على الجهاز لحذف بيانات الموقع منها، فتم إيقاف الرفع حمايةً لخصوصيتك. حدّث التطبيق وحاول مجدداً.": {
+    "en": "The photo could not be processed on-device to remove location data, so uploading was stopped to protect your privacy. Update the app and try again.",
+    "ur": "آلے پر تصویر سے مقام کا ڈیٹا حذف کرنے کی پروسیسنگ نہیں ہو سکی، اس لیے آپ کی پرائیویسی کے لیے اپ لوڈ روک دیا گیا۔ ایپ اپ ڈیٹ کر کے دوبارہ کوشش کریں۔",
+    "hi": "डिवाइस पर फ़ोटो से स्थान डेटा हटाने की प्रक्रिया नहीं हो सकी, इसलिए आपकी गोपनीयता के लिए अपलोड रोक दिया गया। ऐप अपडेट करके फिर प्रयास करें।",
+    "bn": "ডিভাইসে ছবি থেকে অবস্থানের তথ্য মুছতে প্রক্রিয়া করা যায়নি, তাই আপনার গোপনীয়তার জন্য আপলোড বন্ধ করা হয়েছে। অ্যাপ আপডেট করে আবার চেষ্টা করুন।",
+    "fr": "La photo n'a pas pu être traitée sur l'appareil pour retirer les données de localisation ; le téléversement a été arrêté pour protéger votre vie privée. Mettez à jour l'application et réessayez."
+  },
+  "استعادة": {
+    "en": "Restore",
+    "ur": "بحال کریں",
+    "hi": "बहाल करें",
+    "bn": "ফেরত আনুন",
+    "fr": "Restaurer"
+  },
+  "ماذا تريد أن تفعل بهذا الإعلان؟": {
+    "en": "What do you want to do with this listing?",
+    "ur": "اس اشتہار کے ساتھ آپ کیا کرنا چاہتے ہیں؟",
+    "hi": "इस विज्ञापन के साथ आप क्या करना चाहते हैं?",
+    "bn": "এই বিজ্ঞাপন দিয়ে কী করতে চান?",
+    "fr": "Que voulez-vous faire de cette annonce ?"
+  },
+  "الحذف قابل للاستعادة خلال 30 يوماً من إعلاناتي.": {
+    "en": "Deletion can be undone within 30 days from My listings.",
+    "ur": "حذف میرے اشتہارات سے 30 دن کے اندر واپس لیا جا سکتا ہے۔",
+    "hi": "हटाना मेरे विज्ञापनों से 30 दिनों के भीतर वापस लिया जा सकता है।",
+    "bn": "মোছা আমার বিজ্ঞাপন থেকে ৩০ দিনের মধ্যে ফেরত নেওয়া যায়।",
+    "fr": "La suppression peut être annulée sous 30 jours depuis Mes annonces."
+  },
+  "إذا حُظر حسابك وترى أن القرار غير صحيح، اشرح السبب وسيُراجع استئنافك مجانًا.": {
+    "en": "If your account was banned and you believe the decision is wrong, explain why and your appeal will be reviewed free of charge.",
+    "ur": "اگر آپ کا اکاؤنٹ بند کر دیا گیا ہے اور آپ سمجھتے ہیں کہ فیصلہ غلط ہے تو وجہ بیان کریں؛ آپ کی اپیل کا مفت جائزہ لیا جائے گا۔",
+    "hi": "यदि आपका खाता प्रतिबंधित किया गया है और आपको लगता है कि निर्णय गलत है, तो कारण बताएं; आपकी अपील की निःशुल्क समीक्षा की जाएगी।",
+    "bn": "আপনার অ্যাকাউন্ট নিষিদ্ধ করা হলে এবং সিদ্ধান্তটি ভুল মনে হলে কারণ ব্যাখ্যা করুন; আপনার আপিল বিনামূল্যে পর্যালোচনা করা হবে।",
+    "fr": "Si votre compte a été banni et que vous estimez la décision incorrecte, expliquez pourquoi ; votre appel sera examiné gratuitement."
+  },
+  "إرفاق ملف": {
+    "en": "Attach a file",
+    "ur": "فائل منسلک کریں",
+    "hi": "फ़ाइल संलग्न करें",
+    "bn": "ফাইল সংযুক্ত করুন",
+    "fr": "Joindre un fichier"
+  },
+  "إسناد إليّ": {
+    "en": "Assign to me",
+    "ur": "مجھے تفویض کریں",
+    "hi": "मुझे सौंपें",
+    "bn": "আমাকে অর্পণ করুন",
+    "fr": "Me l'attribuer"
+  },
+  "إعادة فتح التذكرة": {
+    "en": "Reopen ticket",
+    "ur": "ٹکٹ دوبارہ کھولیں",
+    "hi": "टिकट फिर खोलें",
+    "bn": "টিকিট আবার খুলুন",
+    "fr": "Rouvrir le ticket"
+  },
+  "إغلاق التذكرة": {
+    "en": "Close ticket",
+    "ur": "ٹکٹ بند کریں",
+    "hi": "टिकट बंद करें",
+    "bn": "টিকিট বন্ধ করুন",
+    "fr": "Fermer le ticket"
+  },
+  "استئناف حظر الحساب": {
+    "en": "Account ban appeal",
+    "ur": "اکاؤنٹ پابندی کی اپیل",
+    "hi": "खाता प्रतिबंध अपील",
+    "bn": "অ্যাকাউন্ট নিষেধাজ্ঞার আপিল",
+    "fr": "Appel contre le bannissement du compte"
+  },
+  "استئنافات حظر الحساب": {
+    "en": "Account ban appeals",
+    "ur": "اکاؤنٹ پابندی کی اپیلیں",
+    "hi": "खाता प्रतिबंध अपीलें",
+    "bn": "অ্যাকাউন্ট নিষেধাজ্ঞার আপিলসমূহ",
+    "fr": "Appels contre les bannissements de compte"
+  },
+  "اشرح لماذا ترى أن الحظر غير صحيح": {
+    "en": "Explain why you believe the ban is wrong",
+    "ur": "بتائیں کہ آپ کے خیال میں پابندی کیوں غلط ہے",
+    "hi": "बताएं कि आपको प्रतिबंध गलत क्यों लगता है",
+    "bn": "নিষেধাজ্ঞা কেন ভুল মনে করেন তা ব্যাখ্যা করুন",
+    "fr": "Expliquez pourquoi vous estimez le bannissement incorrect"
+  },
+  "السلامة": {
+    "en": "Safety",
+    "ur": "حفاظت",
+    "hi": "सुरक्षा",
+    "bn": "নিরাপত্তা",
+    "fr": "Sécurité"
+  },
+  "المرفقات": {
+    "en": "Attachments",
+    "ur": "منسلکات",
+    "hi": "संलग्नक",
+    "bn": "সংযুক্তি",
+    "fr": "Pièces jointes"
+  },
+  "المسند إليه": {
+    "en": "Assignee",
+    "ur": "تفویض شدہ",
+    "hi": "सौंपा गया व्यक्ति",
+    "bn": "অর্পিত ব্যক্তি",
+    "fr": "Attribué à"
+  },
+  "بانتظار الدعم": {
+    "en": "Waiting for support",
+    "ur": "سپورٹ کے جواب کا انتظار",
+    "hi": "सहायता के उत्तर की प्रतीक्षा",
+    "bn": "সহায়তার উত্তরের অপেক্ষায়",
+    "fr": "En attente de l'assistance"
+  },
+  "بحث في التذاكر": {
+    "en": "Search tickets",
+    "ur": "ٹکٹ تلاش کریں",
+    "hi": "टिकट खोजें",
+    "bn": "টিকিট খুঁজুন",
+    "fr": "Rechercher des tickets"
+  },
+  "تجاوزت المهلة": {
+    "en": "Deadline exceeded",
+    "ur": "مہلت گزر گئی",
+    "hi": "समय-सीमा पार हो गई",
+    "bn": "সময়সীমা অতিক্রম করেছে",
+    "fr": "Délai dépassé"
+  },
+  "تصعيد": {
+    "en": "Escalate",
+    "ur": "اعلیٰ سطح پر بھیجیں",
+    "hi": "उच्च स्तर पर भेजें",
+    "bn": "ঊর্ধ্বতন পর্যায়ে পাঠান",
+    "fr": "Escalader"
+  },
+  "تم إرسال الاستئناف وسيُراجع من فريق الدعم": {
+    "en": "Your appeal has been sent and will be reviewed by the support team",
+    "ur": "آپ کی اپیل بھیج دی گئی ہے اور سپورٹ ٹیم اس کا جائزہ لے گی",
+    "hi": "आपकी अपील भेज दी गई है और सहायता टीम इसकी समीक्षा करेगी",
+    "bn": "আপনার আপিল পাঠানো হয়েছে এবং সহায়তা দল এটি পর্যালোচনা করবে",
+    "fr": "Votre appel a été envoyé et sera examiné par l'équipe d'assistance"
+  },
+  "تم رفض الاستئناف": {
+    "en": "Appeal rejected",
+    "ur": "اپیل مسترد کر دی گئی",
+    "hi": "अपील अस्वीकार कर दी गई",
+    "bn": "আপিল প্রত্যাখ্যান করা হয়েছে",
+    "fr": "Appel rejeté"
+  },
+  "تم قبول الاستئناف": {
+    "en": "Appeal approved",
+    "ur": "اپیل منظور کر لی گئی",
+    "hi": "अपील स्वीकृत कर ली गई",
+    "bn": "আপিল অনুমোদিত হয়েছে",
+    "fr": "Appel approuvé"
+  },
+  "حسابك نشط ولا يحتاج إلى استئناف.": {
+    "en": "Your account is active and does not need an appeal.",
+    "ur": "آپ کا اکاؤنٹ فعال ہے اور اسے اپیل کی ضرورت نہیں۔",
+    "hi": "आपका खाता सक्रिय है और अपील की आवश्यकता नहीं है।",
+    "bn": "আপনার অ্যাকাউন্ট সক্রিয় এবং আপিলের প্রয়োজন নেই।",
+    "fr": "Votre compte est actif et n'a pas besoin d'appel."
+  },
+  "حل وإغلاق": {
+    "en": "Resolve and close",
+    "ur": "حل کر کے بند کریں",
+    "hi": "समाधान करके बंद करें",
+    "bn": "সমাধান করে বন্ধ করুন",
+    "fr": "Résoudre et fermer"
+  },
+  "سبب الاستئناف": {
+    "en": "Reason for appeal",
+    "ur": "اپیل کی وجہ",
+    "hi": "अपील का कारण",
+    "bn": "আপিলের কারণ",
+    "fr": "Motif de l'appel"
+  },
+  "سجل الدخول أولاً برمز التحقق، وسيظهر لك رابط الاستئناف إذا كان حسابك محظورًا.": {
+    "en": "Sign in first with a verification code; if your account is banned, an appeal link will appear.",
+    "ur": "پہلے تصدیقی کوڈ سے سائن ان کریں؛ اگر آپ کا اکاؤنٹ بند ہے تو اپیل کا لنک ظاہر ہوگا۔",
+    "hi": "पहले सत्यापन कोड से साइन इन करें; यदि आपका खाता प्रतिबंधित है तो अपील लिंक दिखाई देगा।",
+    "bn": "প্রথমে যাচাইকরণ কোড দিয়ে সাইন ইন করুন; আপনার অ্যাকাউন্ট নিষিদ্ধ থাকলে আপিলের লিঙ্ক দেখা যাবে।",
+    "fr": "Connectez-vous d'abord avec un code de vérification ; si votre compte est banni, un lien d'appel apparaîtra."
+  },
+  "قبول الاستئناف وفك الحظر": {
+    "en": "Approve appeal and lift ban",
+    "ur": "اپیل منظور کر کے پابندی ختم کریں",
+    "hi": "अपील स्वीकृत करके प्रतिबंध हटाएं",
+    "bn": "আপিল অনুমোদন করে নিষেধাজ্ঞা তুলুন",
+    "fr": "Approuver l'appel et lever le bannissement"
+  },
+  "مرفق": {
+    "en": "Attachment",
+    "ur": "منسلکہ",
+    "hi": "संलग्नक",
+    "bn": "সংযুক্তি",
+    "fr": "Pièce jointe"
+  },
+  "مستوى التصعيد": {
+    "en": "Escalation level",
+    "ur": "اعلیٰ سطح پر بھیجنے کا درجہ",
+    "hi": "उच्च स्तर का दर्जा",
+    "bn": "ঊর্ধ্বতন পর্যায়ের স্তর",
+    "fr": "Niveau d'escalade"
+  },
+  "مشكلة تقنية": {
+    "en": "Technical issue",
+    "ur": "تکنیکی مسئلہ",
+    "hi": "तकनीकी समस्या",
+    "bn": "প্রযুক্তিগত সমস্যা",
+    "fr": "Problème technique"
+  },
+  "منخفض": {
+    "en": "Low",
+    "ur": "کم",
+    "hi": "कम",
+    "bn": "কম",
+    "fr": "Faible"
+  },
+  "مهلة أول رد": {
+    "en": "First-response deadline",
+    "ur": "پہلے جواب کی مہلت",
+    "hi": "पहले उत्तर की समय-सीमा",
+    "bn": "প্রথম উত্তরের সময়সীমা",
+    "fr": "Délai de première réponse"
+  },
+  "مهلة الحل": {
+    "en": "Resolution deadline",
+    "ur": "حل کی مہلت",
+    "hi": "समाधान की समय-सीमा",
+    "bn": "সমাধানের সময়সীমা",
+    "fr": "Délai de résolution"
+  },
+  "كل الإشعارات": {
+    "en": "All notifications",
+    "ur": "تمام اطلاعات",
+    "hi": "सभी सूचनाएं",
+    "bn": "সব বিজ্ঞপ্তি",
+    "fr": "Toutes les notifications"
   },
   "انتهت حصة الذكاء الاصطناعي اليوم — أكمل النشر يدويًا مجانًا": {
     "en": "Today's AI quota is used up — continue posting manually for free",
