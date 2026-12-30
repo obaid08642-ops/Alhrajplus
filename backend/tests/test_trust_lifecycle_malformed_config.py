@@ -48,7 +48,7 @@ def test_fractional_and_malformed_lifetime_config_fails_closed():
                                   "default_lifetime_days": 30}) == 30
     assert lifetime_days("unknown", {"lifetimes": {}}) == 45
     # Bool/fractional trust counts mint no sold/rating/report credit.
-    trust = compute_trust({"sold_count": True, "rating_count": 1.9,
+    trust = compute_trust({"confirmed_deals_count": True, "rating_count": 1.9,
                            "open_reports": True})
     assert trust["signals"]["sold_count"] == 0
     assert trust["signals"]["rating_count"] == 0

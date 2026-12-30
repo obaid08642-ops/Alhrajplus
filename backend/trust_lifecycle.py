@@ -34,8 +34,12 @@ POINTS = {
     "email_verified": 10,
     "identity_verified": 20,
     "account_age": 10,       # scaled: 2/4/7/10 at 30/90/180/365 days
-    "completed_listings": 15,  # scaled by sold count, cap at 10 sales
-    "ratings": 25,           # scaled by avg + count, needs >=1 rating
+    # S09: scaled by BOTH-CONFIRMED deal count only. A seller marking
+    # their own listing "sold" earns nothing here.
+    "completed_listings": 15,
+    # S09: revealed blind (deal-confirmed) ratings only; legacy
+    # chat-only ratings never enter this average.
+    "ratings": 25,
 }
 REPORT_PENALTY_EACH = 10
 REPORT_PENALTY_CAP = 40
@@ -119,15 +123,21 @@ def account_age_days(created_at, now: Optional[datetime] = None) -> int:
 
 def compute_trust(signals: dict, now: Optional[datetime] = None) -> dict:
     """signals: phone_verified, email_verified, identity_verified (bool),
-    created_at or age_days, sold_count, active_count, rating_avg,
-    rating_count, open_reports. Returns score/tier/badge/criteria/next_steps.
+    created_at or age_days, confirmed_deals_count, active_count,
+    rating_avg/rating_count (deal-confirmed blind ratings ONLY — the
+    caller filters source=blind_deal), open_reports. Returns
+    score/tier/badge/criteria/next_steps.
+
+    S09: a raw ``sold_count`` signal is deliberately IGNORED. Only
+    deals both parties confirmed (``confirmed_deals_count``) count;
+    a self-declared "sold" listing must never inflate trust.
     """
     now = now or datetime.now(timezone.utc)
     age_days = signals.get("age_days")
     if age_days is None:
         age_days = account_age_days(signals.get("created_at"), now)
     age_days = _safe_count(age_days)
-    sold = _safe_count(signals.get("sold_count"))
+    sold = _safe_count(signals.get("confirmed_deals_count"))
     rating_count = _safe_count(signals.get("rating_count"))
     rating_avg = _safe_rating_avg(signals.get("rating_avg"))
     open_reports = _safe_count(signals.get("open_reports"))
@@ -201,7 +211,10 @@ def compute_trust(signals: dict, now: Optional[datetime] = None) -> dict:
             "identity_expires_at": (identity_expires.isoformat()
                                     if identity_expires else None),
             "age_days": age_days,
+            # Compat key: now means both-confirmed deals, never
+            # self-marked sold listings.
             "sold_count": sold,
+            "confirmed_deals_count": sold,
             "active_count": _safe_count(signals.get("active_count")),
             "rating_avg": round(rating_avg, 1),
             "rating_count": rating_count,
@@ -222,6 +235,8 @@ def public_trust(trust: dict) -> dict:
         "rating_avg": trust["signals"]["rating_avg"],
         "rating_count": trust["signals"]["rating_count"],
         "sold_count": trust["signals"]["sold_count"],
+        "confirmed_deals_count":
+            trust["signals"].get("confirmed_deals_count", 0),
     }
 
 
@@ -270,6 +285,48 @@ def identity_unverified_query(now: Optional[datetime] = None) -> dict:
         {"verified": {"$ne": True}},
         {"identity_expires_at": {"$lte": now_iso}},
     ]}
+
+
+# ------------------------------------------------- admin grant guard (S09)
+
+# An admin-recorded identity/licence verification may never run
+# longer than one year, and never past the underlying document's own
+# expiry — whichever is sooner. (Previously up to 3650 days, ignoring
+# the document expiry entirely.)
+ADMIN_GRANT_MAX_DAYS = 365
+# A first reviewer's grant request waits this long for a DIFFERENT
+# second reviewer to confirm it; after that it is stale and a fresh
+# request (with fresh evidence check) is required.
+ADMIN_GRANT_PENDING_DAYS = 7
+
+
+def clean_evidence_reference(value) -> Optional[str]:
+    """Reference to the off-platform proof an admin checked (ticket /
+    provider result id / registry lookup reference). Never the
+    document number itself. Returns None when absent/too thin."""
+    text = str(value or "").strip()
+    if not 6 <= len(text) <= 200:
+        return None
+    return text
+
+
+def admin_grant_expiry(now: datetime, expires_days,
+                       document_expires_at=None) -> datetime:
+    """Effective expiry for an admin grant: min(now + requested days
+    capped at one year, document expiry). Raises ValueError when the
+    document expiry is unreadable or already past — fail closed."""
+    days = _strict_int(expires_days)
+    if days is None or days < 1:
+        raise ValueError("expires_days: قيمة غير صالحة")
+    expiry = now + timedelta(days=min(days, ADMIN_GRANT_MAX_DAYS))
+    if document_expires_at:
+        doc_expiry = _parse_dt(document_expires_at)
+        if doc_expiry is None:
+            raise ValueError("document_expires_at: تاريخ غير صالح")
+        if doc_expiry <= now:
+            raise ValueError("document_expires_at: المستند منتهٍ")
+        expiry = min(expiry, doc_expiry)
+    return expiry
 
 
 def verification_block(user: dict, now: Optional[datetime] = None) -> dict:

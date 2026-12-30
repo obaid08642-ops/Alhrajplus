@@ -321,10 +321,11 @@ def test_level_maintained_no_discount_exact_price(db):
         for i in range(50):
             await _listing(db, f"l{i}")
         for i in range(3):
+            # S09: level ratings are deal-confirmed (blind) only.
             await db.ratings.insert_one({
                 "id": f"r{i}", "author_id": f"a{i}",
                 "seller_id": "seller", "stars": 5,
-                "country_code": "SA"})
+                "source": "blind_deal", "country_code": "SA"})
         state = await server._coins_recompute_level("seller")
         assert state["level"] == 3
         doc = await db.users.find_one({"id": "seller"})

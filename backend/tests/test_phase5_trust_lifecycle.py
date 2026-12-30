@@ -47,7 +47,8 @@ def test_contact_verified_tier():
 
 def test_trusted_requires_ratings_and_clean_reports():
     base = {"phone_verified": True, "email_verified": True,
-            "identity_verified": True, "age_days": 400, "sold_count": 10,
+            "identity_verified": True, "age_days": 400,
+            "confirmed_deals_count": 10,
             "rating_avg": 5, "rating_count": 20}
     t = tl.compute_trust(base, now=NOW)
     assert t["score"] == 100 and t["tier"] == "trusted"
@@ -345,10 +346,15 @@ class _DB:
             {"id": "newbie", "name": "N", "phone": "0500",
              "trust_score": 60, "created_at": NOW.isoformat()},
         ])
+        # S09: only blind deal-confirmed ratings count.
         self.ratings = _Collection([
-            {"seller_id": "seller1", "stars": 5},
-            {"seller_id": "seller1", "stars": 4},
+            {"seller_id": "seller1", "stars": 5,
+             "source": "blind_deal"},
+            {"seller_id": "seller1", "stars": 4,
+             "source": "blind_deal"},
+            {"seller_id": "seller1", "stars": 1},  # legacy: excluded
         ])
+        self.deal_confirmations = _Collection()
         self.reports = _Collection()
         self.blocks = _Collection()  # masked-call block gate
         self.settings = _Collection()
@@ -535,8 +541,9 @@ def test_huge_or_nonfinite_stored_signals_never_crash_trust():
         {"rating_avg": huge, "rating_count": 1},
         {"rating_avg": float("inf"), "rating_count": 3},
         {"age_days": float("inf")},
-        {"sold_count": float("nan")},
-        {"sold_count": huge},
+        {"confirmed_deals_count": float("nan")},
+        {"confirmed_deals_count": huge},
+        {"sold_count": huge},  # S09: raw sold signal ignored
         {"open_reports": float("inf")},
         {"active_count": huge},
     ):
@@ -555,7 +562,8 @@ def test_huge_or_nonfinite_stored_signals_never_crash_trust():
                                      "default_lifetime_days": 45}) == 365
     # Normal paths unchanged.
     ok = tl.compute_trust({"phone_verified": True, "age_days": 400,
-                           "sold_count": 10, "rating_avg": 4.5,
+                           "confirmed_deals_count": 10,
+                           "rating_avg": 4.5,
                            "rating_count": 10}, now=NOW)
     assert ok["signals"]["rating_avg"] == 4.5
     assert ok["signals"]["sold_count"] == 10
