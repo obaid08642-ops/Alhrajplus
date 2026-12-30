@@ -87,6 +87,7 @@ ROUTE_OWNERS: list[tuple[str, str, str]] = [
     ("/api/verify", "U-019", "trust"),
     ("/api/reports", "U-016", "moderation"),
     ("/api/blocks", "U-016", "moderation"),
+    ("/api/ai/buying-agent", "U-084", "buying-agent"),
     ("/api/ai", "U-035", "ai-assist"),
     ("/api/media", "U-037", "media"),
     ("/api/upload", "U-037", "media"),
@@ -142,6 +143,12 @@ ROUTE_OWNERS: list[tuple[str, str, str]] = [
     ("/api/valuation", "U-042", "cars"),
     ("/api/voice", "U-027", "calls"),
     ("/api/waitlist", "U-079", "waitlist"),
+    ("/api/seller-entities", "U-082", "free-entities"),
+    ("/api/free-section", "U-083", "free-section"),
+    ("/api/listings/{}/giveaway", "U-083", "free-section"),
+    ("/api/listings/{}/meetup-checklist", "U-083", "meetup-checklist"),
+    ("/api/giveaway", "U-083", "free-section"),
+    ("/api/viewings/meeting-points", "U-083", "meetup-checklist"),
     ("/api/watches", "U-032", "search"),
     ("/api/ws", "U-024", "realtime"),
     ("/category", "U-075", "seo"),
@@ -419,6 +426,9 @@ def classify_route(path: str) -> tuple[str, str] | None:
 #   operational - counters/caches/queues, swept <=90d
 #   reference - seed/taxonomy/location reference data, versioned by migration
 TABLE_OWNERS: list[tuple[str, str, str, str]] = [
+    (r"giveaway", "U-083", "free-section", "content"),
+    (r"seller_entity_audit", "U-082", "free-entities", "audit"),
+    (r"seller_entit", "U-082", "free-entities", "account"),
     (r"coin|referral|boost|economy", "U-012", "earned-coins", "ledger"),
     (r"audit|moderation|report|appeal|ban|fraud|flag|banned", "U-016", "moderation", "audit"),
     (r"session|token|otp|auth|password|mfa|identity|social|telegram|device|push_sub|web_push", "U-022", "auth", "security"),

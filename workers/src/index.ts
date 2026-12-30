@@ -53,6 +53,8 @@ import {
 import { handleEngagementRoute } from './engagement-routes.ts';
 import { handleS15Route, sweepS15AlertQueue } from './s15-engagement.ts';
 import { handleS20Route } from './s20-seller-routes.ts';
+import { handleS32bRoute } from './s32b-free-routes.ts';
+import { handleBuyingAgentRoute } from './buying-agent-routes.ts';
 import { handleDiscoveryRoute } from './discovery-routes.ts';
 import { handleSocialRoute } from './social-routes.ts';
 import { handleJobsRoute } from './jobs-routes.ts';
@@ -1174,6 +1176,13 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const s15Response = await dispatch(() => handleS15Route(request, env, url));
   if (s15Response !== null) return s15Response;
 
+  // S32b free entities / giveaway section / meetup checklist before
+  // listings so /api/listings/{id}/giveaway/claim and
+  // /api/listings/{id}/meetup-checklist are never read as generic
+  // listing sub-resources.
+  const s32bResponse = await dispatch(() => handleS32bRoute(request, env, url));
+  if (s32bResponse !== null) return s32bResponse;
+
   const listingsResponse = await dispatch(() => handleListingsRoute(request, env, url));
   if (listingsResponse !== null) return listingsResponse;
 
@@ -1213,6 +1222,13 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   // S20 seller leads/conversion/quality/team/bulk-renew/store slug.
   const s20Response = await dispatch(() => handleS20Route(request, env, url));
   if (s20Response !== null) return s20Response;
+
+  // S32c buying agent + free sector depth (U-084/U-085): deterministic
+  // Arabic rules, guest-usable, draft-only messages, SA real estate
+  // stays regulated-blocked inside the sector panel.
+  const buyingAgentResponse = await dispatch(
+    () => handleBuyingAgentRoute(request, env, url));
+  if (buyingAgentResponse !== null) return buyingAgentResponse;
 
   // Guest-first gate: protected actions without a session get a machine-
   // readable 401 the client turns into a sign-in sheet + return-to-action.
@@ -1701,17 +1717,6 @@ export async function handleScheduled(
       } catch {
         logCron({ event: 'cron.listing_expiry_sweep_failed' });
       }
-      // Offer expiry (S18): hourly, bounded 500 per DB inside the
-      // sweep; both parties notified once per expired offer.
-      try {
-        const offerSwept = await sweepOfferExpiry(
-          envWithDb(safe, db), db, now);
-        if (offerSwept.expired) {
-          logCron({ event: 'cron.offer_expiry_sweep', ...offerSwept });
-        }
-      } catch {
-        logCron({ event: 'cron.offer_expiry_sweep_failed' });
-      }
       // S13 support SLA escalation sweep: hourly, bounded 50 per
       // country inside the sweep, 24h re-escalation cooldown.
       try {
@@ -1726,6 +1731,17 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.support_escalation_sweep_failed' });
+      }
+      // Offer expiry (S18): hourly, bounded 500 per DB inside the
+      // sweep; both parties notified once per expired offer.
+      try {
+        const offerSwept = await sweepOfferExpiry(
+          envWithDb(safe, db), db, now);
+        if (offerSwept.expired) {
+          logCron({ event: 'cron.offer_expiry_sweep', ...offerSwept });
+        }
+      } catch {
+        logCron({ event: 'cron.offer_expiry_sweep_failed' });
       }
       try {
         const phase5: unknown = await runPhase5Cron(envWithDb(safe, db), now);

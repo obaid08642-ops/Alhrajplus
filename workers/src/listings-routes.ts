@@ -98,6 +98,9 @@ import { regulatedGateDecision } from './regulated-gate.mjs';
 import {
   auctionView, sweepAuction, type AuctionRow,
 } from './chat-engine.ts';
+import {
+  applyGiveawayColumns, giveawayCreateGate, giveawayEditGuard,
+} from './s32b-giveaway-gate.ts';
 
 /**
  * Prepared auction-row insert for publish batches (S04): listing and
@@ -814,6 +817,14 @@ async function browseListings(
     return 'invalid';
   };
   const verifiedOnly = boolParam('verified_only');
+  // S32a explicit trust filters (honest meanings, legacy
+  // verified_only/min_trust kept): phone = proven number
+  // (telegram_contact/sms_otp), seller = reviewed licence grant
+  // (never identity), confirmed deals = >=1 deal both parties
+  // confirmed on-platform in this country.
+  const phoneVerifiedOnly = boolParam('phone_verified_only');
+  const sellerVerifiedOnly = boolParam('seller_verified_only');
+  const confirmedDealsOnly = boolParam('confirmed_deals_only');
   const hasRealPrice = boolParam('has_real_price');
   const photoOnly = boolParam('photo_only');
   const hasVideo = boolParam('has_video');
@@ -825,7 +836,9 @@ async function browseListings(
   const minRatingRaw = url.searchParams.get('min_rating');
   const minRating = minRatingRaw === null || minRatingRaw === '' ? null
     : Number(minRatingRaw);
-  if (verifiedOnly === 'invalid' || hasRealPrice === 'invalid' ||
+  if (verifiedOnly === 'invalid' || phoneVerifiedOnly === 'invalid' ||
+      sellerVerifiedOnly === 'invalid' ||
+      confirmedDealsOnly === 'invalid' || hasRealPrice === 'invalid' ||
       photoOnly === 'invalid' || hasVideo === 'invalid' ||
       (minTrustRaw !== '' && !['contact_verified', 'established', 'trusted']
         .includes(minTrustRaw)) ||
@@ -941,7 +954,9 @@ async function browseListings(
     } catch { locationOk = false; }
   }
   const trustSig = [
-    verifiedOnly === true, hasRealPrice === true, photoOnly === true,
+    verifiedOnly === true, phoneVerifiedOnly === true,
+    sellerVerifiedOnly === true, confirmedDealsOnly === true,
+    hasRealPrice === true, photoOnly === true,
     hasVideo === true, minTrustRaw, sellerTypeRaw, days, minRating,
     effectiveCategoryId, locationId,
     cfFilters.map((f) => [f.key, f.values ?? null, f.min ?? null, f.max ?? null]),
@@ -1121,15 +1136,22 @@ async function browseListings(
     sql += ' AND l.sort_at >= ?';
     binds.push(now - days * 86_400_000);
   }
-  if (verifiedOnly === true) {
+  if (verifiedOnly === true || sellerVerifiedOnly === true) {
     // Identity badge legally blocked (S09): licence grant only.
     sql += ' AND u.licence_verified_at IS NOT NULL';
+  }
+  if (confirmedDealsOnly === true) {
+    sql += ' AND EXISTS (SELECT 1 FROM deal_confirmations dc ' +
+      'WHERE dc.seller_id = l.seller_id AND dc.country_code = ? ' +
+      "AND dc.status = 'confirmed')";
+    binds.push(country);
   }
   // min_trust mirrors trust-truth tiers: contact = proven phone,
   // established = proven phone + email and account >= 90 days,
   // trusted = reviewed licence grant (identity legally blocked).
   const phoneProven = "u.phone_verified_at IS NOT NULL AND " +
     "u.phone_proof_method IN ('telegram_contact', 'sms_otp')";
+  if (phoneVerifiedOnly === true) sql += ' AND ' + phoneProven;
   if (minTrustRaw === 'contact_verified') {
     sql += ' AND ' + phoneProven;
   } else if (minTrustRaw === 'established') {
@@ -1250,17 +1272,57 @@ async function browseListings(
     }
     sql += ` AND (${terms.join(' OR ')})`;
   }
-  sql += sort === 'relevance'
-    ? ` ORDER BY sort_key ${primaryDir}, boost_live_strength DESC` +
-      ', l.sort_at DESC' + `, l.id ${idDir} LIMIT ?`
-    : ` ORDER BY boost_live_strength DESC, sort_key ${primaryDir}` +
-      (hasSortAtTiebreak ? ', l.sort_at DESC' : '') +
-      `, l.id ${idDir} LIMIT ?`;
   const fastest = sort === 'fastest_response';
-  binds.push(fastest ? RESPONDER_POOL_LIMIT : limit + 1);
-  if (offsetMode && !fastest) {
-    sql += ' OFFSET ?';
-    binds.push(skip);
+  const pageLimit = fastest ? RESPONDER_POOL_LIMIT : limit + 1;
+  const useOffset = offsetMode && !fastest;
+  // S33b capacity: ordering by the boost CASE first defeats every
+  // browse index -- SQLite scans all active listings of the country
+  // and temp-b-tree sorts them (measured locally at 20k active:
+  // 44.5ms/run vs 0.78ms/run, identical ids; docs/capacity-layers-
+  // s33b.md). Live-boosted rows are the tiny earned-coins set, so
+  // merge two bounded branches instead: boosted rows via
+  // idx_listings_boosted, the rest in index order, each branch
+  // limited to the page window, outer sort over <=2 windows. The
+  // ordering tuple and cursor predicate are unchanged, so pages
+  // are identical. FTS relevance keeps the single query (BM25 is
+  // the first key and the match set bounds the sort). The union
+  // duplicates binds, so it only applies while the composed
+  // statement stays within D1's documented 100 bound parameters;
+  // wider filter/cursor shapes keep the original query.
+  const branchLimit = pageLimit + (useOffset ? skip : 0);
+  const composedBinds = (binds.length + 2) * 2 + 1 + (useOffset ? 1 : 0);
+  if (fts === null && sort !== 'relevance' && composedBinds <= 100) {
+    const live = '(l.boost_kind IS NOT NULL AND l.boosted_until > ?)';
+    const tie = hasSortAtTiebreak ? ', l.sort_at DESC' : '';
+    const outerTie = hasSortAtTiebreak ? ', sort_at DESC' : '';
+    const boostedBranch =
+      `${sql} AND ${live} ORDER BY boost_live_strength DESC, ` +
+      `sort_key ${primaryDir}${tie}, l.id ${idDir} LIMIT ?`;
+    const plainBranch =
+      `${sql} AND NOT ${live} ORDER BY sort_key ${primaryDir}` +
+      `${tie}, l.id ${idDir} LIMIT ?`;
+    sql = 'SELECT * FROM (' +
+      `SELECT * FROM (${boostedBranch}) UNION ALL ` +
+      `SELECT * FROM (${plainBranch})) ` +
+      `ORDER BY boost_live_strength DESC, sort_key ${primaryDir}` +
+      `${outerTie}, id ${idDir} LIMIT ?` +
+      (useOffset ? ' OFFSET ?' : '');
+    const branchBinds = [...binds, now, branchLimit];
+    binds.length = 0;
+    binds.push(...branchBinds, ...branchBinds, pageLimit);
+    if (useOffset) binds.push(skip);
+  } else {
+    sql += sort === 'relevance'
+      ? ` ORDER BY sort_key ${primaryDir}, boost_live_strength DESC` +
+        ', l.sort_at DESC' + `, l.id ${idDir} LIMIT ?`
+      : ` ORDER BY boost_live_strength DESC, sort_key ${primaryDir}` +
+        (hasSortAtTiebreak ? ', l.sort_at DESC' : '') +
+        `, l.id ${idDir} LIMIT ?`;
+    binds.push(pageLimit);
+    if (useOffset) {
+      sql += ' OFFSET ?';
+      binds.push(skip);
+    }
   }
   let { results } = await db.prepare(sql).bind(...binds).all<ListingJoinRow>();
   // Defense in depth: drop any foreign/malformed row a query/cache bug
@@ -1352,14 +1414,27 @@ async function browseListings(
     const viewerKey = [...new Uint8Array(digest)]
       .map((b) => b.toString(16).padStart(2, '0')).join('');
     const day = new Date(now).toISOString().slice(0, 10);
-    for (const row of pageRows.slice(0, 60)) {
-      if (hideForViewer !== null && row.seller_id === hideForViewer) continue;
-      await db.prepare(
+    // S33b capacity: one D1 batch (single request/transaction, per
+    // Cloudflare D1 docs) instead of up to 60 sequential awaited
+    // writes on the single-threaded primary in the browse path --
+    // a default 24-row page was 24 impression round trips before
+    // the response could return. Same rows, same dedupe; the
+    // sequential loop stays only for a binding without batch().
+    const impressionStmts = pageRows.slice(0, 60)
+      .filter((row) => hideForViewer === null
+        || row.seller_id !== hideForViewer)
+      .map((row) => db.prepare(
         'INSERT OR IGNORE INTO listing_impressions (id, country_code, ' +
         'listing_id, seller_id, viewer_key, day, created_at) ' +
         'VALUES (?, ?, ?, ?, ?, ?, ?)',
       ).bind(crypto.randomUUID(), country, row.id, row.seller_id,
-        viewerKey, day, now).run();
+        viewerKey, day, now));
+    if (impressionStmts.length > 0) {
+      if (typeof db.batch === 'function') {
+        await db.batch(impressionStmts);
+      } else {
+        for (const stmt of impressionStmts) await stmt.run();
+      }
     }
   } catch { /* impressions are analytics, never a browse failure */ }
   const last = pageRows[pageRows.length - 1];
@@ -2727,6 +2802,10 @@ export async function dispatchSavedSearchAlerts(
         'EXISTS (SELECT 1 FROM media_assets ma WHERE ma.listing_id = l.id ' +
         "AND ma.country_code = l.country_code AND ma.kind = 'video' " +
         "AND ma.status = 'ready' AND ma.deleted_at IS NULL) AS has_video, " +
+        '(SELECT COUNT(*) FROM deal_confirmations dc ' +
+        'WHERE dc.seller_id = l.seller_id ' +
+        'AND dc.country_code = l.country_code ' +
+        "AND dc.status = 'confirmed') AS seller_confirmed_deals, " +
         '(SELECT AVG(sr.stars) FROM deal_ratings sr ' +
         'WHERE sr.subject_id = l.seller_id ' +
         'AND sr.country_code = l.country_code ' +
@@ -2757,7 +2836,7 @@ export async function dispatchSavedSearchAlerts(
             'sort_at', 'created_at', 'seller_phone_verified_at',
             'seller_phone_proof_method', 'seller_email_verified_at',
             'seller_licence_verified_at', 'seller_created_at',
-            'seller_rating_avg']) {
+            'seller_rating_avg', 'seller_confirmed_deals']) {
           subject[key] = row[key] ?? null;
         }
         subject.has_photo = row.has_photo === 1;
@@ -3882,9 +3961,32 @@ async function createListing(request: Request, env: Env): Promise<Response> {
           actor.db, existing.id) });
     }
   }
+  // S32b giveaway gate (U-083): pledge/blocked-category/money-demand/
+  // cap rules + relist block, shared with draft-publish. A giveaway
+  // create is forced to the intentional labelled zero before insert;
+  // the 0067 columns land right after the listing row.
+  const giveawayGate = await giveawayCreateGate(actor.db, {
+    country, sellerId: actor.user.id, categoryId: value.category_id!,
+    title: value.title!, description: value.description ?? '',
+    container: {
+      ...body,
+      listing_mode: body.listing_mode
+        ?? (isPlainObj(value.attrs) ? value.attrs.listing_mode : undefined),
+      listing_format: body.listing_format
+        ?? (isPlainObj(value.attrs) ? value.attrs.listing_format : undefined),
+    },
+    priceMinor: value.price_minor ?? null,
+    priceType: value.price_type ?? 'fixed',
+  });
+  if ('error' in giveawayGate) return giveawayGate.error;
+  if (giveawayGate.giveaway) {
+    value.price_minor = 0;
+    value.price_type = 'free';
+  }
   const identifiers = await extractIdentifiers(
     body, isPlainObj(value.attrs) ? value.attrs : {}, {}, false);
   if (identifiers.error) return identifiers.error;
+  if (giveawayGate.giveaway) identifiers.attrs.price_mode = 'free';
   // S17: category attrs contract + platform-media-only, enforced
   // server-side before anything is stored.
   const attrsError = await validateCategoryAttrs(
@@ -4014,6 +4116,12 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       risk_summary: riskSummaryForPublish(
         riskFields, riskSignalsJson) });
   }
+  // S32b: persist the 0067 giveaway columns on the new row before
+  // the publish pipeline can make it public.
+  if (giveawayGate.giveaway) {
+    await applyGiveawayColumns(actor.db, id, country,
+      giveawayGate.giveaway);
+  }
   // S08: high publish velocity proactively evaluates the
   // account for the human fraud queue (never auto-ban,
   // fail-safe -- see maybeEvaluateFraudAfterCreate).
@@ -4036,6 +4144,15 @@ async function createListing(request: Request, env: Env): Promise<Response> {
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
   return jsonNoStore({ ...publicListing(row),
+    ...(giveawayGate.giveaway ? {
+      giveaway_block: {
+        kind: giveawayGate.giveaway.kind,
+        condition: giveawayGate.giveaway.condition,
+        pickup_only: giveawayGate.giveaway.pickup_only,
+        state: giveawayGate.giveaway.state,
+        intentional_zero_price: true,
+      },
+    } : {}),
     ...(auctionTerms ? {
       auction_state: await auctionStateForListing(
         actor.db, id, country, Date.now()),
@@ -4133,6 +4250,10 @@ async function editListing(
       errors: ['price_required'],
     });
   }
+  // S32b: a stored giveaway keeps its intentional zero on edit.
+  const giveawayLock = await giveawayEditGuard(
+    actor.db, existing.country_code, id, priceMinor, priceType);
+  if (giveawayLock) return giveawayLock;
   const title = value.title ?? existing.title;
   const description = value.description ?? existing.description;
   const changed: string[] = [];

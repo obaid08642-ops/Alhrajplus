@@ -442,7 +442,8 @@ const SAVED_FILTER_ENUMS = {
 const SAVED_FILTER_IDS = ['subcategory_id', 'region_id', 'district_id',
   'location_id'];
 const SAVED_FILTER_BOOLS = ['verified_only', 'has_real_price',
-  'photo_only', 'has_video'];
+  'photo_only', 'has_video', 'phone_verified_only',
+  'seller_verified_only', 'confirmed_deals_only'];
 export function cleanSavedSearchFilters(raw, errors) {
   const out = {};
   if (raw === undefined || raw === null) return out;

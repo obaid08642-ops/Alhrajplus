@@ -122,13 +122,17 @@ x10 low, migration first shows them x10 high on old code). Never
 re-run `0062_s17_listing_lifecycle.sql`: a second run scales
 KW/BH/OM amounts x10 again.
 
-## Update 2026-12-30 (slice S26, phase 5+6 big PR)
+## Update 2026-12-30 (combined PRs: phases 5-8; S26 from main, S32b ours)
 
+Owner approved combining remaining phases into three large PRs.
+S21 and identity batches claim no migration. S26 therefore takes
 `0066_s26_push_token_kind.sql` (S26 push transports: Expo/VoIP/FCM/web
-`token_kind` on `push_subscriptions`) claims 0066, the next number
-after `0065_s20_seller_dashboard.sql` on main (renumbered from 0067
-in the phase-6 simulation chain when main through #716 was merged in;
-the simulation copies of 0057-0065 at shifted numbers were dropped in
-favour of main's canonical files). Apply after 0065 in lexical order
-before deploying S26 code that reads/writes `token_kind`. The next
-free number is `0067`; claim it only after checking open PR file lists.
+`token_kind` on `push_subscriptions`; renumbered from 0067 in the
+phase-6 simulation chain when main through #716 was merged in, and the
+simulation copies of 0057-0065 at shifted numbers were dropped in
+favour of main's canonical files), and S32b takes
+`0067_s32b_free_entities_giveaway.sql` and
+`0068_s32b_giveaway_claim_decide.sql` (renumbered from 0068/0069).
+The next free number is `0069`; claim it only after checking open PR
+file lists. Apply 0066, then 0067, then 0068 in lexical order before
+deploying code that reads them.

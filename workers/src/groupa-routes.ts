@@ -43,6 +43,9 @@ import {
   type Actor,
 } from './listings-routes.ts';
 import { parseAuctionTerms } from './auction-terms.mjs';
+import {
+  applyGiveawayColumns, giveawayCreateGate, giveawayEditGuard,
+} from './s32b-giveaway-gate.ts';
 import { publicBaseUrl } from './media.mjs';
 import { majorToMinor } from './currency.mjs';
 import {
@@ -1435,6 +1438,36 @@ async function publishDraft(
     }
   }
 
+  // S32b giveaway gate (U-083), create drafts only — same shared
+  // rules as direct create. A giveaway publish is forced to the
+  // intentional labelled zero; the 0067 columns land after insert.
+  let publishGiveaway: Awaited<
+    ReturnType<typeof giveawayCreateGate>> | null = null;
+  if (!isEdit) {
+    publishGiveaway = await giveawayCreateGate(actor.db, {
+      country, sellerId: actor.user.id,
+      categoryId: value.category_id!,
+      title: value.title!, description: value.description ?? '',
+      container: {
+        ...payload,
+        auction: body.auction ?? payload.auction,
+        listing_mode: payload.listing_mode ?? attrs.listing_mode,
+        listing_format: payload.listing_format ?? attrs.listing_format,
+      },
+      priceMinor: value.price_minor ?? null,
+      priceType: auctionTerms ? 'auction'
+        : (value.price_type ?? 'fixed'),
+    });
+    if ('error' in publishGiveaway) {
+      return fail(publishGiveaway.error, 'giveaway_gate');
+    }
+    if (publishGiveaway.giveaway) {
+      value.price_minor = 0;
+      value.price_type = 'free';
+      attrs.price_mode = 'free';
+    }
+  }
+
   // S17: same attrs contract + platform-media-only law as direct
   // create/edit, checked before any row is written. Edit drafts
   // that touch neither category nor attrs keep the direct-edit
@@ -1480,6 +1513,14 @@ async function publishDraft(
       return fail(errorJson(409, 'listing_changed_since_draft',
         'listing_changed_since_draft'), 'listing_changed_since_draft');
     }
+    // S32b: a stored giveaway keeps its intentional zero on edit.
+    const giveawayLock = await giveawayEditGuard(
+      actor.db, country, existing.id,
+      value.price_minor !== undefined
+        ? value.price_minor : existing.price_minor,
+      auctionTerms ? 'auction'
+        : (value.price_type ?? existing.price_type));
+    if (giveawayLock) return fail(giveawayLock, 'giveaway_price_locked');
     const title = value.title ?? existing.title;
     const description = value.description ?? existing.description;
     const nextCategory = value.category_id ?? existing.category_id;
@@ -1762,6 +1803,12 @@ async function publishDraft(
       : await insertListingStmt.run();
     if (changesOf(insertedListing) === 0) {
       return fail(internalError(), 'listing_insert_failed');
+    }
+    // S32b: 0067 giveaway columns before the publish pipeline.
+    if (publishGiveaway && 'giveaway' in publishGiveaway
+        && publishGiveaway.giveaway) {
+      await applyGiveawayColumns(actor.db, listingId, country,
+        publishGiveaway.giveaway);
     }
     // 0043 store fill from payload.images, like direct
     // create body.images (#573).

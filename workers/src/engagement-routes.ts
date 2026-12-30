@@ -2284,6 +2284,56 @@ async function deleteSavedSearch(
   return jsonNoStore({ success: true, id, deleted: true });
 }
 
+// S32a: saved-search mute is ONE switch. alerts_enabled is the
+// canonical store dispatch already honours; the legacy
+// notification_mutes scope='search' row is cleared on every toggle
+// so resume truly resumes (two switches let the UI show
+// "alerts off" while the mute button toggled the other store, and
+// unmuting could never resume a search saved with alerts off).
+// The search itself is never deleted by muting.
+async function patchSavedSearchAlerts(
+  request: Request, env: Env, url: URL, id: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', `/api/search/saved/${id}`);
+  if (!isActor(actor)) return actor.error;
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const body = await readBody(request);
+  if (!body || typeof body.alerts_enabled !== 'boolean') {
+    return errorJson(400, 'alerts_enabled_invalid',
+      'alerts_enabled_invalid');
+  }
+  const mismatch = bodyCountryGuard(body, actor.user.country_code);
+  if (mismatch) return mismatch;
+  const saved = await loadOwnSavedSearch(actor, id);
+  if (!saved) return errorJson(404, 'saved_search_not_found', 'saved_search_not_found');
+  let updated;
+  try {
+    updated = await actor.db.prepare(
+      'UPDATE saved_searches SET alerts_enabled = ?, updated_at = ? ' +
+      'WHERE id = ? AND user_id = ? AND country_code = ?',
+    ).bind(body.alerts_enabled ? 1 : 0, Date.now(), id,
+      actor.user.id, actor.user.country_code).run();
+  } catch {
+    // Pre-0038 D1 has no opt-out store: say so, never fake a mute.
+    return errorJson(503, 'alerts_store_unavailable',
+      'alerts_store_unavailable');
+  }
+  if (metaChanges(updated) !== 1) return internalError();
+  try {
+    await actor.db.prepare(
+      'DELETE FROM notification_mutes WHERE user_id = ? ' +
+      "AND country_code = ? AND scope = 'search' AND target_id = ?",
+    ).bind(actor.user.id, actor.user.country_code, id).run();
+  } catch { /* legacy mute store absent: alerts switch still exact */ }
+  const fresh = await loadOwnSavedSearch(actor, id);
+  if (!fresh) return internalError();
+  return jsonNoStore({
+    ...publicSavedSearch(fresh),
+    muted: body.alerts_enabled === false,
+  });
+}
+
 async function runSavedSearch(
   request: Request, env: Env, url: URL, id: string,
 ): Promise<Response> {
@@ -2363,8 +2413,19 @@ async function runSavedSearch(
   if (filters.has_real_price === true) {
     sql += " AND l.price_minor > 0 AND l.price_type IN ('fixed', 'negotiable')";
   }
-  if (filters.verified_only === true) {
+  if (filters.verified_only === true ||
+      filters.seller_verified_only === true) {
     sql += ' AND u.licence_verified_at IS NOT NULL';
+  }
+  if (filters.phone_verified_only === true) {
+    sql += ' AND u.phone_verified_at IS NOT NULL ' +
+      "AND u.phone_proof_method IN ('telegram_contact', 'sms_otp')";
+  }
+  if (filters.confirmed_deals_only === true) {
+    sql += ' AND EXISTS (SELECT 1 FROM deal_confirmations dc ' +
+      'WHERE dc.seller_id = l.seller_id AND dc.country_code = ? ' +
+      "AND dc.status = 'confirmed')";
+    binds.push(country);
   }
   if (typeof filters.days === 'number') {
     sql += ' AND l.sort_at >= ?';
@@ -2438,12 +2499,15 @@ async function runSavedSearch(
           'AND lv.deleted_at IS NULL ' +
           'AND (lv.expires_at IS NULL OR lv.expires_at > ?)) ' +
           'AS active_count, ' +
+          '(SELECT COUNT(*) FROM deal_confirmations dc ' +
+          'WHERE dc.seller_id = u.id AND dc.country_code = ? ' +
+          "AND dc.status = 'confirmed') AS confirmed_deals, " +
           'us.store_name, us.store_description, us.store_logo, ' +
           'us.store_cover, us.business_hours_json ' +
           'FROM users u LEFT JOIN user_storefronts us ' +
           'ON us.user_id = u.id AND us.country_code = ? ' +
           `WHERE u.id IN (${sellerIds.map(() => '?').join(',')})`,
-        ).bind(country, country, Date.now(), country, ...sellerIds)
+        ).bind(country, country, Date.now(), country, country, ...sellerIds)
           .all<Record<string, unknown>>();
         for (const r of found?.results ?? []) {
           if (isRow(r) && typeof r.id === 'string') {
@@ -2486,6 +2550,9 @@ async function runSavedSearch(
             facts?.licence_verified_at ?? null,
           seller_created_at: facts?.created_at ?? null,
           seller_rating_avg: facts?.rating_avg ?? null,
+          seller_confirmed_deals:
+            typeof facts?.confirmed_deals === 'number'
+              ? facts.confirmed_deals : null,
         });
     });
     total = rows.length <= limit && results.length < 500
@@ -2979,7 +3046,10 @@ async function dispatchEngagementRoute(
       if (method !== 'GET') return methodNotAllowed(['GET']);
       return runSavedSearch(request, env, url, id);
     }
-    if (method !== 'DELETE') return methodNotAllowed(['DELETE']);
+    if (method === 'PATCH') {
+      return patchSavedSearchAlerts(request, env, url, id);
+    }
+    if (method !== 'DELETE') return methodNotAllowed(['DELETE', 'PATCH']);
     return deleteSavedSearch(request, env, url, id);
   }
   if (pathname === '/api/search/history') {

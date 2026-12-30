@@ -1839,6 +1839,16 @@ export function savedSearchMatches(saved, listing, options = {}) {
   }
   if (filters.verified_only === true &&
       !listing.seller_licence_verified_at) return false;
+  // S32a explicit trust filters; unobserved fact fails closed.
+  if (filters.seller_verified_only === true &&
+      !listing.seller_licence_verified_at) return false;
+  if (filters.phone_verified_only === true &&
+      !(listing.seller_phone_verified_at &&
+        ['telegram_contact', 'sms_otp']
+          .includes(listing.seller_phone_proof_method))) return false;
+  if (filters.confirmed_deals_only === true &&
+      !(typeof listing.seller_confirmed_deals === 'number' &&
+        listing.seller_confirmed_deals >= 1)) return false;
   if (filters.min_trust) {
     const phoneProven = Boolean(listing.seller_phone_verified_at) &&
       ['telegram_contact', 'sms_otp']
