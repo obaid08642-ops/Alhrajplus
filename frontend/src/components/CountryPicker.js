@@ -73,7 +73,7 @@ function CountryPickerDialog() {
     };
 
     return (
-        <div
+        <div role="presentation"
             data-testid="country-picker-modal"
             className="fixed inset-0 z-[100] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4"
             onClick={(e) => { if (e.target === e.currentTarget) dismissPicker(); }}

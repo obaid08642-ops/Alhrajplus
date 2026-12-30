@@ -10,6 +10,12 @@ import ReportDialog from "@/components/ReportDialog";
 import { blockedByMeOf } from "@/lib/reportReasons";
 import { formatAuthError } from "@/lib/authErrors";
 import { uploadSignedFile } from "@/lib/signedUpload";
+import StorefrontHoursEditor from "@/components/account/StorefrontHoursEditor";
+import StoreImageCropper from "@/components/account/StoreImageCropper";
+import {
+    normalizeStoreHours, serializeStoreHours, invalidStoreDays,
+    STORE_IMAGE_SPECS,
+} from "@/lib/storeHours";
 import { Skeleton } from "@/components/ui";
 
 // Phase 4 slice 4W-web: account surfaces for backend routes that had no
@@ -100,14 +106,11 @@ const normCalls=(data)=>{
     return out;};
 const normStorefront=(data)=>{
     if(!isRecord(data))return null;
-    const hours=isRecord(data.business_hours)
-        ? safeText(data.business_hours.text || data.business_hours.note,200)
-        : safeText(data.business_hours,200);
     return {store_name:safeText(data.store_name,100),
         store_description:safeText(data.store_description,1000),
         store_logo:safeText(data.store_logo,500),
         store_cover:safeText(data.store_cover,500),
-        business_hours:hours};};
+        hours:normalizeStoreHours(data.business_hours)};};
 const normAiRows=(data)=>{
     if(!Array.isArray(data))return[];
     const out=[];
@@ -295,8 +298,11 @@ export function StorefrontSettingsForm() {
     const [form, setForm] = useState(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
+    const [crop, setCrop] = useState(null); // {kind: logo|cover, file}
     const busyRef = useRef(false);
     const seqRef = useRef(0);
+    const logoFileRef = useRef(null);
+    const coverFileRef = useRef(null);
     const userId = safeId(user?.id);
     const load = useCallback(async () => {
         const seq = ++seqRef.current;
@@ -313,6 +319,10 @@ export function StorefrontSettingsForm() {
     const save = async (e) => {
         e.preventDefault();
         if (busyRef.current || !isRecord(form)) return;
+        if (invalidStoreDays(form.hours).length) {
+            toast.error(tr("تحقق من ساعات العمل: وقت الإغلاق لا يساوي وقت الفتح."));
+            return;
+        }
         busyRef.current = true; setBusy(true);
         try {
             await api.put("/users/me/storefront", {
@@ -320,29 +330,99 @@ export function StorefrontSettingsForm() {
                 store_description: safeText(form.store_description, 1000),
                 store_logo: safeText(form.store_logo, 500) || null,
                 store_cover: safeText(form.store_cover, 500) || null,
-                business_hours: safeText(form.business_hours, 200) ? { text: safeText(form.business_hours, 200) } : {},
+                business_hours: serializeStoreHours(form.hours),
             });
             toast.success(tr("تم الحفظ بنجاح"));
         } catch (err) { toast.error(errText(err, tr("تعذر الحفظ"))); }
         finally { busyRef.current = false; setBusy(false); }
     };
     const set = (k, v) => setForm((f) => (isRecord(f) ? { ...f, [k]: safeText(v, 1000) } : f));
+    // U-005: logo/cover upload with crop (signed flow, scope "store")
+    // instead of pasting a URL. The cropped file uploads immediately;
+    // the URL lands in the form and persists on save like other fields.
+    const pickImage = (kind, file) => {
+        if (!file || busyRef.current) return;
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type || "")
+            || file.size > 5 * 1024 * 1024) {
+            toast.error(tr("اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز 5 ميجابايت."));
+            return;
+        }
+        setCrop({ kind, file });
+    };
+    const uploadCropped = async (cropped) => {
+        const kind = crop?.kind;
+        setCrop(null);
+        if (!cropped || !kind || busyRef.current) {
+            if (kind) toast.error(tr("تعذر رفع الصورة"));
+            return;
+        }
+        busyRef.current = true; setBusy(true);
+        try {
+            const spec = STORE_IMAGE_SPECS[kind];
+            const out = await uploadSignedFile({
+                api, file: cropped, kind: "image", scope: "store",
+                width: spec.outWidth, height: spec.outHeight,
+            });
+            const url = safeText(out?.url, 500);
+            if (!url.startsWith("https://")) throw new Error("upload_failed");
+            set(kind === "logo" ? "store_logo" : "store_cover", url);
+            toast.success(tr("تم تحديث الصورة"));
+        } catch (err) { toast.error(errText(err, tr("تعذر رفع الصورة"))); }
+        finally { busyRef.current = false; setBusy(false); }
+    };
+    const imageField = (kind, label, url, fileRef) => (
+        <div className="space-y-2" data-testid={`storefront-${kind}`}>
+            <span className="text-xs font-arabic font-bold text-[var(--text)]">{label}</span>
+            {url ? (
+                <img src={url} alt="" loading="lazy" decoding="async"
+                    data-testid={`storefront-${kind}-preview`}
+                    className={kind === "logo"
+                        ? "w-20 h-20 rounded-3xl object-cover border border-[var(--border)]"
+                        : "w-full h-24 rounded-2xl object-cover border border-[var(--border)]"} />
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+                <button type="button" className={ghost} disabled={busy}
+                    data-testid={`storefront-${kind}-upload`}
+                    onClick={() => fileRef.current && fileRef.current.click()}>
+                    {kind === "logo" ? tr("رفع الشعار") : tr("رفع الغلاف")}
+                </button>
+                {url && (
+                    <button type="button" className={danger} disabled={busy}
+                        data-testid={`storefront-${kind}-remove`}
+                        onClick={() => set(kind === "logo" ? "store_logo" : "store_cover", "")}>
+                        {tr("حذف الصورة")}
+                    </button>
+                )}
+            </div>
+            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp"
+                data-testid={`storefront-${kind}-file`} className="hidden"
+                onChange={(e) => { pickImage(kind, e.target.files && e.target.files[0]); e.target.value = ""; }} />
+        </div>
+    );
     return (
         <section className={card} data-testid="storefront-settings">
             <div className={head}><Store className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("إعدادات المتجر")}</h3>
                 {userId && <Link to={`/seller/${encodeURIComponent(userId)}`} className={`${ghost} ms-auto`}>{tr("عرض الكل")}</Link>}</div>
             <PanelState loading={form === null && !error} error={error} empty={false} onRetry={load} />
             {form && (
-                <form onSubmit={save} className="space-y-3">
+                <form onSubmit={save} className="space-y-4">
                     <input aria-label={tr("اسم المتجر")} value={form.store_name} onChange={(e) => set("store_name", e.target.value)} placeholder={tr("اسم المتجر")} maxLength={100} className={field} data-testid="storefront-name" />
                     <textarea aria-label={tr("وصف المتجر")} value={form.store_description} onChange={(e) => set("store_description", e.target.value)} placeholder={tr("وصف المتجر")} maxLength={1000} rows={3} className={field} data-testid="storefront-description" />
-                    <div className="grid sm:grid-cols-2 gap-3">
-                        <input aria-label={tr("رابط الشعار")} value={form.store_logo} onChange={(e) => set("store_logo", e.target.value)} placeholder={tr("رابط الشعار")} dir="ltr" maxLength={500} className={field} data-testid="storefront-logo" />
-                        <input aria-label={tr("رابط الغلاف")} value={form.store_cover} onChange={(e) => set("store_cover", e.target.value)} placeholder={tr("رابط الغلاف")} dir="ltr" maxLength={500} className={field} data-testid="storefront-cover" />
+                    <div className="grid sm:grid-cols-2 gap-4">
+                        {imageField("logo", tr("شعار المتجر"), form.store_logo, logoFileRef)}
+                        {imageField("cover", tr("غلاف المتجر"), form.store_cover, coverFileRef)}
                     </div>
-                    <input aria-label={tr("ساعات العمل")} value={form.business_hours} onChange={(e) => set("business_hours", e.target.value)} placeholder={tr("ساعات العمل")} maxLength={200} className={field} data-testid="storefront-hours" />
+                    <StorefrontHoursEditor value={form.hours}
+                        onChange={(hours) => setForm((f) => (isRecord(f) ? { ...f, hours } : f))} />
                     <button type="submit" disabled={busy} className={btn} data-testid="storefront-save">{busy ? tr("جاري التحميل...") : tr("حفظ")}</button>
                 </form>
+            )}
+            {crop && (
+                <StoreImageCropper file={crop.file}
+                    spec={STORE_IMAGE_SPECS[crop.kind]}
+                    title={crop.kind === "logo" ? tr("قص شعار المتجر") : tr("قص غلاف المتجر")}
+                    onCancel={() => setCrop(null)}
+                    onDone={uploadCropped} />
             )}
         </section>
     );
@@ -660,7 +740,7 @@ export function BlockToggleButton({ userId }) {
 
 /* S08-C: web report-user entry (was missing). Canonical reason +
    optional details via ReportDialog; failure stays visible. */
-export function ReportUserButton({ userId }) {
+export function ReportUserButton({ userId, userName = "" }) {
     const { user } = useAuth();
     const [open, setOpen] = useState(false);
     const uid = safeId(userId);
@@ -674,6 +754,7 @@ export function ReportUserButton({ userId }) {
                 {tr("الإبلاغ عن المستخدم")}
             </button>
             <ReportDialog open={open} title={tr("الإبلاغ عن المستخدم")}
+                contextPreview={typeof userName === "string" ? userName : ""}
                 initialReason="scam" onClose={() => setOpen(false)}
                 onSubmit={async (reason, details) => {
                     await api.post("/reports", {

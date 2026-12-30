@@ -5,6 +5,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { parseChatBlockedError, chatAppealPayload } from "@/lib/reportReasons";
+import ReportDialog from "@/components/ReportDialog";
 
 // Slice B (competitor gap batch 1): chat scam-warning banner.
 // The server flags risky incoming messages (safety_warnings on the
@@ -86,8 +87,7 @@ export function ChatSafetyNote() {
 export default function ChatSafetyBanner({ messages, currentUserId }) {
     const [dismissedFor, setDismissedFor] = useState(null);
     const [reportedFor, setReportedFor] = useState(null);
-    const [busy, setBusy] = useState(false);
-    const busyRef = useRef(false);
+    const [reportOpen, setReportOpen] = useState(false);
     const mountedRef = useRef(true);
     useEffect(() => {
         mountedRef.current = true;
@@ -125,22 +125,16 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
     const flagKey = latestId ?? `${latestSender ?? ""}:${flagged?.codes?.join(",") ?? ""}`;
     if (!flagged || dismissedFor === flagKey) return null;
 
-    const report = async () => {
-        if (busyRef.current || latestId === null || reportedFor === latestId) return;
-        busyRef.current = true;
-        setBusy(true);
-        try {
-            await api.post(
-                `/chat/messages/${encodeURIComponent(latestId)}/report`,
-                { reason: "scam", details: `safety_warning:${flagged.codes.join(",")}` });
-            if (mountedRef.current) setReportedFor(latestId);
-            try { toast.success(tr("تم استلام بلاغك")); } catch (_) {}
-        } catch (_) {
-            try { toast.error(tr("تعذر إرسال البلاغ")); } catch (_) {}
-        } finally {
-            busyRef.current = false;
-            if (mountedRef.current) setBusy(false);
-        }
+    // U-017: confirm dialog first (reason + optional details +
+    // context preview); cancelling it sends zero requests.
+    const submitReport = async (reason, details) => {
+        await api.post(
+            `/chat/messages/${encodeURIComponent(latestId)}/report`,
+            { reason, details: [details,
+                `safety_warning:${flagged.codes.join(",")}`]
+                .filter(Boolean).join(" ").slice(0, 1000) });
+        if (mountedRef.current) setReportedFor(latestId);
+        try { toast.success(tr("تم استلام بلاغك")); } catch (_) {}
     };
 
     return (
@@ -172,9 +166,8 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                     <div className="flex flex-wrap items-center gap-2 mt-2.5">
                         <button
                             type="button"
-                            onClick={report}
-                            aria-busy={busy}
-                            disabled={busy || latestId === null || reportedFor === latestId}
+                            onClick={() => setReportOpen(true)}
+                            disabled={latestId === null || reportedFor === latestId}
                             data-testid="chat-safety-report-btn"
                             className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-[var(--danger)] text-[var(--on-danger)] text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
                         >
@@ -190,6 +183,14 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                         </Link>
                     </div>
                 </div>
+                <ReportDialog open={reportOpen}
+                    title={tr("إبلاغ عن الرسالة")} initialReason="scam"
+                    contextPreview={typeof flagged.latest?.text === "string"
+                        ? flagged.latest.text
+                        : (typeof flagged.latest?.body === "string"
+                            ? flagged.latest.body : "")}
+                    onClose={() => setReportOpen(false)}
+                    onSubmit={submitReport} />
                 <button
                     type="button"
                     onClick={() => setDismissedFor(flagKey)}

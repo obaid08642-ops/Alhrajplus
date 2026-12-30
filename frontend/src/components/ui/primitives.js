@@ -208,7 +208,6 @@ export function Tabs({ tabs = [], value, onChange, ariaLabel, style }) {
     };
     return (
         <div ref={listRef} role="tablist" aria-label={ariaLabel}
-             onKeyDown={onKeyDown}
              style={{
                  display: "flex", gap: 4, padding: 4,
                  background: "var(--surface-sunken)",
@@ -219,6 +218,7 @@ export function Tabs({ tabs = [], value, onChange, ariaLabel, style }) {
                 return (
                     <button key={String(t.value)} type="button" role="tab"
                             aria-selected={active} tabIndex={active ? 0 : -1}
+                            onKeyDown={onKeyDown}
                             onClick={() => onChange?.(t.value)}
                             style={{
                                 flex: 1, minHeight: 44, padding: "0 14px",

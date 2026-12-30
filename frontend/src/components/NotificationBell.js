@@ -226,7 +226,7 @@ export default function NotificationBell() {
         if (!user) return;
         const refresh = () => fetchList();
         const offs = [];
-        for (const event of ["message", "listing_offer", "listing_offer_update"]) {
+        for (const event of ["message", "listing_offer", "listing_offer_update", "auction_bid", "auction_outbid", "auction_won", "auction_ended", "auction_buy_now"]) {
             try {
                 const off = subscribe(event, refresh);
                 if (typeof off === "function") offs.push(off);

@@ -39,7 +39,7 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
         const seq = ++loadSeq.current;
         const cc = safeCountryProp(country);
         try {
-            const { data } = await api.get("/admin/overview");
+            const { data } = await api.get("/admin/overview", cc !== "ALL" ? { params: { country_code: cc } } : undefined);
             if (seq !== loadSeq.current) return;
             setData(normOverview(data)); setError(false);
         } catch { if (seq === loadSeq.current) setError(true); }
@@ -75,7 +75,7 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
     const approve = async (id) => {
         if (!safeId(id) || busyRef.current.has(id)) return;
         busyRef.current.add(id); setBusyId(id); setActionError("");
-        try { await api.post(`/admin/listings/${encodeURIComponent(id)}/approve`); load(); }
+        try { await api.post(`/admin/listings/${encodeURIComponent(id)}/approve`, null, country && country !== "ALL" ? { params: { country_code: country } } : undefined); load(); }
         catch (e) { setActionError(errText(e, tr("تعذر تنفيذ الإجراء"))); }
         finally { busyRef.current.delete(id); setBusyId(""); }
     };

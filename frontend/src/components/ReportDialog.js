@@ -9,7 +9,8 @@ import {
 // message). onSubmit(reason, details) must throw on failure: the
 // dialog stays open and shows the error instead of silent success.
 export default function ReportDialog({
-    open, title, initialReason = "other", onClose, onSubmit,
+    open, title, initialReason = "other", initialDetails = "",
+    contextPreview = "", onClose, onSubmit,
 }) {
     const [reason, setReason] = useState(() => normalizeReportReason(initialReason));
     const [details, setDetails] = useState("");
@@ -20,10 +21,11 @@ export default function ReportDialog({
     useEffect(() => {
         if (open) {
             setReason(normalizeReportReason(initialReason));
-            setDetails("");
+            setDetails(typeof initialDetails === "string"
+                ? initialDetails.slice(0, 1000) : "");
             setError("");
         }
-    }, [open, initialReason]);
+    }, [open, initialReason, initialDetails]);
 
     if (!open) return null;
 
@@ -62,6 +64,20 @@ export default function ReportDialog({
                         className="text-[var(--text-muted)] text-xl min-w-12 min-h-12"
                         aria-label={tr("إغلاق")}>×</button>
                 </div>
+                <div data-testid="report-context-snapshot"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5 mb-3">
+                    <p className="text-xs font-bold text-[var(--text)]">
+                        {tr("لقطة السياق التي ستُرفق بالبلاغ")}
+                    </p>
+                    {typeof contextPreview === "string" && contextPreview.trim() ? (
+                        <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1 whitespace-pre-wrap break-words">
+                            {contextPreview.trim().slice(0, 500)}
+                        </p>
+                    ) : null}
+                    <p className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-1">
+                        {tr("سيحفظ النظام نسخة من المحتوى المُبلَّغ عنه وقت الإرسال ليراها المراجع، حتى لو حُذف أو عُدّل لاحقًا.")}
+                    </p>
+                </div>
                 <label className="block text-xs font-bold text-[var(--text)] mb-1">
                     {tr("اختر سبب الإبلاغ")}
                 </label>
@@ -94,6 +110,7 @@ export default function ReportDialog({
                         {busy ? tr("جارٍ الإرسال...") : tr("إرسال البلاغ")}
                     </button>
                     <button type="button" disabled={busy}
+                        data-testid="report-cancel-btn"
                         onClick={() => { if (typeof onClose === "function") onClose(); }}
                         className="rounded-xl px-4 py-3 min-h-12 font-bold border border-[var(--border)] text-[var(--text)] disabled:opacity-60">
                         {tr("إلغاء")}

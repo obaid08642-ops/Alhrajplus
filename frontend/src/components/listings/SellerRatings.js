@@ -50,10 +50,11 @@ export default function SellerRatings({ listing }) {
         { count: 0, average: null, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [stars, setStars] = useState(5);
+    const [stars, setStars] = useState(0); // P12: no default 5 stars
     const [body, setBody] = useState("");
     const [busy, setBusy] = useState(false);
     const [moreBusy, setMoreBusy] = useState(false);
+    const [hasMore, setHasMore] = useState(false);
     const seqRef = useRef(0);
     const busyRef = useRef(false);
     const own = ownRatingFor(items, user && user.id, listingId);
@@ -71,6 +72,7 @@ export default function SellerRatings({ listing }) {
             if (seq !== seqRef.current) return;
             const page = normRatingsPage(data);
             setAggregate(page.aggregate);
+            setHasMore(page.has_more);
             setItems((prev) => (offset
                 ? mergeRatingItems(prev, page.items) : page.items));
         } catch (e) {
@@ -87,7 +89,7 @@ export default function SellerRatings({ listing }) {
 
     useEffect(() => {
         setItems([]); setLoading(true); setError("");
-        setStars(5); setBody("");
+        setStars(0); setBody("");
     }, [sellerId, listingId]);
     useEffect(() => { load(); }, [load]);
 
@@ -126,7 +128,7 @@ export default function SellerRatings({ listing }) {
         setBusy(true);
         try {
             await api.delete(`/seller-ratings/${encodeURIComponent(own.id)}`);
-            setStars(5); setBody("");
+            setStars(0); setBody("");
             await load();
         } catch (e) {
             toast.error(errText(e, tr("تعذر تنفيذ الإجراء")));
@@ -201,7 +203,7 @@ export default function SellerRatings({ listing }) {
                         data-testid="seller-rating-body"
                         className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     <div className="flex flex-wrap gap-2">
-                        <button type="button" disabled={busy} onClick={submit}
+                        <button type="button" disabled={busy || stars < 1} onClick={submit}
                             data-testid="seller-rating-submit"
                             className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 min-h-[48px] font-arabic font-bold text-sm disabled:opacity-50">
                             {busy ? tr("جاري التحميل...") : tr("إرسال")}
@@ -245,6 +247,12 @@ export default function SellerRatings({ listing }) {
                                     {r.buyer.display_name || tr("مستخدم")}
                                 </span>
                                 <Stars value={r.stars} />
+                                {r.created_at && (
+                                    <span className="font-latin">
+                                        {new Date(r.created_at).toLocaleDateString()}
+                                        {r.edited ? ` · ${tr("معدّل")}` : ""}
+                                    </span>
+                                )}
                             </div>
                             {r.body && (
                                 <p className="mt-1 text-sm text-[var(--text)] font-arabic-body">
@@ -253,7 +261,7 @@ export default function SellerRatings({ listing }) {
                             )}
                         </div>
                     ))}
-                    {items.length < aggregate.count && (
+                    {hasMore && (
                         <button type="button" onClick={loadMore}
                             disabled={moreBusy}
                             data-testid="seller-ratings-more"
