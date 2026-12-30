@@ -74,7 +74,7 @@ export default function VerifyEmailPage() {
             <div className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 sm:p-10 shadow-2xl text-center">
                 {state === "confirm" && (
                     <>
-                        <MailCheck className="w-16 h-16 text-[var(--primary)] mx-auto mb-4" />
+                        <MailCheck className="w-16 h-16 text-[var(--primary-text)] mx-auto mb-4" />
                         <h1 className="font-arabic font-black text-2xl text-[var(--text)] mb-2">{tr("تأكيد البريد الإلكتروني")}</h1>
                         <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-6">{tr("اضغط الزر التالي لتأكيد بريدك. لن يُستهلك الرابط قبل تأكيدك.")}</p>
                         <button type="button" data-testid="verify-email-confirm" onClick={confirm} className="bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تأكيد بريدي")}</button>
@@ -82,13 +82,13 @@ export default function VerifyEmailPage() {
                 )}
                 {state === "loading" && (
                     <>
-                        <Loader2 className="w-16 h-16 text-[var(--primary)] mx-auto mb-4 animate-spin" />
+                        <Loader2 className="w-16 h-16 text-[var(--primary-text)] mx-auto mb-4 animate-spin" />
                         <p className="font-arabic font-bold text-[var(--text)]">{tr("جاري تأكيد بريدك الإلكتروني...")}</p>
                     </>
                 )}
                 {state === "ok" && (
                     <>
-                        <CheckCircle2 className="w-20 h-20 text-emerald-500 mx-auto mb-4" />
+                        <CheckCircle2 className="w-20 h-20 text-[var(--success)] mx-auto mb-4" />
                         <h1 className="font-arabic font-black text-2xl text-[var(--text)] mb-2">{tr("تم تأكيد البريد ✅")}</h1>
                         <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-6">{msg}</p>
                         <Link to="/" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("الذهاب للرئيسية")}</Link>
@@ -96,7 +96,7 @@ export default function VerifyEmailPage() {
                 )}
                 {state === "err" && (
                     <>
-                        <XCircle className="w-20 h-20 text-red-500 mx-auto mb-4" />
+                        <XCircle className="w-20 h-20 text-[var(--danger)] mx-auto mb-4" />
                         <h1 className="font-arabic font-black text-2xl text-[var(--text)] mb-2">{tr("رابط غير صالح")}</h1>
                         <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-6">{msg}</p>
                         <form onSubmit={resend} className="space-y-3 text-start">
@@ -114,7 +114,7 @@ export default function VerifyEmailPage() {
                             </button>
                             {resendMsg && <p role="status" data-testid="verify-resend-msg" className="text-xs font-arabic-body text-[var(--text)] text-center">{resendMsg}</p>}
                         </form>
-                        <Link to="/login" className="inline-block mt-4 text-sm text-[var(--primary)] font-bold font-arabic-body">{tr("العودة لتسجيل الدخول")}</Link>
+                        <Link to="/login" className="inline-block mt-4 text-sm text-[var(--primary-text)] font-bold font-arabic-body">{tr("العودة لتسجيل الدخول")}</Link>
                     </>
                 )}
             </div>

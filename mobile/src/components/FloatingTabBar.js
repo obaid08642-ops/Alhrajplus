@@ -1,58 +1,58 @@
-// FloatingTabBar — floating publication action with a transparent notch.
-// The bar color follows the administrator-controlled navigation theme.
-// The lime-green capsule is intentionally independent and hangs over a real
-// SVG cut-out so page content remains visible around it.
-import { View, Text, TouchableOpacity, StyleSheet, Animated, I18nManager, useWindowDimensions } from "react-native";
-import { useEffect, useRef } from "react";
+// FloatingTabBar — ONE unified Shaary bottom bar (batch 2), used both
+// as the bottom-tab navigator's tabBar and standalone inside stack
+// screens (Map). StandaloneFloatingTabBar.js is a re-export shim.
+//
+// Identity values (brief + owner-approved 2026-12-30): floating bar
+// with 12 side margin, 68 tall, radius 30, surface at 82% with blur
+// 16 where the platform provides it and a SOLID surface fallback
+// otherwise (expo-blur is not a dependency yet, so native currently
+// takes the solid fallback — recorded in the batch-2 report).
+// Center add capsule is the approved vertical lime 52x76 protruding
+// 24 above the bar with a 7 page-background ring. Active icon is the
+// darker orange token (palette.navActive, #C24E00 in light); the
+// unread count is notify coral with BLACK text (palette.onNotify).
+// Hidden above the keyboard and inside chat (the chat screen is a
+// stack screen without this bar; the tab bar also hides itself when
+// the focused route is a chat route or opts out via tabBarStyle).
+import {
+  View, Text, TouchableOpacity, StyleSheet, Animated, I18nManager,
+  Keyboard, Platform,
+} from "react-native";
+import { useEffect, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
+import { useNavigation } from "@react-navigation/native";
 import { Home, Film, MessageCircle, User, Plus } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
-import { useFeatureFlags } from "../featureFlags";
+import { useAuth } from "../AuthContext";
+import api from "../api";
+import { colors as tokenColors } from "../theme";
 
-const BAR_HEIGHT = 48; // >=48dp touch target (was 32)
-const HOLE_RADIUS = 46;
-const FAB_W = 52;
-const FAB_H = 74;
-const FAB_SUBMERGE = 34;
-const FLOATING_FAB_COLOR = "#B7F20A";
-const FLOATING_FAB_FOREGROUND = "#062C1F";
-
-// The inner circle is a true hole through the SVG bar. No white or blurred
-// backing view is rendered behind the capsule, so page content shows through.
-function buildBarPath(W, totalH) {
-  const cx = W / 2;
-  const r = HOLE_RADIUS;
-  return [
-    `M 0 0`,
-    `L ${W} 0`,
-    `L ${W} ${totalH}`,
-    `L 0 ${totalH}`,
-    `Z`,
-    `M ${cx - r} 0`,
-    `a ${r} ${r} 0 1 0 ${r * 2} 0`,
-    `a ${r} ${r} 0 1 0 ${-r * 2} 0`,
-    `Z`,
-  ].join(" ");
-}
-
+export const BAR_HEIGHT = 68;
+export const BAR_MARGIN = 12;
+export const BAR_RADIUS = 30;
+export const FAB_W = 52;
+export const FAB_H = 76;
+export const FAB_PROTRUDE = 24;
+export const FAB_RING = 7;
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-
-export function premiumNavigationOf(flags) {
-  const v = isRecord(flags) ? flags.premium_navigation : undefined;
-  return v === undefined || v === true;
-}
 
 export function tabBarGeometryOf(width, bottomInset) {
   const W = Number.isFinite(width) && width > 0 ? Math.min(width, 10000) : 360;
   const inset = Number.isFinite(bottomInset)
     ? Math.max(0, Math.min(bottomInset, 200)) : 0;
-  const barTotalH = BAR_HEIGHT + inset;
-  return { W, barTotalH, fabBottom: barTotalH - FAB_SUBMERGE,
-    barPath: buildBarPath(W, barTotalH) };
+  return {
+    W,
+    barWidth: Math.max(0, W - BAR_MARGIN * 2),
+    barHeight: BAR_HEIGHT,
+    barBottom: BAR_MARGIN + inset,
+    // Capsule bottom sits 16 above the bar's bottom edge so its top
+    // protrudes exactly FAB_PROTRUDE above the 68-tall bar; the
+    // anchor subtracts the 7 ring that wraps the capsule.
+    fabBottom: BAR_MARGIN + inset + (BAR_HEIGHT - FAB_H + FAB_PROTRUDE) - FAB_RING,
+  };
 }
 
 export function tabBarColorOf(v) {
@@ -62,17 +62,20 @@ export function tabBarColorOf(v) {
 
 export function tabBarColorsOf(palette, isDark) {
   const p = isRecord(palette) ? palette : {};
-  const dark = isDark === true;
   return {
-    isDark: dark,
-    surface: tabBarColorOf(p.navBg) || tabBarColorOf(p.primary) || undefined,
-    activeColor: tabBarColorOf(p.navActive)
-      || tabBarColorOf(dark ? p.text : p.primaryFg) || undefined,
-    inactiveColor: tabBarColorOf(p.navInactive)
-      || (dark ? "rgba(231,238,248,0.78)" : "rgba(255,255,255,0.78)"),
+    isDark: isDark === true,
+    surface: tabBarColorOf(p.surface),
+    border: tabBarColorOf(p.border),
+    bg: tabBarColorOf(p.bg),
+    activeColor: tabBarColorOf(p.navActive),
+    activeBg: tabBarColorOf(p.navActiveBg),
+    inactiveColor: tabBarColorOf(p.navInactive),
+    lime: tabBarColorOf(p.lime),
+    onLime: tabBarColorOf(p.onLime),
+    notify: tabBarColorOf(p.notify),
+    onNotify: tabBarColorOf(p.onNotify),
   };
 }
-
 
 export function tabLabelOf(t, key) {
   if (typeof t !== "function") return key;
@@ -81,6 +84,7 @@ export function tabLabelOf(t, key) {
 }
 
 const TAB_NAMES = ["HomeTab", "ReelsTab", "ChatTab", "ProfileTab"];
+const CHAT_ROUTE_NAMES = ["ChatTab", "Chat", "ChatRoom", "Conversation"];
 
 export function floatingTabViewOf(state, descriptors) {
   const routes = isRecord(state) && Array.isArray(state.routes) ? state.routes : [];
@@ -101,8 +105,10 @@ export function floatingTabViewOf(state, descriptors) {
     index,
     tabIndexes,
     currentKey: key,
+    currentName: current && typeof current.name === "string" ? current.name : null,
     hidden: (isRecord(opts.tabBarStyle) && opts.tabBarStyle.display === "none")
-      || opts.tabBarVisible === false || opts.tabBarVisible === "false",
+      || opts.tabBarVisible === false || opts.tabBarVisible === "false"
+      || CHAT_ROUTE_NAMES.includes(current?.name),
   };
 }
 
@@ -110,39 +116,84 @@ export function tabPressAllowedOf(ev) {
   return !(isRecord(ev) && ev.defaultPrevented === true);
 }
 
-export default function FloatingTabBar({ state, descriptors, navigation }) {
+export function standaloneTabKeyOf(activeKey) {
+  return TAB_NAMES.includes(activeKey) ? activeKey : null;
+}
+
+export function unreadOfConversations(data) {
+  const rows = Array.isArray(data) ? data
+    : (isRecord(data) && Array.isArray(data.items) ? data.items : []);
+  return rows.reduce((sum, c) => {
+    const n = Number(isRecord(c) ? c.unread : NaN);
+    return sum + (Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
+  }, 0);
+}
+
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const show = Keyboard.addListener(showEvent, () => setOpen(true));
+    const hide = Keyboard.addListener(hideEvent, () => setOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return open;
+}
+
+function useChatUnread() {
+  const auth = useAuth();
+  const user = isRecord(auth) ? auth.user : null;
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!user) { setUnread(0); return undefined; }
+    let cancelled = false;
+    const fetchUnread = async () => {
+      try {
+        const { data } = await api.get("/chat/conversations");
+        if (!cancelled) setUnread(unreadOfConversations(data));
+      } catch (_) {}
+    };
+    fetchUnread();
+    const id = setInterval(fetchUnread, 30000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [user]);
+  return unread;
+}
+
+/**
+ * Shared bar. mode "tabs": driven by the tab navigator state.
+ * mode "standalone": embedded in a stack screen; activeKey names the
+ * logically active tab and presses navigate via Main.
+ */
+function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
   const i18n = useI18n();
   const t = (key) => tabLabelOf(i18n?.t, key);
   const theme = useThemeMode();
-  const { isDark, surface, activeColor, inactiveColor } =
-    tabBarColorsOf(theme?.palette, theme?.isDark);
-  const premiumNavigationEnabled = premiumNavigationOf(useFeatureFlags());
+  const colors = tabBarColorsOf(theme?.palette, theme?.isDark);
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
-  const view = floatingTabViewOf(state, descriptors);
-  const hidden = view.hidden;
+  const keyboardOpen = useKeyboardOpen();
+  const unread = useChatUnread();
   const fabPress = useRef(new Animated.Value(1)).current;
   const postAtRef = useRef(0);
+  const tabNavRef = useRef({ name: null, at: 0 });
   const fabAnimRef = useRef(null);
   useEffect(() => () => {
     try { fabAnimRef.current?.stop?.(); } catch (_) {}
     try { fabPress.stopAnimation?.(); } catch (_) {}
   }, [fabPress]);
 
-  const TABS_LTR = [
-    { name: "HomeTab", icon: Home, label: t("الرئيسية") },
-    { name: "ReelsTab", icon: Film, label: t("قصص") },
-    { name: "_SPACER", icon: null, label: "" },
-    { name: "ChatTab", icon: MessageCircle, label: t("رسائلي") },
-    { name: "ProfileTab", icon: User, label: t("حسابي") },
-  ];
-  const TABS = I18nManager.isRTL ? [...TABS_LTR].reverse() : TABS_LTR;
+  const view = mode === "tabs" ? floatingTabViewOf(state, descriptors) : null;
+  const focusedName = mode === "tabs"
+    ? (view.index >= 0 ? state.routes[view.index]?.name : null)
+    : standaloneTabKeyOf(activeKey);
+  if (keyboardOpen || (view && view.hidden)) return null;
 
-  if (hidden) return null;
+  const geometry = tabBarGeometryOf(0, insets?.bottom);
 
   const goToPost = () => {
     const now = Date.now();
-    if (now - postAtRef.current < 600) return; // double-tap guard
+    if (now - postAtRef.current < 600) return;
     postAtRef.current = now;
     try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)?.catch(() => {}); } catch (_) {}
     try { fabAnimRef.current?.stop?.(); } catch (_) {}
@@ -152,76 +203,110 @@ export default function FloatingTabBar({ state, descriptors, navigation }) {
     ]);
     fabAnimRef.current.start();
     try {
-      const parent = typeof navigation?.getParent === "function"
-        ? navigation.getParent() : null;
-      if (typeof parent?.navigate === "function") parent.navigate("Post");
-      else postAtRef.current = 0;
+      if (mode === "tabs") {
+        const parent = typeof navigation?.getParent === "function"
+          ? navigation.getParent() : null;
+        if (typeof parent?.navigate === "function") parent.navigate("Post");
+        else postAtRef.current = 0;
+      } else if (typeof navigation?.navigate === "function") {
+        navigation.navigate("Post");
+      } else postAtRef.current = 0;
     } catch (_) { postAtRef.current = 0; }
   };
 
-  const { W, barTotalH, barPath, fabBottom } =
-    tabBarGeometryOf(windowWidth, insets?.bottom);
+  const pressTab = (tabName) => {
+    if (mode === "tabs") {
+      const routeIndex = view.tabIndexes[tabName] ?? -1;
+      if (routeIndex === -1) return;
+      let ev = null;
+      try {
+        if (typeof navigation?.emit === "function") {
+          const route = state.routes[routeIndex];
+          ev = navigation.emit({ type: "tabPress",
+            target: isRecord(route) ? route.key : tabName,
+            canPreventDefault: true });
+        }
+      } catch (_) { ev = null; }
+      if (view.index !== routeIndex && tabPressAllowedOf(ev)
+        && typeof navigation?.navigate === "function") {
+        try { navigation.navigate(tabName); } catch (_) {}
+      }
+      return;
+    }
+    if (!standaloneTabKeyOf(tabName) || typeof navigation?.navigate !== "function") return;
+    const now = Date.now();
+    const last = tabNavRef.current;
+    if (last.name === tabName && now - last.at < 600) return;
+    tabNavRef.current = { name: tabName, at: now };
+    try { navigation.navigate("Main", { screen: tabName }); }
+    catch (_) { tabNavRef.current = { name: null, at: 0 }; }
+  };
+
+  const TABS_LTR = [
+    { name: "HomeTab", icon: Home, label: t("الرئيسية") },
+    { name: "ReelsTab", icon: Film, label: t("قصص") },
+    { name: "_SPACER", icon: null, label: "" },
+    { name: "ChatTab", icon: MessageCircle, label: t("رسائلي"), badge: unread },
+    { name: "ProfileTab", icon: User, label: t("حسابي") },
+  ];
+  const TABS = I18nManager.isRTL ? [...TABS_LTR].reverse() : TABS_LTR;
+  const testPrefix = mode === "tabs" ? "tab" : "standalone-tab";
 
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
-      <View pointerEvents="box-none" style={[styles.fabAnchor, { bottom: fabBottom }]}>
-        <Animated.View style={{ transform: [{ scale: fabPress }] }}>
-          <TouchableOpacity
-            onPress={goToPost}
-            activeOpacity={0.85}
-            style={styles.fab}
-            testID="tab-fab-post"
-            accessibilityRole="button"
-            accessibilityLabel={t("أضف إعلان")}
-          >
-            <Plus size={24} color={FLOATING_FAB_FOREGROUND} strokeWidth={3.2} />
-            <Text style={styles.fabLabel} numberOfLines={1}>{t("أضف إعلان")}</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
-
-      <View style={[styles.barOuter, { width: W, height: barTotalH }]}>
-        <Svg width={W} height={barTotalH} style={StyleSheet.absoluteFillObject}>
-          <Path d={barPath} fill={surface} fillRule="evenodd" />
-        </Svg>
-
-        <View style={[styles.tabsRow, { height: BAR_HEIGHT, paddingBottom: 0 }]}>
-          {TABS.map((tab) => {
+      <View
+        pointerEvents="box-none"
+        style={[styles.bar, {
+          marginHorizontal: BAR_MARGIN,
+          marginBottom: geometry.barBottom,
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+        }]}
+        testID={mode === "tabs" ? "tab-bar-surface" : "standalone-tab-bar-surface"}
+      >
+        <View style={styles.tabsRow}>
+          {TABS.map((tab) => { const { palette } = useThemeMode();
             if (tab.name === "_SPACER") return <View key="spacer" style={styles.spacer} />;
-            const routeIndex = view.tabIndexes[tab.name] ?? -1;
-            if (routeIndex === -1) return <View key={tab.name} style={styles.spacer} />;
-            const focused = view.index === routeIndex;
+            const focused = focusedName === tab.name;
             const Icon = tab.icon;
-            const onPress = () => {
-              let ev = null;
-              try {
-                if (typeof navigation?.emit === "function") {
-                  const route = state.routes[routeIndex];
-                  ev = navigation.emit({ type: "tabPress",
-                    target: isRecord(route) ? route.key : tab.name,
-                    canPreventDefault: true });
-                }
-              } catch (_) { ev = null; }
-              if (!focused && tabPressAllowedOf(ev)
-                && typeof navigation?.navigate === "function") {
-                try { navigation.navigate(tab.name); } catch (_) {}
-              }
-            };
             return (
               <TouchableOpacity
                 key={tab.name}
-                onPress={onPress}
+                onPress={() => pressTab(tab.name)}
                 activeOpacity={0.7}
                 style={styles.tabBtn}
-                testID={`tab-${tab.name}`}
+                testID={`${testPrefix}-${tab.name}`}
                 accessibilityRole="tab"
                 accessibilityLabel={tab.label}
                 accessibilityState={{ selected: focused }}
               >
-                <View testID={`tab-icon-${tab.name}`} style={[styles.iconHalo, focused && premiumNavigationEnabled && { backgroundColor: isDark ? "rgba(231,238,248,0.14)" : "rgba(255,255,255,0.16)" }]}>
-                  <Icon size={18} color={focused ? activeColor : inactiveColor} strokeWidth={focused ? 2.6 : 2} />
+                <View
+                  testID={`${testPrefix}-icon-${tab.name}`}
+                  style={[styles.iconHalo, focused && { backgroundColor: colors.activeBg }]}
+                >
+                  <Icon
+                    size={20}
+                    color={focused ? colors.activeColor : colors.inactiveColor}
+                    strokeWidth={focused ? 2.6 : 2}
+                  />
+                  {tab.badge > 0 && (
+                    <View
+                      testID={`${testPrefix}-badge-${tab.name}`}
+                      style={[styles.badge, { backgroundColor: palette.notify }]}
+                    >
+                      <Text style={[styles.badgeText, { color: palette.onNotify }]}>
+                        {tab.badge > 99 ? "99+" : tab.badge}
+                      </Text>
+                    </View>
+                  )}
                 </View>
-                <Text style={[styles.tabLabel, { color: focused ? activeColor : inactiveColor, fontWeight: focused ? "900" : "700" }]} numberOfLines={1}>
+                <Text
+                  style={[styles.tabLabel, {
+                    color: focused ? colors.activeColor : colors.inactiveColor,
+                    fontWeight: focused ? "700" : "400",
+                  }]}
+                  numberOfLines={1}
+                >
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -229,7 +314,43 @@ export default function FloatingTabBar({ state, descriptors, navigation }) {
           })}
         </View>
       </View>
+
+      <View pointerEvents="box-none" style={[styles.fabAnchor, { bottom: geometry.fabBottom }]}>
+        <Animated.View style={{ transform: [{ scale: fabPress }] }}>
+          <TouchableOpacity
+            onPress={goToPost}
+            activeOpacity={0.85}
+            style={[styles.fab, {
+              backgroundColor: colors.lime,
+              borderColor: colors.bg,
+            }]}
+            testID={mode === "tabs" ? "tab-fab-post" : "standalone-tab-fab"}
+            accessibilityRole="button"
+            accessibilityLabel={t("أضف إعلان")}
+          >
+            <Plus size={24} color={colors.onLime} strokeWidth={3} />
+            <Text style={[styles.fabLabel, { color: colors.onLime }]} numberOfLines={2}>
+              {t("أضف")}{"\n"}{t("إعلان")}
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
     </View>
+  );
+}
+
+export default function FloatingTabBar({ state, descriptors, navigation }) {
+  return (
+    <ShaaryTabBar mode="tabs" state={state} descriptors={descriptors}
+      navigation={navigation} />
+  );
+}
+
+export function StandaloneFloatingTabBar({ activeKey = null }) {
+  const navigation = useNavigation();
+  return (
+    <ShaaryTabBar mode="standalone" navigation={navigation}
+      activeKey={activeKey} />
   );
 }
 
@@ -239,36 +360,60 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    alignItems: "center",
   },
-  barOuter: {
-    position: "relative",
+  bar: {
+    height: BAR_HEIGHT,
+    borderRadius: BAR_RADIUS,
+    borderWidth: 1,
+    shadowColor: tokenColors.brandBlack,
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
   tabsRow: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 6,
   },
   tabBtn: {
     flex: 1,
+    minHeight: 56,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
   },
   spacer: {
-    width: HOLE_RADIUS * 2 + 8,
+    width: FAB_W + FAB_RING * 2,
   },
   iconHalo: {
-    minWidth: 28,
+    minWidth: 32,
     height: 28,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 5,
+    paddingHorizontal: 6,
   },
   tabLabel: {
-    fontSize: 9.5,
+    fontSize: 11,
     textAlign: "center",
+    includeFontPadding: false,
+  },
+  badge: {
+    position: "absolute",
+    top: -6,
+    end: -8,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 999,
+    paddingHorizontal: 5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: "700",
     includeFontPadding: false,
   },
   fabAnchor: {
@@ -277,29 +422,27 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: "center",
     zIndex: 10,
-    height: FAB_H,
-    justifyContent: "flex-end",
   },
   fab: {
-    width: FAB_W,
-    height: FAB_H,
+    width: FAB_W + FAB_RING * 2,
+    height: FAB_H + FAB_RING * 2,
     borderRadius: 999,
+    borderWidth: FAB_RING,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: FLOATING_FAB_COLOR,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    shadowColor: "#02201A",
-    shadowOpacity: 0.30,
+    paddingHorizontal: 2,
+    shadowColor: tokenColors.brandBlack,
+    shadowOpacity: 0.25,
     shadowRadius: 12,
-    shadowOffset: { width: 0, height: 5 },
+    shadowOffset: { width: 0, height: 6 },
     elevation: 8,
   },
   fabLabel: {
-    color: FLOATING_FAB_FOREGROUND,
-    fontSize: 9.5,
-    fontWeight: "900",
-    marginTop: 2,
+    fontSize: 11,
+    fontWeight: "700",
+    lineHeight: 13,
+    marginTop: 1,
     textAlign: "center",
+    includeFontPadding: false,
   },
 });

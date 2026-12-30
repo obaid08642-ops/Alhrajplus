@@ -1,5 +1,6 @@
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 // --- watch-0527 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -67,7 +68,7 @@ function safeT(useI18nFn, cap) {
         }
     };
 }
-export default function NativeVoiceCallWeb(props = {}) {
+export default function NativeVoiceCallWeb(props = {}) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const t = safeT(useI18n, 500);
   // Throwing prop getters / omitted or null props are a malformed
   // payload (hidden modal, default title), not a crash. A non-string
@@ -92,10 +93,10 @@ export default function NativeVoiceCallWeb(props = {}) {
   </Modal>;
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: "#07152F" },
-  title: { color: "#FFFFFF", fontSize: 24, fontWeight: "800", textAlign: "center" },
-  text: { color: "#C9D7E8", marginTop: 12, textAlign: "center" },
-  button: { marginTop: 28, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 16, backgroundColor: "#EB4B51" },
-  buttonText: { color: "#FFFFFF", fontWeight: "700" },
+const makeStyles_styles = (palette) => StyleSheet.create({
+  page: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: palette.brandBlack },
+  title: { color: palette.onMedia, fontSize: 24, fontWeight: "800", textAlign: "center" },
+  text: { color: palette.border, marginTop: 12, textAlign: "center" },
+  button: { marginTop: 28, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 16, backgroundColor: palette.notify },
+  buttonText: { color: palette.onMedia, fontWeight: "700" },
 });

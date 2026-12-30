@@ -231,7 +231,7 @@ export default function SellerDashboardPage() {
         <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-28" data-testid="seller-dashboard">
             <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center shrink-0">
+                    <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center shrink-0">
                         <LayoutDashboard className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
@@ -290,13 +290,13 @@ export default function SellerDashboardPage() {
                             <ul className="space-y-2">
                                 {lists.awaiting_reply.map((item) => (
                                     <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center gap-2 text-sm">
-                                        <span className="text-[11px] font-arabic font-bold px-2 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary)] shrink-0">
+                                        <span className="text-[11px] font-arabic font-bold px-2 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary-text)] shrink-0">
                                             {item.kind === "question" ? tr("أسئلة بلا رد") : tr("تعليقات بلا رد")}
                                         </span>
                                         <span className="font-arabic-body text-[var(--text)] truncate flex-1 min-w-0">
                                             {item.body || item.title}
                                         </span>
-                                        <Link to={`/listing/${encodeURIComponent(item.listing_id)}`} className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline shrink-0">
+                                        <Link to={`/listing/${encodeURIComponent(item.listing_id)}`} className="text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline shrink-0">
                                             {tr("افتح الإعلان للرد")}
                                         </Link>
                                     </li>
@@ -310,7 +310,7 @@ export default function SellerDashboardPage() {
                             <div className="space-y-3">
                                 {due.map((item) => (
                                     <div key={item.id} className="space-y-2">
-                                        <Link to={`/listing/${encodeURIComponent(item.id)}`} className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block truncate">
+                                        <Link to={`/listing/${encodeURIComponent(item.id)}`} className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary-text)] block truncate">
                                             {item.title || tr("إعلان")}
                                         </Link>
                                         <ReconfirmPrompt item={item}
@@ -326,13 +326,13 @@ export default function SellerDashboardPage() {
                             <ul className="space-y-2">
                                 {lists.expiring_soon.map((item) => (
                                     <li key={item.id} className="flex flex-wrap items-center gap-2 text-sm">
-                                        <Link to={`/listing/${encodeURIComponent(item.id)}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary)] truncate flex-1 min-w-0">
+                                        <Link to={`/listing/${encodeURIComponent(item.id)}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary-text)] truncate flex-1 min-w-0">
                                             {item.title || tr("إعلان")}
                                         </Link>
                                         <span className="text-xs font-arabic-body text-[var(--warning)] font-bold">
                                             {item.days_left != null ? `${tr("ينتهي خلال")} ${item.days_left} ${tr("يوم")}` : (item.expires_at ? fmt(item.expires_at) : "")}
                                         </span>
-                                        <Link to="/my-listings" className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                                        <Link to="/my-listings" className="text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                             {tr("تجديد الإعلان")}
                                         </Link>
                                     </li>

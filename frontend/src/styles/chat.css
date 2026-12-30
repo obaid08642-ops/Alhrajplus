@@ -58,7 +58,7 @@
     /* Disable browser anchor jumping, which was pinning the view to the
        bottom every time a `read`/`presence` WS event re-rendered the list. */
     overflow-anchor: none;
-    background-color: #f9f6f1;
+    background-color: var(--bg);
     /* Owner-supplied SVG pattern of products / vehicles / electronics.
        Lightweight (~20 KB) and renders at 100% native size, repeated to
        tile across the entire conversation. */
@@ -78,13 +78,13 @@
     margin: 14px auto 6px;
     padding: 4px 12px;
     border-radius: 999px;
-    background: rgba(0, 0, 0, 0.05);
+    background: var(--surface-elevated);
     color: var(--text-muted);
     font-size: 11px;
     font-weight: 600;
     backdrop-filter: blur(2px);
 }
-.dark .hp-chat-date { background: rgba(255, 255, 255, 0.08); }
+
 
 /* Listing context card — sticky-feel banner shown at top of a chat
    thread when the buyer opened the chat from a specific listing. */
@@ -95,12 +95,12 @@
     margin: 8px 10px 0;
     padding: 8px;
     border-radius: 14px;
-    background: linear-gradient(135deg, rgba(79, 182, 230, 0.10), rgba(79, 182, 230, 0.04));
-    border: 1px solid rgba(79, 182, 230, 0.35);
+    background: var(--primary-tint-bg);
+    border: 1px solid var(--border); border-radius: 20px;
     text-decoration: none;
     transition: transform 0.15s ease, background 0.2s ease;
 }
-.hp-chat-listing-card:hover { transform: translateY(-1px); background: linear-gradient(135deg, rgba(79, 182, 230, 0.18), rgba(79, 182, 230, 0.08)); }
+.hp-chat-listing-card:hover { transform: translateY(-1px); background: var(--surface-elevated); }
 .hp-chat-listing-card img {
     width: 56px; height: 56px; border-radius: 10px;
     object-fit: cover; flex-shrink: 0;
@@ -108,7 +108,7 @@
 }
 .hp-chat-listing-card-body { flex: 1; min-width: 0; }
 .hp-chat-listing-card-label {
-    font-size: 10px; font-weight: 700; color: var(--primary);
+    font-size: 11px; font-weight: 700; color: var(--primary-text);
     text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px;
 }
 .hp-chat-listing-card-title {
@@ -116,7 +116,7 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .hp-chat-listing-card-price {
-    font-size: 12px; font-weight: 700; color: var(--primary); margin-top: 2px;
+    font-size: 12px; font-weight: 700; color: var(--text); font-family: var(--font-heading); margin-top: 2px;
 }
 .hp-chat-listing-card-arrow {
     color: var(--text-muted); flex-shrink: 0;
@@ -129,64 +129,64 @@
     max-width: 78%;
     padding: 6px 10px 4px 10px;
     margin: 1px 6px;
-    border-radius: 12px;
+    border-radius: 20px;
     font-size: 14px;
     line-height: 1.35;
     word-wrap: break-word;
     overflow-wrap: anywhere;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 1px 1px var(--border);
     will-change: transform;
 }
 @media (min-width: 768px) { .hp-bubble { max-width: 60%; } }
 
 .hp-bubble.mine {
     align-self: flex-end;
-    background: var(--bubble-out, #d2f4ff);
-    color: var(--text);
+    background: var(--bubble-own);
+    color: var(--on-bubble-own);
     border-bottom-right-radius: 2px;
 }
 .hp-bubble.theirs {
     align-self: flex-start;
-    background: var(--bubble-in, #ffffff);
-    color: var(--text);
+    background: var(--bubble-other);
+    color: var(--on-bubble-other);
     border-bottom-left-radius: 2px;
 }
-.dark .hp-bubble.mine { background: #02575b; color: #e8fafe; }
-.dark .hp-bubble.theirs { background: #1f2c33; color: #e9edef; }
+/* Dark bubble tokens carry the off-white text (7.70:1). */
+
 
 /* WhatsApp tail */
 .hp-bubble.mine.first-of-run::after {
     content: ""; position: absolute; bottom: 0; right: -6px;
     width: 0; height: 0; border: 6px solid transparent;
-    border-bottom-color: var(--bubble-out, #d2f4ff); border-right: 0;
+    border-bottom-color: var(--bubble-own); border-right: 0;
     transform: rotate(180deg);
 }
 .hp-bubble.theirs.first-of-run::after {
     content: ""; position: absolute; bottom: 0; left: -6px;
     width: 0; height: 0; border: 6px solid transparent;
-    border-bottom-color: var(--bubble-in, #ffffff); border-left: 0;
+    border-bottom-color: var(--bubble-other); border-left: 0;
     transform: rotate(180deg);
 }
-.dark .hp-bubble.mine.first-of-run::after { border-bottom-color: #02575b; }
-.dark .hp-bubble.theirs.first-of-run::after { border-bottom-color: #1f2c33; }
+
+
 
 .hp-bubble .meta {
     display: inline-flex; align-items: center; gap: 3px;
-    font-size: 10px; color: rgba(0,0,0,0.45);
+    font-size: 11px; color: inherit; opacity: 0.72;
     margin-inline-start: 8px; float: inline-end;
     margin-top: 2px; user-select: none;
 }
-.dark .hp-bubble .meta { color: rgba(255,255,255,0.45); }
-.hp-bubble.failed { outline: 1px solid #ef4444; }
+
+.hp-bubble.failed { outline: 2px solid var(--danger); }
 
 .hp-bubble .reply-quote {
     border-inline-start: 3px solid var(--primary);
-    background: rgba(0,0,0,0.04);
+    background: var(--surface-elevated);
     padding: 4px 8px; border-radius: 6px;
     font-size: 12px; margin-bottom: 4px;
     color: var(--text-muted);
 }
-.dark .hp-bubble .reply-quote { background: rgba(255,255,255,0.06); }
+
 
 /* Fixed input bar — flex-0 at bottom of shell, with iOS safe-area padding */
 .hp-chat-input-bar {
@@ -209,7 +209,7 @@
     outline: none; resize: none;
     max-height: 120px; line-height: 1.4;
 }
-.hp-chat-input-bar textarea:focus { border-color: var(--primary); }
+.hp-chat-input-bar textarea:focus { border-color: var(--focus-ring); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus-ring); }
 
 .hp-reply-banner {
     background: var(--surface-elevated);
@@ -236,9 +236,9 @@
 .hp-scroll-down {
     position: sticky; bottom: 8px; align-self: flex-end;
     margin-inline-end: 8px;
-    width: 38px; height: 38px; border-radius: 50%;
+    width: 44px; height: 44px; border-radius: 50%;
     background: var(--surface); border: 1px solid var(--border);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    box-shadow: 0 4px 12px var(--border-strong);
     display: flex; align-items: center; justify-content: center;
     color: var(--text); z-index: 5;
 }
@@ -251,13 +251,24 @@
     border-radius: 16px;
     padding: 8px;
     display: flex; gap: 8px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+    box-shadow: 0 8px 24px var(--border-strong);
     z-index: 10;
 }
 .hp-attach-menu button {
     width: 56px; height: 56px; border-radius: 14px;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 2px; background: var(--surface-elevated);
-    font-size: 10px; color: var(--text);
+    font-size: 11px; color: var(--text);
 }
-.hp-attach-menu button:hover { background: var(--primary)/* fallback if css var alpha not supported */; }
+.hp-attach-menu button:hover { background: var(--primary-tint-bg); }
+
+/* Batch 4: typing dots respect reduced motion (global rule also
+   covers transitions; keep the bubble entrance honest here). */
+@media (prefers-reduced-motion: reduce) {
+    .hp-typing span { animation: none; }
+    .hp-chat-listing-card { transition: none; }
+    .hp-chat-listing-card:hover { transform: none; }
+}
+/* The owner pattern tile is opaque light; dark mode keeps the
+   identity background instead of a cream slab. */
+.dark .hp-chat-messages { background-image: none; background-color: var(--bg); }

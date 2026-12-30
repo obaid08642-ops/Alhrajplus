@@ -23,7 +23,7 @@ export function modelCloseOf(onClose) {
 }
 export function modelBgOf(palette) {
   const bg = palette && typeof palette === "object" && !Array.isArray(palette) ? field(palette, "bg") : null;
-  return typeof bg === "string" && bg.length <= 64 && /^[#a-zA-Z0-9(),. %]+$/.test(bg) ? bg : "#111827";
+  return typeof bg === "string" && bg.length <= 64 && /^[#a-zA-Z0-9(),. %]+$/.test(bg) ? bg : palette.brandBlack;
 }
 export function modelUrlOf(url) {
   if (typeof url !== "string") return null;
@@ -38,7 +38,7 @@ export function modelUrlOf(url) {
 }
 
 
-function NativeModelScene(props) {
+function NativeModelScene(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const url = field(props, "url");
   const rawRotation = field(props, "rotation");
   const rawDistance = field(props, "cameraDistance");
@@ -52,7 +52,7 @@ function NativeModelScene(props) {
   </FilamentView>;
 }
 
-export default function Model3DViewerMobile(props) {
+export default function Model3DViewerMobile(props) { const styles = makeStyles_styles(palette);
   const url = field(props, "url");
   const onClose = field(props, "onClose");
   let i18n = null;
@@ -87,18 +87,18 @@ export default function Model3DViewerMobile(props) {
 
   const supported = isGlb(cleanUrl);
   return <View style={[styles.root, { backgroundColor: modelBgOf(palette) }]}>
-    {supported ? <FilamentScene fallback={<View style={styles.center} accessibilityRole="progressbar"><ActivityIndicator size="large" color="#FFFFFF" /></View>}><NativeModelScene url={cleanUrl} rotation={rotation} cameraDistance={cameraDistance} /></FilamentScene> : <View style={styles.center}><Text style={styles.unsupportedTitle}>{tr("صيغة نموذج ثلاثي الأبعاد غير مدعومة")}</Text><Text style={styles.unsupportedText}>{tr("العارض الأصلي يدعم ملفات GLB فقط. أعد رفع النموذج بصيغة GLB.")}</Text></View>}
+    {supported ? <FilamentScene fallback={<View style={styles.center} accessibilityRole="progressbar"><ActivityIndicator size="large" color={palette.onMedia} /></View>}><NativeModelScene url={cleanUrl} rotation={rotation} cameraDistance={cameraDistance} /></FilamentScene> : <View style={styles.center}><Text style={styles.unsupportedTitle}>{tr("صيغة نموذج ثلاثي الأبعاد غير مدعومة")}</Text><Text style={styles.unsupportedText}>{tr("العارض الأصلي يدعم ملفات GLB فقط. أعد رفع النموذج بصيغة GLB.")}</Text></View>}
     {supported && <View style={styles.controls}>
-      <TouchableOpacity onPress={() => rotateBy(-Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليسار")}><RotateCcw size={18} color="#FFFFFF" /></TouchableOpacity>
-      <TouchableOpacity onPress={() => rotateBy(Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليمين")}><RotateCw size={18} color="#FFFFFF" /></TouchableOpacity>
-      <TouchableOpacity onPress={() => zoomBy(-0.5)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تكبير النموذج")} disabled={cameraDistance <= 1.5} accessibilityState={{ disabled: cameraDistance <= 1.5 }}><ZoomIn size={18} color="#FFFFFF" /></TouchableOpacity>
-      <TouchableOpacity onPress={() => zoomBy(0.5)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تصغير النموذج")} disabled={cameraDistance >= 10} accessibilityState={{ disabled: cameraDistance >= 10 }}><ZoomOut size={18} color="#FFFFFF" /></TouchableOpacity>
+      <TouchableOpacity onPress={() => rotateBy(-Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليسار")}><RotateCcw size={18} color={palette.onMedia} /></TouchableOpacity>
+      <TouchableOpacity onPress={() => rotateBy(Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليمين")}><RotateCw size={18} color={palette.onMedia} /></TouchableOpacity>
+      <TouchableOpacity onPress={() => zoomBy(-0.5)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تكبير النموذج")} disabled={cameraDistance <= 1.5} accessibilityState={{ disabled: cameraDistance <= 1.5 }}><ZoomIn size={18} color={palette.onMedia} /></TouchableOpacity>
+      <TouchableOpacity onPress={() => zoomBy(0.5)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تصغير النموذج")} disabled={cameraDistance >= 10} accessibilityState={{ disabled: cameraDistance >= 10 }}><ZoomOut size={18} color={palette.onMedia} /></TouchableOpacity>
     </View>}
-    <TouchableOpacity onPress={safeClose} style={styles.close} accessibilityRole="button" accessibilityLabel={tr("إغلاق")} disabled={closing} accessibilityState={{ disabled: closing, busy: closing }}> <X size={20} color="#FFFFFF" /> </TouchableOpacity>
+    <TouchableOpacity onPress={safeClose} style={styles.close} accessibilityRole="button" accessibilityLabel={tr("إغلاق")} disabled={closing} accessibilityState={{ disabled: closing, busy: closing }}> <X size={20} color={palette.onMedia} /> </TouchableOpacity>
     <View style={styles.hint}><Text style={styles.hintText}>{supported ? tr("استخدم أزرار التدوير والتكبير للتحكم بالنموذج") : tr("استخدم ملف GLB للعرض الأصلي")}</Text></View>
   </View>;
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1 }, viewer: { flex: 1, backgroundColor: "#111827" }, center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: "#111827" }, controls: { position: "absolute", bottom: 78, alignSelf: "center", flexDirection: "row", gap: 10 }, control: { width: 44, height: 44, borderRadius: 21, backgroundColor: "rgba(0,0,0,.70)", alignItems: "center", justifyContent: "center" }, unsupportedTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "800", textAlign: "center" }, unsupportedText: { color: "#CBD5E1", marginTop: 10, textAlign: "center", lineHeight: 20 }, close: { position: "absolute", top: 48, right: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(0,0,0,.65)", alignItems: "center", justifyContent: "center" }, hint: { position: "absolute", bottom: 30, alignSelf: "center", backgroundColor: "rgba(0,0,0,.65)", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 }, hintText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800", textAlign: "center" },
+const makeStyles_styles = (palette) => StyleSheet.create({
+  root: { flex: 1 }, viewer: { flex: 1, backgroundColor: palette.brandBlack }, center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: palette.brandBlack }, controls: { position: "absolute", bottom: 78, alignSelf: "center", flexDirection: "row", gap: 10 }, control: { width: 44, height: 44, borderRadius: 21, backgroundColor: palette.mediaOverlay, alignItems: "center", justifyContent: "center" }, unsupportedTitle: { color: palette.onMedia, fontSize: 18, fontWeight: "800", textAlign: "center" }, unsupportedText: { color: palette.borderStrong, marginTop: 10, textAlign: "center", lineHeight: 20 }, close: { position: "absolute", top: 48, right: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: palette.mediaOverlay, alignItems: "center", justifyContent: "center" }, hint: { position: "absolute", bottom: 30, alignSelf: "center", backgroundColor: palette.mediaOverlay, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 }, hintText: { color: palette.onMedia, fontSize: 12, fontWeight: "800", textAlign: "center" },
 });

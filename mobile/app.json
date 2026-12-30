@@ -15,7 +15,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F1A35"
+      "backgroundColor": "#F5F5F7"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -93,7 +93,7 @@
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#4FB6E6"
+        "backgroundColor": "#FF6A00"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",

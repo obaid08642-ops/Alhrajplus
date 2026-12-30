@@ -150,7 +150,7 @@ function MfaSecurityPanel() {
     return (
         <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-3" data-testid="mfa-security-panel" id="mfa">
             <div className="flex items-center gap-3 mb-2">
-                <Shield className="w-5 h-5 text-[var(--primary)]" />
+                <Shield className="w-5 h-5 text-[var(--primary-text)]" />
                 <div>
                     <h2 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق بخطوتين")}</h2>
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body">
@@ -184,7 +184,7 @@ function MfaSecurityPanel() {
                 <div className="space-y-2">
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("امسح رمز QR بتطبيق المصادقة، أو أضف المفتاح يدوياً، ثم أدخل الرمز:")}</p>
                     {otpauth && (
-                        <div className="bg-white p-3 rounded-xl w-fit" data-testid="mfa-qr">
+                        <div className="bg-[var(--surface)] p-3 rounded-xl w-fit" data-testid="mfa-qr">
                             <QRCodeSVG value={otpauth} size={160} />
                         </div>
                     )}
@@ -215,7 +215,7 @@ function MfaSecurityPanel() {
                             data-testid="mfa-regenerate-recovery">{tr("إنشاء رموز جديدة")}</button>
                         <button disabled={safeBusy} onClick={disable}
                             data-testid="mfa-disable"
-                            className="text-red-600 border border-red-500/40 px-3 rounded-xl text-xs font-bold min-h-12">{tr("تعطيل")}</button>
+                            className="text-[var(--danger)] border border-[var(--danger)]/40 px-3 rounded-xl text-xs font-bold min-h-12">{tr("تعطيل")}</button>
                     </div>
                     <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-2" data-testid="mfa-recovery-remaining">
                         {tr("رموز الاسترداد المتبقية")}: {safeStatus.recovery_codes_remaining ?? "—"}
@@ -287,7 +287,7 @@ export function SettingsPage() {
             </div>
 
             {sessionState === "unknown" && user && (
-                <div data-testid="settings-session-unknown" className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300/40 p-3 text-xs text-[var(--text)] font-arabic-body mb-3">
+                <div data-testid="settings-session-unknown" className="rounded-2xl bg-[var(--warning-bg)] bg-[var(--warning)]/20 border border-[var(--warning)]/40 p-3 text-xs text-[var(--text)] font-arabic-body mb-3">
                     {tr("تعذر التحقق من جلستك حالياً؛ قد لا تُحفظ التغييرات حتى يعود الاتصال.")}
                 </div>
             )}
@@ -309,7 +309,7 @@ export function SettingsPage() {
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] mb-3">
                 <div className="flex items-center justify-between py-2">
                     <div className="flex items-center gap-3">
-                        <Moon className="w-5 h-5 text-[var(--primary)]" />
+                        <Moon className="w-5 h-5 text-[var(--primary-text)]" />
                         <span className="font-arabic font-bold text-sm text-[var(--text)]">{tr("الوضع الداكن")}</span>
                     </div>
                     <select aria-label={tr("الوضع الداكن")} value={themeMode} onChange={(e) => setThemeMode(e.target.value)} data-testid="settings-theme-select" className="bg-[var(--surface-elevated)] rounded-xl px-3 py-1.5 text-xs border border-[var(--border)] text-[var(--text)] outline-none font-arabic-body min-h-12">
@@ -320,7 +320,7 @@ export function SettingsPage() {
                 </div>
                 <div className="flex items-center justify-between py-2 border-t border-[var(--border)]">
                     <div className="flex items-center gap-3">
-                        <Globe className="w-5 h-5 text-[var(--primary)]" />
+                        <Globe className="w-5 h-5 text-[var(--primary-text)]" />
                         <span className="font-arabic font-bold text-sm text-[var(--text)]">{tr("اللغة")}</span>
                     </div>
                     <select aria-label={tr("اللغة")} value={isAutoLanguage ? "auto" : lang} onChange={(e) => setLang(e.target.value)} data-testid="settings-lang-select" className="bg-[var(--surface-elevated)] rounded-xl px-3 py-1.5 text-xs border border-[var(--border)] text-[var(--text)] outline-none font-arabic-body min-h-12">
@@ -330,7 +330,7 @@ export function SettingsPage() {
                 {!user && (
                     <div className="flex items-center justify-between py-2 border-t border-[var(--border)]">
                         <div className="flex items-center gap-3">
-                            <Globe className="w-5 h-5 text-[var(--primary)]" />
+                            <Globe className="w-5 h-5 text-[var(--primary-text)]" />
                             <span className="font-arabic font-bold text-sm text-[var(--text)]">{tr("دولة التصفح")}</span>
                         </div>
                         <select aria-label={tr("دولة التصفح")} value={browseCountry || "SA"}
@@ -354,7 +354,7 @@ export function SettingsPage() {
             <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] divide-y divide-[var(--border)] mb-3 overflow-hidden">
                 {items.map((it) => (
                     <Link key={it.to} to={it.to} data-testid={`settings-link-${it.to.slice(1)}`} className="flex items-center gap-3 p-4 hover:bg-[var(--surface-elevated)] min-h-12">
-                        <it.icon className="w-5 h-5 text-[var(--primary)] shrink-0" />
+                        <it.icon className="w-5 h-5 text-[var(--primary-text)] shrink-0" />
                         <div className="flex-1">
                             <div className="font-arabic font-bold text-sm text-[var(--text)]">{it.label}</div>
                             {it.desc && <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{it.desc}</div>}
@@ -367,7 +367,7 @@ export function SettingsPage() {
             {user && (
                 <button type="button" data-testid="settings-logout"
                     onClick={async () => { await logout(); nav("/"); }}
-                    className="w-full bg-red-50 dark:bg-red-900/20 text-red-600 rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2 min-h-12">
+                    className="w-full bg-[var(--danger-bg)] bg-[var(--danger)]/20 text-[var(--danger)] rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2 min-h-12">
                     {t("logout")}
                 </button>
             )}
@@ -380,7 +380,7 @@ export function StaticPage({ title, path, description, children }) {
     return (
         <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-24">
             {path && <PageSEO title={safeTitle} description={safeStr(description, 300)} path={path} />}
-            <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body inline-flex items-center gap-1 mb-3"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
+            <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1 mb-3"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
             <h1 className="font-arabic font-black text-2xl sm:text-3xl text-[var(--text)] mb-5">{safeTitle}</h1>
             <div className="bg-[var(--surface)] rounded-3xl p-6 border border-[var(--border)] font-arabic-body text-sm text-[var(--text)] leading-relaxed space-y-4">
                 {children}
@@ -417,8 +417,8 @@ export function TermsPage() {
             <p>{tr("أهلاً بك في شاري. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
-            <p><Link to="/refunds" className="font-bold text-[var(--primary)]">{tr("سياسة المجانية وعدم الدفع")}</Link></p>
-            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary)]">{CONTACT_EMAIL}</a></p>
+            <p><Link to="/refunds" className="font-bold text-[var(--primary-text)]">{tr("سياسة المجانية وعدم الدفع")}</Link></p>
+            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary-text)]">{CONTACT_EMAIL}</a></p>
         </StaticPage>
     );
 }
@@ -447,7 +447,7 @@ export function PrivacyPage() {
             <p>{tr("نحرص على حماية بياناتك. إليك ما نجمعه وكيف نستخدمه:")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
-            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary)]">{CONTACT_EMAIL}</a></p>
+            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary-text)]">{CONTACT_EMAIL}</a></p>
         </StaticPage>
     );
 }
@@ -463,7 +463,7 @@ export function RefundsPage() {
             <p>{tr("توضح هذه السياسة أن كل ميزات شاري مجانية، وأن المنصة لا تستلم أموال الصفقات.")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-30</p>
             <LegalSections sections={sections} />
-            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary)]">{CONTACT_EMAIL}</a></p>
+            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary-text)]">{CONTACT_EMAIL}</a></p>
         </StaticPage>
     );
 }
@@ -484,8 +484,8 @@ export function SafetyPage() {
             <p>{tr("دليلك لتجنّب الاحتيال عند البيع والشراء: تعرّف على أنماط الاحتيال الشائعة، وقواعد الدفع والمقابلة الآمنة، وكيف تبلّغ عن أي محاولة مشبوهة.")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
-            <p><Link to="/contact" className="font-bold text-[var(--primary)]">{tr("تواصل معنا")}</Link></p>
-            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary)]">{CONTACT_EMAIL}</a></p>
+            <p><Link to="/contact" className="font-bold text-[var(--primary-text)]">{tr("تواصل معنا")}</Link></p>
+            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary-text)]">{CONTACT_EMAIL}</a></p>
         </StaticPage>
     );
 }
@@ -494,7 +494,7 @@ export function AboutPage() {
     return (
         <StaticPage title={tr("عن شاري")} path="/about" description={tr("عن شاري: منصة إعلانات مبوبة مباشرة بين البائع والمشتري بدون وسيط")}>
             <div className="flex justify-center mb-4">
-                <img src="/logo-haraj-320.png" alt={tr("شاري")} width={96} height={96} loading="lazy" decoding="async" className="w-24 h-24 object-contain" />
+                <img src="/logo-shaary.png" alt={tr("شاري")} width={96} height={96} loading="lazy" decoding="async" className="w-24 h-24 object-contain" />
             </div>
             <p>{tr("شاري هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.")}</p>
             <p>{tr("نهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:")}</p>
@@ -505,7 +505,7 @@ export function AboutPage() {
                 <li>{tr("خرائط وإعلانات قريبة منك")}</li>
                 <li>{tr("5+ لغات لخدمة كل المقيمين")}</li>
             </ul>
-            <p className="text-center font-bold text-[var(--primary)] mt-4">{tr("الإصدار 1.5 — 2026")}</p>
+            <p className="text-center font-bold text-[var(--primary-text)] mt-4">{tr("الإصدار 1.5 — 2026")}</p>
         </StaticPage>
     );
 }

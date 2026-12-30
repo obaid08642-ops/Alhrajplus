@@ -6,6 +6,7 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { theme } from "../theme";
 import { needsDisplayName, validateDisplayName } from "../displayNameGate";
+import { colors } from "../theme";
 
 // New-user name onboarding (mobile parity with web NameOnboardingGate).
 // Email-OTP / Telegram / some social signups create the account with an
@@ -15,7 +16,7 @@ import { needsDisplayName, validateDisplayName } from "../displayNameGate";
 // refreshes the profile. Identity/colors unchanged (theme tokens only).
 let skippedThisSession = false;
 
-export default function NameOnboardingGate() {
+export default function NameOnboardingGate() { const { palette } = useThemeMode();
   const { user, loading, refresh } = useAuth();
   const { t } = useI18n();
   const { palette: colors } = useThemeMode();
@@ -42,7 +43,7 @@ export default function NameOnboardingGate() {
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={skip}>
-      <View style={{ flex: 1, justifyContent: "center", padding: 20, backgroundColor: "rgba(0,0,0,0.5)" }}>
+      <View style={{ flex: 1, justifyContent: "center", padding: 20, backgroundColor: colors.mediaOverlay }}>
         <View testID="name-onboarding-gate" style={{ backgroundColor: colors.bg, borderRadius: 24, padding: 20, gap: 10 }}>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: "900" }}>{t("ما اسمك؟")}</Text>
           <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19 }}>
@@ -60,11 +61,11 @@ export default function NameOnboardingGate() {
             accessibilityLabel={t("الاسم الكامل")}
             style={{ borderWidth: 1, borderColor: colors.textMuted, borderRadius: 12, paddingHorizontal: 12, minHeight: 48, color: colors.text, fontSize: 14 }}
           />
-          {!!error && <Text testID="name-gate-error" accessibilityRole="alert" style={{ color: "#DC2626", fontSize: 13 }}>{error}</Text>}
+          {!!error && <Text testID="name-gate-error" accessibilityRole="alert" style={{ color: colors.danger, fontSize: 13 }}>{error}</Text>}
           <TouchableOpacity testID="name-gate-save" onPress={save} disabled={busy} accessibilityRole="button"
             accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy, busy }}
-            style={{ backgroundColor: theme.colors.primary, borderRadius: 12, minHeight: 48, alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : 1 }}>
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14 }}>{t("حفظ")}</Text>}
+            style={{ backgroundColor: palette.primary, borderRadius: 12, minHeight: 48, alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : 1 }}>
+            {busy ? <ActivityIndicator color={colors.onMedia} /> : <Text style={{ color: colors.onMedia, fontWeight: "900", fontSize: 14 }}>{t("حفظ")}</Text>}
           </TouchableOpacity>
           <TouchableOpacity testID="name-gate-skip" onPress={skip} accessibilityRole="button"
             accessibilityLabel={t("لاحقًا")} style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}>

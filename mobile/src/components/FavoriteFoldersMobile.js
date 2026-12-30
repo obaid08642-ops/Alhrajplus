@@ -8,8 +8,9 @@ import api, { formatApiError } from "../api";
 import { useI18n } from "../I18nContext";
 import { colors } from "../theme";
 import ListingCard from "./ListingCard";
+import { useThemeMode } from "../ThemeContext";
 
-export default function FavoriteFoldersMobile({ favorites }) {
+export default function FavoriteFoldersMobile({ favorites }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const { t } = useI18n();
     const [folders, setFolders] = useState([]);
     const [name, setName] = useState("");
@@ -124,17 +125,17 @@ export default function FavoriteFoldersMobile({ favorites }) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     box: { paddingHorizontal: 14, paddingBottom: 8 },
-    title: { fontSize: 16, fontWeight: "900", color: colors.text, marginBottom: 8 },
+    title: { fontSize: 16, fontWeight: "900", color: palette.text, marginBottom: 8 },
     row: { flexDirection: "row", alignItems: "center", gap: 10 },
     flex: { flex: 1 },
-    input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, color: colors.text },
-    btn: { backgroundColor: colors.primary, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
-    btnText: { color: "#fff", fontWeight: "800" },
-    folder: { borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, marginTop: 10 },
-    folderName: { fontSize: 14, fontWeight: "800", color: colors.text },
-    link: { color: colors.primary, fontWeight: "700", fontSize: 12 },
-    danger: { color: "#DC2626", fontWeight: "700", fontSize: 12 },
+    input: { flex: 1, borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, color: palette.text },
+    btn: { backgroundColor: palette.primary, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
+    btnText: { color: palette.onMedia, fontWeight: "800" },
+    folder: { borderWidth: 1, borderColor: palette.border, borderRadius: 14, padding: 12, marginTop: 10 },
+    folderName: { fontSize: 14, fontWeight: "800", color: palette.text },
+    link: { color: palette.primary, fontWeight: "700", fontSize: 12 },
+    danger: { color: palette.danger, fontWeight: "700", fontSize: 12 },
     itemRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
 });

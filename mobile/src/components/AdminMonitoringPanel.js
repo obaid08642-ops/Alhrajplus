@@ -4,13 +4,14 @@ import { AlertTriangle, CheckCircle2, Database, Globe2, ListChecks, Mail, Refres
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { colors, shadow } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
 const EMPTY = { latest: null, history: [], metrics: {}, email_alerts_configured: false };
-const STATUS = {
-  healthy: { color: "#059669", bg: "#D1FAE5", label: "سليم", Icon: CheckCircle2 },
-  degraded: { color: "#D97706", bg: "#FEF3C7", label: "بحاجة إلى متابعة", Icon: AlertTriangle },
-  down: { color: "#DC2626", bg: "#FEE2E2", label: "عطل", Icon: ShieldAlert },
-  pending: { color: "#64748B", bg: "#E2E8F0", label: "بانتظار الفحص", Icon: ServerCog },
+const STATUS = { // i18n-data: label keys rendered through t(current.label)
+  healthy: { color: colors.success, bg: colors.successBg, label: "سليم", Icon: CheckCircle2 }, // i18n-data: label key via t()
+  degraded: { color: colors.warning, bg: colors.warningBg, label: "بحاجة إلى متابعة", Icon: AlertTriangle }, // i18n-data: label key via t()
+  down: { color: colors.danger, bg: colors.dangerBg, label: "عطل", Icon: ShieldAlert }, // i18n-data: label key via t()
+  pending: { color: colors.textMuted, bg: colors.border, label: "بانتظار الفحص", Icon: ServerCog }, // i18n-data: label key via t()
 };
 const CHECK_LABELS = {
   mongo: "MongoDB", redis: "Redis", api_health: "API", robots: "robots.txt", sitemap: "sitemap.xml", listing_schema: "Schema الإعلان",
@@ -64,14 +65,14 @@ function formatWhen(value, fallback) {
   } catch (_) { return fallback; }
 }
 
-function StatusPill({ status }) {
+function StatusPill({ status }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const t = safeT(useI18n);
   const current = STATUS[status] || STATUS.pending;
   const Icon = current.Icon;
   return <View style={[styles.pill, { backgroundColor: current.bg }]}><Icon size={13} color={current.color} /><Text style={[styles.pillText, { color: current.color }]}>{t(current.label)}</Text></View>;
 }
 
-export default function AdminMonitoringPanel() {
+export default function AdminMonitoringPanel() { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   let i18n = null;
   try { i18n = useI18n(); } catch (_) { i18n = null; }
   const tRaw = field(i18n, "t");
@@ -177,31 +178,31 @@ export default function AdminMonitoringPanel() {
   const historyRows = objectRowsOf(field(data, "history"), 10);
   const metrics = field(data, "metrics");
   const latency = field(metrics, "latency_ms");
-  if (loading) return <View style={styles.loading}><ActivityIndicator color={colorOf("primary", "#0F766E")} /><Text style={styles.muted}>{t("جاري تحميل مراقبة المنصة...")}</Text></View>;
+  if (loading) return <View style={styles.loading}><ActivityIndicator color={palette.primary} /><Text style={styles.muted}>{t("جاري تحميل مراقبة المنصة...")}</Text></View>;
 
   return <View style={styles.root} testID="admin-monitoring-panel">
     <View style={[styles.header, shadowCard]}>
-      <View style={styles.headerIcon}><ServerCog size={21} color="#FFFFFF" /></View>
+      <View style={styles.headerIcon}><ServerCog size={21} color={palette.onMedia} /></View>
       <View style={styles.headerCopy}><Text style={styles.title}>{t("مراقبة المنصة والفهرسة")}</Text><Text style={styles.subtitle}>{t("API وMongo وRedis وrobots وsitemap وSchema الإعلان")}</Text></View>
       <StatusPill status={latestStatus} />
     </View>
 
     <View style={styles.actionRow}>
-      <TouchableOpacity onPress={() => load()} style={styles.secondaryButton} disabled={refreshing || running} accessibilityRole="button" accessibilityState={{ disabled: refreshing || running, busy: refreshing }} accessibilityLabel={t("تحديث حالة المراقبة")}><RefreshCw size={16} color={colorOf("primary", "#0F766E")} /><Text style={styles.secondaryText}>{refreshing ? t("جاري التحديث...") : t("تحديث")}</Text></TouchableOpacity>
-      <TouchableOpacity onPress={runNow} style={styles.primaryButton} disabled={running} accessibilityRole="button" accessibilityState={{ disabled: running, busy: running }} accessibilityLabel={t("فحص الآن")} testID="admin-monitoring-run"><ListChecks size={16} color="#FFFFFF" /><Text style={styles.primaryText}>{running ? t("جاري الفحص...") : t("فحص الآن")}</Text></TouchableOpacity>
+      <TouchableOpacity onPress={() => load()} style={styles.secondaryButton} disabled={refreshing || running} accessibilityRole="button" accessibilityState={{ disabled: refreshing || running, busy: refreshing }} accessibilityLabel={t("تحديث حالة المراقبة")}><RefreshCw size={16} color={palette.primary} /><Text style={styles.secondaryText}>{refreshing ? t("جاري التحديث...") : t("تحديث")}</Text></TouchableOpacity>
+      <TouchableOpacity onPress={runNow} style={styles.primaryButton} disabled={running} accessibilityRole="button" accessibilityState={{ disabled: running, busy: running }} accessibilityLabel={t("فحص الآن")} testID="admin-monitoring-run"><ListChecks size={16} color={palette.onMedia} /><Text style={styles.primaryText}>{running ? t("جاري الفحص...") : t("فحص الآن")}</Text></TouchableOpacity>
     </View>
 
     <View style={styles.metricsGrid}>
-      <Metric label={t("فحوص فاشلة")} value={field(latest, "failed_count")} color="#DC2626" />
-      <Metric label={t("تحذيرات")} value={field(latest, "warning_count")} color="#D97706" />
-      <Metric label={t("P95 API (ms)")} value={field(latency, "p95")} color="#2563EB" />
-      <Metric label={t("أخطاء API")} value={field(metrics, "errors_total")} color="#7C3AED" />
+      <Metric label={t("فحوص فاشلة")} value={field(latest, "failed_count")} color={palette.danger} />
+      <Metric label={t("تحذيرات")} value={field(latest, "warning_count")} color={palette.warning} />
+      <Metric label={t("P95 API (ms)")} value={field(latency, "p95")} color={palette.primaryText} />
+      <Metric label={t("أخطاء API")} value={field(metrics, "errors_total")} color={palette.primaryText} />
     </View>
 
-    <View style={styles.metaRow}><Globe2 size={15} color={colorOf("textMuted", "#64748B")} /><Text style={styles.metaText}>{t("آخر فحص:")} {formatWhen(field(latest, "checked_at"), t("لم يُنفذ فحص بعد"))}</Text></View>
-    <View style={styles.metaRow}><Mail size={15} color={colorOf("textMuted", "#64748B")} /><Text style={styles.metaText}>{field(data, "email_alerts_configured") === true ? t("تنبيه البريد مفعّل") : t("تنبيه البريد يحتاج إعداد Resend والبريد الإداري")}</Text></View>
+    <View style={styles.metaRow}><Globe2 size={15} color={colorOf("textMuted", palette.textMuted)} /><Text style={styles.metaText}>{t("آخر فحص:")} {formatWhen(field(latest, "checked_at"), t("لم يُنفذ فحص بعد"))}</Text></View>
+    <View style={styles.metaRow}><Mail size={15} color={colorOf("textMuted", palette.textMuted)} /><Text style={styles.metaText}>{field(data, "email_alerts_configured") === true ? t("تنبيه البريد مفعّل") : t("تنبيه البريد يحتاج إعداد Resend والبريد الإداري")}</Text></View>
     <View style={styles.actionRow}>
-      <TouchableOpacity onPress={sendTestAlert} style={styles.secondaryButton} disabled={alertSending} accessibilityRole="button" accessibilityState={{ disabled: alertSending, busy: alertSending }} accessibilityLabel={t("إرسال") + " " + t("اختبار")} testID="admin-monitoring-test-alert"><Mail size={16} color={colorOf("primary", "#0F766E")} /><Text style={styles.secondaryText}>{alertSending ? t("جاري الإرسال...") : t("إرسال") + " " + t("اختبار")}</Text></TouchableOpacity>
+      <TouchableOpacity onPress={sendTestAlert} style={styles.secondaryButton} disabled={alertSending} accessibilityRole="button" accessibilityState={{ disabled: alertSending, busy: alertSending }} accessibilityLabel={t("إرسال") + " " + t("اختبار")} testID="admin-monitoring-test-alert"><Mail size={16} color={palette.primary} /><Text style={styles.secondaryText}>{alertSending ? t("جاري الإرسال...") : t("إرسال") + " " + t("اختبار")}</Text></TouchableOpacity>
     </View>
     {alertResult ? <Text style={styles.metaText} testID="admin-monitoring-test-alert-result">{alertResult}</Text> : null}
     {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -214,11 +215,11 @@ export default function AdminMonitoringPanel() {
   </View>;
 }
 
-function Metric({ label, value, color }) {
+function Metric({ label, value, color }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   return <View style={[styles.metric, shadowCard]}><Text style={[styles.metricValue, { color }]}>{latinNumber(value)}</Text><Text style={styles.metricLabel}>{label}</Text></View>;
 }
 
-function CheckCard({ check, t }) {
+function CheckCard({ check, t }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const name = typeof field(check, "name") === "string" ? field(check, "name") : "";
   const detail = typeof field(check, "detail") === "string" && field(check, "detail") ? field(check, "detail").slice(0, 500) : "—";
   const statusCode = field(check, "status_code");
@@ -234,11 +235,11 @@ const colorOf = (key, fallback) =>
 const shadowCard = shadow?.card && (typeof shadow.card === "object" || typeof shadow.card === "number")
   ? shadow.card : undefined;
 
-const styles = StyleSheet.create({
-  root: { marginTop: 16 }, loading: { alignItems: "center", padding: 24, gap: 10 }, muted: { color: colorOf("textMuted", "#64748B"), fontSize: 12 },
-  header: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 18, padding: 13, borderWidth: 1, borderColor: colorOf("border", "#E2E8F0"), backgroundColor: colorOf("surface", "#FFFFFF") }, headerIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: colorOf("primary", "#0F766E"), alignItems: "center", justifyContent: "center" }, headerCopy: { flex: 1 }, title: { color: colorOf("text", "#0F172A"), fontSize: 15, fontWeight: "900", textAlign: "right" }, subtitle: { color: colorOf("textMuted", "#64748B"), fontSize: 12, marginTop: 2, textAlign: "right" },
-  pill: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5 }, pillText: { fontSize: 12, fontWeight: "800" }, actionRow: { flexDirection: "row", gap: 8, marginTop: 10 }, primaryButton: { flex: 1, minHeight: 44, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, backgroundColor: colorOf("primary", "#0F766E"), borderRadius: 12 }, primaryText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 }, secondaryButton: { flex: 1, minHeight: 44, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, borderRadius: 12, borderWidth: 1, borderColor: colorOf("border", "#E2E8F0"), backgroundColor: colorOf("surface", "#FFFFFF") }, secondaryText: { color: colorOf("primary", "#0F766E"), fontWeight: "800", fontSize: 12 },
-  metricsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }, metric: { width: "48.8%", borderRadius: 14, padding: 11, backgroundColor: colorOf("surface", "#FFFFFF"), borderWidth: 1, borderColor: colorOf("border", "#E2E8F0") }, metricValue: { fontSize: 18, fontWeight: "900" }, metricLabel: { marginTop: 2, color: colorOf("textMuted", "#64748B"), fontSize: 12 }, metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }, metaText: { flex: 1, color: colorOf("textMuted", "#64748B"), fontSize: 12, textAlign: "right" }, error: { color: "#B91C1C", backgroundColor: "#FEF2F2", padding: 10, borderRadius: 10, marginTop: 10, fontSize: 12, textAlign: "right" },
-  sectionTitle: { marginTop: 16, marginBottom: 8, color: colorOf("text", "#0F172A"), fontSize: 14, fontWeight: "900", textAlign: "right" }, checks: { gap: 8 }, check: { borderWidth: 1, borderRadius: 14, padding: 10 }, checkTop: { flexDirection: "row", alignItems: "center", gap: 8 }, checkIcon: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center" }, checkCopy: { flex: 1 }, checkName: { color: colorOf("text", "#0F172A"), fontSize: 12, fontWeight: "800", textAlign: "right" }, checkDetail: { color: colorOf("textMuted", "#64748B"), fontSize: 12, marginTop: 2, textAlign: "right" }, checkResponse: { color: colorOf("textMuted", "#64748B"), fontSize: 12, fontVariant: ["tabular-nums"] },
-  history: { borderRadius: 14, borderWidth: 1, borderColor: colorOf("border", "#E2E8F0"), backgroundColor: colorOf("surface", "#FFFFFF"), paddingHorizontal: 11 }, historyRow: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, borderBottomWidth: 1, borderBottomColor: colorOf("border", "#E2E8F0") }, historyWhen: { flex: 1, color: colorOf("textMuted", "#64748B"), fontSize: 12, fontVariant: ["tabular-nums"] }, historyCounts: { color: colorOf("textMuted", "#64748B"), fontSize: 12, fontVariant: ["tabular-nums"] }, empty: { color: colorOf("textMuted", "#64748B"), textAlign: "center", fontSize: 12, padding: 16 },
+const makeStyles_styles = (palette) => StyleSheet.create({
+  root: { marginTop: 16 }, loading: { alignItems: "center", padding: 24, gap: 10 }, muted: { color: colorOf("textMuted", palette.textMuted), fontSize: 12 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 18, padding: 13, borderWidth: 1, borderColor: colorOf("border", palette.border), backgroundColor: colorOf("surface", palette.surface) }, headerIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: palette.primary, alignItems: "center", justifyContent: "center" }, headerCopy: { flex: 1 }, title: { color: colorOf("text", palette.brandBlack), fontSize: 15, fontWeight: "900", textAlign: "right" }, subtitle: { color: colorOf("textMuted", palette.textMuted), fontSize: 12, marginTop: 2, textAlign: "right" },
+  pill: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5 }, pillText: { fontSize: 12, fontWeight: "800" }, actionRow: { flexDirection: "row", gap: 8, marginTop: 10 }, primaryButton: { flex: 1, minHeight: 44, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, backgroundColor: palette.primary, borderRadius: 12 }, primaryText: { color: palette.onMedia, fontWeight: "800", fontSize: 12 }, secondaryButton: { flex: 1, minHeight: 44, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, borderRadius: 12, borderWidth: 1, borderColor: colorOf("border", palette.border), backgroundColor: colorOf("surface", palette.surface) }, secondaryText: { color: palette.primary, fontWeight: "800", fontSize: 12 },
+  metricsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }, metric: { width: "48.8%", borderRadius: 14, padding: 11, backgroundColor: colorOf("surface", palette.surface), borderWidth: 1, borderColor: colorOf("border", palette.border) }, metricValue: { fontSize: 18, fontWeight: "900" }, metricLabel: { marginTop: 2, color: colorOf("textMuted", palette.textMuted), fontSize: 12 }, metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }, metaText: { flex: 1, color: colorOf("textMuted", palette.textMuted), fontSize: 12, textAlign: "right" }, error: { color: palette.danger, backgroundColor: palette.dangerBg, padding: 10, borderRadius: 10, marginTop: 10, fontSize: 12, textAlign: "right" },
+  sectionTitle: { marginTop: 16, marginBottom: 8, color: colorOf("text", palette.brandBlack), fontSize: 14, fontWeight: "900", textAlign: "right" }, checks: { gap: 8 }, check: { borderWidth: 1, borderRadius: 14, padding: 10 }, checkTop: { flexDirection: "row", alignItems: "center", gap: 8 }, checkIcon: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center" }, checkCopy: { flex: 1 }, checkName: { color: colorOf("text", palette.brandBlack), fontSize: 12, fontWeight: "800", textAlign: "right" }, checkDetail: { color: colorOf("textMuted", palette.textMuted), fontSize: 12, marginTop: 2, textAlign: "right" }, checkResponse: { color: colorOf("textMuted", palette.textMuted), fontSize: 12, fontVariant: ["tabular-nums"] },
+  history: { borderRadius: 14, borderWidth: 1, borderColor: colorOf("border", palette.border), backgroundColor: colorOf("surface", palette.surface), paddingHorizontal: 11 }, historyRow: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, borderBottomWidth: 1, borderBottomColor: colorOf("border", palette.border) }, historyWhen: { flex: 1, color: colorOf("textMuted", palette.textMuted), fontSize: 12, fontVariant: ["tabular-nums"] }, historyCounts: { color: colorOf("textMuted", palette.textMuted), fontSize: 12, fontVariant: ["tabular-nums"] }, empty: { color: colorOf("textMuted", palette.textMuted), textAlign: "center", fontSize: 12, padding: 16 },
 });

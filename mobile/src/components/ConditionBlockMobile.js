@@ -12,6 +12,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { ShieldCheck, Info } from "lucide-react-native";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 
 export const GRADE_LABELS = {
     excellent: "حالة ممتازة", // i18n-data: t() key, see I18nContext tables
@@ -21,10 +22,10 @@ export const GRADE_LABELS = {
 };
 
 const GRADE_STYLE = {
-    excellent: { backgroundColor: "rgba(16,185,129,0.15)", borderColor: "rgba(16,185,129,0.4)", color: "#059669" },
-    good: { backgroundColor: "rgba(16,185,129,0.1)", borderColor: "rgba(16,185,129,0.3)", color: "#059669" },
-    fair: { backgroundColor: "rgba(245,158,11,0.12)", borderColor: "rgba(245,158,11,0.45)", color: "#B45309" },
-    needs_attention: { backgroundColor: "rgba(239,68,68,0.1)", borderColor: "rgba(239,68,68,0.4)", color: "#DC2626" },
+    excellent: { backgroundColor: colors.successBg, borderColor: colors.successBg, color: colors.success },
+    good: { backgroundColor: colors.successBg, borderColor: colors.successBg, color: colors.success },
+    fair: { backgroundColor: colors.warningBg, borderColor: colors.warningBg, color: colors.warning },
+    needs_attention: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBg, color: colors.danger },
 };
 
 export const BADGE_LABELS = {
@@ -193,7 +194,7 @@ export function resolveConditionRows(block, specRows) {
     return rows;
 }
 
-function GradeChip(props) {
+function GradeChip(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = safeTOf(i18nOf());
     const grade = conditionGradeOf(safeGet(props, "grade"));
     const small = safeGet(props, "small") === true;
@@ -213,7 +214,7 @@ function GradeChip(props) {
     );
 }
 
-function BadgeChip(props) {
+function BadgeChip(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = safeTOf(i18nOf());
     const badge = safeGet(props, "badge");
     const small = safeGet(props, "small") === true;
@@ -234,7 +235,7 @@ function BadgeChip(props) {
 /** Card badge row (lean embed: grade + badges only). The declared
  *  qualifier is visible text — mobile has no hover title, and
  *  a no-accidents chip without it reads as verified. */
-export function ConditionBadgeRowMobile(props) {
+export function ConditionBadgeRowMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = safeTOf(i18nOf());
     const block = safeGet(props, "block");
     const countryCode = safeGet(props, "countryCode");
@@ -255,7 +256,7 @@ export function ConditionBadgeRowMobile(props) {
 }
 
 /** Full detail block: grade, badges, signal rows, disclaimer. */
-export default function ConditionBlockMobile(props) {
+export default function ConditionBlockMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = safeTOf(i18nOf());
     const block = safeGet(props, "block");
     const countryCode = safeGet(props, "countryCode");
@@ -292,41 +293,41 @@ export default function ConditionBlockMobile(props) {
             </View>
             <View testID="condition-disclaimer" style={s.disclaimerRow}
                 accessible accessibilityRole="text" accessibilityLabel={disclaimer}>
-                <Info size={14} color={colors.textMuted} />
+                <Info size={14} color={palette.textMuted} />
                 <Text style={s.disclaimer}>{disclaimer}</Text>
             </View>
         </View>
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     block: {
-        backgroundColor: colors.surfaceCard, borderRadius: 20, padding: 14,
-        borderWidth: 1, borderColor: colors.border, marginTop: 18,
+        backgroundColor: palette.surfaceCard, borderRadius: 20, padding: 14,
+        borderWidth: 1, borderColor: palette.border, marginTop: 18,
     },
     headRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 10 },
-    title: { fontSize: 16, fontWeight: "900", color: colors.text, marginEnd: "auto" },
+    title: { fontSize: 16, fontWeight: "900", color: palette.text, marginEnd: "auto" },
     chip: {
         flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999,
         borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4,
     },
     chipSmall: { paddingHorizontal: 6, paddingVertical: 1 },
     chipText: { fontSize: 12, fontWeight: "900" },
-    chipTextSmall: { fontSize: 9 },
-    badgeChip: { backgroundColor: "rgba(79,182,230,0.12)", borderColor: "rgba(79,182,230,0.35)" },
-    badgeChipText: { color: colors.primaryHover, fontWeight: "800" },
+    chipTextSmall: { fontSize: 11 },
+    badgeChip: { backgroundColor: palette.primaryTintBg, borderColor: palette.primaryTintBg },
+    badgeChipText: { color: palette.primaryHover, fontWeight: "800" },
     cardRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 4 },
-    qualifier: { fontSize: 9, color: colors.textMuted },
+    qualifier: { fontSize: 11, color: palette.textMuted },
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     cell: {
         width: "48.5%", flexDirection: "row", alignItems: "center", gap: 6,
-        backgroundColor: colors.surfaceElevated, borderRadius: 12,
-        borderWidth: 1, borderColor: colors.border,
+        backgroundColor: palette.surfaceElevated, borderRadius: 12,
+        borderWidth: 1, borderColor: palette.border,
         paddingHorizontal: 10, paddingVertical: 8,
     },
     dot: { width: 8, height: 8, borderRadius: 999 },
-    cellLabel: { fontSize: 11, color: colors.textMuted, flexShrink: 1 },
-    cellValue: { fontSize: 13, fontWeight: "800", color: colors.text, marginStart: "auto", textAlign: "right" },
+    cellLabel: { fontSize: 11, color: palette.textMuted, flexShrink: 1 },
+    cellValue: { fontSize: 13, fontWeight: "800", color: palette.text, marginStart: "auto", textAlign: "right" },
     disclaimerRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 10 },
-    disclaimer: { flex: 1, fontSize: 11, color: colors.textMuted, lineHeight: 16 },
+    disclaimer: { flex: 1, fontSize: 11, color: palette.textMuted, lineHeight: 16 },
 });

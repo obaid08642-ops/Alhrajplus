@@ -14,6 +14,8 @@ import {
   setNativeCallSpeaker,
   showOutgoingNativeCall,
 } from "../calls/nativeCallSystem";
+import { colors } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 // --- watch-0512 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -58,11 +60,11 @@ const tOf = (fn) => (typeof fn === "function"
 const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
 const knownLabelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
   (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
-const paletteOf = (p) => ({ bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
-  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
-  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
-  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
-  success: "#059669", ...recOf(p) });
+const paletteOf = (p) => ({ bg: colors.surface, background: colors.surface, surface: colors.surface,
+  surfaceCard: colors.surface, surfaceElevated: colors.surfaceSunken, border: colors.border,
+  text: colors.brandBlack, textMuted: colors.textMuted, primary: colors.success, primaryHover: colors.success,
+  primaryFg: colors.surface, accent: colors.warning, secondary: colors.brandBlack, danger: colors.danger,
+  success: colors.success, ...recOf(p) });
 const insetsOf = (v) => { const r = recOf(v); return {
   top: clampOf(r.top, 0, 200), bottom: clampOf(r.bottom, 0, 200),
   left: clampOf(r.left, 0, 200), right: clampOf(r.right, 0, 200) }; };
@@ -139,7 +141,7 @@ export default function NativeVoiceCall({
   onAcceptIncoming,
   onRejectIncoming,
   systemMute = null,
-}) {
+}) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const t = tOf(recOf(useI18n()).t);
   visible = visible === true; video = video === true;
   role = role === "receiver" ? "receiver" : "caller"; // role whitelist
@@ -708,69 +710,69 @@ export default function NativeVoiceCall({
 
   return <Modal visible={visible} animationType="slide" onRequestClose={() => closeLocal(true)} statusBarTranslucent>
     <View style={styles.page}>
-      <View style={styles.securePill}><ShieldCheck size={16} color="#8BD9F4" /><Text style={styles.secureText}>{t("مكالمة صوتية آمنة")}</Text></View>
+      <View style={styles.securePill}><ShieldCheck size={16} color={palette.primaryTint} /><Text style={styles.secureText}>{t("مكالمة صوتية آمنة")}</Text></View>
       <View style={[styles.avatarHalo, (state === "ringing" || isIncomingPending) && styles.ringing]}>
         <View style={styles.avatar}><Text style={styles.avatarText}>{(name || "?").trim().slice(0, 1).toUpperCase()}</Text></View>
       </View>
       <Text style={styles.name} numberOfLines={2}>{name || t("مكالمة صوتية")}</Text>
       <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text>
-      {peerMuted && (state === "connected" || state === "reconnecting") && <View style={styles.badge} testID="peer-muted"><MicOff size={13} color="#D6E6F4" /><Text style={styles.badgeText}>{t("كتم الميكروفون")}</Text></View>}
-      {!isIncomingPending && (state === "connected" || state === "reconnecting") && <View style={styles.badge}><View style={[styles.dot, { backgroundColor: quality === "poor" ? "#F87171" : quality === "fair" ? "#FBBF24" : "#35E39E" }]} /><Text style={styles.badgeText}>{t("اتصال محمي")} · {quality === "poor" ? t("جودة الاتصال ضعيفة") : quality === "fair" ? t("جودة الاتصال متوسطة") : t("جودة الاتصال جيدة")}</Text></View>}
+      {peerMuted && (state === "connected" || state === "reconnecting") && <View style={styles.badge} testID="peer-muted"><MicOff size={13} color={palette.primaryTintBg} /><Text style={styles.badgeText}>{t("كتم الميكروفون")}</Text></View>}
+      {!isIncomingPending && (state === "connected" || state === "reconnecting") && <View style={styles.badge}><View style={[styles.dot, { backgroundColor: quality === "poor" ? palette.danger : quality === "fair" ? palette.warning : palette.success }]} /><Text style={styles.badgeText}>{t("اتصال محمي")} · {quality === "poor" ? t("جودة الاتصال ضعيفة") : quality === "fair" ? t("جودة الاتصال متوسطة") : t("جودة الاتصال جيدة")}</Text></View>}
       {isIncomingPending ? <View style={styles.incomingControls}>
         <TouchableOpacity onPress={acceptOnce} style={[styles.incomingControl, styles.acceptControl]} accessibilityRole="button" accessibilityLabel={t("قبول")}>
-          <Phone size={28} color="#FFFFFF" /><Text style={styles.controlText}>{t("قبول")}</Text>
+          <Phone size={28} color={palette.onMedia} /><Text style={styles.controlText}>{t("قبول")}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={rejectOnce} style={[styles.incomingControl, styles.endControl]} accessibilityRole="button" accessibilityLabel={t("رفض")}>
-          <PhoneOff size={28} color="#FFFFFF" /><Text style={styles.controlText}>{t("رفض")}</Text>
+          <PhoneOff size={28} color={palette.onMedia} /><Text style={styles.controlText}>{t("رفض")}</Text>
         </TouchableOpacity>
       </View> : <>
         {relayConfigured === false && <Text style={styles.warning}>{t("قد تمنع بعض الشبكات الاتصال المباشر. يلزم TURN لاتصال موثوق على جميع الشبكات.")}</Text>}
         <View style={styles.controls}>
           <TouchableOpacity onPress={toggleMute} disabled={state === "failed" || state === "ended"} style={[styles.control, muted && styles.controlActive, (state === "failed" || state === "ended") && styles.controlDisabled]} accessibilityRole="button" accessibilityLabel={muted ? t("تشغيل الميكروفون") : t("كتم الميكروفون")}>
-            {muted ? <MicOff size={24} color="#07152F" /> : <Mic size={24} color="#FFFFFF" />}
+            {muted ? <MicOff size={24} color={palette.brandBlack} /> : <Mic size={24} color={palette.onMedia} />}
             <Text style={[styles.controlText, muted && styles.controlTextActive]}>{muted ? t("تشغيل") : t("كتم")}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={toggleSpeaker} disabled={state === "failed" || state === "ended"} style={[styles.control, speakerEnabled && styles.controlActive, (state === "failed" || state === "ended") && styles.controlDisabled]} accessibilityRole="button" accessibilityLabel={t("مكبر الصوت")}>
-            <Volume2 size={24} color={speakerEnabled ? "#07152F" : "#FFFFFF"} />
+            <Volume2 size={24} color={speakerEnabled ? palette.brandBlack : palette.surface} />
             <Text style={[styles.controlText, speakerEnabled && styles.controlTextActive]}>{t("مكبر الصوت")}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => closeLocal(true)} style={[styles.control, styles.endControl]} accessibilityRole="button" accessibilityLabel={t("إنهاء المكالمة")}>
-            <PhoneOff size={24} color="#FFFFFF" /><Text style={styles.controlText}>{t("إنهاء")}</Text>
+            <PhoneOff size={24} color={palette.onMedia} /><Text style={styles.controlText}>{t("إنهاء")}</Text>
           </TouchableOpacity>
         </View>
       </>}
-      {state === "preparing" && <ActivityIndicator color="#8BD9F4" style={styles.loader} />}
+      {state === "preparing" && <ActivityIndicator color={palette.primaryTint} style={styles.loader} />}
     </View>
   </Modal>;
 }
 
-const styles = StyleSheet.create({
-  peerBadge: { position: "absolute", top: 64, alignSelf: "center", zIndex: 30, flexDirection: "row", gap: 10, borderRadius: 99, backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: 14, paddingVertical: 7 },
-  peerBadgeText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-  minimizedBar: { position: "absolute", left: 16, right: 16, bottom: 110, zIndex: 30, borderRadius: 16, backgroundColor: "rgba(11,31,66,0.95)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", paddingHorizontal: 14, paddingVertical: 10 },
-  minimizedText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
-  page: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, backgroundColor: "#07152F" },
-  securePill: { position: "absolute", top: 68, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 15, paddingVertical: 9, borderRadius: 99, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.05)" },
-  secureText: { color: "#E4F4FF", fontSize: 12, fontWeight: "700" },
-  avatarHalo: { width: 150, height: 150, borderRadius: 75, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(79,182,230,0.12)", borderWidth: 18, borderColor: "rgba(79,182,230,0.08)", marginBottom: 28 },
+const makeStyles_styles = (palette) => StyleSheet.create({
+  peerBadge: { position: "absolute", top: 64, alignSelf: "center", zIndex: 30, flexDirection: "row", gap: 10, borderRadius: 99, backgroundColor: palette.mediaOverlay, paddingHorizontal: 14, paddingVertical: 7 },
+  peerBadgeText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
+  minimizedBar: { position: "absolute", left: 16, right: 16, bottom: 110, zIndex: 30, borderRadius: 16, backgroundColor: palette.primaryTintBg, borderWidth: 1, borderColor: palette.onMediaSoft, paddingHorizontal: 14, paddingVertical: 10 },
+  minimizedText: { color: palette.onMedia, fontSize: 13, fontWeight: "700" },
+  page: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, backgroundColor: palette.brandBlack },
+  securePill: { position: "absolute", top: 68, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 15, paddingVertical: 9, borderRadius: 99, borderWidth: 1, borderColor: palette.onMediaSoft, backgroundColor: palette.onMediaSoft },
+  secureText: { color: palette.primaryTintBg, fontSize: 12, fontWeight: "700" },
+  avatarHalo: { width: 150, height: 150, borderRadius: 75, alignItems: "center", justifyContent: "center", backgroundColor: palette.primaryTintBg, borderWidth: 18, borderColor: palette.primaryTintBg, marginBottom: 28 },
   ringing: { transform: [{ scale: 1.04 }] },
-  avatar: { width: 110, height: 110, borderRadius: 55, alignItems: "center", justifyContent: "center", backgroundColor: "#287EA8" },
-  avatarText: { color: "#FFFFFF", fontSize: 42, fontWeight: "800" },
-  name: { color: "#F8FBFF", fontSize: 27, fontWeight: "800", textAlign: "center" },
-  status: { color: "#C9D7E8", fontSize: 15, marginTop: 10 },
-  badge: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 17, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.08)" },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#84D9F6" },
-  badgeText: { color: "#D6E6F4", fontSize: 12 },
-  warning: { marginTop: 18, maxWidth: 330, color: "#FDE2A9", fontSize: 12, lineHeight: 19, textAlign: "center" },
+  avatar: { width: 110, height: 110, borderRadius: 55, alignItems: "center", justifyContent: "center", backgroundColor: palette.primaryText },
+  avatarText: { color: palette.onMedia, fontSize: 42, fontWeight: "800" },
+  name: { color: palette.bg, fontSize: 27, fontWeight: "800", textAlign: "center" },
+  status: { color: palette.border, fontSize: 15, marginTop: 10 },
+  badge: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 17, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 99, backgroundColor: palette.onMediaSoft },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.primaryTint },
+  badgeText: { color: palette.primaryTintBg, fontSize: 12 },
+  warning: { marginTop: 18, maxWidth: 330, color: palette.warningBg, fontSize: 12, lineHeight: 19, textAlign: "center" },
   controls: { flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 17, marginTop: 58 },
   incomingControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 28, marginTop: 58 },
   incomingControl: { width: 94, height: 94, borderRadius: 32, alignItems: "center", justifyContent: "center", gap: 6 },
-  acceptControl: { backgroundColor: "#20B576" },
-  control: { width: 72, height: 72, borderRadius: 23, alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "rgba(255,255,255,0.10)" },
-  controlActive: { backgroundColor: "#8BD9F4" },
+  acceptControl: { backgroundColor: palette.success },
+  control: { width: 72, height: 72, borderRadius: 23, alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: palette.onMediaSoft },
+  controlActive: { backgroundColor: palette.primaryTint },
   controlDisabled: { opacity: 0.4 },
-  endControl: { backgroundColor: "#EB4B51" },
-  controlText: { color: "#FFFFFF", fontSize: 11, fontWeight: "600" },
-  controlTextActive: { color: "#07152F" },
+  endControl: { backgroundColor: palette.notify },
+  controlText: { color: palette.onMedia, fontSize: 11, fontWeight: "600" },
+  controlTextActive: { color: palette.brandBlack },
   loader: { position: "absolute", bottom: 36 },
 });

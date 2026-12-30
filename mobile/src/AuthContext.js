@@ -8,6 +8,7 @@ import { Platform, AppState } from "react-native";
 import { consumeOAuthPending } from "./oauthPending";
 import { classifySession, isAuthRejection } from "./accountJourney";
 import { disableBiometric } from "./biometric";
+import { purgePrivateDataOnLogout } from "./syncWiring";
 
 // Last verified profile, cached so an offline cold start with a
 // stored credential shows the account (unverified) instead of
@@ -347,6 +348,8 @@ export function AuthProvider(props) {
         // sign in as the previous one (S10/U-120).
         await bestEffort(() => disableBiometric());
         await bestEffort(() => cacheUser(null));
+        // S21 shared device: no outbox/chat/draft/media residue.
+        await bestEffort(() => purgePrivateDataOnLogout());
         safeSet(setUser, false);
         safeSet(setSessionState, "guest");
         safeSet(setMfaChallenge, null);

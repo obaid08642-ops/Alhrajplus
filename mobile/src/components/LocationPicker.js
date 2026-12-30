@@ -726,8 +726,8 @@ export default function LocationPicker(props) {
                 ) : fetchError ? (
                   <View style={{ padding: 16 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
-                      <TriangleAlert size={14} color="#dc2626" />
-                      <Text style={{ fontSize: 12, color: "#dc2626", textAlign: "center" }}
+                      <TriangleAlert size={14} color={palette.danger} />
+                      <Text style={{ fontSize: 12, color: palette.danger, textAlign: "center" }}
                       accessibilityRole="alert" accessibilityLabel={connErrorText}>{connErrorText}: {fetchError}</Text>
                     </View>
                   </View>
@@ -761,7 +761,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.surfaceCard, borderRadius: 14,
     borderWidth: 1, borderColor: palette.border,
   },
-  modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
+  modalBg: { flex: 1, backgroundColor: palette.mediaOverlay, justifyContent: "flex-end" },
   sheet: {
     height: "78%", backgroundColor: palette.bg,
     borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16,

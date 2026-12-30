@@ -169,6 +169,7 @@ function SectionShell(props) {
   const loading = safeGet(state, "loading") === true;
   const failed = safeGet(state, "failed") === true;
   const primary = discoveryColorOf(safeGet(colors, "primary"));
+  if (!loading && !failed && items.length === 0) return null;
   return (
     <View style={s.section} testID={testID}>
       <View style={s.head}>
@@ -182,7 +183,7 @@ function SectionShell(props) {
         <View style={s.stateRow} testID={`${testID}-error`}>
           <Text style={[s.stateText, { color: discoveryColorOf(safeGet(palette, "textMuted")) }]}
             accessibilityRole="text" accessibilityLabel={errorText}>{errorText}</Text>
-          <TouchableOpacity onPress={retry} testID={`${testID}-retry`}
+          <TouchableOpacity onPress={retry} testID={`${testID}-retry`} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 8 }}
             accessibilityRole="button" accessibilityLabel={retryLabel}
             accessibilityState={{ disabled: !retry }}>
             <Text style={s.retryText}>{retryLabel}</Text>
@@ -239,7 +240,7 @@ export default function HomeDiscovery() {
 
   return (
     <View testID="home-discovery">
-      <SectionShell title={storiesTitle} Icon={Film} iconColor="#EC4899" state={stories} testID="home-stories">
+      <SectionShell title={storiesTitle} Icon={Film} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={stories} testID="home-stories">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>
           {discoveryItemsOf(safeGet(stories, "items")).slice(0, 12).map((item) => {
             const coverUri = discoveryCoverUriOf(item);
@@ -255,12 +256,12 @@ export default function HomeDiscovery() {
                 accessibilityRole="button" accessibilityLabel={storyLabel}
                 testID={`home-story-${storyId}`}
               >
-                <View style={s.storyRing}>
+                <View style={[s.storyRing, { borderColor: discoveryColorOf(safeGet(palette, "primary")) }]}>
                    {(typeof coverUri === "string" && coverUri) ? (
                     <Image source={{ uri: coverUri }} style={s.storyImg} accessibilityRole="image" accessibilityLabel={storyLabel} />
                   ) : (
-                    <View style={[s.storyImg, s.storyPlaceholder]}>
-                      <Film size={22} color="#EC4899" />
+                    <View style={[s.storyImg, s.storyPlaceholder, { backgroundColor: discoveryColorOf(safeGet(palette, "categoryBg")) }]}>
+                      <Film size={22} color={discoveryColorOf(safeGet(palette, "primaryStrong"))} />
                     </View>
                   )}
                 </View>
@@ -271,23 +272,23 @@ export default function HomeDiscovery() {
         </ScrollView>
       </SectionShell>
 
-      <SectionShell title={tr("الأكثر رواجًا")} Icon={Flame} iconColor="#EF4444" state={trending} testID="home-trending">
+      <SectionShell title={tr("الأكثر رواجًا")} Icon={Flame} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={trending} testID="home-trending">
         <ListingRail items={safeGet(trending, "items")} />
       </SectionShell>
 
-      <SectionShell title={tr("مقترح لك")} Icon={Sparkles} iconColor={primary} state={recommended} testID="home-recommended">
+      <SectionShell title={tr("مقترح لك")} Icon={Sparkles} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={recommended} testID="home-recommended">
         <ListingRail items={safeGet(recommended, "items")} />
       </SectionShell>
 
       {signedIn && !recentCleared && (
-        <SectionShell title={tr("شاهدت مؤخرًا")} Icon={Clock} iconColor={primary} state={recent} testID="home-recent">
+        <SectionShell title={tr("شاهدت مؤخرًا")} Icon={Clock} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={recent} testID="home-recent">
           <ListingRail items={safeGet(recent, "items")} />
-          <View style={{ flexDirection: "row", gap: 16, paddingHorizontal: 12, paddingTop: 6 }}>
-            <TouchableOpacity accessibilityRole="button" testID="recent-clear"
+          <View style={{ flexDirection: "row", gap: 16, paddingHorizontal: 14, paddingTop: 6 }}>
+            <TouchableOpacity accessibilityRole="button" testID="recent-clear" style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 8 }}
               onPress={async () => { try { await api.delete("/listings/recent"); } catch (_) {} setRecentCleared(true); }}>
               <Text style={s.retryText}>{tr("مسح السجل")}</Text>
             </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" testID="recent-stop"
+            <TouchableOpacity accessibilityRole="button" testID="recent-stop" style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 8 }}
               onPress={async () => { try { await api.put("/listings/recent/preference", { enabled: false }); } catch (_) {} setRecentCleared(true); }}>
               <Text style={s.retryText}>{tr("إيقاف التسجيل")}</Text>
             </TouchableOpacity>
@@ -300,20 +301,20 @@ export default function HomeDiscovery() {
 
 const s = StyleSheet.create({
   section: { marginTop: 18 },
-  head: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 12, marginBottom: 9 },
-  title: { fontSize: 17, fontWeight: "900" },
-  rail: { paddingHorizontal: 12, gap: 10, paddingBottom: 4 },
+  head: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, marginBottom: 9 },
+  title: { fontSize: 19, fontWeight: "700" },
+  rail: { paddingHorizontal: 14, gap: 10, paddingBottom: 4 },
   railCard: { width: 164 },
-  stateRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 14 },
-  stateText: { fontSize: 12.5 },
-  statePad: { paddingHorizontal: 12, paddingVertical: 14 },
-  retryText: { color: discoveryColorOf(safeGet(colors, "primary")), fontWeight: "900", fontSize: 12.5 },
+  stateRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 14 },
+  stateText: { fontSize: 13 },
+  statePad: { paddingHorizontal: 14, paddingVertical: 14 },
+  retryText: { color: discoveryColorOf(safeGet(colors, "primaryText")), fontWeight: "700", fontSize: 13 },
   storyItem: { width: 74, alignItems: "center", gap: 5 },
   storyRing: {
     width: 66, height: 66, borderRadius: 999, borderWidth: 2.5,
-    borderColor: "#EC4899", padding: 2.5, overflow: "hidden",
+    padding: 2.5, overflow: "hidden",
   },
   storyImg: { flex: 1, borderRadius: 999 },
-  storyPlaceholder: { alignItems: "center", justifyContent: "center", backgroundColor: "#FCE7F3" },
-  storyLabel: { fontSize: 10.5, fontWeight: "700", textAlign: "center" },
+  storyPlaceholder: { alignItems: "center", justifyContent: "center" },
+  storyLabel: { fontSize: 11, fontWeight: "700", textAlign: "center" },
 });

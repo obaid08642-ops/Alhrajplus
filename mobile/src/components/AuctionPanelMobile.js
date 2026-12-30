@@ -10,6 +10,7 @@ import api from "../api";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
 import ReportDialogMobile from "./ReportDialogMobile";
+import { useThemeMode } from "../ThemeContext";
 
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -236,7 +237,7 @@ export function formatAuctionMoney(n, lang) {
   return (moneyOf(n) ?? 0).toLocaleString(lang === "ar" ? "ar-SA" : "en-US");
 }
 
-export default function AuctionPanelMobile(props) {
+export default function AuctionPanelMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const safeProps = plainCopyOf(props);
   const onLogin = field(safeProps, "onLogin");
   const onLayout = field(safeProps, "onLayout");
@@ -475,9 +476,9 @@ export default function AuctionPanelMobile(props) {
       {view.hasReserve && !ended && (
         <View style={styles.reserveRow} testID="auction-reserve">
           {view.reserveMet
-            ? <ShieldCheck size={15} color="#059669" />
-            : <ShieldAlert size={15} color="#D97706" />}
-          <Text style={[styles.reserveText, { color: view.reserveMet ? "#059669" : "#D97706" }]}>
+            ? <ShieldCheck size={15} color={palette.success} />
+            : <ShieldAlert size={15} color={palette.warning} />}
+          <Text style={[styles.reserveText, { color: view.reserveMet ? palette.success : palette.warning }]}>
             {view.reserveMet ? t("تم بلوغ السعر الاحتياطي") : t("لم يُبلغ السعر الاحتياطي بعد")}
           </Text>
         </View>
@@ -518,7 +519,7 @@ export default function AuctionPanelMobile(props) {
               style={[styles.secondaryBtn, busy && { opacity: 0.5 }]}
               testID="auction-cancel"
             >
-              <Text style={[styles.secondaryBtnText, { color: "#DC2626" }]}>{t("إلغاء المزاد")}</Text>
+              <Text style={[styles.secondaryBtnText, { color: palette.danger }]}>{t("إلغاء المزاد")}</Text>
             </TouchableOpacity>
           )}
         </>
@@ -547,7 +548,7 @@ export default function AuctionPanelMobile(props) {
               style={[styles.bidBtn, (busy || !amount) && { opacity: 0.5 }]}
               testID="auction-bid-submit"
             >
-              <Gavel size={15} color="#fff" />
+              <Gavel size={15} color={palette.onMedia} />
               <Text style={styles.bidBtnText}>{busy ? t("جاري الإيداع...") : t("زايد الآن")}</Text>
             </TouchableOpacity>
           </View>
@@ -560,7 +561,7 @@ export default function AuctionPanelMobile(props) {
               style={[styles.buyNowBtn, busy && { opacity: 0.5 }]}
               testID="auction-buy-now"
             >
-              <Zap size={15} color="#fff" />
+              <Zap size={15} color={palette.onMedia} />
               <Text style={styles.bidBtnText}>{t("اشتر الآن")} — {fmt(buyNow)} {t(currency)}</Text>
             </TouchableOpacity>
           )}
@@ -589,7 +590,7 @@ export default function AuctionPanelMobile(props) {
   );
 }
 
-function AuctionCountdown(props) {
+function AuctionCountdown(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const iso = field(plainCopyOf(props), "iso");
   const t = tOf(field(useI18n(), "t"));
   const [remaining, setRemaining] = useState(() => auctionRemainingMs(iso));
@@ -608,8 +609,8 @@ function AuctionCountdown(props) {
   const secs = totalSeconds % 60;
   return (
     <View style={styles.countRow}>
-      <Clock size={13} color={remaining && remaining < 3600e3 ? "#DC2626" : field(safeColors, "textMuted")} />
-      <Text style={[styles.countText, remaining && remaining < 3600e3 && { color: "#DC2626" }]} testID="auction-countdown">
+      <Clock size={13} color={remaining && remaining < 3600e3 ? palette.danger : field(safeColors, "textMuted")} />
+      <Text style={[styles.countText, remaining && remaining < 3600e3 && { color: palette.danger }]} testID="auction-countdown">
         {remaining
           ? `${t("متبقي")} ${days} ${t("ي")} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
           : t("انتهى المزاد")}
@@ -618,7 +619,7 @@ function AuctionCountdown(props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   panel: {
     backgroundColor: field(safeColors, "surfaceCard"),
     borderRadius: 20,
@@ -646,7 +647,7 @@ const styles = StyleSheet.create({
   reserveRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
   reserveText: { fontSize: 12, fontWeight: "800" },
   endedBox: {
-    backgroundColor: "rgba(51,65,85,0.08)",
+    backgroundColor: palette.primaryTintBg,
     borderRadius: 14,
     padding: 12,
     alignItems: "center",
@@ -684,7 +685,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
   },
-  bidBtnText: { color: "#fff", fontSize: 13, fontWeight: "900" },
+  bidBtnText: { color: palette.onMedia, fontSize: 13, fontWeight: "900" },
   secondaryBtn: {
     borderWidth: 1,
     borderColor: field(safeColors, "border"),
@@ -695,7 +696,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   secondaryBtnText: { color: field(safeColors, "text"), fontSize: 13, fontWeight: "900" },
-  notice: { fontSize: 12, fontWeight: "800", color: "#059669", marginTop: 8 },
+  notice: { fontSize: 12, fontWeight: "800", color: palette.success, marginTop: 8 },
   bidHistoryRow: {
     flexDirection: "row",
     justifyContent: "space-between",

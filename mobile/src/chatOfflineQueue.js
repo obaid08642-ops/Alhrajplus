@@ -230,6 +230,8 @@ export function createChatOfflineQueue(options) {
         return safeEpochMs(Number.isFinite(value) ? Math.floor(value) : NaN, Date.now());
     };
     let cache = null;
+    let deadCache = null;
+    let storageError = false;
     let nextSeq = 1;
     let loadPromise = null;
     let writeChain = Promise.resolve();
@@ -247,7 +249,10 @@ export function createChatOfflineQueue(options) {
                     parsed = typeof raw === "string" && raw && raw.length <= MAX_STORED_RAW_LEN
                         ? JSON.parse(raw) : [];
                 } catch (_) { parsed = []; }
-                cache = dedupeQueue(Array.isArray(parsed) ? parsed : []).slice(-cap);
+                // S21: never slice(-cap) here — that silently deleted the
+                // oldest unsent messages. An over-cap legacy queue is
+                // kept whole and drains; new enqueues refuse until then.
+                cache = dedupeQueue(Array.isArray(parsed) ? parsed : []);
                 nextSeq = cache.reduce((m, i) => Math.max(m, (i.seq ?? 0) + 1), 1);
                 return cache;
             })();
@@ -255,14 +260,38 @@ export function createChatOfflineQueue(options) {
         return loadPromise;
     }
 
-    async function persist() {
-        // Serialised writes: a slow older write must never land after
-        // a newer one and resurrect acked/cleared messages.
+    // Serialised writes: a slow older write must never land after
+    // a newer one and resurrect acked/cleared messages. Resolves
+    // true only when bytes landed — quota failure is surfaced to
+    // the caller (S21), never swallowed behind a false "queued".
+    function persist() {
         const snapshot = JSON.stringify(cache);
-        writeChain = writeChain
-            .then(() => store.setItem(key, snapshot))
-            .catch(() => { /* queue stays in memory */ });
-        return writeChain;
+        const run = writeChain.then(async () => {
+            try { await store.setItem(key, snapshot); storageError = false; return true; }
+            catch (_) { storageError = true; return false; }
+        });
+        writeChain = run.then(() => {}, () => {});
+        return run;
+    }
+    async function loadDead() {
+        if (deadCache) return deadCache;
+        let parsed = [];
+        try {
+            const raw = await store.getItem(key + ":dead");
+            parsed = typeof raw === "string" && raw && raw.length <= MAX_STORED_RAW_LEN
+                ? JSON.parse(raw) : [];
+        } catch (_) { parsed = []; }
+        deadCache = dedupeQueue(Array.isArray(parsed) ? parsed : []);
+        return deadCache;
+    }
+    function persistDead() {
+        const snapshot = JSON.stringify(deadCache || []);
+        const run = writeChain.then(async () => {
+            try { await store.setItem(key + ":dead", snapshot); return true; }
+            catch (_) { storageError = true; return false; }
+        });
+        writeChain = run.then(() => {}, () => {});
+        return run;
     }
 
     // Remove after server ack. Duplicate/unknown acks are a no-op
@@ -279,32 +308,70 @@ export function createChatOfflineQueue(options) {
     }
 
     async function flushOnce(send) {
-        if (typeof send !== "function") return { sent: 0, remaining: (await load()).length };
+        if (typeof send !== "function") return { sent: 0, remaining: (await load()).length, deadLettered: 0 };
         let sent = 0;
+        let deadLettered = 0;
         for (const item of [...(await load())]) {
-            // Cleared/acked while an earlier send was in flight:
-            // do not send messages no longer in the queue.
             if (!(await load()).some((i) => i.client_msg_id === item.client_msg_id)) break;
-            let ok = false;
-            try { ok = Boolean(await send(toWirePayload(item), { ...item })); }
-            catch (_) { ok = false; }
-            if (!ok) {
-                await load();
-                const items = cache;
-                cache = items.map((i) => (i.client_msg_id === item.client_msg_id
-                    ? {
-                        ...i,
-                        attempts: Math.min(i.attempts + 1, 1000),
-                        next_retry_at: safeNow() + retryDelayMs(i.attempts),
-                    }
-                    : i));
+            // Respect the recorded backoff: a flush triggered early
+            // (screen reopen) must not hammer a weak network.
+            const current0 = cache.find((i) => i.client_msg_id === item.client_msg_id);
+            if (current0 && current0.next_retry_at > safeNow()) break;
+            let outcome;
+            try { outcome = await send(toWirePayload(item), { ...item }); }
+            catch (err) { outcome = { ok: false, error: err }; }
+            const ok = outcome === true
+                || (outcome && typeof outcome === "object" && outcome.ok === true);
+            if (ok) { await ack(item.client_msg_id); sent += 1; continue; }
+            const err = outcome && typeof outcome === "object"
+                ? (outcome.error ?? outcome) : null;
+            const status = err && typeof err === "object"
+                ? (err.response?.status ?? err.status) : null;
+            const permanent = (outcome && outcome.permanent === true)
+                || (err && err.permanent === true)
+                || [400, 403, 404, 410, 422, 409].includes(status);
+            await load();
+            const current = cache.find((i) => i.client_msg_id === item.client_msg_id);
+            if (!current) continue;
+            current.attempts = Math.min(current.attempts + 1, 1000);
+            if (permanent || current.attempts >= 12) {
+                // Poison head (S21): dead-letter this one message and
+                // keep sending the rest — it no longer jams the lane.
+                cache = cache.filter((i) => i.client_msg_id !== item.client_msg_id);
+                const dead = await loadDead();
+                if (!dead.some((i) => i.client_msg_id === item.client_msg_id)) {
+                    deadCache = [...dead, { ...current }];
+                }
                 await persist();
-                break;
+                await persistDead();
+                deadLettered += 1;
+                continue;
             }
-            await ack(item.client_msg_id);
-            sent += 1;
+            cache = cache.map((i) => (i.client_msg_id === item.client_msg_id
+                ? { ...i, attempts: current.attempts,
+                    next_retry_at: safeNow() + retryDelayMs(current.attempts - 1) }
+                : i));
+            await persist();
+            break; // transient: preserve per-conversation order
         }
-        return { sent, remaining: (await load()).length };
+        return { sent, remaining: (await load()).length, deadLettered, storageError };
+    }
+
+    async function enqueueDetailed(input) {
+        const msg = normalizeQueuedMessage(input, { now: safeNow(), random });
+        if (!msg) return { ok: false, reason: "invalid", item: null };
+        await load();
+        const existing = cache.find((i) => i.client_msg_id === msg.client_msg_id);
+        if (existing) return { ok: true, item: { ...existing }, deduped: true };
+        if (cache.length >= cap) return { ok: false, reason: "full", item: null };
+        msg.seq = nextSeq;
+        nextSeq += 1;
+        cache = sortQueue([...cache, msg]);
+        if (!(await persist())) {
+            cache = cache.filter((i) => i.client_msg_id !== msg.client_msg_id);
+            return { ok: false, reason: "storage", item: null };
+        }
+        return { ok: true, item: { ...msg } };
     }
 
     return {
@@ -312,19 +379,33 @@ export function createChatOfflineQueue(options) {
         // client_msg_id is already queued (dedupe), or null if malformed.
         // Returned items are copies: mutating one can never rewrite
         // the queued message, its id, or its ordering inside the cache.
-        async enqueue(input) {
-            const msg = normalizeQueuedMessage(input, { now: safeNow(), random });
-            if (!msg) return null;
-            await load();
-            const items = cache;
-            const existing = items.find((i) => i.client_msg_id === msg.client_msg_id);
-            if (existing) return { ...existing };
-            msg.seq = nextSeq;
-            nextSeq += 1;
-            cache = sortQueue([...items, msg]).slice(-cap);
-            await persist();
-            return { ...msg };
+        enqueue(input) { return enqueueDetailed(input).then((r) => (r.ok ? r.item : null)); },
+        enqueueDetailed,
+        async listDead() {
+            return (await loadDead()).map((i) => ({ ...i }));
         },
+        async retryDead(clientMsgId) {
+            await load();
+            const dead = await loadDead();
+            const item = dead.find((i) => i.client_msg_id === clientMsgId);
+            if (!item) return { ok: false, reason: "not_found" };
+            if (cache.length >= cap) return { ok: false, reason: "full" };
+            deadCache = dead.filter((i) => i.client_msg_id !== clientMsgId);
+            const revived = { ...item, attempts: 0, next_retry_at: 0, seq: nextSeq };
+            nextSeq += 1;
+            cache = sortQueue([...cache, revived]);
+            await persistDead();
+            if (!(await persist())) return { ok: false, reason: "storage" };
+            return { ok: true, item: { ...revived } };
+        },
+        async discardDead(clientMsgId) {
+            const dead = await loadDead();
+            deadCache = dead.filter((i) => i.client_msg_id !== clientMsgId);
+            if (deadCache.length === dead.length) return false;
+            await persistDead();
+            return true;
+        },
+        storageError() { return storageError; },
 
         async list() {
             return (await load()).map((i) => ({ ...i }));
@@ -340,6 +421,13 @@ export function createChatOfflineQueue(options) {
             await load();
             cache = [];
             await persist();
+        },
+        async purge() {
+            await load();
+            cache = [];
+            deadCache = [];
+            try { await store.removeItem(key); } catch (_) { await persist(); }
+            try { await store.removeItem(key + ":dead"); } catch (_) { await persistDead(); }
         },
 
         // Send queued messages strictly in enqueue order. Stops at the

@@ -13,6 +13,7 @@ import { useI18n } from "../I18nContext";
 import MyListingPickerMobile from "./MyListingPickerMobile";
 import ReportDialogMobile from "./ReportDialogMobile";
 import { useNavigation } from "@react-navigation/native";
+import { useThemeMode } from "../ThemeContext";
 
 // Local (not UTC) today as YYYY-MM-DD: toISOString() is UTC, so in
 // UTC+2/+3 markets an odometer entry added after local midnight was
@@ -151,7 +152,7 @@ const hookNav = () => {
     try { return recOf(useNavigation()); } catch { return {}; }
 };
 
-export function Novel3Hub(props) {
+export function Novel3Hub(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const pr = recOf(props);
     const user = safeGet(pr, "user");
     const tr = makeTr(hookI18n());
@@ -689,7 +690,7 @@ export function Novel3Hub(props) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     card: {
         backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
         borderColor: safeGet(colors, "border"), borderRadius: safeGet(radius, "lg"),
@@ -699,7 +700,7 @@ const s = StyleSheet.create({
         fontSize: 15, fontWeight: "900", color: safeGet(colors, "text"),
     },
     body: { fontSize: 13, color: safeGet(colors, "textMuted"), marginTop: 4 },
-    warn: { fontSize: 13, color: "#DC2626", marginTop: 4 },
+    warn: { fontSize: 13, color: palette.danger, marginTop: 4 },
     actionsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
         marginTop: 10,

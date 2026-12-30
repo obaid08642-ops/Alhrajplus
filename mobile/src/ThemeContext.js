@@ -2,7 +2,7 @@
 import { Appearance } from "react-native";
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { colors as lightColors } from "./theme";
+import { colors as lightColors, darkColors } from "./theme";
 import api from "./api";
 
 // Dark tokens unified with web .dark in frontend/src/index.css (6A);
@@ -44,26 +44,6 @@ const tapGuard = (key, ms = 600) => {
   lastTapAt.set(key, now); return true;
 };
 
-const darkColors = {
-  ...lightColors,
-  primary: "#6CC2EE",
-  primaryHover: "#89CFF0",
-  primaryFg: "#0A1128",
-  accent: "#E8C547",
-  info: "#60A5FA",
-  focusRing: "#E7EEF8",
-  secondary: "#1E293B",
-  bg: "#0A1128",
-  surface: "#151E32",
-  surfaceCard: "#151E32",
-  surfaceElevated: "#1E293B",
-  text: "#F8FAFC",
-  textMuted: "#94A3B8",
-  textSubtle: "#64748B",
-  border: "#334155",
-  borderSubtle: "#1E293B",
-  navBg: "#6CC2EE",
-};
 
 // First-frame background per scheme, for the direction gate in
 // App.js (batch-4: the gate painted white and flashed in dark mode).
@@ -75,10 +55,16 @@ export const GATE_BG = Object.freeze({ light: lightColors.bg, dark: darkColors.b
 // string, and an object/array/number breaks rendering). Accept only
 // hex, rgb()/rgba()/hsl()/hsla() and plain named colors; anything
 // else keeps the built-in token.
+const LEGACY_THEME_COLORS = new Set(("#89cff0 #6daee0 #0a1128 #d4af37 #4fb6e6 #2196d9 "
+    + "#0f1b3a #0f1a35 #151e32 #1e293b #6cc2ee #a8d8ea #e8c547 #b8941f #0b6fa4 #095a86 "
+    + "#8a6d1f #f1f6fa #e8f2fa #0f172a #475569 #64748b #cbd5e1 #e2e8f0 #94a3b8 #334155 "
+    + "#f8fafc #f1f5f9 #2563eb #60a5fa #10b981 #ef4444 #f59e0b #0f766e #01c9ff").split(" "));
 const COLOR_RE = /^(#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]+\)|[a-zA-Z]+)$/;
 function remoteColor(value, fallback) {
   if (typeof value !== "string" || value.length > 64) return fallback;
   const trimmed = value.trim();
+  // Identity guard (batch 1): legacy palette never overwrites tokens.
+  if (LEGACY_THEME_COLORS.has(trimmed.toLowerCase())) return fallback;
   return COLOR_RE.test(trimmed) ? trimmed : fallback;
 }
 
@@ -156,9 +142,9 @@ export function ThemeModeProvider(props) {
       accent,
       // The bottom bar follows the primary color by default, but can be
       // overridden independently by the admin dashboard.
-      navBg: remoteColor(fieldOf(remoteTheme, "nav_color"), primary),
-      navActive: isDark ? base.text : base.navActive,
-      navInactive: isDark ? "rgba(231,238,248,0.78)" : base.navInactive,
+      navBg: remoteColor(fieldOf(remoteTheme, "nav_color"), base.navBg),
+      navActive: base.navActive,
+      navInactive: base.navInactive,
       secondary: remoteColor(fieldOf(remoteTheme, "secondary_color"), base.secondary),
     });
   }, [isDark, remoteTheme]);

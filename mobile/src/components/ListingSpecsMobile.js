@@ -12,6 +12,7 @@ import { colors } from "../theme";
 import { fieldValue } from "./TaxonomyFieldsMobile";
 import { useI18n } from "../I18nContext";
 import { buildSpecSections, groupTitleKey } from "../listingDetailFacts";
+import { useThemeMode } from "../ThemeContext";
 
 const SKIP_KEYS = new Set([
   "model_3d_url", "end_time", "auction_end_at", "bid_increment",
@@ -202,7 +203,7 @@ export function buildSpecRows(category, subcategory, customFields, lang) {
   return rows;
 }
 
-export default function ListingSpecsMobile(props) {
+export default function ListingSpecsMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
   const category = safeGet(props, "category");
   const subcategory = safeGet(props, "subcategory");
   const customFields = safeGet(props, "customFields");
@@ -276,14 +277,14 @@ export default function ListingSpecsMobile(props) {
   );
 }
 
-const s = StyleSheet.create({
-  title: { fontSize: 16, fontWeight: "900", color: colors.text, marginTop: 18, marginBottom: 8 },
-  groupTitle: { fontSize: 13, fontWeight: "800", color: colors.textMuted, marginTop: 10, marginBottom: 6 },
+const makeStyles_s = (palette) => StyleSheet.create({
+  title: { fontSize: 16, fontWeight: "900", color: palette.text, marginTop: 18, marginBottom: 8 },
+  groupTitle: { fontSize: 13, fontWeight: "800", color: palette.textMuted, marginTop: 10, marginBottom: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   cell: {
-    width: "48.5%", backgroundColor: colors.surfaceCard, borderRadius: 14,
+    width: "48.5%", backgroundColor: palette.surfaceCard, borderRadius: 14,
     paddingHorizontal: 12, paddingVertical: 10,
   },
-  label: { fontSize: 11, color: colors.textMuted, marginBottom: 2 },
-  value: { fontSize: 13, fontWeight: "800", color: colors.text },
+  label: { fontSize: 11, color: palette.textMuted, marginBottom: 2 },
+  value: { fontSize: 13, fontWeight: "800", color: palette.text },
 });

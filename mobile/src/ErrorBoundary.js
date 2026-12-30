@@ -99,7 +99,7 @@ export default class ErrorBoundary extends Component {
             <View style={s.wrap} testID="error-boundary">
                 <Text style={s.title} accessibilityRole="header">{safeTr(() => tr("حدث خطأ غير متوقع"))}</Text>
                 {!!msg && <Text style={s.body} numberOfLines={4}>{msg}</Text>}
-                {!!stack && <Text style={[s.body, { fontSize: 10, opacity: 0.7 }]} numberOfLines={12}>{stack}</Text>}
+                {!!stack && <Text style={[s.body, { fontSize: 11, opacity: 0.7 }]} numberOfLines={12}>{stack}</Text>}
                 <TouchableOpacity onPress={() => { clearRuntimeError(); this.reset(); }} style={s.btn} testID="error-boundary-retry" accessibilityRole="button">
                     <Text style={s.btnText}>{safeTr(() => tr("إعادة المحاولة"))}</Text>
                 </TouchableOpacity>
@@ -108,10 +108,10 @@ export default class ErrorBoundary extends Component {
     }
 }
 
-const s = StyleSheet.create({
-    wrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: colorOf("bg", "#fff") },
-    title: { fontSize: 18, fontWeight: "900", color: colorOf("text", "#111"), textAlign: "center", marginBottom: 12 },
-    body: { fontSize: 12, color: colorOf("textMuted", "#555"), textAlign: "center", marginBottom: 24 },
-    btn: { backgroundColor: colorOf("primary", "#111"), paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, minHeight: 44, justifyContent: "center" },
-    btnText: { color: "#fff", fontWeight: "900", fontSize: 14 },
+const makeStyles_s = (palette) => StyleSheet.create({
+    wrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: colorOf("bg", palette.surface) },
+    title: { fontSize: 18, fontWeight: "900", color: colorOf("text", palette.text), textAlign: "center", marginBottom: 12 },
+    body: { fontSize: 12, color: colorOf("textMuted", palette.textMuted), textAlign: "center", marginBottom: 24 },
+    btn: { backgroundColor: colorOf("primary", palette.text), paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, minHeight: 44, justifyContent: "center" },
+    btnText: { color: palette.onMedia, fontWeight: "900", fontSize: 14 },
 });
