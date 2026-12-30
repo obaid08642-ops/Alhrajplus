@@ -266,6 +266,21 @@ export async function drainS15AlertQueue(
         (listing.expires_at === null ||
           (typeof listing.expires_at === 'number' &&
             listing.expires_at > Date.now()));
+      if (qualifies && row.kind === 'saved_search' &&
+          cleanId(row.ref_id) !== null) {
+        // S32a: muting after enqueue must stop the queued alert;
+        // buy_match already re-qualified, saved_search did not
+        // (notifyUser only consulted the legacy mute table).
+        try {
+          const saved: unknown = await db.prepare(
+            'SELECT alerts_enabled FROM saved_searches ' +
+            'WHERE id = ? AND user_id = ? AND country_code = ?',
+          ).bind(row.ref_id, row.recipient_id, row.country_code).first();
+          qualifies = isPlainObj(saved) &&
+            saved.alerts_enabled !== 0 &&
+            saved.alerts_enabled !== false;
+        } catch { /* pre-0038: no opt-out store, counts as on */ }
+      }
       if (qualifies && row.kind === 'buy_match' &&
           cleanId(row.ref_id) !== null) {
         const req: unknown = await db.prepare(
