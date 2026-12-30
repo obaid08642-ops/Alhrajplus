@@ -1,39 +1,51 @@
 {
   "hosting": {
     "public": "frontend/build",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
     "rewrites": [
       {
         "source": "/.well-known/assetlinks.json",
-        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+        "destination": "https://api.shaary.net/.well-known/assetlinks.json",
+        "type": 307
       },
       {
         "source": "/.well-known/apple-app-site-association",
-        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+        "destination": "https://api.shaary.net/.well-known/apple-app-site-association",
+        "type": 307
       },
       {
         "source": "/sitemap.xml",
-        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+        "destination": "https://api.shaary.net/sitemap.xml",
+        "type": 307
       },
       {
         "source": "/robots.txt",
-        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+        "destination": "https://api.shaary.net/robots.txt",
+        "type": 307
       },
       {
         "source": "/api/**",
-        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+        "destination": "https://api.shaary.net/api/:splat",
+        "type": 307
       },
       {
         "source": "/listing/**",
-        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+        "destination": "https://api.shaary.net/listing/:splat",
+        "type": 307
       },
       {
         "source": "/category/**",
-        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+        "destination": "https://api.shaary.net/category/:splat",
+        "type": 307
       },
       {
         "source": "/city/**",
-        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+        "destination": "https://api.shaary.net/city/:splat",
+        "type": 307
       },
       {
         "source": "**",
@@ -43,42 +55,81 @@
     "headers": [
       {
         "source": "**/*.@(js|css|woff2|woff|ttf|otf)",
-        "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
       },
       {
         "source": "**/*.@(jpg|jpeg|png|webp|svg|ico)",
-        "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=604800"
+          }
+        ]
       },
       {
         "source": "/index.html",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
       },
       {
         "source": "/sitemap.xml",
         "headers": [
-          { "key": "Content-Type", "value": "application/xml; charset=utf-8" },
-          { "key": "Cache-Control", "value": "public, max-age=3600" }
+          {
+            "key": "Content-Type",
+            "value": "application/xml; charset=utf-8"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
         ]
       },
       {
         "source": "/.well-known/assetlinks.json",
         "headers": [
-          { "key": "Content-Type", "value": "application/json; charset=utf-8" },
-          { "key": "Cache-Control", "value": "public, max-age=3600" }
+          {
+            "key": "Content-Type",
+            "value": "application/json; charset=utf-8"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
         ]
       },
       {
         "source": "/.well-known/apple-app-site-association",
         "headers": [
-          { "key": "Content-Type", "value": "application/json; charset=utf-8" },
-          { "key": "Cache-Control", "value": "public, max-age=3600" }
+          {
+            "key": "Content-Type",
+            "value": "application/json; charset=utf-8"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
         ]
       },
       {
         "source": "/robots.txt",
         "headers": [
-          { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
-          { "key": "Cache-Control", "value": "public, max-age=86400" }
+          {
+            "key": "Content-Type",
+            "value": "text/plain; charset=utf-8"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400"
+          }
         ]
       }
     ]

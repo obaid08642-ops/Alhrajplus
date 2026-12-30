@@ -1,0 +1,7759 @@
+{
+ "generated_by": "tools/route_table_index.py (S24/U-101)",
+ "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
+ "counts": {
+  "routes": 636,
+  "tables": 170,
+  "orphans": 0
+ },
+ "routes": [
+  {
+   "path": "/",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-064",
+   "owner": "ops",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/agent-skills/index.json",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "index.ts",
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/agent-skills/public-listing-search/SKILL.md",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/ai-catalog.json",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/api-catalog",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/apple-app-site-association",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/assetlinks.json",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/did.json",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/mcp/server-card.json",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "index.ts",
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/oauth-authorization-server",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/oauth-protected-resource",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/openid-configuration",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/.well-known/public-openapi.json",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-070",
+   "owner": "app-links",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/answer/{}/{}/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-064",
+   "owner": "ops",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-064",
+   "owner": "ops",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/_metrics",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-064",
+   "owner": "ops",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/account/ban-appeal",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/ai/config",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/ai/usage-report",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/analytics/breakdown",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/analytics/overview",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/analytics/visitors",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/ban-appeals",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/ban-appeals/{}/decision",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/banned-words",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/banned-words/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/chat-appeals",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/chat-appeals/{}/decide",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/chat-appeals/{}/resolve",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/coins/users/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "no-payments.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/contact-messages",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/contact-messages/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/controls",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/controls/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/country-overview",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/data-integrity",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/data-integrity/fix",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/data-integrity/repair",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/data-integrity/rollback",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/demo-listings",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/digest/test",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/economy/config",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "no-payments.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/feature-flags",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/fraud/alerts",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/fraud/appeals/{}/decide",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/fraud/users/{}/trace",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/kyc",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/kyc/purge-expired",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/kyc/queue",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/kyc/users/{}/revoke",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/kyc/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/kyc/{}/decision",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/kyc/{}/document/back",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/kyc/{}/document/front",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/kyc/{}/document/selfie",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/licence-verifications",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listing-questions",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listing-questions/pending",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listing-questions/{}/approve",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listing-questions/{}/reject",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings/appeals",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings/appeals/{}/decide",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings/bulk-delete",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings/lifecycle",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings/pending",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings/{}/approve",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings/{}/reject",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/live-infra",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/logs",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/media-cleanup/delete",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "media-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/media-cleanup/log",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "media-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/media-cleanup/scan",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "media-routes.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/meetup-stake-disputes",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/meetup-stake-disputes/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/monitoring",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/monitoring/run",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/notifications/ai-suggest",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/notifications/audience-preview",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/notifications/broadcast",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/notifications/schedule",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/notifications/schedule/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/notifications/templates",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/notifications/templates/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/notifications/test",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/ops/monitoring-status",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/ops/monitoring-test-alert",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/ops/turn-status",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/overview",
+   "methods": [
+    "'GET'",
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/referrals",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/referrals/{}/review",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/reports",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/reports/center",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/reports/funnel",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/reports/keyword-evidence",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/reports/listing-quality",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/reports/market-gap",
+   "methods": [
+    "'GET'",
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/reports/search",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/reports/{}/close",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/reports/{}/status",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/seo",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/seo/deal-post/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/seriousness-appeals",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/seriousness-appeals/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/stats",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/support/escalate-overdue",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/support/tickets",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/support/tickets/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/support/tickets/{}/escalate",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/support/tickets/{}/replies",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/team",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/team/grant-by-email",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/team/{}/role",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/theme",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/users",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/users/deletion-queue",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/users/{}",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/users/{}/ban",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/users/{}/erase",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/users/{}/identity-verification",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/users/{}/licence-verification",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/users/{}/unban",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/users/{}/verify",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/agent/search",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-103",
+   "owner": "agent-api",
+   "sources": [
+    "index.ts",
+    "phase7-seo.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/assistant",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "ai-assist",
+   "sources": [
+    "phase4-assist.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/assistant/history",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "ai-assist",
+   "sources": [
+    "phase4-assist.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/image-search",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "ai-assist",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/listing-autofill",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "ai-assist",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/price-badge/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "ai-assist",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/providers/status",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "ai-assist",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/suggest-category",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "ai-assist",
+   "sources": [
+    "groupc-routes.ts",
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/transcribe",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "ai-assist",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/translate",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "ai-assist",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/analytics/events",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-092",
+   "owner": "analytics",
+   "sources": [
+    "phase5-coins.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/active",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/bid",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/bids",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/buy-now",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/cancel",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/outcome",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/relist",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/report",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/room",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/room/live",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/room/messages",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/room/presence",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/room/{}",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/state",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auctions/{}/{}",
+   "methods": [],
+   "item": "U-007",
+   "owner": "auctions",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/apple/native",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/forgot-password",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/google",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/login",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/logout",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts",
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/logout-all",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts",
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/cancel-deletion",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/delete/confirm",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/deletion-status",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/email-change",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/email-change/confirm",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/export",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/identities",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/link-contact",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/password",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/stats",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/me/unlink-identity",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/mfa/disable",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/mfa/enroll",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/mfa/enroll/verify",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/mfa/login/verify",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/mfa/recovery-codes",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/mfa/status",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/otp/request",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts",
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/otp/verify",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/phone-verification/confirm",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/phone-verification/start",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/providers",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/refresh",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts",
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/register",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/request-account-deletion",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/resend-verification",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/reset-password",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/session/verify",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/sessions",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/sessions/logout-all",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts",
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/sessions/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/snapchat/callback-redirect",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/telegram/start",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/telegram/status",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/verify-email",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/x/callback-redirect",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/barter/listings",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/barter/matches",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/barter/swap-chains",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/barter/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/blocks",
+   "methods": [],
+   "item": "U-016",
+   "owner": "moderation",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/blocks/{}",
+   "methods": [],
+   "item": "U-016",
+   "owner": "moderation",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/blocks/{}/status",
+   "methods": [],
+   "item": "U-016",
+   "owner": "moderation",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/bundle-offers",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/bundle-offers/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/bundle-offers/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/bundle-offers/{}/respond",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/buy-requests",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/buy-requests/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/buy-requests/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/buy-requests/{}/alerts",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/buy-requests/{}/close",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/buy-requests/{}/matches",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/buy-requests/{}/respond",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/buy-requests/{}/responses",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/buy-requests/{}/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/cars/{}/report",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-042",
+   "owner": "cars",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/agreement-summary",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/agreement-summary/confirm",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/conversations",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/conversations/{}",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/conversations/{}/pinned",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/conversations/{}/receipts",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/conversations/{}/search",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/conversations/{}/state",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/guardian/check",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/location-share",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/location-share/{}",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/location-share/{}/stop",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/media/{}",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/messages",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/messages/{}",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/messages/{}/delete-for-me",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/messages/{}/pin",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/messages/{}/react",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/messages/{}/report",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/messages/{}/star",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/messages/{}/{}",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/presence",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/presence/{}",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/privacy",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/safety/appeal",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/search",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/send",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/starred",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/{}",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/{}/{}/typing",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/cloudinary/signature",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "media",
+   "sources": [
+    "media-routes.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/coins/ledger",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-012",
+   "owner": "earned-coins",
+   "sources": [
+    "no-payments.ts",
+    "phase5-coins.ts"
+   ]
+  },
+  {
+   "path": "/api/coins/me",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-012",
+   "owner": "earned-coins",
+   "sources": [
+    "no-payments.ts",
+    "phase5-coins.ts"
+   ]
+  },
+  {
+   "path": "/api/coins/spend",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-012",
+   "owner": "earned-coins",
+   "sources": [
+    "no-payments.ts",
+    "phase5-coins.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/collections",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "collections",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/collections/mine",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "collections",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/collections/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "collections",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/collections/{}/invite",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "collections",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/collections/{}/items",
+   "methods": [],
+   "item": "U-035",
+   "owner": "collections",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/collections/{}/items/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-035",
+   "owner": "collections",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/collections/{}/join",
+   "methods": [],
+   "item": "U-035",
+   "owner": "collections",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/collections/{}/leave",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "collections",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/collections/{}/members/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-035",
+   "owner": "collections",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/compare/listings",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/api/compare/set",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/api/contact",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-029",
+   "owner": "support",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/cron/counters",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "item": "U-102",
+   "owner": "cron-jobs",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/cron/daily-digest",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-102",
+   "owner": "cron-jobs",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/cron/indexing-layers",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "item": "U-102",
+   "owner": "cron-jobs",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/cron/monitoring",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "item": "U-102",
+   "owner": "cron-jobs",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/cron/scheduled-renews",
+   "methods": [],
+   "item": "U-102",
+   "owner": "cron-jobs",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-confirmations/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-confirmations/{}/blind-rating",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-confirmations/{}/delivery-confirm",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-confirmations/{}/delivery-pin",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-confirmations/{}/respond",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-confirmations/{}/story",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-ratings/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-receipts/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-receipts/{}/cancel",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-receipts/{}/confirm",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-stories",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deals/today",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "deals",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/discovery/listings",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "phase7-seo.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/economy/config",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-012",
+   "owner": "earned-coins",
+   "sources": [
+    "no-payments.ts",
+    "phase5-coins.ts"
+   ]
+  },
+  {
+   "path": "/api/employers/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-043",
+   "owner": "jobs",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/entities/{}/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/favorites",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/favorites/check-batch",
+   "methods": [],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/favorites/folders",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/api/favorites/folders/{}",
+   "methods": [
+    "PUT"
+   ],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/api/favorites/folders/{}/items",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/api/favorites/folders/{}/items/{}",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/api/favorites/{}",
+   "methods": [],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/favorites/{}/check",
+   "methods": [],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/favorites/{}/toggle",
+   "methods": [],
+   "item": "U-035",
+   "owner": "favorites-compare",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/feed.atom",
+   "methods": [],
+   "item": "U-035",
+   "owner": "discovery-feed",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/feed.xml",
+   "methods": [],
+   "item": "U-035",
+   "owner": "discovery-feed",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/follow/category/{}",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "follow",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/follow/category/{}/status",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "follow",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/follow/location/{}",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "follow",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/follow/location/{}/status",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "follow",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/following",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "follow",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/geo/detect-country",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/geo/reverse",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/health",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-064",
+   "owner": "ops",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/health/ready",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-064",
+   "owner": "ops",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/hidden-listings",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-035",
+   "owner": "engagement",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/hidden-listings/check-batch",
+   "methods": [],
+   "item": "U-035",
+   "owner": "engagement",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/hidden-listings/{}",
+   "methods": [],
+   "item": "U-035",
+   "owner": "engagement",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/hidden-listings/{}/check",
+   "methods": [],
+   "item": "U-035",
+   "owner": "engagement",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/hidden-listings/{}/toggle",
+   "methods": [],
+   "item": "U-035",
+   "owner": "engagement",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/inbox/intents",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts",
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/inspections",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/inspections/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/inspections/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/inspections/{}/respond",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/job-applications/{}",
+   "methods": [
+    "PATCH"
+   ],
+   "item": "U-043",
+   "owner": "jobs",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/job-applications/{}/withdraw",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-043",
+   "owner": "jobs",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-comments/{}",
+   "methods": [
+    "PUT"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts",
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-comments/{}/moderate",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-comments/{}/report",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-offers/{}",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-questions/{}",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-questions/{}/answer",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts",
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-questions/{}/hide",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-questions/{}/moderate",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-questions/{}/report",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/listing-questions/{}/unhide",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "index.ts",
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/by-slug/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/discovery-preview",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase7-seo.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/map/nearby",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/masked-call",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/me/mine",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/quality-score",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/recent",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/recent/preference",
+   "methods": [
+    "PUT"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/recent/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/recommended",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/reconfirm-due",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/risk-preview",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/short-videos",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/stories",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/stories/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/stories/{}/view",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/suggest-price",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/trending",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{listing_id}",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/appeal",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/applications",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/archive",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/boost",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "no-payments.ts",
+    "phase5-coins.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/boost/quote",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "no-payments.ts",
+    "phase5-coins.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/car-timeline",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/click",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/comments",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/confirm-availability",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/contact",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/copy",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/deal-confirmation",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/deal-receipt",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/discovery-profile",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/follower-offer",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/haggle-rule",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/inspection-template",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/inspections",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/mark-sold",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/masked-call",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/moderate",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/moving-mode",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/neighbors",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/no-fee-job",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/offer-to-interested",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/offers",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/pause",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/possession-challenge",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/possession-challenge/complete",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/price-drop-schedule",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/price-drop-schedule/pause",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/price-drop-schedule/resume",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/price-drop-schedule/{}",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/price-position",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/price-vote",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/price-vote/mine",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/publish",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/questions",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/reconfirm",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/reel-view",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/renew",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/rental-requests",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/republish",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/reserve-request",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/restore",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/resume",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/reveal-contact",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/screening-questions",
+   "methods": [
+    "PUT"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/share-pack",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/shares",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts",
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/similar",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/trade-in",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/translate",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "groupb-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/trust-circle",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/valuation",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/view",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/why-we-warn",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/{}",
+   "methods": [],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts",
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/admin/import",
+   "methods": [],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/admin/import-seed",
+   "methods": [],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/admin/nodes",
+   "methods": [],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/admin/nodes/{}",
+   "methods": [],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/admin/overview",
+   "methods": [],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/cache/stats",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/children",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/countries",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "index.ts",
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/detect-country",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/get/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/locate",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/locations/path/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "locations",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/market/heat",
+   "methods": [],
+   "item": "U-046",
+   "owner": "market-insights",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/market/heat/top",
+   "methods": [],
+   "item": "U-046",
+   "owner": "market-insights",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/market/price-trend",
+   "methods": [],
+   "item": "U-046",
+   "owner": "market-insights",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/market/season",
+   "methods": [],
+   "item": "U-046",
+   "owner": "market-insights",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/mcp",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-103",
+   "owner": "agent-api",
+   "sources": [
+    "phase7-seo.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/media/storage/status",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "media",
+   "sources": [
+    "media-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/media/upload",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "media",
+   "sources": [
+    "media-routes.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/media/upload/complete",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "media",
+   "sources": [
+    "media-routes.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/media/upload/intent",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-037",
+   "owner": "media",
+   "sources": [
+    "media-routes.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/car-models",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "groupc-routes.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/car-trims",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "groupc-routes.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/catalog/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/categories",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "index.ts",
+    "listings-routes.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/client-contract",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/countries",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "index.ts",
+    "listings-routes.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/feature-flags",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/lifecycle",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "groupc-routes.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/phone-models",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "groupc-routes.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/phone-variants",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "groupc-routes.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/taxonomy-legacy-map",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "groupc-routes.ts",
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/meta/theme",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-009",
+   "owner": "taxonomy-meta",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/notification-mutes",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/notification-mutes/{}/{}",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/notifications",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/notifications/read-all",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/notifications/unread-count",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/notifications/{}/read",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/offers/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/price-alerts",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/price-alerts/{}",
+   "methods": [
+    "DELETE",
+    "POST"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/push/preferences",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/push/register",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/push/test",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/push/unregister",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/push/web/subscribe",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/push/web/unsubscribe",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/push/web/vapid-public-key",
+   "methods": [],
+   "item": "U-029",
+   "owner": "notifications",
+   "sources": [
+    "phase6-notifications.ts"
+   ]
+  },
+  {
+   "path": "/api/real-estate/unit-groups",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-042",
+   "owner": "real-estate",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/referral/me",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-012",
+   "owner": "earned-coins",
+   "sources": [
+    "no-payments.ts",
+    "phase5-coins.ts"
+   ]
+  },
+  {
+   "path": "/api/referral/open",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-012",
+   "owner": "earned-coins",
+   "sources": [
+    "no-payments.ts",
+    "phase5-coins.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/rental-requests",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/rental-requests/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/rental-requests/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/rental-requests/{}/handover",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/rental-requests/{}/respond",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/rental-requests/{}/return",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/rental-requests/{}/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/reports",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-016",
+   "owner": "moderation",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/reports/mine",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-016",
+   "owner": "moderation",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/reservations",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/reservations/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/reservations/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/reservations/{}/respond",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/robots.txt",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/search/empty",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/search/event",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "engagement-routes.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/search/history",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/search/log",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "groupc-routes.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/search/multi-location",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/search/save",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/search/saved",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/search/saved/{}",
+   "methods": [],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/search/saved/{}/run",
+   "methods": [],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/search/suggest",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/search/trending",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-offers",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-offers/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-offers/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-offers/{}/respond",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-ratings/{}",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-ratings/{}/moderate",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/analytics",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/auto-reply",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/auto-reply/preview",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/bulk-import/commit",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/bulk-import/preview",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/bulk-renew",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/bundle-preset",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/conversion",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/dashboard",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/import-runs",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/import-runs/{}/report",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "groupc-routes.ts",
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/leads",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/leads/state",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/quality",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/scheduled-renew",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/scheduled-renew/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/scheduled-renews",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/store-share",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/team",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/team/accept",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/team/audit",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/team/invite",
+   "methods": [],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/team/{}",
+   "methods": [
+    "DELETE",
+    "PUT"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller/trade-ins",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-046",
+   "owner": "seller-dashboard",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}/bundle-preset",
+   "methods": [],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "phase4-trade.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}/follow",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}/follow-status",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}/followers",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}/listings",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}/ratings",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "engagement-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}/response-time",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}/seriousness",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/sellers/{}/trust",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/answer",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/compare",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/deep-links",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/guide",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/guides",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/indexing-layers",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/indexnow/key",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/indexnow/resubmit-all",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/landing",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/listing/{id}",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/listing/{}",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/market-report",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/seo/price-guides",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/shares/{}/open",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-035",
+   "owner": "sharing",
+   "sources": [
+    "phase7-seo.ts",
+    "rate-limit.ts"
+   ]
+  },
+  {
+   "path": "/api/site/banner",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-060",
+   "owner": "site-config",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/sitemap.xml",
+   "methods": [],
+   "item": "U-060",
+   "owner": "site-config",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/sitemaps/landings/{}.xml",
+   "methods": [],
+   "item": "U-060",
+   "owner": "site-config",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/sitemaps/listings-index/{}.xml",
+   "methods": [],
+   "item": "U-060",
+   "owner": "site-config",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/sitemaps/listings/{}.xml",
+   "methods": [],
+   "item": "U-060",
+   "owner": "site-config",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/sitemaps/sellers/{}.xml",
+   "methods": [],
+   "item": "U-060",
+   "owner": "site-config",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/sitemaps/static.xml",
+   "methods": [],
+   "item": "U-060",
+   "owner": "site-config",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/sold-prices/history",
+   "methods": [],
+   "item": "U-046",
+   "owner": "market-insights",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/static-pages/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-060",
+   "owner": "site-config",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/api/stores/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-005",
+   "owner": "seller-profile",
+   "sources": [
+    "s20-seller-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/support/tickets",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-029",
+   "owner": "support",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/support/tickets/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-029",
+   "owner": "support",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/support/tickets/{}/attachments/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-029",
+   "owner": "support",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/support/tickets/{}/close",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-029",
+   "owner": "support",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/support/tickets/{}/reopen",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-029",
+   "owner": "support",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/support/tickets/{}/replies",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-029",
+   "owner": "support",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/telegram/webhook",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/api/tools/finance-calculator",
+   "methods": [],
+   "item": "U-042",
+   "owner": "tools-calculators",
+   "sources": [
+    "remaining-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/trust-circle/vouch",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-019",
+   "owner": "trust",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/trust-circle/vouch/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-019",
+   "owner": "trust",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/trust/badges/me",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-019",
+   "owner": "trust",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/trust/safe-meeting-checklist",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-019",
+   "owner": "trust",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/trust/transparency",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-019",
+   "owner": "trust",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me",
+   "methods": [
+    "GET",
+    "PATCH"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/cars",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/cars/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/cars/{}/records",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/cars/{}/records/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/cars/{}/sell-draft",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/cars/{}/share",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/employer",
+   "methods": [
+    "DELETE",
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/job-applicants",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/job-applications",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/kyc",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/licence-declaration",
+   "methods": [
+    "DELETE",
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/listing-drafts",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/listing-drafts/{}",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/listing-drafts/{}/publish",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/notifications/settings",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/possession-renewals",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/price-drop-schedules",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/resume",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "jobs-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/search-event",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/seriousness",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/seriousness/appeals",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/storefront",
+   "methods": [
+    "PUT"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/trust",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/vacation",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/users/me/verification",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/valuation",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-042",
+   "owner": "cars",
+   "sources": [
+    "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/verify/phone",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-019",
+   "owner": "trust",
+   "sources": [
+    "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings/safety-tips",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings/{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings/{}/cancel",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings/{}/check-in",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings/{}/complete",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings/{}/report-no-show",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings/{}/respond",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/viewings/{}{}",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/voice",
+   "methods": [],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/voice/calls",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/voice/calls/{}",
+   "methods": [],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/voice/calls/{}/end",
+   "methods": [],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/voice/calls/{}/respond",
+   "methods": [],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/voice/calls/{}/signal",
+   "methods": [],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/voice/calls/{}/signals",
+   "methods": [],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/voice/calls/{}/{}",
+   "methods": [],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/voice/ice-servers",
+   "methods": [],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/voice/{}",
+   "methods": [],
+   "item": "U-027",
+   "owner": "calls",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/waitlist",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-079",
+   "owner": "waitlist",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/waitlist/demand",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-079",
+   "owner": "waitlist",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/waitlist/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-079",
+   "owner": "waitlist",
+   "sources": [
+    "phase5-trust.ts"
+   ]
+  },
+  {
+   "path": "/api/watches",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/watches/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-032",
+   "owner": "search",
+   "sources": [
+    "gap-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ws",
+   "methods": [],
+   "item": "U-024",
+   "owner": "realtime",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ws/auctions",
+   "methods": [],
+   "item": "U-024",
+   "owner": "realtime",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ws/auctions/{}",
+   "methods": [],
+   "item": "U-024",
+   "owner": "realtime",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ws/chat",
+   "methods": [],
+   "item": "U-024",
+   "owner": "realtime",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/auth.md",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-103",
+   "owner": "agent-api",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/category/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/city/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/city/{}/jobs/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/city/{}/market/{}/{}/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/city/{}/model/{}/{}/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/city/{}/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/docs/api",
+   "methods": [
+    "GET",
+    "HEAD",
+    "POST"
+   ],
+   "item": "U-103",
+   "owner": "agent-api",
+   "sources": [
+    "index.ts",
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/guides/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/health",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-064",
+   "owner": "ops",
+   "sources": [
+    "index.ts"
+   ]
+  },
+  {
+   "path": "/jobs/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/listing/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "chat-engine.ts",
+    "engagement-routes.ts",
+    "jobs-routes.ts",
+    "listings-routes.ts",
+    "phase4-offers.ts",
+    "phase5-admin.ts",
+    "phase6-notifications.ts",
+    "phase7-seo.ts",
+    "remaining-routes.ts",
+    "s15-engagement.ts"
+   ]
+  },
+  {
+   "path": "/listings/{id}",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/listings/{id}/possession-challenge",
+   "methods": [],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "groupa-routes.ts"
+   ]
+  },
+  {
+   "path": "/llms-full.txt",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-103",
+   "owner": "agent-api",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/llms.txt",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-103",
+   "owner": "agent-api",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/market/city/{}/{}",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/openapi.json",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-103",
+   "owner": "agent-api",
+   "sources": [
+    "index.ts",
+    "phase7-seo.ts"
+   ]
+  },
+  {
+   "path": "/robots.txt",
+   "methods": [
+    "GET",
+    "HEAD"
+   ],
+   "item": "U-075",
+   "owner": "seo",
+   "sources": [
+    "phase7-seo.ts"
+   ]
+  }
+ ],
+ "tables": [
+  {
+   "table": "account_ban_appeals",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0058_s13_notifications_support.sql"
+  },
+  {
+   "table": "ad_events",
+   "item": "U-092",
+   "owner": "ops-analytics",
+   "retention": "operational",
+   "created_in": "0018_phase5_coins.sql"
+  },
+  {
+   "table": "admin_appeals",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0020_phase5_admin.sql"
+  },
+  {
+   "table": "admin_controls",
+   "item": "U-014",
+   "owner": "admin",
+   "retention": "audit",
+   "created_in": "0020_phase5_admin.sql"
+  },
+  {
+   "table": "ads",
+   "item": "U-014",
+   "owner": "admin-ads",
+   "retention": "operational",
+   "created_in": "0018_phase5_coins.sql"
+  },
+  {
+   "table": "ai_assistant_messages",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0017_phase4_assist.sql"
+  },
+  {
+   "table": "ai_usage_events",
+   "item": "U-035",
+   "owner": "ai-assist",
+   "retention": "operational",
+   "created_in": "0020_phase5_admin.sql"
+  },
+  {
+   "table": "analytics_events",
+   "item": "U-092",
+   "owner": "ops-analytics",
+   "retention": "operational",
+   "created_in": "0018_phase5_coins.sql"
+  },
+  {
+   "table": "apple_native_replays",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0003_apple_native_replay.sql"
+  },
+  {
+   "table": "auction_room_messages",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0014_phase4_chat_auctions_calls.sql"
+  },
+  {
+   "table": "auction_room_presence",
+   "item": "U-007",
+   "owner": "auctions",
+   "retention": "content",
+   "created_in": "0014_phase4_chat_auctions_calls.sql"
+  },
+  {
+   "table": "auctions",
+   "item": "U-007",
+   "owner": "auctions",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "audit_log",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0053_audit_log_moderator_kind.sql"
+  },
+  {
+   "table": "auth_rate_events",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0027_groupa_auth_search.sql"
+  },
+  {
+   "table": "auth_tokens",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0056_s10_account_tokens.sql"
+  },
+  {
+   "table": "banned_words",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0020_phase5_admin.sql"
+  },
+  {
+   "table": "bids",
+   "item": "U-007",
+   "owner": "auctions",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "blocks",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "bundle_offers",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0016_phase4_trade.sql"
+  },
+  {
+   "table": "bundle_presets",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0016_phase4_trade.sql"
+  },
+  {
+   "table": "buy_request_matches",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0016_phase4_trade.sql"
+  },
+  {
+   "table": "buy_request_responses",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0016_phase4_trade.sql"
+  },
+  {
+   "table": "buy_requests",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0016_phase4_trade.sql"
+  },
+  {
+   "table": "call_signals",
+   "item": "U-027",
+   "owner": "calls",
+   "retention": "operational",
+   "created_in": "0014_phase4_chat_auctions_calls.sql"
+  },
+  {
+   "table": "calls",
+   "item": "U-027",
+   "owner": "calls",
+   "retention": "operational",
+   "created_in": "0014_phase4_chat_auctions_calls.sql"
+  },
+  {
+   "table": "car_timelines",
+   "item": "U-042",
+   "owner": "cars",
+   "retention": "reference",
+   "created_in": "0010_phase2_groupb.sql"
+  },
+  {
+   "table": "categories",
+   "item": "U-009",
+   "owner": "reference-config",
+   "retention": "reference",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "chat_block_allowlist",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0054_s08_reports_appeals.sql"
+  },
+  {
+   "table": "chat_block_events",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0014_phase4_chat_auctions_calls.sql"
+  },
+  {
+   "table": "coins_community_pool",
+   "item": "U-012",
+   "owner": "earned-coins",
+   "retention": "ledger",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "coins_community_pool_ledger",
+   "item": "U-012",
+   "owner": "earned-coins",
+   "retention": "ledger",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "coins_ledger",
+   "item": "U-012",
+   "owner": "earned-coins",
+   "retention": "ledger",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "collection_items",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0006_phase2_discovery.sql"
+  },
+  {
+   "table": "collection_members",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0006_phase2_discovery.sql"
+  },
+  {
+   "table": "compare_sets",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0060_s15_buy_follow_compare.sql"
+  },
+  {
+   "table": "contact_messages",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "conversation_participants",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "conversations",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "countries",
+   "item": "U-009",
+   "owner": "reference-config",
+   "retention": "reference",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "data_integrity_runs",
+   "item": "U-092",
+   "owner": "ops",
+   "retention": "operational",
+   "created_in": "0020_phase5_admin.sql"
+  },
+  {
+   "table": "deal_confirmations",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "deal_ratings",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "deal_receipts",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "deal_stories",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "demand_events",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0032_demand_events.sql"
+  },
+  {
+   "table": "demand_signal_sent",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0032_demand_events.sql"
+  },
+  {
+   "table": "dialect_candidates",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0011_phase2_groupc.sql"
+  },
+  {
+   "table": "economy_config",
+   "item": "U-012",
+   "owner": "earned-coins",
+   "retention": "ledger",
+   "created_in": "0018_phase5_coins.sql"
+  },
+  {
+   "table": "employer_profiles",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0008_phase2_jobs.sql"
+  },
+  {
+   "table": "favorite_folder_items",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0060_s15_buy_follow_compare.sql"
+  },
+  {
+   "table": "favorite_folders",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0060_s15_buy_follow_compare.sql"
+  },
+  {
+   "table": "favorites",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "follower_offers",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "follows",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "fraud_alerts",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "haggle_events",
+   "item": "U-092",
+   "owner": "ops-analytics",
+   "retention": "operational",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "haggle_rules",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "hidden_listings",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0005_phase2_engagement.sql"
+  },
+  {
+   "table": "identities",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "account",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "inbox_intents",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0021_phase6_notifications.sql"
+  },
+  {
+   "table": "indexnow_submissions",
+   "item": "U-075",
+   "owner": "seo",
+   "retention": "operational",
+   "created_in": "0022_phase7_seo.sql"
+  },
+  {
+   "table": "inspection_checklists",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0016_phase4_trade.sql"
+  },
+  {
+   "table": "job_applications",
+   "item": "U-046",
+   "owner": "seller",
+   "retention": "account",
+   "created_in": "0008_phase2_jobs.sql"
+  },
+  {
+   "table": "kyc_submissions",
+   "item": "U-019",
+   "owner": "trust",
+   "retention": "account",
+   "created_in": "0024_gapfix_country_password_kyc.sql"
+  },
+  {
+   "table": "licence_declarations",
+   "item": "U-019",
+   "owner": "trust",
+   "retention": "account",
+   "created_in": "0029_gap_routes.sql"
+  },
+  {
+   "table": "listing_appeals",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "listing_comments",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "listing_contact_reveals",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0004_phase2_listings.sql"
+  },
+  {
+   "table": "listing_counter_events",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0005_phase2_engagement.sql"
+  },
+  {
+   "table": "listing_drafts",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0009_phase2_groupa.sql"
+  },
+  {
+   "table": "listing_impressions",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0065_s20_seller_dashboard.sql"
+  },
+  {
+   "table": "listing_media_url_hashes",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0043_listing_media_url_hashes.sql"
+  },
+  {
+   "table": "listing_offers",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0063_s18_offers_complete.sql"
+  },
+  {
+   "table": "listing_possession",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0010_phase2_groupb.sql"
+  },
+  {
+   "table": "listing_questions",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "listing_reservations",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0010_phase2_groupb.sql"
+  },
+  {
+   "table": "listing_shares",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0010_phase2_groupb.sql"
+  },
+  {
+   "table": "listings",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "listings_fts",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0059_s14_arabic_search.sql"
+  },
+  {
+   "table": "listings_fts_kw",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0034_search_blob_keywords.sql"
+  },
+  {
+   "table": "listings_fts_vocab",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0059_s14_arabic_search.sql"
+  },
+  {
+   "table": "location_follows",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0060_s15_buy_follow_compare.sql"
+  },
+  {
+   "table": "location_shares",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0014_phase4_chat_auctions_calls.sql"
+  },
+  {
+   "table": "locations",
+   "item": "U-009",
+   "owner": "reference-config",
+   "retention": "reference",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "media_assets",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "media_cleanup_log",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0013_phase3_media.sql"
+  },
+  {
+   "table": "media_dhash_bands",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0044_media_dhash.sql"
+  },
+  {
+   "table": "message_hidden",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0014_phase4_chat_auctions_calls.sql"
+  },
+  {
+   "table": "message_pins",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0028_message_pins.sql"
+  },
+  {
+   "table": "message_reactions",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "message_stars",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0014_phase4_chat_auctions_calls.sql"
+  },
+  {
+   "table": "messages",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "mfa_challenges",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0012_gap_review.sql"
+  },
+  {
+   "table": "mfa_recovery_codes",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0002_mfa.sql"
+  },
+  {
+   "table": "mission_claims",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0018_phase5_coins.sql"
+  },
+  {
+   "table": "monitoring_snapshots",
+   "item": "U-092",
+   "owner": "ops",
+   "retention": "operational",
+   "created_in": "0020_phase5_admin.sql"
+  },
+  {
+   "table": "moving_modes",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0010_phase2_groupb.sql"
+  },
+  {
+   "table": "native_token_replays",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0012_gap_review.sql"
+  },
+  {
+   "table": "notification_broadcast_jobs",
+   "item": "U-029",
+   "owner": "notifications-support",
+   "retention": "content",
+   "created_in": "0021_phase6_notifications.sql"
+  },
+  {
+   "table": "notification_deliveries",
+   "item": "U-029",
+   "owner": "notifications-support",
+   "retention": "content",
+   "created_in": "0047_email_notification_channel.sql"
+  },
+  {
+   "table": "notification_mutes",
+   "item": "U-029",
+   "owner": "notifications-support",
+   "retention": "content",
+   "created_in": "0048_mute_seller_search_scopes.sql"
+  },
+  {
+   "table": "notification_preferences",
+   "item": "U-029",
+   "owner": "notifications-support",
+   "retention": "content",
+   "created_in": "0021_phase6_notifications.sql"
+  },
+  {
+   "table": "notification_schedules",
+   "item": "U-029",
+   "owner": "notifications-support",
+   "retention": "content",
+   "created_in": "0021_phase6_notifications.sql"
+  },
+  {
+   "table": "notification_templates",
+   "item": "U-029",
+   "owner": "notifications-support",
+   "retention": "content",
+   "created_in": "0021_phase6_notifications.sql"
+  },
+  {
+   "table": "notifications",
+   "item": "U-029",
+   "owner": "notifications-support",
+   "retention": "content",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "otp_challenges",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "outbox",
+   "item": "U-092",
+   "owner": "ops",
+   "retention": "operational",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "phase5_visitor_events",
+   "item": "U-092",
+   "owner": "ops-analytics",
+   "retention": "operational",
+   "created_in": "0020_phase5_admin.sql"
+  },
+  {
+   "table": "phone_verifications",
+   "item": "U-019",
+   "owner": "trust",
+   "retention": "account",
+   "created_in": "0055_phone_trust_truth.sql"
+  },
+  {
+   "table": "possession_challenges",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0010_phase2_groupb.sql"
+  },
+  {
+   "table": "price_alerts",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0029_gap_routes.sql"
+  },
+  {
+   "table": "price_drop_schedules",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0009_phase2_groupa.sql"
+  },
+  {
+   "table": "price_votes",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0010_phase2_groupb.sql"
+  },
+  {
+   "table": "push_subscriptions",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0021_phase6_notifications.sql"
+  },
+  {
+   "table": "recent_view_prefs",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0060_s15_buy_follow_compare.sql"
+  },
+  {
+   "table": "recent_views",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0060_s15_buy_follow_compare.sql"
+  },
+  {
+   "table": "reel_views",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0064_s19_reels_map.sql"
+  },
+  {
+   "table": "referral_events",
+   "item": "U-012",
+   "owner": "earned-coins",
+   "retention": "ledger",
+   "created_in": "0018_phase5_coins.sql"
+  },
+  {
+   "table": "referral_opens",
+   "item": "U-012",
+   "owner": "earned-coins",
+   "retention": "ledger",
+   "created_in": "0018_phase5_coins.sql"
+  },
+  {
+   "table": "referral_profiles",
+   "item": "U-012",
+   "owner": "earned-coins",
+   "retention": "ledger",
+   "created_in": "0018_phase5_coins.sql"
+  },
+  {
+   "table": "rental_requests",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0016_phase4_trade.sql"
+  },
+  {
+   "table": "reports",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "s15_alert_queue",
+   "item": "U-092",
+   "owner": "ops-analytics",
+   "retention": "operational",
+   "created_in": "0060_s15_buy_follow_compare.sql"
+  },
+  {
+   "table": "safe_meeting_checklists",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0055_phone_trust_truth.sql"
+  },
+  {
+   "table": "saved_searches",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0005_phase2_engagement.sql"
+  },
+  {
+   "table": "scheduled_renews",
+   "item": "U-092",
+   "owner": "ops",
+   "retention": "operational",
+   "created_in": "0011_phase2_groupc.sql"
+  },
+  {
+   "table": "search_events",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0005_phase2_engagement.sql"
+  },
+  {
+   "table": "search_history",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0005_phase2_engagement.sql"
+  },
+  {
+   "table": "search_synonyms",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0006_phase2_discovery.sql"
+  },
+  {
+   "table": "search_term_votes",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0011_phase2_groupc.sql"
+  },
+  {
+   "table": "search_terms",
+   "item": "U-032",
+   "owner": "search",
+   "retention": "operational",
+   "created_in": "0011_phase2_groupc.sql"
+  },
+  {
+   "table": "seller_auto_replies",
+   "item": "U-046",
+   "owner": "seller",
+   "retention": "account",
+   "created_in": "0011_phase2_groupc.sql"
+  },
+  {
+   "table": "seller_events",
+   "item": "U-046",
+   "owner": "seller",
+   "retention": "account",
+   "created_in": "0011_phase2_groupc.sql"
+  },
+  {
+   "table": "seller_import_runs",
+   "item": "U-046",
+   "owner": "seller",
+   "retention": "account",
+   "created_in": "0065_s20_seller_dashboard.sql"
+  },
+  {
+   "table": "seller_lead_states",
+   "item": "U-046",
+   "owner": "seller",
+   "retention": "account",
+   "created_in": "0065_s20_seller_dashboard.sql"
+  },
+  {
+   "table": "seller_offers",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0016_phase4_trade.sql"
+  },
+  {
+   "table": "seller_ratings",
+   "item": "U-046",
+   "owner": "seller",
+   "retention": "account",
+   "created_in": "0005_phase2_engagement.sql"
+  },
+  {
+   "table": "seller_team_audit",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0065_s20_seller_dashboard.sql"
+  },
+  {
+   "table": "seller_team_members",
+   "item": "U-046",
+   "owner": "seller",
+   "retention": "account",
+   "created_in": "0065_s20_seller_dashboard.sql"
+  },
+  {
+   "table": "seo_guides",
+   "item": "U-075",
+   "owner": "seo",
+   "retention": "operational",
+   "created_in": "0022_phase7_seo.sql"
+  },
+  {
+   "table": "seo_settings",
+   "item": "U-075",
+   "owner": "seo",
+   "retention": "operational",
+   "created_in": "0022_phase7_seo.sql"
+  },
+  {
+   "table": "seo_snapshots",
+   "item": "U-075",
+   "owner": "seo",
+   "retention": "operational",
+   "created_in": "0022_phase7_seo.sql"
+  },
+  {
+   "table": "seo_static_pages",
+   "item": "U-075",
+   "owner": "seo",
+   "retention": "operational",
+   "created_in": "0022_phase7_seo.sql"
+  },
+  {
+   "table": "seriousness_appeals",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0029_gap_routes.sql"
+  },
+  {
+   "table": "sessions",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "share_opens",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0022_phase7_seo.sql"
+  },
+  {
+   "table": "shared_collections",
+   "item": "U-035",
+   "owner": "engagement",
+   "retention": "account",
+   "created_in": "0006_phase2_discovery.sql"
+  },
+  {
+   "table": "store_slug_history",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0065_s20_seller_dashboard.sql"
+  },
+  {
+   "table": "support_ticket_attachments",
+   "item": "U-029",
+   "owner": "notifications-support",
+   "retention": "content",
+   "created_in": "0058_s13_notifications_support.sql"
+  },
+  {
+   "table": "support_ticket_messages",
+   "item": "U-024",
+   "owner": "chat",
+   "retention": "content",
+   "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "support_tickets",
+   "item": "U-029",
+   "owner": "notifications-support",
+   "retention": "content",
+   "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "telegram_login_nonces",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0046_telegram_login_nonces.sql"
+  },
+  {
+   "table": "trade_ins",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0010_phase2_groupb.sql"
+  },
+  {
+   "table": "translation_cache",
+   "item": "U-092",
+   "owner": "ops-analytics",
+   "retention": "operational",
+   "created_in": "0010_phase2_groupb.sql"
+  },
+  {
+   "table": "trust_identity_verifications",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "trust_vouches",
+   "item": "U-019",
+   "owner": "trust",
+   "retention": "account",
+   "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "user_car_records",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0009_phase2_groupa.sql"
+  },
+  {
+   "table": "user_cars",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0009_phase2_groupa.sql"
+  },
+  {
+   "table": "user_last_search",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0009_phase2_groupa.sql"
+  },
+  {
+   "table": "user_mfa",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0002_mfa.sql"
+  },
+  {
+   "table": "user_presence",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0014_phase4_chat_auctions_calls.sql"
+  },
+  {
+   "table": "user_resumes",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0008_phase2_jobs.sql"
+  },
+  {
+   "table": "user_storefronts",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0009_phase2_groupa.sql"
+  },
+  {
+   "table": "user_vacation_modes",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0009_phase2_groupa.sql"
+  },
+  {
+   "table": "users",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0001_core.sql"
+  },
+  {
+   "table": "verification_reviews",
+   "item": "U-019",
+   "owner": "trust",
+   "retention": "account",
+   "created_in": "0020_phase5_admin.sql"
+  },
+  {
+   "table": "viewing_appointments",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "viewing_stakes",
+   "item": "U-039",
+   "owner": "offers",
+   "retention": "content",
+   "created_in": "0015_phase4_offers_viewings_deals.sql"
+  },
+  {
+   "table": "waitlist_entries",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "watches",
+   "item": "U-039",
+   "owner": "offers-tools",
+   "retention": "operational",
+   "created_in": "0029_gap_routes.sql"
+  }
+ ]
+}

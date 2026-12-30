@@ -16,6 +16,7 @@ import SessionUnknownCard from "@/components/account/SessionUnknownCard";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
 import SplashScreen from "@/components/SplashScreen";
+import AnalyticsConsentBanner from "@/components/AnalyticsConsentBanner";
 import { detectPlatform } from "@/lib/platform";
 // CountryPicker renders null until showPicker (only set by a user click
 // via openPicker), and SmartAppBanner renders null on desktop/unknown —
@@ -491,6 +492,7 @@ function App() {
                                     <Toaster position="top-center" richColors closeButton />
                                     <ScrollToTop />
                                     <AnalyticsRouteTracker />
+                                    <AnalyticsConsentBanner />
                                     <PublicWebMcpBridge />
                                     <AppRouter />
                                     <Suspense fallback={null}>
