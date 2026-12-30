@@ -140,6 +140,7 @@ import chat_safety as _chat_safety
 import chat_blocking as _chat_block
 import safety_copy as _safety_copy
 import fraud_detection as _fraud
+import fraud_linkage as _fraud_link
 import notification_engine as _notif_engine
 import price_drop_digest as _price_digest
 import responder_rank as _responder_rank
@@ -33667,6 +33668,92 @@ async def admin_fraud_trace(uid: str, reason: str = "",
         raise HTTPException(404, "المستخدم غير موجود")
     return trace
 
+
+
+@admin_router.get("/fraud/users/{uid}/links")
+async def admin_fraud_links(uid: str, reason: str = "",
+                            threshold: int = 25, limit: int = 50,
+                            user: dict = Depends(require_admin)):
+    """Account linkage: shared phone/canonical e-mail/network-hash/
+    listing-fingerprint signals + deep similarity. Hashes only in
+    comparison, kinds/counts/ids only out; human review, no auto-ban."""
+    reason = _fraud_reason(reason)
+    if not uid or len(uid) > 100:
+        raise HTTPException(422, "معرّف مستخدم غير صالح")
+    if not await _admin_log(user["id"], "fraud_links_view", uid,
+                            {"reason": reason}):
+        raise HTTPException(503, "تعذر تسجيل التدقيق — أعد المحاولة")
+    linkage = await _fraud_link.link_accounts(
+        db, uid, threshold=max(1, min(int(threshold or 25), 100)),
+        limit=max(1, min(int(limit or 50), 100)))
+    if linkage is None:
+        raise HTTPException(404, "المستخدم غير موجود")
+    return linkage
+
+
+class FraudLinkEnqueueIn(BaseModel):
+    reason: str = Field(min_length=5, max_length=500)
+
+
+@admin_router.post("/fraud/users/{uid}/links/enqueue")
+async def admin_fraud_links_enqueue(
+        uid: str, body: FraudLinkEnqueueIn,
+        user: dict = Depends(require_admin)):
+    """Queue linked pairs (>= threshold) for HUMAN review. Creates
+    review cases only — never bans/restricts either account."""
+    if not uid or len(uid) > 100:
+        raise HTTPException(422, "معرّف مستخدم غير صالح")
+    if not await _admin_log(user["id"], "fraud_links_enqueue", uid,
+                            {"reason": body.reason.strip()}):
+        raise HTTPException(503, "تعذر تسجيل التدقيق — أعد المحاولة")
+    linkage = await _fraud_link.link_accounts(db, uid)
+    if linkage is None:
+        raise HTTPException(404, "المستخدم غير موجود")
+    result = await _fraud_link.enqueue_reviews(
+        db, linkage, created_by=user["id"])
+    return {**result, "linked_total": linkage["total"]}
+
+
+@admin_router.get("/fraud/link-reviews")
+async def admin_fraud_link_reviews(reason: str = "",
+                                   status: str = "open",
+                                   limit: int = 50,
+                                   user: dict = Depends(require_admin)):
+    reason = _fraud_reason(reason)
+    if status not in ("open", "needs_more_info", "confirmed_link",
+                      "dismissed", "all"):
+        raise HTTPException(422, "status غير صالح")
+    if not await _admin_log(user["id"], "fraud_link_reviews_view",
+                            status, {"reason": reason}):
+        raise HTTPException(503, "تعذر تسجيل التدقيق — أعد المحاولة")
+    return await _fraud_link.list_reviews(
+        db, status=status, limit=max(1, min(int(limit or 50), 100)))
+
+
+class FraudLinkDecideIn(BaseModel):
+    decision: str = Field(
+        pattern="^(confirmed_link|dismissed|needs_more_info)$")
+    reason: str = Field(min_length=5, max_length=500)
+
+
+@admin_router.post("/fraud/link-reviews/{review_id}/decide")
+async def admin_fraud_link_decide(
+        review_id: str, body: FraudLinkDecideIn,
+        user: dict = Depends(require_admin)):
+    """Human decision on a link case. Confirming a link bans nobody;
+    any ban stays the separate existing admin action."""
+    if not review_id or len(review_id) > 100:
+        raise HTTPException(422, "معرّف مراجعة غير صالح")
+    if not await _admin_log(
+            user["id"], f"fraud_link_{body.decision}", review_id,
+            {"reason": body.reason.strip()}):
+        raise HTTPException(503, "تعذر تسجيل التدقيق — أعد المحاولة")
+    decided = await _fraud_link.decide_review(
+        db, review_id, decision=body.decision,
+        reason=body.reason, admin_id=user["id"])
+    if decided is None:
+        raise HTTPException(404, "طلب المراجعة غير موجود أو محسوم")
+    return decided
 
 class FraudAppealDecideIn(BaseModel):
     decision: str = Field(pattern="^(approved|rejected)$")
