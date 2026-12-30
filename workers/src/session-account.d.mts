@@ -44,6 +44,7 @@ export interface SessionRow {
   last_used_at: number | null;
   expires_at: number;
   revoked_at: number | null;
+  mfa_verified_at?: number | null;
 }
 
 export interface IdentityRow {
@@ -83,6 +84,7 @@ export interface SessionAccountStore {
   }): Promise<'revoked' | 'already_revoked' | 'not_found'>;
   revokeAllSessions(userId: string, nowMs: number): Promise<number>;
   listIdentities(userId: string): Promise<IdentityRow[]>;
+  getMfaEnabled?(userId: string): Promise<boolean>;
   getIdentityByProviderSubject(
     provider: string,
     subject: string,
@@ -110,6 +112,7 @@ export interface SessionAccountStore {
 export interface SessionAccountDeps {
   store: SessionAccountStore;
   signingKey?: string;
+  adminMfaRequired?: boolean;
   consumeOtpChallenge?: (input: {
     channel: 'email' | 'phone';
     destination: string;
@@ -145,6 +148,7 @@ export declare function issueSession(
     deviceLabel?: string;
     platform?: string;
     ipHash?: string;
+    mfaVerifiedAt?: number;
   },
 ): Promise<{
   session: SessionRow;

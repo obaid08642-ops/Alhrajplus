@@ -191,7 +191,7 @@ test('team: admins/count plus role changed/success/user_id, replay is a no-op', 
     "SELECT COUNT(*) n FROM audit_log WHERE action='admin.team.role'").get().n, 0);
 
   const grant = await call(db, tok, '/api/admin/team/u-eg/role',
-    { method: 'POST', body: { role: 'moderator' } });
+    { method: 'POST', body: { role: 'moderator', confirm: true, reason: 'trusted reviewer' } });
   assert.equal(grant.json.success, true);
   assert.equal(grant.json.user_id, 'u-eg');
   assert.equal(grant.json.changed, true);

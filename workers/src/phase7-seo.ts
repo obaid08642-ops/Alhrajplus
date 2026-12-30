@@ -1666,6 +1666,7 @@ async function heatFor(
 async function requireAdmin(request: Request, env: Env, url: URL): Promise<{ db: D1Database; country: string; actorId: string } | { error: Response }> {
   const actor = await requireActor(request, env, 'admin', url.pathname);
   if (!isActor(actor)) return actor;
+  if (actor.adminMfaBlocked) return { error: errorJson(403, 'admin_mfa_required', 'admin_mfa_required') };
   const user = (actor as unknown as Row).user;
   if (!isRow(user) || user.role !== 'admin' || !refOk(user.id) ||
       typeof user.country_code !== 'string' || !isSupportedCountry(user.country_code) ||

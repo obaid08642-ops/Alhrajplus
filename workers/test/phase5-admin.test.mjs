@@ -321,7 +321,7 @@ test('users: ban needs reason + revokes sessions, verification badge gated by KY
   assert.equal(licenceList.json.items.length, 1);
 
   assert.equal((await call(db, '/api/admin/team/grant-by-email', {
-    method: 'POST', tok: admin, body: { email: 'user2@eg.test', role: 'moderator' },
+    method: 'POST', tok: admin, body: { email: 'user2@eg.test', role: 'moderator', confirm: true, reason: 'trusted reviewer' },
   })).json.role, 'moderator');
   assert.equal((await call(db, '/api/admin/team/admin-eg/role', {
     method: 'POST', tok: admin, body: { role: 'user' },

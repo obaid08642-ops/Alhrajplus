@@ -42,6 +42,7 @@
 //   provider + bounded code/state/error; any caller-supplied redirect
 //   target is ignored (no open redirect).
 // - Finance calculator: illustrative arithmetic on the caller's numbers.
+import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -110,7 +111,7 @@ async function readBody(request: Request): Promise<Row | null> {
   } catch { return null; }
 }
 
-interface Actor { db: D1Database; user: Row; country: string; role: string }
+interface Actor { db: D1Database; user: Row; country: string; role: string; adminMfaBlocked?: boolean }
 
 async function requireActor(
   request: Request, env: Env, pathname: string,
@@ -143,7 +144,8 @@ async function requireActor(
       user.status !== 'active' || user.role !== role) {
     return jsonNoStore(authRequiredBody('personal', pathname), 401);
   }
-  return { db, user, country, role };
+  const adminMfaBlocked = applyAdminMfaDowngrade(env, auth, user as { role?: unknown });
+  return { db, user, country, role: adminMfaBlocked ? 'user' : role, adminMfaBlocked };
 }
 
 async function requireAdmin(
@@ -151,6 +153,7 @@ async function requireAdmin(
 ): Promise<Actor | Response> {
   const actor = await requireActor(request, env, pathname);
   if (actor instanceof Response) return actor;
+  if (actor.adminMfaBlocked) return bad('admin_mfa_required', 403);
   if (actor.role !== 'admin') return bad('admin_required', 403);
   return actor;
 }
@@ -458,19 +461,48 @@ async function adminLogs(request: Request, env: Env, url: URL): Promise<Response
   if (limitRaw !== null && !/^\d{1,9}$/.test(limitRaw)) return bad('limit_invalid', 422);
   const limit = limitRaw === null ? 200
     : Math.max(1, Math.min(Number(limitRaw), 500));
-  const res: unknown = await actor.db.prepare(
-    'SELECT id, country_code, actor_id, action, target_type, target_id, created_at ' +
-    'FROM audit_log WHERE country_code = ? OR country_code IS NULL ' +
-    'ORDER BY created_at DESC, id DESC LIMIT ?',
-  ).bind(actor.country, limit).all<Row>();
+  const offsetRaw = url.searchParams.get('offset');
+  if (offsetRaw !== null && !/^\d{1,9}$/.test(offsetRaw)) return bad('offset_invalid', 422);
+  const offset = offsetRaw === null ? 0 : Number(offsetRaw);
+  const q = url.searchParams.get('q');
+  if (q !== null && (q.length > 100 || /[\u0000-\u001f\u007f]/.test(q))) {
+    return bad('q_invalid', 422);
+  }
+  // Country isolation is exact (S07): NULL-country rows are not a
+  // wildcard into every admin's log. Reason + actor_kind are exposed;
+  // search is server-side over action/target/actor.
+  const binds: unknown[] = [actor.country];
+  let sql =
+    'SELECT id, country_code, actor_id, actor_kind, action, target_type, ' +
+    'target_id, details_json, created_at FROM audit_log WHERE country_code = ?';
+  if (q) {
+    sql += " AND (action LIKE ? ESCAPE '\\' OR target_id = ? OR actor_id = ?)";
+    binds.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`, q, q);
+  }
+  sql += ' ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?';
+  const res: unknown = await actor.db.prepare(sql)
+    .bind(...binds, limit, offset).all<Row>();
   const items = rowsOf(res)
-    .filter((r) => r.country_code === actor.country || r.country_code === null)
-    .map((r) => ({
-      id: r.id, action: r.action, admin_id: r.actor_id ?? null,
-      target_type: r.target_type ?? null, target_id: r.target_id ?? null,
-      country_code: r.country_code ?? null, ts: r.created_at,
-      created_at: r.created_at,
-    }));
+    .filter((r) => r.country_code === actor.country)
+    .map((r) => {
+      let reason: string | null = null;
+      if (typeof r.details_json === 'string' && r.details_json.length <= 8192) {
+        try {
+          const parsed: unknown = JSON.parse(r.details_json);
+          if (isRow(parsed) && typeof parsed.reason === 'string') {
+            reason = parsed.reason.slice(0, 500);
+          }
+        } catch { reason = null; }
+      }
+      return {
+        id: r.id, action: r.action, admin_id: r.actor_id ?? null,
+        actor_id: r.actor_id ?? null, actor_kind: r.actor_kind ?? null,
+        reason,
+        target_type: r.target_type ?? null, target_id: r.target_id ?? null,
+        country_code: r.country_code ?? null, ts: r.created_at,
+        created_at: r.created_at,
+      };
+    });
   return jsonNoStore(items);
 }
 
