@@ -31932,5 +31932,103 @@
     "hi": "जानकारी चाहिए",
     "bn": "তথ্য প্রয়োজন",
     "fr": "Informations requises"
+  },
+  "هواتف وإلكترونيات": {
+    "en": "Phones & electronics",
+    "ur": "فون اور الیکٹرانکس",
+    "hi": "फ़ोन और इलेक्ट्रॉनिक्स",
+    "bn": "ফোন ও ইলেকট্রনিক্স",
+    "fr": "Téléphones et électronique"
+  },
+  "القسم المجاني": {
+    "en": "Free section",
+    "ur": "مفت سیکشن",
+    "hi": "मुफ़्त अनुभाग",
+    "bn": "ফ্রি বিভাগ",
+    "fr": "Section gratuite"
+  },
+  "انشر إعلانك مجاناً في دقائق": {
+    "en": "Post your listing free in minutes",
+    "ur": "اپنا اشتہار منٹوں میں مفت شائع کریں",
+    "hi": "अपना विज्ञापन मिनटों में मुफ़्त पोस्ट करें",
+    "bn": "মিনিটের মধ্যে বিনামূল্যে আপনার বিজ্ঞাপন প্রকাশ করুন",
+    "fr": "Publiez votre annonce gratuitement en quelques minutes"
+  },
+  "سيارات جديدة ومستعملة بالقرب منك": {
+    "en": "New and used cars near you",
+    "ur": "آپ کے قریب نئی اور استعمال شدہ گاڑیاں",
+    "hi": "आपके पास नई और पुरानी कारें",
+    "bn": "আপনার কাছে নতুন ও ব্যবহৃত গাড়ি",
+    "fr": "Voitures neuves et d'occasion près de chez vous"
+  },
+  "شقق وفلل وأراضٍ للبيع والإيجار": {
+    "en": "Apartments, villas and land for sale and rent",
+    "ur": "فروخت اور کرائے کے لیے اپارٹمنٹس، ولا اور زمین",
+    "hi": "बिक्री और किराए के लिए अपार्टमेंट, विला और ज़मीन",
+    "bn": "বিক্রি ও ভাড়ার জন্য অ্যাপার্টমেন্ট, ভিলা ও জমি",
+    "fr": "Appartements, villas et terrains à vendre et à louer"
+  },
+  "أحدث الهواتف والأجهزة بأسعار منافسة": {
+    "en": "The latest phones and devices at competitive prices",
+    "ur": "مسابقتی قیمتوں پر جدید ترین فون اور آلات",
+    "hi": "प्रतिस्पर्धी दामों पर नवीनतम फ़ोन और उपकरण",
+    "bn": "প্রতিযোগিতামূলক দামে সর্বশেষ ফোন ও ডিভাইস",
+    "fr": "Les derniers téléphones et appareils à des prix compétitifs"
+  },
+  "عطاءات مجانية وإعادة استخدام": {
+    "en": "Free giveaways and reuse",
+    "ur": "مفت عطیات اور دوبارہ استعمال",
+    "hi": "मुफ़्त उपहार और पुन: उपयोग",
+    "bn": "বিনামূল্যে উপহার ও পুনঃব্যবহার",
+    "fr": "Dons gratuits et réemploi"
+  },
+  "صفقات مختارة لك اليوم": {
+    "en": "Deals picked for you today",
+    "ur": "آج آپ کے لیے منتخب سودے",
+    "hi": "आज आपके लिए चुने गए सौदे",
+    "bn": "আজ আপনার জন্য বাছাই করা ডিল",
+    "fr": "Des offres choisies pour vous aujourd'hui"
+  },
+  "زايد واكسب أفضل الأسعار": {
+    "en": "Bid and win the best prices",
+    "ur": "بولی لگائیں اور بہترین قیمتیں جیتیں",
+    "hi": "बोली लगाएँ और बेहतरीन दाम जीतें",
+    "bn": "বিড করুন এবং সেরা দাম জিতুন",
+    "fr": "Enchérissez et gagnez les meilleurs prix"
+  },
+  "ابحث عن موبايل...": {
+    "en": "Search for a phone...",
+    "ur": "موبائل تلاش کریں...",
+    "hi": "मोबाइल खोजें...",
+    "bn": "মোবাইল খুঁজুন...",
+    "fr": "Rechercher un téléphone..."
+  },
+  "ابحث عن عقار...": {
+    "en": "Search for a property...",
+    "ur": "پراپرٹی تلاش کریں...",
+    "hi": "संपत्ति खोजें...",
+    "bn": "সম্পত্তি খুঁজুন...",
+    "fr": "Rechercher un bien immobilier..."
+  },
+  "ابحث عن سيارة...": {
+    "en": "Search for a car...",
+    "ur": "گاڑی تلاش کریں...",
+    "hi": "कार खोजें...",
+    "bn": "গাড়ি খুঁজুন...",
+    "fr": "Rechercher une voiture..."
+  },
+  "ابحث عن وظيفة...": {
+    "en": "Search for a job...",
+    "ur": "نوکری تلاش کریں...",
+    "hi": "नौकरी खोजें...",
+    "bn": "চাকরি খুঁজুন...",
+    "fr": "Rechercher un emploi..."
+  },
+  "ابحث عن أثاث...": {
+    "en": "Search for furniture...",
+    "ur": "فرنیچر تلاش کریں...",
+    "hi": "फ़र्नीचर खोजें...",
+    "bn": "আসবাব খুঁজুন...",
+    "fr": "Rechercher des meubles..."
   }
 }
