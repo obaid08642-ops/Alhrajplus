@@ -1,8 +1,9 @@
-// S06: the coins/wallet/missions/referral/ads economy is removed.
-// This suite pins the 410 contract for members and guests, frozen
-// legacy balances, and the one surviving route (analytics) with its
-// bounded/no-PII/server-stamped-country rules. Real SQLite + real
-// migrations + D1 shim.
+// Earned-only referral coins (2026-12-30): wallet/missions/ads/
+// welcome surfaces stay 410 for members and guests, legacy balances
+// stay frozen (never spendable), publish awards nothing, and
+// analytics keeps its bounded/no-PII/server-stamped-country rules.
+// The full earn->spend->expiry contract lives in
+// referral-coins-20261230.test.mjs. Real SQLite + migrations + shim.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -109,6 +110,7 @@ function makeDb() {
     '0014_phase4_chat_auctions_calls.sql',
     '0015_phase4_offers_viewings_deals.sql', '0016_phase4_trade.sql',
     '0017_phase4_assist.sql', '0018_phase5_coins.sql',
+    '0031_boost_rank_scale.sql', '0051_referral_coins.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -116,6 +118,10 @@ function makeDb() {
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
   ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
   ins("INSERT OR IGNORE INTO countries VALUES ('SA','السعودية','Saudi Arabia','SAR','+966',1,0,?,?)", now, now);
+  for (const cc of ['EG', 'SA']) {
+    ins('INSERT OR IGNORE INTO economy_config (country_code,key,value_json,updated_by,updated_at) VALUES (?,?,?,?,?)',
+      cc, 'referral_coins_epoch_ms', String(now - 1000), null, now);
+  }
   for (const [id, cc] of [['cat-eg-cars', 'EG'], ['cat-sa-cars', 'SA']]) {
     ins('INSERT INTO categories (id,country_code,slug,name_ar,created_at,updated_at) VALUES (?,?,?,?,?,?)',
       id, cc, 'cars', 'سيارات', now, now);
@@ -141,24 +147,27 @@ function makeDb() {
 }
 
 
-test('routes: analytics only owned; economy 410; unknown passes through', async () => {
+test('routes: earned-coin surface owned; unknown passes through', async () => {
   const { db } = makeDb();
-  assert.deepEqual([...PHASE5_COINS_ROUTES], ['POST /api/analytics/events']);
+  assert.ok(PHASE5_COINS_ROUTES.includes('GET /api/coins/me'));
+  assert.ok(PHASE5_COINS_ROUTES.includes('POST /api/coins/spend'));
+  assert.ok(PHASE5_COINS_ROUTES.includes('POST /api/referral/open'));
+  assert.ok(!PHASE5_COINS_ROUTES.some((r) => /wallet|mission|ads/.test(r)));
   const unknown = await call(db, '/api/listings', { method: 'GET' });
   assert.equal(unknown, null);
   const wrongMethod = await call(db, '/api/analytics/events', { method: 'GET' });
   assert.equal(wrongMethod.status, 405);
 });
 
-test('economy surfaces are 410 for guest and member alike', async () => {
+test('removed surfaces are 410 for guest and member alike', async () => {
   const { db } = makeDb();
   const paths = [
-    ['GET', '/api/coins/me'], ['GET', '/api/coins/balance'],
+    ['GET', '/api/coins/balance'],
     ['POST', '/api/coins/claim-welcome-bonus'],
-    ['POST', '/api/coins/spend'], ['GET', '/api/wallet'],
-    ['POST', '/api/wallet/topup'], ['GET', '/api/economy/config'],
+    ['GET', '/api/wallet'],
+    ['POST', '/api/wallet/topup'],
     ['GET', '/api/missions'], ['POST', '/api/missions/daily/claim'],
-    ['GET', '/api/referral/me'], ['POST', '/api/referral/open'],
+    ['GET', '/api/referral/leaderboard'],
     ['GET', '/api/ads'], ['POST', '/api/ads/ad-1/click'],
   ];
   for (const [method, path] of paths) {
@@ -171,7 +180,7 @@ test('economy surfaces are 410 for guest and member alike', async () => {
     const body = await bodyOf(member);
     assert.equal(body.code, 'feature_removed');
     assert.equal(body.reason, 'no_payments_policy');
-    assert.equal(body.free, true);
+    assert.equal(body.purchasable, false);
   }
   assert.equal(ledgerCount(db, 'seller-eg'), 0, 'no credit/debit ever');
 });
@@ -187,10 +196,18 @@ test('legacy balances stay frozen; publish awards nothing', async () => {
   const award = await awardPublishCoins(env.DB, env,
     { sellerId: 'seller-eg', country: 'EG', listingId: 'eg-1' });
   assert.deepEqual(award,
-    { awarded: 0, replayed: false, reason: 'feature_removed' });
+    { awarded: 0, replayed: false, reason: 'referral_only' });
+  // Legacy welcome balance is not spendable: balance reads 0 and a
+  // spend attempt is refused without touching the frozen row.
+  const me = await bodyOf(await call(db, '/api/coins/me',
+    await jsonInit('GET', 'seller-eg', 'EG')));
+  assert.equal(me.balance, 0);
   const spend = await call(db, '/api/coins/spend',
-    await jsonInit('POST', 'seller-eg', 'EG', { amount: 10 }));
-  assert.equal(spend.status, 410);
+    await jsonInit('POST', 'seller-eg', 'EG', {
+      product_id: 'boost_24h', listing_id: 'eg-1',
+      idempotency_key: 'legacy-spend-1',
+    }));
+  assert.equal(spend.status, 403);
   assert.equal(balance(db, 'seller-eg'), 100, 'frozen, never debited');
   assert.equal(ledgerCount(db, 'seller-eg'), 1, 'row kept for audit');
 });
@@ -228,8 +245,8 @@ test('analytics: bounded, no PII, country stamped server-side', async () => {
     [{ name: true }, 'bool name'],
     [{ events: Array.from({ length: 21 }, () => ({ name: 'a.b' })) }, 'too many'],
     [{ events: [] }, 'empty batch'],
-    [{ name: 'coins.view', props: {} }, 'economy event name'],
-    [{ name: 'x.y', props: { coin_balance: 5 } }, 'economy prop'],
+    [{ name: 'wallet.view', props: {} }, 'wallet event name'],
+    [{ name: 'x.y', props: { wallet_balance: 5 } }, 'wallet prop'],
   ]) {
     const res = await call(db, '/api/analytics/events', guestJson(body));
     assert.equal(res.status, 422, label);
@@ -258,8 +275,8 @@ test('malformed analytics bodies and country conflicts rejected', async () => {
     body: '{not json',
   });
   assert.equal(malformed.status, 400);
-  // Economy paths stay 410 even with malformed bodies/countries.
-  const economy = await call(db, '/api/coins/spend?country=XX', {
+  // Removed paths stay 410 even with malformed bodies/countries.
+  const economy = await call(db, '/api/wallet/topup?country=XX', {
     method: 'POST',
     headers: await auth('seller-eg', 'EG'),
     body: '{not json',

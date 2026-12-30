@@ -31,7 +31,7 @@ test('no worker emitter produces a dead deep-link route', () => {
     assert.ok(!/(cta_path|deepLink):\s*['`]\/sell(?=[?'`])/.test(src),
       `${name}: /sell emitter`);
     assert.ok(!src.includes('`/chat/${'), `${name}: stored /chat/<id>`);
-    assert.ok(!/(cta_path|deepLink):\s*['`]\/(wallet|coins|boost|showcase|missions|referral|ads|checkout)(?=[/?'`])/.test(src),
+    assert.ok(!/(cta_path|deepLink):\s*['`]\/(wallet|boost|showcase|missions|ads|checkout|payments|billing|subscription|premium|topup)(?=[/?'`])/.test(src),
       `${name}: economy deep link`);
   }
 });
@@ -41,7 +41,7 @@ test('legacy stored links normalize on read (phase6)', () => {
     new URL('../src/phase6-notifications.ts', import.meta.url), 'utf8');
   assert.ok(src.includes('function normalizeDeepLink'));
   assert.ok(src.includes('normalizeDeepLink(v)'));
-  // S06: economy deep links are refused on read/write.
+  // Payment deep links refused; earned /coins + /referral allowed.
   assert.ok(src.includes('REMOVED_DEEP_LINK_RE'));
   assert.ok(src.includes("'/admin?tab=moderation'"));
 });

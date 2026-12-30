@@ -150,8 +150,12 @@ test('malformed config rejects without partial writes', async () => {
     body: { config: { welcome_coins: 5,
       boost_products: [{ id: 'boost_x', kind: 'boost', cost: 10,
         duration_hours: 24, strength: 1, price: 99 }] } } });
-  assert.equal(economy.status, 410);
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM economy_config').get().n, 0);
+  assert.ok([400, 422].includes(economy.status),
+    'welcome/money keys rejected');
+  assert.equal(db.prepare(
+    "SELECT COUNT(*) n FROM economy_config WHERE key IN " +
+    "('welcome_coins','boost_products')").get().n, 0,
+    'no partial writes');
   assert.equal((await call(db, '/api/admin/ai/config', { method: 'PUT', tok: admin,
     body: { config: 'evil' } })).status, 400);
   assert.equal((await call(db, '/api/admin/theme', { method: 'POST', tok: admin,
@@ -159,10 +163,13 @@ test('malformed config rejects without partial writes', async () => {
   assert.equal((await call(db, '/api/admin/controls/site_banner', { method: 'PUT', tok: admin,
     body: { value: { text: 'hi', is_active: 'false' } } })).status, 400);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM admin_controls').get().n, 0);
-  // Economy config never applies again (S06); free config still does.
-  assert.equal((await call(db, '/api/admin/economy/config', { method: 'PUT', tok: admin,
-    body: { config: { welcome_coins: 30 } } })).status, 410);
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM economy_config').get().n, 0);
+  // Removed-reward keys never apply; free config still does.
+  assert.ok([400, 422].includes((await call(db, '/api/admin/economy/config',
+    { method: 'PUT', tok: admin,
+      body: { config: { welcome_coins: 30 } } })).status));
+  assert.equal(db.prepare(
+    "SELECT COUNT(*) n FROM economy_config WHERE key='welcome_coins'")
+    .get().n, 0);
   assert.equal((await call(db, '/api/admin/controls/site_banner', { method: 'PUT', tok: admin,
     body: { value: { text: 'مرحباً', is_active: true } } })).status, 200);
   const banner = await call(db, '/api/site/banner?country=EG');

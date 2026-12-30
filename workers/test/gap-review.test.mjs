@@ -52,7 +52,9 @@ function makeDb() {
     '0031_boost_rank_scale.sql', '0037_listing_trust_snapshot.sql',
     '0038_saved_search_alerts_risk_signal.sql',
     '0039_car_doc_custom_fields_risk.sql',
-    '0041_listing_risk_score.sql', '0042_listing_moderation_flags.sql']) {
+    '0041_listing_risk_score.sql', '0042_listing_moderation_flags.sql',
+    '0011_phase2_groupc.sql', '0018_phase5_coins.sql',
+    '0051_referral_coins.sql']) {
     db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
   }
   const now = Date.now();

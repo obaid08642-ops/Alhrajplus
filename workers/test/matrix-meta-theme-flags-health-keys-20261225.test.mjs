@@ -167,7 +167,7 @@ test('client-contract backend payload + health/ready parity keys', async () => {
   assert.equal(contract.json.defaults.language, 'ar');
   assert.equal(contract.json.request_context.country_query, 'country_code');
   assert.equal(contract.json.capabilities.public_discovery.read_only, true);
-  assert.equal(contract.json.coins, false);
+  assert.equal(contract.json.coins, 'earned_referral_only');
   assert.equal(contract.json.payments, false);
   assert.equal(contract.json.wallet, false);
   assert.equal(contract.json.classifieds.payments, false);

@@ -52,6 +52,7 @@ function makeDb() {
     '0026_locations_completeness.sql', '0027_groupa_auth_search.sql',
     '0027_scale_indexes.sql', '0028_message_pins.sql',
     '0036_listing_detail_stamps.sql', '0031_boost_rank_scale.sql', '0037_listing_trust_snapshot.sql',
+    '0051_referral_coins.sql',
     '0038_saved_search_alerts_risk_signal.sql']) {
     db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
   }

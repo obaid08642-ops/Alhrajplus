@@ -78,10 +78,11 @@ test('guest browse with DB queries D1 with mandatory country predicate', async (
   assert.equal(body.items.length, 1);
   assert.match(calls[0], /country_code = \?/);
   assert.match(calls[0], /status = 'active'/);
-  // binds: country, expiry-now, limit+1 (clamped 60, +1 probes next page)
-  assert.equal(calls[1][0], 'EG');
-  assert.equal(typeof calls[1][1], 'number');
-  assert.equal(calls[1][2], 61);
+  // binds include the earned-upgrade CASE now, country, expiry-now
+  // and limit+1 (clamped 60, +1 probes next page).
+  assert.ok(calls[1].includes('EG'), 'country bind present');
+  assert.equal(calls[1].at(-1), 61);
+  assert.ok(calls[1].some((v) => typeof v === 'number' && v > 1e12));
 });
 
 test('guest gate: protected action without session -> 401 auth_required', async () => {

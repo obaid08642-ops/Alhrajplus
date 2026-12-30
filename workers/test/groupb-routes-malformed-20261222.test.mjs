@@ -71,6 +71,8 @@ function makeDb() {
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
     '0011_phase2_groupc.sql', '0012_gap_review.sql',
     '0026_locations_completeness.sql',
+    '0018_phase5_coins.sql', '0031_boost_rank_scale.sql',
+    '0051_referral_coins.sql',
   ]) {
     db.exec(readFileSync(
       new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
@@ -159,13 +161,14 @@ test('strict query params: padded/empty/duplicate rejected', async () => {
     const res = await call(db, path, await authInit('GET', 'seller-eg'));
     assert.equal(res.status, 422, path);
   }
-  // S06: boost is gone entirely — 410 before any param validation.
+  // Boost is owned by phase5-coins: group B passes it through
+  // (malformed-input contract pinned in referral-coins suite).
   let res = await call(db, `${L}/boost/quote?product_id=p1&product_id=p2`,
     await authInit('GET', 'seller-eg'));
-  assert.equal(res.status, 410);
+  assert.equal(res, null);
   res = await call(db, `${L}/boost`,
     await authInit('POST', 'seller-eg', { idempotency_key: '' }));
-  assert.equal(res.status, 410);
+  assert.equal(res, null);
 });
 
 test('body cap is bytes; invalid bodies never default', async () => {

@@ -104,11 +104,12 @@ test('chat presence last_seen + listings/recent country_code', async () => {
   assert.equal(recent.json.country, 'EG');
 });
 
-test('referral/me removed: 410, no badge tiers (S06)', async () => {
+test('referral/me earned-only: member code, guest 401, no tiers', async () => {
   const { env, tok } = await makeEnv();
   const r0 = await call(env, 'GET', '/api/referral/me', tok);
-  assert.equal(r0.status, 410, r0.text);
-  assert.equal(r0.json.code, 'feature_removed');
+  assert.equal(r0.status, 200, r0.text);
+  assert.equal(typeof r0.json.code, 'string');
+  assert.equal('badge_tier' in r0.json, false);
   const guest = await call(env, 'GET', '/api/referral/me', null);
-  assert.equal(guest.status, 410);
+  assert.equal(guest.status, 401);
 });

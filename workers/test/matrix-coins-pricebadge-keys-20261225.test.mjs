@@ -1,4 +1,4 @@
-// S06: coins/me is removed (410, no level/discount/gate); the free
+// Earned-only coins/me (no level/discount/gate, never purchasable); free
 // price-badge comparable law below is unchanged.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -89,6 +89,7 @@ function makeDb() {
     '0014_phase4_chat_auctions_calls.sql',
     '0015_phase4_offers_viewings_deals.sql', '0016_phase4_trade.sql',
     '0017_phase4_assist.sql', '0018_phase5_coins.sql',
+    '0031_boost_rank_scale.sql', '0051_referral_coins.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -145,17 +146,17 @@ function seedListing(db, over = {}) {
   return row;
 }
 
-test('coins/me removed: 410 for member and guest, no level surface', async () => {
+test('coins/me earned-only: member balance, guest 401, no level', async () => {
   const { db } = makeDb();
   const member = await callCoins(db, '/api/coins/me',
     { headers: await auth('seller-eg', 'EG') });
-  assert.equal(member.status, 410);
+  assert.equal(member.status, 200);
   const body = await bodyOf(member);
-  assert.equal(body.code, 'feature_removed');
+  assert.equal(body.purchasable, false);
   assert.equal('level' in body, false);
-  assert.equal('balance' in body, false);
+  assert.equal(typeof body.balance, 'number');
   const guest = await callCoins(db, '/api/coins/me', { method: 'GET' });
-  assert.equal(guest.status, 410);
+  assert.equal(guest.status, 401);
 });
 
 test('price-badge: legacy keys on pass, comparable law excludes junk', async () => {

@@ -1,10 +1,11 @@
-// S06 guard tests (2026-12-30): no payments/coins/wallet/boost/
-// showcase/stake/wager/affiliate/paid banners anywhere on the server.
-// Contract: every removed economy surface answers an explicit 410
-// feature_removed/no_payments_policy (guest or member), ordering is
-// relevance/recency only, the featured badge is gone, notifications
-// never route to a wallet, admin has no coin grant/economy boards,
-// legacy balances stay frozen (no expiry debit, no deletion) and
+// No-payments guard tests (S06 + owner amendment 2026-12-30):
+// no payments/wallet/showcase/stake/wager/affiliate/paid banners
+// anywhere; coins exist ONLY as referral-earned upgrade credit.
+// Contract: every removed surface answers an explicit 410
+// feature_removed/no_payments_policy (guest or member), the earned
+// allowlist passes the gate, a live earned upgrade ranks first with
+// a transparent badge and expires, notifications never route to a
+// wallet, admin has no coin grant, legacy balances stay frozen and
 // legacy meetup stakes are refunded exactly once — never burned.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -64,29 +65,27 @@ function d1Shim(db) {
 }
 
 const REMOVED_PATHS = [
-  '/api/coins', '/api/coins/balance', '/api/coins/ledger',
-  '/api/coins/spend', '/api/coins/boost', '/api/wallet',
-  '/api/wallet/topup', '/api/wallet/balance', '/api/economy/config',
+  '/api/coins', '/api/coins/balance',
+  '/api/coins/boost', '/api/coins/claim-welcome-bonus', '/api/wallet',
+  '/api/wallet/topup', '/api/wallet/balance',
   '/api/missions', '/api/missions/daily/claim', '/api/referral',
-  '/api/referral/open', '/api/referral/code', '/api/ads',
+  '/api/referral/code', '/api/referral/leaderboard', '/api/ads',
   '/api/ads/home', '/api/ads/ad-1/impression', '/api/ads/ad-1/click',
   '/api/payments', '/api/payment/checkout', '/api/checkout',
   '/api/billing', '/api/subscription', '/api/subscriptions/upgrade',
   '/api/premium', '/api/affiliate', '/api/affiliate/click',
   '/api/wager', '/api/stakes', '/api/topup', '/api/top-up',
-  '/api/listings/lst-1/boost', '/api/listings/lst-1/boost/quote',
   '/api/seller/showcase', '/api/seller/coins', '/api/users/me/wallet',
   '/api/viewings/stake-config', '/api/viewings/v-1/stake',
   '/api/viewings/v-1/stake/code', '/api/viewings/v-1/stake/dispute',
   '/api/admin/coins/grant', '/api/admin/ads', '/api/admin/ads/ad-1',
-  '/api/admin/economy/config', '/api/admin/referrals',
   '/api/admin/referrals/config', '/api/admin/finance/summary',
   '/api/admin/controls/economy_config',
   '/api/admin/controls/referrals_config',
   '//api//coins//balance', '/api/coins/balance/',
 ];
 
-test('S06 contract: every economy surface is an explicit 410', async () => {
+test('contract: every removed payment surface is an explicit 410', async () => {
   for (const path of REMOVED_PATHS) {
     for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
       const res = await handleRequest(req(path, { method }), {});
@@ -94,12 +93,12 @@ test('S06 contract: every economy surface is an explicit 410', async () => {
       const body = await res.json();
       assert.equal(body.code, 'feature_removed', `${method} ${path}`);
       assert.equal(body.reason, 'no_payments_policy', `${method} ${path}`);
-      assert.equal(body.free, true, `${method} ${path}`);
+      assert.equal(body.purchasable, false, `${method} ${path}`);
     }
   }
 });
 
-test('S06 gate never swallows free surfaces', () => {
+test('gate never swallows free or earned-coin surfaces', () => {
   for (const path of [
     '/api/listings', '/api/listings/lst-1', '/api/listings/lst-1/renew',
     '/api/viewings/v-1/check-in', '/api/viewings/safety-tips',
@@ -108,12 +107,17 @@ test('S06 gate never swallows free surfaces', () => {
     '/api/tools/finance-calculator', '/api/site/banner',
     '/api/analytics/events', '/api/seller/dashboard',
     '/api/search/multi-location', '/api/users/me',
+    '/api/coins/me', '/api/coins/ledger', '/api/coins/spend',
+    '/api/economy/config', '/api/referral/me', '/api/referral/open',
+    '/api/listings/lst-1/boost', '/api/listings/lst-1/boost/quote',
+    '/api/admin/coins/users/u1', '/api/admin/referrals',
+    '/api/admin/referrals/e1/review', '/api/admin/economy/config',
   ]) {
     assert.equal(isRemovedEconomyPath(path), false, path);
   }
 });
 
-test('analytics stays free; economy events/props are refused', async () => {
+test('analytics: earned-coin events ok, payment funnels refused', async () => {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE analytics_events (
     id TEXT PRIMARY KEY, country_code TEXT, user_id TEXT,
@@ -128,25 +132,29 @@ test('analytics stays free; economy events/props are refused', async () => {
     env, new URL('https://api.invalid/api/analytics/events'));
   const ok = await call({ name: 'listing_view', props: { listing_id: 'lst-1' } });
   assert.equal(ok.status, 201);
+  const earned = await call(
+    { name: 'coins_spent', props: { amount: 10 } });
+  assert.equal(earned.status, 201);
   for (const body of [
-    { name: 'coins_spent', props: {} },
     { name: 'wallet_open', props: {} },
-    { name: 'listing_view', props: { coin_balance: 5 } },
-    { name: 'listing_view', props: { boost: true } },
+    { name: 'checkout_started', props: {} },
+    { name: 'listing_view', props: { wallet_balance: 5 } },
   ]) {
     const res = await call(body);
     assert.equal(res.status, 422, JSON.stringify(body));
   }
-  assert.deepEqual([...PHASE5_COINS_ROUTES], ['POST /api/analytics/events']);
+  assert.ok(PHASE5_COINS_ROUTES.includes('POST /api/coins/spend'));
+  assert.ok(PHASE5_COINS_ROUTES.includes('POST /api/referral/open'));
+  assert.ok(!PHASE5_COINS_ROUTES.some((r) => /wallet|mission|ads/.test(r)));
   // Publish awards nothing, ever, and touches no ledger.
   const award = await awardPublishCoins(
     { prepare() { throw new Error('must not touch the ledger'); } },
     env, { sellerId: 'u-1', country: 'EG', listingId: 'lst-1' });
   assert.deepEqual(award,
-    { awarded: 0, replayed: false, reason: 'feature_removed' });
+    { awarded: 0, replayed: false, reason: 'referral_only' });
 });
 
-test('ordering: no boost priority in rank, cursor or SQL', () => {
+test('ordering: live earned upgrade first; legacy marker never ranks', () => {
   const medians = new Map([
     ['slow-boosted', { median_minutes: 600, samples: 10 }],
     ['fast', { median_minutes: 5, samples: 10 }],
@@ -155,27 +163,38 @@ test('ordering: no boost priority in rank, cursor or SQL', () => {
     { id: 'a', seller_id: 'slow-boosted', is_boosted: 1, sort_at: 9999 },
     { id: 'b', seller_id: 'fast', is_boosted: 0, sort_at: 1 },
   ], medians);
-  assert.equal(ranked[0].id, 'b', 'legacy boost must not outrank speed');
-  // A legacy cursor carrying boost decodes with the flag stripped.
+  assert.equal(ranked[0].id, 'b',
+    'bare is_boosted flag without a live earned upgrade must not rank');
+  const live = rankFastestResponse([
+    { id: 'a', seller_id: 'slow-boosted', boost_kind: 'boost',
+      boosted_until: Date.now() + 3600000, boost_strength: 1, sort_at: 9999 },
+    { id: 'b', seller_id: 'fast', sort_at: 1 },
+  ], medians);
+  assert.equal(live[0].id, 'a', 'live earned upgrade ranks first');
+  // Cursor carries the upgrade strength as part of the keyset tuple.
   const opts = { kind: 'browse', country: 'EG', sig: 'sig-1' };
   const legacy = Buffer.from(JSON.stringify(
     { v: 1, ...opts, boost: 1, key: 5, id: 'lst-1' })).toString('base64url');
   const decoded = decodeCursor(legacy, opts);
   assert.ok(decoded);
-  assert.equal('boost' in decoded, false);
+  assert.equal(decoded.boost, 1);
   const fresh = decodeCursor(
-    encodeCursor({ ...opts, key: 5, id: 'lst-1' }), opts);
+    encodeCursor({ ...opts, key: 5, id: 'lst-1', boost: 2 }), opts);
   assert.ok(fresh);
-  assert.equal('boost' in fresh, false);
+  assert.equal(fresh.boost, 2);
 });
 
-test('notifications: no coin/stake templates render economy text', () => {
+test('notifications: grant/stake kinds generic; earned kinds render', () => {
   for (const kind of ['coins_granted', 'viewing_stake']) {
     const { title, body } = renderNotificationText(
       kind, `notifications.${kind}.title`, { amount: 50 }, 'ar');
     assert.doesNotMatch(`${title} ${body}`,
       /عملات|رصيدك|تمييز إعلان|رهان|coins|balance/i, kind);
   }
+  const earned = renderNotificationText(
+    'coins_earned_referral',
+    'notifications.coins_earned_referral.title', { amount: 20 }, 'ar');
+  assert.match(`${earned.title} ${earned.body}`, /20/);
 });
 
 // --- legacy stake refund + free check-in (real migrations) ----------
@@ -309,7 +328,7 @@ test('legacy stakes refund once (incl. burned); check-in is free', async () => {
 });
 
 // --- source scan guard -------------------------------------------------
-test('source scan: no economy surface survives in workers/src', () => {
+test('source scan: no payment surface survives in workers/src', () => {
   const srcDir = new URL('../src/', import.meta.url);
   const files = readdirSync(srcDir)
     .filter((f) => /\.(ts|mjs|mts)$/.test(f));
@@ -317,35 +336,35 @@ test('source scan: no economy surface survives in workers/src', () => {
   const read = (f) => readFileSync(new URL(f, srcDir), 'utf8');
   for (const file of files) {
     const text = read(file);
-    // No ordering by boost/featured/showcase anywhere.
+    // No ordering by showcase/paid featured anywhere; earned
+    // upgrade ordering must require boost_kind (live spend marker).
     assert.doesNotMatch(text,
-      /ORDER BY[^'"]*(boost|featured|showcase)/i, file);
-    assert.doesNotMatch(text, /is_boosted\s+DESC/i, file);
-    // Ledger writes: refund-only files, never a debit insert.
+      /ORDER BY[^'"]*(showcase|paid)/i, file);
+    // Ledger writes: refund-only legacy files + the referral-coins
+    // core. No other file may mint or debit coins.
     if (/INSERT( OR IGNORE)? INTO coins_ledger/.test(text)) {
       assert.ok(
-        ['phase4-offers.ts', 'remaining-routes.ts'].includes(file),
+        ['phase4-offers.ts', 'remaining-routes.ts',
+          'phase5-coins.ts'].includes(file),
         `${file} writes coins_ledger`);
-      assert.match(text, /meetup_stake_refund/, file);
+      if (file !== 'phase5-coins.ts') {
+        assert.match(text, /meetup_stake_refund/, file);
+      }
     }
-    // No coin expiry / grant / finance / ads handlers.
+    // No grant / finance / ads / showcase handlers.
     assert.doesNotMatch(text,
-      /function (expireCoins|coinsGrant|financeSummary|adsRoute|sellerShowcase|boostRoute|stakeOnViewing)\b/,
+      /function (coinsGrant|financeSummary|adsRoute|sellerShowcase|stakeOnViewing)\b/,
       file);
     // No economy notification templates.
     assert.doesNotMatch(text, /^\s*(coins_granted|viewing_stake):\s*\{/m, file);
   }
-  // Admin flags: economy flags exist only forced off.
+  // Admin flags: removed flags forced off; coins/referrals are the
+  // earned system only.
   const admin = read('phase5-admin.ts');
-  assert.match(admin, /coins: false, referrals: false/);
+  assert.match(admin, /coins: true, referrals: true/);
   assert.match(admin, /meetup_stakes: false/);
   assert.match(admin, /ads: false/);
-  assert.doesNotMatch(admin, /coins_issued_7d|coin_balance|boosted_active/);
-  // User shapes carry no coin/referral fields.
-  for (const file of ['gap-routes.ts', 'session-account.mjs']) {
-    assert.doesNotMatch(read(file),
-      /coins_balance:|coins_level:|referral_code:/, file);
-  }
   // Meta contract declares the no-payments law.
-  assert.match(admin, /payments: false, coins: false, wallet: false/);
+  assert.match(admin, /payments: false, wallet: false/);
+  assert.match(admin, /coins: 'earned_referral_only'/);
 });

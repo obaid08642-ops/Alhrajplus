@@ -146,15 +146,17 @@ test('owned meta returns null; unowned meta/banner/health serve honestly', async
   }
   const flags = await call(db, '/api/meta/feature-flags?country=EG');
   assert.equal(flags.json.feature_flags.kyc, false);
-  // S06: economy flags are forced off, premium nav does not exist.
-  for (const k of ['coins', 'referrals', 'meetup_stakes', 'ads']) {
+  // Earned coins/referrals on; stakes/ads forced off, no premium nav.
+  assert.equal(flags.json.feature_flags.coins, true);
+  assert.equal(flags.json.feature_flags.referrals, true);
+  for (const k of ['meetup_stakes', 'ads']) {
     assert.equal(flags.json.feature_flags[k], false, k);
   }
   const contract = await call(db, '/api/meta/client-contract');
   assert.equal(contract.json.payments, false);
-  assert.equal(contract.json.coins, false);
+  assert.equal(contract.json.coins, 'earned_referral_only');
   assert.equal(contract.json.wallet, false);
-  assert.equal(contract.json.boost, false);
+  assert.equal(contract.json.boost, 'earned_coins_only');
   assert.equal(contract.json.affiliate, false);
   assert.equal(contract.json.paid_banners, false);
   assert.equal((await call(db, '/api/meta/theme?country=EG')).json.configured, false);
@@ -209,7 +211,7 @@ test('coins grant + finance removed: 410, ledger untouched (S06)', async () => {
   assert.equal(finance.status, 410);
 });
 
-test('config: flags cannot enable KYC/economy, economy 410, theme round-trips', async () => {
+test('config: flags cannot enable KYC/ads; economy config referral-only', async () => {
   const db = makeDb();
   const admin = await adminTok();
   const flags = await call(db, '/api/admin/feature-flags', {
@@ -218,14 +220,14 @@ test('config: flags cannot enable KYC/economy, economy 410, theme round-trips', 
   });
   assert.equal(flags.json.feature_flags.kyc, false);
   assert.equal(flags.json.feature_flags.auctions, false);
-  assert.equal(flags.json.feature_flags.coins, false, 'economy flag forced off');
+  assert.equal(flags.json.feature_flags.coins, true, 'earned coins stay on');
   assert.equal(flags.json.feature_flags.ads, false, 'economy flag forced off');
-  assert.equal((await call(db, '/api/admin/economy/config', {
+  assert.ok([400, 422].includes((await call(db, '/api/admin/economy/config', {
     method: 'PUT', tok: admin, body: { config: { coin_price: 10 } },
-  })).status, 410);
+  })).status), 'money key rejected');
   assert.equal((await call(db, '/api/admin/economy/config', {
     method: 'PUT', tok: admin, body: { config: { coins_expiry_days: 180 } },
-  })).status, 410);
+  })).status, 200, 'referral-era expiry key accepted');
   assert.equal((await call(db, '/api/admin/controls/economy_config', {
     method: 'PUT', tok: admin, body: { value: { coins_expiry_days: 1 } },
   })).status, 410);
@@ -384,7 +386,7 @@ test('data-integrity: dry-run default, confirm to apply, rollback restores', asy
   assert.equal(db.prepare("SELECT status FROM listings WHERE id='l-expired'").get().status, 'active');
 });
 
-test('cron fail-closed; expires listings, clears legacy markers, never debits coins', async () => {
+test('cron fail-closed; expires listings, clears legacy markers, legacy coins frozen', async () => {
   const db = makeDb();
   const now = Date.now();
   seedListing(db, { id: 'l-old', expires_at: now - 1000, boosted_until: now - 1000 });
@@ -404,7 +406,7 @@ test('cron fail-closed; expires listings, clears legacy markers, never debits co
   const summary = await runPhase5Cron(envWith(db), now);
   assert.equal(summary.countries.EG.listings_expired, 1);
   assert.equal(summary.countries.EG.legacy_boost_markers_cleared, 1);
-  assert.equal('coins_expired' in summary.countries.EG, false);
+  assert.equal(summary.countries.EG.coins_expired, 0, 'legacy lot never expires');
   assert.equal(summary.countries.EG.monitoring_snapshot, true);
   // Legacy balance is frozen: a 400-day-old grant is NOT expired away.
   assert.equal(db.prepare('SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id=?').get('u-eg').n, 50);
@@ -433,7 +435,8 @@ test('aggregates + metrics + debug (admin only, no PII in listings-raw)', async 
     const res = await call(db, p, { tok: admin });
     assert.equal(res.status, 200, p);
   }
-  for (const p of ['/api/admin/referrals', '/api/admin/referrals/config',
+  assert.equal((await call(db, '/api/admin/referrals', { tok: admin })).status, 200);
+  for (const p of ['/api/admin/referrals/config',
     '/api/admin/finance/summary', '/api/admin/ads']) {
     assert.equal((await call(db, p, { tok: admin })).status, 410, p);
   }
@@ -452,5 +455,6 @@ test('aggregates + metrics + debug (admin only, no PII in listings-raw)', async 
   // router tail, which answers 404 — returning a 404 here swallowed
   // Phase 6/7 admin routes (broken-routes audit 2026-12-22).
   assert.equal((await call(db, '/api/admin/unknown-thing', { tok: admin })).status, null);
-  assert.equal((await call(db, '/api/coins/me', { tok: admin })).status, 410);
+  assert.equal((await call(db, '/api/coins/me', { tok: admin })).status, null,
+    'coins/me owned by phase5-coins, not admin');
 });

@@ -7,7 +7,8 @@
 // Honesty rules: a seller ranks only with >= MIN_SAMPLES samples;
 // unmeasured sellers sort AFTER every measured seller (absence of
 // evidence is not speed); newest (sort_at, then id) breaks ties.
-// S06: no boost/coin priority — response speed and recency only.
+// A live earned upgrade (referral coins, badge visible) ranks
+// first, exactly as in browse; it expires with boosted_until.
 export const FASTEST_RESPONSE_SORT = 'fastest_response';
 export const RESPONDER_MIN_SAMPLES = 3;
 // Bounded candidate pool, same bound as the backend sort: medians are
@@ -25,7 +26,7 @@ export function cleanMedian(value, samples) {
   return value;
 }
 
-// rows: listing rows with seller_id / sort_at / id.
+// rows: listing rows with seller_id / sort_at / id / boost fields.
 // medians: Map seller_id -> { median_minutes, samples } (or null).
 // Returns a new array; inputs are not mutated.
 export function rankFastestResponse(rows, medians) {
@@ -41,7 +42,19 @@ export function rankFastestResponse(rows, medians) {
     return cleanMedian(raw.median_minutes, raw.samples);
   };
   const decorated = list.map((row) => ({ row, median: medianOf(row) }));
+  const boostStrength = (row) => {
+    const live = typeof row.boost_live_strength === 'number'
+      ? row.boost_live_strength
+      : (row.boost_kind === 'boost' || row.boost_kind === 'feature') &&
+          typeof row.boosted_until === 'number' &&
+          row.boosted_until > Date.now()
+        ? Math.max(1, row.boost_strength ?? 1)
+        : 0;
+    return Number.isFinite(live) ? Math.max(0, Math.min(10, live)) : 0;
+  };
   decorated.sort((a, b) => {
+    const boostDiff = boostStrength(b.row) - boostStrength(a.row);
+    if (boostDiff !== 0) return boostDiff;
     const knownA = a.median === null ? 1 : 0;
     const knownB = b.median === null ? 1 : 0;
     if (knownA !== knownB) return knownA - knownB;
