@@ -1,9 +1,11 @@
 // HomeScreen — full visual parity with web /app/frontend/src/pages/HomePage.js
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { View, Text, ScrollView, TouchableOpacity, FlatList, StyleSheet, RefreshControl, ActivityIndicator, StatusBar, useWindowDimensions, AccessibilityInfo } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, FlatList, StyleSheet, RefreshControl, ActivityIndicator, StatusBar, useWindowDimensions, AccessibilityInfo, Animated, AppState } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Plus, ChevronDown, Search as SearchIcon, Flame, Gavel, Film, MapPinned } from "lucide-react-native";
+import { Plus, ChevronDown, Search as SearchIcon, Flame, Gavel, Film, MapPinned, Megaphone, CarFront, House, Smartphone, Gift } from "lucide-react-native";
+import useRotatingPlaceholder from "../useRotatingPlaceholder";
+import { hapticSelection } from "../haptics";
 import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
@@ -280,6 +282,15 @@ function TopBar(props) {
     navRef.current = now;
     navigateOf(nav, route, params);
   };
+  // Rotating example searches in the (unfocused, empty) search box;
+  // freezes on the first phrase under reduced motion.
+  const searchPlaceholder = useRotatingPlaceholder([
+    t("ابحث عن موبايل..."),
+    t("ابحث عن سيارة..."),
+    t("ابحث عن عقار..."),
+    t("ابحث عن وظيفة..."),
+    t("ابحث عن أثاث..."),
+  ], true);
   return <View style={{ paddingTop: Math.max(0, finiteOf(field(insets, "top"), 0)) + 4, backgroundColor: palette.bg }}>
             <View style={styles.brandRow}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -295,16 +306,71 @@ function TopBar(props) {
             <View style={styles.topBar}>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث")} onPress={() => go("Search")} style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: palette.border }]} testID="home-search-box">
                     <SearchIcon size={16} color={palette.textMuted} />
-                    <Text style={[styles.searchPh, { color: palette.textMuted }]} numberOfLines={1}>{t("ابحث...")}</Text>
+                    <Text style={[styles.searchPh, { color: palette.textMuted }]} numberOfLines={1} testID="home-search-placeholder">{searchPlaceholder || t("ابحث...")}</Text>
                 </TouchableOpacity>
             </View>
         </View>;
 }
 
 // ====================== Carousel ======================
-// Lime post card always; deals/auctions cards only when those
-// surfaces actually have content. 4s auto-advance, swipe, pause on
-// touch, reduced-motion respected.
+// Always multi-slide (competitor touch, 2026-12-31): post / cars /
+// real estate / phones / free render unconditionally so the hero
+// never collapses to one card; deals/auctions join only when those
+// surfaces actually have content. Artwork is original icon + shape
+// composition (rings, dashes, dots) — no external images. 4s
+// auto-advance driven by the segmented progress bar under the card
+// (the distinctive touch: the active segment fills in real time,
+// freezes on touch / in background, and is static under reduced
+// motion). Swipe and segment taps jump; manual moves tick a
+// selection haptic (user off-switch respected via ../haptics).
+const CAROUSEL_INTERVAL_MS = 4000;
+function SlideArt(props) {
+  const kind = textOf(field(props, "kind"), 30);
+  const fg = textOf(field(props, "fg"), 30);
+  const bg = textOf(field(props, "bg"), 30);
+  const Icon = field(props, "Icon");
+  const ring = (size, offset) => ({
+    position: "absolute", width: size, height: size, borderRadius: 999,
+    borderWidth: 2, borderColor: fg, opacity: 0.28,
+    top: offset, end: offset,
+  });
+  const dot = (size, top, end, opacity) => ({
+    position: "absolute", width: size, height: size, borderRadius: 999,
+    backgroundColor: fg, opacity, top, end,
+  });
+  return <View pointerEvents="none" accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants" style={styles.slideArt}>
+            <View style={ring(150, -52)} />
+            <View style={ring(104, -30)} />
+            {kind === "cars" ? (
+              <View style={styles.roadDashes}>
+                {[0, 1, 2, 3].map((i) => (
+                  <View key={i} style={[styles.roadDash, { backgroundColor: fg }]} />
+                ))}
+              </View>
+            ) : kind === "realestate" ? (
+              <>
+                <View style={[styles.roofBar, { backgroundColor: fg, transform: [{ rotate: "-32deg" }] }]} />
+                <View style={[styles.roofBar, styles.roofBarEnd, { backgroundColor: fg, transform: [{ rotate: "32deg" }] }]} />
+              </>
+            ) : kind === "free" ? (
+              <>
+                <View style={dot(9, 6, 84, 0.55)} />
+                <View style={dot(6, 34, 104, 0.4)} />
+                <View style={dot(7, 96, 92, 0.45)} />
+                <View style={dot(5, 118, 58, 0.35)} />
+              </>
+            ) : (
+              <>
+                <View style={dot(8, 10, 88, 0.5)} />
+                <View style={dot(6, 108, 96, 0.4)} />
+              </>
+            )}
+            <View style={[styles.slideIconBadge, { backgroundColor: fg }]}>
+                {Icon ? <Icon size={44} color={bg} strokeWidth={1.9} /> : null}
+            </View>
+        </View>;
+}
 function HomeCarousel(props) {
   const nav = field(props, "nav");
   const t = useSafeT();
@@ -315,14 +381,17 @@ function HomeCarousel(props) {
   const [hasAuctions, setHasAuctions] = useState(false);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [appActive, setAppActive] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const scrollRef = useRef(null);
   const navRef = useRef(0);
-  const go = (route) => {
+  const progress = useRef(new Animated.Value(0)).current;
+  const progressValueRef = useRef(0);
+  const go = (route, params) => {
     const now = Date.now();
     if (now - navRef.current < 600) return;
     navRef.current = now;
-    navigateOf(nav, route);
+    navigateOf(nav, route, params);
   };
   useEffect(() => {
     let cancelled = false;
@@ -340,25 +409,86 @@ function HomeCarousel(props) {
     AccessibilityInfo.isReduceMotionEnabled()
       .then((v) => { if (!cancelled) setReducedMotion(v === true); })
       .catch(() => {});
-    return () => { cancelled = true; };
+    let motionSub = null;
+    try {
+      motionSub = AccessibilityInfo.addEventListener(
+        "reduceMotionChanged", (v) => setReducedMotion(v === true));
+    } catch (_) {}
+    let appSub = null;
+    try {
+      appSub = AppState.addEventListener("change",
+        (state) => setAppActive(state === "active"));
+    } catch (_) {}
+    return () => {
+      cancelled = true;
+      try { motionSub?.remove?.(); } catch (_) {}
+      try { appSub?.remove?.(); } catch (_) {}
+    };
   }, []);
+  useEffect(() => {
+    const id = progress.addListener(({ value }) => {
+      progressValueRef.current = Math.min(1, Math.max(0, finiteOf(value, 0)));
+    });
+    return () => { try { progress.removeListener(id); } catch (_) {} };
+  }, [progress]);
   const slides = [
-    { key: "post", route: "Post", title: t("أضف إعلانك"), bg: palette.lime, fg: palette.onLime, testID: "home-carousel-post" },
-    ...(hasDeals ? [{ key: "deals", route: "Deals", title: t("صفقات اليوم"), bg: palette.primary, fg: palette.onPrimary, testID: "home-carousel-deals" }] : []),
-    ...(hasAuctions ? [{ key: "auctions", route: "Auctions", title: t("المزادات"), bg: palette.secondary, fg: palette.secondaryFg, testID: "home-carousel-auctions" }] : []),
+    { key: "post", route: "Post", params: undefined, Icon: Megaphone,
+      title: t("أضف إعلانك"), subtitle: t("صوّر منتجك وانشره في دقائق — مجاناً دائماً"),
+      cta: t("أنشر مجاناً"), bg: palette.lime, fg: palette.onLime, testID: "home-carousel-post" },
+    { key: "cars", route: "CategoryListings", params: { categoryKey: "cars", name: t("سيارات") }, Icon: CarFront,
+      title: t("سيارات"), subtitle: t("سيارات جديدة ومستعملة من بائعين حولك"),
+      cta: t("عرض الكل"), bg: palette.primary, fg: palette.onPrimary, testID: "home-carousel-cars" },
+    { key: "realestate", route: "CategoryListings", params: { categoryKey: "realestate", name: t("عقارات") }, Icon: House,
+      title: t("عقارات"), subtitle: t("شقق وفلل وأراضٍ للبيع والإيجار"),
+      cta: t("عرض الكل"), bg: palette.secondary, fg: palette.secondaryFg, testID: "home-carousel-realestate" },
+    { key: "phones", route: "CategoryListings", params: { categoryKey: "phones", name: t("هواتف") }, Icon: Smartphone,
+      title: t("هواتف"), subtitle: t("أحدث الهواتف والمستعملة بأسعار منافسة"),
+      cta: t("عرض الكل"), bg: palette.successBg, fg: palette.text, testID: "home-carousel-phones" },
+    { key: "free", route: "FreeSection", params: undefined, Icon: Gift,
+      title: t("مجاني"), subtitle: t("أغراض تُهدى وتُعاد إلى الحياة بدل رميها"),
+      cta: t("عرض الكل"), bg: palette.warningBg, fg: palette.text, testID: "home-carousel-free" },
+    ...(hasDeals ? [{ key: "deals", route: "Deals", params: undefined, Icon: Flame,
+      title: t("صفقات اليوم"), subtitle: t("عروض مخفّضة تُجدَّد كل يوم"),
+      cta: t("عرض الكل"), bg: palette.primaryStrong, fg: palette.onMedia, testID: "home-carousel-deals" }] : []),
+    ...(hasAuctions ? [{ key: "auctions", route: "Auctions", params: undefined, Icon: Gavel,
+      title: t("المزادات"), subtitle: t("زايد واربح بأفضل سعر قبل انتهاء الوقت"),
+      cta: t("عرض الكل"), bg: palette.secondary, fg: palette.secondaryFg, testID: "home-carousel-auctions" }] : []),
   ];
   const safeIndex = slides.length ? Math.min(index, slides.length - 1) : 0;
+  const jumpTo = useCallback((i, manual) => {
+    const target = Math.max(0, Math.min(slides.length - 1, i));
+    progress.setValue(0);
+    progressValueRef.current = 0;
+    setIndex(target);
+    try { scrollRef.current?.scrollTo({ x: target * width, animated: !reducedMotion }); } catch (_) {}
+    if (manual) { try { hapticSelection(); } catch (_) {} }
+  }, [slides.length, width, reducedMotion, progress]);
+  // Auto-advance is driven by the progress animation itself, so the
+  // segment fill and the slide change can never drift apart. Touch
+  // pause / backgrounding freezes the fill; resuming continues from
+  // the frozen value. Reduced motion: no animation, no advance.
   useEffect(() => {
-    if (paused || reducedMotion || slides.length < 2) return undefined;
-    const id = setInterval(() => {
-      setIndex((i) => {
-        const next = (i + 1) % slides.length;
-        try { scrollRef.current?.scrollTo({ x: next * width, animated: true }); } catch (_) {}
-        return next;
-      });
-    }, 4000);
-    return () => clearInterval(id);
-  }, [paused, reducedMotion, slides.length, width]);
+    if (paused || !appActive || reducedMotion || slides.length < 2) {
+      try { progress.stopAnimation(); } catch (_) {}
+      return undefined;
+    }
+    const from = progressValueRef.current >= 1 ? 0 : progressValueRef.current;
+    if (from === 0) progress.setValue(0);
+    const anim = Animated.timing(progress, {
+      toValue: 1,
+      duration: Math.max(200, CAROUSEL_INTERVAL_MS * (1 - from)),
+      useNativeDriver: false,
+    });
+    anim.start(({ finished }) => {
+      if (!finished) return;
+      progress.setValue(0);
+      progressValueRef.current = 0;
+      const next = (safeIndex + 1) % slides.length;
+      setIndex(next);
+      try { scrollRef.current?.scrollTo({ x: next * width, animated: true }); } catch (_) {}
+    });
+    return () => { try { anim.stop(); } catch (_) {} };
+  }, [paused, appActive, reducedMotion, slides.length, safeIndex, width, progress]);
   return <View style={{ paddingHorizontal: 14, marginTop: 6 }} testID="home-carousel">
             <ScrollView
                 ref={scrollRef}
@@ -371,44 +501,61 @@ function HomeCarousel(props) {
                 onMomentumScrollEnd={(e) => {
                     setPaused(false);
                     const x = finiteOf(field(field(e, "nativeEvent"), "contentOffset")?.x, 0);
-                    setIndex(Math.max(0, Math.min(slides.length - 1, Math.round(Math.abs(x) / width))));
+                    const settled = Math.max(0, Math.min(slides.length - 1, Math.round(Math.abs(x) / width)));
+                    if (settled !== safeIndex) {
+                        progress.setValue(0);
+                        progressValueRef.current = 0;
+                        setIndex(settled);
+                        try { hapticSelection(); } catch (_) {}
+                    }
                 }}
                 style={{ borderRadius: 22 }}
             >
                 {slides.map((s) => (
-                    <TouchableOpacity key={s.key} accessibilityRole="button" accessibilityLabel={s.title}
-                        onPress={() => go(s.route)} activeOpacity={0.9} testID={s.testID}
+                    <TouchableOpacity key={s.key} accessibilityRole="button"
+                        accessibilityLabel={`${s.title} — ${s.subtitle}`}
+                        onPress={() => go(s.route, s.params)} activeOpacity={0.9} testID={s.testID}
                         style={[styles.carouselCard, { width, backgroundColor: s.bg }]}>
-                        <Text style={[styles.carouselTitle, { color: s.fg }]}>{s.title}</Text>
-                        <View style={[styles.carouselCta, { borderColor: s.fg }]}>
-                            {s.key === "post" ? <Plus size={14} color={s.fg} strokeWidth={3} /> : null}
-                            <Text style={[styles.carouselCtaText, { color: s.fg }]}>
-                                {s.key === "post" ? t("أنشر مجاناً") : t("عرض الكل")}
-                            </Text>
+                        <SlideArt kind={s.key} Icon={s.Icon} fg={s.fg} bg={s.bg} />
+                        <View style={styles.carouselTextCol}>
+                            <Text style={[styles.carouselTitle, { color: s.fg }]} numberOfLines={1}>{s.title}</Text>
+                            <Text style={[styles.carouselSubtitle, { color: s.fg }]} numberOfLines={2}>{s.subtitle}</Text>
+                            <View style={[styles.carouselCta, { borderColor: s.fg }]}>
+                                {s.key === "post" ? <Plus size={14} color={s.fg} strokeWidth={3} /> : null}
+                                <Text style={[styles.carouselCtaText, { color: s.fg }]}>{s.cta}</Text>
+                            </View>
                         </View>
                     </TouchableOpacity>
                 ))}
             </ScrollView>
-            {slides.length > 1 && (
-                <View style={styles.dotsRow} testID="home-carousel-dots">
-                    {slides.map((s, i) => (
-                        <TouchableOpacity key={s.key} accessibilityRole="button"
-                            accessibilityLabel={`${t("الشريحة")} ${i + 1}`}
-                            accessibilityState={{ selected: i === safeIndex }}
-                            testID={`home-carousel-dot-${s.key}`}
-                            onPress={() => {
-                                setIndex(i);
-                                try { scrollRef.current?.scrollTo({ x: i * width, animated: !reducedMotion }); } catch (_) {}
-                            }}
-                            style={styles.dotBtn}>
-                            <View style={[styles.dot, {
-                                width: i === safeIndex ? 20 : 8,
-                                backgroundColor: i === safeIndex ? palette.primaryStrong : palette.borderStrong,
-                            }]} />
-                        </TouchableOpacity>
-                    ))}
-                </View>
-            )}
+            <View style={styles.segmentsRow} testID="home-carousel-segments">
+                {slides.map((s, i) => (
+                    <TouchableOpacity key={s.key} accessibilityRole="button"
+                        accessibilityLabel={`${t("الشريحة")} ${i + 1}`}
+                        accessibilityState={{ selected: i === safeIndex }}
+                        testID={`home-carousel-segment-${s.key}`}
+                        onPress={() => jumpTo(i, true)}
+                        style={styles.segmentBtn}>
+                        <View style={[styles.segmentTrack, { backgroundColor: palette.borderStrong }]}>
+                            {i < safeIndex ? (
+                                <View style={[styles.segmentFill, { width: "100%", backgroundColor: palette.primaryStrong }]} />
+                            ) : i === safeIndex ? (
+                                reducedMotion ? (
+                                    <View style={[styles.segmentFill, { width: "100%", backgroundColor: palette.primaryStrong }]} />
+                                ) : (
+                                    <Animated.View style={[styles.segmentFill, {
+                                        backgroundColor: palette.primaryStrong,
+                                        width: progress.interpolate({
+                                            inputRange: [0, 1],
+                                            outputRange: ["0%", "100%"],
+                                        }),
+                                    }]} />
+                                )
+                            ) : null}
+                        </View>
+                    </TouchableOpacity>
+                ))}
+            </View>
         </View>;
 }
 
@@ -549,15 +696,25 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   carouselCard: {
-    height: 148,
+    height: 152,
     borderRadius: 22,
     paddingHorizontal: 20,
     justifyContent: "center",
-    gap: 10,
+    overflow: "hidden",
+  },
+  carouselTextCol: {
+    maxWidth: "68%",
+    gap: 6,
+    zIndex: 1,
   },
   carouselTitle: {
     fontSize: 24,
     fontWeight: "700",
+  },
+  carouselSubtitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    opacity: 0.85,
   },
   carouselCta: {
     alignSelf: "flex-start",
@@ -567,26 +724,74 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 14,
-    minHeight: 44,
+    minHeight: 40,
     justifyContent: "center",
+    marginTop: 4,
   },
   carouselCtaText: {
     fontSize: 13,
     fontWeight: "700",
   },
-  dotsRow: {
+  slideArt: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    end: 0,
+    width: 150,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  slideIconBadge: {
+    width: 84,
+    height: 84,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    transform: [{ rotate: "-6deg" }],
+  },
+  roadDashes: {
+    position: "absolute",
+    bottom: 16,
+    end: 18,
+    flexDirection: "row",
+    gap: 8,
+  },
+  roadDash: {
+    width: 18,
+    height: 4,
+    borderRadius: 999,
+    opacity: 0.55,
+  },
+  roofBar: {
+    position: "absolute",
+    top: 18,
+    end: 62,
+    width: 52,
+    height: 6,
+    borderRadius: 999,
+    opacity: 0.5,
+  },
+  roofBarEnd: {
+    end: 18,
+  },
+  segmentsRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 6,
+    paddingTop: 2,
   },
-  dotBtn: {
-    minWidth: 44,
+  segmentBtn: {
+    flex: 1,
     minHeight: 44,
-    alignItems: "center",
     justifyContent: "center",
   },
-  dot: {
-    height: 8,
+  segmentTrack: {
+    height: 5,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  segmentFill: {
+    height: "100%",
     borderRadius: 999,
   },
   chipsRow: {

@@ -6,7 +6,8 @@ import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import rawApi, { API_BASE, formatApiError as rawFormatApiError } from "@/lib/api";
-import { markOAuthPending as rawMarkOAuthPending, storeOAuthBinder as rawStoreOAuthBinder } from "@/lib/oauthPending";
+import { markOAuthPending as rawMarkOAuthPending } from "@/lib/oauthPending";
+import { oauthStartUrl } from "@/lib/oauthStart";
 import { toast as rawToast } from "sonner";
 import { toLatinDigits as rawToLatinDigits } from "@/lib/latinDigits";
 import { referralOpenPayload } from "@/lib/earnedCoins";
@@ -25,7 +26,6 @@ function prevent(e) { try { const f = get(e, "preventDefault"); if (typeof f ===
 function eventValue(e) { try { const v = get(get(e, "target"), "value"); return typeof v === "string" ? v : ""; } catch (_) { return ""; } }
 function safeInternalPath(v) { try { const x = safeStr(v, 2048).trim(); if (!x.startsWith("/") || x.startsWith("//") || /[\s\\\u0000-\u001f]/.test(x)) return ""; const low = x.toLowerCase(); if (low.startsWith("/%2f") || low.startsWith("/%5c")) return ""; return x; } catch (_) { return ""; } }
 function safeUrl(v) { try { const x = safeStr(v, 2048).trim(); if (!x || /[\s\\]/.test(x)) return ""; const u = new URL(x); return u.protocol === "https:" && u.hostname && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
-function safeApiBase(v) { try { const x = safeStr(v, 2048).trim(); if (!x || /[\s\\]/.test(x)) return ""; const u = new URL(x); if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.hostname || u.username || u.password || u.search || u.hash) return ""; return (u.origin + u.pathname).replace(/\/+$/, ""); } catch (_) { return ""; } }
 function safeEmail(v) { const x = safeStr(v, 254).trim(); return x.length <= 254 && /^[^\s@\u0000-\u001f]+@[^\s@\u0000-\u001f]+\.[^\s@\u0000-\u001f]+$/.test(x) ? x : ""; }
 function safeCode(v) { return safeStr(v, 128).replace(/[^A-Za-z0-9-]/g, "").slice(0, 64); }
 function safeToken(v) { const x = typeof v === "string" ? v : ""; return /^[A-Za-z0-9._~-]{1,512}$/.test(x) ? x : ""; }
@@ -45,11 +45,10 @@ function sanitizeReturnTo(v) { const x = safeStr(v, 2048); try { const r = safeI
 function parsePendingAction(v) { try { if (typeof v !== "string" || v.length > 8192) return null; const r = rawParsePendingAction(v); return isObj(r) ? r : null; } catch (_) { return null; } }
 function resolvePendingAction(pending, user) { try { const r = rawResolvePendingAction(isObj(pending) ? pending : null, user); if (!isObj(r)) return null; const dest = safeInternalPath(get(r, "returnTo")); return dest ? { returnTo: dest } : null; } catch (_) { return null; } }
 function markOAuthPending(provider) { try { if (hasOwn(OAUTH_PATHS, provider)) rawMarkOAuthPending(provider); } catch (_) {} }
-function storeOAuthBinder(provider, state, binder) { try { const st = safeStr(state, 512), bd = safeStr(binder, 512); if (hasOwn(OAUTH_PATHS, provider) && st && bd && !/[\s\\]/.test(st) && !/[\s\\]/.test(bd)) rawStoreOAuthBinder(provider, st, bd); } catch (_) {} }
 const toast = { error: (m) => { try { const f = get(rawToast, "error"); if (typeof f === "function") f.call(rawToast, safeStr(m, 500)); } catch (_) {} } };
 const API_PATHS = ["/auth/providers", "/auth/google/start", "/auth/apple/start", "/auth/x/start", "/auth/snapchat/start", "/auth/forgot-password", "/auth/reset-password", "/meta/countries"];
-async function apiCall(method, path, body) { if (!API_PATHS.includes(path)) throw new Error(""); const f = get(rawApi, method); if (typeof f !== "function") throw new Error(""); const res = method === "get" ? await f.call(rawApi, path) : await f.call(rawApi, path, body); return { data: get(res, "data") }; }
-const api = { get: (path) => apiCall("get", path), post: (path, body) => apiCall("post", path, body) };
+async function apiCall(method, path, body, config) { if (!API_PATHS.includes(path)) throw new Error(""); const f = get(rawApi, method); if (typeof f !== "function") throw new Error(""); const res = method === "get" ? await f.call(rawApi, path, config) : await f.call(rawApi, path, body); return { data: get(res, "data") }; }
+const api = { get: (path, config) => apiCall("get", path, undefined, config), post: (path, body) => apiCall("post", path, body) };
 function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), requestEmailOtp: wrap("requestEmailOtp"), verifyEmailOtp: wrap("verifyEmailOtp"), loginWithTelegram: wrap("loginWithTelegram"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
 function useI18n() { let raw = null; try { raw = rawUseI18n(); } catch (_) { raw = null; } const rawT = get(raw, "t"); return { lang: safeStr(get(raw, "lang"), 16), setLang: (l) => { try { const f = get(raw, "setLang"); if (LANGS.includes(l) && typeof f === "function") f.call(raw, l); } catch (_) {} }, available: get(raw, "available"), isAutoLanguage: get(raw, "isAutoLanguage") === true, t: (k) => { const key = safeStr(k, 64); try { const r = typeof rawT === "function" ? rawT.call(raw, key) : ""; return typeof r === "string" && r ? safeStr(r, 500) : key; } catch (_) { return key; } }, tr }; }
 function useSafeNavigate() { const raw = useNavigate(); return (to) => { const dest = safeInternalPath(to) || "/"; try { if (typeof raw === "function") raw(dest); } catch (_) {} }; }
@@ -188,33 +187,23 @@ function SocialLoginButtons({ cap }) {
     // accepts tokens for a flow this tab actually started.
     const startOAuth = async (provider, path, failMsg, noUrlMsg) => {
         const safeFail = safeStr(failMsg, 500);
-        const safeNoUrl = safeStr(noUrlMsg, 500) || safeFail;
         if (!hasOwn(OAUTH_PATHS, provider) || OAUTH_PATHS[provider] !== path) return;
         if (oauthRef.current || safeOauthBusy) return;
         oauthRef.current = true;
         setOauthBusy(provider);
         const fail = () => { oauthRef.current = false; setOauthBusy(""); toast.error(safeFail); };
-        if (provider !== "x") {
-            const base = safeApiBase(API_BASE);
-            if (!base) { fail(); return; }
-            markOAuthPending(provider);
-            try { window.location.href = base + path + "?browser_redirect=1&country=" + startCountry; } catch (_) { fail(); }
-            return;
-        }
-        try {
-            const res = await api.get(path, { params: { country: startCountry } });
-            const data = get(res, "data");
-            const authUrlRaw = safeUrl(get(data, "auth_url")); const authUrl = (() => { try { const h = new URL(authUrlRaw).hostname.toLowerCase(); return (h === "twitter.com" || h === "x.com" || h.endsWith(".twitter.com") || h.endsWith(".x.com")) ? authUrlRaw : ""; } catch (_) { return ""; } })();
-            const state = safeStr(get(data, "state"), 512);
-            const binder = safeStr(get(data, "browser_binder"), 512);
-            if (authUrl && state && binder && !/[\s\\]/.test(state) && !/[\s\\]/.test(binder)) {
-                markOAuthPending(provider);
-                storeOAuthBinder(provider, state, binder);
-                try { window.location.href = authUrl; } catch (_) { fail(); }
-                return;
-            }
-            oauthRef.current = false; setOauthBusy(""); toast.error(safeNoUrl);
-        } catch (e) { fail(); }
+        // Every provider (X included) starts as a top-level navigation
+        // to the API host: the oauth_state cookie is then first-party
+        // on the callback host. The old X fetch-start set that cookie
+        // on www via the proxy, so the api callback always answered
+        // invalid_state; the old relative-base rejection stopped
+        // Google/Snapchat/Apple before navigating at all.
+        let hostname = "";
+        try { hostname = window.location.hostname; } catch (_) { hostname = ""; }
+        const url = oauthStartUrl(API_BASE, provider, startCountry, hostname);
+        if (!url) { fail(); return; }
+        markOAuthPending(provider);
+        try { window.location.href = url; } catch (_) { fail(); }
     };
     const startGoogleLogin = () => startOAuth("google", "/auth/google/start",
         tr("Google OAuth غير مُعد على الخادم. تواصل مع الدعم."), tr("تعذر بدء تسجيل الدخول بـ Google"));

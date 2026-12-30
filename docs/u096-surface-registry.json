@@ -1119,6 +1119,7 @@
   "favorites",
   "follows",
   "fraud_alerts",
+  "fraud_link_reviews",
   "hidden_listings",
   "identities",
   "indexnow_submissions",

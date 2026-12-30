@@ -245,7 +245,7 @@ def main() -> int:
     for label, text in (("workers THEME_DEFAULTS", workers),
                         ("backend DEFAULT_THEME", seed)):
         for needle in ("#FF6A00", "#E65F00", "#161616", "#C6F432",
-                       "Readex Pro", "IBM Plex Sans Arabic"):
+                       "-apple-system", "system-ui"):
             if needle not in text:
                 problems.append(f"{label}: missing identity value {needle}")
         for legacy in ("#89CFF0", "#D4AF37"):

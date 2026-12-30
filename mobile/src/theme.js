@@ -146,30 +146,26 @@ export const space = (n) => {
 export const PAGE_MARGIN = 14;
 export const TOUCH_MIN = 44;
 
-// Identity fonts. Files ship in mobile/assets/fonts/ and load through
-// expo-font in src/fonts.js; until loaded (or if loading fails) the
-// family names below simply fall back to the system font — no crash,
-// no blank text. Urdu/Hindi/Bengali glyphs are not covered by
-// Readex/Plex Arabic: scriptFontFamily names the system script fonts.
+// System fonts (owner decision 2026-12-31): identity ttf binaries
+// never reached the repo, so no fontFamily is named at all —
+// undefined means the platform system font (SF Arabic on iOS,
+// Roboto/Noto on Android), clear Arabic with zero binary
+// dependency. Weight carries heading/bold distinction.
 export const font = {
-    family: "IBMPlexSansArabic_400Regular",
-    headingFamily: "ReadexPro_700Bold",
-    bodyFamily: "IBMPlexSansArabic_400Regular",
-    bodyBoldFamily: "IBMPlexSansArabic_700Bold",
-    scriptFontFamily: {
-        ur: "NotoNastaliqUrdu",
-        hi: "NotoSansDevanagari",
-        bn: "NotoSansBengali",
-    },
-    arabic: { fontFamily: "ReadexPro_700Bold", fontWeight: "700" },
-    arabicBlack: { fontFamily: "ReadexPro_700Bold", fontWeight: "700" },
-    body: { fontFamily: "IBMPlexSansArabic_400Regular", fontWeight: "400", fontSize: 15 },
-    bodyBold: { fontFamily: "IBMPlexSansArabic_700Bold", fontWeight: "700", fontSize: 15 },
-    h1: { fontFamily: "ReadexPro_700Bold", fontWeight: "700", fontSize: 24 },
-    h2: { fontFamily: "ReadexPro_700Bold", fontWeight: "700", fontSize: 19 },
-    caption: { fontFamily: "IBMPlexSansArabic_400Regular", fontSize: 13, fontWeight: "400" },
-    label: { fontFamily: "IBMPlexSansArabic_700Bold", fontSize: 11, fontWeight: "700" },
-    title: { fontFamily: "ReadexPro_700Bold", fontSize: 19, fontWeight: "700" },
+    family: undefined,
+    headingFamily: undefined,
+    bodyFamily: undefined,
+    bodyBoldFamily: undefined,
+    scriptFontFamily: { ur: undefined, hi: undefined, bn: undefined },
+    arabic: { fontWeight: "700" },
+    arabicBlack: { fontWeight: "700" },
+    body: { fontWeight: "400", fontSize: 15 },
+    bodyBold: { fontWeight: "700", fontSize: 15 },
+    h1: { fontWeight: "700", fontSize: 24 },
+    h2: { fontWeight: "700", fontSize: 19 },
+    caption: { fontWeight: "400", fontSize: 13 },
+    label: { fontWeight: "700", fontSize: 11 },
+    title: { fontWeight: "700", fontSize: 19 },
 };
 
 export const motion = {

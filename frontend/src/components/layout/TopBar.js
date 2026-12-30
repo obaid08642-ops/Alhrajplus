@@ -73,6 +73,8 @@ export default function TopBar() {
     const [history, setHistory] = useState([]);
     const [autoSugg, setAutoSugg] = useState([]);
     const [voiceStatus, setVoiceStatus] = useState("");
+    const [searchFocused, setSearchFocused] = useState(false);
+    const [hintIndex, setHintIndex] = useState(0);
     const [voicePhase, setVoicePhase] = useState("idle");
     const ref = useRef();
     const searchRef = useRef();
@@ -102,6 +104,27 @@ export default function TopBar() {
         }, 180);
         return () => { if (suggDebounce.current) clearTimeout(suggDebounce.current); };
     }, [searchVal]);
+
+    // Rotating search hints: cycle example queries in the placeholder
+    // only while the field is empty and unfocused, so the hint never
+    // fights typing; reduced-motion users keep the static placeholder.
+    // The aria-label stays fixed regardless of the visible hint.
+    const searchHints = [
+        tr("ابحث عن موبايل..."),
+        tr("ابحث عن عقار..."),
+        tr("ابحث عن سيارة..."),
+        tr("ابحث عن وظيفة..."),
+        tr("ابحث عن أثاث..."),
+    ];
+    const showHint = !searchVal && !searchFocused;
+    useEffect(() => {
+        if (!showHint) return undefined;
+        let reduced = false;
+        try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) {}
+        if (reduced) return undefined;
+        const id = setInterval(() => setHintIndex((i) => (i + 1) % 5), 2500);
+        return () => clearInterval(id);
+    }, [showHint]);
 
     useEffect(() => {
         const close = (e) => {
@@ -144,6 +167,7 @@ export default function TopBar() {
     };
 
     const onSearchFocus = () => {
+        setSearchFocused(true);
         setShowSugg(true);
         loadSuggestions();
     };
@@ -226,7 +250,8 @@ export default function TopBar() {
                             value={searchVal}
                             onChange={(e) => setSearchVal(String(e.target.value || "").slice(0, 200))} maxLength={200}
                             onFocus={onSearchFocus}
-                            placeholder={safeText(t("search_placeholder"), 120)} aria-label={tr("بحث")}
+                            onBlur={() => setSearchFocused(false)}
+                            placeholder={showHint ? safeText(searchHints[hintIndex % searchHints.length], 120) : safeText(t("search_placeholder"), 120)} aria-label={tr("بحث")}
                             onKeyDown={handleSearchKey}
                             className="mx-2 min-w-0 flex-1 bg-transparent font-arabic-body text-[15px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
                         />

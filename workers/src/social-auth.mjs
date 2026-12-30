@@ -303,6 +303,20 @@ export function sanitizeReturnTo(raw) {
   return s;
 }
 
+// Mobile deep-link return (legacy Python parity, lost in the Workers
+// port: mobile sent mobile_redirect, Workers ignored it, and the
+// callback stranded the app on the web origin). Only the app's own
+// schemes may receive tokens; exp:// only outside production.
+export function sanitizeMobileRedirect(raw, env = {}) {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (s === 'shaary://auth/callback' || s === 'harajplus://auth/callback') return s;
+  const environment = sget(argObj(env), 'ENVIRONMENT');
+  if (environment !== 'production' &&
+      /^exp:\/\/[A-Za-z0-9.\-_:]+\/--\/auth\/callback$/.test(s)) return s;
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // PKCE (RFC 7636, S256 only -- plain is refused).
 // ---------------------------------------------------------------------------
@@ -377,6 +391,7 @@ export async function createStateToken(input) {
     nonce,
     country,
     returnTo: sanitizeReturnTo(sget(args, 'returnTo')),
+    mr: sanitizeMobileRedirect(sget(args, 'mobileRedirect'), sget(args, 'env') ?? {}),
     cv,
     iat: nowMs,
     exp: nowMs + ttlMs,
@@ -465,6 +480,7 @@ export async function verifyStateToken(state, opts) {
       nonce,
       country,
       returnTo: sanitizeReturnTo(payload.returnTo),
+      mobileRedirect: sanitizeMobileRedirect(payload.mr, { ENVIRONMENT: 'development' }),
       codeVerifier,
       iat: payload.iat,
       exp: payload.exp,
@@ -498,6 +514,11 @@ export async function buildAuthorizationUrl(input) {
       return { ok: false, status: 400, code: 'unsupported_country', provider: p };
     }
   }
+  const mobileRaw = sget(args, 'mobileRedirect');
+  const mobileRedirect = sanitizeMobileRedirect(mobileRaw, env);
+  if (mobileRaw != null && mobileRaw !== '' && !mobileRedirect) {
+    return { ok: false, status: 400, code: 'invalid_mobile_redirect', provider: p };
+  }
   const meta = cfg.meta;
   const nonceRaw = sget(args, 'nonce');
   const useNonce = nonceRaw == null ? randomB64Url(16) : tokenText(nonceRaw, 128);
@@ -523,6 +544,8 @@ export async function buildAuthorizationUrl(input) {
     codeVerifier: verifier,
     country: parsedCountry,
     returnTo: sget(args, 'returnTo'),
+    mobileRedirect,
+    env,
     signingKey: sget(env, 'SESSION_SIGNING_KEY'),
     nowMs,
   });
@@ -1269,6 +1292,7 @@ export async function handleSocialAuthStart(request, env = {}, provider, deps = 
     provider,
     country: parts.url.searchParams.get('country'),
     returnTo: parts.url.searchParams.get('return_to'),
+    mobileRedirect: parts.url.searchParams.get('mobile_redirect'),
     nowMs,
   });
   if (!result.ok) {
@@ -1412,8 +1436,20 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     binderOk = Boolean(expectedBinder &&
       timingSafeEqualBytes(encoder.encode(expectedBinder), encoder.encode(presentedBinder)));
   }
+  let mobileState = null;
   if (!cookieOk && !binderOk) {
-    return errorResponse(400, 'invalid_state', { provider: p, reason: 'state_cookie_mismatch' });
+    // Mobile flow: start was an app XHR and consent ran in a separate
+    // in-app browser, so no oauth_state cookie can reach this host.
+    // The signed state itself carries the allowlisted deep link, and
+    // the app only accepts the echoed state it initiated (pending
+    // marker), which is the login-CSRF binding for this flow.
+    const peek = await verifyStateToken(presentedState, {
+      signingKey: sget(e, 'SESSION_SIGNING_KEY'),
+      nowMs: resolveNowMs(d) ?? Date.now(),
+      expectedProvider: p,
+    });
+    if (peek.ok && peek.payload.mobileRedirect) mobileState = peek;
+    else return errorResponse(400, 'invalid_state', { provider: p, reason: 'state_cookie_mismatch' });
   }
   if (params.has('error')) {
     const providerError = sanitizedProviderError({ error: params.get('error') });
@@ -1421,7 +1457,7 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   }
   const nowMs = resolveNowMs(d);
   if (nowMs == null) return errorResponse(500, 'internal_error', { provider: p });
-  const stateResult = await verifyStateToken(params.get('state'), {
+  const stateResult = mobileState ?? await verifyStateToken(params.get('state'), {
     signingKey: sget(e, 'SESSION_SIGNING_KEY'),
     nowMs,
     expectedProvider: p,
@@ -1612,6 +1648,8 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
       avatar: profile.avatar,
     },
     return_to: stateResult.payload.returnTo,
+    mobile_redirect: stateResult.payload.mobileRedirect ?? null,
+    state: presentedState,
     ...topLevel,
     ...(publicSession ? { session: publicSession } : {}),
   });
@@ -1657,7 +1695,11 @@ export async function handleSocialAuthRequest(request, env = {}, deps = {}) {
     body = null;
   }
   if (!isObj(body)) return res;
-  const target = new URL('/auth/callback', siteRaw);
+  const mobileRedirect = sanitizeMobileRedirect(sget(body, 'mobile_redirect'),
+    { ENVIRONMENT: 'development' });
+  const target = mobileRedirect
+    ? new URL(mobileRedirect)
+    : new URL('/auth/callback', siteRaw);
   const clearCookie =
     'oauth_state=; HttpOnly; Secure; SameSite=' +
     (provider === 'apple' ? 'None' : 'Lax') + '; Path=/api/auth; Max-Age=0';
@@ -1667,9 +1709,13 @@ export async function handleSocialAuthRequest(request, env = {}, deps = {}) {
   if (res.status === 200 && sget(body, 'mfa_required') === true && challengeId) {
     target.hash = new URLSearchParams({
       mfa_required: '1', challenge_id: challengeId, login: provider,
+      ...(mobileRedirect && tokenText(sget(body, 'state'), 8192)
+        ? { state: tokenText(sget(body, 'state'), 8192) } : {}),
     }).toString();
   } else if (res.status === 200 && accessToken) {
     const frag = { access_token: accessToken, login: provider };
+    const echoedState = tokenText(sget(body, 'state'), 8192);
+    if (mobileRedirect && echoedState) frag.state = echoedState;
     if (refreshToken) frag.refresh_token = refreshToken;
     target.hash = new URLSearchParams(frag).toString();
   } else {
@@ -1678,6 +1724,8 @@ export async function handleSocialAuthRequest(request, env = {}, deps = {}) {
       'social_login_failed';
     target.searchParams.set('error', code);
     target.searchParams.set('login', provider);
+    const errState = tokenText(sget(body, 'state'), 8192);
+    if (mobileRedirect && errState) target.searchParams.set('state', errState);
   }
   return new Response(null, {
     status: 302,

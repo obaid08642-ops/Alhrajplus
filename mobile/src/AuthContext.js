@@ -202,7 +202,7 @@ export function AuthProvider(props) {
             // Fail closed: a throwing/rejecting marker check saves nothing.
             if (token || mfaRequired) {
                 let consumed = false;
-                try { consumed = await consumeOAuthPending(safeStr(frag.get("state"), 256)); } catch (_) { return; }
+                try { consumed = await consumeOAuthPending(safeStr(frag.get("state"), 512)); } catch (_) { return; }
                 if (!consumed) return;
             }
             if (mfaRequired) {

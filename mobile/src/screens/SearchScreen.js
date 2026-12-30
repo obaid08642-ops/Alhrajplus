@@ -19,6 +19,7 @@ import TaxonomyFiltersMobile, { cfParams, activeFilterCount as cfActiveCount } f
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { zeroResultActionsMobile } from "../searchRecovery";
+import useRotatingPlaceholder from "../useRotatingPlaceholder";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -137,6 +138,16 @@ export default function SearchScreen({
   const routeParams = recOf(recOf(route).params); const initialQ = textOf(routeParams.q, 200);
   const initialCat = idOf(routeParams.category);
   const [q, setQ] = useState(initialQ);
+  const [searchFocused, setSearchFocused] = useState(false);
+  // Rotating example placeholder: only while empty + unfocused;
+  // reduced motion freezes it (hook handles AccessibilityInfo).
+  const searchPlaceholder = useRotatingPlaceholder([
+    t("ابحث عن موبايل..."),
+    t("ابحث عن سيارة..."),
+    t("ابحث عن عقار..."),
+    t("ابحث عن وظيفة..."),
+    t("ابحث عن أثاث..."),
+  ], !q && !searchFocused);
   const [suggestions, setSuggestions] = useState([]);
   // Web parity: recent search history (TopBar /search/history).
   const [history, setHistory] = useState([]);
@@ -466,7 +477,7 @@ export default function SearchScreen({
                     <TextInput value={q} maxLength={200} accessibilityLabel={t("ابحث عن أي شيء...")} onChangeText={v => {
           setQ(textOf(v, 200));
           setShowSugg(true);
-        }} onSubmitEditing={() => runSearch()} testID="search-input" placeholder={t("ابحث عن أي شيء...")} placeholderTextColor={palette.textMuted} style={s.searchInput} autoFocus={!initialQ} returnKeyType="search" />
+        }} onSubmitEditing={() => runSearch()} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} testID="search-input" placeholder={searchPlaceholder || t("ابحث عن أي شيء...")} placeholderTextColor={palette.textMuted} style={s.searchInput} autoFocus={!initialQ} returnKeyType="search" />
                     {q.length > 0 ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث")} onPress={() => {
           setQ("");
           setResults([]);
