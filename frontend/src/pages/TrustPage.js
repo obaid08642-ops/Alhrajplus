@@ -136,6 +136,7 @@ export default function TrustPage() {
     try { rawTab = params?.get("tab"); } catch (_) { rawTab = null; }
     const tab = TABS.some(([k]) => k === rawTab) ? rawTab : "ratings";
     const [data, setData] = useState(null);
+    const [myBadges, setMyBadges] = useState(null);
     const [deals, setDeals] = useState([]);
     const [busyId, setBusyId] = useState("");
     const [pinShown, setPinShown] = useState({});
@@ -176,6 +177,26 @@ export default function TrustPage() {
         }[tab];
         api.get(endpoint).then((res) => { let cleaned = null; try { cleaned = cleanTrustData(tab, res?.data); } catch (_) {} done(cleaned || emptyTrustData(tab)); })
             .catch(() => done(emptyTrustData(tab)));
+        if (tab === "verification") {
+            api.get("/trust/badges/me")
+                .then((res) => {
+                    if (seqRef.current !== seq) return;
+                    const rows = Array.isArray(res?.data?.badges) ? res.data.badges : [];
+                    setMyBadges({
+                        tier: safeKey(res?.data?.tier),
+                        score: Math.max(0, Math.min(100, safeNum(res?.data?.score, 100))),
+                        privacy: safeStr(res?.data?.privacy_ar, 1000),
+                        badges: rows.slice(0, 20).map((b) => ({
+                            key: safeKey(b?.key),
+                            label: safeStr(b?.label_ar, 200),
+                            meaning: safeStr(b?.meaning_ar, 1000),
+                            earned: b?.earned === true,
+                            expires_at: safeDateTime(b?.expires_at),
+                        })).filter((b) => b.key),
+                    });
+                })
+                .catch(() => { if (seqRef.current === seq) setMyBadges(null); });
+        }
         if (tab === "ratings") {
             api.get("/deal-confirmations/mine")
                 .then((res) => {
@@ -540,6 +561,20 @@ export default function TrustPage() {
                             data.tier) || "")}>
                         <p>{tr("كل مستوى يظهر بحالته الحقيقية: الموثّق فُحص فعلًا، والمُعلن كتبه البائع ولم يُفحص بعد — لا نعرض المُعلن كأنه موثّق أبدًا.")}</p>
                     </Card>
+                    {myBadges && (
+                        <div className="space-y-3" data-testid="my-trust-badges">
+                            {myBadges.badges.map((badge) => (
+                                <Card key={badge.key} title={badge.label || badge.key}
+                                    status={badge.earned ? tr("موثّق") : tr("بيانات غير كافية بعد")}>
+                                    {badge.meaning && <p>{badge.meaning}</p>}
+                                    {badge.expires_at && <p>{tr("ينتهي")}: {fmtDate(badge.expires_at)}</p>}
+                                </Card>
+                            ))}
+                            {myBadges.privacy && (
+                                <p className="text-xs text-[var(--text-muted)]">{myBadges.privacy}</p>
+                            )}
+                        </div>
+                    )}
                     <div className="space-y-3">
                         {(data.levels || []).map((level) => (
                             <Card key={level.key}

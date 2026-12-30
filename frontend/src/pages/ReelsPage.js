@@ -12,6 +12,7 @@ import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "@/lib/c
 import { cleanReels as cleanReelsContract, isTimeoutError, reelReportPayload, REEL_REPORT_REASONS } from "@/lib/reelsMap";
 import { REPORT_REASON_LABELS } from "@/lib/reportReasons";
 import ReportDialog from "@/components/ReportDialog";
+import { captionTrackSrc } from "@/lib/captions";
 
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -328,7 +329,7 @@ export default function ReelsPage() {
                                 ? Math.max(0, Math.min(1, currentTime / duration))
                                 : 0;
                             setProgress((p) => ({ ...p, [i]: ratio }));
-                        }} onEnded={() => i < reels.length - 1 ? goTo(i + 1) : goTo(0)} onError={() => setLoadError(tr("تعذر تشغيل الفيديو"))} className="w-full h-full object-cover" />
+                        }} onEnded={() => i < reels.length - 1 ? goTo(i + 1) : goTo(0)} onError={() => setLoadError(tr("تعذر تشغيل الفيديو"))} aria-label={l.title || tr("فيديو")} className="w-full h-full object-cover"><track kind="captions" src={captionTrackSrc(l.captions_url)} srcLang="ar" label={tr("العربية")} default /></video>
                         <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] inset-x-4 z-20 flex gap-1" aria-label={tr("تقدم الفيديوهات")}>{reels.map((_, bar) => <button key={bar} onClick={() => goTo(bar)} className="h-1 flex-1 rounded-full bg-[var(--media-overlay)] overflow-hidden" aria-label={`${tr("فيديو")} ${bar + 1}`}><span className="block h-full bg-[var(--surface)]" style={{ width: `${bar < active ? 100 : bar === active ? (progress[active] || 0) * 100 : 0}%` }} /></button>)}</div>
                         {/* Overlay info */}
                         <div className="absolute inset-x-0 bottom-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[var(--media-overlay)]">

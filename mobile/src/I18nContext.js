@@ -194,13 +194,8 @@ export function I18nProvider({ children }) {
             if (I18nManager.isRTL !== wantRTL) {
                 I18nManager.allowRTL(wantRTL);
                 I18nManager.forceRTL(wantRTL);
-                // RN requires a JS-bundle reload for the new direction to take
-                // effect on all already-mounted views. Use expo-updates when
-                // available — otherwise fall back to the provider soft remount.
-                try {
-                    const Updates = require("expo-updates");
-                    if (Updates && typeof Updates.reloadAsync === "function") await Updates.reloadAsync();
-                } catch (_) { /* dev / non-managed build — UI will repaint on next nav */ }
+                // OTA updates are owner-gated off (no expo-updates
+                // dependency); the provider soft remount repaints RTL.
             }
         } catch (_) {}
     }, []);

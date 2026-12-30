@@ -109,6 +109,7 @@ export default function SellerStorefrontPage() {
     // D8: a 404 (no such seller) is distinct from a load failure (retryable).
     const [loadError, setLoadError] = useState(null); // null | "not_found" | "error"
     const [following, setFollowing] = useState(false);
+    const [followers, setFollowers] = useState(null);
     const [followBusy, setFollowBusy] = useState(false);
     const sellerRef = useRef(null);
     useEffect(() => {
@@ -146,6 +147,22 @@ export default function SellerStorefrontPage() {
             .catch(() => {});
         return () => { active = false; };
     }, [user, sellerId]);
+    useEffect(() => {
+        if (!sellerId) return undefined;
+        let active = true;
+        api.get(`/sellers/${encodeURIComponent(safeStr(String(sellerId), 128))}/followers`,
+            { params: { limit: 20 } })
+            .then(({ data }) => {
+                if (!active) return;
+                const rows = Array.isArray(data?.items) ? data.items : [];
+                setFollowers(rows.slice(0, 20).map((r) => ({
+                    id: safeStr(String(r?.id ?? ""), 128),
+                    display_name: safeStr(r?.display_name, 120),
+                })).filter((r) => r.id));
+            })
+            .catch(() => { if (active) setFollowers(null); });
+        return () => { active = false; };
+    }, [sellerId]);
     const toggleFollow = async () => {
         if (followBusy || !seller) return;
         if (!user) { window.location.href = `/login?returnTo=${encodeURIComponent(window.location.pathname)}`; return; }
@@ -266,6 +283,18 @@ export default function SellerStorefrontPage() {
             </div>
             <BlockStatusBanner userId={seller.id} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={total || items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers ?? "—"} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg ?? "—"} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
+            {followers && followers.length > 0 && (
+                <section data-testid="seller-followers" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4">
+                    <h2 className="font-arabic font-black text-xl text-[var(--text)] mb-2">{tr("المتابعون")}</h2>
+                    <ul className="flex flex-wrap gap-2">
+                        {followers.map((f) => (
+                            <li key={f.id} className="rounded-full bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--text)]">
+                                {f.display_name || tr("مستخدم")}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
             <section data-testid="store-share" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 flex flex-wrap items-center gap-4">
                 <div className="bg-[var(--surface)] p-2 rounded-2xl">
                     <QRCodeSVG value={typeof window !== "undefined" ? window.location.href : ""} size={104} />

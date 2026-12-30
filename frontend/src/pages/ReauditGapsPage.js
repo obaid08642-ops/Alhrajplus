@@ -84,7 +84,12 @@ export default function ReauditGapsPage() {
     const [tiers, setTiers] = useState({ 2: "", 3: "", 5: "" });
     const [collections, setCollections] = useState([]);
     const [collectionTitle, setCollectionTitle] = useState("");
+    const [collectionDetail, setCollectionDetail] = useState(null);
+    const [invitePath, setInvitePath] = useState("");
     const [tradeIns, setTradeIns] = useState([]);
+    const [importRuns, setImportRuns] = useState([]);
+    const [importReport, setImportReport] = useState(null);
+    const [scheduledRenews, setScheduledRenews] = useState([]);
     const [places, setPlaces] = useState("");
     const [placeResults, setPlaceResults] = useState([]);
     const [listingId, setListingId] = useState("");
@@ -155,6 +160,75 @@ export default function ReauditGapsPage() {
             load();
         } catch (e) { fail(e); } finally { end("join"); }
     };
+    const openCollection = async (id) => {
+        const cid = safeId(id);
+        if (!cid || !begin("collection-open")) return;
+        setError("");
+        try {
+            const r = await api.get(`/collections/${cid}`);
+            const d = isObj(r?.data) ? r.data : {};
+            setCollectionDetail({
+                id: cid, title: safeStr(d.title, 300),
+                is_owner: d.is_owner === true,
+                member_count: safeNum(d.member_count, 1e6),
+                member_ids: (Array.isArray(d.member_ids) ? d.member_ids : []).map((m) => safeId(m)).filter(Boolean).slice(0, 100),
+                listings: cleanItems(d.listings, (l, lid2) => ({ id: lid2, title: safeStr(l.title, 300) })),
+            });
+        } catch (e) { fail(e); } finally { end("collection-open"); }
+    };
+    const collectionAction = async (key, fn, after) => {
+        if (!collectionDetail?.id || !begin(key)) return;
+        setError("");
+        try { const r = await fn(collectionDetail.id); if (after) after(r); }
+        catch (e) { fail(e); } finally { end(key); }
+    };
+    const inviteCollection = () => collectionAction("collection-invite",
+        (cid) => api.post(`/collections/${cid}/invite`, {}),
+        (r) => setInvitePath(safePath(r?.data?.invite_path)));
+    const leaveCollection = () => collectionAction("collection-leave",
+        (cid) => api.post(`/collections/${cid}/leave`, {}),
+        () => { setCollectionDetail(null); load(); });
+    const removeCollectionItem = (listingId) => {
+        const itemId = safeId(listingId);
+        if (!itemId) return;
+        collectionAction("collection-item",
+            (cid) => api.delete(`/collections/${cid}/items/${itemId}`),
+            () => openCollection(collectionDetail.id));
+    };
+    const removeCollectionMember = (memberId) => {
+        const mid = safeId(memberId);
+        if (!mid) return;
+        collectionAction("collection-member",
+            (cid) => api.delete(`/collections/${cid}/members/${mid}`),
+            () => openCollection(collectionDetail.id));
+    };
+    const loadImportReport = async (id) => {
+        const rid = safeId(id);
+        if (!rid || !begin("import-report")) return;
+        setError("");
+        try {
+            const r = await api.get(`/seller/import-runs/${rid}/report`);
+            const d = isObj(r?.data) ? r.data : {};
+            setImportReport({ id: rid, total: safeNum(d.total, 1e9),
+                valid: safeNum(d.valid, 1e9), invalid: safeNum(d.invalid, 1e9),
+                created: safeNum(d.created, 1e9), updated: safeNum(d.updated, 1e9),
+                rows: (Array.isArray(d.rows) ? d.rows : []).slice(0, 20).map((row) => ({
+                    external_id: safeStr(row?.external_id, 80),
+                    errors: (Array.isArray(row?.errors) ? row.errors : [])
+                        .map((e) => safeStr(e, 120)).filter(Boolean).slice(0, 5),
+                })) });
+        } catch (e) { fail(e); } finally { end("import-report"); }
+    };
+    const cancelScheduledRenew = async (id) => {
+        const rid = safeId(id);
+        if (!rid || !begin("renew-cancel")) return;
+        setError("");
+        try {
+            await api.delete(`/seller/scheduled-renew/${rid}`);
+            setScheduledRenews((rows) => rows.map((r) =>
+                (r.id === rid ? { ...r, status: "cancelled" } : r)));
+        } catch (e) { fail(e); } finally { end("renew-cancel"); }
+    };
     const loadEntity = async () => {
         const slug = safeStr(entityName, 200).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
         if (!slug || !begin("entity")) return;
@@ -174,12 +248,14 @@ export default function ReauditGapsPage() {
 
     const load = useCallback(async () => {
         try {
-            const [t, a, ar, col, ti] = await Promise.all([
+            const [t, a, ar, col, ti, ir, sr] = await Promise.all([
                 api.get("/market/price-trend", { params: { country_code: cc, months: 12 } }).catch(() => null),
                 user ? api.get("/seller/analytics", { params: { days: 30 } }).catch(() => null) : null,
                 user ? api.get("/seller/auto-reply").catch(() => null) : null,
                 user ? api.get("/collections/mine").catch(() => null) : null,
                 user ? api.get("/seller/trade-ins").catch(() => null) : null,
+                user ? api.get("/seller/import-runs").catch(() => null) : null,
+                user ? api.get("/seller/scheduled-renews").catch(() => null) : null,
             ]);
             if (t) setTrend(cleanTrend(t.data));
             if (a) setAnalytics(cleanAnalytics(a.data));
@@ -191,6 +267,14 @@ export default function ReauditGapsPage() {
             if (ti) setTradeIns(cleanItems(ti.data?.items, (x, id) => ({ id,
                 trade_in_title: safeStr(x.trade_in_title, 300),
                 estimated_difference: safeSigned(x.estimated_difference) })));
+            if (ir) setImportRuns(cleanItems(ir.data?.items, (x, id) => ({ id,
+                mode: safeStr(x.mode, 40), total: safeNum(x.total, 1e9),
+                valid: safeNum(x.valid, 1e9), invalid: safeNum(x.invalid, 1e9),
+                created: safeNum(x.created, 1e9), updated: safeNum(x.updated, 1e9),
+                created_at: safeStr(x.created_at, 64) })));
+            if (sr) setScheduledRenews(cleanItems(sr.data?.items, (x, id) => ({ id,
+                title: safeStr(x.title, 300), run_at: safeStr(x.run_at, 64),
+                status: safeStr(x.status, 40), error: safeStr(x.error, 200) })));
         } catch (e) { fail(e); }
     }, [cc, user]);
     useEffect(() => { load(); }, [load]);
@@ -400,9 +484,96 @@ export default function ReauditGapsPage() {
                             placeholder={tr("اسم المجموعة")} onChange={(e) => setCollectionTitle(e.target.value)} />
                         <button type="button" className={btnCls} onClick={createCollection}>{tr("إنشاء")}</button>
                     </div>
-                    <ul className="text-sm text-[var(--text)]">
-                        {collections.map((c) => <li key={c.id}>{c.title} ({(c.listings || []).length})</li>)}
+                    <ul className="text-sm text-[var(--text)] space-y-2">
+                        {collections.map((c) => (
+                            <li key={c.id} className="flex items-center justify-between gap-2">
+                                <span>{c.title} ({(c.listings || []).length})</span>
+                                <button type="button" className={btnCls} onClick={() => openCollection(c.id)}>{tr("عرض")}</button>
+                            </li>
+                        ))}
                     </ul>
+                    {collectionDetail ? (
+                        <div className="space-y-2" data-testid="collection-detail">
+                            <p className="text-sm font-bold text-[var(--text)]">{collectionDetail.title} · {collectionDetail.member_count}</p>
+                            <ul className="text-sm text-[var(--text)] space-y-1">
+                                {collectionDetail.listings.map((l) => (
+                                    <li key={l.id} className="flex items-center justify-between gap-2">
+                                        <span>{l.title || l.id}</span>
+                                        <button type="button" className={btnCls} onClick={() => removeCollectionItem(l.id)}>{tr("إزالة")}</button>
+                                    </li>
+                                ))}
+                            </ul>
+                            {collectionDetail.is_owner ? (
+                                <>
+                                    <button type="button" className={btnCls} onClick={inviteCollection}>{tr("رابط دعوة")}</button>
+                                    {invitePath ? <p className="text-sm text-[var(--text)] break-all" dir="ltr">{invitePath}</p> : null}
+                                    <ul className="text-sm text-[var(--text)] space-y-1">
+                                        {collectionDetail.member_ids.map((mid) => (
+                                            <li key={mid} className="flex items-center justify-between gap-2">
+                                                <span className="font-mono text-xs">{mid}</span>
+                                                <button type="button" className={btnCls} onClick={() => removeCollectionMember(mid)}>{tr("إزالة عضو")}</button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </>
+                            ) : (
+                                <button type="button" className={btnCls} onClick={leaveCollection}>{tr("مغادرة المجموعة")}</button>
+                            )}
+                        </div>
+                    ) : null}
+                </Section>
+            ) : null}
+
+            {user ? (
+                <Section title={tr("استيراد إعلانات جماعي للمعارض")} testId="import-runs">
+                    {importRuns.length === 0 ? (
+                        <p className="text-sm text-[var(--text-muted)]">{tr("لا توجد بيانات بعد")}</p>
+                    ) : (
+                        <ul className="text-sm text-[var(--text)] space-y-2">
+                            {importRuns.map((run) => (
+                                <li key={run.id} className="flex flex-wrap items-center justify-between gap-2">
+                                    <span>{run.mode} · {run.valid}/{run.total}
+                                        {run.invalid ? ` · ${tr("غير صالحة")}: ${run.invalid}` : ""}
+                                        {run.created_at ? ` · ${run.created_at.slice(0, 10)}` : ""}</span>
+                                    <button type="button" className={btnCls}
+                                        onClick={() => loadImportReport(run.id)}>{tr("عرض")}</button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {importReport ? (
+                        <div className="text-sm text-[var(--text)] space-y-1" data-testid="import-run-report">
+                            <p>{tr("صفوف صالحة")}: {importReport.valid} / {importReport.total}
+                                {" · "}{tr("تم الاستيراد")}: {importReport.created} / {importReport.updated}</p>
+                            {importReport.rows.filter((r) => r.errors.length).map((r, i) => (
+                                <p key={i} className="text-xs text-[var(--danger)]" dir="ltr">
+                                    {r.external_id}: {r.errors.join(", ")}
+                                </p>
+                            ))}
+                        </div>
+                    ) : null}
+                </Section>
+            ) : null}
+
+            {user ? (
+                <Section title={tr("أدوات البائع والبحث")} testId="scheduled-renews">
+                    {scheduledRenews.length === 0 ? (
+                        <p className="text-sm text-[var(--text-muted)]">{tr("لا توجد بيانات بعد")}</p>
+                    ) : (
+                        <ul className="text-sm text-[var(--text)] space-y-2">
+                            {scheduledRenews.map((row) => (
+                                <li key={row.id} className="flex flex-wrap items-center justify-between gap-2">
+                                    <span>{row.title || row.id} · {row.status}
+                                        {row.run_at ? ` · ${row.run_at.slice(0, 16).replace("T", " ")}` : ""}
+                                        {row.error ? ` · ${row.error}` : ""}</span>
+                                    {row.status === "scheduled" ? (
+                                        <button type="button" className={btnCls}
+                                            onClick={() => cancelScheduledRenew(row.id)}>{tr("إلغاء")}</button>
+                                    ) : null}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </Section>
             ) : null}
 
