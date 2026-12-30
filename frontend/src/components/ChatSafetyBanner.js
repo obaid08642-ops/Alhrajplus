@@ -74,6 +74,15 @@ export function safetyWarningCodes(message) {
     }
 }
 
+// S32a: always-on proactive note (the flagged banner below only
+// fires after a risky message arrives; deposit/payment-link scams
+// start before any flag). Same copy as the phone-reveal warning.
+export function ChatSafetyNote() {
+    return (
+        <p data-testid="chat-payment-safety-note" role="note" className="mx-3 mt-2 rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-[11px] leading-5 font-bold font-arabic text-[var(--warning)]">{tr("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</p>
+    );
+}
+
 export default function ChatSafetyBanner({ messages, currentUserId }) {
     const [dismissedFor, setDismissedFor] = useState(null);
     const [reportedFor, setReportedFor] = useState(null);

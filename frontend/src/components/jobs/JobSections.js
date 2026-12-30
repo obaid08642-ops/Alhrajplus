@@ -157,6 +157,21 @@ export function JobDetailSections({ listing, category, onApply }) {
     const [applicantsHasMore, setApplicantsHasMore] = useState(false);
     const [questions, setQuestions] = useState(() => normQuestionSlots(safeListing.screening_questions));
     const [savingQ, setSavingQ] = useState(false);
+    // S32c: free screening-question templates (fill an empty slot,
+    // employer edits, existing save route/max-2 law unchanged).
+    const [screeningTemplates, setScreeningTemplates] = useState([]);
+    useEffect(() => {
+        if (!isOwner || seeker) return undefined;
+        let active = true;
+        api.get("/ai/buying-agent/sectors/jobs")
+            .then(({ data }) => {
+                if (!active) return;
+                const rows = Array.isArray(data?.screening_templates)
+                    ? data.screening_templates.slice(0, 12).filter(isRecord) : [];
+                setScreeningTemplates(rows);
+            }).catch(() => {});
+        return () => { active = false; };
+    }, [isOwner, seeker]);
     const savingRef = useRef(false);
     useEffect(() => { setQuestions(normQuestionSlots(safeListing.screening_questions)); },
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -336,6 +351,22 @@ export function JobDetailSections({ listing, category, onApply }) {
                     </Link>
                     <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-1">{tr("أسئلة فرز للمتقدمين")}</h3>
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-2">{tr("سؤالان كحد أقصى — يجيب عنهما المتقدم قبل إرسال طلبه")}</p>
+                    {screeningTemplates.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mb-2" data-testid="screening-templates">
+                            {screeningTemplates.map((tpl) => (
+                                <button type="button" key={safeText(tpl.id, 64)}
+                                    onClick={() => setQuestions((q) => {
+                                        const next = [...q];
+                                        const slot = next.findIndex((v) => !safeText(v, 300));
+                                        if (slot >= 0) next[slot] = safeText(lang === "ar" ? tpl.question_ar : tpl.question_en, 300);
+                                        return next;
+                                    })}
+                                    className="rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-arabic font-bold text-[var(--text)] min-h-12">
+                                    {safeText(lang === "ar" ? tpl.label_ar : tpl.label_en, 80)}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                     <div className="space-y-2">
                         {[0, 1].map((i) => (
                             <input aria-label={tr("سؤال")} key={i} value={questions[i]} maxLength={300}
