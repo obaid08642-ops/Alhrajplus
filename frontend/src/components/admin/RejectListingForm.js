@@ -44,6 +44,9 @@ export default function RejectListingForm({ listingId, onDone, onCancel }) {
         setBusy(true); setError("");
         try {
             await api.post(`/admin/listings/${encodeURIComponent(id)}/reject`, {
+                // Canonical: server stores `reason` as moderation_reason
+                // shown to the seller; code/note kept for alias readers.
+                reason: `${tr(safeLabel(reasonCode))} — ${cleanNote}`.slice(0, 500),
                 reason_code: reasonCode, reason_note: cleanNote,
             });
         } catch (e) {

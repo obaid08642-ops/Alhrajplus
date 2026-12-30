@@ -5,6 +5,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import ReportDialog from "@/components/ReportDialog";
 
 // Public Replies — moderated public Q&A on a listing. Distinct from
 // comments: a question is addressed to the seller, only the seller
@@ -58,6 +59,7 @@ export default function PublicReplies({ listing }) {
     const [loadingMore, setLoadingMore] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [reportTarget, setReportTarget] = useState(null);
     const [questionText, setQuestionText] = useState("");
     const [clientId, setClientId] = useState("");
     const [busy, setBusy] = useState(false);
@@ -192,11 +194,10 @@ export default function PublicReplies({ listing }) {
     const unhide = (q) => act(q, (id) => api.post(`/listing-questions/${id}/unhide`));
     const remove = (q) => act(q, (id) => api.delete(`/listing-questions/${id}`));
     const removeAnswer = (q) => act(q, (id) => api.delete(`/listing-questions/${id}/answer`));
-    const report = (q, target) => act(q, async (id) => {
-        await api.post(`/listing-questions/${id}/report`,
-            { reason: "inappropriate_content", target });
-        toast.success(tr("تم استلام بلاغك"));
-    });
+    const report = (q, target) => {
+        const qid = safeId(q?.id);
+        if (qid) setReportTarget({ id: qid, target });
+    };
 
     const actionBtn = "inline-flex items-center gap-1 min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--text-muted)] hover:text-[var(--primary)]";
 
@@ -311,6 +312,22 @@ export default function PublicReplies({ listing }) {
                     )}
                 </div>
             )}
+            <ReportDialog open={!!reportTarget}
+                title={tr("الإبلاغ عن السؤال")} initialReason="offensive"
+                onClose={() => setReportTarget(null)}
+                onSubmit={async (reason, details) => {
+                    const target = reportTarget;
+                    if (!target?.id) throw new Error("question_id_missing");
+                    try {
+                        await api.post(
+                            `/listing-questions/${encodeURIComponent(target.id)}/report`,
+                            { reason, details, target: target.target });
+                        toast.success(tr("تم استلام بلاغك"));
+                    } catch (err) {
+                        toast.error(errText(err, tr("تعذر إرسال البلاغ")));
+                        throw err;
+                    }
+                }} />
         </div>
     );
 }

@@ -7,10 +7,13 @@ import { ReportTimeline, useDateFmt } from "@/components/seller/SellerOpsBits";
 import Pagination from "@/components/admin/Pagination";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 import {
-    REPORT_CATEGORY_LABELS, REPORT_OUTCOMES_FOR, REPORT_OUTCOME_LABELS,
+    REPORT_OUTCOMES_FOR, REPORT_OUTCOME_LABELS,
     REPORT_SEVERITY_LABELS, REPORT_STATUS_LABELS, isReportTerminal,
     labelKey,
 } from "@/lib/sellerOps";
+import {
+    reportReasonLabelKey, reportStatusLabelKey, reportOutcomeLabelKey,
+} from "@/lib/reportReasons";
 
 // Batch 3 slice B: admin report queue with closed-loop transitions
 // (POST /admin/reports/{id}/status). Every transition appends to the
@@ -19,8 +22,8 @@ import {
 // the reporter.
 
 const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-arabic font-bold";
-const TRANSITIONS = ["under_review", "action_taken", "no_violation"];
-const SLA_HOURS = { critical: 12, high: 24, medium: 72, low: 120 };
+const TRANSITIONS = ["reviewing", "actioned", "dismissed"];
+const SLA_HOURS = { critical: 12, high: 24, medium: 72, low: 168 };
 
 // safe-helpers-start
 const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
@@ -34,23 +37,27 @@ const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Dat
 // safe-helpers-end
 
 const SEVERITIES=["critical","high","medium","low"];
-const normReport=(r)=>{if(!isObj(r)||!safeId(r.id))return null;return{...r,id:safeId(r.id),target_type:["listing","user"].includes(r.target_type)?r.target_type:"",target_id:safeId(r.target_id),reporter_id:safeText(r.reporter_id,128),status:safeText(r.status,32),review_status:safeText(r.review_status,32),category:safeText(r.category,64),severity:SEVERITIES.includes(r.severity)?r.severity:"",outcome_code:safeText(r.outcome_code,64),reason:safeText(r.reason,2000),created_at:safeDate(r.created_at),sla_due_at:safeDate(r.sla_due_at)};};
-const normReports=(data,headers,page)=>{const rows=(Array.isArray(data)?data:Array.isArray(data?.items)?data.items:[]).map(normReport).filter(Boolean).slice(0,100);const raw=headers?.["x-total-count"];const headerTotal=(typeof raw==="string"&&raw.trim()!=="")||typeof raw==="number"?Number(raw):NaN;return{rows,total:Number.isFinite(headerTotal)?clampInt(headerTotal,0,1000000000,rows.length):clampInt(page,0,1000000,0)*PAGE_SIZE+rows.length};};
-const safeReportParams=(country,statusFilter,page)=>{const params={limit:PAGE_SIZE,skip:clampInt(page,0,1000000,0)*PAGE_SIZE};const cc=safeCountry(country);if(cc)params.country_code=cc;if(["open","closed"].includes(statusFilter))params.status=statusFilter;return params;};
+const deriveSeverity=(reason)=>reason==="scam"||reason==="prohibited_item"?"high":reason==="wrong_category"?"low":"medium";
+const normReport=(r)=>{if(!isObj(r)||!safeId(r.id))return null;const sev=SEVERITIES.includes(r.severity)?r.severity:deriveSeverity(safeText(r.reason,64));const created=safeDate(r.created_at);const sla=safeDate(r.sla_due_at)||(created?new Date(new Date(created).getTime()+(SLA_HOURS[sev]||72)*3600000).toISOString():"");return{...r,id:safeId(r.id),target_type:["listing","user","comment","question","message"].includes(r.target_type)?r.target_type:"",target_id:safeId(r.target_id),reporter_id:safeText(r.reporter_id,128),status:safeText(r.status,32),review_status:safeText(r.review_status,32),category:safeText(r.category,64),severity:sev,outcome_code:safeText(r.outcome_code,64),outcome:safeText(r.outcome,64),reason:safeText(r.reason,2000),details:safeText(r.details,2000),created_at:created,sla_due_at:sla};};
+const normReports=(data,headers,page)=>{const rows=(Array.isArray(data)?data:Array.isArray(data?.items)?data.items:[]).map(normReport).filter(Boolean).slice(0,1000);const raw=headers?.["x-total-count"];const headerTotal=(typeof raw==="string"&&raw.trim()!=="")||typeof raw==="number"?Number(raw):NaN;return{rows,total:Number.isFinite(headerTotal)?clampInt(headerTotal,0,1000000000,rows.length):clampInt(page,0,1000000,0)*PAGE_SIZE+rows.length};};
+const safeReportParams=(country,status,page,limit=PAGE_SIZE)=>{const params={limit,skip:clampInt(page,0,1000000,0)*PAGE_SIZE};const cc=safeCountry(country);if(cc)params.country_code=cc;if(["open","reviewing","actioned","dismissed"].includes(status))params.status=status;return params;};
+// UI filters are buckets over canonical statuses: open bucket =
+// open+reviewing, closed bucket = actioned+dismissed. Fetching the
+// canonical statuses (never status=closed) keeps the filter working
+// against the server contract.
+const FILTER_STATUSES={open:["open","reviewing"],closed:["actioned","dismissed"]};
 
 function publicStatus(r) {
-    // Mirror backend report_public_status: a bare close (status
-    // closed, non-terminal review_status) is closed, not received.
     const review = safeText(r?.review_status, 32);
-    if (["action_taken", "no_violation"].includes(review)) {
-        return review;
+    const status = safeText(r?.status, 32);
+    for (const v of [status, review]) {
+        if (Object.prototype.hasOwnProperty.call(REPORT_STATUS_LABELS, v)) return v;
     }
-    if (r?.status === "closed" || review === "closed") return "closed";
-    return Object.prototype.hasOwnProperty.call(REPORT_STATUS_LABELS, review) ? review : "received";
+    return "open";
 }
 
 function TransitionForm({ report, onDone }) {
-    const [status, setStatus] = useState("under_review");
+    const [status, setStatus] = useState("reviewing");
     const [outcome, setOutcome] = useState("");
     const [severity, setSeverity] = useState("");
     const [note, setNote] = useState("");
@@ -70,6 +77,7 @@ function TransitionForm({ report, onDone }) {
                 outcome_code: outcome || undefined,
                 severity: severity || undefined,
                 note: note.trim().slice(0, 500) || undefined,
+                reason: note.trim().slice(0, 500) || undefined,
             });
             try { onDone?.(); } catch { /* reload handles its own errors */ }
         } catch (e) {
@@ -85,7 +93,7 @@ function TransitionForm({ report, onDone }) {
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 <select data-testid={`report-status-${report.id}`} value={status}
                     aria-label={tr("الحالة")}
-                    onChange={(e) => { setStatus(TRANSITIONS.includes(e.target.value) ? e.target.value : "under_review"); setOutcome(""); }}
+                    onChange={(e) => { setStatus(TRANSITIONS.includes(e.target.value) ? e.target.value : "reviewing"); setOutcome(""); }}
                     className={selectCls}>
                     {TRANSITIONS.map((s) => (
                         <option key={s} value={s}>{tr(REPORT_STATUS_LABELS[s] || s)}</option>
@@ -140,12 +148,37 @@ export default function ReportsPanel({ country = "ALL" }) {
         const seq = ++loadSeq.current;
         setLoading(true); setError("");
         try {
-            const { data, headers } = await api.get("/admin/reports", { params: safeReportParams(country, statusFilter, page) });
+            const statuses = FILTER_STATUSES[statusFilter] || [""];
+            // Bucket filters fetch each canonical status with enough
+            // rows to fill the requested page, then merge by date.
+            const fetchLimit = statuses.length > 1
+                ? PAGE_SIZE * (clampInt(page, 0, 1000, 0) + 1) : PAGE_SIZE;
+            const pages = await Promise.all(statuses.map((st) =>
+                api.get("/admin/reports", {
+                    params: safeReportParams(country, st,
+                        statuses.length > 1 ? 0 : page, fetchLimit),
+                })));
             if (seq !== loadSeq.current) return;
-            // Honest total from the server header; page length
-            // is only a fallback for an older backend.
-            const norm = normReports(data, headers, page);
-            setReports(norm.rows); setTotal(norm.total);
+            if (statuses.length === 1) {
+                const norm = normReports(pages[0].data, pages[0].headers, page);
+                // Server total may ride in the body instead of a header.
+                const bodyTotal = clampInt(pages[0].data?.total, 0, 1000000000, -1);
+                setReports(norm.rows);
+                setTotal(bodyTotal >= 0 ? bodyTotal : norm.total);
+            } else {
+                const merged = pages.flatMap(({ data }) =>
+                    normReports(data, {}, 0).rows)
+                    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+                const start = clampInt(page, 0, 1000000, 0) * PAGE_SIZE;
+                const totals = pages.map(({ data, headers }) => {
+                    const bodyTotal = clampInt(data?.total, 0, 1000000000, -1);
+                    return bodyTotal >= 0 ? bodyTotal
+                        : normReports(data, headers, 0).total;
+                });
+                setReports(merged.slice(start, start + PAGE_SIZE));
+                setTotal(Math.max(merged.length,
+                    totals.reduce((a, b) => a + b, 0)));
+            }
         } catch (e) {
             if (seq !== loadSeq.current) return;
             setReports([]); setTotal(0);
@@ -190,9 +223,9 @@ export default function ReportsPanel({ country = "ALL" }) {
                 const overdue = !terminal && r.sla_due_at
                     && new Date(r.sla_due_at).getTime() < Date.now();
                 const statusKey = labelKey(REPORT_STATUS_LABELS, status);
-                const categoryKey = labelKey(REPORT_CATEGORY_LABELS, r.category);
+                const categoryKey = reportReasonLabelKey(r.reason);
                 const severityKey = labelKey(REPORT_SEVERITY_LABELS, r.severity);
-                const outcomeKey = labelKey(REPORT_OUTCOME_LABELS, r.outcome_code);
+                const outcomeKey = reportOutcomeLabelKey(r);
                 const timelineReport = {
                     ...r, status, overdue,
                     sla_target_hours: SEVERITIES.includes(r.severity) ? SLA_HOURS[r.severity] : 72,
@@ -204,7 +237,7 @@ export default function ReportsPanel({ country = "ALL" }) {
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
                                     <span className={`${chip} ${r.target_type === "listing" ? "bg-[var(--primary)]/15 text-[var(--primary)]" : "bg-[var(--accent)]/15 text-[var(--accent)]"}`}>
-                                        {r.target_type === "listing" ? tr("إعلان") : r.target_type === "user" ? tr("مستخدم") : r.target_type}
+                                        {r.target_type === "listing" ? tr("إعلان") : r.target_type === "user" ? tr("مستخدم") : r.target_type === "comment" ? tr("تعليق") : r.target_type === "question" ? tr("سؤال") : r.target_type === "message" ? tr("رسالة") : tr("بلاغ")}
                                     </span>
                                     <span className={`${chip} ${terminal ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
                                         {statusKey ? tr(statusKey) : status}
@@ -215,6 +248,11 @@ export default function ReportsPanel({ country = "ALL" }) {
                                             {tr("الخطورة")}: {tr(severityKey)}
                                         </span>
                                     )}
+                                    {r.sla_due_at && (
+                                        <span className={`${chip} bg-[var(--surface-elevated)] text-[var(--text-muted)]`} data-testid={`admin-report-sla-${r.id}`}>
+                                            {tr("الموعد المستهدف")}: {fmt(r.sla_due_at, true)}
+                                        </span>
+                                    )}
                                     {overdue && (
                                         <span className={`${chip} bg-[var(--danger)]/15 text-[var(--danger)]`} data-testid={`admin-report-overdue-${r.id}`}>
                                             {tr("تجاوز الموعد المستهدف")}
@@ -223,7 +261,7 @@ export default function ReportsPanel({ country = "ALL" }) {
                                     <span className="font-arabic font-bold text-sm text-[var(--text)]">#{String(r.target_id || "").slice(0, 8)}</span>
                                     <span className="text-xs text-[var(--text-muted)] font-arabic-body">{fmt(r.created_at, true)}</span>
                                 </div>
-                                <div className="text-xs text-[var(--text)] font-arabic-body mt-1 line-clamp-1">{tr("السبب")}: {r.reason || "—"}</div>
+                                <div className="text-xs text-[var(--text)] font-arabic-body mt-1 line-clamp-1">{tr("السبب")}: {categoryKey ? tr(categoryKey) : "—"}{r.details ? ` — ${r.details}` : ""}</div>
                                 {outcomeKey && (
                                     <div className="text-xs font-arabic font-bold text-[var(--text)] mt-0.5">{tr("النتيجة")}: {tr(outcomeKey)}</div>
                                 )}
@@ -235,7 +273,7 @@ export default function ReportsPanel({ country = "ALL" }) {
                         </div>
                         {isOpen && (
                             <div className="px-4 pb-4 pt-3 border-t border-[var(--border)] space-y-3 text-xs font-arabic-body bg-[var(--surface-elevated)]">
-                                <div><b>{tr("السبب الكامل:")}</b> {r.reason || "—"}</div>
+                                <div><b>{tr("السبب الكامل:")}</b> {categoryKey ? tr(categoryKey) : "—"}{r.details ? ` — ${r.details}` : ""}</div>
                                 <div><b>{tr("المُبلِّغ ID:")}</b> {String(r.reporter_id || "").slice(0, 12)}…</div>
                                 <div><b>{tr("الهدف ID:")}</b> {r.target_id}</div>
                                 <ReportTimeline report={timelineReport} />

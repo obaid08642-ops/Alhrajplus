@@ -16,9 +16,9 @@ import AdminLoadError from "@/components/admin/AdminLoadError";
 const PAGE_SIZE = 50;
 const STATUSES = [
     ["pending", "بانتظار المراجعة"], // i18n-data: tr() key
-    ["accepted", "مقبول"], // i18n-data: tr() key
+    ["approved", "مقبول"], // i18n-data: tr() key
     ["rejected", "مرفوض"], // i18n-data: tr() key
-    ["all", "الكل"], // i18n-data: tr() key
+    ["", "الكل"], // i18n-data: tr() key
 ];
 const STATUS_LABELS = Object.fromEntries(STATUSES);
 
@@ -33,8 +33,8 @@ const safeCountry=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";re
 const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():"";}const s=safeText(v,64).trim();return s&&Number.isFinite(Date.parse(s))?s:"";};
 // safe-helpers-end
 
-const APPEAL_STATUSES=["pending","accepted","rejected"];
-const normAppeal=(a)=>{if(!isObj(a)||!safeId(a.id))return null;return{id:safeId(a.id),status:APPEAL_STATUSES.includes(a.status)?a.status:"",country_code:safeCountry(a.country_code),created_at:safeDate(a.created_at),user_id:safeText(a.user_id,128),event_key:safeText(a.event_key,128),reason:safeText(a.reason,1000),decision_note:safeText(a.decision_note,1000)};};
+const APPEAL_STATUSES=["pending","approved","rejected"];
+const normAppeal=(a)=>{if(!isObj(a)||!safeId(a.id))return null;return{id:safeId(a.id),status:APPEAL_STATUSES.includes(a.status)?a.status:"",country_code:safeCountry(a.country_code),created_at:safeDate(a.created_at),user_id:safeText(a.user_id,128),event_key:safeText(a.event_key,128),reason:safeText(a.reason,1000),decision_note:safeText(a.decision_note,1000)||safeText(a.decision_reason,1000)};};
 const normAppeals=(d)=>({items:(Array.isArray(d?.items)?d.items:[]).map(normAppeal).filter(Boolean).slice(0,100),total:clampInt(d?.total,0,1000000000,0)});
 const safeQueueParams=(status,country,page)=>{const params={status:STATUSES.some(([v])=>v===status)?status:"pending",limit:PAGE_SIZE,offset:clampInt(page,0,1000000,0)*PAGE_SIZE};const cc=safeCountry(country);if(cc)params.country_code=cc;return params;};
 
@@ -44,18 +44,19 @@ function DecisionForm({ appeal, onDone }) {
     const [error, setError] = useState("");
     const busyRef = useRef(false);
     const decide = async (decision) => {
-        if (!APPEAL_STATUSES.slice(1).includes(decision) || !safeId(appeal?.id) || busyRef.current) return;
-        // Server contract: decision approve|reject + required reason.
+        // Server contract (S08): decision approve|reject + required
+        // reason; S07: explicit confirmation naming the reason.
+        if (!["approve", "reject"].includes(decision) || !safeId(appeal?.id) || busyRef.current) return;
         const reason = note.trim().slice(0, 500);
-        if (!reason) { setError(tr("ملاحظة القرار مطلوبة كسبب للحسم")); return; }
+        if (!reason) { setError(tr("سبب القرار مطلوب")); return; }
         let ok = false;
-        try { ok = await confirmDialog(`${decision === "accepted" ? tr("تأكيد قبول الاعتراض") : tr("تأكيد رفض الاعتراض")}؟\n${tr("السبب")}: ${reason}`); } catch (_) { return; }
+        try { ok = await confirmDialog(`${decision === "approve" ? tr("تأكيد قبول الاعتراض") : tr("تأكيد رفض الاعتراض")}؟\n${tr("السبب")}: ${reason}`); } catch (_) { return; }
         if (!ok || busyRef.current) return;
         busyRef.current = true;
         setBusy(true); setError("");
         try {
             await api.put(`/admin/seriousness-appeals/${encodeURIComponent(appeal.id)}`, {
-                decision: decision === "accepted" ? "approve" : "reject",
+                decision,
                 reason, note: reason,
             });
             try { onDone?.(); } catch { /* reload handles its own errors */ }
@@ -66,19 +67,19 @@ function DecisionForm({ appeal, onDone }) {
     return (
         <div className="flex flex-wrap items-center gap-2">
             <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 500))}
-                maxLength={500} placeholder={tr("ملاحظة القرار")}
-                aria-label={tr("ملاحظة القرار")}
+                maxLength={500} placeholder={tr("سبب القرار")}
+                aria-label={tr("سبب القرار")}
                 data-testid={`seriousness-note-${appeal.id}`}
                 className="flex-1 min-w-0 min-h-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" />
             <button type="button" disabled={busy}
                 data-testid={`seriousness-accept-${appeal.id}`}
-                onClick={() => decide("accepted")}
+                onClick={() => decide("approve")}
                 className="rounded-full bg-[var(--success)] text-white px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
                 {tr("قبول الاعتراض")}
             </button>
             <button type="button" disabled={busy}
                 data-testid={`seriousness-reject-${appeal.id}`}
-                onClick={() => decide("rejected")}
+                onClick={() => decide("reject")}
                 className="rounded-full bg-[var(--danger)] text-white px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
                 {tr("رفض الاعتراض")}
             </button>

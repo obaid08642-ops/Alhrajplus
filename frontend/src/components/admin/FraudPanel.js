@@ -20,12 +20,17 @@ const errText=(e,fb)=>safeText(e?.response?.data?.detail,300)||fb;
 
 const normBreakdown=(v)=>safeList(v,20).map((b)=>({label_ar:safeText(b.label_ar,120),value:safeText(b.value,64),points:safeNum(b.points,0,100000)}));
 const normAlerts=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};return{total:safeNum(o.total),items:safeList(o.items,50).map((i)=>({user_id:safeId(i.user_id),score:safeNum(i.score,0,100000),name:safeText(i.name,120),country_code:/^[A-Z]{2}$/.test(safeText(i.country_code,2))?safeText(i.country_code,2):"",level:safeText(i.level,32),breakdown:normBreakdown(i.breakdown)})).filter((i)=>i.user_id)};};
-const normTrace=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};const u=o.user&&typeof o.user==="object"?o.user:{};const sc=o.score&&typeof o.score==="object"?o.score:{};const ac=o.activity&&typeof o.activity==="object"?o.activity:{};return{user:{id:safeId(u.id),name:safeText(u.name,120)},score:{score:safeNum(sc.score,0,100000),level:safeText(sc.level,32),breakdown:normBreakdown(sc.breakdown)},activity:{listings_total:safeNum(ac.listings_total),messages_sent:safeNum(ac.messages_sent)},block_events:safeList(o.block_events,500),listings:safeList(o.listings,10).map((l)=>({id:safeId(l.id),title:safeText(l.title,200),status:safeText(l.status,32),moderation:safeText(l.moderation,32),country_code:/^[A-Z]{2}$/.test(safeText(l.country_code,2))?safeText(l.country_code,2):""})),chat_metadata:safeList(o.chat_metadata,10).map((m)=>({id:safeId(m.id),ts:safeText(m.ts,40),safety_warning_codes:safeCodes(m.safety_warning_codes)})),appeals:safeList(o.appeals,20).map((a)=>({id:safeId(a.id),status:safeText(a.status,32),codes:safeCodes(a.codes)})).filter((a)=>a.id)};};
+const normTrace=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};const u=o.user&&typeof o.user==="object"?o.user:{};const sc=o.score&&typeof o.score==="object"?o.score:{};const ac=o.activity&&typeof o.activity==="object"?o.activity:{};return{user:{id:safeId(u.id),name:safeText(u.name,120)},score:{score:safeNum(sc.score,0,100000),level:safeText(sc.level,32),breakdown:normBreakdown(sc.breakdown)},activity:{listings_total:safeNum(ac.listings_total),messages_sent:safeNum(ac.messages_sent)},block_events:safeList(o.block_events,500),listings:safeList(o.listings,10).map((l)=>({id:safeId(l.id),title:safeText(l.title,200),status:safeText(l.status,32),moderation:safeText(l.moderation,32),country_code:/^[A-Z]{2}$/.test(safeText(l.country_code,2))?safeText(l.country_code,2):""})),chat_metadata:safeList(o.chat_metadata,10).map((m)=>({id:safeId(m.id),ts:safeText(m.ts,40),safety_warning_codes:safeCodes(m.safety_warning_codes)})),appeals:safeList(o.appeals,20).map((a)=>({id:safeId(a.id),status:safeText(a.status,32),codes:safeCodes(a.codes),kind:safeText(a.kind,32)})).filter((a)=>a.id)};};
 export default function FraudPanel({ country }) {
     const [reason, setReason] = useState("");
     const [alerts, setAlerts] = useState(null);
     const [trace, setTrace] = useState(null);
     const [busy, setBusy] = useState(false);
+    // Explicit per-appeal opt-in: approving a fraud appeal lifts
+    // the account ban ONLY when the admin ticks this box; the
+    // request then carries lift_ban:true, otherwise the field
+    // is omitted entirely (backend default = ban stays).
+    const [liftBan, setLiftBan] = useState({});
     const busyRef = useRef(false);
     const seqRef = useRef(0);
 
@@ -73,15 +78,17 @@ export default function FraudPanel({ country }) {
 
     const decideAppeal = async (appealId, decision) => {
         const id = safeId(appealId);
-        if (!id || !["approved", "rejected"].includes(decision) || needReason() || busyRef.current) return;
+        if (!id || !["approve", "reject"].includes(decision) || needReason() || busyRef.current) return;
         let ok = false;
-        try { ok = await confirmDialog(`${decision === "approved" ? tr("تأكيد قبول طلب المراجعة") : tr("تأكيد رفض طلب المراجعة")}؟\n${tr("السبب")}: ${reason.trim().slice(0, 500)}`); } catch (_) { return; }
+        try { ok = await confirmDialog(`${decision === "approve" ? tr("تأكيد قبول طلب المراجعة") : tr("تأكيد رفض طلب المراجعة")}؟\n${tr("السبب")}: ${reason.trim().slice(0, 500)}${decision === "approve" && liftBan[id] === true ? `\n${tr("رفع حظر الحساب أيضاً عند القبول")}` : ""}`); } catch (_) { return; }
         if (!ok || busyRef.current) return;
         busyRef.current = true; setBusy(true);
         const seq = ++seqRef.current;
         try {
             await api.post(`/admin/fraud/appeals/${encodeURIComponent(id)}/decide`, {
                 decision, reason: reason.trim().slice(0, 500),
+                ...(decision === "approve" && liftBan[id] === true
+                    ? { lift_ban: true } : {}),
             });
             toast.success(tr("تم حسم طلب المراجعة"));
             if (trace?.user?.id) {
@@ -179,14 +186,26 @@ export default function FraudPanel({ country }) {
                             </div>
                         ))}
                     </div>
-                    {(trace.appeals || []).filter((a) => a.status === "open" || a.status === "pending").map((a) => (
+                    {(trace.appeals || []).filter((a) => ["pending", "open"].includes(a.status)).map((a) => (
                         <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-arabic-body">
-                            <span>{tr("طلب مراجعة حظر محادثة")}: {(a.codes || []).join(", ")}</span>
-                            <button type="button" disabled={busy} onClick={() => decideAppeal(a.id, "approved")}
+                            <span>{a.kind === "fraud" ? tr("اشتباه احتيال") : tr("طلب مراجعة حظر محادثة")}: {(a.codes || []).join(", ")}</span>
+                            {a.kind === "fraud" && (
+                            <label className="inline-flex items-center gap-1.5 min-h-[48px] font-arabic font-bold">
+                                <input
+                                    type="checkbox"
+                                    data-testid={`fraud-lift-ban-${a.id}`}
+                                    checked={liftBan[a.id] === true}
+                                    disabled={busy}
+                                    onChange={(e) => setLiftBan((prev) => ({ ...prev, [a.id]: e.target.checked }))}
+                                />
+                                {tr("رفع حظر الحساب أيضاً عند القبول")}
+                            </label>
+                            )}
+                            <button type="button" disabled={busy} onClick={() => decideAppeal(a.id, "approve")}
                                 className="rounded-full bg-emerald-600 text-white px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">
                                 {tr("قبول (خطأ إيجابي)")}
                             </button>
-                            <button type="button" disabled={busy} onClick={() => decideAppeal(a.id, "rejected")}
+                            <button type="button" disabled={busy} onClick={() => decideAppeal(a.id, "reject")}
                                 className="rounded-full bg-red-600 text-white px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">
                                 {tr("رفض")}
                             </button>

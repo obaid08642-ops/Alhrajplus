@@ -4,6 +4,7 @@ import { ShieldAlert, Flag, X } from "lucide-react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
+import { parseChatBlockedError, chatAppealPayload } from "@/lib/reportReasons";
 
 // Slice B (competitor gap batch 1): chat scam-warning banner.
 // The server flags risky incoming messages (safety_warnings on the
@@ -122,7 +123,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
         try {
             await api.post(
                 `/chat/messages/${encodeURIComponent(latestId)}/report`,
-                { reason: `scam_safety_warning:${flagged.codes.join(",")}` });
+                { reason: "scam", details: `safety_warning:${flagged.codes.join(",")}` });
             if (mountedRef.current) setReportedFor(latestId);
             try { toast.success(tr("تم استلام بلاغك")); } catch (_) {}
         } catch (_) {
@@ -213,14 +214,11 @@ function safeBlockedCodes(codes) {
 }
 
 export function parseChatBlocked(error) {
-    try {
-        const detail = error?.response?.data?.detail;
-        if (!detail || typeof detail !== "object" || Array.isArray(detail)
-            || detail.code !== "chat_message_blocked") return null;
-        return { ...detail, blocked_codes: safeBlockedCodes(detail.blocked_codes) };
-    } catch (_) {
-        return null;
-    }
+    // Flat production body {detail, code, blocked_codes} and the
+    // legacy nested {detail:{code,blocked_codes}} both parse.
+    const parsed = parseChatBlockedError(error);
+    if (!parsed) return null;
+    return { ...parsed, blocked_codes: safeBlockedCodes(parsed.blocked_codes) };
 }
 
 export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss }) {
@@ -247,10 +245,8 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
         appealBusyRef.current = true;
         setAppealState("busy");
         try {
-            await api.post("/chat/safety/appeal", {
-                text: safeDraft,
-                receiver_id: safeReceiverId,
-            });
+            await api.post("/chat/safety/appeal",
+                chatAppealPayload(blocked, safeDraft, safeReceiverId));
             if (mountedRef.current) setAppealState("sent");
             try { toast.success(tr("تم إرسال طلب المراجعة — لم تُرسل الرسالة")); } catch (_) {}
         } catch (_) {
@@ -273,7 +269,9 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                         {tr("لم تُرسل الرسالة: محتوى محظور في المحادثة")}
                     </div>
                     <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-0.5">
-                        {tr("عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.")}
+                        {typeof blocked.reason_ar === "string" && blocked.reason_ar
+                            ? blocked.reason_ar.slice(0, 500)
+                            : tr("عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.")}
                     </p>
                     <div className="flex flex-wrap gap-1.5 mt-2">
                         {blockedCodes.map((code) => (
@@ -306,6 +304,16 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                             {tr("اقرأ إرشادات السلامة")}
                         </Link>
                     </div>
+                    {appealState === "sent" && (
+                        <p className="text-xs font-arabic font-bold text-[var(--success)] mt-2" role="status" data-testid="chat-blocked-appeal-result">
+                            {tr("تم إرسال طلب المراجعة — لم تُرسل الرسالة")}
+                        </p>
+                    )}
+                    {appealState === "error" && (
+                        <p className="text-xs font-arabic font-bold text-[var(--danger)] mt-2" role="alert" data-testid="chat-blocked-appeal-error">
+                            {tr("تعذر إرسال طلب المراجعة")}
+                        </p>
+                    )}
                 </div>
                 <button
                     type="button"

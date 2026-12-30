@@ -5,6 +5,7 @@ import api, { formatApiError } from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
 import { confirmDialog } from "@/lib/appDialog";
+import { REPORT_REASONS, REPORT_REASON_LABELS, normalizeReportReason } from "@/lib/reportReasons";
 
 // New server contract prices in minor units (*_minor, x100) with major
 // aliases (starting_bid/current_bid/min_increment/buy_now_price); the UI
@@ -157,8 +158,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
 
     const submitReport = async () => {
         if (!user) { onLogin?.(); return; }
-        const reason = ["scam", "spam", "other"].includes(reportReason)
-            ? reportReason : "other";
+        const reason = normalizeReportReason(reportReason);
         setErr(""); setNotice(""); setBusy(true);
         try {
             await api.post(`/auctions/${listing.id}/report`,
@@ -264,11 +264,11 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                     {showReport && (
                         <div className="mt-2 space-y-2 rounded-2xl bg-[var(--surface-elevated)] p-3">
                             <div className="flex flex-wrap gap-1.5">
-                                {[["scam", tr("احتيال")], ["spam", tr("إزعاج / سبام")], ["other", tr("أخرى")]].map(([key, label]) => (
+                                {REPORT_REASONS.map((key) => { const label = tr(REPORT_REASON_LABELS[key]); return (
                                     <button key={key} type="button" data-testid={`auction-report-reason-${key}`} aria-pressed={reportReason === key} onClick={() => setReportReason(key)} className={`px-3 py-1.5 rounded-full text-xs font-arabic font-bold border ${reportReason === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "border-[var(--border)] text-[var(--text)]"}`}>
                                         {label}
                                     </button>
-                                ))}
+                                ); })}
                             </div>
                             <textarea aria-label={tr("تفاصيل")} data-testid="auction-report-details" value={reportDetails} onChange={(e) => setReportDetails(e.target.value.slice(0, 1000))} placeholder={`${tr("تفاصيل")} (${tr("اختياري")})`} rows={2} className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                             <button type="button" data-testid="auction-report-submit" onClick={submitReport} disabled={busy} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50">

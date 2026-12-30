@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from "react";
+import { tr } from "@/contexts/I18nContext";
+import {
+    REPORT_REASONS, REPORT_REASON_LABELS, normalizeReportReason,
+} from "@/lib/reportReasons";
+
+// S08-C: one confirm + canonical reason + optional details dialog for
+// every web report entry point (listing/user/comment/question/
+// message). onSubmit(reason, details) must throw on failure: the
+// dialog stays open and shows the error instead of silent success.
+export default function ReportDialog({
+    open, title, initialReason = "other", onClose, onSubmit,
+}) {
+    const [reason, setReason] = useState(() => normalizeReportReason(initialReason));
+    const [details, setDetails] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const busyRef = useRef(false);
+
+    useEffect(() => {
+        if (open) {
+            setReason(normalizeReportReason(initialReason));
+            setDetails("");
+            setError("");
+        }
+    }, [open, initialReason]);
+
+    if (!open) return null;
+
+    const submit = async (e) => {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (busyRef.current || typeof onSubmit !== "function") return;
+        busyRef.current = true;
+        setBusy(true); setError("");
+        try {
+            await onSubmit(normalizeReportReason(reason),
+                details.trim().slice(0, 1000));
+            if (typeof onClose === "function") onClose();
+        } catch (err) {
+            const detail = err?.response?.data?.detail;
+            setError(typeof detail === "string" && detail
+                && !/^[a-z0-9_]+$/.test(detail)
+                ? detail.slice(0, 300) : tr("تعذر إرسال البلاغ"));
+        } finally {
+            busyRef.current = false;
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog" aria-modal="true" aria-label={title || tr("إبلاغ")}
+            data-testid="report-dialog">
+            <form onSubmit={submit}
+                className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
+                <div className="flex items-center justify-between mb-4">
+                    <h2 className="font-black text-lg text-[var(--text)]">
+                        {title || tr("إبلاغ")}
+                    </h2>
+                    <button type="button" disabled={busy}
+                        onClick={() => { if (typeof onClose === "function") onClose(); }}
+                        className="text-[var(--text-muted)] text-xl min-w-12 min-h-12"
+                        aria-label={tr("إغلاق")}>×</button>
+                </div>
+                <label className="block text-xs font-bold text-[var(--text)] mb-1">
+                    {tr("اختر سبب الإبلاغ")}
+                </label>
+                <select aria-label={tr("اختر سبب الإبلاغ")} value={reason}
+                    data-testid="report-reason-select"
+                    onChange={(e) => setReason(normalizeReportReason(e.target.value))}
+                    className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 min-h-12 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3">
+                    {REPORT_REASONS.map((code) => (
+                        <option key={code} value={code}>
+                            {tr(REPORT_REASON_LABELS[code])}
+                        </option>
+                    ))}
+                </select>
+                <label className="block text-xs font-bold text-[var(--text)] mb-1">
+                    {tr("تفاصيل")} ({tr("اختياري")})
+                </label>
+                <textarea aria-label={tr("تفاصيل")} value={details}
+                    data-testid="report-details-input" rows={3} maxLength={1000}
+                    onChange={(e) => setDetails(e.target.value.slice(0, 1000))}
+                    placeholder={tr("تفاصيل")}
+                    className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3" />
+                {error && (
+                    <p className="text-xs font-arabic-body text-[var(--danger)] mb-3"
+                        role="alert" data-testid="report-dialog-error">{error}</p>
+                )}
+                <div className="flex gap-2">
+                    <button type="submit" disabled={busy}
+                        data-testid="report-submit-btn"
+                        className="flex-1 bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 min-h-12 font-black disabled:opacity-60">
+                        {busy ? tr("جارٍ الإرسال...") : tr("إرسال البلاغ")}
+                    </button>
+                    <button type="button" disabled={busy}
+                        onClick={() => { if (typeof onClose === "function") onClose(); }}
+                        className="rounded-xl px-4 py-3 min-h-12 font-bold border border-[var(--border)] text-[var(--text)] disabled:opacity-60">
+                        {tr("إلغاء")}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}

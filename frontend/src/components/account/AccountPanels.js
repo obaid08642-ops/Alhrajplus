@@ -6,6 +6,8 @@ import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import ReportDialog from "@/components/ReportDialog";
+import { blockedByMeOf } from "@/lib/reportReasons";
 
 // Phase 4 slice 4W-web: account surfaces for backend routes that had no
 // web UI (price alerts, sessions, voice-call
@@ -486,7 +488,7 @@ export function BlockStatusBanner({ userId, onStatus }) {
         setBlocked(null);
         if (!isRecord(user) || !uid || selfId === uid) { setBlocked(false); return; }
         let cancelled = false;
-        api.get(`/blocks/${encodeURIComponent(uid)}/status`).then(({ data }) => { if (!cancelled) { const b = isRecord(data) && data.blocked === true; setBlocked(b); if (typeof onStatus === "function") onStatus(b); } })
+        api.get(`/blocks/${encodeURIComponent(uid)}/status`).then(({ data }) => { if (!cancelled) { const b = blockedByMeOf(data); setBlocked(b); if (typeof onStatus === "function") onStatus(b); } })
             .catch(() => { if (!cancelled) setBlocked(null); });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -521,7 +523,7 @@ export function BlockToggleButton({ userId }) {
         setBlocked(null);
         if (!isRecord(user) || !uid || selfId === uid) { setBlocked(false); return; }
         let cancelled = false;
-        api.get(`/blocks/${encodeURIComponent(uid)}/status`).then(({ data }) => { if (!cancelled) setBlocked(isRecord(data) && data.blocked === true); })
+        api.get(`/blocks/${encodeURIComponent(uid)}/status`).then(({ data }) => { if (!cancelled) setBlocked(blockedByMeOf(data)); })
             .catch(() => { if (!cancelled) setBlocked(null); });
         return () => { cancelled = true; };
     }, [user, uid]);
@@ -547,5 +549,32 @@ export function BlockToggleButton({ userId }) {
             className="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-300/60 text-red-600 font-arabic font-bold text-sm disabled:opacity-50 min-h-12">
             {blocked ? tr("إلغاء الحظر") : tr("حظر")}
         </button>
+    );
+}
+
+/* S08-C: web report-user entry (was missing). Canonical reason +
+   optional details via ReportDialog; failure stays visible. */
+export function ReportUserButton({ userId }) {
+    const { user } = useAuth();
+    const [open, setOpen] = useState(false);
+    const uid = safeId(userId);
+    const selfId = safeId(user?.id);
+    if (!isRecord(user) || !uid || selfId === uid) return null;
+    return (
+        <>
+            <button type="button" onClick={() => setOpen(true)}
+                data-testid="report-user-btn"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-300/60 text-red-600 font-arabic font-bold text-sm min-h-12">
+                {tr("الإبلاغ عن المستخدم")}
+            </button>
+            <ReportDialog open={open} title={tr("الإبلاغ عن المستخدم")}
+                initialReason="scam" onClose={() => setOpen(false)}
+                onSubmit={async (reason, details) => {
+                    await api.post("/reports", {
+                        target_type: "user", target_id: uid, reason, details,
+                    });
+                    toast.success(tr("تم استلام بلاغك"));
+                }} />
+        </>
     );
 }
