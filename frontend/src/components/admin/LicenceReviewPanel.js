@@ -77,7 +77,7 @@ function LicenceRow({ item, onDone }) {
                     {item.name || item.user_id}
                 </span>
                 {statusKey && (
-                    <span className={`${chip} ${item.status === "pending" ? "bg-[var(--warning)]/15 text-[var(--warning)]" : item.status === "approved" ? "bg-emerald-500/15 text-emerald-600" : "bg-red-500/15 text-red-500"}`}>
+                    <span className={`${chip} ${item.status === "pending" ? "bg-[var(--warning)]/15 text-[var(--warning)]" : item.status === "approved" ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--danger)]/15 text-[var(--danger)]"}`}>
                         {tr(statusKey)}
                     </span>
                 )}
@@ -122,6 +122,7 @@ function LicenceRow({ item, onDone }) {
                         className="w-24 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none text-sm" />
                 </label>
             </div>
+            {error && <AdminLoadError message={error} onRetry={load} testId="licence-load-error" />}
             <div className="flex flex-col sm:flex-row gap-2">
                 <input aria-label={tr("مرجع إثبات الترخيص")} value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)}
                     maxLength={200} placeholder={tr("مرجع إثبات الترخيص")}
@@ -131,16 +132,16 @@ function LicenceRow({ item, onDone }) {
                     className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
             </div>
             <p className="text-xs text-[var(--text-muted)] font-arabic">{tr("الاعتماد يتطلب مرجع إثبات ومراجعًا ثانيًا مختلفًا وانتهاءً خلال سنة كحد أقصى.")}</p>
-            {error && <p className="text-sm text-red-500 font-arabic">{error}</p>}
+            {error && <p className="text-sm text-[var(--danger)] font-arabic">{error}</p>}
             <div className="flex gap-2">
                 <button type="button" disabled={!!busy} onClick={() => decide(true)}
                     data-testid={`licence-approve-${item.user_id}`}
-                    className="flex items-center gap-1.5 bg-emerald-600 text-white rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-[48px]">
+                    className="flex items-center gap-1.5 bg-[var(--success)] text-[var(--on-success)] rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-[48px]">
                     <BadgeCheck className="w-4 h-4" /> {tr("اعتماد التوثيق")}
                 </button>
                 <button type="button" disabled={!!busy} onClick={() => decide(false)}
                     data-testid={`licence-reject-${item.user_id}`}
-                    className="flex items-center gap-1.5 bg-[var(--surface-elevated)] text-red-500 border border-[var(--border)] rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-[48px]">
+                    className="flex items-center gap-1.5 bg-[var(--surface-elevated)] text-[var(--danger)] border border-[var(--border)] rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-[48px]">
                     <X className="w-4 h-4" /> {tr("رفض")}
                 </button>
             </div>
@@ -191,12 +192,21 @@ export default function LicenceReviewPanel({ country }) {
                 {STATUSES.map((s) => (
                     <button type="button" key={s} onClick={() => setStatus(s)}
                         data-testid={`licence-status-${s}`}
-                        className={`rounded-full px-3 py-1.5 text-xs font-arabic font-black min-h-[48px] ${status === s ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                        className={`rounded-full px-3 py-1.5 text-xs font-arabic font-black min-h-[48px] ${status === s ? "bg-[var(--lime)] text-[var(--brand-black)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                         {tr(STATUS_LABELS[s])}
                     </button>
                 ))}
             </div>
-            {error && <AdminLoadError message={error} onRetry={load} testId="licence-load-error" />}
+            <div className="flex flex-col sm:flex-row gap-2">
+                <input aria-label={tr("مرجع إثبات الترخيص")} value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)}
+                    maxLength={200} placeholder={tr("مرجع إثبات الترخيص")}
+                    className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
+                <input aria-label={tr("معرّف المراجع الثاني")} value={secondReviewer} onChange={(e) => setSecondReviewer(e.target.value)}
+                    maxLength={128} placeholder={tr("معرّف المراجع الثاني")}
+                    className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
+            </div>
+            <p className="text-xs text-[var(--text-muted)] font-arabic">{tr("الاعتماد يتطلب مرجع إثبات ومراجعًا ثانيًا مختلفًا وانتهاءً خلال سنة كحد أقصى.")}</p>
+            {error && <p className="text-sm text-[var(--danger)] font-arabic">{error}</p>}
             {items === null && (
                 <p className="font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</p>
             )}

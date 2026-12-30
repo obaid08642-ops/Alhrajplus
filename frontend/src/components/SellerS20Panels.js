@@ -121,10 +121,10 @@ export default function SellerS20Panels() {
                                     <span className="text-xs font-black font-arabic">{tr(KIND_AR[lead.kind] || lead.kind)}</span>
                                     <span className="text-sm font-arabic-body text-[var(--text)]">{str(lead.listing_title, 120)}</span>
                                     <span className="text-xs text-[var(--text-muted)] font-arabic-body">{str(lead.actor_name, 80)}</span>
-                                    {num(lead.unread) > 0 && <span className="text-xs font-black text-red-600">{num(lead.unread)} {tr("غير مقروء")}</span>}
+                                    {num(lead.unread) > 0 && <span className="text-xs font-black text-[var(--danger)]">{num(lead.unread)} {tr("غير مقروء")}</span>}
                                     <select value={lead.status || "new"} aria-label={tr("حالة العميل")}
                                         onChange={(e) => triage(lead, e.target.value)}
-                                        className="ms-auto min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 text-sm font-arabic-body text-[var(--text)]">
+                                        className="ms-auto min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 text-sm font-arabic-body text-[var(--text)]">
                                         {Object.entries(STATUS_AR).map(([k, label]) => (
                                             <option key={k} value={k}>{tr(label)}</option>
                                         ))}
@@ -140,7 +140,7 @@ export default function SellerS20Panels() {
                     {[7, 30, 90].map((d) => (
                         <button key={d} type="button" onClick={() => setDays(d)}
                             aria-pressed={days === d}
-                            className={`min-h-[40px] px-4 rounded-xl border font-arabic font-bold text-sm ${days === d ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text)]"}`}>
+                            className={`min-h-[44px] px-4 rounded-xl border font-arabic font-bold text-sm ${days === d ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text)]"}`}>
                             {d} {tr("يوم")}
                         </button>
                     ))}
@@ -209,7 +209,7 @@ export default function SellerS20Panels() {
                             {tr("دعوة من")} {str(m.owner_name, 80)} ({str(m.role, 40)})
                         </span>
                         <button type="button" onClick={() => accept(m.owner_id)}
-                            className="min-h-[40px] px-3 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
+                            className="min-h-[44px] px-3 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                             {tr("قبول")}
                         </button>
                     </div>
@@ -220,7 +220,7 @@ export default function SellerS20Panels() {
                         <span className="text-xs text-[var(--text-muted)] font-arabic-body">{str(m.role, 40)} — {str(m.status, 40)}</span>
                         {m.status !== "revoked" && (
                             <button type="button" onClick={() => revoke(m.member_id)}
-                                className="ms-auto min-h-[40px] px-3 rounded-xl border border-red-300 text-red-600 font-arabic font-bold text-sm">
+                                className="ms-auto min-h-[44px] px-3 rounded-xl border border-[var(--danger)] text-[var(--danger)] font-arabic font-bold text-sm">
                                 {tr("إلغاء العضوية")}
                             </button>
                         )}
@@ -249,7 +249,7 @@ export default function SellerS20Panels() {
             <Section title={tr("رابط المتجر ورمز QR")} testId="seller-store-share">
                 {shareUrl ? (
                     <div className="flex flex-wrap items-center gap-4">
-                        <div className="bg-white p-2 rounded-2xl" data-testid="store-qr">
+                        <div className="bg-[var(--surface)] p-2 rounded-2xl" data-testid="store-qr">
                             <QRCodeSVG value={shareUrl} size={132} />
                         </div>
                         <div className="space-y-2 min-w-[200px] flex-1">

@@ -75,7 +75,7 @@ function CountryPickerDialog() {
     return (
         <div
             data-testid="country-picker-modal"
-            className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-[100] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4"
             onClick={(e) => { if (e.target === e.currentTarget) dismissPicker(); }}
         >
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={tr("اختر دولتك")} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 shadow-2xl relative">
@@ -89,7 +89,7 @@ function CountryPickerDialog() {
                     <X className="w-4 h-4" />
                 </button>
                 <div className="text-center mb-4">
-                    <Globe className="w-12 h-12 mx-auto mb-2 text-[var(--primary)]" />
+                    <Globe className="w-12 h-12 mx-auto mb-2 text-[var(--primary-text)]" />
                     <h2 className="font-arabic font-bold text-xl text-[var(--text)] mb-1">{tr("اختر دولتك")}</h2>
                     <p className="font-arabic-body text-sm text-[var(--text-muted)]">{tr("لعرض الإعلانات المتاحة في بلدك")}</p>
                 </div>

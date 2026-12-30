@@ -109,17 +109,17 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
         : fill(tr("{n} ساعة"), { n: hours }));
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={tr("ترقية الإعلان بالعملات المكتسبة")} data-testid="earned-coins-upgrade-dialog">
+    <div className="fixed inset-0 z-50 bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={tr("ترقية الإعلان بالعملات المكتسبة")} data-testid="earned-coins-upgrade-dialog">
       <div className="bg-[var(--surface)] rounded-3xl border border-[var(--border)] w-full max-w-md p-5 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center gap-2 mb-1">
-          <Sparkles className="w-5 h-5 text-amber-600" />
+          <Sparkles className="w-5 h-5 text-[var(--warning)]" />
           <h2 className="flex-1 font-arabic font-black text-base text-[var(--text)]">{tr("ترقية الإعلان بالعملات المكتسبة")}</h2>
           <button onClick={onClose} aria-label={tr("إغلاق")} className="p-1.5 rounded-full hover:bg-[var(--surface-elevated)] text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
         </div>
         <p className="text-xs font-arabic-body text-[var(--text-muted)] mb-4">{tr("عملات مكتسبة فقط بالإحالة والدعوة — لا شراء ولا شحن ولا محفظة نقدية.")}</p>
 
         {current.featured && !done && (
-          <div role="status" data-testid="earned-coins-already-featured" className="mb-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 p-3 text-xs leading-5 font-arabic-body text-[var(--text)]">
+          <div role="status" data-testid="earned-coins-already-featured" className="mb-4 rounded-2xl bg-[var(--warning)]/10 border border-[var(--warning)]/40 p-3 text-xs leading-5 font-arabic-body text-[var(--text)]">
             {current.until
               ? fill(tr("الإعلان مميز حالياً حتى {date}"), { date: dateTime(current.until) })
               : tr("إعلان مميز بالعملات المكتسبة")}
@@ -134,7 +134,7 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
           </div>
         ) : done ? (
           <div role="status" data-testid="earned-coins-upgrade-done" className="space-y-2 text-sm font-arabic-body text-[var(--text)]">
-            <p className="font-arabic font-black text-emerald-600">{tr("تمت ترقية إعلانك بالعملات المكتسبة")}</p>
+            <p className="font-arabic font-black text-[var(--success)]">{tr("تمت ترقية إعلانك بالعملات المكتسبة")}</p>
             {done.featuredUntil && <p>{fill(tr("ينتهي التمييز في {date}"), { date: dateTime(done.featuredUntil) })}</p>}
             {done.balanceAfter !== null && <p>{fill(tr("رصيدك بعد الترقية: {n} عملة"), { n: num(done.balanceAfter) })}</p>}
           </div>
@@ -149,7 +149,7 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
                 <button key={p.id} type="button" role="radio" aria-checked={productId === p.id}
                   data-testid={`earned-coins-package-${p.id}`}
                   onClick={() => pick(p.id)}
-                  className={`rounded-2xl border-2 px-2 py-3 text-center transition-colors ${productId === p.id ? "border-amber-500 bg-amber-500/10" : "border-[var(--border)] bg-[var(--surface-elevated)]"}`}>
+                  className={`rounded-2xl border-2 px-2 py-3 text-center transition-colors ${productId === p.id ? "border-[var(--warning)] bg-[var(--warning)]/10" : "border-[var(--border)] bg-[var(--surface-elevated)]"}`}>
                   <div className="font-arabic font-black text-sm text-[var(--text)]">{p.name || `${p.kind === "boost" ? tr("ترقية الظهور") : p.kind === "feature" ? tr("تمييز الإعلان") : ""}${p.kind ? " · " : ""}${durationLabel(p.duration_hours)}`}</div>
                   <div className="text-xs text-[var(--text-muted)] font-arabic-body">{fill(tr("تكلفة الباقة: {n} عملة"), { n: num(p.cost) })}</div>
                 </button>
@@ -171,20 +171,20 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
             {insufficient && (
               <div role="alert" data-testid="earned-coins-insufficient" className="mt-3 rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] p-3 text-xs leading-5 font-arabic-body text-[var(--text)]">
                 {tr("رصيدك غير كافٍ لهذه الباقة. ادعُ أصدقاءك لكسب المزيد.")}{" "}
-                <Link to="/coins" onClick={onClose} className="font-bold text-[var(--primary)]">{tr("رابط الدعوة")}</Link>
+                <Link to="/coins" onClick={onClose} className="font-bold text-[var(--primary-text)]">{tr("رابط الدعوة")}</Link>
               </div>
             )}
           </>
         )}
 
-        {error && <div role="alert" className="mt-3 text-xs font-arabic-body text-red-600">{error}</div>}
+        {error && <div role="alert" className="mt-3 text-xs font-arabic-body text-[var(--danger)]">{error}</div>}
 
         <div className="flex gap-2 mt-5">
           <button onClick={onClose} className="flex-1 rounded-full border border-[var(--border)] px-4 py-2.5 font-arabic font-bold text-sm text-[var(--text)]">{done ? tr("إغلاق") : tr("إلغاء")}</button>
           {!done && (
             <button onClick={confirm} disabled={busy || loading || !product || insufficient || balance === null}
               data-testid="earned-coins-confirm-btn"
-              className="flex-[2] rounded-full bg-amber-500 hover:bg-amber-400 text-white px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+              className="flex-[2] rounded-full bg-[var(--warning)] hover:bg-[var(--warning)] text-[var(--on-warning)] px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
               {tr("أكّد الترقية")}
             </button>

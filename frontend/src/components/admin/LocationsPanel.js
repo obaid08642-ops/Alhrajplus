@@ -250,7 +250,7 @@ export default function LocationsPanel({ country: adminCountry }) {
         <div className="space-y-5" data-testid="locations-panel">
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]">
                 <h2 className="font-arabic font-black text-lg text-[var(--text)] mb-1 flex items-center gap-2">
-                    <MapPin className="w-5 h-5 text-[var(--primary)]" /> {tr("المدن والأحياء")}
+                    <MapPin className="w-5 h-5 text-[var(--primary-text)]" /> {tr("المدن والأحياء")}
                 </h2>
                 <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-3">
                     {tr("المصدر الوحيد للمواقع بمعرّفات ثابتة — التعديلات تظهر مباشرة في منتقي النشر والبحث ولا تُستبدل عند إعادة الاستيراد.")}
@@ -267,7 +267,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                             >
                                 {cc}{stats ? ` (${stats.total.toLocaleString()})` : ""}
                                 {stats?.needs_parent > 0 && (
-                                    <span className="ms-1 rounded-full bg-amber-500 text-white px-1.5 py-0.5 text-xs">
+                                    <span className="ms-1 rounded-full bg-[var(--warning)] text-[var(--on-warning)] px-1.5 py-0.5 text-xs">
                                         {stats.needs_parent}
                                     </span>
                                 )}
@@ -289,7 +289,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                         <span className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2.5 py-1">
                             {tr("معطّلة")}: {overview[country].inactive.toLocaleString()}
                         </span>
-                        <span className="rounded-full bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-2.5 py-1 text-amber-700 dark:text-amber-300">
+                        <span className="rounded-full bg-[var(--warning-bg)] bg-[var(--warning)]/20 border border-[var(--warning)] px-2.5 py-1 text-[var(--warning)]">
                             {tr("تحتاج أباً")}: {overview[country].needs_parent.toLocaleString()}
                         </span>
                     </div>
@@ -328,11 +328,11 @@ export default function LocationsPanel({ country: adminCountry }) {
 
                 {!searching && (
                     <div className="flex items-center gap-1 flex-wrap mb-3 text-xs font-arabic font-bold">
-                        <button type="button" onClick={() => setStack([])} className="text-[var(--primary)] hover:underline min-h-[48px] px-2 inline-flex items-center">{country}</button>
+                        <button type="button" onClick={() => setStack([])} className="text-[var(--primary-text)] hover:underline min-h-[48px] px-2 inline-flex items-center">{country}</button>
                         {stack.map((node, i) => (
                             <span key={node.id} className="flex items-center gap-1">
                                 <ChevronLeft className="w-3.5 h-3.5 text-[var(--text-muted)] rotate-180" />
-                                <button type="button" onClick={() => setStack(stack.slice(0, i + 1))} className="text-[var(--primary)] hover:underline min-h-[48px] px-2 inline-flex items-center">
+                                <button type="button" onClick={() => setStack(stack.slice(0, i + 1))} className="text-[var(--primary-text)] hover:underline min-h-[48px] px-2 inline-flex items-center">
                                     {nodeName(node)}
                                 </button>
                             </span>
@@ -372,13 +372,13 @@ export default function LocationsPanel({ country: adminCountry }) {
                                 </span>
                             </button>
                             {node.needs_parent && (
-                                <span className="rounded-full bg-amber-500 text-white px-2 py-0.5 text-xs font-arabic font-bold shrink-0">{tr("يحتاج أباً")}</span>
+                                <span className="rounded-full bg-[var(--warning)] text-[var(--on-warning)] px-2 py-0.5 text-xs font-arabic font-bold shrink-0">{tr("يحتاج أباً")}</span>
                             )}
                             {node.active === false && (
-                                <span className="rounded-full bg-red-500 text-white px-2 py-0.5 text-xs font-arabic font-bold shrink-0">{tr("معطّل")}</span>
+                                <span className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-2 py-0.5 text-xs font-arabic font-bold shrink-0">{tr("معطّل")}</span>
                             )}
                             <button type="button" onClick={() => startEdit(node)} data-testid={`location-edit-${node.id}`} className={ghostCls}>{tr("تعديل")}</button>
-                            <button type="button" onClick={() => toggleActive(node)} disabled={busy} data-testid={`location-toggle-${node.id}`} className={`${ghostCls} ${node.active === false ? "text-emerald-600" : "text-red-500"}`}>
+                            <button type="button" onClick={() => toggleActive(node)} disabled={busy} data-testid={`location-toggle-${node.id}`} className={`${ghostCls} ${node.active === false ? "text-[var(--success)]" : "text-[var(--danger)]"}`}>
                                 {node.active === false ? tr("تفعيل") : tr("تعطيل")}
                             </button>
                         </div>

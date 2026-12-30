@@ -141,14 +141,14 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
     const flagChips = (flags, testid) => Array.isArray(flags) && flags.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-2" data-testid={testid}>
             {flags.map((c) => (
-                <span key={c} className="inline-flex items-center gap-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 text-xs font-arabic-body font-bold px-2 py-0.5 rounded-full">
+                <span key={c} className="inline-flex items-center gap-1 bg-[var(--danger)]/10 text-[var(--danger)] border border-[var(--danger)]/30 text-xs font-arabic-body font-bold px-2 py-0.5 rounded-full">
                     <Flag className="w-2.5 h-2.5" /> {flagLabel(c)}
                 </span>
             ))}
         </div>
     );
     const statusChip = (status) => {
-        if (status === "pending") return <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-xs font-arabic font-bold">{tr("بانتظار المراجعة")}</span>;
+        if (status === "pending") return <span className="rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 text-xs font-arabic font-bold">{tr("بانتظار المراجعة")}</span>;
         if (status === "approved") return <span className="rounded-full bg-[var(--success)]/15 text-[var(--success)] px-2 py-0.5 text-xs font-arabic font-bold">{tr("معتمدة")}</span>;
         if (status === "rejected") return <span className="rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5 text-xs font-arabic font-bold">{tr("مرفوضة")}</span>;
         return null;
@@ -200,16 +200,16 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs font-arabic font-bold" data-testid="admin-questions-counts">
-                <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-3 py-1">{tr("في قائمة المراجعة")}: {total}</span>
-                <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1">{tr("سؤال بانتظار المراجعة")}: {pendingQuestions}</span>
-                <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1">{tr("إجابة بانتظار المراجعة")}: {pendingAnswers}</span>
+                <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-3 py-1">{tr("في قائمة المراجعة")}: {total}</span>
+                <span className="rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-3 py-1">{tr("سؤال بانتظار المراجعة")}: {pendingQuestions}</span>
+                <span className="rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-3 py-1">{tr("إجابة بانتظار المراجعة")}: {pendingAnswers}</span>
                 {partial && <span className="text-[var(--text-muted)] font-arabic-body font-normal">{tr("الأعداد التفصيلية للمعروض حالياً فقط")}</span>}
             </div>
 
             {error && (
                 <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]" data-testid="admin-questions-error">
                     {tr("تعذر التحميل")}{" "}
-                    <button type="button" onClick={load} className="font-bold text-[var(--primary)] min-h-[48px] px-2">{tr("إعادة المحاولة")}</button>
+                    <button type="button" onClick={load} className="font-bold text-[var(--primary-text)] min-h-[48px] px-2">{tr("إعادة المحاولة")}</button>
                 </div>
             )}
             {!error && loading && items.length === 0 && (
@@ -227,7 +227,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                 return (
                     <article key={row.id} className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)]" data-testid={`admin-question-${row.id}`}>
                         <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-arabic font-bold ${isAnswer ? "bg-[var(--primary)]/10 text-[var(--primary)]" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-arabic font-bold ${isAnswer ? "bg-[var(--primary)]/10 text-[var(--primary-text)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
                                 {isAnswer ? tr("إجابة بانتظار المراجعة") : tr("سؤال بانتظار المراجعة")}
                             </span>
                             <span className="text-xs text-[var(--text-muted)] font-latin">{row.country_code || ""} · {when(row.created_at)}</span>
@@ -235,10 +235,10 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
 
                         <div className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">
                             <span className="font-bold text-[var(--text)]">{row.author?.name || tr("مستخدم")}</span>
-                            {row.author?.verified && <span className="text-[var(--primary)]"> · {tr("موثّق")}</span>}
+                            {row.author?.verified && <span className="text-[var(--primary-text)]"> · {tr("موثّق")}</span>}
                             {" · "}
                             {row.listing_id
-                                ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} target="_blank" rel="noreferrer" className="font-bold text-[var(--text)] hover:text-[var(--primary)]">{row.listing?.title || tr("إعلان غير متاح")}</Link>
+                                ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} target="_blank" rel="noreferrer" className="font-bold text-[var(--text)] hover:text-[var(--primary-text)]">{row.listing?.title || tr("إعلان غير متاح")}</Link>
                                 : <span>{tr("إعلان غير متاح")}</span>}
                         </div>
 
@@ -261,7 +261,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                                 data-testid={`question-approve-${row.id}`}
                                 disabled={rowBusy}
                                 onClick={() => act(row, "approve")}
-                                className="bg-[var(--success)] text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
+                                className="bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
                             >
                                 <Check className="w-3 h-3" />{isAnswer ? tr("اعتماد الإجابة") : tr("اعتماد السؤال")}
                             </button>
@@ -269,7 +269,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                                 data-testid={`question-reject-${row.id}`}
                                 disabled={rowBusy}
                                 onClick={() => act(row, "reject")}
-                                className="bg-amber-500 text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
+                                className="bg-[var(--warning)] text-[var(--on-warning)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
                             >
                                 <X className="w-3 h-3" />{isAnswer ? tr("رفض الإجابة") : tr("رفض السؤال")}
                             </button>
@@ -283,7 +283,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                     <button type="button"
                         onClick={() => setPage((p) => Math.max(0, p - 1))}
                         disabled={loading || page === 0}
-                        className="px-3 py-2 min-h-[48px] rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
+                        className="px-3 py-2 min-h-[48px] rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary-text)] disabled:opacity-50"
                         data-testid="admin-questions-prev"
                     >
                         {tr("السابق")}
@@ -294,7 +294,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                     <button type="button"
                         onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
                         disabled={loading || page >= pageCount - 1}
-                        className="px-3 py-2 min-h-[48px] rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
+                        className="px-3 py-2 min-h-[48px] rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary-text)] disabled:opacity-50"
                         data-testid="admin-questions-next"
                     >
                         {tr("التالي")}

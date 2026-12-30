@@ -54,7 +54,7 @@ export default function NameOnboardingGate() {
   };
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/50 px-4 py-6">
+    <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-[var(--media-overlay)] px-4 py-6">
       <form
         onSubmit={save}
         role="dialog"
@@ -93,7 +93,7 @@ export default function NameOnboardingGate() {
         />
         {error && (
           <p id="name-gate-error" role="alert" data-testid="name-gate-error"
-             className="text-sm text-red-600 dark:text-red-400 font-arabic-body mt-2">
+             className="text-sm text-[var(--danger)] font-arabic-body mt-2">
             {error}
           </p>
         )}

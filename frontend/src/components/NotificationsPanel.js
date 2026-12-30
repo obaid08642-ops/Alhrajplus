@@ -270,7 +270,7 @@ export default function NotificationsPanel() {
     return (
         <div data-testid="notifications-panel" className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-3">
             <div className="flex items-center gap-2 mb-3">
-                <Bell className="w-5 h-5 text-[var(--primary)]" />
+                <Bell className="w-5 h-5 text-[var(--primary-text)]" />
                 <h2 className="font-arabic font-bold text-base text-[var(--text)]">{tr("الإشعارات")}</h2>
             </div>
 
@@ -291,7 +291,7 @@ export default function NotificationsPanel() {
                                     })()}
                                 </>
                             )}
-                            {supported && status === "subscribed" && <><CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> {tr("مفعّل على هذا الجهاز")}</>}
+                            {supported && status === "subscribed" && <><CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)]" /> {tr("مفعّل على هذا الجهاز")}</>}
                             {supported && status === "denied" && <><XCircle className="w-3.5 h-3.5 text-[var(--danger)]" /> {tr("الإذن مرفوض — فعّلها من إعدادات المتصفح")}</>}
                             {supported && (status === "default" || status === "granted-unsubscribed") && <><BellOff className="w-3.5 h-3.5 text-[var(--text-muted)]" /> {tr("غير مفعّل")}</>}
                         </div>
@@ -301,7 +301,7 @@ export default function NotificationsPanel() {
                             <button type="button" data-testid="webpush-test" onClick={testIt} disabled={busy} className="min-h-12 px-4 py-2 rounded-full bg-[var(--surface)] border border-[var(--border)] text-xs font-bold text-[var(--text)] hover:border-[var(--primary)]">
                                 {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : tr("اختبار")}
                             </button>
-                            <button type="button" data-testid="webpush-disable" onClick={disable} disabled={busy} className="min-h-12 px-4 py-2 rounded-full bg-red-500/10 text-red-600 text-xs font-bold border border-red-500/30">
+                            <button type="button" data-testid="webpush-disable" onClick={disable} disabled={busy} className="min-h-12 px-4 py-2 rounded-full bg-[var(--danger)]/10 text-[var(--danger)] text-xs font-bold border border-[var(--danger)]/30">
                                 {tr("إيقاف")}
                             </button>
                         </div>
@@ -337,7 +337,7 @@ export default function NotificationsPanel() {
                                 role="switch" aria-checked={!!prefs[p.key]} aria-label={tr(p.label)} className="relative flex h-12 w-14 shrink-0 items-center justify-center rounded-full"
                             >
                                 <span className={`relative block h-6 w-11 rounded-full transition-all ${prefs[p.key] ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}>
-                                    <span className={`absolute top-0.5 ${prefs[p.key] ? "start-0.5" : "start-[22px]"} h-5 w-5 rounded-full bg-white shadow transition-all`}></span>
+                                    <span className={`absolute top-0.5 ${prefs[p.key] ? "start-0.5" : "start-[22px]"} h-5 w-5 rounded-full bg-[var(--surface)] shadow transition-all`}></span>
                                 </span>
                             </button>
                         </div>
@@ -351,7 +351,7 @@ export default function NotificationsPanel() {
                             role="switch" aria-checked={emailOn} aria-label={tr("إشعارات البريد الإلكتروني")} className="relative flex h-12 w-14 shrink-0 items-center justify-center rounded-full"
                         >
                             <span className={`relative block h-6 w-11 rounded-full transition-all ${emailOn ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}>
-                                <span className={`absolute top-0.5 ${emailOn ? "start-0.5" : "start-[22px]"} h-5 w-5 rounded-full bg-white shadow transition-all`}></span>
+                                <span className={`absolute top-0.5 ${emailOn ? "start-0.5" : "start-[22px]"} h-5 w-5 rounded-full bg-[var(--surface)] shadow transition-all`}></span>
                             </span>
                         </button>
                     </div>

@@ -510,7 +510,7 @@ export default function TaxonomyFields({
                         </select>
                     </div>
                     {(safeErrors.salary_min || safeErrors.salary_max) && (
-                        <p className="text-xs text-red-500 font-arabic-body mt-1">{safeErrors.salary_min || safeErrors.salary_max}</p>
+                        <p className="text-xs text-[var(--danger)] font-arabic-body mt-1">{safeErrors.salary_min || safeErrors.salary_max}</p>
                     )}
                 </div>
             );
@@ -523,7 +523,7 @@ export default function TaxonomyFields({
             return (
                 <div key="pricing-composite" className="col-span-2" data-testid="pricing-composite">
                     <span className="block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1">
-                        {safeText(field.label, 200) || safeText(field.label_ar, 200) || field.key} {field.required && <span className="text-red-500">*</span>}
+                        {safeText(field.label, 200) || safeText(field.label_ar, 200) || field.key} {field.required && <span className="text-[var(--danger)]">*</span>}
                         {safeCurrency ? ` (${safeCurrency})` : ""}
                     </span>
                     <div className="grid grid-cols-2 gap-2">
@@ -550,7 +550,7 @@ export default function TaxonomyFields({
                         {tr("قابل للتفاوض")}
                     </button>
                     {(safeErrors.pricing_type || safeErrors.rate) && (
-                        <p className="text-xs text-red-500 font-arabic-body mt-1">{safeErrors.pricing_type || safeErrors.rate}</p>
+                        <p className="text-xs text-[var(--danger)] font-arabic-body mt-1">{safeErrors.pricing_type || safeErrors.rate}</p>
                     )}
                 </div>
             );
@@ -622,11 +622,11 @@ function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, on
 
     const labelEl = (
         <span className="block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1">
-            {label} {field.required && <span className="text-red-500">*</span>}
+            {label} {field.required && <span className="text-[var(--danger)]">*</span>}
         </span>
     );
-    const inputCls = `w-full min-h-[48px] bg-[var(--surface-elevated)] border ${safeError ? "border-red-400" : "border-[var(--border)]"} rounded-xl px-2 py-2 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)] disabled:cursor-not-allowed`;
-    const errorEl = safeError ? <p className="text-xs text-red-500 font-arabic-body mt-1" data-testid={`${testid}-error`}>{safeError}</p> : null;
+    const inputCls = `w-full min-h-[48px] bg-[var(--surface-elevated)] border ${safeError ? "border-[var(--danger)]" : "border-[var(--border)]"} rounded-xl px-2 py-2 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)] disabled:cursor-not-allowed`;
+    const errorEl = safeError ? <p className="text-xs text-[var(--danger)] font-arabic-body mt-1" data-testid={`${testid}-error`}>{safeError}</p> : null;
 
     if (ftype === "multi") {
         const selected = normSelected(value);

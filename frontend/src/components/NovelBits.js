@@ -12,7 +12,7 @@ import { confirmDialog, promptDialog } from "@/lib/appDialog";
 const btn = "min-h-[48px] px-3 py-1.5 rounded-full text-xs font-arabic font-bold border transition-colors disabled:opacity-50";
 const primaryBtn = `${btn} bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]`;
 const ghostBtn = `${btn} bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]`;
-const dangerBtn = `${btn} bg-red-500/10 text-red-600 border-red-500/40`;
+const dangerBtn = `${btn} bg-[var(--danger)]/10 text-[var(--danger)] border-[var(--danger)]/40`;
 const field = "min-h-[48px] px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-sm font-arabic-body text-[var(--text)] w-full";
 
 
@@ -98,7 +98,7 @@ export function PriceDropLabel({ listing }) {
     if (!label) return null;
     return (
         <p data-testid="price-drop-label"
-            className="inline-flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] bg-[var(--primary)]/10 border border-[var(--primary)]/30 rounded-full px-2.5 py-1">
+            className="inline-flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)] bg-[var(--primary)]/10 border border-[var(--primary)]/30 rounded-full px-2.5 py-1">
             <TrendingDown className="w-3.5 h-3.5" />
             {tr("السعر ينخفض تلقائيًا")} {label.pct}%{" "}
             {tr("كل")} {label.interval_days} {tr("يوم")}
@@ -152,7 +152,7 @@ export function PriceDropPanel({ listing }) {
         <section data-testid="price-drop-panel"
             className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
             <h3 className="font-arabic font-bold text-[var(--text)] flex items-center gap-1.5">
-                <TrendingDown className="w-4 h-4 text-[var(--primary)]" />
+                <TrendingDown className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("جدولة تخفيض السعر تلقائيًا")}
             </h3>
             <p className="text-xs font-arabic-body text-[var(--text-muted)]">
@@ -305,7 +305,7 @@ export function WantedMatches({ request, onChanged }) {
         <div data-testid={`wanted-matches-${requestId}`}
             className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 space-y-2">
             <p className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1.5">
-                <Target className="w-4 h-4 text-[var(--primary)]" />
+                <Target className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("إعلانات مطابقة لطلبك")}
                 {items !== null && <> ({items.length})</>}
             </p>
@@ -324,7 +324,7 @@ export function WantedMatches({ request, onChanged }) {
                         {m.listingId ? (
                             <Link
                                 to={`/listing/${encodeURIComponent(m.listingId)}`}
-                                className="inline-flex min-h-[48px] items-center text-[var(--primary)] font-bold hover:underline">
+                                className="inline-flex min-h-[48px] items-center text-[var(--primary-text)] font-bold hover:underline">
                                 {m.title}
                             </Link>
                         ) : (
@@ -367,13 +367,13 @@ export function WantedMatches({ request, onChanged }) {
                         <div className="flex flex-wrap gap-2 mt-2">
                             {r.listingId && (
                                 <Link to={`/listing/${encodeURIComponent(r.listingId)}`}
-                                    className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                                    className="text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                     {r.listingTitle || tr("عرض إعلان البائع")}
                                 </Link>
                             )}
                             {r.chatPath.startsWith("/chat") && (
                                 <Link to={r.chatPath}
-                                    className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                                    className="text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                     {tr("محادثة البائع")}
                                 </Link>
                             )}

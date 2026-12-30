@@ -71,7 +71,7 @@ export default function StatsPanel() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {items.map((it) => (
                     <div key={it.label} className={`bg-[var(--surface)] rounded-2xl p-4 border ${it.danger && it.value > 0 ? "border-[var(--danger)]" : "border-[var(--border)]"}`}>
-                        <div className={`font-latin font-black text-2xl sm:text-3xl ${it.danger && it.value > 0 ? "text-[var(--danger)]" : "text-[var(--primary)]"}`}>{it.value}</div>
+                        <div className={`font-latin font-black text-2xl sm:text-3xl ${it.danger && it.value > 0 ? "text-[var(--danger)]" : "text-[var(--primary-text)]"}`}>{it.value}</div>
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{it.label}</div>
                     </div>
                 ))}

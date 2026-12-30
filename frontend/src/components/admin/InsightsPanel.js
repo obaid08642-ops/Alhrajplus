@@ -72,12 +72,12 @@ export default function InsightsPanel({ country = "ALL" }) {
                                 </div>
                             ))}
                         </div>
-                        <div className="p-4 rounded-2xl bg-[var(--surface)] border border-amber-500/40">
-                            <div className="text-xs font-arabic font-bold text-amber-600 mb-2">{tr("بحث بلا نتائج")}</div>
+                        <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--warning)]/40">
+                            <div className="text-xs font-arabic font-bold text-[var(--warning)] mb-2">{tr("بحث بلا نتائج")}</div>
                             {(search.zero_terms || []).length === 0 && <div className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد بيانات بعد")}</div>}
                             {(search.zero_terms || []).map((t) => (
                                 <div key={t.q} className="flex justify-between text-sm py-1 border-b border-[var(--border)]/40 last:border-0">
-                                    <span className="font-arabic-body text-[var(--text)]">{t.q}</span><b className="font-latin text-amber-600">{t.zero_count}</b>
+                                    <span className="font-arabic-body text-[var(--text)]">{t.q}</span><b className="font-latin text-[var(--warning)]">{t.zero_count}</b>
                                 </div>
                             ))}
                         </div>
@@ -133,7 +133,7 @@ export default function InsightsPanel({ country = "ALL" }) {
                             <span className="text-xs">{tr("بحث بلا نتائج")}: <b className="font-latin">{r.zero_searches}</b></span>
                             <span className="text-xs">{tr("طلبات الشراء")}: <b className="font-latin">{r.buy_requests}</b></span>
                             <span className="text-xs">{tr("إعلانات نشطة")}: <b className="font-latin">{r.active_listings}</b></span>
-                            <span className="ms-auto text-xs font-bold text-amber-600">{tr(r.action === "seed_supply" ? "ازرع عرضًا" : r.action === "fix_synonyms" ? "أصلح مرادفات البحث" : "نمِّ العرض")} · <span className="font-latin">{r.gap_score}</span></span>
+                            <span className="ms-auto text-xs font-bold text-[var(--warning)]">{tr(r.action === "seed_supply" ? "ازرع عرضًا" : r.action === "fix_synonyms" ? "أصلح مرادفات البحث" : "نمِّ العرض")} · <span className="font-latin">{r.gap_score}</span></span>
                         </div>))}
                     </div>
                 </section>

@@ -57,7 +57,7 @@ export default function CarFileTrustBlock({ carFile }) {
     return (
         <section aria-label={tr("سجل صيانة موثق من المالك")} className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 space-y-3">
             <h3 className="font-arabic font-black text-sm flex items-center gap-2">
-                <ShieldCheck aria-hidden="true" className="w-4 h-4 text-emerald-500" />
+                <ShieldCheck aria-hidden="true" className="w-4 h-4 text-[var(--success)]" />
                 {tr("سجل صيانة موثق من المالك")}
             </h3>
             <p className="text-xs font-arabic text-[var(--text-muted)]">
@@ -83,9 +83,9 @@ export default function CarFileTrustBlock({ carFile }) {
             <div className="flex flex-wrap gap-2 text-xs font-arabic">
                 {Object.entries(DOC_LABELS).map(([key, label]) => {
                     const doc = docs[key] && typeof docs[key] === "object" && !Array.isArray(docs[key]) ? docs[key] : {};
-                    const tone = doc.status === "valid" ? "bg-emerald-500/10 text-emerald-600"
-                        : doc.status === "expiring" ? "bg-amber-500/10 text-amber-600"
-                        : "bg-red-500/10 text-red-500";
+                    const tone = doc.status === "valid" ? "bg-[var(--success)]/10 text-[var(--success)]"
+                        : doc.status === "expiring" ? "bg-[var(--warning)]/10 text-[var(--warning)]"
+                        : "bg-[var(--danger)]/10 text-[var(--danger)]";
                     return (
                         <span key={key}
                             className={`rounded-full px-2.5 py-1 flex items-center gap-1 ${tone}`}>
@@ -99,7 +99,7 @@ export default function CarFileTrustBlock({ carFile }) {
                 })}
             </div>
             {share && (
-                <a referrerPolicy="no-referrer" rel="noopener noreferrer" className="inline-flex min-h-12 items-center text-xs font-arabic font-bold text-sky-700 dark:text-sky-400 underline"
+                <a referrerPolicy="no-referrer" rel="noopener noreferrer" className="inline-flex min-h-12 items-center text-xs font-arabic font-bold text-[var(--primary-text)] underline"
                     href={`/car-report/${encodeURIComponent(String(share.car_id))}?token=${encodeURIComponent(share.token)}`}>
                     {tr("عرض تقرير تاريخ السيارة الكامل")}
                 </a>

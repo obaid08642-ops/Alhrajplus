@@ -60,7 +60,7 @@ export default function LogsPanel() {
         </div>
         {auditSummary(logs).length > 0 && (
             <div className="flex flex-wrap gap-1.5" data-testid="logs-summary">
-                {auditSummary(logs).map((r) => <button key={r.action} type="button" onClick={() => setQuery(r.action)} className="px-2.5 min-h-[36px] rounded-full bg-[var(--surface-elevated)] text-[11px] font-latin font-bold text-[var(--text-muted)]">{r.action} · {r.count}</button>)}
+                {auditSummary(logs).map((r) => <button key={r.action} type="button" onClick={() => setQuery(r.action)} className="px-2.5 min-h-[44px] rounded-full bg-[var(--surface-elevated)] text-[11px] font-latin font-bold text-[var(--text-muted)]">{r.action} · {r.count}</button>)}
             </div>
         )}
         <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">

@@ -65,7 +65,7 @@ export default function SiteBanner() {
         <div
             role={warning ? "alert" : "status"}
             data-testid="site-banner"
-            className={`w-full px-3 py-2 flex items-center justify-center gap-2 text-center text-xs sm:text-sm font-arabic-body ${warning ? "bg-amber-400 text-amber-950" : "bg-[var(--primary)] text-[var(--primary-fg)]"}`}
+            className={`w-full px-3 py-2 flex items-center justify-center gap-2 text-center text-xs sm:text-sm font-arabic-body ${warning ? "bg-[var(--warning)] text-[var(--warning)]" : "bg-[var(--primary)] text-[var(--primary-fg)]"}`}
         >
             <Megaphone aria-hidden="true" className="w-4 h-4 shrink-0" />
             {url ? (

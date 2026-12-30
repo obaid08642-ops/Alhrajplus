@@ -189,7 +189,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
     return (
         <div ref={wrapRef} className="relative" data-testid={`location-picker-${level}`}>
             <label className="block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1.5">{label}</label>
-            <div className={`w-full flex items-center gap-1 bg-[var(--surface-elevated)] rounded-xl border ${open ? "border-[var(--primary)]" : "border-[var(--border)]"} ${disabled ? "opacity-50" : ""}`}>
+            <div className={`w-full flex items-center gap-1 bg-[var(--surface)] rounded-full border-2 ${open ? "border-[var(--primary)]" : "border-[var(--border)]"} ${disabled ? "opacity-50" : ""}`}>
                 <button
                     type="button"
                     disabled={disabled}
@@ -200,7 +200,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                     className="flex-1 min-h-[48px] flex items-center justify-between gap-2 px-3 py-2.5 text-sm text-[var(--text)] outline-none font-arabic-body min-w-0 disabled:cursor-not-allowed"
                 >
                     <span className="flex items-center gap-2 min-w-0 flex-1 text-start">
-                        <MapPin className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                        <MapPin className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
                         <span className={`truncate ${value ? "text-[var(--text)] font-bold" : "text-[var(--text-muted)]"}`}>
                             {value ? nodeLabel(value, lang) : tr("اختر")}
                         </span>
@@ -224,7 +224,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
             </div>
 
             {open && (
-                <div className="absolute top-full mt-1 left-0 right-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-2xl z-50 max-h-[60vh] overflow-hidden flex flex-col">
+                <div className="absolute top-full mt-1 left-0 right-0 bg-[var(--surface)] border border-[var(--border)] rounded-[20px] shadow-2xl z-50 max-h-[60vh] overflow-hidden flex flex-col">
                     <div className="px-3 py-2 border-b border-[var(--border)] flex items-center gap-2">
                         <SearchIcon className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
                         <input
@@ -250,7 +250,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                                 {tr("جاري التحميل...")}
                             </div>
                         ) : fetchError ? (
-                            <div className="px-3 py-4 text-center text-xs text-red-500 font-arabic-body">
+                            <div className="px-3 py-4 text-center text-xs text-[var(--danger)] font-arabic-body">
                                 {tr("خطأ في الاتصال")}
                             </div>
                         ) : options.length === 0 ? (
@@ -270,7 +270,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                                     className={`w-full min-h-[48px] text-start px-3 py-2.5 hover:bg-[var(--primary)]/10 border-b border-[var(--border)]/50 last:border-b-0 flex items-center justify-between gap-2 ${value?.id === it.id ? "bg-[var(--primary)]/10" : ""}`}
                                 >
                                     <span className="text-sm font-arabic-body text-[var(--text)] truncate">{nodeLabel(it, lang)}</span>
-                                    {value?.id === it.id && <Check className="w-4 h-4 text-[var(--primary)] shrink-0" />}
+                                    {value?.id === it.id && <Check className="w-4 h-4 text-[var(--primary-text)] shrink-0" />}
                                 </button>
                             ))
                         )}
@@ -410,14 +410,14 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
                             onChange={(e) => setCityQ(normQuery(e?.target?.value))}
                             placeholder={tr("اكتب اسم المدينة أو الحي…")}
                             aria-label={tr("ابحث عن المدينة أو الحي")}
-                            className="w-full min-h-[48px] bg-[var(--surface-elevated)] rounded-xl ps-10 pe-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                            className="w-full min-h-[48px] bg-[var(--surface)] rounded-full ps-10 pe-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary-strong)] font-arabic-body" />
                     </div>
                     {cityQ.trim().length >= 2 && (
-                        <div data-testid="location-city-results" className="mt-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden max-h-56 overflow-y-auto">
+                        <div data-testid="location-city-results" className="mt-1 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] overflow-hidden max-h-56 overflow-y-auto">
                             {cityLoading ? (
                                 <div className="px-3 py-3 text-xs text-[var(--text-muted)] font-arabic-body">{tr("جاري التحميل...")}</div>
                             ) : cityError ? (
-                                <div className="px-3 py-3 text-xs text-red-500 font-arabic-body">{tr("خطأ في الاتصال")}</div>
+                                <div className="px-3 py-3 text-xs text-[var(--danger)] font-arabic-body">{tr("خطأ في الاتصال")}</div>
                             ) : cityOptions.length === 0 ? (
                                 <div className="px-3 py-3 text-xs text-[var(--text-muted)] font-arabic-body">{tr("لا توجد نتائج")}</div>
                             ) : cityOptions.map((it) => (
@@ -433,7 +433,7 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
                     <button type="button" data-testid="location-cascade-toggle"
                         aria-expanded={cascadeOpen || !selection.adm2}
                         onClick={() => setCascadeOpen((v) => !v)}
-                        className="mt-2 min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                        className="mt-2 min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
                         {tr("تصحيح يدوي حسب المنطقة والمدينة والحي")}
                     </button>
                 </div>

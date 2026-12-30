@@ -14,16 +14,16 @@ export default function SafetyNotice({ compact = false, testId = "safety-notice"
         <div
             role="note"
             data-testid={testId}
-            className={`rounded-2xl border border-amber-500/40 bg-amber-500/10 text-[var(--text)] ${compact ? "p-2.5" : "p-3"}`}
+            className={`rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 text-[var(--text)] ${compact ? "p-2.5" : "p-3"}`}
         >
             <div className="flex items-start gap-2">
-                <ShieldAlert aria-hidden="true" className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <ShieldAlert aria-hidden="true" className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
                 <p className="text-xs font-arabic-body leading-relaxed flex-1">
                     {tr(SAFETY_NOTICE_AR)}{" "}
                     <Link
                         to="/safety"
                         data-testid={`${testId}-centre-link`}
-                        className="font-arabic font-bold text-[var(--primary)] underline underline-offset-2 inline-flex items-center min-h-12 px-1 -my-3 align-middle"
+                        className="font-arabic font-bold text-[var(--primary-text)] underline underline-offset-2 inline-flex items-center min-h-12 px-1 -my-3 align-middle"
                     >
                         {tr("مركز السلامة")}
                     </Link>

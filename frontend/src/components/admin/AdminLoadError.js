@@ -6,7 +6,7 @@ import { tr } from "@/contexts/I18nContext";
 export default function AdminLoadError({ message, onRetry, testId }) {
     return (
         <div role="alert" data-testid={testId || "admin-load-error"}
-            className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--danger)]/40 bg-red-500/10 px-4 py-3">
+            className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-4 py-3">
             <p className="flex-1 min-w-[200px] text-sm font-arabic-body font-bold text-[var(--danger)]">
                 {message || tr("تعذر تحميل البيانات")}
             </p>

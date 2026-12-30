@@ -143,7 +143,7 @@ export function activeFilterCount(value) {
                 : safeScalar(v) !== "")).length;
 }
 
-const inputCls = "min-h-12 w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)] disabled:cursor-not-allowed";
+const inputCls = "min-h-12 w-full bg-[var(--surface)] border-2 border-[var(--border-strong)] rounded-full px-4 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary-strong)] disabled:cursor-not-allowed";
 
 export default function TaxonomyFilters({ category, subcategory, value, onChange, tr: trProp, lang: langProp, collapsed = false }) {
     const tr = safeTr(trProp);

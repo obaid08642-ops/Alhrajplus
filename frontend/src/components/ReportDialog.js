@@ -48,7 +48,7 @@ export default function ReportDialog({
     };
 
     return (
-        <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        <div className="fixed inset-0 z-[80] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4"
             role="dialog" aria-modal="true" aria-label={title || tr("إبلاغ")}
             data-testid="report-dialog">
             <form onSubmit={submit}

@@ -74,13 +74,13 @@ function DecisionForm({ appeal, onDone }) {
             <button type="button" disabled={busy}
                 data-testid={`seriousness-accept-${appeal.id}`}
                 onClick={() => decide("approve")}
-                className="rounded-full bg-[var(--success)] text-white px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
+                className="rounded-full bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
                 {tr("قبول الاعتراض")}
             </button>
             <button type="button" disabled={busy}
                 data-testid={`seriousness-reject-${appeal.id}`}
                 onClick={() => decide("reject")}
-                className="rounded-full bg-[var(--danger)] text-white px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
+                className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
                 {tr("رفض الاعتراض")}
             </button>
             {error && <p className="w-full text-xs font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}

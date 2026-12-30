@@ -10,6 +10,7 @@ import ReportDialog from "@/components/ReportDialog";
 import { blockedByMeOf } from "@/lib/reportReasons";
 import { formatAuthError } from "@/lib/authErrors";
 import { uploadSignedFile } from "@/lib/signedUpload";
+import { Skeleton } from "@/components/ui";
 
 // Phase 4 slice 4W-web: account surfaces for backend routes that had no
 // web UI (price alerts, sessions, voice-call
@@ -17,14 +18,14 @@ import { uploadSignedFile } from "@/lib/signedUpload";
 // support-ticket thread). Every panel has honest loading / empty /
 // error states; a failed load never renders as empty data.
 
-const card = "bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-5 mb-6";
+const card = "bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-5 mb-6";
 const head = "flex items-center gap-2 mb-3";
 const title = "font-arabic font-black text-base text-[var(--text)]";
 const muted = "text-xs text-[var(--text-muted)] font-arabic-body";
 const btn = "bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-arabic font-bold disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
 const ghost = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold border border-[var(--border)] text-[var(--text-muted)] disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
-const danger = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold bg-red-50 dark:bg-red-900/20 text-red-600 disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
-const field = "w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] min-h-12";
+const danger = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold bg-[var(--danger)]/10  text-[var(--danger)] disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
+const field = "w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 min-h-12";
 
 // Malformed-payload guards: account panel payloads are not trusted
 // shapes; object text fields crash React render, NaN/Infinity must
@@ -135,11 +136,11 @@ const normSupportMessages=(data)=>{
     return out;};
 
 function PanelState({ loading, error, empty, emptyText, onRetry }) {
-    if (loading === true) return <p className={muted} data-testid="panel-loading">{tr("جاري التحميل...")}</p>;
+    if (loading === true) return <div data-testid="panel-loading" role="status" aria-label={tr("جاري التحميل...")}><Skeleton variant="list" lines={3} /></div>;
     const err = safeText(error, 300);
     if (err) return (
         <div role="alert" className="flex items-center gap-3">
-            <p className="flex-1 text-xs font-arabic-body text-red-600">{err}</p>
+            <p className="flex-1 text-xs font-arabic-body text-[var(--danger)]">{err}</p>
             <button type="button" disabled={typeof onRetry !== "function"} onClick={typeof onRetry === "function" ? onRetry : undefined} className={ghost}><RefreshCw className="w-3.5 h-3.5 inline" /> {tr("إعادة المحاولة")}</button>
         </div>
     );
@@ -176,13 +177,13 @@ export function PriceAlertsPanel() {
     };
     return (
         <section className={card} data-testid="price-alerts-panel">
-            <div className={head}><BellRing className="w-5 h-5 text-amber-600" /><h3 className={title}>{tr("تنبيهات الأسعار")}</h3></div>
+            <div className={head}><BellRing className="w-5 h-5 text-[var(--warning)]" /><h3 className={title}>{tr("تنبيهات الأسعار")}</h3></div>
             <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا توجد تنبيهات أسعار بعد")} onRetry={load} />
             <div className="space-y-2">
                 {(rows || []).map((a) => (
                     <div key={a.id || a.listing_id} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] p-3" data-testid={`price-alert-${a.listing_id}`}>
                         <div className="flex-1 min-w-0">
-                            <Link to={`/listing/${encodeURIComponent(a.listing_id)}`} className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] line-clamp-1">{a.title || tr("إعلان غير متاح")}</Link>
+                            <Link to={`/listing/${encodeURIComponent(a.listing_id)}`} className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary-text)] line-clamp-1">{a.title || tr("إعلان غير متاح")}</Link>
                             <p className={muted}>{tr("تنبيه عند")} {fmtNum(a.target_price)}{a.current_price != null ? ` · ${tr("السعر الحالي")} ${fmtNum(a.current_price)}` : ""}</p>
                         </div>
                         <button type="button" disabled={busy === a.listing_id} onClick={() => remove(a.listing_id)} className={danger} data-testid={`price-alert-delete-${a.listing_id}`}><Trash2 className="w-3.5 h-3.5 inline" /> {tr("إلغاء التنبيه")}</button>
@@ -232,7 +233,7 @@ export function SessionsPanel() {
     };
     return (
         <section className={card} data-testid="sessions-panel">
-            <div className={head}><MonitorSmartphone className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("الجلسات")}</h3>
+            <div className={head}><MonitorSmartphone className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("الجلسات")}</h3>
                 <button type="button" disabled={busy === "all"} onClick={logoutAll} className={`${danger} ms-auto`} data-testid="sessions-logout-all">{tr("تسجيل الخروج من كل الأجهزة")}</button></div>
             <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا توجد جلسات نشطة")} onRetry={load} />
             <div className="space-y-2">
@@ -241,7 +242,7 @@ export function SessionsPanel() {
                         <div className="flex-1 min-w-0">
                             <p className="font-arabic font-bold text-sm text-[var(--text)] truncate" dir="ltr">{s.user_agent || "—"}</p>
                             <p className={muted}>
-                                {s.current && <span className="text-emerald-600 font-bold">{tr("الجهاز الحالي")} · </span>}
+                                {s.current && <span className="text-[var(--success)] font-bold">{tr("الجهاز الحالي")} · </span>}
                                 {s.ip ? `${s.ip} · ` : ""}{tr("آخر ظهور")} {s.last_seen_at || "—"}
                             </p>
                         </div>
@@ -275,12 +276,12 @@ export function VoiceCallHistoryPanel() {
         : `${String(Math.floor(c.duration_ms / 60000)).padStart(2, "0")}:${String(Math.floor(c.duration_ms / 1000) % 60).padStart(2, "0")}`;
     return (
         <section className={card} data-testid="voice-call-history">
-            <div className={head}><Phone className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("سجل المكالمات")}</h3></div>
+            <div className={head}><Phone className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("سجل المكالمات")}</h3></div>
             <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا توجد مكالمات بعد")} onRetry={load} />
             <div className="space-y-2">
                 {(rows || []).map((c) => (
                     <div key={c.id} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] p-3" data-testid={`call-${c.id}`}>
-                        <Phone className={`w-4 h-4 ${c.status === "missed" || c.status === "rejected" ? "text-red-500" : "text-[var(--primary)]"}`} />
+                        <Phone className={`w-4 h-4 ${c.status === "missed" || c.status === "rejected" ? "text-[var(--danger)]" : "text-[var(--primary-text)]"}`} />
                         <div className="flex-1 min-w-0">
                             <p className="font-arabic font-bold text-sm text-[var(--text)]">{c.peer_name || label(c)}</p>
                             <p className={muted}>{label(c)}{durLabel(c) ? ` · ${durLabel(c)}` : ""}{c.created_at ? ` · ${c.created_at}` : ""}</p>
@@ -333,7 +334,7 @@ export function StorefrontSettingsForm() {
     const set = (k, v) => setForm((f) => (isRecord(f) ? { ...f, [k]: safeText(v, 1000) } : f));
     return (
         <section className={card} data-testid="storefront-settings">
-            <div className={head}><Store className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("إعدادات المتجر")}</h3>
+            <div className={head}><Store className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("إعدادات المتجر")}</h3>
                 {userId && <Link to={`/seller/${encodeURIComponent(userId)}`} className={`${ghost} ms-auto`}>{tr("عرض الكل")}</Link>}</div>
             <PanelState loading={form === null && !error} error={error} empty={false} onRetry={load} />
             {form && (
@@ -384,7 +385,7 @@ export function ResendVerificationButton() {
     return (
         <section className={card} data-testid="resend-verification">
             <div className="flex items-center gap-3">
-                <MailCheck className="w-5 h-5 text-[var(--primary)] shrink-0" />
+                <MailCheck className="w-5 h-5 text-[var(--primary-text)] shrink-0" />
                 <div className="flex-1 min-w-0">
                     <h3 className={title}>{tr("إعادة إرسال رسالة التحقق")}</h3>
                     <p className={muted}>{email}</p>
@@ -433,7 +434,7 @@ export function AiAssistantHistoryPanel() {
     };
     return (
         <section className={card} data-testid="ai-history-panel">
-            <div className={head}><Bot className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("سجل المساعد الذكي")}</h3>
+            <div className={head}><Bot className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("سجل المساعد الذكي")}</h3>
                 {(rows?.length > 0) && <button type="button" disabled={clearing} onClick={clear} className={`${danger} ms-auto`} data-testid="ai-history-clear"><Trash2 className="w-3.5 h-3.5 inline" /> {tr("مسح السجل")}</button>}</div>
             <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا يوجد سجل للمساعد بعد")} onRetry={load} />
             <div className="space-y-2 max-h-80 overflow-y-auto">
@@ -537,11 +538,11 @@ export function SupportTicketThread({ ticketId, onReplied, admin = false }) {
         <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/50 p-3" data-testid={`support-thread-${tid}`}>
             <PanelState loading={ticket === null && !error} error={error} empty={ticket !== null && messages.length === 0} emptyText={tr("لا توجد ردود بعد")} onRetry={load} />
             {ticket && <div className="flex flex-wrap items-center gap-2 mb-2 text-xs font-arabic-body text-[var(--text-muted)]">
-                {statusLabel && <span className="rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary)] font-bold">{statusLabel}</span>}
+                {statusLabel && <span className="rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary-text)] font-bold">{statusLabel}</span>}
                 {ticket.escalation_level > 0 && <span>{tr("مستوى التصعيد")}: {ticket.escalation_level}</span>}
                 {ticket.sla?.first_response_due_at && <span>{tr("مهلة أول رد")}: {safeDate(ticket.sla.first_response_due_at)}</span>}
                 {ticket.sla?.resolution_due_at && <span>{tr("مهلة الحل")}: {safeDate(ticket.sla.resolution_due_at)}</span>}
-                {(ticket.sla?.first_response_breached || ticket.sla?.resolution_breached) && <span className="text-red-600 font-bold">{tr("تجاوزت المهلة")}</span>}
+                {(ticket.sla?.first_response_breached || ticket.sla?.resolution_breached) && <span className="text-[var(--danger)] font-bold">{tr("تجاوزت المهلة")}</span>}
                 {!admin && ticket.status !== "closed" && <button type="button" disabled={busy} onClick={() => closeReopen(true)} className={ghost} data-testid={`support-close-${tid}`}>{tr("إغلاق التذكرة")}</button>}
                 {!admin && ticket.status === "closed" && <button type="button" disabled={busy} onClick={() => closeReopen(false)} className={ghost} data-testid={`support-reopen-${tid}`}>{tr("إعادة فتح التذكرة")}</button>}
             </div>}
@@ -560,7 +561,7 @@ export function SupportTicketThread({ ticketId, onReplied, admin = false }) {
                 <p className="text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("المرفقات")}</p>
                 {attachments.map((att) => (
                     <button key={safeId(att.id)} type="button" onClick={() => download(att)}
-                        className="block min-h-12 text-sm font-arabic-body text-[var(--primary)] underline"
+                        className="block min-h-12 text-sm font-arabic-body text-[var(--primary-text)] underline"
                         data-testid={`support-attachment-${safeId(att.id)}`}>
                         {safeText(att.file_name, 180) || tr("مرفق")}
                     </button>
@@ -612,10 +613,10 @@ export function BlockStatusBanner({ userId, onStatus }) {
         finally { busyRef.current = false; setBusy(false); }
     };
     return (
-        <div role="alert" data-testid="blocked-banner" className="flex items-center gap-3 bg-red-50 dark:bg-red-900/20 border border-red-300/50 rounded-2xl px-4 py-3">
+        <div role="alert" data-testid="blocked-banner" className="flex items-center gap-3 bg-[var(--danger)]/10  border border-[var(--danger)]/50 rounded-2xl px-4 py-3">
             <div className="flex-1 min-w-0">
-                <p className="font-arabic font-bold text-sm text-red-700 dark:text-red-300">{tr("هذا المستخدم محظور")}</p>
-                <p className="text-xs font-arabic-body text-red-600/80 dark:text-red-300/80">{tr("لن تتمكن من مراسلة هذا المستخدم")}</p>
+                <p className="font-arabic font-bold text-sm text-[var(--danger)] ">{tr("هذا المستخدم محظور")}</p>
+                <p className="text-xs font-arabic-body text-[var(--danger)]/80 ">{tr("لن تتمكن من مراسلة هذا المستخدم")}</p>
             </div>
             <button type="button" disabled={busy} onClick={unblock} className={danger} data-testid="unblock-btn">{tr("إلغاء الحظر")}</button>
         </div>
@@ -656,7 +657,7 @@ export function BlockToggleButton({ userId }) {
     };
     return (
         <button type="button" disabled={busy} onClick={toggle} data-testid="block-toggle-btn"
-            className="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-300/60 text-red-600 font-arabic font-bold text-sm disabled:opacity-50 min-h-12">
+            className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--danger)]/60 text-[var(--danger)] font-arabic font-bold text-sm disabled:opacity-50 min-h-12">
             {blocked ? tr("إلغاء الحظر") : tr("حظر")}
         </button>
     );
@@ -674,7 +675,7 @@ export function ReportUserButton({ userId }) {
         <>
             <button type="button" onClick={() => setOpen(true)}
                 data-testid="report-user-btn"
-                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-300/60 text-red-600 font-arabic font-bold text-sm min-h-12">
+                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--danger)]/60 text-[var(--danger)] font-arabic font-bold text-sm min-h-12">
                 {tr("الإبلاغ عن المستخدم")}
             </button>
             <ReportDialog open={open} title={tr("الإبلاغ عن المستخدم")}

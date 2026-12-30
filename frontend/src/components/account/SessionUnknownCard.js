@@ -18,8 +18,8 @@ export default function SessionUnknownCard() {
     };
     return (
         <div data-testid="session-unknown" className="max-w-xl mx-auto px-3 sm:px-6 py-10">
-            <div className="bg-[var(--surface)] rounded-3xl p-6 sm:p-8 border border-[var(--border)] text-center">
-                <WifiOff className="w-10 h-10 mx-auto text-amber-500" />
+            <div className="bg-[var(--surface)] rounded-[20px] p-6 sm:p-8 border border-[var(--border)] text-center">
+                <WifiOff className="w-10 h-10 mx-auto text-[var(--warning)]" />
                 <h1 className="font-arabic font-black text-xl text-[var(--text)] mt-4">
                     {tr("تعذر التحقق من جلستك")}
                 </h1>

@@ -116,7 +116,7 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {cards.map((c) => (
                     <div key={c.label} className={`bg-[var(--surface)] rounded-2xl p-4 border ${c.danger && c.value > 0 ? "border-[var(--danger)]" : "border-[var(--border)]"}`}>
-                        <div className={`font-latin font-black text-2xl sm:text-3xl ${c.danger && c.value > 0 ? "text-[var(--danger)]" : "text-[var(--primary)]"}`}>{Number(c.value || 0).toLocaleString()}</div>
+                        <div className={`font-latin font-black text-2xl sm:text-3xl ${c.danger && c.value > 0 ? "text-[var(--danger)]" : "text-[var(--primary-text)]"}`}>{Number(c.value || 0).toLocaleString()}</div>
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{c.label}</div>
                     </div>
                 ))}
@@ -129,7 +129,7 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
                         <div key={`${d.date}-${i}`} className="flex-1 flex flex-col items-center gap-1">
                             <div className="w-full flex items-end justify-center gap-1 h-24">
                                 <div className="w-2.5 rounded-t bg-[var(--primary)]" style={{ height: `${Math.max(4, ((d.users || 0) / maxBar) * 100)}%` }} title={`${d.date} users ${d.users || 0}`} />
-                                <div className="w-2.5 rounded-t bg-amber-400" style={{ height: `${Math.max(4, ((d.listings || 0) / maxBar) * 100)}%` }} title={`${d.date} listings ${d.listings || 0}`} />
+                                <div className="w-2.5 rounded-t bg-[var(--warning)]" style={{ height: `${Math.max(4, ((d.listings || 0) / maxBar) * 100)}%` }} title={`${d.date} listings ${d.listings || 0}`} />
                             </div>
                             <div className="text-xs text-[var(--text-muted)] font-latin">{String(d.date || "").slice(5)}</div>
                         </div>
@@ -137,7 +137,7 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
                 </div>
                 <div className="flex gap-4 mt-2 text-xs font-arabic-body text-[var(--text-muted)]">
                     <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-[var(--primary)] inline-block" />{tr("مستخدمون جدد")}</span>
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-amber-400 inline-block" />{tr("إعلانات جديدة")}</span>
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-[var(--warning)] inline-block" />{tr("إعلانات جديدة")}</span>
                 </div>
             </div>
 
@@ -147,8 +147,8 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
                     {pending.length === 0 ? <div className="p-5 text-center text-xs font-arabic-body text-[var(--text-muted)]">{tr("لا شيء بانتظار المراجعة")}</div> : pending.map((l) => (
                         <div key={l.id} className="px-4 py-3 flex flex-wrap items-center gap-2 border-b border-[var(--border)] last:border-0">
                             <div className="flex-1 min-w-0"><div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{l.title || "—"}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body">{l.category || ""} · {l.country_code || ""}</div></div>
-                            <button type="button" disabled={busyId === l.id} data-testid={`overview-approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)] text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-50"><Check className="w-3 h-3" />{tr("موافقة")}</button>
-                            <button type="button" data-testid={`overview-reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="bg-[var(--warning)] text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold flex items-center gap-1 shrink-0"><X className="w-3 h-3" />{tr("رفض")}</button>
+                            <button type="button" disabled={busyId === l.id} data-testid={`overview-approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-50"><Check className="w-3 h-3" />{tr("موافقة")}</button>
+                            <button type="button" data-testid={`overview-reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="bg-[var(--warning)] text-[var(--on-warning)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold flex items-center gap-1 shrink-0"><X className="w-3 h-3" />{tr("رفض")}</button>
                             {rejecting === l.id && (
                                 <RejectListingForm listingId={l.id}
                                     onCancel={() => setRejecting(null)}

@@ -95,10 +95,10 @@ function CallControl(props) {
     const tone = typeof props?.tone === "string" ? props.tone : "neutral";
     const disabled = props?.disabled === true;
     const tones = {
-        neutral: "bg-white/10 text-white hover:bg-white/15",
-        active: "bg-[#8bd9f4] text-[#07152f] hover:bg-[#a8e7fb]",
-        accept: "bg-emerald-500 text-white hover:bg-emerald-400",
-        end: "bg-red-500 text-white hover:bg-red-400",
+        neutral: "bg-[var(--media-overlay)] text-[var(--on-media)] hover:bg-[var(--media-overlay)]",
+        active: "bg-[var(--primary-tint)] text-[var(--brand-black)] hover:bg-[var(--primary-tint)]",
+        accept: "bg-[var(--success)] text-[var(--on-success)] hover:bg-[var(--success)]",
+        end: "bg-[var(--danger)] text-[var(--on-danger)] hover:bg-[var(--danger)]",
     };
     const handler = typeof onClick === "function" ? onClick : undefined;
     return <button type="button" onClick={handler} disabled={disabled || !handler} className={`h-20 rounded-[22px] ${tones[tone] || tones.neutral} disabled:opacity-40 transition-colors flex flex-col items-center justify-center gap-1.5 shadow-lg`} aria-label={label}>
@@ -903,7 +903,7 @@ export default function VoiceCallModal(props) {
     if (videoMode && call && !minimized) {
         const panelStatus = status === "calling" ? "outgoing" : status;
         return (
-            <div className="fixed inset-0 z-[100] overflow-hidden bg-[#07152f] text-white">
+            <div className="fixed inset-0 z-[100] overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]">
                 <audio ref={audioRef} autoPlay playsInline />
                 <VideoCallPanel
                     call={{ status: panelStatus, video: true, muted, cameraOn, facing }}
@@ -928,47 +928,47 @@ export default function VoiceCallModal(props) {
                     onMinimize={() => setMinimized(true)}
                 />
                 {(peerMuted || !peerCameraOn) && <div className="absolute top-4 inset-x-0 z-10 flex items-center justify-center gap-2 pointer-events-none">
-                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-xs text-white"><MicOff className="w-3.5 h-3.5" />{tr("كتم الميكروفون")}</span>}
-                    {!peerCameraOn && <span data-testid="peer-camera-off" className="inline-flex items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-xs text-white">{tr("إيقاف الكاميرا")}</span>}
+                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full bg-[var(--media-overlay)] px-3 py-1.5 text-xs text-[var(--on-media)]"><MicOff className="w-3.5 h-3.5" />{tr("كتم الميكروفون")}</span>}
+                    {!peerCameraOn && <span data-testid="peer-camera-off" className="inline-flex items-center gap-2 rounded-full bg-[var(--media-overlay)] px-3 py-1.5 text-xs text-[var(--on-media)]">{tr("إيقاف الكاميرا")}</span>}
                 </div>}
-                {error && <p className="text-xs text-red-200 mt-4">{error}</p>}
+                {error && <p className="text-xs text-[var(--on-media)] mt-4">{error}</p>}
             </div>
         );
     }
 
     if (minimized && call) {
-        return <div className="fixed bottom-5 inset-x-4 z-[100] mx-auto max-w-md rounded-2xl border border-white/15 bg-[#0b1f42]/95 px-3 py-2 text-white shadow-2xl backdrop-blur" role="dialog" aria-label={tr("مكالمة جارية")}>
+        return <div className="fixed bottom-5 inset-x-4 z-[100] mx-auto max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--brand-black)] px-3 py-2 text-[var(--on-media)] shadow-2xl backdrop-blur" role="dialog" aria-label={tr("مكالمة جارية")}>
             <audio ref={audioRef} autoPlay playsInline />
             <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setMinimized(false)} className="min-h-[48px] min-w-0 flex-1 text-start px-2 py-1" aria-label={tr("العودة إلى المكالمة")}>
                     <span className="block truncate text-sm font-bold">{peerName || tr("مكالمة صوتية")}</span>
-                    <span className="block text-xs text-[#8bd9f4]">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</span>
+                    <span className="block text-xs text-[var(--primary-tint)]">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</span>
                 </button>
-                <button type="button" onClick={toggleMute} className={`h-12 w-12 rounded-xl grid place-items-center ${muted ? "bg-[#8bd9f4] text-[#07152f]" : "bg-white/10 text-white"}`} aria-label={muted ? tr("تشغيل الميكروفون") : tr("كتم الميكروفون")}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
-                <button type="button" onClick={() => cleanup(true)} className="h-12 w-12 rounded-xl bg-red-500 text-white grid place-items-center" aria-label={tr("إنهاء المكالمة")}><PhoneOff className="w-4 h-4" /></button>
+                <button type="button" onClick={toggleMute} className={`h-12 w-12 rounded-xl grid place-items-center ${muted ? "bg-[var(--primary-tint)] text-[var(--brand-black)]" : "bg-[var(--media-overlay)] text-[var(--on-media)]"}`} aria-label={muted ? tr("تشغيل الميكروفون") : tr("كتم الميكروفون")}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
+                <button type="button" onClick={() => cleanup(true)} className="h-12 w-12 rounded-xl bg-[var(--danger)] text-[var(--on-danger)] grid place-items-center" aria-label={tr("إنهاء المكالمة")}><PhoneOff className="w-4 h-4" /></button>
             </div>
         </div>;
     }
 
     return (
-        <div className="fixed inset-0 z-[100] overflow-hidden bg-[#07152f] text-white flex items-center justify-center p-4 font-arabic-body" role="dialog" aria-modal="true" aria-label={tr("مكالمة صوتية")}>
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_28%,rgba(79,182,230,.32),transparent_35%),linear-gradient(160deg,#0a1c3c,#07152f_70%)]" />
-            <div className="absolute inset-x-0 top-[40%] h-24 opacity-20 bg-[radial-gradient(ellipse_at_center,rgba(79,182,230,.8)_1px,transparent_1px)] bg-[size:12px_18px]" />
+        <div className="fixed inset-0 z-[100] overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)] flex items-center justify-center p-4 font-arabic-body" role="dialog" aria-modal="true" aria-label={tr("مكالمة صوتية")}>
+            <div className="absolute inset-0 bg-[var(--brand-black)]" />
+            <div className="absolute inset-x-0 top-[40%] h-24 opacity-20 bg-[var(--brand-black)] bg-[size:12px_18px]" />
             <audio ref={audioRef} autoPlay playsInline />
             <div className="relative w-full max-w-sm text-center py-8 px-5">
-                <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs text-slate-200"><ShieldCheck className="w-4 h-4 text-[#8bd9f4]" />{tr("مكالمة صوتية آمنة")}</div>
-                <div className={`w-32 h-32 rounded-full mx-auto my-8 grid place-items-center bg-white/10 ring-1 ring-[#8bd9f4]/55 shadow-[0_0_0_18px_rgba(79,182,230,.09),0_0_40px_rgba(79,182,230,.22)] ${status === "calling" || status === "incoming" ? "animate-pulse" : ""}`}><UserRound className="w-14 h-14 text-[#8bd9f4]" /></div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-4 py-2 text-xs text-[var(--on-media)]"><ShieldCheck className="w-4 h-4 text-[var(--primary-tint)]" />{tr("مكالمة صوتية آمنة")}</div>
+                <div className={`w-32 h-32 rounded-full mx-auto my-8 grid place-items-center bg-[var(--media-overlay)] ring-1 ring-[var(--primary-tint)]/55 shadow-2xl ${status === "calling" || status === "incoming" ? "animate-pulse" : ""}`}><UserRound className="w-14 h-14 text-[var(--primary-tint)]" /></div>
                 <h2 className="text-2xl font-bold tracking-tight">{peerName || tr("مكالمة صوتية")}</h2>
-                <p className="text-sm text-slate-300 mt-2">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</p>
+                <p className="text-sm text-[var(--text-muted)] mt-2">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</p>
                 {(status === "connected" || status === "reconnecting") && <div className="mt-4 flex items-center justify-center gap-2">
-                    <span className="inline-flex items-center gap-2 rounded-full border border-[#2edca2]/35 bg-[#2edca2]/10 px-3 py-1.5 text-xs text-[#8cf0c6]"><span className="h-2 w-2 rounded-full bg-[#35e39e]" />{tr("اتصال محمي")}</span>
-                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-slate-200"><MicOff className="w-3.5 h-3.5" />{tr("كتم الميكروفون")}</span>}
-                    {quality && <span data-testid="call-quality" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${quality === "poor" ? "border-red-400/40 bg-red-500/10 text-red-200" : quality === "fair" ? "border-amber-400/40 bg-amber-500/10 text-amber-200" : "border-white/15 bg-white/5 text-slate-200"}`}>
-                        <span className={`h-2 w-2 rounded-full ${quality === "poor" ? "bg-red-400" : quality === "fair" ? "bg-amber-400" : "bg-[#35e39e]"}`} />
+                    <span className="inline-flex items-center gap-2 rounded-full border border-[var(--success)]/35 bg-[var(--success)]/10 px-3 py-1.5 text-xs text-[var(--lime)]"><span className="h-2 w-2 rounded-full bg-[var(--success)]" />{tr("اتصال محمي")}</span>
+                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-3 py-1.5 text-xs text-[var(--on-media)]"><MicOff className="w-3.5 h-3.5" />{tr("كتم الميكروفون")}</span>}
+                    {quality && <span data-testid="call-quality" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${quality === "poor" ? "border-[var(--danger)]/40 bg-[var(--danger)]/10 text-[var(--on-danger)]" : quality === "fair" ? "border-[var(--warning)]/40 bg-[var(--warning)]/10 text-[var(--warning)]" : "border-[var(--border-strong)] bg-[var(--media-overlay)] text-[var(--on-danger)]"}`}>
+                        <span className={`h-2 w-2 rounded-full ${quality === "poor" ? "bg-[var(--danger)]" : quality === "fair" ? "bg-[var(--warning)]" : "bg-[var(--success)]"}`} />
                         {quality === "poor" ? tr("جودة الاتصال ضعيفة") : quality === "fair" ? tr("جودة الاتصال متوسطة") : tr("جودة الاتصال جيدة")}
                     </span>}
                 </div>}
-                {error && <p className="text-xs text-red-200 mt-4">{error}</p>}
+                {error && <p className="text-xs text-[var(--on-media)] mt-4">{error}</p>}
                 {status === "incoming" ? <div className="grid grid-cols-2 gap-4 mt-10 max-w-[300px] mx-auto">
                     <CallControl label={tr("قبول")} onClick={acceptIncoming} tone="accept"><Phone className="w-6 h-6" /></CallControl>
                     <CallControl label={tr("رفض")} onClick={rejectIncoming} tone="end"><PhoneOff className="w-6 h-6" /></CallControl>
@@ -979,7 +979,7 @@ export default function VoiceCallModal(props) {
                         <CallControl label={tr("المحادثة")} onClick={() => setMinimized(true)} tone="neutral" disabled={status === "failed" || status === "ended"}><MessageCircle className="w-6 h-6" /></CallControl>
                         <CallControl label={tr("إنهاء")} onClick={() => cleanup(true)} tone="end"><PhoneOff className="w-6 h-6" /></CallControl>
                     </div>
-                    <button type="button" onClick={() => setMinimized(true)} disabled={status === "failed" || status === "ended"} className="mt-7 inline-flex min-h-[48px] items-center gap-2 px-3 text-sm text-[#8bd9f4] disabled:opacity-40"><MessageCircle className="w-4 h-4" />{tr("العودة إلى المحادثة")}</button>
+                    <button type="button" onClick={() => setMinimized(true)} disabled={status === "failed" || status === "ended"} className="mt-7 inline-flex min-h-[48px] items-center gap-2 px-3 text-sm text-[var(--primary-tint)] disabled:opacity-40"><MessageCircle className="w-4 h-4" />{tr("العودة إلى المحادثة")}</button>
                 </>}
             </div>
         </div>

@@ -236,7 +236,7 @@ export default function ReportsPanel({ country = "ALL" }) {
                         <div className="p-4 flex flex-wrap items-center gap-3">
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <span className={`${chip} ${r.target_type === "listing" ? "bg-[var(--primary)]/15 text-[var(--primary)]" : "bg-[var(--accent)]/15 text-[var(--accent)]"}`}>
+                                    <span className={`${chip} ${r.target_type === "listing" ? "bg-[var(--primary)]/15 text-[var(--primary-text)]" : "bg-[var(--accent)]/15 text-[var(--accent)]"}`}>
                                         {r.target_type === "listing" ? tr("إعلان") : r.target_type === "user" ? tr("مستخدم") : r.target_type === "comment" ? tr("تعليق") : r.target_type === "question" ? tr("سؤال") : r.target_type === "message" ? tr("رسالة") : tr("بلاغ")}
                                     </span>
                                     <span className={`${chip} ${terminal ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>

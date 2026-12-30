@@ -290,7 +290,7 @@ export default function AIAssistantWidget() {
                 type="button"
                 data-testid="ai-fab-restore"
                 onClick={() => setHidden(false)}
-                className="fixed bottom-24 end-4 z-40 min-h-[48px] bg-gradient-to-br from-[var(--primary)] to-[var(--accent)] text-white px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 font-arabic font-bold text-sm hover:scale-105 transition-transform"
+                className="fixed bottom-24 end-4 z-40 min-h-[48px] bg-[var(--primary)] text-[var(--on-primary)] px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 font-arabic font-bold text-sm hover:scale-105 transition-transform"
             >
                 <Sparkles className="w-4 h-4" /> {tr("إظهار المساعد الذكي")}
             </button>
@@ -321,10 +321,10 @@ export default function AIAssistantWidget() {
                     aria-haspopup="dialog"
                     aria-expanded={open}
                     aria-label={tr("المساعد الذكي")}
-                    className="w-full h-full rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--accent)] text-white shadow-2xl flex items-center justify-center cursor-grab active:cursor-grabbing relative"
+                    className="w-full h-full rounded-full bg-[var(--primary)] text-[var(--on-primary)] shadow-2xl flex items-center justify-center cursor-grab active:cursor-grabbing relative"
                 >
                     <Sparkles className="w-6 h-6 pointer-events-none" />
-                    <span className="absolute -bottom-1 -end-1 bg-red-500 text-white text-[12px] font-bold px-1.5 py-0.5 rounded-full pointer-events-none">AI</span>
+                    <span className="absolute -bottom-1 -end-1 bg-[var(--danger)] text-[var(--on-danger)] text-[12px] font-bold px-1.5 py-0.5 rounded-full pointer-events-none">AI</span>
                 </button>
 
                 {/* CLOSE × button — large hitbox, stops drag, hides FAB everywhere */}
@@ -336,9 +336,9 @@ export default function AIAssistantWidget() {
                     onClick={(e) => { e.stopPropagation(); setHidden(true); }}
                     aria-label={tr("إخفاء المساعد")}
                     title={tr("إخفاء — يمكن إعادته من البروفايل")}
-                    className="absolute -top-5 -start-5 w-12 h-12 rounded-full text-red-500 flex items-center justify-center z-10"
+                    className="absolute -top-5 -start-5 w-12 h-12 rounded-full text-[var(--danger)] flex items-center justify-center z-10"
                 >
-                    <span className="w-6 h-6 rounded-full bg-white dark:bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center shadow-lg hover:scale-110 transition-transform">
+                    <span className="w-6 h-6 rounded-full bg-[var(--surface)] dark:bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center shadow-lg hover:scale-110 transition-transform">
                         <X className="w-3.5 h-3.5" strokeWidth={3} />
                     </span>
                 </button>
@@ -346,10 +346,10 @@ export default function AIAssistantWidget() {
 
             {/* Panel */}
             {open && (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4" onClick={() => setOpen(false)}>
+                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-2 sm:p-4" onClick={() => setOpen(false)}>
                     <div data-testid="ai-assistant-panel" role="dialog" aria-modal="true" aria-labelledby="ai-assistant-title" onClick={(e) => e.stopPropagation()} className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md border border-[var(--border)] shadow-2xl flex flex-col max-h-[85vh]">
                         <div className="px-4 py-3 border-b border-[var(--border)] flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--accent)] flex items-center justify-center text-white">
+                            <div className="w-9 h-9 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--on-primary)]">
                                 <Bot className="w-5 h-5" />
                             </div>
                             <div className="flex-1 min-w-0">
@@ -365,7 +365,7 @@ export default function AIAssistantWidget() {
                         <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-3 min-h-[280px]">
                             {messages.length === 0 ? (
                                 <div className="text-center py-10 px-4">
-                                    <Sparkles className="w-10 h-10 mx-auto text-[var(--primary)] mb-3 opacity-50" />
+                                    <Sparkles className="w-10 h-10 mx-auto text-[var(--primary-text)] mb-3 opacity-50" />
                                     <p className="font-arabic-body text-xs text-[var(--text-muted)] mb-4">{tr("اقتراحات سريعة:")}</p>
                                     <div className="flex flex-col gap-2">
                                         {[tr("كيف أنشر إعلاناً جديداً؟"), tr("ما متوسط سعر سيارة كامري 2020؟"), tr("هل البيع آمن؟ ما النصائح للحماية من الاحتيال؟")].map((s, i) => (
