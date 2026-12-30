@@ -3,7 +3,7 @@
 // S06: no paid-exposure economy on any surface.
 import { useCallback, useEffect, useState } from "react";
 import {
-    View, Text, TextInput, TouchableOpacity, StyleSheet, Alert,
+    View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image,
 } from "react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
@@ -89,10 +89,10 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
   const now = Date.now(); const k = route + JSON.stringify(recOf(params));
   if (k === lastNavKey && now - lastNavAt < 600) return;
   lastNavKey = k; lastNavAt = now;
-  try { goNav(navigation, route, params); } catch {}
+  try { navigation?.navigate?.(route, params); } catch {}
 };
 
-const NAV_ROUTES = ["ListingDetail"];
+const NAV_ROUTES = ["ListingDetail", "Chat"];
 const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
   surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
   text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryDeep: "#0F766E",
@@ -212,12 +212,16 @@ export function WantedMatchesMobile({ request, navigation, onChanged }) {
     const requestId = idOf(requestRec.id); // missing-id: no action
     const t = tOf(recOf(useI18n()).t);
     const [items, setItems] = useState(null);
+    const [responses, setResponses] = useState([]);
     const [busy, setBusy] = useState(false);
     const load = useCallback(() => {
         if (!requestId) { setItems([]); return; }
         api.get(`/buy-requests/${encId(requestId)}/matches`)
             .then(({ data }) => setItems(rowsOf(recOf(data).items)))
             .catch(() => setItems([]));
+        api.get(`/buy-requests/${encId(requestId)}/responses`)
+            .then(({ data }) => setResponses(rowsOf(recOf(data).items)))
+            .catch(() => setResponses([]));
     }, [requestRec.id]);
     useEffect(() => { load(); }, [load]);
     const run = async (fn, successKey) => {
@@ -244,18 +248,58 @@ export function WantedMatchesMobile({ request, navigation, onChanged }) {
                 const matchListing = recOf(m.listing);
                 const matchId = idOf(m.listing_id || matchListing.id);
                 return (
-                <TouchableOpacity key={idOf(m.id)}
+                <TouchableOpacity key={idOf(m.id)} style={s.row}
                     onPress={() => { if (matchId) goNav(navigation,
                         "ListingDetail", { id: matchId }); }}>
+                    {!!arrOf(matchListing.images)[0] && (
+                        <Image source={{ uri: textOf(arrOf(matchListing.images)[0], 1000) }}
+                            style={s.thumb} />
+                    )}
                     <Text style={s.body}>
                         {textOf(matchListing.title || m.listing_title, 200)}
                         {moneyOf(matchListing.price) != null
                             ? ` · ${moneyOf(matchListing.price)} ${textOf(matchListing.currency, 8)}`
                             : ""}
+                        {textOf(matchListing.city_name || matchListing.city, 80)
+                            ? ` · ${textOf(matchListing.city_name || matchListing.city, 80)}` : ""}
                     </Text>
                 </TouchableOpacity>
                 );
             })}
+            {responses.length > 0 && (
+                <View testID={`buy-responses-${requestId}`}>
+                    <Text style={s.title}>{t("ردود البائعين")} ({responses.length})</Text>
+                    {responses.map((r) => {
+                        const rl = recOf(r.listing);
+                        return (
+                            <View key={idOf(r.id)} style={s.box}>
+                                <Text style={s.body}>
+                                    {textOf(recOf(r.responder).name || r.responder_name, 120)}
+                                </Text>
+                                <Text style={s.hint}>{textOf(r.message, 2000)}</Text>
+                                <View style={s.row}>
+                                    {!!idOf(rl.id || r.listing_id) && (
+                                        <TouchableOpacity style={s.btn} accessibilityRole="button"
+                                            onPress={() => goNav(navigation, "ListingDetail",
+                                                { id: idOf(rl.id || r.listing_id) })}>
+                                            <Text style={s.btnText}>
+                                                {textOf(rl.title, 120) || t("إعلان البائع")}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )}
+                                    {!!idOf(r.responder_id) && (
+                                        <TouchableOpacity style={s.btn} accessibilityRole="button"
+                                            onPress={() => goNav(navigation, "Chat",
+                                                { to: idOf(r.responder_id) })}>
+                                            <Text style={s.btnText}>{t("محادثة")}</Text>
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+                            </View>
+                        );
+                    })}
+                </View>
+            )}
             <View style={s.row}>
                 <TouchableOpacity disabled={busy} style={s.btn}
                     onPress={() => run(() => api.put(
@@ -319,6 +363,7 @@ const s = StyleSheet.create({
         backgroundColor: safeColors.surface, minWidth: 140,
     },
     numWrap: { flex: 1, gap: 4, minWidth: 90 },
+    thumb: { width: 44, height: 44, borderRadius: 8 },
     dropLabel: {
         fontSize: 12, fontWeight: "800", color: safeColors.primary,
     },

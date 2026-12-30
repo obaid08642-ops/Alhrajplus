@@ -231,6 +231,7 @@ export default function HomeDiscovery() {
   const stories = useSection(() => fetchData("/listings/stories", 20), [dataVersion]);
   const trending = useSection(() => fetchData("/listings/trending", 10), [dataVersion]);
   const recommended = useSection(() => fetchData("/listings/recommended", 10), [dataVersion]);
+  const [recentCleared, setRecentCleared] = useState(false);
   const recent = useSection(async () => {
     if (!signedIn) return [];
     return fetchData("/listings/recent", 10);
@@ -278,9 +279,19 @@ export default function HomeDiscovery() {
         <ListingRail items={safeGet(recommended, "items")} />
       </SectionShell>
 
-      {signedIn && (
+      {signedIn && !recentCleared && (
         <SectionShell title={tr("شاهدت مؤخرًا")} Icon={Clock} iconColor={primary} state={recent} testID="home-recent">
           <ListingRail items={safeGet(recent, "items")} />
+          <View style={{ flexDirection: "row", gap: 16, paddingHorizontal: 12, paddingTop: 6 }}>
+            <TouchableOpacity accessibilityRole="button" testID="recent-clear"
+              onPress={async () => { try { await api.delete("/listings/recent"); } catch (_) {} setRecentCleared(true); }}>
+              <Text style={s.retryText}>{tr("مسح السجل")}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" testID="recent-stop"
+              onPress={async () => { try { await api.put("/listings/recent/preference", { enabled: false }); } catch (_) {} setRecentCleared(true); }}>
+              <Text style={s.retryText}>{tr("إيقاف التسجيل")}</Text>
+            </TouchableOpacity>
+          </View>
         </SectionShell>
       )}
     </View>

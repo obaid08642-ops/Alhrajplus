@@ -12,6 +12,7 @@ import { landingFromEndpoint as rawLandingFromEndpoint } from "@/lib/intentFacts
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
 import TaxonomyFilters, { cfParams as rawCfParams, cfFromSearchParams as rawCfFromSearchParams } from "@/components/TaxonomyFilters";
 import LocationPicker from "@/components/LocationPicker";
+import FollowTargetButton from "@/components/FollowTargetButton";
 import {
     selectionLeaf as rawSelectionLeaf, selectionPathLabel as rawSelectionPathLabel, selectionNames as rawSelectionNames,
     fetchSelectionById as rawFetchSelectionById, resolveLegacySelection as rawResolveLegacySelection,
@@ -359,6 +360,12 @@ export default function CategoryPage() {
                     <h1 className="font-arabic font-black text-xl sm:text-3xl text-[var(--text)]">{heading}</h1>
                     <p className="text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">{fmt(isFiltered ? safeTotal : (safeLandingState ? safeLandingState.count : safeTotal))} {tr("إعلان حالي")}</p>
                 </div>
+                <FollowTargetButton kind="category" target={safeFilters.subcategory || categoryKey} />
+                {selectionLeaf(safeLocationFilter)?.id && (
+                    <FollowTargetButton kind="location"
+                        target={selectionLeaf(safeLocationFilter).id}
+                        label={tr("متابعة هذه المدينة")} />
+                )}
                 <Link data-testid="category-map-link" to={`/map?category=${encodeURIComponent(categoryKey)}${safeFilters.subcategory ? `&sub=${encodeURIComponent(safeFilters.subcategory)}` : ""}`} className="ms-auto flex items-center gap-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border border-[var(--border)] transition-all font-arabic">{tr("عرض على الخريطة")}</Link>
                 <button data-testid="toggle-filters" onClick={() => setShowFilters(!safeShowFilters)} className="ms-auto flex items-center gap-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border border-[var(--border)] transition-all font-arabic">
                     <Filter className="w-3.5 h-3.5" /> {tr("فلترة")}

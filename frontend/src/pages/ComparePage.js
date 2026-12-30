@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { PageSEO } from "@/components/SEO";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildUtmUrl, shareIntents } from "@/lib/shareLinks";
+import { setCompareIds, syncCompareFromAccount } from "@/lib/compareStore";
 
 /**
  * S5 competitor comparison — human twin of the bot document at
@@ -64,13 +66,157 @@ const sanitizePayload = (raw) => {
         disclaimer: cleanText(getField(raw, "disclaimer"), 2000), platforms, rows };
 };
 
+
+// S15 listing compare: /compare?ids=a,b[,c[,d]] renders the
+// attribute table from GET /compare/listings (full cards, honest
+// sold/missing states). Always noindex: user-chosen sets are not
+// indexable content. Without ids the editorial platform page below
+// stands unchanged.
+function ListingCompare({ ids, country }) {
+    const { tr } = useI18n();
+    const [data, setData] = useState(null);
+    const [state, setState] = useState("loading");
+    useEffect(() => {
+        let cancelled = false;
+        setState("loading");
+        syncCompareFromAccount().catch(() => {});
+        api.get("/compare/listings", {
+            params: { ids: ids.join(","), ...(country ? { country } : {}) },
+        }).then(({ data: payload }) => {
+            if (cancelled) return;
+            setData(isRecord(payload) ? payload : null);
+            setState(isRecord(payload) ? "ready" : "error");
+            if (isRecord(payload) && Array.isArray(payload.items)) {
+                setCompareIds(payload.items.map((i) => cleanText(getField(i, "id"), 128)).filter(Boolean));
+            }
+        }).catch(() => { if (!cancelled) setState("error"); });
+        return () => { cancelled = true; };
+    }, [ids.join(","), country]);
+    const items = recordList(getField(data, "items"), 4);
+    const missing = Array.isArray(getField(data, "missing_ids"))
+        ? data.missing_ids.slice(0, 4) : [];
+    const attrKeys = Array.isArray(getField(data, "attribute_keys"))
+        ? data.attribute_keys.filter((k) => safeKey(k)).slice(0, 40) : [];
+    const shareUrl = typeof window !== "undefined"
+        ? `${window.location.origin}/compare?ids=${ids.join(",")}${country ? `&country=${country}` : ""}` : "";
+    const cell = (item, key) => {
+        const attrs = isRecord(getField(item, "attrs")) ? item.attrs : {};
+        const v = attrs[key];
+        return cleanText(v, 200) || "—";
+    };
+    const line = (label, valueOf) => (
+        <tr className="border-b border-[var(--border)] last:border-0">
+            <th scope="row" className="text-start p-3 font-arabic font-bold text-[var(--text)]">{label}</th>
+            {items.map((item) => (
+                <td key={cleanText(getField(item, "id"), 128)} className="p-3 text-[var(--text-muted)]">
+                    {valueOf(item)}
+                </td>
+            ))}
+        </tr>
+    );
+    return (
+        <>
+            <PageSEO title={tr("مقارنة إعلانات")} description=""
+                path={`/compare?ids=${ids.join(",")}`} noindex alternates={[]} />
+            <main className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
+                data-testid="listing-compare-page">
+                <h1 className="text-xl sm:text-2xl font-arabic font-bold text-[var(--text)] mb-3">
+                    {tr("مقارنة إعلانات")}
+                </h1>
+                {state === "loading" && (
+                    <p role="status" className="text-sm text-[var(--text-muted)] font-arabic-body">
+                        {tr("جاري التحميل…")}
+                    </p>
+                )}
+                {state === "error" && (
+                    <p role="alert" className="text-sm text-[var(--text-muted)] font-arabic-body">
+                        {tr("تعذر تحميل المقارنة حاليًا.")}
+                    </p>
+                )}
+                {state === "ready" && (
+                    <>
+                        {missing.length > 0 && (
+                            <p className="text-xs font-arabic-body text-amber-600 mb-3">
+                                {tr("بعض الإعلانات لم تعد متاحة في هذه الدولة")}
+                            </p>
+                        )}
+                        <div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+                            <table className="w-full text-xs sm:text-sm font-arabic-body">
+                                <thead>
+                                    <tr className="border-b border-[var(--border)]">
+                                        <th scope="col" className="text-start p-3" />
+                                        {items.map((item) => {
+                                            const id = cleanText(getField(item, "id"), 128);
+                                            const images = Array.isArray(getField(item, "images")) ? item.images : [];
+                                            const cover = safeHttpUrl(images[0]);
+                                            return (
+                                                <th key={id} scope="col" className="text-start p-3 align-top">
+                                                    {cover && (
+                                                        <img src={cover} alt="" loading="lazy"
+                                                            className="w-full max-w-[180px] aspect-[4/3] object-cover rounded-xl mb-2" />
+                                                    )}
+                                                    <Link to={`/listing/${encodeURIComponent(id)}`}
+                                                        className="font-arabic font-bold text-[var(--primary)] hover:underline">
+                                                        {cleanText(getField(item, "title"), 200)}
+                                                    </Link>
+                                                    {cleanText(getField(item, "status"), 32) === "sold" && (
+                                                        <span className="block text-emerald-600 font-bold mt-1">
+                                                            {tr("تم البيع")}
+                                                        </span>
+                                                    )}
+                                                </th>
+                                            );
+                                        })}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {line(tr("السعر"), (item) => {
+                                        const price = getField(item, "price");
+                                        return typeof price === "number" && Number.isFinite(price)
+                                            ? `${price.toLocaleString()} ${cleanText(getField(item, "currency_code"), 8)}` : "—";
+                                    })}
+                                    {line(tr("المدينة"), (item) => cleanText(getField(item, "city"), 100) || "—")}
+                                    {line(tr("الفئة"), (item) => cleanText(getField(item, "category_name"), 100)
+                                        || cleanText(getField(item, "category"), 100) || "—")}
+                                    {line(tr("الحالة"), (item) => cleanText(getField(item, "condition"), 64) || "—")}
+                                    {attrKeys.map((key) => line(key, (item) => cell(item, key)))}
+                                </tbody>
+                            </table>
+                        </div>
+                        {shareUrl && (
+                            <button type="button"
+                                className="mt-4 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 text-sm font-arabic font-bold"
+                                onClick={() => {
+                                    if (navigator.share) {
+                                        navigator.share({ title: tr("مقارنة إعلانات"), url: shareUrl }).catch(() => {});
+                                    } else if (navigator.clipboard) {
+                                        navigator.clipboard.writeText(shareUrl).catch(() => {});
+                                    }
+                                }}>
+                                {tr("مشاركة المقارنة")}
+                            </button>
+                        )}
+                    </>
+                )}
+            </main>
+        </>
+    );
+}
+
 export default function ComparePage() {
     const { tr, lang } = useI18n();
+    const [searchParams] = useSearchParams();
+    const compareIdsParam = (searchParams.get("ids") || "")
+        .split(",").map((v) => v.trim()).filter(Boolean).slice(0, 4);
+    const compareCountry = (searchParams.get("country_code")
+        || searchParams.get("country") || "").toUpperCase();
     const [data, setData] = useState(null);
     const [state, setState] = useState("loading");
     const payloadLang = lang === "en" ? "en" : "ar";
+    const listingMode = compareIdsParam.length >= 2;
 
     useEffect(() => {
+        if (listingMode) return undefined;
         let cancelled = false;
         setState("loading");
         setData(null);
@@ -86,7 +232,12 @@ export default function ComparePage() {
             })
             .catch(() => { if (!cancelled) setState("error"); });
         return () => { cancelled = true; };
-    }, [payloadLang]);
+    }, [payloadLang, listingMode]);
+
+    if (listingMode) {
+        return <ListingCompare ids={compareIdsParam}
+            country={/^[A-Z]{2}$/.test(compareCountry) ? compareCountry : ""} />;
+    }
 
     const title = cleanText(getField(data, "title"), 300) || cleanText(tr("مقارنة منصات الإعلانات المبوبة"), 300);
     const path = payloadLang === "en" ? "/compare?lang=en" : "/compare";

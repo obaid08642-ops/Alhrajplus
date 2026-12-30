@@ -59,11 +59,14 @@ function cleanRow(raw, kind) { try { if (!isObj(raw)) return null; const out = s
   out.expires_at = safeDateTime(raw.expires_at);
   return out; } catch (_) { return null; } }
 function cleanRows(raw, kind) { const out = [], seen = new Set(); const arr = Array.isArray(raw) ? raw : (isObj(raw) && Array.isArray(raw.items) ? raw.items : []); for (const r of arr.slice(0, 500)) { const c = cleanRow(r, kind); if (c && c.id && !seen.has(c.id)) { seen.add(c.id); out.push(c); } } return out; }
-function cleanFollowing(raw) { const categories = [], sellers = [], seenC = new Set(), seenS = new Set();
+function cleanFollowing(raw) { const categories = [], sellers = [], locations = [], seenC = new Set(), seenS = new Set(), seenL = new Set();
+  try { for (const r of (isObj(raw) && Array.isArray(raw.locations) ? raw.locations : []).slice(0, 500)) { try { if (!isObj(r)) continue; const lid = safeId(r.location_id); if (!lid || seenL.has(lid)) continue; seenL.add(lid); locations.push({ location_id: lid, name_ar: safeStr(r.name_ar, 200), slug: safeStr(r.slug, 100), level: safeStr(r.level, 32) }); } catch (_) {} } } catch (_) {}
   try { for (const r of (isObj(raw) && Array.isArray(raw.categories) ? raw.categories : []).slice(0, 500)) { try { if (!isObj(r)) continue; const cat = safeStr(r.category, 100); if (!cat || cat.includes("/") || cat.includes("\\") || seenC.has(cat)) continue; seenC.add(cat); categories.push({ category: cat }); } catch (_) {} }
   for (const r of (isObj(raw) && Array.isArray(raw.sellers) ? raw.sellers : []).slice(0, 500)) { try { if (!isObj(r)) continue; const sid = safeId(r.seller_id); if (!sid || seenS.has(sid)) continue; seenS.add(sid); const sel = isObj(r.seller) ? r.seller : {}; const trust = isObj(sel.seller_trust) ? sel.seller_trust : {};
     sellers.push({ seller_id: sid, seller: { name: safeStr(sel.name, 200), avatar_url: safeUrl(sel.avatar_url), verified: sel.verified === true, seller_trust: { score: trust.score == null ? null : Math.max(0, Math.min(100, safeNum(trust.score, 100))) } } }); } catch (_) {} } } catch (_) {}
-  return { categories, sellers }; }
+  const totals = isObj(raw) && isObj(raw.totals) ? raw.totals : {};
+  return { categories, sellers, locations,
+    totals: { categories: safeNum(totals.categories, 1e9), sellers: safeNum(totals.sellers, 1e9), locations: safeNum(totals.locations, 1e9) } }; }
 function cleanCategories(raw) { const out = [], seen = new Set(); for (const c of (Array.isArray(raw) ? raw : []).slice(0, 500)) { try { if (!isObj(c)) continue; const key = safeStr(c.key, 100); if (!key || key === "all" || key.includes("/") || key.includes("\\") || seen.has(key)) continue; seen.add(key); out.push({ key, name_ar: safeStr(c.name_ar, 200) }); } catch (_) {} } return out; }
 function cleanTrust(raw) { try { if (!isObj(raw)) return null; const out = safePrimitives(raw, 500);
   out.score = Math.max(0, Math.min(100, safeNum(raw.score, 100))); out.badge = raw.badge === true; // S09: boolean only, never a string
@@ -95,7 +98,7 @@ export default function AccountCollectionPage() {
   const config = (Object.prototype.hasOwnProperty.call(views, pathname) ? views[pathname] : null) || views["/favorites"];
   const Icon = config.icon;
   const [rows, setRows] = useState([]);
-  const [following, setFollowing] = useState({ categories: [], sellers: [] });
+  const [following, setFollowing] = useState({ categories: [], sellers: [], locations: [], totals: {} });
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [actionBusy, setActionBusy] = useState("");
@@ -103,13 +106,15 @@ export default function AccountCollectionPage() {
   const [mutedSearches, setMutedSearches] = useState(new Set());
   const [reconfirmDue, setReconfirmDue] = useState({});
   const performingRef = useRef(new Set());
+  const [pageInfo, setPageInfo] = useState({ total: 0, offset: 0 });
+  const PAGE_SIZE = 24;
 
   const endpoint = useMemo(() => ({ favorites: "/favorites", watches: "/watches", mine: "/listings/me/mine", offers: "/offers/mine", following: "/following", saved: "/search/saved", hidden: "/hidden-listings" }[config.key]), [config.key]);
   const load = useCallback(async () => {
     if (authLoading || !user) { setBusy(false); return; }
     setBusy(true); setError(""); setRunResult(null);
     try {
-      const res = await api.get(endpoint, { params: { country_code: country } });
+      const res = await api.get(endpoint, { params: { country_code: country, limit: PAGE_SIZE, offset: 0 } });
       const data = res?.data;
       if (config.key === "saved") {
         // Slice A: one mutes fetch drives every row's mute toggle.
@@ -133,10 +138,36 @@ export default function AccountCollectionPage() {
       }
       if (config.key === "following") setFollowing(cleanFollowing(data));
       else setRows(rowsOf(data, config.key));
-    } catch (err) { setRows([]); setFollowing({ categories: [], sellers: [] }); setError(safeErrDetail(err, t("تعذر تحميل البيانات"))); }
+      setPageInfo({ total: safeNum(data?.total, 1e9), offset: 0 });
+    } catch (err) { setRows([]); setFollowing({ categories: [], sellers: [], locations: [], totals: {} }); setError(safeErrDetail(err, t("تعذر تحميل البيانات"))); }
     finally { setBusy(false); }
   }, [endpoint, country, config.key, t, user, authLoading]);
   useEffect(() => { load(); }, [load]);
+  const loadMore = async () => {
+    const nextOffset = pageInfo.offset + PAGE_SIZE;
+    try {
+      const res = await api.get(endpoint, { params: { country_code: country, limit: PAGE_SIZE, offset: nextOffset } });
+      const data = res?.data;
+      if (config.key === "following") {
+        const more = cleanFollowing(data);
+        setFollowing((prev) => ({
+          categories: [...prev.categories, ...more.categories.filter((c) => !prev.categories.some((x) => x.category === c.category))],
+          sellers: [...prev.sellers, ...more.sellers.filter((x) => !prev.sellers.some((y) => y.seller_id === x.seller_id))],
+          locations: [...(prev.locations || []), ...more.locations.filter((x) => !(prev.locations || []).some((y) => y.location_id === x.location_id))],
+          totals: more.totals,
+        }));
+      } else {
+        const more = rowsOf(data, config.key);
+        setRows((prev) => [...prev, ...more.filter((r) => !prev.some((x) => x.id === r.id))]);
+      }
+      setPageInfo({ total: safeNum(data?.total, 1e9) || pageInfo.total, offset: nextOffset });
+    } catch (err) { setError(safeErrDetail(err, t("تعذر تحميل البيانات"))); }
+  };
+  const hasMore = config.key === "following"
+    ? (following.totals?.categories > following.categories.length
+      || following.totals?.sellers > following.sellers.length
+      || following.totals?.locations > (following.locations || []).length)
+    : pageInfo.total > rows.length;
 
   const perform = async (id, task, after) => {
     const actionId = safeStr(typeof id === "string" ? id : String(id ?? ""), 200);
@@ -185,6 +216,17 @@ export default function AccountCollectionPage() {
     {config.key === "mine" && <MyTrustPanel t={t} />}
     {prefillQ && !rows.some((r) => safeStr(r.q, 500).trim().toLowerCase() === prefillQ.toLowerCase()) && <div data-testid="saved-prefill-alert" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3"><p className="font-arabic font-bold text-sm text-[var(--text)]">{t("نبّهني عند توفر إعلان مطابق")}: {prefillQ}</p><button disabled={actionBusy === "save-prefill-alert"} onClick={savePrefillAlert} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)] disabled:opacity-50"><BellRing className="w-4 h-4" />{t("حفظ البحث")}</button></div>}
     {busy ? <div className="py-20 text-center text-[var(--text-muted)] font-arabic-body">{t("جاري التحميل...")}</div> : config.key === "following" ? <Following data={following} country={country} Action={Action} perform={perform} t={t} reload={load} /> : rows.length === 0 ? empty : <CollectionRows kind={config.key} rows={rows} Action={Action} perform={perform} decide={decide} runSearch={runSearch} country={country} t={t} reload={load} mutedSearches={mutedSearches} reconfirmDue={reconfirmDue} />}
+    {!busy && hasMore && (
+      <div className="mt-6 text-center">
+        <button onClick={loadMore} data-testid="collection-load-more"
+          className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-2.5 font-arabic font-bold text-sm text-[var(--text)]">
+          {t("عرض المزيد")}
+        </button>
+      </div>
+    )}
+    {config.key === "favorites" && user && (
+      <FavoriteFolders t={t} country={country} rows={rows} perform={perform} Action={Action} />
+    )}
     {runResult && <section className="mt-7"><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-lg text-[var(--text)]">{t("نتائج البحث المحفوظ")}: {runResult.label}</h2><span className="text-xs text-[var(--text-muted)]">{runResult.total}</span></div>{runResult.items.length ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{runResult.items.map((item) => <ListingCard key={item.id} listing={item} />)}</div> : empty}</section>}
   </main>;
 }
@@ -209,12 +251,12 @@ function OfferRow({ offer: rawOffer, Action, decide, t }) {
 function Following({ data, country: rawCountry, Action, perform, t, reload }) {
   const country = safeCountry(rawCountry);
   const cleanedFollowing = cleanFollowing(data);
-  const cats = cleanedFollowing.categories, sellers = cleanedFollowing.sellers;
+  const cats = cleanedFollowing.categories, sellers = cleanedFollowing.sellers, locations = cleanedFollowing.locations || [];
   const [allCats, setAllCats] = useState([]);
   useEffect(() => {
     let alive = true;
-    api.get("/meta/categories").then((res) => {
-      if (alive) { try { setAllCats(cleanCategories(res?.data)); } catch (_) { setAllCats([]); } }
+    api.get("/meta/categories", { params: { country_code: country } }).then((res) => {
+      if (alive) { try { setAllCats(cleanCategories(Array.isArray(res?.data) ? res.data : res?.data?.items)); } catch (_) { setAllCats([]); } }
     }).catch(() => {});
     return () => { alive = false; };
   }, []);
@@ -222,8 +264,8 @@ function Following({ data, country: rawCountry, Action, perform, t, reload }) {
   const picker = allCats.length ? <section data-testid="category-follow-picker"><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("متابعة تصنيف")}</h2><div className="flex flex-wrap gap-2">{allCats.map((c) => followed.has(c.key)
     ? <span key={c.key} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 min-h-11 text-xs font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{c.name_ar || c.key}</span>
     : <button key={c.key} type="button" data-testid={`follow-category-${c.key}`} onClick={() => perform(`follow-cat-${c.key}`, () => api.post(`/follow/category/${encodeURIComponent(c.key)}`, null, { params: { country_code: country } }), reload)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 min-h-11 text-xs font-arabic font-bold border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">{c.name_ar || c.key} · {t("متابعة")}</button>)}</div></section> : null;
-  if (!cats.length && !sellers.length) return <div className="space-y-6">{picker}<div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]"><Users className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" /><p className="font-arabic font-bold text-[var(--text)]">{t("لا توجد متابعات بعد")}</p></div></div>;
-  return <div className="space-y-6">{picker}<section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("التصنيفات")}</h2><div className="space-y-2">{cats.map((row) => <div key={row.category} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/?category=${encodeURIComponent(row.category)}`} className="font-arabic font-bold text-[var(--text)]">{row.category}</Link><Action id={`cat-${row.category}`} danger onClick={() => perform(`cat-${row.category}`, () => api.delete(`/follow/category/${encodeURIComponent(row.category)}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section><section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("البائعون")}</h2><div className="space-y-2">{sellers.map((row) => <div key={row.seller_id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/seller/${row.seller_id}`} className="flex items-center gap-3 min-w-0"><div className="w-10 h-10 rounded-full bg-[var(--primary)]/10 overflow-hidden flex items-center justify-center text-[var(--primary)] font-bold">{safeUrl(row.seller?.avatar_url) ? <img src={safeUrl(row.seller.avatar_url)} alt={safeStr(row.seller?.name, 200)} loading="lazy" decoding="async" width={40} height={40} className="w-full h-full object-cover" /> : String(safeStr(row.seller?.name, 200) || t("بائع")).slice(0, 1)}</div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{safeStr(row.seller?.name, 200) || t("بائع")}</p><p className="text-xs text-[var(--text-muted)]">{row.seller?.verified ? t("موثّق") : t("بائع")}{row.seller?.seller_trust?.score != null ? ` · ${t("درجة الموثوقية")} ${safeNum(row.seller.seller_trust.score, 100)}` : ""}</p></div></Link><Action id={`seller-${row.seller_id}`} danger onClick={() => perform(`seller-${row.seller_id}`, () => api.post(`/sellers/${row.seller_id}/follow`, null, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section></div>;
+  if (!cats.length && !sellers.length && !locations.length) return <div className="space-y-6">{picker}<div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]"><Users className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" /><p className="font-arabic font-bold text-[var(--text)]">{t("لا توجد متابعات بعد")}</p></div></div>;
+  return <div className="space-y-6">{picker}<section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("التصنيفات")}</h2><div className="space-y-2">{cats.map((row) => <div key={row.category} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/?category=${encodeURIComponent(row.category)}`} className="font-arabic font-bold text-[var(--text)]">{row.category}</Link><Action id={`cat-${row.category}`} danger onClick={() => perform(`cat-${row.category}`, () => api.delete(`/follow/category/${encodeURIComponent(row.category)}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section><section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("البائعون")}</h2><div className="space-y-2">{sellers.map((row) => <div key={row.seller_id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/seller/${row.seller_id}`} className="flex items-center gap-3 min-w-0"><div className="w-10 h-10 rounded-full bg-[var(--primary)]/10 overflow-hidden flex items-center justify-center text-[var(--primary)] font-bold">{safeUrl(row.seller?.avatar_url) ? <img src={safeUrl(row.seller.avatar_url)} alt={safeStr(row.seller?.name, 200)} loading="lazy" decoding="async" width={40} height={40} className="w-full h-full object-cover" /> : String(safeStr(row.seller?.name, 200) || t("بائع")).slice(0, 1)}</div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{safeStr(row.seller?.name, 200) || t("بائع")}</p><p className="text-xs text-[var(--text-muted)]">{row.seller?.verified ? t("موثّق") : t("بائع")}{row.seller?.seller_trust?.score != null ? ` · ${t("درجة الموثوقية")} ${safeNum(row.seller.seller_trust.score, 100)}` : ""}</p></div></Link><Action id={`seller-${row.seller_id}`} danger onClick={() => perform(`seller-${row.seller_id}`, () => api.delete(`/sellers/${row.seller_id}/follow`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section><section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("المناطق والمدن")}</h2><div className="space-y-2">{locations.map((row) => <div key={row.location_id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><span className="font-arabic font-bold text-[var(--text)]">{row.name_ar || row.slug || row.location_id}</span><Action id={`loc-${row.location_id}`} danger onClick={() => perform(`loc-${row.location_id}`, () => api.delete(`/follow/location/${encodeURIComponent(row.location_id)}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}{locations.length === 0 && <p className="text-xs text-[var(--text-muted)] font-arabic-body">{t("تابع مدينة أو منطقة من صفحة التصنيف ليصلك جديدها")}</p>}</div></section></div>;
 }
 
 function MyTrustPanel({ t }) {
@@ -259,6 +301,126 @@ function MyTrustPanel({ t }) {
           {t("الرقم المقنّع (إخفاء رقمك عن المشترين) قيد التجهيز ولم يُفعَّل بعد — تواصل حاليًا عبر الشات داخل المنصة لحماية رقمك.")}
         </p>
       )}
+    </section>
+  );
+}
+
+
+// S15 private favorite folders: owner-only organization of the
+// favorites list. Create/rename/delete folders, add current
+// favorites, view folder items paginated by the API.
+function FavoriteFolders({ t, country, rows, perform, Action }) {
+  const [folders, setFolders] = useState([]);
+  const [openId, setOpenId] = useState(null);
+  const [items, setItems] = useState([]);
+  const [name, setName] = useState("");
+  const loadFolders = useCallback(async () => {
+    try {
+      const res = await api.get("/favorites/folders", { params: { country_code: country, limit: 50 } });
+      const list = Array.isArray(res?.data?.items) ? res.data.items : [];
+      setFolders(list.slice(0, 50).map((f) => ({
+        id: safeId(f?.id), name: safeStr(f?.name, 100),
+        item_count: safeNum(f?.item_count, 1e9),
+      })).filter((f) => f.id));
+    } catch (_) { setFolders([]); }
+  }, [country]);
+  useEffect(() => { loadFolders(); }, [loadFolders]);
+  const openFolder = async (folder) => {
+    if (openId === folder.id) { setOpenId(null); setItems([]); return; }
+    setOpenId(folder.id);
+    try {
+      const res = await api.get(`/favorites/folders/${folder.id}/items`,
+        { params: { country_code: country, limit: 60 } });
+      setItems(cleanRows(res?.data?.items, "favorites"));
+    } catch (_) { setItems([]); }
+  };
+  const create = () => perform("folder-create", async () => {
+    if (!name.trim()) return;
+    await api.post("/favorites/folders", { name: name.trim(), country_code: country });
+    setName("");
+  }, loadFolders);
+  return (
+    <section data-testid="favorite-folders" className="mt-8">
+      <h2 className="font-arabic font-black text-base text-[var(--text)] mb-1">
+        {t("مجلداتي الخاصة")}
+      </h2>
+      <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-3">
+        {t("مجلدات خاصة بك وحدك لتنظيم مفضلتك — لا يراها أحد غيرك")}
+      </p>
+      <div className="flex gap-2 mb-4">
+        <input value={name} onChange={(e) => setName(e.target.value.slice(0, 80))}
+          placeholder={t("اسم المجلد")} aria-label={t("اسم المجلد")}
+          className="field flex-1" />
+        <button onClick={create} disabled={!name.trim()}
+          className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 font-arabic font-bold text-sm disabled:opacity-50">
+          {t("إنشاء مجلد")}
+        </button>
+      </div>
+      <div className="space-y-2">
+        {folders.map((folder) => (
+          <div key={folder.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <button onClick={() => openFolder(folder)}
+                className="font-arabic font-bold text-[var(--text)]">
+                {folder.name} ({folder.item_count})
+              </button>
+              <div className="flex gap-2 flex-wrap">
+                <Action id={`folder-add-${folder.id}`}
+                  onClick={() => perform(`folder-add-${folder.id}`, async () => {
+                    for (const row of rows.slice(0, 60)) {
+                      const listingId = safeId(row?.id);
+                      if (listingId) {
+                        await api.post(`/favorites/folders/${folder.id}/items/${listingId}`, null,
+                          { params: { country_code: country } });
+                      }
+                    }
+                  }, loadFolders)}>
+                  {t("أضف مفضلتي الحالية")}
+                </Action>
+                <Action id={`folder-rename-${folder.id}`}
+                  onClick={() => perform(`folder-rename-${folder.id}`, async () => {
+                    if (!name.trim()) return;
+                    await api.put(`/favorites/folders/${folder.id}`,
+                      { name: name.trim(), country_code: country });
+                    setName("");
+                  }, loadFolders)}>
+                  {t("إعادة تسمية")}
+                </Action>
+                <Action id={`folder-del-${folder.id}`} danger
+                  onClick={() => perform(`folder-del-${folder.id}`,
+                    () => api.delete(`/favorites/folders/${folder.id}`, { params: { country_code: country } }),
+                    loadFolders)}>
+                  <Trash2 className="w-3.5 h-3.5" />{t("حذف المجلد")}
+                </Action>
+              </div>
+            </div>
+            {openId === folder.id && (
+              items.length ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+                  {items.map((item) => (
+                    <div key={item.id}>
+                      <ListingCard listing={item} />
+                      <div className="p-2">
+                        <Action id={`folder-remove-${folder.id}-${item.id}`} danger
+                          onClick={() => perform(`folder-remove-${folder.id}-${item.id}`,
+                            () => api.delete(`/favorites/folders/${folder.id}/items/${item.id}`,
+                              { params: { country_code: country } }),
+                            () => { openFolder(folder); loadFolders(); })}>
+                          {t("إزالة من المجلد")}
+                        </Action>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-3">
+                  {t("المجلد فارغ بعد")}
+                </p>
+              )
+            )}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 // Reusable ListingCard for mobile — mirrors web /app/frontend/src/components/listings/ListingCard.js
 import { View, Text, Image, TouchableOpacity, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { Heart, MapPin, BadgeCheck, Flame, Camera, Store, User } from "lucide-react-native";
+import { Heart, MapPin, BadgeCheck, Flame, Camera, Store, User, Scale } from "lucide-react-native";
 import { colors, radius, shadow } from "../theme";
 import { memo, useEffect, useRef, useState } from "react";
 import api from "../api";
@@ -16,6 +16,7 @@ import { ModeBadgeMobile } from "./AdjacentBitsMobile";
 import { PossessionBadgeMobile } from "./TrustSweepBitsMobile";
 import HighlightedText from "../highlight";
 import { checkFavorite, setFavoriteCached } from "../listingFlags";
+import { subscribeCompare, toggleCompare } from "../compareStore";
 import { thumbUrl } from "../imageUrl";
 import { featuredState, fill } from "../earnedCoins";
 import { TrustMeaningMobile } from "./TrustBitsMobile";
@@ -147,6 +148,8 @@ function ListingCard(props) {
   const [fav, setFav] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [favBusy, setFavBusy] = useState(false);
+  const [compareIds, setCompareIds] = useState([]);
+  useEffect(() => subscribeCompare(setCompareIds), []);
   const openRef = useRef(0);
   const favRef = useRef(false);
   const aliveRef = useRef(true);
@@ -196,15 +199,10 @@ function ListingCard(props) {
         return;
       }
       if (!listingId) return;
-      if (fav) {
-        await api.delete(`/favorites/${encodeURIComponent(listingId)}`);
-        if (aliveRef.current) setFav(false);
-        setFavoriteCached(userId, listingId, false);
-      } else {
-        await api.post(`/favorites/${encodeURIComponent(listingId)}`);
-        if (aliveRef.current) setFav(true);
-        setFavoriteCached(userId, listingId, true);
-      }
+      const { data } = await api.post(`/favorites/${encodeURIComponent(listingId)}/toggle`);
+      const next = data?.favorited === true;
+      if (aliveRef.current) setFav(next);
+      setFavoriteCached(userId, listingId, next);
     } catch (_) {} finally {
       favRef.current = false;
       if (aliveRef.current) setFavBusy(false);
@@ -234,6 +232,9 @@ function ListingCard(props) {
                     {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
                     <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav, disabled: favBusy, busy: favBusy }} disabled={favBusy} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
                         <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
+                    </TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: compareIds.includes(String(listingId)) }} accessibilityLabel={t("أضف للمقارنة")} onPress={async (e) => { try { e?.stopPropagation?.(); } catch (_) {} await toggleCompare(listingId); }} style={[styles.favBtn, styles.compareBtn, compareIds.includes(String(listingId)) && styles.compareBtnOn]} hitSlop={12} testID={`compare-btn-${listing.id}`}>
+                        <Scale size={16} color="#fff" strokeWidth={2.5} />
                     </TouchableOpacity>
                     <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 </View>
@@ -266,6 +267,9 @@ function ListingCard(props) {
                 {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
                 <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav, disabled: favBusy, busy: favBusy }} disabled={favBusy} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
                     <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: compareIds.includes(String(listingId)) }} accessibilityLabel={t("أضف للمقارنة")} onPress={async (e) => { try { e?.stopPropagation?.(); } catch (_) {} await toggleCompare(listingId); }} style={[styles.favBtn, styles.compareBtn, compareIds.includes(String(listingId)) && styles.compareBtnOn]} hitSlop={12} testID={`compare-btn-${listing.id}`}>
+                    <Scale size={16} color="#fff" strokeWidth={2.5} />
                 </TouchableOpacity>
                 <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 {isOwner && status === "paused" && <View style={[styles.statusBadge, {
@@ -373,6 +377,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
+  compareBtn: { top: 44 },
+  compareBtnOn: { backgroundColor: "rgba(37,99,235,0.85)" },
   statusBadge: {
     position: "absolute",
     top: 8,
