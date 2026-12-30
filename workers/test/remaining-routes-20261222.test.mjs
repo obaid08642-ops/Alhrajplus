@@ -153,13 +153,9 @@ test('deal-post manual-only share pack; admin verify records review', async () =
   const ver = await call(db, '/api/admin/users/seller-eg/verify', {
     method: 'POST', tok, body: { verified: true, reason: 'راجع المستند' },
   });
-  assert.equal(ver.status, 200);
+  assert.equal(ver.status, 403); // S09: identity grant legally blocked
   const vbody = await ver.json();
-  assert.equal(vbody.updated, 1);
-  assert.equal(vbody.verified, false); // KYC_ENABLED off: no badge invented
-  const review = db.prepare("SELECT status,badge_visible FROM verification_reviews WHERE user_id='seller-eg' AND kind='identity'").get();
-  assert.equal(review.status, 'approved');
-  assert.equal(review.badge_visible, 0);
+  assert.equal(vbody.code, 'identity_badge_legally_blocked');
 });
 
 test('cron scheduled-renews renews due listing; wrong secret 401', async () => {
@@ -226,16 +222,12 @@ test('sold-prices gate: below threshold unavailable, above aggregate only', asyn
   assert.ok(body.aggregate.median_price_minor > 0);
 });
 
-test('kyc document served to admin without leaking R2 key', async () => {
+test('kyc document view legally blocked for admin (S09)', async () => {
   const db = makeDb();
   const tok = await token('admin-eg', 'admin');
   const res = await call(db, '/api/admin/kyc/kyc-1/document/front', { tok });
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get('content-type'), 'image/jpeg');
-  assert.equal(await res.text(), 'JPEGDATA');
-  const missing = await call(db, '/api/admin/kyc/kyc-1/document/back', { tok });
-  assert.equal(missing.status, 404);
-  assert.equal((await missing.json()).detail, 'kyc_document_not_found');
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).code, 'kyc_legally_blocked');
 });
 
 test('finance + push + contact + logs; phase6 admin not swallowed', async () => {

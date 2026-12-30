@@ -38,6 +38,9 @@ USERS = {
            "role": "user", "verified": False},
     "admin": {"id": "admin", "name": "Admin", "country_code": "EG",
               "role": "admin", "verified": False},
+    "admin2": {"id": "admin2", "name": "Admin Two",
+               "country_code": "EG", "role": "admin",
+               "verified": False},
 }
 
 
@@ -45,16 +48,16 @@ USERS = {
 def env(monkeypatch):
     monkeypatch.setenv("KYC_DOC_ENCRYPTION_KEY", Fernet.generate_key().decode())
     db = AsyncMongoMockClient()["kyc_test"]
-    state = {"enabled": True, "notify": [], "coins": [], "admin_log": []}
+    state = {"enabled": True, "notify": [], "admin_log": []}
 
     async def get_current_user(x_user: str = Header(default="u1")):
         row = await db.users.find_one({"id": x_user}, {"_id": 0})
         return row or dict(USERS[x_user])
 
     async def require_admin(x_user: str = Header(default="admin")):
-        if x_user != "admin":
+        if x_user not in ("admin", "admin2"):
             raise HTTPException(403, "admin only")
-        return dict(USERS["admin"])
+        return dict(USERS[x_user])
 
     async def flag_enabled():
         return state["enabled"]
@@ -62,16 +65,13 @@ def env(monkeypatch):
     async def notify(uid, **kw):
         state["notify"].append((uid, kw))
 
-    async def coins(uid):
-        state["coins"].append(uid)
-
     async def admin_log(*args, **kw):
         state["admin_log"].append(args)
 
     app = FastAPI()
     app.include_router(kyc.build_kyc_router(
         db=db, get_current_user=get_current_user, require_admin=require_admin,
-        admin_log=admin_log, notify=notify, coins_on_verified=coins,
+        admin_log=admin_log, notify=notify,
         flag_enabled=flag_enabled), prefix="/api")
     run(db.users.insert_many([dict(u) for u in USERS.values()]))
     return TestClient(app), db, state
@@ -88,6 +88,19 @@ def submit(client, uid="u1", **over):
     body.update(over)
     return client.post("/api/users/me/kyc", json=body,
                        headers={"x-user": uid})
+
+
+def approve(client, sid):
+    """S09 two-person rule: first admin -> pending_second_review,
+    a different second admin -> approved."""
+    r1 = client.post(f"/api/admin/kyc/{sid}/decision",
+                     json={"decision": "approve"},
+                     headers={"x-user": "admin"})
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["status"] == "pending_second_review"
+    return client.post(f"/api/admin/kyc/{sid}/decision",
+                       json={"decision": "approve"},
+                       headers={"x-user": "admin2"})
 
 
 # ------------------------------------------------------------- pure ---
@@ -179,21 +192,31 @@ def test_submit_approve_badge_only_after_approval(env):
     assert doc.status_code == 200 and doc.content == JPEG
     assert "no-store" in doc.headers["cache-control"]
 
-    # Approve -> badge on, expiry = document expiry (< 365d cap here).
+    # First approval alone grants nothing; same admin cannot be the
+    # second reviewer; a different second admin approves -> badge on,
+    # expiry = document expiry (< 365d cap here). No coins hook exists.
+    r1 = client.post(f"/api/admin/kyc/{sid}/decision",
+                     json={"decision": "approve"},
+                     headers={"x-user": "admin"})
+    assert r1.json()["status"] == "pending_second_review"
+    assert run(db.users.find_one({"id": "u1"}))["verified"] is False
+    assert client.post(f"/api/admin/kyc/{sid}/decision",
+                       json={"decision": "approve"},
+                       headers={"x-user": "admin"}).status_code == 409
     r = client.post(f"/api/admin/kyc/{sid}/decision",
-                    json={"decision": "approve"}, headers={"x-user": "admin"})
+                    json={"decision": "approve"},
+                    headers={"x-user": "admin2"})
     assert r.status_code == 200 and r.json()["status"] == "approved"
     user = run(db.users.find_one({"id": "u1"}))
     assert user["verified"] is True
     assert user["identity_method"] == "kyc_document_review"
     expiry = datetime.fromisoformat(user["identity_expires_at"])
     assert NOW + timedelta(days=190) < expiry < NOW + timedelta(days=210)
-    assert state["coins"] == ["u1"]
     assert state["notify"][0][1]["template"] == "kyc_approved"
     # Second decision is a conflict, not a re-approval.
     assert client.post(f"/api/admin/kyc/{sid}/decision",
                        json={"decision": "approve"},
-                       headers={"x-user": "admin"}).status_code == 409
+                       headers={"x-user": "admin2"}).status_code == 409
     actions = [a["action"] for a in run(
         db.kyc_audit.find({}).to_list(50))]
     assert "submitted" in actions and "document_viewed" in actions
@@ -231,8 +254,7 @@ def test_revoke_and_consent_withdrawal(env):
     client, db, state = env
     submit(client)
     sid = run(db.kyc_submissions.find_one({"user_id": "u1"}))["id"]
-    client.post(f"/api/admin/kyc/{sid}/decision",
-                json={"decision": "approve"}, headers={"x-user": "admin"})
+    approve(client, sid)
     r = client.post("/api/admin/kyc/users/u1/revoke",
                     headers={"x-user": "admin"})
     assert r.status_code == 200 and r.json()["badge_active"] is False
@@ -253,8 +275,7 @@ def test_retention_purge_after_decision_window(env):
     client, db, _ = env
     submit(client)
     sid = run(db.kyc_submissions.find_one({"user_id": "u1"}))["id"]
-    client.post(f"/api/admin/kyc/{sid}/decision",
-                json={"decision": "approve"}, headers={"x-user": "admin"})
+    approve(client, sid)
     # Not yet due.
     r = client.post("/api/admin/kyc/purge-expired", headers={"x-user": "admin"})
     assert r.json()["purged"] == 0
@@ -327,9 +348,8 @@ def test_retention_enforced_at_document_view_and_decision(env):
     assert r.status_code == 409
     assert run(db.kyc_submissions.find_one({"id": sid}))["status"] == "expired"
     assert run(db.users.find_one({"id": "u1"}))["verified"] is False
-    assert state["coins"] == []
     # A document that expired while pending cannot be approved (no badge,
-    # no coins); it stays pending so it can be rejected with a reason.
+    # no badge); it stays pending so it can be rejected with a reason.
     submit(client, "u2")
     sid2 = run(db.kyc_submissions.find_one({"user_id": "u2"}))["id"]
     run(db.kyc_submissions.update_one(
@@ -339,7 +359,6 @@ def test_retention_enforced_at_document_view_and_decision(env):
                     json={"decision": "approve"}, headers={"x-user": "admin"})
     assert r.status_code == 422
     assert run(db.users.find_one({"id": "u2"}))["verified"] is False
-    assert state["coins"] == []
     r = client.post(f"/api/admin/kyc/{sid2}/decision",
                     json={"decision": "reject",
                           "reason_code": "expired_document"},

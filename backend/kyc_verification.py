@@ -228,6 +228,8 @@ def admin_view(row: dict) -> dict:
         "created_at": row.get("created_at"),
         "decided_at": row.get("decided_at"),
         "decided_by": row.get("decided_by"),
+        "first_review_by": row.get("first_review_by"),
+        "first_review_at": row.get("first_review_at"),
         "reject_reason": row.get("reject_reason"),
         "docs_purged": bool(row.get("docs_purged_at")),
         "purge_after": row.get("purge_after"),
@@ -272,9 +274,11 @@ class KycDecisionIn(BaseModel):
 
 
 def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
-                     notify, coins_on_verified, flag_enabled) -> APIRouter:
-    """flag_enabled: async () -> bool. notify/coins/admin_log are the
-    server's existing helpers (late-bound lambdas are fine)."""
+                     notify, flag_enabled) -> APIRouter:
+    """flag_enabled: async () -> bool. notify/admin_log are the
+    server's existing helpers (late-bound lambdas are fine).
+    S09: approving KYC grants NO coins of any kind (earned referral
+    coins are a separate path and are not touched here)."""
     kyc_router = APIRouter(tags=["kyc"])
 
     async def _require_enabled():
@@ -339,7 +343,9 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
         if user.get("verified") and (expires is None or expires > now):
             raise HTTPException(409, "kyc_already_verified")
         pending = await db.kyc_submissions.find_one(
-            {"user_id": user["id"], "status": "pending"}, {"_id": 0, "id": 1})
+            {"user_id": user["id"],
+             "status": {"$in": ["pending", "pending_second_review"]}},
+            {"_id": 0, "id": 1})
         if pending:
             raise HTTPException(409, "kyc_already_pending")
         cutoff = (now - timedelta(days=30)).isoformat()
@@ -361,7 +367,8 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
         duplicate = await db.kyc_submissions.find_one(
             {"document_number_hash": number_hash,
              "user_id": {"$ne": user["id"]},
-             "status": {"$in": ["pending", "approved"]}},
+             "status": {"$in": ["pending", "pending_second_review",
+                                "approved"]}},
             {"_id": 0, "id": 1})
         row = {
             "id": str(uuid.uuid4()), "user_id": user["id"],
@@ -404,7 +411,8 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
                 await _purge_docs(item, user["id"], "consent_withdrawn")
                 item["front_cipher"] = item["back_cipher"] = None
                 item["docs_purged_at"] = _now().isoformat()
-            if item.get("status") == "pending":
+            if item.get("status") in ("pending",
+                                      "pending_second_review"):
                 await db.kyc_submissions.update_one(
                     {"id": item["id"]}, {"$set": {"status": "withdrawn"}})
                 item["status"] = "withdrawn"
@@ -480,38 +488,76 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
     @kyc_router.post("/admin/kyc/{submission_id}/decision")
     async def kyc_decision(submission_id: str, body: KycDecisionIn,
                            admin: dict = Depends(require_admin)):
+        """S09 two-person rule: the first admin approval only moves
+        the submission to pending_second_review (no badge); a
+        DIFFERENT second admin must approve the same submission
+        (the evidence reference is the submission itself) before the
+        badge is granted. Rejection is immediate. No coins are
+        granted on approval."""
         await _require_enabled()
         if body.decision == "reject" and body.reason_code not in REJECT_REASONS:
             raise HTTPException(422, "kyc_reject_reason_required")
         now = _now()
         existing = await db.kyc_submissions.find_one({"id": submission_id})
-        purge_after = _parse_dt((existing or {}).get("purge_after"))
-        if existing and existing.get("status") == "pending" \
+        if not existing:
+            raise HTTPException(409, "kyc_not_pending")
+        if body.decision == "approve" \
+                and existing.get("user_id") == admin["id"]:
+            raise HTTPException(403, "admin_grant_self_forbidden")
+        purge_after = _parse_dt(existing.get("purge_after"))
+        if existing.get("status") in ("pending",
+                                      "pending_second_review") \
                 and purge_after is not None and purge_after <= now:
             # (Not purge_due(): a prior document view may already have
             # purged the images, which must not resurrect decidability.)
             # Pending submissions expire after 90 days: past purge_after
-            # the documents are purged and no decision (badge/coins) may
-            # be granted on them, sweep or no sweep.
+            # the documents are purged and no badge may be granted on
+            # them, sweep or no sweep.
             await db.kyc_submissions.update_one(
-                {"id": submission_id, "status": "pending"},
+                {"id": submission_id, "status": existing["status"]},
                 {"$set": {"status": "expired"}})
             await _lazy_purge([existing], admin["id"])
             raise HTTPException(409, "kyc_submission_expired")
-        if existing and body.decision == "approve" \
-                and existing.get("doc_expires_on"):
+        if body.decision == "approve" and existing.get("doc_expires_on"):
             doc_exp = _parse_dt(existing.get("doc_expires_on"))
             if doc_exp is None or doc_exp <= now:
                 # The document expired while pending (or its stored
                 # expiry is unreadable): approving would grant a badge
-                # already past expiry plus verified coins. Fail closed;
-                # the row stays pending so it can be rejected properly.
+                # already past expiry. Fail closed; the row stays
+                # pending so it can be rejected properly.
                 raise HTTPException(422, "kyc_document_expired")
+        if body.decision == "approve" \
+                and existing.get("status") == "pending":
+            # First review: record it, grant nothing yet.
+            result = await db.kyc_submissions.update_one(
+                {"id": submission_id, "status": "pending"},
+                {"$set": {"status": "pending_second_review",
+                          "first_review_by": admin["id"],
+                          "first_review_at": now.isoformat()}})
+            if not getattr(result, "modified_count", 0):
+                raise HTTPException(409, "kyc_not_pending")
+            row = await db.kyc_submissions.find_one({"id": submission_id})
+            await _audit("decision_pending_second_review", admin["id"],
+                         submission_id, row["user_id"], {})
+            await admin_log(admin["id"],
+                            "kyc_pending_second_review", submission_id,
+                            {"user_id": row["user_id"]})
+            return admin_view(row)
+        if body.decision == "approve" \
+                and existing.get("status") == "pending_second_review" \
+                and existing.get("first_review_by") == admin["id"]:
+            raise HTTPException(409, "second_reviewer_must_differ")
         new_status = "approved" if body.decision == "approve" else "rejected"
         # Atomic claim: only a still-pending row can be decided, so two
-        # admins (or a double tap) cannot decide twice.
+        # admins (or a double tap) cannot decide twice. Approval is
+        # claimable only from pending_second_review (second reviewer).
+        claim_status = ("pending_second_review"
+                        if body.decision == "approve"
+                        else existing.get("status"))
+        if claim_status not in ("pending", "pending_second_review"):
+            raise HTTPException(409, "kyc_not_pending")
         result = await db.kyc_submissions.update_one(
-            {"id": submission_id, "status": "pending"},
+            {"id": submission_id, "status": claim_status},
             {"$set": {"status": new_status, "decided_at": now.isoformat(),
                       "decided_by": admin["id"],
                       "reject_reason": body.reason_code
@@ -529,11 +575,13 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
                           "identity_verified_at": now.isoformat(),
                           "identity_expires_at": expiry.isoformat(),
                           "identity_method": METHOD,
-                          "identity_verified_by": admin["id"]}})
-            try:
-                await coins_on_verified(row["user_id"])
-            except Exception:
-                pass
+                          "identity_verified_by": admin["id"],
+                          "identity_evidence_reference":
+                              f"kyc_submission:{submission_id}",
+                          "identity_review_requested_by":
+                              row.get("first_review_by"),
+                          "identity_second_reviewer_id": admin["id"]}})
+            # S09: no coins on KYC approval.
             await notify(row["user_id"], ntype="kyc_approved", url="/profile",
                          template="kyc_approved", params={})
         else:
@@ -541,10 +589,13 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
                          template="kyc_rejected",
                          params={"reason": body.reason_code})
         await _audit(f"decision_{new_status}", admin["id"], submission_id,
-                     row["user_id"], {"reason": body.reason_code})
+                     row["user_id"], {"reason": body.reason_code,
+                                      "first_review_by":
+                                          row.get("first_review_by")})
         await admin_log(admin["id"], f"kyc_{new_status}", submission_id,
                         {"user_id": row["user_id"],
-                         "reason": body.reason_code})
+                         "reason": body.reason_code,
+                         "first_review_by": row.get("first_review_by")})
         return admin_view(row)
 
     @kyc_router.post("/admin/kyc/users/{target_id}/revoke")
@@ -587,7 +638,8 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
              "docs_purged_at": None}).limit(200).to_list(200)
         purged = 0
         for row in rows:
-            if row.get("status") == "pending":
+            if row.get("status") in ("pending",
+                                     "pending_second_review"):
                 await db.kyc_submissions.update_one(
                     {"id": row["id"]}, {"$set": {"status": "expired"}})
             await _purge_docs(row, admin["id"], "retention_expired")

@@ -37,6 +37,8 @@ const normItem=(i)=>({user_id:safeId(i.user_id),name:safeText(i.name,120),status
 function LicenceRow({ item, onDone }) {
     const [note, setNote] = useState("");
     const [expiresDays, setExpiresDays] = useState(365);
+    const [evidenceRef, setEvidenceRef] = useState("");
+    const [secondReviewer, setSecondReviewer] = useState("");
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
     const busyRef = useRef(false);
@@ -51,10 +53,14 @@ function LicenceRow({ item, onDone }) {
         busyRef.current = true;
         setBusy(verified ? "approve" : "reject"); setError("");
         try {
+            const days = Math.min(366, Math.max(1, Math.floor(Number(expiresDays)) || 365));
             await api.put(
                 `/admin/users/${encodeURIComponent(uid)}/licence-verification`,
-                { verified: !!verified, expires_days: Math.min(3650, Math.max(1, Math.floor(Number(expiresDays)) || 365)),
-                  note: note.trim().slice(0, 300) || undefined });
+                { status: verified ? "approved" : "rejected",
+                  reason: note.trim().slice(0, 300) || (verified ? "licence evidence reviewed" : "licence rejected"),
+                  evidence_ref: evidenceRef.trim().slice(0, 200) || undefined,
+                  second_reviewer_id: secondReviewer.trim().slice(0, 128) || undefined,
+                  expires_at: Date.now() + days * 86400000 });
             onDone?.();
         } catch (e) {
             setError(formatApiError(e.response?.data?.detail)
@@ -111,12 +117,21 @@ function LicenceRow({ item, onDone }) {
                     className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
                 <label className="flex items-center gap-2 text-xs font-arabic text-[var(--text-muted)]">
                     {tr("صلاحية التوثيق (يوم)")}
-                    <input type="number" min={1} max={3650} value={expiresDays}
+                    <input type="number" min={1} max={366} value={expiresDays}
                         onChange={(e) => setExpiresDays(e.target.value)}
                         className="w-24 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none text-sm" />
                 </label>
             </div>
-            {error && <AdminLoadError message={error} onRetry={load} testId="licence-load-error" />}
+            <div className="flex flex-col sm:flex-row gap-2">
+                <input aria-label={tr("مرجع إثبات الترخيص")} value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)}
+                    maxLength={200} placeholder={tr("مرجع إثبات الترخيص")}
+                    className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
+                <input aria-label={tr("معرّف المراجع الثاني")} value={secondReviewer} onChange={(e) => setSecondReviewer(e.target.value)}
+                    maxLength={128} placeholder={tr("معرّف المراجع الثاني")}
+                    className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
+            </div>
+            <p className="text-xs text-[var(--text-muted)] font-arabic">{tr("الاعتماد يتطلب مرجع إثبات ومراجعًا ثانيًا مختلفًا وانتهاءً خلال سنة كحد أقصى.")}</p>
+            {error && <p className="text-sm text-red-500 font-arabic">{error}</p>}
             <div className="flex gap-2">
                 <button type="button" disabled={!!busy} onClick={() => decide(true)}
                     data-testid={`licence-approve-${item.user_id}`}
@@ -181,7 +196,7 @@ export default function LicenceReviewPanel({ country }) {
                     </button>
                 ))}
             </div>
-            {error && <p className="text-sm text-red-500 font-arabic">{error}</p>}
+            {error && <AdminLoadError message={error} onRetry={load} testId="licence-load-error" />}
             {items === null && (
                 <p className="font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</p>
             )}

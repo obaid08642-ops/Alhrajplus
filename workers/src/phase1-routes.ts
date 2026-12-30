@@ -10,8 +10,7 @@ import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import {
   bearerToken, parseSupportedCountry, sha256Hex, normalizeEmail,
   validatePassword, hashPassword, verifyPassword, passwordAuthMode,
-  DUMMY_PASSWORD_HASH, normalizePhoneE164, normalizeIdentifier,
-  createOtpChallenge, OTP_TTL_MS,
+  DUMMY_PASSWORD_HASH, normalizePhoneE164,
 } from './auth.mjs';
 import {
   handleSocialAuthRequest, verifyIdToken, normalizeProfile, resolveAccountPlan,
@@ -32,7 +31,7 @@ import {
 } from './mfa.mjs';
 import { mfaGateResponse, mfaGateBody, handleMfaLoginVerify } from './mfa-gate.ts';
 import { adminMfaRequired } from './admin-gate.ts';
-import { verifyOtpChallenge, maskDestination } from './auth.mjs';
+import { verifyOtpChallenge } from './auth.mjs';
 
 type Body = Record<string, unknown>;
 // --- Malformed-input containment helpers (2026-12-22 hardening) ---
@@ -1134,25 +1133,27 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
   return issueForUser(env, d, user);
 }
 
-// Phone verification without SMS (owner decision: no Twilio): an OTP is
-// sent to a channel the account already controls -- linked Telegram or
-// verified email (or an explicit channel+identifier in the body) -- and
-// confirming it claims the phone for the account's own country only.
-async function sendOtpText(env: Env, channel: string, destination: string, code: string): Promise<boolean> {
-  const text = 'Your Shaary verification code is ' + code +
-    '. It expires in ' + Math.round(OTP_TTL_MS / 60000) + ' minutes.';
-  if (channel === 'email') return sendAuthEmail(env, destination, 'Shaary code', text);
-  if (!present(env.TELEGRAM_BOT_TOKEN) ||
-      !/^[A-Za-z0-9:_-]{10,128}$/.test(env.TELEGRAM_BOT_TOKEN) ||
-      !cleanText(destination, 1, 128)) return false;
-  try {
-    const res = await fetch(
-      'https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage',
-      { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: destination, text }) });
-    return isRow(res) && res.ok === true;
-  } catch { return false; }
+// Phone verification (S09): the proof must prove THE NUMBER ITSELF.
+// A code sent to email/Telegram proves that channel only and can
+// never verify an arbitrary phone number (the pre-S09 defect; those
+// verifications are invalidated by migration 0055). Two honest
+// proofs exist:
+//  - telegram_contact: the linked Telegram account shares its own
+//    contact through the official bot keyboard; the webhook checks
+//    contact.user_id == sender and the shared number == claimed.
+//  - sms_otp: a code delivered to the claimed number itself via the
+//    owner-configured SMS webhook (absent = unavailable, honest 422).
+// With neither channel the number is stored UNVERIFIED and the
+// response says so; it never claims verification.
+const PHONE_PROOF_TTL_MS = 15 * 60 * 1000;
+
+function smsProofConfigured(env: Env): boolean {
+  return typeof env.PHONE_OTP_WEBHOOK_URL === 'string' &&
+    /^https:\/\//.test(env.PHONE_OTP_WEBHOOK_URL) &&
+    typeof env.PHONE_OTP_WEBHOOK_KEY === 'string' &&
+    env.PHONE_OTP_WEBHOOK_KEY.length >= 16;
 }
+
 async function handlePhoneVerification(
   request: Request, env: Env, auth: { user: UserRow }, action: string,
 ): Promise<Response> {
@@ -1171,162 +1172,183 @@ async function handlePhoneVerification(
   if (!phone || !phone.startsWith('+' + DIAL_CODES[user.country_code])) {
     return errorJson(400, 'phone_country_mismatch', 'phone_country_mismatch');
   }
+  const owner = firstRow(await db.prepare(
+    'SELECT id FROM users WHERE phone_e164 = ? AND deleted_at IS NULL AND id <> ?',
+  ).bind(phone, user.id).first());
+  if (owner) {
+    if (!cleanId(owner.id)) fail(500, 'internal_error');
+    return errorJson(409, 'phone_already_registered', 'phone_already_registered');
+  }
   if (action === 'start') {
     const keyHash = await sha256Hex('phone_start:' + user.id);
     if (await rateCount(env, 'phone_start', keyHash, 900000) >= 3) {
       return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 900 });
     }
-    // Destination: explicit channel+identifier, else linked telegram,
-    // else verified email. No channel = honest 422, never a fake send.
-    // An explicit channel/identifier is honoured exactly or rejected:
-    // silently falling back would send the code somewhere the user
-    // did not ask for.
     if (body.channel !== null && body.channel !== undefined &&
-        body.channel !== 'telegram' && body.channel !== 'email') {
-      return errorJson(400, 'otp_channel_invalid', 'otp_channel_invalid');
+        body.channel !== 'telegram_contact' && body.channel !== 'sms_otp') {
+      // email/telegram codes no longer verify a phone: say why.
+      return errorJson(422, 'phone_proof_channel_invalid',
+        'phone_proof_channel_invalid',
+        { alternatives: ['telegram_contact', 'sms_otp'],
+          note: 'A code sent to email or Telegram proves that channel, not this phone number.' });
     }
-    let channel: 'telegram' | 'email' | null =
-      body.channel === 'telegram' || body.channel === 'email'
+    const tg = firstRow(await db.prepare(
+      "SELECT provider_subject FROM identities WHERE provider = 'telegram_otp' AND user_id = ?",
+    ).bind(user.id).first());
+    const telegramChat = tg && cleanText(tg.provider_subject, 1, 128)
+      ? tg.provider_subject as string : null;
+    let channel: 'telegram_contact' | 'sms_otp' | null =
+      body.channel === 'telegram_contact' || body.channel === 'sms_otp'
         ? body.channel : null;
-    let destination: string | null = null;
-    if (channel) {
-      destination = typeof body.identifier === 'string'
-        ? normalizeIdentifier(channel, body.identifier) : null;
-      if (!destination || !cleanText(destination, 1, 254)) {
-        return errorJson(400, 'otp_identifier_invalid', 'otp_identifier_invalid');
-      }
-    } else {
-      if (body.identifier !== null && body.identifier !== undefined) {
-        return errorJson(400, 'otp_channel_invalid', 'otp_channel_invalid');
-      }
-      const tg = firstRow(await db.prepare(
-        "SELECT provider_subject FROM identities WHERE provider = 'telegram_otp' AND user_id = ?",
-      ).bind(user.id).first());
-      if (tg && cleanText(tg.provider_subject, 1, 128)) {
-        channel = 'telegram'; destination = tg.provider_subject;
-      } else if (!tg && user.email && user.email_verified_at != null &&
-                 normalizeEmail(user.email)) {
-        channel = 'email'; destination = normalizeEmail(user.email);
-      }
+    if (!channel) {
+      channel = telegramChat ? 'telegram_contact'
+        : smsProofConfigured(env) ? 'sms_otp' : null;
     }
-    if (!channel || !destination) {
-      return errorJson(422, 'otp_channel_required', 'otp_channel_required',
-        { alternatives: ['telegram_otp', 'email_otp'],
-          note: 'No SMS: link Telegram or verify email first, or pass channel+identifier.' });
+    if (channel === 'telegram_contact' && !telegramChat) {
+      return errorJson(422, 'phone_proof_unavailable', 'phone_proof_unavailable',
+        { alternatives: smsProofConfigured(env) ? ['sms_otp'] : [],
+          note: 'Link Telegram first, then share your contact with the Shaary bot.' });
     }
-    const owner = firstRow(await db.prepare(
-      'SELECT id FROM users WHERE phone_e164 = ? AND deleted_at IS NULL AND id <> ?',
-    ).bind(phone, user.id).first());
-    if (owner) {
-      if (!cleanId(owner.id)) fail(500, 'internal_error');
-      return errorJson(409, 'phone_already_registered', 'phone_already_registered');
+    if (channel === 'sms_otp' && !smsProofConfigured(env)) {
+      return errorJson(422, 'phone_proof_unavailable', 'phone_proof_unavailable',
+        { alternatives: telegramChat ? ['telegram_contact'] : [],
+          note: 'No SMS provider is configured; the number cannot be proven by SMS yet.' });
+    }
+    if (!channel) {
+      // Store as unverified contact only; never claim verification.
+      await db.prepare(
+        'UPDATE users SET phone_e164 = ?, phone_verified_at = NULL, ' +
+        'phone_proof_method = NULL, phone_proof_at = NULL, updated_at = ? WHERE id = ?',
+      ).bind(phone, Date.now(), user.id).run();
+      return errorJson(422, 'phone_proof_unavailable', 'phone_proof_unavailable',
+        { phone_saved_unverified: true, phone_last4: phone.slice(-4),
+          alternatives: ['telegram_contact'],
+          note: 'Link Telegram and share your contact, or wait for SMS proof. The number is saved unverified.' });
     }
     const now = Date.now();
-    const challenge: unknown = await createOtpChallenge(
-      { channel, destination, nowMs: now, purpose: 'verify_contact' });
-    if (!isRow(challenge) || !cleanId(challenge.id) ||
-        !cleanText(challenge.code, 4, 12) ||
-        !cleanText(challenge.codeHash, 1, 512) ||
-        !cleanInt(challenge.maxAttempts, 1, 100) ||
-        !cleanTs(challenge.expiresAtMs)) {
-      fail(500, 'internal_error');
+    const expiresAt = now + PHONE_PROOF_TTL_MS;
+    if (channel === 'telegram_contact') {
+      requireBatch(await db.batch([
+        db.prepare('DELETE FROM phone_verifications WHERE user_id = ?').bind(user.id),
+        db.prepare(
+          `INSERT INTO phone_verifications (id,user_id,country_code,phone_e164,channel,destination,code_hash,attempts,expires_at,created_at)
+           VALUES (?,?,?,?,?,?,NULL,0,?,?)`,
+        ).bind(crypto.randomUUID(), user.id, user.country_code, phone,
+          channel, telegramChat, expiresAt, now),
+      ]), [-1, 1]);
+      let sent = false;
+      try {
+        const res = await fetch(
+          'https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage',
+          { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: telegramChat,
+              text: 'Shaary: tap the button to share your own phone number and verify it on your account. Only your own number is accepted.',
+              reply_markup: {
+                keyboard: [[{ text: 'Share my phone number', request_contact: true }]],
+                one_time_keyboard: true, resize_keyboard: true,
+              },
+            }) });
+        sent = isRow(res) && res.ok === true;
+      } catch { sent = false; }
+      if (!sent) {
+        await db.prepare('DELETE FROM phone_verifications WHERE user_id = ?')
+          .bind(user.id).run();
+        return errorJson(502, 'provider_send_failed', 'provider_send_failed',
+          { channel });
+      }
+      await rateRecord(env, 'phone_start', keyHash, user.country_code);
+      return jsonNoStore({
+        sent: true, channel, proof: 'share_contact_in_telegram',
+        phone_last4: phone.slice(-4),
+        expires_in: Math.round(PHONE_PROOF_TTL_MS / 1000),
+      });
     }
+    // sms_otp: code delivered to the claimed number itself.
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const codeHash = await sha256Hex('phone_sms:' + user.id + ':' + phone + ':' + code);
     requireBatch(await db.batch([
-      db.prepare(
-        'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND purpose = ? AND consumed_at IS NULL',
-      ).bind(now, channel, destination, 'verify_contact'),
-      db.prepare(
-        `INSERT INTO otp_challenges (id,channel,destination,code_hash,purpose,attempts,max_attempts,expires_at,consumed_at,ip_hash,created_at)
-         VALUES (?,?,?,?,?,0,?,?,NULL,?,?)`,
-      ).bind(challenge.id, channel, destination, challenge.codeHash,
-        'verify_contact', challenge.maxAttempts, challenge.expiresAtMs,
-        await ipKeyHash(request, env), now),
       db.prepare('DELETE FROM phone_verifications WHERE user_id = ?').bind(user.id),
       db.prepare(
-        `INSERT INTO phone_verifications (id,user_id,country_code,phone_e164,channel,destination,challenge_id,expires_at,created_at)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO phone_verifications (id,user_id,country_code,phone_e164,channel,destination,code_hash,attempts,expires_at,created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
       ).bind(crypto.randomUUID(), user.id, user.country_code, phone,
-        channel, destination, challenge.id, challenge.expiresAtMs, now),
-    ]), [-1, 1, -1, 1]);
-    const sent = await sendOtpText(env, channel, destination, challenge.code as string);
+        channel, phone, codeHash, 0, expiresAt, now),
+    ]), [-1, 1]);
+    let sent = false;
+    try {
+      const res = await fetch(env.PHONE_OTP_WEBHOOK_URL as string, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json',
+          authorization: 'Bearer ' + env.PHONE_OTP_WEBHOOK_KEY },
+        body: JSON.stringify({ phone_e164: phone, code,
+          text: 'Your Shaary verification code is ' + code }),
+      });
+      sent = isRow(res) && res.ok === true;
+    } catch { sent = false; }
     if (!sent) {
-      requireBatch(await db.batch([
-        db.prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ?')
-          .bind(Date.now(), challenge.id),
-        db.prepare('DELETE FROM phone_verifications WHERE user_id = ?').bind(user.id),
-      ]), [1, 1]);
-      return errorJson(502, 'provider_send_failed', 'provider_send_failed', { channel });
+      await db.prepare('DELETE FROM phone_verifications WHERE user_id = ?')
+        .bind(user.id).run();
+      return errorJson(502, 'provider_send_failed', 'provider_send_failed',
+        { channel });
     }
     await rateRecord(env, 'phone_start', keyHash, user.country_code);
     return jsonNoStore({
-      sent: true, channel,
-      destination_masked: maskDestination(channel, destination as string),
+      sent: true, channel, proof: 'code_sent_to_number',
       phone_last4: phone.slice(-4),
-      expires_in: Math.round(OTP_TTL_MS / 1000),
+      expires_in: Math.round(PHONE_PROOF_TTL_MS / 1000),
     });
   }
-  // confirm
+  // confirm: sms code, or poll the telegram_contact result.
+  const fresh0 = validUser(await db.prepare('SELECT * FROM users WHERE id = ?')
+    .bind(user.id).first(), user.id);
+  const proven = fresh0 as unknown as Record<string, unknown> | null;
+  if (proven && proven.phone_e164 === phone &&
+      proven.phone_verified_at != null &&
+      (proven.phone_proof_method === 'telegram_contact' ||
+       proven.phone_proof_method === 'sms_otp')) {
+    return jsonNoStore({ verified: true, user: presentMe(fresh0 as never) });
+  }
   const pending = firstRow(await db.prepare(
     'SELECT * FROM phone_verifications WHERE user_id = ? AND phone_e164 = ? AND country_code = ?',
   ).bind(user.id, phone, user.country_code).first());
-  if (!pending || !cleanId(pending.id) || pending.user_id !== user.id ||
-      pending.phone_e164 !== phone || pending.country_code !== user.country_code ||
-      (pending.channel !== 'telegram' && pending.channel !== 'email') ||
-      !cleanText(pending.destination, 1, 254) ||
-      !cleanId(pending.challenge_id) || !cleanTs(pending.expires_at) ||
-      pending.expires_at <= Date.now()) {
+  if (!pending || pending.user_id !== user.id ||
+      pending.phone_e164 !== phone ||
+      (pending.channel !== 'telegram_contact' && pending.channel !== 'sms_otp') ||
+      !cleanTs(pending.expires_at) || pending.expires_at <= Date.now()) {
     return errorJson(400, 'invalid_code', 'invalid_code');
   }
-  const row = firstRow(await db.prepare(
-    'SELECT id,channel,destination,purpose,code_hash,attempts,max_attempts,expires_at,consumed_at FROM otp_challenges WHERE id = ?',
-  ).bind(pending.challenge_id).first());
-  if (row && (row.id !== pending.challenge_id ||
-      row.channel !== pending.channel ||
-      row.destination !== pending.destination ||
-      row.purpose !== 'verify_contact' ||
-      !cleanText(row.code_hash, 1, 512) ||
-      !cleanInt(row.attempts, 0, 1000) ||
-      !cleanInt(row.max_attempts, 1, 1000) ||
-      !cleanTs(row.expires_at) || !cleanTsOrNull(row.consumed_at))) {
-    return errorJson(400, 'invalid_code', 'invalid_code');
+  if (pending.channel === 'telegram_contact') {
+    return jsonNoStore({ verified: false, pending: true,
+      proof: 'share_contact_in_telegram', phone_last4: phone.slice(-4) });
   }
-  const verdict: unknown = await verifyOtpChallenge(
-    row ? { channel: row.channel as string, destination: row.destination as string,
-      codeHash: row.code_hash as string, attempts: row.attempts as number,
-      maxAttempts: row.max_attempts as number, expiresAtMs: row.expires_at as number,
-      consumedAtMs: row.consumed_at as number | null } : null,
-    body.code, Date.now());
-  if (!isRow(verdict) || typeof verdict.ok !== 'boolean') {
-    return errorJson(400, 'invalid_code', 'invalid_code');
-  }
-  if (!verdict.ok || !row) {
-    if (row && cleanInt(verdict.attempts, 0, 1000) &&
-        verdict.attempts > (row.attempts as number)) {
-      requireChanges(await db.prepare(
-        'UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL AND attempts < max_attempts',
-      ).bind(row.id).run(), 1);
-    }
+  const code = typeof body.code === 'string' ? body.code.trim() : '';
+  const attempts = cleanInt(pending.attempts, 0, 100) ? pending.attempts as number : 99;
+  if (attempts >= 5 || !/^\d{6}$/.test(code) ||
+      typeof pending.code_hash !== 'string') {
     return errorJson(400, 'invalid_code', 'invalid_code',
-      { attempts_remaining: cleanInt(verdict.attemptsRemaining, 0, 1000)
-          ? verdict.attemptsRemaining : 0 });
+      { attempts_remaining: Math.max(0, 5 - attempts) });
   }
-  const consumed = await db.prepare(
-    'UPDATE otp_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL',
-  ).bind(Date.now(), row.id).run();
-  if (metaChanges(consumed) !== 1) return errorJson(400, 'invalid_code', 'invalid_code');
+  const presented = await sha256Hex('phone_sms:' + user.id + ':' + phone + ':' + code);
+  if (presented !== pending.code_hash) {
+    await db.prepare(
+      'UPDATE phone_verifications SET attempts = attempts + 1 WHERE id = ?',
+    ).bind(pending.id).run();
+    return errorJson(400, 'invalid_code', 'invalid_code',
+      { attempts_remaining: Math.max(0, 4 - attempts) });
+  }
   const now = Date.now();
-  let claimBatch: unknown;
   try {
-    claimBatch = await db.batch([
+    requireBatch(await db.batch([
       db.prepare(
-        'UPDATE users SET phone_e164 = ?, phone_verified_at = ?, updated_at = ? WHERE id = ?',
-      ).bind(phone, now, now, user.id),
+        'UPDATE users SET phone_e164 = ?, phone_verified_at = ?, ' +
+        "phone_proof_method = 'sms_otp', phone_proof_at = ?, updated_at = ? WHERE id = ?",
+      ).bind(phone, now, now, now, user.id),
       db.prepare('DELETE FROM phone_verifications WHERE user_id = ?').bind(user.id),
-    ]);
+    ]), [1, 1]);
   } catch {
     return errorJson(409, 'phone_already_registered', 'phone_already_registered');
   }
-  requireBatch(claimBatch, [1, 1]);
   const fresh = validUser(await db.prepare('SELECT * FROM users WHERE id = ?')
     .bind(user.id).first(), user.id);
   if (!fresh || fresh.phone_e164 !== phone) fail(500, 'internal_error');
@@ -1357,7 +1379,7 @@ async function handleVerifyPhone(request: Request, env: Env): Promise<Response> 
   }
   await rateRecord(env, 'verify_phone', ipHash, cc);
   const row = firstRow(await env.DB.prepare(
-    `SELECT phone_verified_at, created_at FROM users
+    `SELECT phone_verified_at, phone_proof_method, created_at FROM users
       WHERE phone_e164 = ? AND country_code = ? AND status = 'active' AND deleted_at IS NULL`,
   ).bind(phone, cc).first());
   if (!row) return jsonNoStore({ found: false });
@@ -1372,8 +1394,10 @@ async function handleVerifyPhone(request: Request, env: Env): Promise<Response> 
   if (kyc && kyc.ok !== 1) fail(500, 'internal_error');
   return jsonNoStore({
     found: true,
-    phone_verified: row.phone_verified_at != null,
-    identity_verified: !!kyc && env.KYC_ENABLED === 'true',
+    phone_verified: row.phone_verified_at != null &&
+      (row.phone_proof_method === 'telegram_contact' ||
+       row.phone_proof_method === 'sms_otp'),
+    identity_verified: false, // legally blocked (S09), never from KYC rows
     member_since: String(new Date(row.created_at as number).getUTCFullYear()),
     country_code: cc,
   });
@@ -1495,7 +1519,7 @@ async function handlePhase1Inner(
     const one = async (sql: string) =>
       countOf(firstRow(await db.prepare(sql).bind(auth.user.id, cc).first()));
     const rating = firstRow(await db.prepare(
-      "SELECT COALESCE(AVG(stars),0) AS avg, COUNT(*) AS n FROM seller_ratings WHERE seller_id = ? AND country_code = ? AND status = 'visible'",
+      "SELECT COALESCE(AVG(stars),0) AS avg, COUNT(*) AS n FROM deal_ratings WHERE subject_id = ? AND country_code = ? AND status = 'revealed'",
     ).bind(auth.user.id, cc).first());
     if (!rating || typeof rating.avg !== 'number' ||
         !Number.isFinite(rating.avg) || rating.avg < 0 || rating.avg > 5 ||
@@ -1507,6 +1531,7 @@ async function handlePhase1Inner(
       total_listings: await one('SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND country_code = ?'),
       active_listings: await one("SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND country_code = ? AND status = 'active'"),
       sold_listings: await one("SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND country_code = ? AND status = 'sold'"),
+      confirmed_deals: await one("SELECT COUNT(*) AS n FROM deal_confirmations WHERE seller_id = ? AND country_code = ? AND status = 'confirmed'"),
       favorites_count: await one('SELECT COUNT(*) AS n FROM favorites WHERE user_id = ? AND country_code = ?'),
       rating_avg: rating.avg, rating_count: rating.n,
       joined_at: auth.user.created_at,
@@ -1518,87 +1543,41 @@ async function handlePhase1Inner(
       : methodNotAllowed(['POST']);
   }
   if (path === '/api/users/me/kyc') {
+    // S09 legal block: official identity collection is BLOCKED. No
+    // document or selfie is accepted in any environment, whatever
+    // KYC_ENABLED says; activation needs an official provider
+    // (e.g. Nafath) plus legal review, not an env flag or admin UI.
     const db = env.DB!;
-    const enabled = env.KYC_ENABLED === 'true';
     const latest = firstRow(await db.prepare(
-      'SELECT * FROM kyc_submissions WHERE user_id = ? AND country_code = ? ORDER BY created_at DESC LIMIT 1',
+      'SELECT status FROM kyc_submissions WHERE user_id = ? AND country_code = ? ORDER BY created_at DESC LIMIT 1',
     ).bind(auth.user.id, auth.user.country_code).first());
-    if (latest && (latest.user_id !== auth.user.id ||
-        latest.country_code !== auth.user.country_code ||
-        typeof latest.status !== 'string' ||
-        !['pending', 'approved', 'rejected', 'withdrawn', 'expired']
-          .includes(latest.status) ||
-        !cleanTsOrNull(latest.badge_expires_at ?? null))) {
-      fail(500, 'internal_error');
-    }
     const shape = {
-      enabled,
-      status: latest?.status ?? 'none',
-      badge_active: enabled && latest?.status === 'approved' &&
-        (latest?.badge_expires_at == null ||
-          Number(latest.badge_expires_at) > Date.now()),
-      badge_expires_at: latest?.badge_expires_at ?? null,
-      claim: 'identity_document_reviewed_not_platform_guarantee',
-      consent_version: 'v1',
-      document_types: ['national_id', 'passport', 'residence_permit'],
-      retention_days_after_decision: 30,
+      enabled: false,
+      legally_blocked: true,
+      status: typeof latest?.status === 'string' ? latest.status : 'none',
+      badge_active: false,
+      badge_expires_at: null,
+      claim: 'identity_badge_legally_blocked_no_document_collection',
+      document_types: [] as string[],
+      note_ar: 'شارة الهوية الرسمية محجوبة قانونيًا حاليًا، ولا تُجمع صورة هوية أو سيلفي. الثقة الحالية سلوكية: هاتف مؤكد وصفقات مؤكدة وتقييم بعد صفقة.',
     };
     if (method === 'GET') return jsonNoStore(shape);
     if (method === 'DELETE') {
       const res = await db.prepare(
-        "UPDATE kyc_submissions SET status = 'withdrawn', badge_expires_at = NULL, updated_at = ? WHERE user_id = ? AND country_code = ? AND status IN ('pending','approved')",
+        "UPDATE kyc_submissions SET status = 'withdrawn', front_key = NULL, " +
+        'back_key = NULL, selfie_key = NULL, badge_expires_at = NULL, ' +
+        "updated_at = ? WHERE user_id = ? AND country_code = ? " +
+        "AND status IN ('pending','approved','purged')",
       ).bind(now, auth.user.id, auth.user.country_code).run();
       const changed = metaChanges(res);
       if (changed === null || changed > 1000) fail(500, 'internal_error');
       return jsonNoStore({ ...shape,
         status: changed > 0 ? 'withdrawn' : shape.status,
-        badge_active: false, badge_revoked: changed > 0 });
+        badge_revoked: changed > 0 });
     }
     if (method !== 'POST') return methodNotAllowed(['GET', 'POST', 'DELETE']);
-    if (!enabled) return errorJson(403, 'kyc_disabled', 'kyc_disabled');
-    const body = await readBody(request);
-    const docType = typeof body?.document_type === 'string' ? body.document_type : '';
-    if (!shape.document_types.includes(docType)) {
-      return errorJson(400, 'document_type_invalid', 'document_type_invalid');
-    }
-    if (body?.consent !== true && body?.consent_version !== 'v1') {
-      return errorJson(400, 'consent_required', 'consent_required',
-        { consent_version: 'v1' });
-    }
-    // Media keys are country-prefixed lowercase (eg/kyc/...); a foreign
-    // or unprefixed key is rejected, never stored.
-    const prefix = auth.user.country_code.toLowerCase() + '/';
-    const key = (v: unknown): string | null =>
-      typeof v === 'string' && v.startsWith(prefix) &&
-      v.length > prefix.length && v.length <= 512 &&
-      !v.includes('..') && !v.includes('\\') && !v.includes('//') &&
-      !v.startsWith('/') && !CONTROL_OR_BIDI_RE.test(v) &&
-      v.split('/').every((seg) => seg.length > 0 && seg !== '.' &&
-        /^[A-Za-z0-9._-]+$/.test(seg)) ? v : null;
-    if (!key(body?.front_key)) {
-      return errorJson(400, 'front_document_required', 'front_document_required',
-        { key_prefix: prefix });
-    }
-    for (const name of ['back_key', 'selfie_key'] as const) {
-      if (body?.[name] !== null && body?.[name] !== undefined &&
-          !key(body[name])) {
-        return errorJson(400, 'document_key_invalid', 'document_key_invalid',
-          { key_prefix: prefix });
-      }
-    }
-    const pending = firstRow(await db.prepare(
-      "SELECT id FROM kyc_submissions WHERE user_id = ? AND country_code = ? AND status = 'pending'",
-    ).bind(auth.user.id, auth.user.country_code).first());
-    if (pending) {
-      if (!cleanId(pending.id)) fail(500, 'internal_error');
-      return errorJson(409, 'kyc_already_pending', 'kyc_already_pending');
-    }
-    requireChanges(await db.prepare(
-      `INSERT INTO kyc_submissions (id,user_id,country_code,document_type,front_key,back_key,selfie_key,status,consent_version,created_at,updated_at)
-       VALUES (?,?,?,?,?,?,?,'pending','v1',?,?)`,
-    ).bind(crypto.randomUUID(), auth.user.id, auth.user.country_code, docType,
-      key(body?.front_key), key(body?.back_key), key(body?.selfie_key), now, now).run(), 1);
-    return jsonNoStore({ ...shape, status: 'pending' }, 201);
+    return errorJson(403, 'kyc_legally_blocked', 'kyc_legally_blocked',
+      { note_ar: shape.note_ar });
   }
   switch (path) {
     case '/api/auth/logout':

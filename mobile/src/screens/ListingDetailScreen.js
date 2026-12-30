@@ -40,7 +40,7 @@ import {
 import { isReserved, modeOf } from "../adjacent";
 import {
   DisclosureBlockMobile, IdentifiersBlockMobile,
-  PricePercentileBadgeMobile, ViewingProposeModal,
+  PricePercentileBadgeMobile, ViewingProposeModal, TrustMeaningMobile,
 } from "../components/TrustBitsMobile";
 import { buildQuickFacts, formatQuickFactValue, resolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT } from "../listingDetailFacts";
 import { CarFileTrustBlockMobile } from "./MyCarsScreen";
@@ -797,7 +797,7 @@ export default function ListingDetailScreen({
           flex: 1
         }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.sellerName}>{listing.seller?.name}</Text>{listing.seller?.verified && <BadgeCheck size={15} color={palette.primary} />}</View>
-                        {listing.seller?.seller_trust?.badge && <Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: "#059669", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text>}
+                        {listing.seller?.seller_trust?.badge === true && <><Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: "#059669", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text><TrustMeaningMobile trust={listing.seller.seller_trust} /></>}
                         {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: "#B45309", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
                         <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
                         {!!listing.seller?.created_at && <Text style={styles.sellerCity}>{`${t("انضم في")} ${dateTextOf(listing.seller?.created_at)}`}</Text>}

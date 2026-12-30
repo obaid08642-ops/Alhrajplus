@@ -10,6 +10,7 @@ import useFocusTrap from "@/hooks/useFocusTrap";
 import {
     DEFECT_LABELS, SAFETY_TIP_LABELS, defectCodesFor, labelOf,
     percentileScopeKey, riskPreviewState,
+    SAFE_MEETING_CHECKLIST_CODES, safeMeetingChecked, safeMeetingToggle,
 } from "@/lib/trust";
 
 // Batch 4 slice B trust UI. Honesty law throughout: seller-declared
@@ -465,27 +466,8 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
-    const [tips, setTips] = useState(null);
     const busyRef = useRef(false);
-    const tipsSeqRef = useRef(0);
     const trapRef = useFocusTrap(typeof onClose === "function" ? onClose : undefined);
-
-    useEffect(() => {
-        const seq = ++tipsSeqRef.current;
-        setTips(null);
-        api.get("/viewings/safety-tips",
-            { params: { country_code:
-                safeText(countryCode, 8).trim() || undefined } })
-            .then(({ data }) => {
-                if (tipsSeqRef.current === seq) {
-                    setTips(Array.isArray(data?.tips)
-                        ? data.tips.slice(0, 100) : null);
-                }
-            })
-            .catch(() => {
-                if (tipsSeqRef.current === seq) setTips(null);
-            });
-    }, [countryCode]);
 
     const submit = async () => {
         if (busyRef.current) return;
@@ -573,7 +555,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                         onChange={(e) => setNote(e.target.value)}
                         className={`${inputCls} mt-1`} />
                 </label>
-                <SafetyTipsList tips={tips} />
+                <SafeMeetingChecklist scope={safeId(listing?.id) || "general"} place={place} when={when} title={safeText(listing?.title, 200)} />
                 <Link to="/safety"
                     className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline inline-flex items-center min-h-12">
                     {tr("مركز السلامة")}
@@ -591,5 +573,115 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                 </button>
             </div>
         </div>
+    );
+}
+
+// ---- S09: interactive safe-meeting checklist ------------------------
+// Synced to the account (GET/PUT /trust/safe-meeting-checklist) with
+// a localStorage fallback for guests/offline; share sends the
+// meeting details + checked steps to a person the user trusts.
+export function SafeMeetingChecklist({ scope = "general", place = "", when = "", title = "" }) {
+    const scopeKey = safeText(scope, 64).replace(/[^A-Za-z0-9_-]/g, "") || "general";
+    const storageKey = `shaary:safe-meeting:${scopeKey}`;
+    const [checked, setChecked] = useState(() => {
+        try { return safeMeetingChecked(localStorage.getItem(storageKey)); }
+        catch (_) { return []; }
+    });
+    const [shareNote, setShareNote] = useState("");
+    useEffect(() => {
+        try { setChecked(safeMeetingChecked(localStorage.getItem(storageKey))); }
+        catch (_) { setChecked([]); }
+        let active = true;
+        api.get("/trust/safe-meeting-checklist").then(({ data }) => {
+            if (!active || !data || typeof data !== "object") return;
+            const items = data.items && typeof data.items === "object" ? data.items : {};
+            const fromServer = SAFE_MEETING_CHECKLIST_CODES.filter((c) => items[c] === true);
+            if (fromServer.length) setChecked(fromServer);
+        }).catch(() => {});
+        return () => { active = false; };
+    }, [storageKey]);
+    const persist = (next) => {
+        setChecked(next);
+        try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch (_) {}
+        const items = {};
+        for (const c of SAFE_MEETING_CHECKLIST_CODES) items[c] = next.includes(c);
+        api.put("/trust/safe-meeting-checklist", { items }).catch(() => {});
+    };
+    const share = async () => {
+        const lines = [tr("تفاصيل لقاء آمن من شاري")];
+        const cleanTitle = safeText(title, 200).trim();
+        const cleanPlace = safeText(place, 200).trim();
+        const cleanWhen = safeText(when, 100).trim();
+        if (cleanTitle) lines.push(cleanTitle);
+        if (cleanPlace) lines.push(`${tr("مكان عام للمقابلة")}: ${cleanPlace}`);
+        if (cleanWhen) lines.push(`${tr("موعد المعاينة")}: ${cleanWhen}`);
+        for (const code of SAFE_MEETING_CHECKLIST_CODES) {
+            lines.push(`${checked.includes(code) ? "☑" : "☐"} ${tr(SAFETY_TIP_LABELS[code])}`);
+        }
+        const text = lines.join("\n");
+        try {
+            if (typeof navigator !== "undefined" && navigator.share) {
+                await navigator.share({ text });
+                setShareNote("");
+                return;
+            }
+            throw new Error("no-share");
+        } catch (e) {
+            if (e && e.name === "AbortError") return;
+            try {
+                await navigator.clipboard.writeText(text);
+                setShareNote(tr("تم نسخ تفاصيل اللقاء — الصقها لشخص تثق به"));
+            } catch (_) {
+                setShareNote(tr("تعذرت المشاركة — انسخ التفاصيل يدويًا"));
+            }
+        }
+    };
+    return (
+        <section data-testid="safe-meeting-checklist" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[var(--primary)]" />
+                    {tr("قائمة اللقاء الآمن")}
+                </h3>
+                <span data-testid="safe-meeting-progress" className="text-xs font-arabic-body text-[var(--text-muted)]">
+                    {tr("{done} من {total} خطوات مكتملة")
+                        .replace("{done}", String(checked.length))
+                        .replace("{total}", String(SAFE_MEETING_CHECKLIST_CODES.length))}
+                </span>
+            </div>
+            <p className="text-xs font-arabic-body text-[var(--text-muted)]">
+                {tr("علّم على كل خطوة قبل اللقاء؛ تُحفظ القائمة في حسابك وعلى جهازك.")}
+            </p>
+            <ul className="space-y-1">
+                {SAFE_MEETING_CHECKLIST_CODES.map((code) => (
+                    <li key={code}>
+                        <label className="flex items-start gap-2 text-xs font-arabic-body text-[var(--text)] min-h-12 py-1 cursor-pointer">
+                            <input type="checkbox" data-testid={`safe-meeting-${code}`}
+                                checked={checked.includes(code)}
+                                onChange={() => persist(safeMeetingToggle(checked, code))}
+                                className="mt-0.5 w-5 h-5 shrink-0" />
+                            <span>{tr(SAFETY_TIP_LABELS[code])}</span>
+                        </label>
+                    </li>
+                ))}
+            </ul>
+            <div className="flex flex-wrap gap-2">
+                <button type="button" data-testid="safe-meeting-share" onClick={share}
+                    className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 text-xs font-arabic font-bold min-h-12">
+                    {tr("مشاركة تفاصيل اللقاء")}
+                </button>
+                <button type="button" data-testid="safe-meeting-reset"
+                    onClick={() => persist([])}
+                    className="rounded-xl border border-[var(--border)] px-4 py-2 text-xs font-arabic font-bold text-[var(--text-muted)] min-h-12">
+                    {tr("إعادة تعيين القائمة")}
+                </button>
+            </div>
+            {shareNote && (
+                <p data-testid="safe-meeting-share-note" role="status"
+                    className="text-xs font-arabic-body font-bold text-[var(--text-muted)]">
+                    {shareNote}
+                </p>
+            )}
+        </section>
     );
 }

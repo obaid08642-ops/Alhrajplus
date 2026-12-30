@@ -49,9 +49,9 @@ function makeEnv() {
     bio: 'cars dealer call +20 100 000 0001 now',
     city: 'Cairo', account_type: 'dealer',
   });
-  ins('INSERT INTO users (id,country_code,display_name,role,status,profile_json,email_verified_at,phone_verified_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+  ins('INSERT INTO users (id,country_code,display_name,role,status,profile_json,email_verified_at,phone_verified_at,phone_proof_method,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
     'seller-eg', 'EG', 'Seller EG', 'user', 'active', profile,
-    now - 1000, now - 1000, now - 400 * 86400000, now);
+    now - 1000, now - 1000, 'sms_otp', now - 400 * 86400000, now);
   ins('INSERT INTO users (id,country_code,display_name,role,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
     'bare-eg', 'EG', 'Bare EG', 'user', 'active', now, now);
   for (const b of ['buyer-1', 'buyer-2', 'buyer-3']) {
@@ -63,9 +63,19 @@ function makeEnv() {
     'car eg', 'desc', normalizeArabic('car'), normalizeArabic('desc'),
     7500000, 'EGP', 'fixed', 'active', '{}',
     42, 7, 0, 1, now, now, now + 86400000, now, now);
-  for (const b of ['buyer-1', 'buyer-2', 'buyer-3']) {
-    ins('INSERT INTO seller_ratings (id,country_code,seller_id,buyer_id,listing_id,stars,created_at,updated_at) VALUES (?,?,?,?,?,5,?,?)',
-      `r-${b}`, 'EG', 'seller-eg', b, 'l-eg', now, now);
+  for (const [i, b] of ['buyer-1', 'buyer-2', 'buyer-3'].entries()) {
+    const lid = i === 0 ? 'l-eg' : `l-eg-${i + 1}`;
+    if (i > 0) {
+      ins('INSERT INTO listings (id,country_code,seller_id,category_id,city_id,region_id,slug,title,description,title_norm,desc_norm,price_minor,currency_code,price_type,status,attrs_json,view_count,favorite_count,contact_hidden,show_phone,sort_at,published_at,expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        lid, 'EG', 'seller-eg', 'cat-eg', 'city-eg', 'region-eg', lid,
+        `car ${lid}`, 'desc', normalizeArabic('car'), normalizeArabic('desc'),
+        100000, 'EGP', 'fixed', 'active', '{}', 0, 0, 0, 1,
+        now, now, now + 86400000, now, now);
+    }
+    ins(`INSERT INTO deal_confirmations (id,country_code,listing_id,seller_id,buyer_id,initiator_id,final_price_minor,status,confirmed_at,created_at,updated_at) VALUES (?,'EG',?,'seller-eg',?,'seller-eg',100000,'confirmed',?,?,?)`,
+      `deal-${b}`, lid, b, now, now, now);
+    ins(`INSERT INTO deal_ratings (id,country_code,deal_id,listing_id,author_id,subject_id,role,stars,status,window_closes_at,created_at,updated_at) VALUES (?,'EG',?,?,?,'seller-eg','buyer',5,'revealed',?,?,?)`,
+      `dr-${b}`, `deal-${b}`, lid, b, now + 86400000, now, now);
   }
   ins('INSERT INTO user_storefronts (user_id,country_code,store_name,store_description,business_hours_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
     'seller-eg', 'EG', 'Seller Store', 'used cars',
@@ -103,17 +113,18 @@ test('seller profile carries the 12 legacy keys with real values', async () => {
     { sat: { open: '9:00', close: '21:00' }, sun: { closed: true } });
   assert.equal(r.json.seller_type, 'trader');
   assert.deepEqual(r.json.seller_type_basis, ['account', 'storefront']);
-  assert.equal(r.json.verified, true);
-  assert.equal(r.json.verification.identity_verified, true);
+  assert.equal(r.json.verified, false); // identity legally blocked (S09)
+  assert.equal(r.json.verification.identity_verified, false);
+  assert.equal(r.json.verification.identity_legally_blocked, true);
   assert.equal(r.json.seller_trust.rating_avg, 5);
   assert.equal(r.json.seller_trust.rating_count, 3);
-  // 15 phone + 10 email + 15 identity + 15 age + 17 ratings.
-  assert.equal(r.json.seller_trust.score, 72);
+  // 15 phone + 10 email + 15 age + 12 confirmed deals + 17 ratings.
+  assert.equal(r.json.seller_trust.score, 69);
   assert.equal(r.json.seller_trust.tier, 'established');
   assert.ok(r.json.seriousness && 'available' in r.json.seriousness);
   // Workers-native keys survive untouched.
   assert.equal(r.json.display_name, 'Seller EG');
-  assert.equal(r.json.active_listings, 1);
+  assert.equal(r.json.active_listings, 3);
   assert.equal(r.json.rating_avg, 5);
   assert.equal(r.json.rating_count, 3);
   assert.equal(r.json.followers, 0);

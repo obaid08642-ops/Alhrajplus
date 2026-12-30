@@ -7,6 +7,7 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors } from "../theme";
 import api from "../api";
+import { phoneChannelRefusal, PHONE_PROOF_KEY, PHONE_TELEGRAM_UNAVAILABLE_KEY, PHONE_NO_CHANNEL_REFUSAL_KEY, PHONE_TELEGRAM_PENDING_KEY, PHONE_MEANING_KEY } from "../trust";
 
 const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
 const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
@@ -37,6 +38,7 @@ export default function PhoneVerificationScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [last4, setLast4] = useState("");
+  const [channel, setChannel] = useState("");
   const busyRef = useRef(false);
   const phoneClean = str(phone, 32);
   const codeClean = str(code, 10).replace(/\D/g, "").slice(0, 10);
@@ -64,17 +66,18 @@ export default function PhoneVerificationScreen() {
       const res = await api.post("/auth/phone-verification/start", { phone: normalized, country_code: countryCode });
       const data = asObj(safeGet(res, "data"));
       setLast4(str(safeGet(data, "phone_last4"), 4).replace(/\D/g, "").slice(0, 4));
+      setChannel(safeGet(data, "channel") === "telegram_contact" ? "telegram_contact" : "sms_otp");
       setStage("confirm");
       return true;
     } catch (e) {
-      setError(detailText(e, t("تعذر إرسال رمز التحقق")));
+      setError(phoneChannelRefusal(e) ? t(PHONE_NO_CHANNEL_REFUSAL_KEY) : detailText(e, t("تعذر إرسال رمز التحقق")));
       return false;
     } finally { busyRef.current = false; setBusy(false); }
   };
 
   const confirm = async () => {
     if (busyRef.current) return false;
-    if (!/^\d{4,10}$/.test(codeClean.trim())) {
+    if (channel !== "telegram_contact" && !/^\d{4,10}$/.test(codeClean.trim())) {
       setError(t("أدخل رمز التحقق الصحيح"));
       return false;
     }
@@ -87,7 +90,7 @@ export default function PhoneVerificationScreen() {
       tryCall(() => Alert.alert(t("تم التحقق"), t("أصبح رقم حسابك صالحًا للاستخدام في الإعلانات")), undefined);
       return true;
     } catch (e) {
-      setError(detailText(e, t("تعذر تأكيد رمز التحقق")));
+      setError(phoneChannelRefusal(e) ? t(PHONE_NO_CHANNEL_REFUSAL_KEY) : detailText(e, t("تعذر تأكيد رمز التحقق")));
       return false;
     } finally { busyRef.current = false; setBusy(false); }
   };
@@ -104,15 +107,17 @@ export default function PhoneVerificationScreen() {
     <View style={[s.icon, { backgroundColor: `${safeColors.primary}18` }]}><ShieldCheck size={31} color={safeColors.primary} /></View>
     <Text accessibilityRole="header" style={[s.title, { color: palette.text }]}>{heading}</Text>
     <Text style={[s.subtitle, { color: palette.textMuted }]}>{t("لن يظهر رقم الحساب في الإعلانات إلا بعد تأكيده برسالة SMS.")}</Text>
+    <Text testID="phone-proof-note" style={[s.note, { color: palette.textMuted, marginTop: 0, marginBottom: 18 }]}>{t(PHONE_PROOF_KEY)} {t(PHONE_TELEGRAM_UNAVAILABLE_KEY)} {t(PHONE_MEANING_KEY)}</Text>
     {stageClean === "verified" ? <View style={[s.success, { backgroundColor: "#DCFCE7" }]}><ShieldCheck size={20} color="#15803D" /><View style={{ flex: 1 }}><Text style={s.successTitle}>{t("تم توثيق الهاتف")}</Text><Text style={s.successSub}>{verifiedPhone}</Text></View></View> : <>
       <Text style={[s.label, { color: palette.text }]}>{t("رقم الهاتف")}</Text>
       <View style={[s.inputWrap, { backgroundColor: palette.surface, borderColor: palette.border }]}><Smartphone size={19} color={safeColors.primary} /><TextInput testID="phone-verification-phone" accessibilityLabel={t("أدخل رقمك بدون مسافات")} accessibilityState={{ disabled: busyClean || stageClean === "confirm" }} value={phoneClean} onChangeText={onPhoneChange} keyboardType="phone-pad" placeholder={t("أدخل رقمك بدون مسافات")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text }]} textAlign="left" editable={!busyClean && stageClean !== "confirm"} /></View>
-      {stageClean === "confirm" && <><Text style={[s.label, { color: palette.text }]}>{t("رمز التحقق")}{last4Clean ? ` ••••${last4Clean}` : ""}</Text><TextInput testID="phone-verification-code" accessibilityLabel={t("رمز التحقق")} accessibilityState={{ disabled: busyClean }} value={codeClean} onChangeText={onCodeChange} keyboardType="number-pad" maxLength={10} placeholder="123456" placeholderTextColor={palette.textMuted} style={[s.codeInput, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]} textAlign="center" /></>}
+      {stageClean === "confirm" && channel === "telegram_contact" && <Text testID="phone-telegram-pending" style={[s.note, { color: palette.textMuted }]}>{t(PHONE_TELEGRAM_PENDING_KEY)}</Text>}
+      {stageClean === "confirm" && channel !== "telegram_contact" && <><Text style={[s.label, { color: palette.text }]}>{t("رمز التحقق")}{last4Clean ? ` ••••${last4Clean}` : ""}</Text><TextInput testID="phone-verification-code" accessibilityLabel={t("رمز التحقق")} accessibilityState={{ disabled: busyClean }} value={codeClean} onChangeText={onCodeChange} keyboardType="number-pad" maxLength={10} placeholder="123456" placeholderTextColor={palette.textMuted} style={[s.codeInput, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]} textAlign="center" /></>}
       {!!errorClean && <Text testID="phone-verification-error" accessibilityRole="alert" style={s.error}>{errorClean}</Text>}
       <TouchableOpacity testID="phone-verification-submit" accessibilityRole="button" accessibilityLabel={stageClean === "confirm" ? t("تأكيد الرمز") : t("إرسال رمز التحقق")} accessibilityState={{ disabled: busyClean, busy: busyClean }} onPress={stageClean === "confirm" ? confirm : start} disabled={busyClean} style={[s.submit, { backgroundColor: safeColors.primary }, busyClean && { opacity: .6 }]}>{busyClean ? <ActivityIndicator color="#fff" /> : <><Text style={s.submitText}>{stageClean === "confirm" ? t("تأكيد الرمز") : t("إرسال رمز التحقق")}</Text><ArrowLeft size={18} color="#fff" /></>}</TouchableOpacity>
       {stageClean === "confirm" && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تغيير الرقم")} onPress={changeNumber} style={s.link}><Text style={{ color: safeColors.primary, fontWeight: "800" }}>{t("تغيير الرقم")}</Text></TouchableOpacity>}
     </>}
-    <Text style={[s.note, { color: palette.textMuted }]}>{t("إذا ظهرت رسالة أن خدمة الرسائل غير مهيأة، يلزم مسؤول المنصة إضافة إعدادات مزود SMS؛ لا يتم اعتبار الرقم موثقًا بدون تأكيد فعلي.")}</Text>
+    <Text style={[s.note, { color: palette.textMuted }]}>{t(PHONE_NO_CHANNEL_REFUSAL_KEY)}</Text>
   </ScrollView>;
 }
 

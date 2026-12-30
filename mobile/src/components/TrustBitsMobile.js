@@ -7,8 +7,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
     View, Text, TextInput, TouchableOpacity, StyleSheet, Modal,
-    ScrollView, Platform, ActivityIndicator,
+    ScrollView, Platform, ActivityIndicator, Share,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
     ShieldCheck, ShieldAlert, TriangleAlert, CalendarClock, X,
@@ -19,6 +20,8 @@ import { useI18n } from "../I18nContext";
 import {
     DEFECT_LABELS, RISK_LEVEL_LABELS, RISK_REASON_LABELS,
     SAFETY_TIP_LABELS, defectCodesFor, labelOf, percentileScopeKey,
+    trustMeaningLines, SAFE_MEETING_CHECKLIST_CODES,
+    safeMeetingChecked, safeMeetingToggle,
 } from "../trust";
 
 
@@ -627,7 +630,6 @@ export function ViewingProposeModal(props) {
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
-    const [tips, setTips] = useState(null);
     const busyRef = useRef(false);
     const cleanWhen = (() => {
         try {
@@ -644,7 +646,6 @@ export function ViewingProposeModal(props) {
     const cleanNote = strOf(note, 500);
     const isBusy = busy === true;
     const cleanErr = strOf(err, 500);
-    const cleanTips = tips == null ? null : listOf(tips, 200, 50);
     const titleText = tr("موعد معاينة آمن");
     const closeLabel = tr("إغلاق");
     const hintText = tr("اقترح موعدًا ومكانًا عامًا لمعاينة السلعة. لا دفع ولا تحويل عبر المنصة — المعاينة أولًا.");
@@ -665,21 +666,6 @@ export function ViewingProposeModal(props) {
     const noteLabel = tr("ملاحظة (اختياري)");
     const submitLabel = tr("اقترح موعد معاينة");
     const closeOf = () => callbackOf(onClose);
-    useEffect(() => {
-        if (!visible) return undefined;
-        let active = true;
-        reqOf("get", "/viewings/safety-tips",
-            { params: { country_code: countryCode || undefined } })
-            .then((res) => {
-                if (!active) return;
-                const data = recOf(safeGet(res, "data"));
-                const rows = safeGet(data, "tips");
-                safeSet(setTips,
-                    safeIsArray(rows) ? listOf(rows, 200, 50) : null);
-            })
-            .catch(() => { if (active) safeSet(setTips, null); });
-        return () => { active = false; };
-    }, [visible, countryCode]);
     const submit = async () => {
         if (busyRef.current) return;
         safeSet(setErr, "");
@@ -799,7 +785,7 @@ export function ViewingProposeModal(props) {
                         accessibilityLabel={noteLabel}
                         onChangeText={boundedSetter(setNote, 500)}
                         style={s.input} />
-                    <SafetyTipsMobile tips={cleanTips} />
+                    <SafeMeetingChecklistMobile scope={listingId} place={cleanPlace} when={`${dateText} ${timeText}`.trim()} />
                     {!!cleanErr && (
                         <Text testID="viewing-error" style={s.error}
                             accessibilityRole="alert"
@@ -901,4 +887,149 @@ const s = StyleSheet.create({
     submitText: {
         color: safeGet(colors, "primaryFg"), fontSize: 15, fontWeight: "900",
     },
+    meaningText: { fontSize: 11, color: safeGet(colors, "textMuted"), lineHeight: 17, marginTop: 2 },
+    checklistCard: {
+        borderWidth: 1, borderColor: safeGet(colors, "border") || "#DCE6EF",
+        borderRadius: safeGet(radius, "lg"), padding: 12, marginTop: 8, gap: 4,
+        backgroundColor: safeGet(colors, "surface"),
+    },
+    checklistHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+    checklistTitle: { fontSize: 13, fontWeight: "900", color: safeGet(colors, "text") },
+    checklistRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 8, minHeight: 44 },
+    checklistBox: { fontSize: 16, color: safeGet(colors, "primary") },
+    checklistActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+    checklistBtn: {
+        borderWidth: 1, borderColor: safeGet(colors, "border") || "#DCE6EF",
+        borderRadius: safeGet(radius, "md"), paddingHorizontal: 14,
+        paddingVertical: 10, minHeight: 44, justifyContent: "center",
+    },
+    checklistBtnText: { fontSize: 12, fontWeight: "900", color: safeGet(colors, "text") },
 });
+
+// S09: written honest meaning beside every badge/level (mobile twin
+// of web TrustMeaning): phone confirmed != identity, confirmed
+// deals N != guarantee, official identity legally blocked.
+export function TrustMeaningMobile(props) {
+    const tr = makeTr(hookI18n());
+    const p = recOf(props);
+    const lines = listOf(callOf(trustMeaningLines, safeGet(p, "trust")), 12, 8);
+    if (!lines.length) return null;
+    const shown = safeGet(p, "compact") === true ? lines.slice(0, 1) : lines;
+    return (
+        <View testID="trust-meaning">
+            {shown.map((line) => {
+                const text = tr(strOf(safeGet(recOf(line), "key"), 500))
+                    .replace("{n}", String(safeGet(recOf(line), "n") ?? 0));
+                return (
+                    <Text key={strOf(safeGet(recOf(line), "id"), 64)}
+                        testID={`trust-meaning-${strOf(safeGet(recOf(line), "id"), 64)}`}
+                        style={s.meaningText} accessibilityRole="text"
+                        accessibilityLabel={text}>{text}</Text>
+                );
+            })}
+        </View>
+    );
+}
+
+// S09: interactive safe-meeting checklist, synced to the account
+// (GET/PUT /trust/safe-meeting-checklist) with AsyncStorage fallback.
+export function SafeMeetingChecklistMobile(props) {
+    const tr = makeTr(hookI18n());
+    const p = recOf(props);
+    const scope = strOf(safeGet(p, "scope"), 64).replace(/[^A-Za-z0-9_-]/g, "") || "general";
+    const storageKey = `shaary:safe-meeting:${scope}`;
+    const place = strOf(safeGet(p, "place"), 200);
+    const when = strOf(safeGet(p, "when"), 100);
+    const title = strOf(safeGet(p, "title"), 200);
+    const [checked, setChecked] = useState([]);
+    const [shareNote, setShareNote] = useState("");
+    useEffect(() => {
+        let active = true;
+        Promise.resolve(callOf(safeGet(AsyncStorage, "getItem"), storageKey))
+            .then((raw) => {
+                if (active) safeSet(setChecked, safeMeetingChecked(raw));
+            }).catch(() => {});
+        Promise.resolve(callOf(safeGet(api, "get"), "/trust/safe-meeting-checklist"))
+            .then((res) => {
+                const data = recOf(safeGet(res, "data"));
+                const items = recOf(safeGet(data, "items"));
+                const fromServer = SAFE_MEETING_CHECKLIST_CODES
+                    .filter((c) => safeGet(items, c) === true);
+                if (active && fromServer.length) safeSet(setChecked, fromServer);
+            }).catch(() => {});
+        return () => { active = false; };
+    }, [storageKey]);
+    const persist = (next) => {
+        safeSet(setChecked, next);
+        try {
+            const r = callOf(safeGet(AsyncStorage, "setItem"),
+                storageKey, JSON.stringify(next));
+            if (r && typeof r.catch === "function") r.catch(() => {});
+        } catch (_) {}
+        const items = {};
+        for (const c of SAFE_MEETING_CHECKLIST_CODES) items[c] = next.includes(c);
+        Promise.resolve(callOf(safeGet(api, "put"),
+            "/trust/safe-meeting-checklist", { items })).catch(() => {});
+    };
+    const share = async () => {
+        const lines = [tr("تفاصيل لقاء آمن من شاري")];
+        if (title.trim()) lines.push(title.trim());
+        if (place.trim()) lines.push(`${tr("مكان عام للمقابلة")}: ${place.trim()}`);
+        if (when.trim()) lines.push(`${tr("موعد المعاينة")}: ${when.trim()}`);
+        for (const code of SAFE_MEETING_CHECKLIST_CODES) {
+            lines.push(`${checked.includes(code) ? "☑" : "☐"} ${tr(SAFETY_TIP_LABELS[code])}`);
+        }
+        try {
+            await Share.share({ message: lines.join("\n") });
+            safeSet(setShareNote, "");
+        } catch (_) {
+            safeSet(setShareNote, tr("تعذرت المشاركة — انسخ التفاصيل يدويًا"));
+        }
+    };
+    const progress = tr("{done} من {total} خطوات مكتملة")
+        .replace("{done}", String(checked.length))
+        .replace("{total}", String(SAFE_MEETING_CHECKLIST_CODES.length));
+    return (
+        <View testID="safe-meeting-checklist" style={s.checklistCard}>
+            <View style={s.checklistHead}>
+                <ShieldCheck size={15} color={safeGet(colors, "primary")} />
+                <Text style={[s.checklistTitle, { flex: 1 }]}>{tr("قائمة اللقاء الآمن")}</Text>
+                <Text testID="safe-meeting-progress" style={s.meaningText}>{progress}</Text>
+            </View>
+            <Text style={s.meaningText}>
+                {tr("علّم على كل خطوة قبل اللقاء؛ تُحفظ القائمة في حسابك وعلى جهازك.")}
+            </Text>
+            {SAFE_MEETING_CHECKLIST_CODES.map((code) => {
+                const label = tr(SAFETY_TIP_LABELS[code]);
+                const active = checked.includes(code);
+                return (
+                    <TouchableOpacity key={code} testID={`safe-meeting-${code}`}
+                        accessibilityRole="checkbox" accessibilityLabel={label}
+                        accessibilityState={{ checked: active }}
+                        onPress={() => persist(safeMeetingToggle(checked, code))}
+                        style={s.checklistRow}>
+                        <Text style={s.checklistBox}>{active ? "☑" : "☐"}</Text>
+                        <Text style={[s.tipText, { flex: 1 }]}>{label}</Text>
+                    </TouchableOpacity>
+                );
+            })}
+            <View style={s.checklistActions}>
+                <TouchableOpacity testID="safe-meeting-share" onPress={share}
+                    accessibilityRole="button" accessibilityLabel={tr("مشاركة تفاصيل اللقاء")}
+                    style={[s.checklistBtn, { backgroundColor: safeGet(colors, "primary") }]}>
+                    <Text style={[s.checklistBtnText, { color: "#fff" }]}>{tr("مشاركة تفاصيل اللقاء")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity testID="safe-meeting-reset"
+                    onPress={() => persist([])}
+                    accessibilityRole="button" accessibilityLabel={tr("إعادة تعيين القائمة")}
+                    style={s.checklistBtn}>
+                    <Text style={s.checklistBtnText}>{tr("إعادة تعيين القائمة")}</Text>
+                </TouchableOpacity>
+            </View>
+            {!!shareNote && (
+                <Text testID="safe-meeting-share-note" accessibilityRole="alert"
+                    style={s.meaningText}>{shareNote}</Text>
+            )}
+        </View>
+    );
+}

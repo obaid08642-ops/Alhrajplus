@@ -1321,8 +1321,8 @@ async function listRatings(
   // Aggregate from real visible rows only; average null when none exist.
   const groupedAll = await db
     .prepare(
-      'SELECT stars, COUNT(*) AS n FROM seller_ratings ' +
-        "WHERE seller_id = ? AND country_code = ? AND status = 'visible' GROUP BY stars",
+      'SELECT stars, COUNT(*) AS n FROM deal_ratings ' +
+        "WHERE subject_id = ? AND country_code = ? AND status = 'revealed' GROUP BY stars",
     )
     .bind(sellerId, country)
     .all<{ stars: number; n: number }>();
@@ -1357,10 +1357,12 @@ async function listRatings(
         count,
         average: count === 0 ? null : Math.round((sum / count) * 100) / 100,
         distribution,
+        proof: 'confirmed_deal_only',
+        note_ar: 'المتوسط من تقييمات صفقات مؤكدة من الطرفين فقط؛ التقييمات القديمة موسومة ولا تدخل المتوسط.',
       },
       items: filterCountryRows<RatingRow>(results, country)
         .filter((row) => ratingSane(row, country) && row.seller_id === sellerId)
-        .map(publicRating),
+        .map((row) => ({ ...publicRating(row), proof: 'legacy_unverified' })),
       country,
       limit: page.limit,
       offset: page.offset,
@@ -1413,6 +1415,21 @@ async function createRating(
     .first<{ id: string }>();
   if (!listing || !isRow(listing) || listing.id !== value.listing_id) {
     return listingNotFound();
+  }
+  // S09: a rating needs a deal confirmed by BOTH parties for this
+  // listing; browsing or chatting never inflates a seller rating.
+  const deal = await actor.db
+    .prepare(
+      'SELECT id FROM deal_confirmations WHERE listing_id = ? ' +
+        'AND seller_id = ? AND buyer_id = ? AND country_code = ? ' +
+        "AND status = 'confirmed' LIMIT 1",
+    )
+    .bind(value.listing_id, sellerId, actor.user.id, country)
+    .first<{ id: string }>();
+  if (!deal || !isRow(deal) || !cleanId(deal.id)) {
+    return errorJson(403, 'rating_requires_confirmed_deal',
+      'rating_requires_confirmed_deal',
+      { note_ar: 'التقييم متاح بعد صفقة مؤكدة من الطرفين داخل المنصة.' });
   }
   const now = Date.now();
   const existing = await actor.db

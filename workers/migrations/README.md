@@ -56,8 +56,10 @@ live record is read; do not rename either file on assumption.
 `tools/check_migration_numbers.py` freezes exactly the three known
 pairs (0002, 0027, 0050) by filename and fails CI on any other
 duplicate prefix, a third file on a frozen prefix, or a malformed
-name. The next free number is `0051`; claim it only after checking
-open PR file lists.
+name. `0051` is referral coins (merged). `0052`/`0053` are reserved by
+S07 admin MFA/RBAC and `0054` by S08 reports (both unmerged when
+S09 was built); S09 therefore takes `0055_phone_trust_truth.sql`.
+Claim the next number only after checking open PR file lists.
 
 ### Live-record correction plan (owner/Cloudflare step)
 
@@ -85,7 +87,8 @@ S07 admin MFA/RBAC migrations were renumbered before merge to
 `0052_sessions_mfa_verified.sql` and
 `0053_audit_log_moderator_kind.sql` (S07, merged #703). S08
 antifraud/reports migration was renumbered before merge to
-`0054_s08_reports_appeals.sql`. The next free number is `0055`;
+`0054_s08_reports_appeals.sql` (S08, merged #704). S09 phone/trust
+takes `0055_phone_trust_truth.sql`. The next free number is `0056`;
 claim it only after checking open PR file lists. Apply 0051, then
-0052, then 0053, then 0054 in lexical order before deploying code
-that reads them.
+0052, then 0053, then 0054, then 0055 in lexical order before
+deploying code that reads them.

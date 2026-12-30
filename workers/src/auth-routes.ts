@@ -1160,6 +1160,48 @@ export async function handleTelegramWebhook(
       Number.isSafeInteger(chat.id) && chat.id !== 0 ? String(chat.id) : null;
     const text = message && typeof message.text === 'string'
       ? message.text.trim() : '';
+    // S09 phone proof: a shared contact proves the number itself
+    // only when Telegram says it is the sender's own contact
+    // (contact.user_id == from.id, private chat) and it matches the
+    // pending claim for this linked chat. Anything else is ignored.
+    const contact = message && isRow(message.contact) ? message.contact : null;
+    const from = message && isRow(message.from) ? message.from : null;
+    if (chatId && contact && from && dbOk(env.DB) &&
+        typeof contact.phone_number === 'string' &&
+        typeof contact.user_id === 'number' &&
+        typeof from.id === 'number' && contact.user_id === from.id &&
+        String(from.id) === chatId) {
+      try {
+        const digits = contact.phone_number.replace(/[^0-9]/g, '');
+        const shared = digits ? '+' + digits : '';
+        const pending: unknown = await env.DB.prepare(
+          "SELECT id, user_id, phone_e164 FROM phone_verifications " +
+          "WHERE channel = 'telegram_contact' AND destination = ? " +
+          'AND phone_e164 = ? AND expires_at > ?',
+        ).bind(chatId, shared, Date.now()).first();
+        if (isRow(pending) && typeof pending.user_id === 'string') {
+          const nowMs = Date.now();
+          await env.DB.batch([
+            env.DB.prepare(
+              'UPDATE users SET phone_e164 = ?, phone_verified_at = ?, ' +
+              "phone_proof_method = 'telegram_contact', phone_proof_at = ?, " +
+              'updated_at = ? WHERE id = ?',
+            ).bind(shared, nowMs, nowMs, nowMs, pending.user_id),
+            env.DB.prepare(
+              'DELETE FROM phone_verifications WHERE user_id = ?',
+            ).bind(pending.user_id),
+          ]);
+          await fetch(
+            'https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage',
+            { method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ chat_id: chatId,
+                text: 'Shaary: your phone number is verified. Return to Shaary.',
+                reply_markup: { remove_keyboard: true } }) },
+          ).catch(() => undefined);
+        }
+      } catch { /* stay 200; user can retry from the app */ }
+      return jsonNoStore({ ok: true });
+    }
     // One-tap approval: /start <nonce> from the site deep link binds
     // this chat to the pending login nonce; the polling client then
     // completes sign-in with no code typed anywhere.

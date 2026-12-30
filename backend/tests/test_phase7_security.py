@@ -273,7 +273,7 @@ def test_verification_tiers_and_expiry():
 def test_expired_identity_earns_no_trust_points():
     signals = {"phone_verified": True, "email_verified": True,
                "identity_verified": True, "age_days": 400,
-               "sold_count": 10, "rating_avg": 5, "rating_count": 20}
+               "confirmed_deals_count": 10, "rating_avg": 5, "rating_count": 20}
     live = trust.compute_trust(
         {**signals,
          "identity_expires_at": (NOW + timedelta(days=10)).isoformat()},

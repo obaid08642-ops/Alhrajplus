@@ -106,7 +106,7 @@ function makeDb() {
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
     '0018_phase5_coins.sql', '0031_boost_rank_scale.sql',
-    '0051_referral_coins.sql',
+    '0051_referral_coins.sql', '0015_phase4_offers_viewings_deals.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -727,12 +727,14 @@ test('dashboard awaiting-reply + rating + followers: own country only', async ()
   c('c-replied', null, 'buyer-eg2', now - 900);
   c('c-reply', 'c-replied', 'seller-eg', now - 800);
   c('c-own', null, 'seller-eg', now - 700);
-  // Ratings: two visible (5+3)/2=4.0, one hidden excluded.
-  const r = (id, buyer, stars, status) => ins(
-    'INSERT INTO seller_ratings (id,country_code,seller_id,buyer_id,listing_id,stars,body,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    id, 'EG', 'seller-eg', buyer, 'lst-eg-1', stars, '', status, now, now);
-  r('r1', 'buyer-eg', 5, 'visible');
-  r('r2', 'buyer-eg2', 3, 'visible');
+  // Deal ratings: two revealed (5+3)/2=4.0 (S09: confirmed deals only).
+  seedListing(db, { id: 'lst-eg-2' });
+  for (const [id, buyer, stars, lid] of [['r1', 'buyer-eg', 5, 'lst-eg-1'], ['r2', 'buyer-eg2', 3, 'lst-eg-2']]) {
+    ins(`INSERT INTO deal_confirmations (id,country_code,listing_id,seller_id,buyer_id,initiator_id,final_price_minor,status,confirmed_at,created_at,updated_at) VALUES (?,'EG',?,'seller-eg',?,'seller-eg',100000,'confirmed',?,?,?)`,
+      `deal-${id}`, lid, buyer, now, now, now);
+    ins(`INSERT INTO deal_ratings (id,country_code,deal_id,listing_id,author_id,subject_id,role,stars,status,window_closes_at,created_at,updated_at) VALUES (?,'EG',?,?,?,'seller-eg','buyer',?,'revealed',?,?,?)`,
+      id, `deal-${id}`, lid, buyer, stars, now + 86400000, now, now);
+  }
   // Followers: two EG seller follows; a category follow must not count.
   ins("INSERT INTO follows (follower_id,target_type,target_id,country_code,created_at) VALUES ('buyer-eg','seller','seller-eg','EG',?)", now);
   ins("INSERT INTO follows (follower_id,target_type,target_id,country_code,created_at) VALUES ('buyer-eg2','seller','seller-eg','EG',?)", now);

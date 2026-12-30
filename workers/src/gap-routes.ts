@@ -40,6 +40,7 @@ import {
   computeRisk, disclosureRequired, pricePercentileBlock,
 } from './listings.mjs';
 import { publicBaseUrl } from './media.mjs';
+import { computeTrust, grantIsValid } from './trust-truth.ts';
 import { scanListingContent } from './content-flags.mjs';
 
 export const GAP_ROUTES = [
@@ -194,9 +195,6 @@ async function presentMe(db: D1Database, user: Row): Promise<Row> {
   const resumeRow = await one(
     'SELECT url, file_name, mime_type, updated_at FROM user_resumes ' +
     'WHERE user_id = ? AND country_code = ?');
-  const identity = await one(
-    "SELECT status, expires_at FROM trust_identity_verifications " +
-    "WHERE user_id = ? AND country_code = ? AND kind = 'identity'");
   const coins = await one(
     'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger ' +
     'WHERE user_id = ?1 AND country_code = ?2 ' +
@@ -243,13 +241,8 @@ async function presentMe(db: D1Database, user: Row): Promise<Row> {
     coins_balance: coinsBalance,
     referral_code: codeOf(referral.code),
     referred_by: codeOf(referred.code),
-    trust_score: typeof profile.trust_score === 'number' &&
-      Number.isFinite(profile.trust_score)
-      ? Math.max(0, Math.min(100, Math.round(profile.trust_score))) : 50,
-    verified: profile.verified === true ||
-      (identity.status === 'verified' &&
-        !(typeof identity.expires_at === 'number' &&
-          identity.expires_at <= Date.now())),
+    trust_score: null, // single truth: GET /api/users/me/trust
+    verified: false, // identity badge legally blocked (S09)
     id: user.id,
     name: typeof user.display_name === 'string' ? user.display_name : '',
     display_name: typeof user.display_name === 'string' ? user.display_name : '',
@@ -266,7 +259,11 @@ async function presentMe(db: D1Database, user: Row): Promise<Row> {
     show_phone: profile.show_phone !== false,
     role: user.role, status: user.status,
     email_verified: typeof user.email_verified_at === 'number',
-    phone_verified: typeof user.phone_verified_at === 'number',
+    phone_verified: typeof user.phone_verified_at === 'number' &&
+      (user.phone_proof_method === 'telegram_contact' ||
+       user.phone_proof_method === 'sms_otp'),
+    phone_proof_method: typeof user.phone_proof_method === 'string'
+      ? user.phone_proof_method : null,
     created_at: iso(user.created_at), updated_at: iso(user.updated_at),
   };
 }
@@ -698,26 +695,35 @@ export async function verificationBlock(actor: Actor): Promise<Row> {
   const now = Date.now();
   const declared = await licenceRow(db, String(user.id));
   const identity: unknown = await db.prepare(
-    "SELECT status, verified_at, expires_at FROM trust_identity_verifications " +
+    "SELECT status, verified_at, expires_at, evidence_ref, reviewer_id, " +
+    "second_reviewer_id FROM trust_identity_verifications " +
     "WHERE user_id = ? AND country_code = ? AND kind = 'identity'",
   ).bind(user.id, country).first();
+  const licenceGrant: unknown = await db.prepare(
+    "SELECT status, verified_at, expires_at, evidence_ref, reviewer_id, " +
+    "second_reviewer_id FROM trust_identity_verifications " +
+    "WHERE user_id = ? AND country_code = ? AND kind = 'licence'",
+  ).bind(user.id, country).first().catch(() => null);
+  const licenceGrantRow = isRow(licenceGrant) ? licenceGrant : null;
   const idRow = isRow(identity) ? identity : null;
   const idExpires = typeof idRow?.expires_at === 'number'
     ? idRow.expires_at : null;
   const idExpired = idExpires !== null && idExpires <= now;
-  const identityOk = idRow?.status === 'verified' && !idExpired;
+  const identityOk = false; // legally blocked (S09), grant or not
   const licenceExpires = typeof declared?.verified_at === 'number' &&
       typeof declared?.declared_expires_at === 'number'
     ? declared.declared_expires_at
     : typeof declared?.declared_expires_at === 'number'
       ? declared.declared_expires_at : null;
   const licenceExpired = licenceExpires !== null && licenceExpires <= now;
-  const licenceVerified = typeof declared?.verified_at === 'number' &&
-    !licenceExpired;
+  const licenceVerified = licenceGrantRow?.status === 'verified' &&
+    grantIsValid(licenceGrantRow, now) && !licenceExpired;
   const licenceStatus = licenceVerified ? 'verified'
     : licenceExpired && declared ? 'expired'
     : declared ? 'declared' : 'missing';
-  const phoneOk = typeof user.phone_verified_at === 'number';
+  const phoneOk = typeof user.phone_verified_at === 'number' &&
+    (user.phone_proof_method === 'telegram_contact' ||
+     user.phone_proof_method === 'sms_otp');
   const emailOk = typeof user.email_verified_at === 'number';
   const level = (key: string, status: string, verifiedAt: unknown,
     expiresAt: unknown, basis: unknown, extra: Row = {}): Row => ({
@@ -726,13 +732,11 @@ export async function verificationBlock(actor: Actor): Promise<Row> {
   });
   const levels = [
     level('phone', phoneOk ? 'verified' : 'missing',
-      user.phone_verified_at, null, phoneOk ? 'otp' : null),
+      user.phone_verified_at, null, phoneOk ? user.phone_proof_method : null),
     level('email', emailOk ? 'verified' : 'missing',
       user.email_verified_at, null, emailOk ? 'email_link' : null),
-    level('identity',
-      identityOk ? 'verified'
-        : idRow?.status === 'verified' && idExpired ? 'expired' : 'missing',
-      idRow?.verified_at, idExpires, identityOk ? 'admin_review' : null),
+    level('identity', 'legally_blocked',
+      null, null, 'official_provider_required'),
     level('licence', licenceStatus, declared?.verified_at, licenceExpires,
       licenceVerified ? 'admin_review' : declared ? 'seller_declared' : null,
       {
@@ -749,10 +753,13 @@ export async function verificationBlock(actor: Actor): Promise<Row> {
       : tier === 'contact' ? 1 : 0,
     levels,
     phone_verified: phoneOk, email_verified: emailOk,
-    identity_verified: identityOk, identity_expired: idExpired,
-    identity_verified_at: iso(idRow?.verified_at),
-    identity_expires_at: iso(idExpires),
-    identity_method: identityOk ? 'admin_review' : null,
+    identity_verified: false, identity_expired: idExpired,
+    identity_legally_blocked: true,
+    identity_verified_at: null,
+    identity_expires_at: null,
+    identity_method: null,
+    licence_verified: licenceVerified,
+    licence_expires_at: iso(licenceGrantRow?.expires_at),
   };
 }
 
@@ -811,22 +818,25 @@ async function licenceDeclaration(
 }
 
 // --- Trust (own full criteria) ------------------------------------------------
-// backend/trust_lifecycle.compute_trust points, verbatim.
+// S09 single truth: trust-truth.computeTrust, confirmed deals only.
 async function myTrust(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'personal');
   if (!isActor(actor)) return actor.error;
   const { db, user, country } = actor;
   const one = async (sql: string): Promise<Row> => {
-    const row: unknown = await db.prepare(sql).bind(user.id, country).first();
-    return isRow(row) ? row : {};
+    try {
+      const row: unknown = await db.prepare(sql).bind(user.id, country).first();
+      return isRow(row) ? row : {};
+    } catch { return {}; }
   };
-  const sold = await one(
-    "SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND country_code = ? AND status = 'sold'");
+  const deals = await one(
+    "SELECT COUNT(*) AS n FROM deal_confirmations WHERE seller_id = ? " +
+    "AND country_code = ? AND status = 'confirmed'");
   const active = await one(
     "SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND country_code = ? AND status = 'active'");
   const rating = await one(
-    "SELECT COALESCE(AVG(stars),0) AS avg, COUNT(*) AS n FROM seller_ratings " +
-    "WHERE seller_id = ? AND country_code = ? AND status = 'visible'");
+    "SELECT COALESCE(AVG(stars),0) AS avg, COUNT(*) AS n FROM deal_ratings " +
+    "WHERE subject_id = ? AND country_code = ? AND status = 'revealed'");
   const reports = await one(
     "SELECT COUNT(*) AS n FROM reports WHERE target_id = ? AND country_code = ? " +
     "AND target_type = 'user' AND status IN ('open','reviewing')");
@@ -835,59 +845,43 @@ async function myTrust(request: Request, env: Env): Promise<Response> {
     typeof v === 'number' && Number.isFinite(v) ? v : 0;
   const ageDays = typeof user.created_at === 'number'
     ? Math.max(0, Math.floor((Date.now() - user.created_at) / 86_400_000)) : 0;
-  const agePoints = ageDays >= 365 ? 15 : ageDays >= 180 ? 12
-    : ageDays >= 90 ? 9 : ageDays >= 30 ? 6 : ageDays >= 7 ? 3 : 0;
-  const soldCount = num(sold.n);
-  const ratingCount = num(rating.n);
-  const ratingAvg = num(rating.avg);
-  const openReports = num(reports.n);
-  const completedPoints = Math.min(20, Math.round(soldCount / 10 * 20));
-  const ratingsPoints = ratingCount
-    ? Math.min(25, Math.round((ratingAvg / 5) * 15 +
-        Math.min(ratingCount, 20) / 20 * 10))
-    : 0;
-  const criteria: Row[] = [
-    { key: 'phone_verified', earned: block.phone_verified === true,
-      points: block.phone_verified === true ? 15 : 0, max_points: 15 },
-    { key: 'email_verified', earned: block.email_verified === true,
-      points: block.email_verified === true ? 10 : 0, max_points: 10 },
-    { key: 'identity_verified', earned: block.identity_verified === true,
-      points: block.identity_verified === true ? 15 : 0, max_points: 15 },
-    { key: 'account_age', earned: agePoints > 0, points: agePoints,
-      max_points: 15, value: ageDays },
-    { key: 'completed_listings', earned: soldCount > 0,
-      points: completedPoints, max_points: 20, value: soldCount },
-    { key: 'ratings', earned: ratingCount > 0, points: ratingsPoints,
-      max_points: 25, value: ratingCount,
-      rating_avg: Math.round(ratingAvg * 10) / 10 },
-  ];
-  const penalty = Math.min(30, openReports * 10);
-  if (openReports) {
-    criteria.push({ key: 'open_reports', earned: false, points: -penalty,
-      max_points: 0, value: openReports });
-  }
-  const score = Math.max(0, Math.min(100,
-    criteria.reduce((sum, c) => sum + num(c.points), 0)));
-  const contactOk = block.phone_verified === true;
-  const tier = score >= 75 && contactOk && ratingCount >= 3 && openReports === 0
-    ? 'trusted'
-    : score >= 50 && contactOk ? 'established'
-    : score >= 25 && contactOk ? 'contact_verified' : 'new';
+  const result = computeTrust({
+    accountAgeDays: ageDays,
+    emailVerified: block.email_verified === true,
+    phoneProven: block.phone_verified === true,
+    phoneVerifiedAt: typeof user.phone_verified_at === 'number'
+      ? user.phone_verified_at : null,
+    identityVerified: false,
+    identityExpiresAt: null,
+    licenceVerified: block.licence_verified === true,
+    licenceExpiresAt: typeof block.licence_expires_at === 'string'
+      ? Date.parse(block.licence_expires_at) : null,
+    confirmedDeals: num(deals.n),
+    dealRatingAvg: num(rating.n) > 0 ? num(rating.avg) : null,
+    dealRatingCount: num(rating.n),
+    activeListings: num(active.n),
+    vouchesReceived: 0,
+    openReports: num(reports.n),
+  });
   return jsonNoStore({
-    seller_id: user.id, score, tier, badge: tier !== 'new', criteria,
-    next_steps: criteria
-      .filter((c) => c.key !== 'open_reports' && num(c.points) < num(c.max_points))
+    seller_id: user.id, score: result.score, tier: result.tier,
+    badge: result.badge, criteria: result.criteria,
+    badges: result.badges,
+    next_steps: result.criteria
+      .filter((c) => c.key !== 'open_reports' && c.points < c.max_points)
       .map((c) => c.key),
     signals: {
       phone_verified: block.phone_verified,
       email_verified: block.email_verified,
-      identity_verified: block.identity_verified,
-      identity_expired: block.identity_expired,
-      identity_expires_at: block.identity_expires_at,
-      age_days: ageDays, sold_count: soldCount,
+      identity_verified: false,
+      identity_legally_blocked: true,
+      licence_verified: block.licence_verified === true,
+      age_days: ageDays,
+      confirmed_deals: num(deals.n),
       active_count: num(active.n),
-      rating_avg: Math.round(ratingAvg * 10) / 10,
-      rating_count: ratingCount, open_reports: openReports,
+      rating_avg: num(rating.n) > 0
+        ? Math.round(num(rating.avg) * 10) / 10 : null,
+      rating_count: num(rating.n), open_reports: num(reports.n),
     },
     signals_available: true,
   });

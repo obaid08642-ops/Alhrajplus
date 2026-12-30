@@ -1,5 +1,6 @@
 import { ShieldCheck, BadgeCheck, PhoneCall } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
+import { normalizeSellerTrust, trustMeaningLines } from "@/lib/trust";
 
 /**
  * Honest trust tiers (Phase 5 slice 5B). The badge renders ONLY when the
@@ -49,9 +50,12 @@ const safeEarned = (v) => (Array.isArray(v)
     : []);
 
 export default function TrustBadge({ trust, className = "" }) {
-    if (!trust || typeof trust !== "object" || Array.isArray(trust) || !trust.badge
-        || typeof trust.tier !== "string" || !Object.hasOwn(TIER_STYLE, trust.tier)
-        || !Object.hasOwn(TRUST_TIER_LABELS, trust.tier)) return null;
+    // S09: server badge is a boolean (trust_lifecycle.public_trust);
+    // a string badge or a badge on the "new" tier renders nothing.
+    const norm = normalizeSellerTrust(trust);
+    if (!norm || !norm.badge || !Object.hasOwn(TIER_STYLE, norm.tier)
+        || !Object.hasOwn(TRUST_TIER_LABELS, norm.tier)) return null;
+    trust = norm;
     const Icon = TIER_ICON[trust.tier];
     if (!Icon) return null;
     return (
@@ -72,13 +76,35 @@ export function TrustEarnedChips({ trust }) {
     const earned = safeEarned(trust && typeof trust === "object" ? trust.earned : null);
     if (!earned.length) return null;
     return (
-        <div className="flex flex-wrap gap-1.5" data-testid="trust-earned-chips">
-            {earned.map((key) => (
-                <span key={key} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-xs font-arabic font-bold">
-                    <BadgeCheck aria-hidden="true" className="w-3 h-3" />
-                    {tr(TRUST_CRITERION_LABELS[key])}
-                </span>
-            ))}
+        <div>
+            <div className="flex flex-wrap gap-1.5" data-testid="trust-earned-chips">
+                {earned.map((key) => (
+                    <span key={key} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-xs font-arabic font-bold">
+                        <BadgeCheck aria-hidden="true" className="w-3 h-3" />
+                        {tr(TRUST_CRITERION_LABELS[key])}
+                    </span>
+                ))}
+            </div>
+            <TrustMeaning trust={trust} />
         </div>
+    );
+}
+
+// S09: written honest meaning beside every badge/level — phone
+// confirmed does not prove identity, confirmed deals N is a past
+// record not a guarantee, official identity is legally blocked.
+export function TrustMeaning({ trust, compact = false }) {
+    const lines = trustMeaningLines(trust);
+    if (!lines.length) return null;
+    const shown = compact ? lines.slice(0, 1) : lines;
+    return (
+        <ul data-testid="trust-meaning" className={compact ? "mt-0.5" : "mt-1.5 space-y-0.5"}>
+            {shown.map((line) => (
+                <li key={line.id} data-testid={`trust-meaning-${line.id}`}
+                    className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">
+                    {tr(line.key).replace("{n}", String(line.n ?? 0))}
+                </li>
+            ))}
+        </ul>
     );
 }

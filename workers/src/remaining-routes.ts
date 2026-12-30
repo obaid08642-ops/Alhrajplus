@@ -289,9 +289,8 @@ async function whyWeWarn(
   if (!seller.email_verified_at && !seller.phone_verified_at) {
     reasons.push({ code: 'contact_unverified', label_ar: 'بيانات تواصل البائع غير موثّقة', action_ar: action });
   }
-  if (env.KYC_ENABLED === 'true' && !seller.identity_verified_at) {
-    reasons.push({ code: 'identity_unverified', label_ar: 'هوية البائع غير موثّقة', action_ar: action });
-  }
+  // Identity badge is legally blocked for everyone (S09); warning
+  // about its absence would mislead, so it is never a reason.
   const reportRow: unknown = await actor.db.prepare(
     "SELECT COUNT(*) AS n FROM reports WHERE country_code = ? AND status != 'dismissed' " +
     "AND ((target_type = 'user' AND target_id = ?) OR " +
@@ -525,8 +524,12 @@ async function adminVerify(
     'SELECT id FROM users WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
   ).bind(uid, actor.country).first<Row>();
   if (!isRow(user) || user.id !== uid) return notFoundRow('user_not_found');
-  const kycOn = env.KYC_ENABLED === 'true';
-  const badgeVisible = verified && kycOn ? 1 : 0;
+  if (verified) {
+    return errorJson(403, 'identity_badge_legally_blocked',
+      'identity_badge_legally_blocked');
+  }
+  const kycOn = false;
+  const badgeVisible: number = 0;
   const now = Date.now();
   await actor.db.prepare(
     'INSERT INTO verification_reviews (id, country_code, user_id, kind, status, badge_visible, reviewer_id, reason, created_at, updated_at) ' +

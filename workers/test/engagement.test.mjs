@@ -433,6 +433,19 @@ test('ratings: one per buyer-seller-listing, aggregate from real rows, isolation
   assert.equal(body.aggregate.count, 0);
   assert.equal(body.aggregate.average, null);
   const h = await auth('u-eg2', 'EG');
+  // S09: no confirmed deal = no rating, however much browsing.
+  res = await post(env, '/api/sellers/u-eg/ratings', h,
+    { listing_id: 'eg-1', stars: 5, body: 'تعامل ممتاز' });
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).code, 'rating_requires_confirmed_deal');
+  const nowMs = Date.now();
+  for (const [dealId, listingId, buyerId] of [
+    ['deal-eg-1', 'eg-1', 'u-eg2'], ['deal-eg-2', 'eg-2', 'u-eg3'],
+  ]) {
+    db.prepare(`INSERT INTO deal_confirmations (id,country_code,listing_id,seller_id,buyer_id,initiator_id,final_price_minor,status,confirmed_at,created_at,updated_at)
+      VALUES (?,'EG',?,'u-eg',?,'u-eg',100000,'confirmed',?,?,?)`)
+      .run(dealId, listingId, buyerId, nowMs, nowMs, nowMs);
+  }
   res = await post(env, '/api/sellers/u-eg/ratings', h,
     { listing_id: 'eg-1', stars: 5, body: 'تعامل ممتاز' });
   assert.equal(res.status, 201);
@@ -449,9 +462,18 @@ test('ratings: one per buyer-seller-listing, aggregate from real rows, isolation
   assert.equal(res.status, 201);
   res = await handleRequest(req('/api/sellers/u-eg/ratings?country=EG'), env);
   body = await res.json();
-  assert.equal(body.aggregate.count, 2);
-  assert.equal(body.aggregate.average, 3);
-  assert.deepEqual(body.aggregate.distribution, { 1: 0, 2: 1, 3: 0, 4: 1, 5: 0 });
+  // Aggregate is confirmed-deal ratings only; legacy rows are
+  // labelled and excluded until a blind deal rating is revealed.
+  assert.equal(body.aggregate.count, 0);
+  assert.equal(body.aggregate.proof, 'confirmed_deal_only');
+  assert.ok(body.items.every((i) => i.proof === 'legacy_unverified'));
+  db.prepare(`INSERT INTO deal_ratings (id,country_code,deal_id,listing_id,author_id,subject_id,role,stars,status,window_closes_at,created_at,updated_at)
+    VALUES ('dr-1','EG','deal-eg-1','eg-1','u-eg2','u-eg','buyer',4,'revealed',?,?,?)`)
+    .run(nowMs + 86400000, nowMs, nowMs);
+  res = await handleRequest(req('/api/sellers/u-eg/ratings?country=EG'), env);
+  body = await res.json();
+  assert.equal(body.aggregate.count, 1);
+  assert.equal(body.aggregate.average, 4);
   // self rating, foreign seller, wrong-seller listing, bad stars
   const seller = await auth('u-eg', 'EG');
   res = await post(env, '/api/sellers/u-eg/ratings', seller, { listing_id: 'eg-1', stars: 5 });

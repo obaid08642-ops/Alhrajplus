@@ -340,21 +340,17 @@ def test_identity_verified_active_expiry_and_legacy():
     assert {"verified": {"$ne": True}} in uq["$or"]
 
 
-def test_legacy_admin_verify_sets_expiry(env):
+def test_legacy_admin_verify_closed_no_evidence_no_second_review(env):
+    # S09: one-click verify granted identity with no evidence and no
+    # second reviewer — closed with 410, nothing written.
     db = FakeDB([], users=[{"id": "u1", "verified": False}])
     server.db = db
-
-    async def _log(*a, **k):
-        return None
-    env.setattr(server, "_admin_log", _log)
-    out = asyncio.run(server.admin_verify(
-        "u1", user={"id": "admin1", "role": "admin"}))
-    assert out["updated"] == 1
-    stored = db.users.docs[0]
-    assert stored["verified"] is True
-    assert stored["identity_expires_at"] > NOW.isoformat()
-    assert stored["identity_verified_at"]
-    assert server.identity_verified_active(stored) is True
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(server.admin_verify(
+            "u1", user={"id": "admin1", "role": "admin"}))
+    assert exc.value.status_code == 410
+    assert db.users.docs[0]["verified"] is False
+    assert "identity_expires_at" not in db.users.docs[0]
 
 
 # S06: economy surface removed — explicit 410, data frozen.

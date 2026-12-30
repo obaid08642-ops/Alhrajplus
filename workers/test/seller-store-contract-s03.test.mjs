@@ -55,10 +55,14 @@ function makeEnv() {
       100000, 'EGP', 'fixed', 'active', '{}', 0, 0, 0, 1,
       now + i, now, now + 86400000, now, now);
   }
-  ins('INSERT INTO seller_ratings (id,country_code,seller_id,buyer_id,listing_id,stars,created_at,updated_at) VALUES (?,?,?,?,?,5,?,?)',
-    'r-1', 'EG', 'seller-eg', 'fan-1', 'l-1', now, now);
-  ins('INSERT INTO seller_ratings (id,country_code,seller_id,buyer_id,listing_id,stars,created_at,updated_at) VALUES (?,?,?,?,?,3,?,?)',
-    'r-2', 'EG', 'seller-eg', 'fan-2', 'l-2', now, now);
+  for (const [dealId, listingId, buyerId, stars] of [
+    ['deal-1', 'l-1', 'fan-1', 5], ['deal-2', 'l-2', 'fan-2', 3],
+  ]) {
+    ins(`INSERT INTO deal_confirmations (id,country_code,listing_id,seller_id,buyer_id,initiator_id,final_price_minor,status,confirmed_at,created_at,updated_at) VALUES (?,'EG',?,'seller-eg',?,'seller-eg',100000,'confirmed',?,?,?)`,
+      dealId, listingId, buyerId, now, now, now);
+    ins(`INSERT INTO deal_ratings (id,country_code,deal_id,listing_id,author_id,subject_id,role,stars,status,window_closes_at,created_at,updated_at) VALUES (?,'EG',?,?,?,'seller-eg','buyer',?,'revealed',?,?,?)`,
+      `dr-${dealId}`, dealId, listingId, buyerId, stars, now + 86400000, now, now);
+  }
   ins('INSERT INTO user_storefronts (user_id,country_code,store_name,store_slug,store_description,store_logo,store_cover,business_hours_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
     'seller-eg', 'EG', 'My Store', 'my-store', 'best cars',
     'https://cdn.example.com/logo.png', 'https://cdn.example.com/cover.jpg',

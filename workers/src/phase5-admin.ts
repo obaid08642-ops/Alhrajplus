@@ -76,9 +76,6 @@ interface Ctx {
   role: 'admin' | 'moderator';
 }
 
-function envFlag(env: Env, name: string): boolean {
-  return (env as unknown as Record<string, unknown>)[name] === 'true';
-}
 function bad(code: string, extra: Row = {}): Response {
   return errorJson(400, code, code, extra);
 }
@@ -410,7 +407,7 @@ const DEFAULT_FLAGS: Record<string, boolean> = {
 // Removed-economy flags can never be turned back on by a stored
 // control. coins/referrals mean the earned-referral system only.
 const REMOVED_FLAGS = ['meetup_stakes', 'ads'] as const;
-async function featureFlags(env: Env, db: D1Database, country: string): Promise<Record<string, boolean>> {
+async function featureFlags(_env: Env, db: D1Database, country: string): Promise<Record<string, boolean>> {
   const stored = await getControl(db, country, 'feature_flags');
   const flags = { ...DEFAULT_FLAGS };
   if (isPlainObj(stored) && Object.keys(stored).length <= 128) {
@@ -419,7 +416,7 @@ async function featureFlags(env: Env, db: D1Database, country: string): Promise<
     }
   }
   // KYC can only be turned on by the env flag, never by a stored control.
-  flags.kyc = envFlag(env, 'KYC_ENABLED');
+  flags.kyc = false; // S09 legally blocked; env flag cannot lift it
   for (const k of REMOVED_FLAGS) flags[k] = false;
   return flags;
 }
@@ -945,7 +942,7 @@ async function liveInfra(ctx: Ctx, env: Env): Promise<Response> {
     db_ok: dbOk, shared_db: present(env.DB), country_dbs: countryDbs,
     media_r2: present(env.MEDIA), chat_do: present(env.CHAT_DO),
     auction_do: present(env.AUCTION_DO), cron_secret_configured: present(env.CRON_SECRET),
-    kyc_enabled: envFlag(env, 'KYC_ENABLED'),
+    kyc_enabled: false, kyc_legally_blocked: true,
   });
 }
 
@@ -1700,7 +1697,7 @@ async function userBan(ctx: Ctx, request: Request, url: URL, uid: string, ban: b
 }
 
 async function verificationPut(
-  ctx: Ctx, env: Env, request: Request, url: URL, uid: string, kind: 'identity' | 'licence',
+  ctx: Ctx, _env: Env, request: Request, url: URL, uid: string, kind: 'identity' | 'licence',
 ): Promise<Response> {
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
@@ -1711,26 +1708,101 @@ async function verificationPut(
   const reason = str(body.reason, 500);
   const user = await loadScopedUser(ctx, uid);
   if (!user) return notFoundRow('user_not_found');
+  // S09: official identity is legally BLOCKED. No admin action can
+  // grant or activate an identity badge until an official provider
+  // plus legal review exist; env flags do not lift this.
+  if (kind === 'identity' && status === 'approved') {
+    return errorJson(403, 'identity_badge_legally_blocked',
+      'identity_badge_legally_blocked',
+      { note_ar: 'شارة الهوية الرسمية محجوبة قانونيًا حتى مزود رسمي معتمد ومراجعة قانونية.' });
+  }
+  const now = Date.now();
+  let evidenceRef: string | null = null;
+  let secondReviewerId: string | null = null;
+  let expiresAt: number | null = null;
+  if (status === 'approved') {
+    // Licence grant: evidence reference + second reviewer (a
+    // different admin) + expiry capped at one year and at the
+    // declared licence expiry. No evidence = no grant, ever.
+    evidenceRef = str(body.evidence_ref, 200);
+    secondReviewerId = str(body.second_reviewer_id, 128);
+    const rawExpiry = typeof body.expires_at === 'number'
+      ? body.expires_at
+      : typeof body.expires_at === 'string' ? Date.parse(body.expires_at) : NaN;
+    if (!evidenceRef || evidenceRef.trim().length < 4) {
+      return bad('evidence_ref_required');
+    }
+    if (!secondReviewerId || secondReviewerId === ctx.actor.user.id ||
+        secondReviewerId === uid) {
+      return bad('second_reviewer_required');
+    }
+    if (!Number.isFinite(rawExpiry) || rawExpiry <= now ||
+        rawExpiry > now + 366 * 86_400_000) {
+      return bad('expires_at_invalid');
+    }
+    expiresAt = Math.trunc(rawExpiry);
+    const second: unknown = await ctx.db.prepare(
+      "SELECT id FROM users WHERE id = ? AND country_code = ? AND role = 'admin' " +
+      "AND status = 'active' AND deleted_at IS NULL",
+    ).bind(secondReviewerId, ctx.country).first().catch(() => null);
+    if (!isPlainObj(second) || second.id !== secondReviewerId) {
+      return bad('second_reviewer_required');
+    }
+    const declared: unknown = await ctx.db.prepare(
+      'SELECT declared_expires_at FROM licence_declarations ' +
+      'WHERE user_id = ? AND country_code = ?',
+    ).bind(uid, ctx.country).first().catch(() => null);
+    if (!isPlainObj(declared)) return bad('licence_declaration_required');
+    if (typeof declared.declared_expires_at === 'number' &&
+        expiresAt > declared.declared_expires_at) {
+      return bad('expires_at_after_licence_expiry');
+    }
+    if (!reason) return bad('reason_required');
+  }
   const priorReview: unknown = await ctx.db.prepare(
     'SELECT status FROM verification_reviews WHERE user_id = ? AND kind = ?',
   ).bind(uid, kind).first().catch(() => null);
   const priorStatus = isPlainObj(priorReview) &&
     typeof priorReview.status === 'string' ? priorReview.status : null;
-  const kycOn = envFlag(env, 'KYC_ENABLED');
-  const badgeVisible = status === 'approved' && kycOn ? 1 : 0;
-  const now = Date.now();
-  await ctx.db.prepare(
-    'INSERT INTO verification_reviews (id, country_code, user_id, kind, status, badge_visible, reviewer_id, reason, created_at, updated_at) ' +
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
-    'ON CONFLICT(user_id, kind) DO UPDATE SET status = excluded.status, badge_visible = excluded.badge_visible, ' +
-    'reviewer_id = excluded.reviewer_id, reason = excluded.reason, updated_at = excluded.updated_at',
-  ).bind(crypto.randomUUID(), ctx.country, uid, kind, status, badgeVisible,
-    ctx.actor.user.id, reason, now, now).run();
+  const badgeVisible = status === 'approved' && kind === 'licence' ? 1 : 0;
+  await ctx.db.batch([
+    ctx.db.prepare(
+      'INSERT INTO verification_reviews (id, country_code, user_id, kind, status, badge_visible, reviewer_id, reason, evidence_ref, second_reviewer_id, expires_at, created_at, updated_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+      'ON CONFLICT(user_id, kind) DO UPDATE SET status = excluded.status, badge_visible = excluded.badge_visible, ' +
+      'reviewer_id = excluded.reviewer_id, reason = excluded.reason, evidence_ref = excluded.evidence_ref, ' +
+      'second_reviewer_id = excluded.second_reviewer_id, expires_at = excluded.expires_at, updated_at = excluded.updated_at',
+    ).bind(crypto.randomUUID(), ctx.country, uid, kind, status, badgeVisible,
+      ctx.actor.user.id, reason, evidenceRef, secondReviewerId, expiresAt, now, now),
+    // Single truth: trust_identity_verifications mirrors the grant.
+    ctx.db.prepare(
+      'INSERT INTO trust_identity_verifications (id, country_code, user_id, kind, status, verified_at, expires_at, evidence_ref, reviewer_id, second_reviewer_id, created_at, updated_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+      'ON CONFLICT(user_id, kind) DO UPDATE SET status = excluded.status, verified_at = excluded.verified_at, ' +
+      'expires_at = excluded.expires_at, evidence_ref = excluded.evidence_ref, reviewer_id = excluded.reviewer_id, ' +
+      'second_reviewer_id = excluded.second_reviewer_id, updated_at = excluded.updated_at',
+    ).bind(crypto.randomUUID(), ctx.country, uid, kind,
+      status === 'approved' ? 'verified' : status === 'rejected' ? 'rejected' : 'pending',
+      status === 'approved' ? now : null, expiresAt, evidenceRef,
+      ctx.actor.user.id, secondReviewerId, now, now),
+  ]);
   const col = kind === 'identity' ? 'identity_verified_at' : 'licence_verified_at';
   await ctx.db.prepare(`UPDATE users SET ${col} = ?, updated_at = ? WHERE id = ? AND country_code = ?`)
     .bind(badgeVisible ? now : null, now, uid, ctx.country).run();
+  if (kind === 'licence') {
+    await ctx.db.prepare(
+      'UPDATE licence_declarations SET verified_at = ?, verified_by = ?, ' +
+      'review_status = ?, updated_at = ? WHERE user_id = ? AND country_code = ?',
+    ).bind(status === 'approved' ? now : null,
+      status === 'approved' ? ctx.actor.user.id : null,
+      status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : 'pending',
+      now, uid, ctx.country).run().catch(() => undefined);
+  }
   await audit(ctx, `admin.users.${kind}_verification`, 'user', uid,
-    reason ?? `admin.users.${kind}_verification`, { status, badge_visible: badgeVisible === 1 });
+    reason ?? `admin.users.${kind}_verification`,
+    { status, badge_visible: badgeVisible === 1,
+      evidence_ref: evidenceRef, second_reviewer_id: secondReviewerId,
+      expires_at: expiresAt });
   if ((status === 'approved' || status === 'rejected') &&
       priorStatus !== status) {
     await notifyDecision(ctx, {
@@ -1743,7 +1815,10 @@ async function verificationPut(
     });
   }
   return jsonNoStore({
-    user_id: uid, kind, status, badge_visible: badgeVisible === 1, kyc_enabled: kycOn,
+    user_id: uid, kind, status, badge_visible: badgeVisible === 1,
+    kyc_enabled: false, legally_blocked: kind === 'identity',
+    evidence_ref: evidenceRef, second_reviewer_id: secondReviewerId,
+    expires_at: expiresAt,
   });
 }
 
@@ -4600,7 +4675,7 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
       coins: 'earned_referral_only', boost: 'earned_coins_only',
       showcase: false, affiliate: false, paid_banners: false,
       classifieds: { direct_only: true, payments: false, escrow: false, shipping: false },
-      kyc_enabled: envFlag(env, 'KYC_ENABLED'),
+      kyc_enabled: false, kyc_legally_blocked: true,
       // server.py _client_contract() verbatim.
       version: CLIENT_CONTRACT_VERSION,
       supported_languages: ['ar', 'en', 'ur', 'hi', 'bn', 'fr'],

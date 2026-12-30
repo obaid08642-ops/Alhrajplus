@@ -6,7 +6,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { optimizeImage, buildSrcSet, lqipUrl } from "@/lib/imageOptimizer";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
-import TrustBadge from "@/components/listings/TrustBadge";
+import TrustBadge, { TrustMeaning } from "@/components/listings/TrustBadge";
+import { normalizeSellerTrust } from "@/lib/trust";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
 import PriceDisplay, { resolvePriceDisplay } from "@/components/listings/PriceDisplay";
 import { ConditionBadgeRow } from "@/components/listings/ConditionBlock";
@@ -43,8 +44,9 @@ const normListing=(v)=>{
         images:normImages(r.images), card_facts:normFacts(r.card_facts),
         custom_fields:{...cf,post_type:safeText(cf.post_type,32),
             company_name:safeText(cf.company_name,120)},
-        seller_trust:isRecord(r.seller_trust)&&typeof r.seller_trust.badge==="string"
-            ?r.seller_trust:undefined,
+        // S09: server badge is boolean true, never a string; a string
+        // badge used to be required here, hiding every real badge.
+        seller_trust:normalizeSellerTrust(r.seller_trust)||undefined,
         condition_block:isRecord(r.condition_block)?r.condition_block:undefined,
         decision_numbers:isRecord(r.decision_numbers)?r.decision_numbers:undefined};
 };
@@ -172,7 +174,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     </span>
                 )}
                 {/* Earned trust tier only (5B) — no badge for new sellers */}
-                {listing.seller_trust?.badge && (
+                {listing.seller_trust?.badge === true && (
                     <div className="absolute bottom-2 start-2 z-[1]">
                         <TrustBadge trust={listing.seller_trust} />
                     </div>
@@ -186,6 +188,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
             <div className="p-2.5 flex-1 flex flex-col justify-between">
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 mb-1.5 group-hover:text-[var(--primary)] transition-colors min-h-[2.5em]"><HighlightedText text={listing.title} query={highlightQuery} /></h3>
                 <div>
+                    {listing.seller_trust?.badge === true && <TrustMeaning trust={listing.seller_trust} compact />}
                     <div className="mb-0.5"><PriceDisplay listing={listing} /></div>
                     {featuredState(listing).featured && (
                         <span data-testid={`featured-badge-${listing.id}`} title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-arabic font-bold mb-0.5">

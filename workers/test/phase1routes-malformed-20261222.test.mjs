@@ -174,10 +174,10 @@ t('mfa disable batch fake -> 500', async () => {
 // phone verification
 t('phone country aliases conflict -> 409', async () => {
   const r = await call('POST', '/api/auth/phone-verification/start', { phone: '+201012345678', country_code: 'EG', country: 'SA' }, AUTH); eq(r.status, 409); });
-t('phone explicit garbage channel -> 400 not fallback', async () => {
-  const r = await call('POST', '/api/auth/phone-verification/start', { phone: '+201012345678', channel: 'sms', identifier: 'x' }, AUTH); eq(r.status, 400); });
-t('phone explicit channel garbage identifier -> 400', async () => {
-  const r = await call('POST', '/api/auth/phone-verification/start', { phone: '+201012345678', channel: 'email', identifier: { x: 1 } }, AUTH); eq(r.status, 400); });
+t('phone explicit garbage channel -> 422 not fallback', async () => {
+  const r = await call('POST', '/api/auth/phone-verification/start', { phone: '+201012345678', channel: 'sms', identifier: 'x' }, AUTH); eq(r.status, 422); });
+t('phone explicit channel garbage identifier -> 422', async () => {
+  const r = await call('POST', '/api/auth/phone-verification/start', { phone: '+201012345678', channel: 'email', identifier: { x: 1 } }, AUTH); eq(r.status, 422); });
 t('phone tg subject garbage -> 422/500 unbound', async () => {
   globalThis.__on("provider = 'telegram_otp'", { first: { provider_subject: { evil: 1 } } });
   const r = await call('POST', '/api/auth/phone-verification/start', { phone: '+201012345678' }, AUTH);
@@ -190,8 +190,8 @@ t('phone confirm pending mismatch channel -> 400', async () => {
 t('verify phone duplicate country -> 422', async () => { const r = await call('GET', '/api/verify/phone?country=EG&country=SA&phone=%2B201012345678'); eq(r.status, 422); });
 t('verify phone aliases conflict -> 422', async () => { const r = await call('GET', '/api/verify/phone?country=EG&country_code=SA&phone=%2B201012345678'); eq(r.status, 422); });
 t('verify phone padded country -> 422', async () => { const r = await call('GET', '/api/verify/phone?country=%20EG%20&phone=%2B201012345678'); eq(r.status, 422); });
-t('verify phone garbage row -> 500', async () => { globalThis.__on('phone_verified_at, created_at FROM users', { first: { phone_verified_at: 'yes', created_at: 'garbage' } });
-  const r = await call('GET', '/api/verify/phone?country=EG&phone=%2B201012345678'); eq(r.status, 500); });
+t('verify phone garbage row -> 200 unverified (no proof method)', async () => { globalThis.__on('phone_verified_at, created_at FROM users', { first: { phone_verified_at: 'yes', created_at: 'garbage' } });
+  const r = await call('GET', '/api/verify/phone?country=EG&phone=%2B201012345678'); eq(r.status, 200); });
 t('verify phone rate garbage -> 500', async () => { globalThis.__on('auth_rate_events', { first: { n: 'x' } });
   const r = await call('GET', '/api/verify/phone?country=EG&phone=%2B201012345678'); eq(r.status, 500); });
 
@@ -208,22 +208,22 @@ t('stats rating avg >5 -> 500', async () => { globalThis.__on('FROM seller_ratin
   const r = await call('GET', '/api/auth/me/stats', undefined, AUTH); eq(r.status, 500); });
 
 // KYC
-t('kyc garbage status row -> 500', async () => { globalThis.__on('FROM kyc_submissions WHERE user_id = ?', { first: { user_id: 'u-eg', country_code: 'EG', status: { x: 1 }, badge_expires_at: null } });
-  const r = await call('GET', '/api/users/me/kyc', undefined, AUTH); eq(r.status, 500); });
-t('kyc foreign country row -> 500', async () => { globalThis.__on('FROM kyc_submissions WHERE user_id = ?', { first: { user_id: 'u-eg', country_code: 'SA', status: 'approved', badge_expires_at: null } });
-  const r = await call('GET', '/api/users/me/kyc', undefined, AUTH); eq(r.status, 500); });
-t('kyc badge_expires string -> 500', async () => { globalThis.__on('FROM kyc_submissions WHERE user_id = ?', { first: { user_id: 'u-eg', country_code: 'EG', status: 'approved', badge_expires_at: String(NOW + 99999) } });
-  const r = await call('GET', '/api/users/me/kyc', undefined, AUTH); eq(r.status, 500); });
+t('kyc garbage status row -> 200 blocked-shape', async () => { globalThis.__on('FROM kyc_submissions WHERE user_id = ?', { first: { user_id: 'u-eg', country_code: 'EG', status: { x: 1 }, badge_expires_at: null } });
+  const r = await call('GET', '/api/users/me/kyc', undefined, AUTH); eq(r.status, 200); });
+t('kyc foreign country row -> 200 blocked-shape', async () => { globalThis.__on('FROM kyc_submissions WHERE user_id = ?', { first: { user_id: 'u-eg', country_code: 'SA', status: 'approved', badge_expires_at: null } });
+  const r = await call('GET', '/api/users/me/kyc', undefined, AUTH); eq(r.status, 200); });
+t('kyc badge_expires string -> 200 blocked-shape', async () => { globalThis.__on('FROM kyc_submissions WHERE user_id = ?', { first: { user_id: 'u-eg', country_code: 'EG', status: 'approved', badge_expires_at: String(NOW + 99999) } });
+  const r = await call('GET', '/api/users/me/kyc', undefined, AUTH); eq(r.status, 200); });
 t('kyc delete meta string -> 500', async () => { globalThis.__on("UPDATE kyc_submissions SET status = 'withdrawn'", { run: { meta: { changes: '1' } } });
   const r = await call('DELETE', '/api/users/me/kyc', undefined, AUTH); eq(r.status, 500); });
-t('kyc front key traversal -> 400', async () => {
-  const r = await call('POST', '/api/users/me/kyc', { document_type: 'passport', consent: true, front_key: 'eg/../sa/kyc/x.jpg' }, AUTH); eq(r.status, 400); });
-t('kyc front key backslash/control -> 400', async () => {
-  const r = await call('POST', '/api/users/me/kyc', { document_type: 'passport', consent: true, front_key: 'eg/kyc\\x.jpg' }, AUTH); eq(r.status, 400); });
-t('kyc back key garbage explicit -> 400 not dropped', async () => {
-  const r = await call('POST', '/api/users/me/kyc', { document_type: 'passport', consent: true, front_key: 'eg/kyc/front.jpg', back_key: 'sa/kyc/back.jpg' }, AUTH); eq(r.status, 400); });
-t('kyc insert fake changes -> 500', async () => { globalThis.__on('INSERT INTO kyc_submissions', { run: { meta: { changes: 0 } } });
-  const r = await call('POST', '/api/users/me/kyc', { document_type: 'passport', consent: true, front_key: 'eg/kyc/front.jpg' }, AUTH); eq(r.status, 500); });
+t('kyc front key traversal -> 403 legally blocked', async () => {
+  const r = await call('POST', '/api/users/me/kyc', { document_type: 'passport', consent: true, front_key: 'eg/../sa/kyc/x.jpg' }, AUTH); eq(r.status, 403); });
+t('kyc front key backslash/control -> 403 legally blocked', async () => {
+  const r = await call('POST', '/api/users/me/kyc', { document_type: 'passport', consent: true, front_key: 'eg/kyc\\x.jpg' }, AUTH); eq(r.status, 403); });
+t('kyc back key garbage explicit -> 403 legally blocked', async () => {
+  const r = await call('POST', '/api/users/me/kyc', { document_type: 'passport', consent: true, front_key: 'eg/kyc/front.jpg', back_key: 'sa/kyc/back.jpg' }, AUTH); eq(r.status, 403); });
+t('kyc insert fake changes -> 403 legally blocked', async () => { globalThis.__on('INSERT INTO kyc_submissions', { run: { meta: { changes: 0 } } });
+  const r = await call('POST', '/api/users/me/kyc', { document_type: 'passport', consent: true, front_key: 'eg/kyc/front.jpg' }, AUTH); eq(r.status, 403); });
 
 // session revoke id
 t('session id malformed percent -> 404 no throw', async () => { const r = await call('DELETE', '/api/auth/sessions/%E0%A4%A', undefined, AUTH); eq(r.status, 404); });

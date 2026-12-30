@@ -3860,6 +3860,13 @@ ROLLOUT_FEATURE_FLAG_DEFAULTS = {
     "kyc_identity_verification": False,
 }
 
+# S09: flags an admin must never flip from the panel/API alone. KYC
+# stays locked OFF until a legal/environment decision sets
+# FEATURE_FLAG_KYC_IDENTITY_VERIFICATION in the deployment
+# environment; a stored admin value (including a legacy stored True)
+# is ignored for these flags.
+ENV_ONLY_FEATURE_FLAGS = frozenset({"kyc_identity_verification"})
+
 
 def _feature_flag_bool(value):
     if isinstance(value, bool):
@@ -3877,9 +3884,11 @@ def _resolved_feature_flags(stored=None):
     stored = stored if isinstance(stored, dict) else {}
     flags = dict(ROLLOUT_FEATURE_FLAG_DEFAULTS)
     for name in flags:
-        candidate = _feature_flag_bool(stored.get(name))
-        if candidate is not None:
-            flags[name] = candidate
+        # S09: env-only flags ignore the stored admin value entirely.
+        if name not in ENV_ONLY_FEATURE_FLAGS:
+            candidate = _feature_flag_bool(stored.get(name))
+            if candidate is not None:
+                flags[name] = candidate
         env_candidate = _feature_flag_bool(os.environ.get(f"FEATURE_FLAG_{name.upper()}"))
         if env_candidate is not None:
             flags[name] = env_candidate
@@ -3925,7 +3934,9 @@ async def get_admin_feature_flags(user: dict = Depends(require_admin)):
         # class fixed for site controls) — the panel would render every
         # flag at its default and a save would overwrite stored truth.
         raise HTTPException(503, "Feature flag storage is unavailable")
-    return {"flags": _resolved_feature_flags(doc.get("value") if doc else None), "updated_at": doc.get("updated_at") if doc else None, "env_overrides": _feature_flag_env_overrides()}
+    return {"flags": _resolved_feature_flags(doc.get("value") if doc else None), "updated_at": doc.get("updated_at") if doc else None, "env_overrides": _feature_flag_env_overrides(),
+            # S09: panel must render these as locked (env/legal only).
+            "locked_flags": sorted(ENV_ONLY_FEATURE_FLAGS)}
 
 
 @api.put("/admin/feature-flags")
@@ -3942,6 +3953,14 @@ async def update_admin_feature_flags(body: dict, user: dict = Depends(require_ad
         if enabled is None:
             raise HTTPException(422, f"Feature flag {name} must be boolean")
         parsed[name] = enabled
+    # S09: enabling an env-only flag (KYC) from the admin API/UI is
+    # refused outright — it needs a legal decision + environment
+    # change. Turning it off here stays allowed (safe direction).
+    locked_on = sorted(name for name in parsed
+                       if name in ENV_ONLY_FEATURE_FLAGS and parsed[name])
+    if locked_on:
+        raise HTTPException(
+            403, "kyc_flag_locked_env_only: " + ", ".join(locked_on))
     if not parsed:
         raise HTTPException(422, "flags must not be empty")
     # Smoke12-B: serialize the read-modify-write (two admins toggling
@@ -3959,7 +3978,10 @@ async def update_admin_feature_flags(body: dict, user: dict = Depends(require_ad
                         for name in parsed}
             next_flags = {name: _feature_flag_bool(stored.get(name))
                           for name in ROLLOUT_FEATURE_FLAG_DEFAULTS
-                          if _feature_flag_bool(stored.get(name)) is not None}
+                          # S09: prune any legacy stored env-only
+                          # value so it can never resurrect.
+                          if name not in ENV_ONLY_FEATURE_FLAGS
+                          and _feature_flag_bool(stored.get(name)) is not None}
             next_flags.update(parsed)
             changed = any(previous[name] != parsed[name] for name in parsed)
             updated_at = (current or {}).get("updated_at")
@@ -3973,7 +3995,8 @@ async def update_admin_feature_flags(body: dict, user: dict = Depends(require_ad
         if changed:
             await _admin_log(user.get("id"), "feature_flags_update", "feature_flags",
                              {"flags": parsed, "previous": previous})
-    return {"flags": _resolved_feature_flags(next_flags), "updated_at": updated_at, "env_overrides": _feature_flag_env_overrides(), "changed": changed}
+    return {"flags": _resolved_feature_flags(next_flags), "updated_at": updated_at, "env_overrides": _feature_flag_env_overrides(), "changed": changed,
+            "locked_flags": sorted(ENV_ONLY_FEATURE_FLAGS)}
 
 
 # Site controls (admin controls pack): catalog / countries / banner /
@@ -4779,8 +4802,10 @@ async def get_me_stats(user: dict = Depends(get_current_user),
     # Rating aggregate mirrors get_seller_profile (country-scoped):
     # the mobile profile read user.rating, a field no serializer ever
     # sent, so every user saw a fabricated "5.0".
+    # S09: rating average counts deal-confirmed (blind) ratings
+    # only; legacy chat-only ratings never mix into it.
     _agg = await db.ratings.aggregate([
-        {"$match": {"seller_id": uid,
+        {"$match": {"seller_id": uid, "source": "blind_deal",
                     "$or": [{"country_code": user.get("country_code")},
                             {"country_code": {"$exists": False}},
                             {"country_code": None}]}},
@@ -4791,6 +4816,9 @@ async def get_me_stats(user: dict = Depends(get_current_user),
         "total_listings": await db.listings.count_documents({"user_id": uid}),
         "active_listings": await db.listings.count_documents({"user_id": uid, "status": "active"}),
         "sold_listings": await db.listings.count_documents({"user_id": uid, "status": "sold"}),
+        # S09: trust-relevant sales = both-confirmed deals only.
+        "confirmed_deals": await db.deal_confirmations.count_documents(
+            {"seller_id": uid, "status": "confirmed"}),
         "favorites_count": await db.favorites.count_documents({"user_id": uid}),
         "rating_avg": round(_agg[0]["avg"], 1) if _agg else 0,
         "rating_count": _agg[0]["count"] if _agg else 0,
@@ -11315,6 +11343,7 @@ async def declare_licence(body: LicenceDeclarationIn,
                   "licence_verified_at": None,
                   "licence_verified_by": None,
                   "licence_expires_at": None,
+                  "licence_verification_pending": None,
                   "licence_review": None,
                   "updated_at": now.isoformat()}})
     fresh = await db.users.find_one(
@@ -11335,6 +11364,7 @@ async def delete_licence_declaration(
                   "licence_verified_at": None,
                   "licence_verified_by": None,
                   "licence_expires_at": None,
+                  "licence_verification_pending": None,
                   "licence_review": None,
                   "updated_at": now.isoformat()}})
     fresh = await db.users.find_one(
@@ -11345,8 +11375,15 @@ async def delete_licence_declaration(
 
 class LicenceVerificationIn(BaseModel):
     verified: bool
-    expires_days: int = Field(default=365, ge=1, le=3650)
+    # S09: one-year cap (was 3650); effective expiry is also capped
+    # at the licence/document expiry, whichever is sooner.
+    expires_days: int = Field(default=365, ge=1, le=365)
     note: Optional[str] = Field(default="", max_length=300)
+    # S09: granting requires a reference to the proof checked
+    # (registry lookup / ticket id — never the licence number) and
+    # confirmation by a DIFFERENT second admin (two-step below).
+    evidence_reference: Optional[str] = Field(default=None, max_length=200)
+    document_expires_at: Optional[str] = Field(default=None, max_length=64)
 
 
 @api.get("/admin/licence-verifications")
@@ -11425,43 +11462,138 @@ async def admin_live_infra_status(
     return _live_infra.status()
 
 
+def _admin_grant_step(pending, actor_id, target_id, evidence, now):
+    """S09 two-person rule for admin identity/licence grants.
+
+    Returns "confirm" when a live pending request from a DIFFERENT
+    admin with the SAME evidence reference exists (this call is the
+    second review and may grant), else "create" (this call only
+    records a pending request; no badge yet). Naming a second
+    reviewer in the payload is not accepted as proof — the second
+    reviewer must act themselves. Self-grants are refused."""
+    if actor_id == target_id:
+        raise HTTPException(403, "admin_grant_self_forbidden")
+    if not isinstance(pending, dict):
+        return "create"
+    pending_until = _trust._parse_dt(pending.get("pending_until"))
+    if not pending_until or pending_until <= now:
+        return "create"  # stale request: fresh evidence check needed
+    if pending.get("evidence_reference") != evidence:
+        raise HTTPException(
+            409, "admin_grant_pending_evidence_mismatch")
+    if pending.get("requested_by") == actor_id:
+        return "create"  # same admin again: still awaiting a second
+    return "confirm"
+
+
 @api.put("/admin/users/{target_id}/licence-verification")
 async def admin_set_licence_verification(
         target_id: str, body: LicenceVerificationIn,
         user: dict = Depends(require_admin)):
     """Admin records the outcome of checking the declared licence
-    against the issuing authority (off-platform). Verification
-    expires; revoking returns the level to declared/expired."""
+    against the issuing authority (off-platform). S09: granting
+    requires an evidence reference plus confirmation by a different
+    second admin, and expires at min(one year, licence/document
+    expiry). Revoking/rejecting is immediate (safety direction)."""
+    if body.verified and user["id"] == target_id:
+        raise HTTPException(403, "admin_grant_self_forbidden")
     target = await db.users.find_one(
         {"id": target_id},
-        {"_id": 0, "id": 1, "licence_declared": 1})
+        {"_id": 0, "id": 1, "licence_declared": 1,
+         "licence_verification_pending": 1})
     if not target:
         raise HTTPException(404, "المستخدم غير موجود")
     now = datetime.now(timezone.utc)
-    if body.verified:
-        if not target.get("licence_declared"):
-            raise HTTPException(
-                409, "لا يوجد ترخيص مُعلن للتحقق منه")
-        update = {
-            "licence_verified_at": now.isoformat(),
-            "licence_verified_by": user["id"],
-            "licence_expires_at": (now + timedelta(
-                days=body.expires_days)).isoformat(),
-        }
-    else:
+    if not body.verified:
         update = {"licence_verified_at": None,
                   "licence_verified_by": None,
-                  "licence_expires_at": None}
-    # Explicit review outcome so the admin queue can tell a
-    # rejected declaration from one still awaiting review; a new
-    # declaration clears it (above).
-    update["licence_review"] = {
-        "status": "approved" if body.verified else "rejected",
-        "by": user["id"], "at": now.isoformat(),
-        "note": (body.note or "")[:300]}
+                  "licence_expires_at": None,
+                  "licence_verification_pending": None,
+                  "licence_review": {
+                      "status": "rejected", "by": user["id"],
+                      "at": now.isoformat(),
+                      "note": (body.note or "")[:300]}}
+        await db.users.update_one({"id": target_id}, {"$set": update})
+        await _admin_log(user["id"], "licence_verification_set",
+                         target_id, {"verified": False,
+                                     "note": (body.note or "")[:200]})
+        fresh = await db.users.find_one(
+            {"id": target_id}, {"_id": 0}) or {}
+        await _tsweep_notify(target_id, "licence_update", "licence",
+                             target_id,
+                             country_code_or_default(
+                                 fresh.get("country_code"), "SA"),
+                             None, "")
+        return {"user_id": target_id, "granted": False,
+                "pending_second_review": False,
+                **_trust.verification_block(fresh)}
+    declared = target.get("licence_declared")
+    if not declared:
+        raise HTTPException(409, "لا يوجد ترخيص مُعلن للتحقق منه")
+    evidence = _trust.clean_evidence_reference(body.evidence_reference)
+    if not evidence:
+        raise HTTPException(422, "evidence_reference_required")
+    # Cap at the sooner of: requested days (<=365), the declared
+    # licence expiry, and any document expiry the reviewer checked.
+    doc_expiries = [body.document_expires_at,
+                    declared.get("declared_expires_at")
+                    or declared.get("expires_at")]
+    try:
+        expiry = _trust.admin_grant_expiry(now, body.expires_days)
+        for doc_expiry in doc_expiries:
+            if doc_expiry:
+                expiry = min(expiry, _trust.admin_grant_expiry(
+                    now, body.expires_days, doc_expiry))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    pending = target.get("licence_verification_pending")
+    step = _admin_grant_step(pending, user["id"], target_id,
+                             evidence, now)
+    if step == "create":
+        await db.users.update_one(
+            {"id": target_id},
+            {"$set": {"licence_verification_pending": {
+                "evidence_reference": evidence,
+                "requested_by": user["id"],
+                "requested_at": now.isoformat(),
+                "pending_until": (now + timedelta(
+                    days=_trust.ADMIN_GRANT_PENDING_DAYS)).isoformat(),
+                "expires_at": expiry.isoformat(),
+                "note": (body.note or "")[:300]}}})
+        await _admin_log(user["id"], "licence_verification_pending",
+                         target_id, {"evidence_reference": evidence})
+        fresh = await db.users.find_one(
+            {"id": target_id}, {"_id": 0}) or {}
+        return {"user_id": target_id, "granted": False,
+                "pending_second_review": True,
+                **_trust.verification_block(fresh)}
+    # Second, different reviewer confirming the same evidence: grant
+    # with the sooner expiry of the two reviews' caps.
+    pending_expiry = _trust._parse_dt(pending.get("expires_at"))
+    if pending_expiry:
+        expiry = min(expiry, pending_expiry)
+    update = {
+        "licence_verified_at": now.isoformat(),
+        "licence_verified_by": user["id"],
+        "licence_expires_at": expiry.isoformat(),
+        "licence_evidence_reference": evidence,
+        "licence_review_requested_by": pending.get("requested_by"),
+        "licence_second_reviewer_id": user["id"],
+        "licence_verification_pending": None,
+        "licence_review": {
+            "status": "approved", "by": user["id"],
+            "requested_by": pending.get("requested_by"),
+            "evidence_reference": evidence,
+            "at": now.isoformat(),
+            "note": (body.note or "")[:300]},
+    }
     await db.users.update_one({"id": target_id}, {"$set": update})
     await _admin_log(user["id"], "licence_verification_set",
-                     target_id, {"verified": body.verified,
+                     target_id, {"verified": True,
+                                 "evidence_reference": evidence,
+                                 "requested_by":
+                                     pending.get("requested_by"),
+                                 "expires_at": expiry.isoformat(),
                                  "note": (body.note or "")[:200]})
     fresh = await db.users.find_one(
         {"id": target_id}, {"_id": 0}) or {}
@@ -11470,7 +11602,8 @@ async def admin_set_licence_verification(
                          country_code_or_default(
                              fresh.get("country_code"), "SA"),
                          None, "")
-    return {"user_id": target_id,
+    return {"user_id": target_id, "granted": True,
+            "pending_second_review": False,
             **_trust.verification_block(fresh)}
 
 
@@ -12062,6 +12195,13 @@ def _viewing_view(row: dict, viewer_id: str) -> dict:
         "history": row.get("history") or [],
         "no_show_reported_by": row.get("no_show_reported_by") or [],
         "stake": _stake_view(row, viewer_id),
+        # S09: mutual check-in survives without any stake/balance.
+        "checkin": {
+            "buyer_at": (row.get("checkin") or {}).get("buyer_at")
+            or (row.get("stake") or {}).get("buyer_checked_in_at"),
+            "seller_at": (row.get("checkin") or {}).get("seller_at")
+            or (row.get("stake") or {}).get("seller_checked_in_at"),
+        },
         "created_at": row.get("created_at"),
         "updated_at": row.get("updated_at"),
         "safety": {
@@ -12816,14 +12956,12 @@ async def check_in_viewing(viewing_id: str, body: ViewingCheckInIn,
                            user: dict = Depends(get_current_user)):
     """Confirm presence inside the check-in window.
 
-    Entering the counterparty's in-person code mutual-confirms both
-    parties; a plain confirm records only your own presence (the
-    absent party can still dispute a pending burn)."""
+    S09: check-in needs NO stake and moves no coins. Entering the
+    counterparty's in-person code (legacy rows) mutual-confirms both
+    parties; a plain confirm records only your own presence."""
     _private_no_store(response)
     row = await _own_viewing_or_404(viewing_id, user)
     stake = row.get("stake") or {}
-    if not stake.get("tier"):
-        raise HTTPException(409, "stake_none")
     if row.get("status") not in ("accepted", "completed"):
         raise HTTPException(409, "checkin_viewing_not_accepted")
     now = datetime.now(timezone.utc)
@@ -12836,6 +12974,7 @@ async def check_in_viewing(viewing_id: str, body: ViewingCheckInIn,
     role = "seller" if row.get("seller_id") == user["id"] else "buyer"
     other = "seller" if role == "buyer" else "buyer"
     patch = {f"stake.{role}_checked_in_at": now.isoformat(),
+             f"checkin.{role}_at": now.isoformat(),
              "updated_at": now.isoformat()}
     if (stake.get(role) or {}).get("amount"):
         patch[f"stake.{role}.checkin_at"] = now.isoformat()
@@ -12856,6 +12995,7 @@ async def check_in_viewing(viewing_id: str, body: ViewingCheckInIn,
                 {"$inc": {"stake.code_attempts": 1}})
             raise HTTPException(422, "checkin_code_invalid")
         patch[f"stake.{other}_checked_in_at"] = now.isoformat()
+        patch[f"checkin.{other}_at"] = now.isoformat()
         patch[f"stake.{role}.mutual_confirmed"] = True
         if other_party.get("amount"):
             patch[f"stake.{other}.checkin_at"] = now.isoformat()
@@ -12971,13 +13111,9 @@ async def admin_decide_stake_dispute(
     row = await db.viewing_appointments.find_one(
         {"id": viewing_id}, {"_id": 0}) or row
     party = (row.get("stake") or {}).get(role) or {}
-    if body.decision == "refund":
-        await _stake_refund_party(row, role, now)
-        template = "stake_refunded"
-    else:
-        await _stake_burn_party(row, role, now)
-        template = "stake_burned"
-    await _stake_notify(row, row.get(f"{role}_id"), template,
+    # S09: refund is the only possible outcome; burning is gone.
+    await _stake_refund_party(row, role, now)
+    await _stake_notify(row, row.get(f"{role}_id"), "stake_refunded",
                         party.get("amount"))
     remaining = [r for r in ("buyer", "seller")
                  if ((row.get("stake") or {}).get(r) or {}).get("status")
@@ -14912,7 +15048,9 @@ async def _seller_signals_map(seller_ids) -> dict:
     async def _ratings(users):
         out = {}
         async for row in db.ratings.aggregate([
-                {"$match": {"seller_id": {"$in": ids}}},
+                # S09: blind deal-confirmed ratings only.
+                {"$match": {"seller_id": {"$in": ids},
+                            "source": "blind_deal"}},
                 {"$group": {"_id": {"seller_id": "$seller_id",
                                     "country_code": "$country_code"},
                             "avg": {"$avg": "$stars"},
@@ -14932,10 +15070,15 @@ async def _seller_signals_map(seller_ids) -> dict:
         return out
 
     async def _sold():
+        # S09: "completed" for trust = deals BOTH parties confirmed.
+        # A listing the seller merely marked "sold" counts for
+        # nothing here (self-declared sales inflated trust).
         out = {}
-        async for row in db.listings.aggregate([
-                {"$match": {"user_id": {"$in": ids}, "status": "sold"}},
-                {"$group": {"_id": "$user_id", "count": {"$sum": 1}}}]):
+        async for row in db.deal_confirmations.aggregate([
+                {"$match": {"seller_id": {"$in": ids},
+                            "status": "confirmed"}},
+                {"$group": {"_id": "$seller_id",
+                            "count": {"$sum": 1}}}]):
             out[row["_id"]] = row["count"]
         return out
 
@@ -14985,7 +15128,7 @@ async def _seller_signals_map(seller_ids) -> dict:
             "identity_verified": identity_verified_active(u),
             "identity_expires_at": u.get("identity_expires_at"),
             "created_at": u.get("created_at"),
-            "sold_count": sold.get(sid, 0),
+            "confirmed_deals_count": sold.get(sid, 0),
             "rating_avg": r.get("avg") or 0,
             "rating_count": r.get("count") or 0,
             "open_reports": reports.get(sid, 0),
@@ -29650,32 +29793,14 @@ async def admin_unban(uid: str, user: dict = Depends(require_admin)):
 
 @admin_router.post("/users/{uid}/verify")
 async def admin_verify(uid: str, user: dict = Depends(require_admin)):
-    """Legacy verify endpoint — now delegates to the same expiring
-    record as the tier endpoint (365-day default, Phase 7 closure):
-    no new verification is ever written without an expiry."""
-    now = datetime.now(timezone.utc)
-    # Smoke16-C conditional: an already identity-verified (unexpired)
-    # account is not re-stamped/re-audited on every click — expiry
-    # only extends on a real transition (unverified or expired).
-    r = await db.users.update_one(
-        {"id": uid, **_trust.identity_unverified_query(now)},
-        {"$set": {
-            "verified": True,
-            "identity_verified_at": now.isoformat(),
-            "identity_expires_at": (now + timedelta(days=365)).isoformat(),
-            "identity_method": "admin_review",
-            "identity_verified_by": user["id"],
-        }})
-    if not r.matched_count:
-        if not await db.users.find_one({"id": uid}, {"_id": 0, "id": 1}):
-            raise HTTPException(404, "المستخدم غير موجود")
-        return {"updated": 0, "already_verified": True}
-    await _admin_log(user["id"], "user_verify", uid,
-                     {"old": {"identity_verified": False},
-                      "new": {"identity_verified": True,
-                              "identity_expires_at":
-                                  (now + timedelta(days=365)).isoformat()}})
-    return {"updated": r.modified_count}
+    """S09: legacy one-click verify is CLOSED. It granted an identity
+    badge with no evidence reference and no second reviewer. Use
+    PUT /admin/users/{id}/identity-verification (evidence reference
+    + different second admin + capped expiry) instead."""
+    raise HTTPException(
+        410, "feature_removed: use identity-verification with "
+             "evidence_reference and second review")
+
 
 @admin_router.get("/listing-questions/pending")
 async def admin_pending_questions(country_code: Optional[str] = None,
@@ -33865,8 +33990,9 @@ async def get_seller_profile(seller_id: str, request: Request = None):
     if seller_id in await _viewer_blocked_ids(request):
         raise HTTPException(404, "Seller not found")
     # Aggregate rating stats
+    # S09: deal-confirmed (blind) ratings only in the average.
     pipeline = [
-        {"$match": {"seller_id": seller_id,
+        {"$match": {"seller_id": seller_id, "source": "blind_deal",
                     "$or": [{"country_code": s.get("country_code")},
                             {"country_code": {"$exists": False}},
                             {"country_code": None}]}},
@@ -34112,43 +34238,106 @@ async def my_verification(user: dict = Depends(get_current_user)):
 
 class IdentityVerificationIn(BaseModel):
     verified: bool
-    expires_days: int = Field(default=365, ge=1, le=3650)
+    # S09: one-year cap (was 3650); effective expiry is also capped
+    # at the document expiry, whichever is sooner.
+    expires_days: int = Field(default=365, ge=1, le=365)
     method: Optional[str] = Field(default=None, max_length=60)
+    # S09: granting requires a reference to the proof checked
+    # (provider result / ticket id — never a document number) and
+    # confirmation by a DIFFERENT second admin (two-step below).
+    evidence_reference: Optional[str] = Field(default=None, max_length=200)
+    document_expires_at: Optional[str] = Field(default=None, max_length=64)
 
 
 @api.put("/admin/users/{target_id}/identity-verification")
 async def admin_set_identity_verification(
         target_id: str, body: IdentityVerificationIn,
         user: dict = Depends(require_admin)):
-    """Admin records an identity verification (or revokes it) with an
-    expiry — the badge is earned for a term, never forever (Phase 7).
-    Verification itself happens off-platform (documents/NAFATH/etc.);
-    this endpoint only records the outcome, audited."""
-    target = await db.users.find_one({"id": target_id}, {"_id": 0, "id": 1})
+    """Admin records an identity verification (or revokes it).
+    Verification itself happens off-platform (provider/NAFATH/etc.);
+    S09: this endpoint only records the outcome when an evidence
+    reference is supplied AND a different second admin confirms the
+    same reference. Expiry is min(one year, document expiry).
+    Revoking is immediate. No coins are granted for verification."""
+    if body.verified and user["id"] == target_id:
+        raise HTTPException(403, "admin_grant_self_forbidden")
+    target = await db.users.find_one(
+        {"id": target_id},
+        {"_id": 0, "id": 1, "identity_verification_pending": 1})
     if not target:
         raise HTTPException(404, "المستخدم غير موجود")
     now = datetime.now(timezone.utc)
-    if body.verified:
-        update = {
-            "verified": True,
-            "identity_verified_at": now.isoformat(),
-            "identity_expires_at": (now + timedelta(
-                days=body.expires_days)).isoformat(),
-            "identity_method": (body.method or "admin_review")[:60],
-            "identity_verified_by": user["id"],
-        }
-    else:
+    if not body.verified:
         update = {"verified": False, "identity_expires_at": None,
-                  "identity_method": None, "identity_verified_by": None}
+                  "identity_method": None, "identity_verified_by": None,
+                  "identity_verification_pending": None}
+        await db.users.update_one({"id": target_id}, {"$set": update})
+        await _admin_log(user["id"], "identity_verification_set",
+                         target_id, {"verified": False})
+        fresh = await db.users.find_one(
+            {"id": target_id}, {"_id": 0}) or {}
+        return {"user_id": target_id, "granted": False,
+                "pending_second_review": False,
+                **_trust.verification_block(fresh)}
+    evidence = _trust.clean_evidence_reference(body.evidence_reference)
+    if not evidence:
+        raise HTTPException(422, "evidence_reference_required")
+    try:
+        expiry = _trust.admin_grant_expiry(
+            now, body.expires_days, body.document_expires_at)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    pending = target.get("identity_verification_pending")
+    step = _admin_grant_step(pending, user["id"], target_id,
+                             evidence, now)
+    method = (body.method or "admin_review")[:60]
+    if step == "create":
+        await db.users.update_one(
+            {"id": target_id},
+            {"$set": {"identity_verification_pending": {
+                "evidence_reference": evidence,
+                "requested_by": user["id"],
+                "requested_at": now.isoformat(),
+                "pending_until": (now + timedelta(
+                    days=_trust.ADMIN_GRANT_PENDING_DAYS)).isoformat(),
+                "expires_at": expiry.isoformat(),
+                "method": method}}})
+        await _admin_log(user["id"], "identity_verification_pending",
+                         target_id, {"evidence_reference": evidence,
+                                     "method": method})
+        fresh = await db.users.find_one(
+            {"id": target_id}, {"_id": 0}) or {}
+        return {"user_id": target_id, "granted": False,
+                "pending_second_review": True,
+                **_trust.verification_block(fresh)}
+    pending_expiry = _trust._parse_dt(pending.get("expires_at"))
+    if pending_expiry:
+        expiry = min(expiry, pending_expiry)
+    update = {
+        "verified": True,
+        "identity_verified_at": now.isoformat(),
+        "identity_expires_at": expiry.isoformat(),
+        "identity_method": method,
+        "identity_verified_by": user["id"],
+        "identity_evidence_reference": evidence,
+        "identity_review_requested_by": pending.get("requested_by"),
+        "identity_second_reviewer_id": user["id"],
+        "identity_verification_pending": None,
+    }
     await db.users.update_one({"id": target_id}, {"$set": update})
     await _admin_log(user["id"], "identity_verification_set", target_id,
-                     {"verified": body.verified,
-                      "expires_days": body.expires_days if body.verified else None,
-                      "method": update.get("identity_method")})
-    if body.verified:
-        await _coins_on_verified(target_id)
+                     {"verified": True,
+                      "evidence_reference": evidence,
+                      "requested_by": pending.get("requested_by"),
+                      "expires_at": expiry.isoformat(),
+                      "method": method})
+    # S09: no coins (welcome or otherwise) for identity verification;
+    # earned referral coins are untouched and qualify via their own
+    # verified+listing+age checks on other transitions.
     fresh = await db.users.find_one({"id": target_id}, {"_id": 0}) or {}
-    return {"user_id": target_id, **_trust.verification_block(fresh)}
+    return {"user_id": target_id, "granted": True,
+            "pending_second_review": False,
+            **_trust.verification_block(fresh)}
 
 
 @api.get("/meta/lifecycle")
@@ -34361,6 +34550,12 @@ async def get_seller_ratings(seller_id: str, request: Request = None, limit: int
             continue  # banned/deleted author: rating leaves public view
         r["author"] = author
         r.pop("author_id", None)
+        # S09: label proof level honestly. Legacy (chat-only)
+        # ratings stay visible but marked, and never enter any
+        # average/trust computation.
+        r["deal_confirmed"] = r.get("source") == "blind_deal"
+        r["proof"] = ("deal_confirmed" if r["deal_confirmed"]
+                      else "legacy_unverified")
         out.append(r)
     return out
 
@@ -34372,47 +34567,15 @@ class RatingIn(BaseModel):
 
 @api.post("/sellers/{seller_id}/ratings")
 async def rate_seller(seller_id: str, body: RatingIn, user: dict = Depends(get_current_user)):
-    if seller_id == user["id"]:
-        raise HTTPException(400, "لا يمكنك تقييم نفسك")
-    if not (1 <= body.stars <= 5):
-        raise HTTPException(400, "stars must be between 1 and 5")
-    seller = await db.users.find_one(
-        {"id": seller_id, "country_code": country_code_or_default(user.get("country_code"), "SA"),
-         "banned": {"$ne": True}}, {"_id": 0, "id": 1})
-    if not seller:
-        raise HTTPException(404, "Seller not found")
-    if await _block_between(user["id"], seller_id):
-        raise HTTPException(403, "لا يمكن تقييم مستخدم محظور")
-    if {f.split(":")[0] for f in detect_moderation_flags(body.comment or "")} & {"phone_spam", "offsite_contact"}:
-        raise HTTPException(422, "التعليق يحتوي بيانات تواصل")
-    # Requires at least one chat or one completed listing interaction (basic anti-spam).
-    has_chat = await db.messages.find_one({"$or": [
-        {"sender_id": user["id"], "receiver_id": seller_id},
-        {"sender_id": seller_id, "receiver_id": user["id"]},
-    ]}, {"_id": 1})
-    if not has_chat:
-        raise HTTPException(403, "يجب التعامل مع البائع أولاً قبل التقييم")
-    now = datetime.now(timezone.utc).isoformat()
-    # Upsert — one rating per (author, seller) pair, latest wins
-    await db.ratings.update_one(
-        {"author_id": user["id"], "seller_id": seller_id,
-         # Final sweep B: a revealed blind-deal rating is a
-         # separate, immutable record — the legacy upsert must
-         # never match and overwrite it.
-         "source": {"$ne": "blind_deal"}},
-        {"$set": {"stars": body.stars, "comment": body.comment[:500], "updated_at": now,
-                  # Country snapshot: reputation earned in one market
-                  # must not follow the seller into another.
-                  "country_code": country_code_or_default(user.get("country_code"), "SA")},
-         "$setOnInsert": {"id": str(uuid.uuid4()), "author_id": user["id"],
-                          "seller_id": seller_id, "created_at": now}},
-        upsert=True,
-    )
-    try:
-        await _coins_recompute_level(seller_id)
-    except Exception:
-        pass
-    return {"success": True}
+    """S09: legacy seller rating creation is STOPPED. It required
+    only one chat message and then mixed into the same average as
+    deal-confirmed blind ratings. Ratings are now created only as
+    blind ratings on a both-confirmed, delivered deal
+    (POST /deal-confirmations/{id}/blind-rating). Existing legacy
+    rows remain readable, labelled legacy_unverified, and excluded
+    from every average."""
+    raise HTTPException(
+        410, "legacy_rating_removed: rate via a confirmed deal")
 
 
 # ============================================================
@@ -34809,7 +34972,8 @@ api.include_router(admin_router)
 
 
 # KYC verified badge (Task D): logic lives in kyc_verification.py;
-# here only wiring. notify/coins are late-bound (defined below).
+# here only wiring. notify is late-bound (defined below).
+# S09: KYC approval grants no coins — no coins hook is wired.
 async def _kyc_flag_enabled() -> bool:
     try:
         doc = await db.settings.find_one(
@@ -34824,7 +34988,6 @@ api.include_router(_kyc.build_kyc_router(
     db=db, get_current_user=get_current_user, require_admin=require_admin,
     admin_log=lambda *a, **k: _admin_log(*a, **k),
     notify=lambda *a, **k: _send_user_notification(*a, **k),
-    coins_on_verified=lambda uid: _coins_on_verified(uid),
     flag_enabled=_kyc_flag_enabled))
 
 
@@ -40747,7 +40910,8 @@ async def _coins_recompute_level(user_id: str) -> dict:
     approved = await _coins_approved_count(user_id)
     invites = await _coins_qualified_invites(user_id)
     ratings = await db.ratings.find(
-        {"seller_id": user_id},
+        # S09: legacy ratings do not lift the coins level either.
+        {"seller_id": user_id, "source": "blind_deal"},
         {"_id": 0, "stars": 1, "country_code": 1}).limit(
             1000).to_list(length=1000)
     cc = country_code_or_default(u.get("country_code"), "SA")

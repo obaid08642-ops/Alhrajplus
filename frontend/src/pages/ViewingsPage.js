@@ -6,7 +6,7 @@ import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
-import { SafetyTipsList } from "@/components/listings/TrustBits";
+import { SafetyTipsList, SafeMeetingChecklist } from "@/components/listings/TrustBits";
 import { VIEWING_STATUS_LABELS, labelOf } from "@/lib/trust";
 
 // Batch 4: safe-meeting viewings — my proposals (both roles),
@@ -222,6 +222,9 @@ export default function ViewingsPage() {
             <p className="mt-1 text-sm font-arabic-body text-[var(--text-muted)]">
                 {tr("معاينة آمنة في مكان عام قبل أي اتفاق. لا تحوّل مبلغًا مقدمًا أبدًا.")}
             </p>
+            <div className="mt-4">
+                <SafeMeetingChecklist scope="viewings" />
+            </div>
 
             <div className="flex flex-wrap gap-1.5 mt-4">
                 {FILTERS.map(([value, label]) => (

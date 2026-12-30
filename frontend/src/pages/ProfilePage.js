@@ -19,6 +19,8 @@ import { toast } from "sonner";
 const KycPanel = lazy(() => import("@/components/account/KycPanel"));
 const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgradeDialog"));
 import { featuredState } from "@/lib/earnedCoins";
+import { phoneChannelRefusal, PHONE_PROOF_KEY, PHONE_TELEGRAM_UNAVAILABLE_KEY, PHONE_NO_CHANNEL_REFUSAL_KEY, PHONE_TELEGRAM_PENDING_KEY, PHONE_MEANING_KEY } from "@/lib/trust";
+const MyTrustDataPanel = lazy(() => import("@/components/account/MyTrustDataPanel"));
 import { PriceAlertsPanel, VoiceCallHistoryPanel, StorefrontSettingsForm, ResendVerificationButton, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 
@@ -353,6 +355,7 @@ export default function ProfilePage() {
                 </div>
             )}
 
+            <Suspense fallback={null}><MyTrustDataPanel user={user} verification={safeVerification} /></Suspense>
             <Suspense fallback={null}><KycPanel /></Suspense>
 
             {/* Country switcher — bold card. The ONLY place to change country
@@ -558,6 +561,7 @@ function PhoneEditor(props) {
     const [phone, setPhone] = useState(user.phone || "");
     const [code, setCode] = useState("");
     const [stage, setStage] = useState("entry");
+    const [channel, setChannel] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const safePhoneValue = safeStr(phone, 20).replace(/[^\d+]/g, "");
@@ -574,9 +578,10 @@ function PhoneEditor(props) {
         if (!clean) return setError(tr("أدخل رقم هاتف صالحًا"));
         setBusy(true); setError("");
         try {
-            await api.post("/auth/phone-verification/start", { phone: clean, country_code: safeCountry(user.country_code) || undefined });
+            const { data } = await api.post("/auth/phone-verification/start", { phone: clean, country_code: safeCountry(user.country_code) || undefined });
+            setChannel(isObj(data) && data.channel === "telegram_contact" ? "telegram_contact" : "sms_otp");
             setStage("confirm");
-        } catch (e) { setError(errorDetail(e, tr("تعذر إرسال رمز التحقق"))); }
+        } catch (e) { setError(phoneChannelRefusal(e) ? tr(PHONE_NO_CHANNEL_REFUSAL_KEY) : errorDetail(e, tr("تعذر إرسال رمز التحقق"))); }
         finally { setBusy(false); }
     };
     const confirm = async () => {
@@ -588,18 +593,20 @@ function PhoneEditor(props) {
             const { data } = await api.post("/auth/phone-verification/confirm", { phone: clean, code: safeCode, country_code: safeCountry(user.country_code) || undefined });
             if (onUpdated) onUpdated(cleanUser(isObj(data) ? data.user : null) || { phone: clean, phone_verified: true });
             setEditing(false); setStage("entry"); setCode("");
-        } catch (e) { setError(errorDetail(e, tr("تعذر تأكيد رمز التحقق"))); }
+        } catch (e) { setError(phoneChannelRefusal(e) ? tr(PHONE_NO_CHANNEL_REFUSAL_KEY) : errorDetail(e, tr("تعذر تأكيد رمز التحقق"))); }
         finally { setBusy(false); }
     };
 
     if (editing === true) return (
         <div className="mt-2 max-w-sm space-y-2">
+            <p data-testid="phone-proof-note" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_PROOF_KEY)} {tr(PHONE_TELEGRAM_UNAVAILABLE_KEY)} {tr(PHONE_MEANING_KEY)}</p>
             <div className="flex items-center gap-2">
                 <span className="text-sm font-bold font-latin shrink-0 text-[var(--text-muted)]">{user.country_code === "EG" ? "+20" : user.country_code === "AE" ? "+971" : user.country_code === "KW" ? "+965" : user.country_code === "QA" ? "+974" : user.country_code === "BH" ? "+973" : user.country_code === "OM" ? "+968" : user.country_code === "SA" ? "+966" : ""}</span>
                 <input aria-label={tr("رقم الجوال")} data-testid="profile-phone-input" type="tel" inputMode="numeric" value={safePhoneValue} onChange={(e) => setPhone(safeStr(e.target.value, 20).replace(/[^\d+]/g, ""))} placeholder="5xxxxxxxx" disabled={safeStage === "confirm" || safeBusy} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider disabled:opacity-60" autoFocus />
                 {safeStage === "entry" && <button data-testid="profile-phone-start" onClick={start} disabled={safeBusy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("إرسال الرمز")}</button>}
             </div>
-            {safeStage === "confirm" && <div className="flex items-center gap-2"><input aria-label={tr("رمز التحقق")} data-testid="profile-phone-code" type="text" inputMode="numeric" value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 10).replace(/\D/g, ""))} placeholder={tr("رمز التحقق")} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider" /><button data-testid="profile-phone-confirm" onClick={confirm} disabled={safeBusy} className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("تأكيد")}</button></div>}
+            {safeStage === "confirm" && channel === "telegram_contact" && <p data-testid="phone-telegram-pending" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_TELEGRAM_PENDING_KEY)}</p>}
+            {safeStage === "confirm" && <div className="flex items-center gap-2">{channel !== "telegram_contact" && <input aria-label={tr("رمز التحقق")} data-testid="profile-phone-code" type="text" inputMode="numeric" value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 10).replace(/\D/g, ""))} placeholder={tr("رمز التحقق")} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider" />}<button data-testid="profile-phone-confirm" onClick={confirm} disabled={safeBusy} className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("تأكيد")}</button></div>}
             {safeError && <p className="text-[11px] font-arabic-body text-red-600">{safeError}</p>}
             <button onClick={() => { setEditing(false); setPhone(user.phone || ""); setStage("entry"); setCode(""); setError(""); }} className="text-[var(--text-muted)] text-xs font-arabic">{tr("إلغاء")}</button>
         </div>

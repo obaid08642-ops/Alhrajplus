@@ -7,7 +7,7 @@ import { useCountry } from "@/contexts/CountryContext";
 import { useAuth } from "@/contexts/AuthContext";
 import ListingCard from "@/components/listings/ListingCard";
 import { MuteButton } from "@/components/listings/HideMuteButtons";
-import TrustBadge, { TRUST_TIER_LABELS, TRUST_CRITERION_LABELS } from "@/components/listings/TrustBadge";
+import TrustBadge, { TrustMeaning, TRUST_TIER_LABELS, TRUST_CRITERION_LABELS } from "@/components/listings/TrustBadge";
 import { AppealBlock, QualitySummary, ReconfirmPrompt } from "@/components/seller/SellerOpsBits";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 import { demandPrefillQuery } from "@/lib/searchRecovery";
@@ -64,7 +64,7 @@ function cleanFollowing(raw) { const categories = [], sellers = [], seenC = new 
   return { categories, sellers }; }
 function cleanCategories(raw) { const out = [], seen = new Set(); for (const c of (Array.isArray(raw) ? raw : []).slice(0, 500)) { try { if (!isObj(c)) continue; const key = safeStr(c.key, 100); if (!key || key === "all" || key.includes("/") || key.includes("\\") || seen.has(key)) continue; seen.add(key); out.push({ key, name_ar: safeStr(c.name_ar, 200) }); } catch (_) {} } return out; }
 function cleanTrust(raw) { try { if (!isObj(raw)) return null; const out = safePrimitives(raw, 500);
-  out.score = Math.max(0, Math.min(100, safeNum(raw.score, 100))); out.badge = raw.badge === true ? true : safeStr(raw.badge, 100) || false;
+  out.score = Math.max(0, Math.min(100, safeNum(raw.score, 100))); out.badge = raw.badge === true; // S09: boolean only, never a string
   const criteria = [], seen = new Set();
   for (const c of (Array.isArray(raw.criteria) ? raw.criteria : []).slice(0, 100)) { try { if (!isObj(c)) continue; const key = safeStr(c.key, 100); if (!key || seen.has(key)) continue; seen.add(key);
     criteria.push({ key, earned: c.earned === true, points: safeNum(c.points, 10000), max_points: safeNum(c.max_points, 10000), value: typeof c.value === "number" && Number.isFinite(c.value) ? Math.max(-1e15, Math.min(c.value, 1e15)) : safeStr(c.value, 200) || null }); } catch (_) {} }
@@ -242,6 +242,7 @@ function MyTrustPanel({ t }) {
         {!trust.badge && <span className="text-xs font-arabic-body text-[var(--text-muted)]">{t(TRUST_TIER_LABELS.new)} — {t("لا شارة بعد")}</span>}
         <span className="text-xs font-latin text-[var(--text-muted)]">{trust.score}/100</span>
       </div>
+      <TrustMeaning trust={trust} />
       <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-3">{t("كيف ترفع مستواك؟ المستوى يُحسب من إشارات حقيقية فقط، ولا يُشترى بالنقاط. التوثيق لا يعني ضمانًا للمشتري.")}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {(trust.criteria || []).map((c) => (

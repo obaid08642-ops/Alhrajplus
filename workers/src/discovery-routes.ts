@@ -22,6 +22,7 @@ import {
 import { publicListing, type ListingDbRow } from './listings.mjs';
 import { maskContactInfo } from './jobs.mjs';
 import { seriousnessFor, verificationBlock } from './gap-routes.ts';
+import { computeTrust } from './trust-truth.ts';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import {
   COLLECTION_MAX_ITEMS,
@@ -674,11 +675,11 @@ async function sellerLegacyKeys(
     'WHERE user_id = ? AND country_code = ?', [sellerId, country]);
   const rating = await one(
     'SELECT AVG(stars) AS avg_stars, COUNT(*) AS rating_n ' +
-    'FROM seller_ratings WHERE seller_id = ? AND country_code = ? ' +
-    "AND status = 'visible'", [sellerId, country]);
+    'FROM deal_ratings WHERE subject_id = ? AND country_code = ? ' +
+    "AND status = 'revealed'", [sellerId, country]);
   const sold = await one(
-    'SELECT COUNT(*) AS sold_n FROM listings WHERE seller_id = ? ' +
-    "AND country_code = ? AND status = 'sold' AND deleted_at IS NULL",
+    'SELECT COUNT(*) AS sold_n FROM deal_confirmations WHERE seller_id = ? ' +
+    "AND country_code = ? AND status = 'confirmed'",
     [sellerId, country]);
   const followers = await one(
     'SELECT COUNT(*) AS follower_n FROM follows WHERE target_type = ? ' +
@@ -715,32 +716,31 @@ async function sellerLegacyKeys(
       identity_method: null,
     };
   }
-  const identityOk = verification.identity_verified === true;
 
-  // trust_lifecycle.compute_trust points + public_trust subset.
+  // S09 single truth: trust-truth.computeTrust (confirmed deals
+  // and deal ratings only; self-marked sold never counts).
   const ageDays = Math.max(0,
     Math.floor((now - (seller.created_at as number)) / 86400000));
-  const agePoints = ageDays >= 365 ? 15 : ageDays >= 180 ? 12
-    : ageDays >= 90 ? 9 : ageDays >= 30 ? 6 : ageDays >= 7 ? 3 : 0;
-  const criteria: Array<[string, number]> = [
-    ['phone_verified', verifiedAt(seller.phone_verified_at) ? 15 : 0],
-    ['email_verified', verifiedAt(seller.email_verified_at) ? 10 : 0],
-    ['identity_verified', identityOk ? 15 : 0],
-    ['account_age', agePoints],
-    ['completed_listings',
-      Math.min(20, Math.round(soldCount / 10 * 20))],
-    ['ratings', ratingCount > 0
-      ? Math.min(25, Math.round((ratingAvg / 5) * 15 +
-          Math.min(ratingCount, 20) / 20 * 10)) : 0],
-  ];
-  const penalty = Math.min(30, openReports * 10);
-  const score = Math.max(0, Math.min(100,
-    criteria.reduce((sum, [, p]) => sum + p, 0) - penalty));
-  const contactOk = verifiedAt(seller.phone_verified_at);
-  const tier = score >= 75 && contactOk && ratingCount >= 3 &&
-      openReports === 0 ? 'trusted'
-    : score >= 50 && contactOk ? 'established'
-    : score >= 25 && contactOk ? 'contact_verified' : 'new';
+  const trust = computeTrust({
+    accountAgeDays: ageDays,
+    emailVerified: verification.email_verified === true,
+    phoneProven: verification.phone_verified === true,
+    phoneVerifiedAt: typeof seller.phone_verified_at === 'number'
+      ? seller.phone_verified_at : null,
+    identityVerified: false,
+    identityExpiresAt: null,
+    licenceVerified: verification.licence_verified === true,
+    licenceExpiresAt: typeof verification.licence_expires_at === 'string'
+      ? Date.parse(verification.licence_expires_at) : null,
+    confirmedDeals: soldCount,
+    dealRatingAvg: ratingCount > 0 ? ratingAvg : null,
+    dealRatingCount: ratingCount,
+    activeListings,
+    vouchesReceived: 0,
+    openReports,
+  });
+  const score = trust.score;
+  const tier = trust.tier;
 
   // seller_filters.seller_level_trader_basis, same three bases.
   const basis: string[] = [];
@@ -799,16 +799,19 @@ async function sellerLegacyKeys(
     rating_count: ratingCount,
     followers: followersCount,
     seller_trust: {
-      tier, badge: tier !== 'new', score,
-      earned: criteria.filter(([, p]) => p > 0).map(([k]) => k),
-      rating_avg: ratingAvg, rating_count: ratingCount,
+      tier, badge: trust.badge, score,
+      earned: trust.earned, badges: trust.badges,
+      criteria: trust.criteria,
+      rating_avg: ratingCount > 0 ? ratingAvg : null,
+      rating_count: ratingCount,
+      confirmed_deals: soldCount,
       sold_count: soldCount,
     },
     seller_type: basis.length > 0 ? 'trader' : 'individual',
     seller_type_basis: basis,
     seriousness,
     verification,
-    verified: identityOk,
+    verified: false, // identity legally blocked (S09)
   };
 }
 
@@ -821,11 +824,21 @@ async function sellerProfile(request: Request, env: Env, url: URL, sellerId: str
   // Country-scoped: a seller whose home country differs is a 404,
   // indistinguishable from missing/suspended/deleted. The returned row
   // is verified too, so a query bug cannot relabel a foreign seller.
-  const seller = firstRow(await db.prepare(
-    'SELECT id, country_code, display_name, created_at, profile_json, ' +
-    'email_verified_at, phone_verified_at FROM users ' +
-    "WHERE id = ? AND country_code = ? AND status = 'active' AND deleted_at IS NULL",
-  ).bind(sellerId, country).first());
+  let seller: SellerRow | null = null;
+  try {
+    seller = firstRow(await db.prepare(
+      'SELECT id, country_code, display_name, created_at, profile_json, ' +
+      'email_verified_at, phone_verified_at, phone_proof_method FROM users ' +
+      "WHERE id = ? AND country_code = ? AND status = 'active' AND deleted_at IS NULL",
+    ).bind(sellerId, country).first()) ?? null;
+  } catch {
+    // Pre-0055 partial deploy: no proof column, phone never verified.
+    seller = firstRow(await db.prepare(
+      'SELECT id, country_code, display_name, created_at, profile_json, ' +
+      'email_verified_at, phone_verified_at FROM users ' +
+      "WHERE id = ? AND country_code = ? AND status = 'active' AND deleted_at IS NULL",
+    ).bind(sellerId, country).first()) ?? null;
+  }
   if (!seller || seller.id !== sellerId || seller.country_code !== country ||
       !cleanText(seller.display_name, 1, 500) || !cleanTs(seller.created_at)) {
     return sellerNotFound();
@@ -842,7 +855,9 @@ async function sellerProfile(request: Request, env: Env, url: URL, sellerId: str
     country_code: country,
     member_since: seller.created_at,
     email_verified: verifiedAt(seller.email_verified_at),
-    phone_verified: verifiedAt(seller.phone_verified_at),
+    phone_verified: verifiedAt(seller.phone_verified_at) &&
+      (seller.phone_proof_method === 'telegram_contact' ||
+       seller.phone_proof_method === 'sms_otp'),
     active_listings: activeListings,
     ...await sellerLegacyKeys(db, country, seller, activeListings),
   }, 200, publicCacheHeaders(country, explicit));
