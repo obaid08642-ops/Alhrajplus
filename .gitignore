@@ -376,3 +376,8 @@ frontend/node_modules/.cache/default-development/19.pack
 frontend/node_modules/.cache/default-development/0.pack_
 frontend/node_modules/.cache/default-development/0.pack_
 frontend/node_modules/.cache/default-development/24.pack_
+
+# S33A load-test seed holds staging tokens; never commit
+workers/loadtest/seed.local.json
+workers/loadtest/seed.*.json
+!workers/loadtest/seed.example.json

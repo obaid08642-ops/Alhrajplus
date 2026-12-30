@@ -13,6 +13,7 @@ import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
 import PriceDisplay, { resolvePriceDisplay } from "@/components/listings/PriceDisplay";
 import { ConditionBadgeRow } from "@/components/listings/ConditionBlock";
 import { DecisionNumbersLine } from "@/components/listings/DecisionNumbers";
+import { CardStatsLine, GiveawayBadge } from "@/components/listings/CardStats";
 import { PriceAlertCardButton } from "@/components/listings/PriceAlertButton";
 import { HideListingButton } from "@/components/listings/HideMuteButtons";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
@@ -51,7 +52,10 @@ const normListing=(v)=>{
         // badge used to be required here, hiding every real badge.
         seller_trust:normalizeSellerTrust(r.seller_trust)||undefined,
         condition_block:isRecord(r.condition_block)?r.condition_block:undefined,
-        decision_numbers:isRecord(r.decision_numbers)?r.decision_numbers:undefined};
+        decision_numbers:isRecord(r.decision_numbers)?r.decision_numbers:undefined,
+        card_stats:isRecord(r.card_stats)?r.card_stats:undefined,
+        giveaway_block:isRecord(r.giveaway_block)?r.giveaway_block:undefined,
+        giveaway:isRecord(r.giveaway)?r.giveaway:undefined};
 };
 const safeDate=(v)=>(typeof v==="string"||typeof v==="number")
     &&Number.isFinite(new Date(v).getTime())?new Date(v):null;
@@ -225,6 +229,8 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     )}
                     <ConditionBadgeRow block={listing.condition_block} countryCode={listing.country_code} />
                     <span className="flex flex-wrap gap-1 mb-0.5"><ModeBadge listing={listing} /><PossessionBadge listing={listing} /></span>
+                    <GiveawayBadge listing={listing} />
+                    <CardStatsLine listing={listing} />
                     <DecisionNumbersLine numbers={listing.decision_numbers} currency={resolvePriceDisplay(listing).currency} countryCode={listing.country_code} />
                     {facts.length > 0 && (
                         <div data-testid={`card-facts-${listing.id}`} className="text-xs text-[var(--text-muted)] font-arabic-body truncate mb-1">

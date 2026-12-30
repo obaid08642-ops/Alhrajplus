@@ -356,11 +356,14 @@ export default function ProfileScreen() {
                 <MenuRow icon={Flag} label={t("بلاغاتي")} onPress={() => go("MyReports")} testID="menu-my-reports" />
                 <MenuRow icon={CalendarClock} label={t("مواعيد المعاينة")} onPress={() => go("Viewings")} testID="menu-viewings" />
                 <MenuRow icon={CalendarClock} label={t("الحزم والحجز والإيجار والمقايضة")} onPress={() => go("Adjacent")} testID="menu-adjacent" />
+                <MenuRow icon={Sparkles} label={t("القسم المجاني — عطاء وإعادة استخدام")} onPress={() => go("FreeSection")} testID="menu-free-section" />
+                <MenuRow icon={LayoutDashboard} label={t("المعارض والوكالات — مجانًا")} onPress={() => go("Entities")} testID="menu-entities" />
                 <MenuRow icon={CalendarClock} label={t("مركز الثقة — التقييم الأعمى والجدية والتوثيق")} onPress={() => go("Trust")} testID="menu-trust" />
                 <MenuRow icon={BookOpen} label={t("أدلة الشراء الآمن")} onPress={() => go("Guides")} testID="menu-guides" />
                 <MenuRow icon={Settings} label={t("أدوات البائع والبحث")} onPress={() => go("SellerTools")} testID="menu-seller-tools" />
                 <MenuRow icon={Flag} label={t("الإعلانات المخفية")} onPress={() => go("HiddenListings")} testID="menu-hidden-listings" />
                 <MenuRow icon={Shield} label={t("التحقق من البائع")} onPress={() => go("VerifySeller")} testID="menu-verify-seller" />
+                <MenuRow icon={Sparkles} label={t("وكيل الشراء")} onPress={() => go("BuyingAgent")} testID="menu-buying-agent" />
                 <MenuRow icon={BookOpen} label={t("مقارنة منصات الإعلانات المبوبة")} onPress={() => go("Compare")} testID="menu-compare" />
                 <MenuRow icon={BookOpen} label={t("تقرير أسعار السوق")} onPress={() => go("MarketReport")} testID="menu-market-report" />
                 <MenuRow icon={Flag} label={t("طلبات الشراء")} onPress={() => go("BuyRequests")} testID="menu-buy-requests" />

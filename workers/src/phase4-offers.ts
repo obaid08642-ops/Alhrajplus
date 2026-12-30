@@ -3114,7 +3114,8 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: /^\/api\/viewings\/safety-tips$/,
     handler: (a) => Promise.resolve(safetyTips(a)) },
   { method: 'GET',
-    pattern: /^\/api\/viewings\/(?!(?:mine|safety-tips)$)([^/]+)$/,
+    // meeting-points is S32b's (s32b-free-routes), never a viewing id.
+    pattern: /^\/api\/viewings\/(?!(?:mine|safety-tips|meeting-points)$)([^/]+)$/,
     handler: async (a, p) => {
       const row = await loadViewing(a, decodeURIComponent(p[0] ?? ''));
       return row ? jsonNoStore(await viewingView(a, await settleStakes(a, row)))

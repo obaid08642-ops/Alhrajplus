@@ -13,7 +13,6 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import LocationPicker, { selectionIds } from "../components/LocationPicker";
-import { MuteButtonMobile } from "../components/HideMuteButtonsMobile";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
 import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList, Mail } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived } from "../notifications";
@@ -901,6 +900,11 @@ export function SavedSearchesScreen({
   useEffect(() => {
     load();
   }, []);
+  const toggleMute = async item => {
+    const id = idOf(recOf(item).id); if (!id) return;
+    const muted = recOf(item).alerts_enabled === false || mutedSearches.has(id);
+    try { await api.patch(`/search/saved/${encId(id)}`, { alerts_enabled: muted }); load(); } catch (_) {}
+  };
   const del = async id => {
     try {
       if (!idOf(id)) return; await api.delete(`/search/saved/${encId(id)}`);
@@ -935,6 +939,7 @@ export function SavedSearchesScreen({
         flex: 1
       }}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Search size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{textOf(item.q, 200) || t("بحث بالفلاتر")}</Text></View>
+                            <Text style={{ fontSize: 11, color: safeColors.textMuted, textAlign: "right" }}>{(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("التنبيهات متوقفة") : t("تنبيهات مفعلة")}</Text>
                             {[item.category, item.subcategory, item.city,
                               item.min_price != null || item.max_price != null
                                 ? `${item.min_price != null ? countOf(item.min_price) : 0}–${item.max_price != null ? countOf(item.max_price) : "∞"}` : "",
@@ -949,7 +954,9 @@ export function SavedSearchesScreen({
                               ...Object.entries(recOf(item.filters)).filter(([, v]) => v !== false && v != null && v !== "").map(([k, v]) => `${textOf(k, 40)}: ${textOf(String(v), 60)}`)
                             ].filter(Boolean).join(" · ")}</Text> : null}
                         </TouchableOpacity>
-                        <MuteButtonMobile scope="search" targetId={item.id} initialMuted={mutedSearches.has(idOf(item.id))} label={t("كتم إشعارات هذا البحث")} unlabel={t("إلغاء كتم إشعارات هذا البحث")} />
+                        <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: item.alerts_enabled === false || mutedSearches.has(idOf(item.id)) }} accessibilityLabel={(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("إلغاء كتم إشعارات هذا البحث") : t("كتم إشعارات هذا البحث")} onPress={() => toggleMute(item)} testID={`saved-mute-${item.id}`} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, backgroundColor: palette.surfaceElevated }}>
+                          <Text style={{ fontSize: 11, fontWeight: "800", color: palette.text }}>{(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("إلغاء كتم إشعارات هذا البحث") : t("كتم إشعارات هذا البحث")}</Text>
+                        </TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث المحفوظ")} onPress={() => del(item.id)} testID={`saved-del-${item.id}`}>
                             <Trash2 size={18} color={safeColors.danger} style={{ margin: 6 }} />
                         </TouchableOpacity>

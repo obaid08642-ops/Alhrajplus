@@ -191,6 +191,21 @@ export function JobDetailSectionsMobile(props) { const { palette } = useThemeMod
         () => [...listOf(safeGet(listing, "screening_questions"),
             10, 2).map((q) => strOf(q, 300)), "", ""].slice(0, 2));
     const [savingQ, setSavingQ] = useState(false);
+    // S32c: free screening templates fill an empty slot only.
+    const [screeningTemplates, setScreeningTemplates] = useState([]);
+    useEffect(() => {
+        if (!isOwner || seeker) return undefined;
+        let active = true;
+        reqOf("get", "/ai/buying-agent/sectors/jobs")
+            .then((res) => {
+                if (!active) return;
+                const rows = listOf(safeGet(safeGet(res, "data"),
+                    "screening_templates"), 50, 12)
+                    .map((x) => recOf(x));
+                safeSet(setScreeningTemplates, rows);
+            }).catch(() => {});
+        return () => { active = false; };
+    }, [isOwner, seeker]);
     const savingRef = useRef(false);
     const cleanEmployer = employer == null ? null : recOf(employer);
     const employerName = strOf(safeGet(cleanEmployer, "name"), 200);
@@ -593,6 +608,32 @@ export function JobDetailSectionsMobile(props) { const { palette } = useThemeMod
                         accessibilityLabel={questionsNote}>
                         {questionsNote}
                     </Text>
+                    <View style={styles.chipRow} testID="screening-templates">
+                        {listOf(screeningTemplates, 50, 12).map((tpl) => {
+                            const row = recOf(tpl);
+                            const label = strOf(lang === "ar"
+                                ? safeGet(row, "label_ar")
+                                : safeGet(row, "label_en"), 80);
+                            if (!label) return null;
+                            return (
+                                <TouchableOpacity
+                                    key={strOf(safeGet(row, "id"), 64) || label}
+                                    style={styles.sectorChip}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={label}
+                                    onPress={() => {
+                                        const slot = cleanQuestions
+                                            .findIndex((v) => !v.trim());
+                                        if (slot >= 0) updateQuestion(slot,
+                                            strOf(lang === "ar"
+                                                ? safeGet(row, "question_ar")
+                                                : safeGet(row, "question_en"), 300));
+                                    }}>
+                                    <Text style={styles.sectorText}>{label}</Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
                     {[0, 1].map((i) => (
                         <TextInput key={i} value={cleanQuestions[i]}
                             maxLength={300}

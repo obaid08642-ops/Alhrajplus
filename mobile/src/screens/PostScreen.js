@@ -252,7 +252,7 @@ const s = makeStyles(palette);
     // Batch 4: mandatory defect declaration (draft-autosaved).
     // IMEI/VIN are publish-time only — separate state below.
     defects_declaration: null,
-    listing_mode: "standard", barter: null,
+    listing_mode: "standard", barter: null, giveaway: null,
     min_offer_amount: "", min_offer_visibility: "public",
     rental_terms: null, short_video: null
   });
@@ -270,7 +270,7 @@ const s = makeStyles(palette);
     phone_source: "account", custom_phone: "",
     custom_phone_country: country?.code || "SA",
     defects_declaration: null,
-    listing_mode: "standard", barter: null,
+    listing_mode: "standard", barter: null, giveaway: null,
     min_offer_amount: "", min_offer_visibility: "public",
     rental_terms: null, short_video: null,
   });
@@ -2473,6 +2473,7 @@ function PriceSection({ form, setForm, country, error, onFieldErrors }) {
   };
   const setMode = (next) => setForm(f => ({
     ...f,
+    giveaway: next === "free" ? (f.giveaway || { kind: "giveaway", condition: "good", pickup_only: true, no_resale_pledge: false }) : f.giveaway,
     price: next === "free" ? "0" : next === "on_request" ? "" : f.price,
     custom_fields: { ...f.custom_fields, price_mode: next },
   }));
@@ -2500,7 +2501,34 @@ function PriceSection({ form, setForm, country, error, onFieldErrors }) {
           onPick={v => setForm(f => ({ ...f, price: String(v) }))} />
     </>}
     {mode === "on_request" && <Text style={s.formatHint}>{t("سيظهر للمشترين أن السعر عند التواصل")}</Text>}
-    {mode === "free" && <Text style={s.formatHint}>{t("سيُنشر بسعر صفر كإعلان مجاني")}</Text>}
+    {mode === "free" && <View testID="giveaway-box">
+      <Text style={s.formatHint}>{t("عطاء بسعر صفر مقصود — سيظهر في القسم المجاني")}</Text>
+      <View style={s.chipWrap}>
+        {[["giveaway", t("عطاء مجاني")], ["reuse", t("إعادة استخدام")], ["donation", t("تبرع")]].map(([k, label]) => (
+          <TouchableOpacity key={k} testID={`giveaway-kind-${k}`} accessibilityRole="button"
+            onPress={() => setForm(f => ({ ...f, giveaway: { kind: "giveaway", condition: "good", pickup_only: true, no_resale_pledge: false, ...(f.giveaway || {}), kind: k } }))}
+            style={[s.subChip, (form.giveaway?.kind || "giveaway") === k && s.subChipActive]}>
+            <Text style={[s.subChipText, (form.giveaway?.kind || "giveaway") === k && { color: palette.onPrimary }]}>{label}</Text>
+          </TouchableOpacity>))}
+      </View>
+      <View style={s.chipWrap}>
+        {[["new", t("جديد")], ["like_new", t("كالجديد")], ["good", t("حالة جيدة")], ["used", t("مستعمل")], ["needs_repair", t("يحتاج إصلاحًا")]].map(([k, label]) => (
+          <TouchableOpacity key={k} testID={`giveaway-condition-${k}`} accessibilityRole="button"
+            onPress={() => setForm(f => ({ ...f, giveaway: { kind: "giveaway", condition: "good", pickup_only: true, no_resale_pledge: false, ...(f.giveaway || {}), condition: k } }))}
+            style={[s.subChip, (form.giveaway?.condition || "good") === k && s.subChipActive]}>
+            <Text style={[s.subChipText, (form.giveaway?.condition || "good") === k && { color: palette.onPrimary }]}>{label}</Text>
+          </TouchableOpacity>))}
+      </View>
+      <TouchableOpacity testID="giveaway-pledge" accessibilityRole="checkbox"
+        accessibilityState={{ checked: Boolean(form.giveaway?.no_resale_pledge) }}
+        onPress={() => setForm(f => ({ ...f, giveaway: { kind: "giveaway", condition: "good", pickup_only: true, ...(f.giveaway || {}), no_resale_pledge: !f.giveaway?.no_resale_pledge } }))}
+        style={{ minHeight: 48, justifyContent: "center" }}>
+        <Text style={s.formatHint}>
+          {form.giveaway?.no_resale_pledge ? "[x] " : "[ ] "}
+          {t("أتعهد أن هذا عطاء مجاني كليًا بلا أي مقابل، وأن المستلم لن يعيد بيعه")}
+        </Text>
+      </TouchableOpacity>
+    </View>}
     {!!error && <Text style={s.fieldError}>{error}</Text>}
   </Field>;
 }

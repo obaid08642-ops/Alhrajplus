@@ -136,6 +136,15 @@ queue = "shaary-jobs"
 max_batch_size = 10
 max_batch_timeout = 5
 max_retries = 5
+# S33b backpressure: unset max_concurrency autoscales to the
+# documented 250 concurrent consumer invocations (Cloudflare
+# Queues limits), each draining up to 10 wake-ups sequentially
+# against the single-threaded D1 primary + push/IndexNow
+# providers. Wake-ups are only {kind, country} over 7 countries,
+# so 7 concurrent invocations already cover one drain chain per
+# country; more only queue on D1. Raise only with staging proof
+# that provider latency, not D1, is the drain bottleneck.
+max_concurrency = 7
 dead_letter_queue = "shaary-jobs-dlq"
 
 # Per-country D1 split (scale/isolation): when a country outgrows the shared
@@ -231,6 +240,7 @@ queue = "shaary-jobs-staging"
 max_batch_size = 10
 max_batch_timeout = 5
 max_retries = 5
+max_concurrency = 7
 dead_letter_queue = "shaary-jobs-staging-dlq"
 [[env.staging.r2_buckets]]
 binding = "MEDIA"

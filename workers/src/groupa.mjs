@@ -477,6 +477,9 @@ export const DRAFT_FIELDS = [
   'price_type', 'condition', 'step', 'ai_state', 'defects_declaration',
   'listing_mode', 'barter', 'rental_terms', 'short_video',
   'min_offer_amount', 'min_offer_visibility',
+  // S32b giveaway block (kind/condition/pickup_only/no_resale_pledge);
+  // validated for real at publish by the giveaway gate.
+  'giveaway',
 ];
 const DRAFT_STR_CAPS = {
   title: 200, description: 5000, currency: 16, currency_code: 16,
@@ -592,7 +595,7 @@ function sanitizeDraftPayloadImpl(payload) {
         errors.push(`${field}_invalid`);
       } else value[field] = cleaned;
     } else if (['barter', 'rental_terms', 'short_video', 'defects_declaration',
-      'custom_fields', 'attrs', 'ai_state'].includes(field)) {
+      'custom_fields', 'attrs', 'ai_state', 'giveaway'].includes(field)) {
       if (raw === null && field !== 'custom_fields' && field !== 'attrs') {
         value[field] = null;
         continue;

@@ -28,6 +28,8 @@ const COLUMNS = [
             ["/favorites", "المفضلة"], // i18n-data: tr() key
             ["/my-listings", "إعلاناتي"], // i18n-data: tr() key
             ["/seller-dashboard", "لوحة البائع"], // i18n-data: tr() key
+            ["/free", "القسم المجاني — عطاء وإعادة استخدام"], // i18n-data: tr() key
+            ["/entities", "المعارض والوكالات — مجانًا"], // i18n-data: tr() key
             ["/my-reports", "بلاغاتي"], // i18n-data: tr() key
             ["/price-alerts", "تنبيهات الأسعار"], // i18n-data: tr() key
         ],

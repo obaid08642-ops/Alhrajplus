@@ -196,6 +196,8 @@ export default function SearchScreen({
     // Slice C trust filters
     sellerType: "",
     verifiedOnly: false,
+    phoneVerifiedOnly: false,
+    confirmedDealsOnly: false,
     minTrust: "",
     hasRealPrice: false,
     photoOnly: false,
@@ -252,7 +254,9 @@ export default function SearchScreen({
     if (idOf(filters.category)) { try { Object.assign(p, recOf(cfParams(recOf(filters.cf)))); } catch {} }
     if (SORT_KEYS.some((o) => o.key === filters.sort) && filters.sort !== "newest") p.sort = filters.sort; // sort whitelist
     if (["individual","trader"].includes(filters.sellerType)) p.seller_type = filters.sellerType;
-    if (filters.verifiedOnly) p.verified_only = true;
+    if (filters.verifiedOnly) { p.verified_only = true; p.seller_verified_only = true; }
+    if (filters.phoneVerifiedOnly) p.phone_verified_only = true;
+    if (filters.confirmedDealsOnly) p.confirmed_deals_only = true;
     if (["contact_verified","established","trusted"].includes(filters.minTrust)) p.min_trust = filters.minTrust;
     if (filters.hasRealPrice) p.has_real_price = true;
     if (filters.photoOnly) p.photo_only = true;
@@ -389,6 +393,8 @@ export default function SearchScreen({
     if (filters.sort !== "newest") n++;
     if (filters.sellerType) n++;
     if (filters.verifiedOnly) n++;
+    if (filters.phoneVerifiedOnly) n++;
+    if (filters.confirmedDealsOnly) n++;
     if (filters.minTrust) n++;
     if (filters.hasRealPrice) n++;
     if (filters.photoOnly) n++;
@@ -400,6 +406,7 @@ export default function SearchScreen({
     category: "", city: "", location: {}, locationId: null,
     locationLabel: "", priceMin: "", priceMax: "", subcategory: "",
     cf: {}, sort: "newest", sellerType: "", verifiedOnly: false,
+    phoneVerifiedOnly: false, confirmedDealsOnly: false,
     minTrust: "", hasRealPrice: false, photoOnly: false,
     hasVideo: false, minRating: ""
   };
@@ -427,6 +434,9 @@ export default function SearchScreen({
         max_price: filters.priceMax ? moneyOf(filters.priceMax) : null,
         seller_type: ["individual","trader"].includes(filters.sellerType) ? filters.sellerType : null,
         verified_only: !!filters.verifiedOnly,
+        seller_verified_only: !!filters.verifiedOnly,
+        phone_verified_only: !!filters.phoneVerifiedOnly,
+        confirmed_deals_only: !!filters.confirmedDealsOnly,
         min_trust: ["contact_verified","established","trusted"].includes(filters.minTrust) ? filters.minTrust : null,
         has_real_price: !!filters.hasRealPrice,
         photo_only: !!filters.photoOnly,
@@ -514,7 +524,9 @@ export default function SearchScreen({
         sort: "newest"
       })} />}
                     {filters.sellerType ? <Chip label={t(filters.sellerType === "trader" ? "تاجر" : "فرد")} onClose={() => setFilters({ ...filters, sellerType: "" })} /> : null}
-                    {filters.verifiedOnly && <Chip label={t("حساب موثّق فقط")} onClose={() => setFilters({ ...filters, verifiedOnly: false })} />}
+                    {filters.verifiedOnly && <Chip label={t("بائع موثّق فقط (ترخيص مُراجَع)")} onClose={() => setFilters({ ...filters, verifiedOnly: false })} />}
+                    {filters.phoneVerifiedOnly && <Chip label={t("هاتف موثّق فقط")} onClose={() => setFilters({ ...filters, phoneVerifiedOnly: false })} />}
+                    {filters.confirmedDealsOnly && <Chip label={t("لديه صفقة مؤكدة على الأقل")} onClose={() => setFilters({ ...filters, confirmedDealsOnly: false })} />}
                     {["contact_verified","established","trusted"].includes(filters.minTrust) ? <Chip label={t(filters.minTrust === "trusted" ? "بائع موثوق" : filters.minTrust === "established" ? "بائع راسخ" : "تواصل موثّق")} onClose={() => setFilters({ ...filters, minTrust: "" })} /> : null}
                     {filters.hasRealPrice && <Chip label={t("بأسعار حقيقية فقط")} onClose={() => setFilters({ ...filters, hasRealPrice: false })} />}
                     {filters.photoOnly && <Chip label={t("إعلانات بصور فقط")} onClose={() => setFilters({ ...filters, photoOnly: false })} />}
@@ -715,6 +727,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
 
                         {/* Slice C trust filters */}
                         <Text style={s.sectionLabel}>{t("فلاتر الثقة")}</Text>
+                        <Text testID="trust-filter-meaning" style={{ fontSize: 11, lineHeight: 16, color: palette.textMuted, textAlign: "right" }}>{t("الهاتف الموثّق يعني إثبات ملكية الرقم، والبائع الموثّق يعني ترخيصًا مُراجَعًا لا تحقق هوية، والصفقة المؤكدة أكّدها الطرفان على المنصة — سجل سابق لا ضمان لصفقتك.")}</Text>
                         <Text style={s.sectionLabel}>{t("نوع البائع")}</Text>
                         <View style={s.tagsRow}>
                             {[{ key: "", label: t("كل البائعين") }, { key: "individual", label: t("فرد") }, { key: "trader", label: t("تاجر") }].map(opt => <TouchableOpacity key={opt.key || "all"} testID={`filter-seller-type-${opt.key || "all"}`} onPress={() => setLocal({ ...local, sellerType: opt.key })} style={[s.tag, (local.sellerType || "") === opt.key && s.tagActive]}>
@@ -734,7 +747,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                                 </TouchableOpacity>)}
                         </View>
                         <View style={[s.tagsRow, { marginTop: 8 }]}>
-                            {[{ key: "verifiedOnly", label: t("حساب موثّق فقط") }, { key: "photoOnly", label: t("إعلانات بصور فقط") }, { key: "hasRealPrice", label: t("بأسعار حقيقية فقط") }, { key: "hasVideo", label: t("إعلانات بفيديو فقط") }].map(opt => <TouchableOpacity key={opt.key} testID={`filter-${opt.key}`} onPress={() => setLocal({ ...local, [opt.key]: !local[opt.key] })} style={[s.tag, local[opt.key] && s.tagActive]}>
+                            {[{ key: "phoneVerifiedOnly", label: t("هاتف موثّق فقط") }, { key: "verifiedOnly", label: t("بائع موثّق فقط (ترخيص مُراجَع)") }, { key: "confirmedDealsOnly", label: t("لديه صفقة مؤكدة على الأقل") }, { key: "photoOnly", label: t("إعلانات بصور فقط") }, { key: "hasRealPrice", label: t("بأسعار حقيقية فقط") }, { key: "hasVideo", label: t("إعلانات بفيديو فقط") }].map(opt => <TouchableOpacity key={opt.key} testID={`filter-${opt.key}`} onPress={() => setLocal({ ...local, [opt.key]: !local[opt.key] })} style={[s.tag, local[opt.key] && s.tagActive]}>
                                     <Text style={[s.tagText, local[opt.key] && s.tagTextActive]}>{opt.label}</Text>
                                 </TouchableOpacity>)}
                         </View>
@@ -812,6 +825,8 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
               sort: "newest",
               sellerType: "",
               verifiedOnly: false,
+              phoneVerifiedOnly: false,
+              confirmedDealsOnly: false,
               minTrust: "",
               hasRealPrice: false,
               photoOnly: false,

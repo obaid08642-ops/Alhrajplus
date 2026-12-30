@@ -101,6 +101,7 @@ const PRIVATE_PATH_PREFIXES = Object.freeze([
   '/api/favorites', '/api/following', '/api/blocks', '/api/reports',
   '/api/support', '/api/kyc', '/api/media/upload', '/api/cloudinary/',
   '/api/locations/admin', '/api/seo/indexnow/resubmit-all',
+  '/api/seller-entities/mine',
 ]);
 export function isPrivateCachePath(pathname) {
   if (typeof pathname !== 'string') return true;
@@ -140,6 +141,17 @@ export function cacheTagsFor(pathname, country) {
       || pathname === '/api/agent/search')) {
     return [`listings-${cc}`];
   }
+  // S32b free entities + free section: entity mutations purge
+  // entities-<cc>; listing mutations already purge listings-<cc>,
+  // which both surfaces also carry (their listing rows change).
+  if (cc && pathname !== '/api/seller-entities/mine'
+      && (pathname === '/api/seller-entities'
+        || /^\/api\/seller-entities\/[^/]+$/.test(pathname))) {
+    return [`entities-${cc}`, `listings-${cc}`];
+  }
+  if (cc && pathname === '/api/free-section') {
+    return [`free-${cc}`, `listings-${cc}`];
+  }
   return [];
 }
 
@@ -175,6 +187,14 @@ export function purgeTagsForMutation(method, pathname, known) {
     try { id = decodeURIComponent(match[1]); } catch { id = null; }
     const tags = id && ID_RE.test(id) ? [`listing-${id}`] : [];
     return [...tags, ...listTags];
+  }
+  // S32b entity mutations (create/invite/respond/remove/attach)
+  // refresh the entity directory + pages of that country.
+  if (pathname === '/api/seller-entities'
+      || pathname.startsWith('/api/seller-entities/')) {
+    return country
+      ? [`entities-${country}`]
+      : SUPPORTED_COUNTRIES.map((cc) => `entities-${cc}`);
   }
   if (TAXONOMY_MUTATION.test(pathname)) {
     return country

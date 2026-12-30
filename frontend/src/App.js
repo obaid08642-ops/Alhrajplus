@@ -92,6 +92,7 @@ const CategoryPage = lazy(() => import("@/pages/CategoryPage"));
 const AnswerPage = lazy(() => import("@/pages/AnswerPage"));
 // S5 competitor comparison: lazy, consumes /api/seo/compare.
 const ComparePage = lazy(() => import("@/pages/ComparePage"));
+const BuyingAgentPage = lazy(() => import("@/pages/BuyingAgentPage"));
 const CompareBar = lazy(() => import("@/components/CompareBar"));
 // S5 market price reports + buying guides: lazy, consume
 // /api/seo/market-report and /api/seo/guide(s).
@@ -103,6 +104,9 @@ const SellerDashboardPage = lazy(() => import("@/pages/SellerDashboardPage"));
 const MyReportsPage = lazy(() => import("@/pages/MyReportsPage"));
 const ViewingsPage = lazy(() => import("@/pages/ViewingsPage"));
 const AdjacentPage = lazy(() => import("@/pages/AdjacentPage"));
+const FreeSectionPage = lazy(() => import("@/pages/FreeSectionPage"));
+const EntitiesPage = lazy(() => import("@/pages/EntitiesPage").then((m) => ({ default: m.EntitiesPage })));
+const EntityPage = lazy(() => import("@/pages/EntitiesPage").then((m) => ({ default: m.EntityPage })));
 const ReauditGapsPage = lazy(() => import("@/pages/ReauditGapsPage"));
 const TrustPage = lazy(() => import("@/pages/TrustPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
@@ -411,6 +415,9 @@ function AppRouter() {
             <Route path="/my-reports" element={<><NoIndexSEO /><Layout><MyReportsPage /></Layout></>} />
             <Route path="/viewings" element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />
             <Route path="/adjacent" element={<><NoIndexSEO /><Layout><AdjacentPage /></Layout></>} />
+            <Route path="/free" element={<Layout><FreeSectionPage /></Layout>} />
+            <Route path="/entities" element={<Layout><EntitiesPage /></Layout>} />
+            <Route path="/entity/:entityId" element={<Layout><EntityPage /></Layout>} />
             <Route path="/seller-tools" element={<><NoIndexSEO /><Layout><ReauditGapsPage /></Layout></>} />
             <Route path="/trust" element={<><NoIndexSEO /><Layout><TrustPage /></Layout></>} />
             <Route path="/trust-transparency" element={<><NoIndexSEO /><Layout><TrustPage /></Layout></>} />
@@ -434,6 +441,7 @@ function AppRouter() {
             <Route path="/flights" element={<Navigate to="/" replace />} />
             <Route path="/deals" element={<Layout><DealsPage /></Layout>} />
             <Route path="/compare" element={<Layout><ComparePage /></Layout>} />
+            <Route path="/buying-agent" element={<><NoIndexSEO /><Layout><BuyingAgentPage /></Layout></>} />
             <Route path="/coins" element={<><NoIndexSEO /><Layout><CoinsPage /></Layout></>} />
             <Route path="/referral" element={<Navigate to="/coins" replace />} />
             <Route path="/wallet" element={<Navigate to="/coins" replace />} />

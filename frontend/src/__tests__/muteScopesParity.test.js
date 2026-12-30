@@ -22,8 +22,14 @@ describe("mute scopes web+mobile parity", () => {
   });
 
   test("saved-search mute on saved searches, both clients", () => {
+    // S32a: saved-search mute moved to the canonical alerts_enabled
+    // switch (PATCH /search/saved/:id); the legacy scope="search"
+    // mute row is cleared server-side on toggle. Listing/seller
+    // mutes above keep the notification-mutes scopes.
     for (const src of [webSaved, mobileSaved]) {
-      expect(src).toContain('scope="search"');
+      expect(src).toContain("/search/saved/");
+      expect(src).toContain("alerts_enabled");
+      expect(src).not.toContain('scope="search"');
     }
   });
 

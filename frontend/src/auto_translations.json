@@ -30645,6 +30645,608 @@
     "bn": "অ্যাকাউন্ট, বিজ্ঞাপন ও চ্যাট: অ্যাকাউন্ট সক্রিয় থাকা পর্যন্ত। অ্যাকাউন্ট মুছে ফেলার অনুরোধ ও 48 ঘণ্টা পর্যালোচনার পর অ্যাকাউন্ট ও মিডিয়া মুছে ফেলা হয়; ব্যাকআপ ও নিরাপত্তা লগ সীমিত অতিরিক্ত সময় থেকে মুছে বা বেনামি করা হয়। অভ্যন্তরীণ বিশ্লেষণ লগ 180 দিন পর মুছে ফেলা হয়। যাচাই কোড স্বল্পমেয়াদি। অপ্রকাশিত খসড়া পর্যায়ক্রমে মুছে ফেলা হয়। আমরা আপনার ডেটা বিক্রি করি না।",
     "fr": "Compte, annonces et discussions : tant que le compte est actif. Après une demande de suppression et un délai de révision de 48 heures, le compte et ses médias sont effacés du stockage ; sauvegardes et journaux de sécurité peuvent subsister une période supplémentaire limitée, puis sont supprimés ou anonymisés. Journaux d'analyse internes : supprimés après 180 jours. Codes de vérification et états de connexion externe : de courte durée. Brouillons non publiés : expirés et supprimés périodiquement. Nous ne vendons pas vos données."
   },
+  "هاتف موثّق فقط": {
+    "en": "Verified phone only",
+    "ur": "صرف تصدیق شدہ فون",
+    "hi": "केवल सत्यापित फ़ोन",
+    "bn": "শুধু যাচাইকৃত ফোন",
+    "fr": "Téléphone vérifié uniquement"
+  },
+  "بائع موثّق فقط (ترخيص مُراجَع)": {
+    "en": "Verified seller only (reviewed licence)",
+    "ur": "صرف تصدیق شدہ بیچنے والا (جانچا گیا لائسنس)",
+    "hi": "केवल सत्यापित विक्रेता (जाँचा गया लाइसेंस)",
+    "bn": "শুধু যাচাইকৃত বিক্রেতা (পর্যালোচিত লাইসেন্স)",
+    "fr": "Vendeur vérifié uniquement (licence examinée)"
+  },
+  "لديه صفقة مؤكدة على الأقل": {
+    "en": "Has at least one confirmed deal",
+    "ur": "کم از کم ایک تصدیق شدہ سودا ہو",
+    "hi": "कम से कम एक पुष्ट सौदा हो",
+    "bn": "অন্তত একটি নিশ্চিত লেনদেন আছে",
+    "fr": "Au moins une transaction confirmée"
+  },
+  "الهاتف الموثّق يعني إثبات ملكية الرقم، والبائع الموثّق يعني ترخيصًا مُراجَعًا لا تحقق هوية، والصفقة المؤكدة أكّدها الطرفان على المنصة — سجل سابق لا ضمان لصفقتك.": {
+    "en": "A verified phone means the number was proven, a verified seller means a reviewed licence (not identity verification), and a confirmed deal was confirmed by both parties on the platform — a past record, not a guarantee for your deal.",
+    "ur": "تصدیق شدہ فون کا مطلب نمبر کی ملکیت ثابت ہے، تصدیق شدہ بیچنے والا مطلب جانچا گیا لائسنس ہے نہ کہ شناخت کی تصدیق، اور تصدیق شدہ سودے کی تصدیق دونوں فریقوں نے پلیٹ فارم پر کی — یہ ماضی کا ریکارڈ ہے، آپ کے سودے کی ضمانت نہیں۔",
+    "hi": "सत्यापित फ़ोन का मतलब है नंबर का स्वामित्व सिद्ध है, सत्यापित विक्रेता का मतलब जाँचा गया लाइसेंस है (पहचान सत्यापन नहीं), और पुष्ट सौदे की पुष्टि दोनों पक्षों ने प्लेटफ़ॉर्म पर की — यह पिछला रिकॉर्ड है, आपके सौदे की गारंटी नहीं।",
+    "bn": "যাচাইকৃত ফোন মানে নম্বরের মালিকানা প্রমাণিত, যাচাইকৃত বিক্রেতা মানে পর্যালোচিত লাইসেন্স (পরিচয় যাচাই নয়), আর নিশ্চিত লেনদেন দুই পক্ষই প্ল্যাটফর্মে নিশ্চিত করেছে — এটি অতীতের রেকর্ড, আপনার লেনদেনের গ্যারান্টি নয়।",
+    "fr": "Un téléphone vérifié signifie que le numéro a été prouvé, un vendeur vérifié signifie une licence examinée (pas une vérification d'identité), et une transaction confirmée l'a été par les deux parties sur la plateforme — un historique, pas une garantie pour votre transaction."
+  },
+  "{members} عضو · {listings} إعلان": {
+    "en": "{members} members · {listings} listings",
+    "ur": "{members} ارکان · {listings} اشتہارات",
+    "hi": "{members} सदस्य · {listings} विज्ञापन",
+    "bn": "{members} সদস্য · {listings} বিজ্ঞাপন",
+    "fr": "{members} membres · {listings} annonces"
+  },
+  "أتعهد أن أستخدم ما أستلمه بنفسي وألا أعيد بيعه": {
+    "en": "I pledge to use what I receive myself and not resell it",
+    "ur": "میں عہد کرتا ہوں کہ جو ملے گا خود استعمال کروں گا اور دوبارہ نہیں بیچوں گا",
+    "hi": "मैं वचन देता हूँ कि जो मिलेगा स्वयं उपयोग करूँगा और पुनः नहीं बेचूँगा",
+    "bn": "আমি অঙ্গীকার করছি যা পাব নিজে ব্যবহার করব এবং পুনরায় বিক্রি করব না",
+    "fr": "Je m'engage à utiliser ce que je reçois et à ne pas le revendre"
+  },
+  "أنشئ كيانك مجانًا": {
+    "en": "Create your entity for free",
+    "ur": "اپنا ادارہ مفت بنائیں",
+    "hi": "अपनी इकाई मुफ़्त बनाएँ",
+    "bn": "বিনামূল্যে আপনার প্রতিষ্ঠান তৈরি করুন",
+    "fr": "Créez votre entité gratuitement"
+  },
+  "أنواع أماكن لقاء عامة مقترحة": {
+    "en": "Suggested public meeting place types",
+    "ur": "تجویز کردہ عوامی ملاقات کی جگہوں کی اقسام",
+    "hi": "सुझाए गए सार्वजनिक मिलने के स्थानों के प्रकार",
+    "bn": "প্রস্তাবিত পাবলিক সাক্ষাতের স্থানের ধরন",
+    "fr": "Types de lieux publics suggérés pour se rencontrer"
+  },
+  "إعادة استخدام": {
+    "en": "Reuse",
+    "ur": "دوبارہ استعمال",
+    "hi": "पुनः उपयोग",
+    "bn": "পুনঃব্যবহার",
+    "fr": "Réutilisation"
+  },
+  "إعلانات الكيان ({n})": {
+    "en": "Entity listings ({n})",
+    "ur": "ادارے کے اشتہارات ({n})",
+    "hi": "इकाई के विज्ञापन ({n})",
+    "bn": "প্রতিষ্ঠানের বিজ্ঞাপন ({n})",
+    "fr": "Annonces de l'entité ({n})"
+  },
+  "إنشاء الكيان": {
+    "en": "Create entity",
+    "ur": "ادارہ بنائیں",
+    "hi": "इकाई बनाएँ",
+    "bn": "প্রতিষ্ঠান তৈরি করুন",
+    "fr": "Créer l'entité"
+  },
+  "اربط إعلانك بهذا الكيان": {
+    "en": "Attach your listing to this entity",
+    "ur": "اپنا اشتہار اس ادارے سے منسلک کریں",
+    "hi": "अपना विज्ञापन इस इकाई से जोड़ें",
+    "bn": "আপনার বিজ্ঞাপন এই প্রতিষ্ঠানে সংযুক্ত করুন",
+    "fr": "Associez votre annonce à cette entité"
+  },
+  "استلام شخصي": {
+    "en": "Pickup in person",
+    "ur": "ذاتی وصولی",
+    "hi": "व्यक्तिगत पिकअप",
+    "bn": "ব্যক্তিগতভাবে সংগ্রহ",
+    "fr": "Retrait en personne"
+  },
+  "اسم المعرض أو الوكالة": {
+    "en": "Showroom or agency name",
+    "ur": "شوروم یا ایجنسی کا نام",
+    "hi": "शोरूम या एजेंसी का नाम",
+    "bn": "শোরুম বা এজেন্সির নাম",
+    "fr": "Nom du showroom ou de l'agence"
+  },
+  "اطلب هذا العطاء": {
+    "en": "Request this giveaway",
+    "ur": "یہ عطیہ طلب کریں",
+    "hi": "यह दान माँगें",
+    "bn": "এই উপহারটি চান",
+    "fr": "Demander ce don"
+  },
+  "اعرض شيئًا مجانًا": {
+    "en": "Offer something for free",
+    "ur": "کچھ مفت پیش کریں",
+    "hi": "कुछ मुफ़्त दें",
+    "bn": "বিনামূল্যে কিছু দিন",
+    "fr": "Offrir quelque chose gratuitement"
+  },
+  "الأعضاء ({n})": {
+    "en": "Members ({n})",
+    "ur": "ارکان ({n})",
+    "hi": "सदस्य ({n})",
+    "bn": "সদস্য ({n})",
+    "fr": "Membres ({n})"
+  },
+  "القسم المجاني — عطاء وإعادة استخدام": {
+    "en": "Free section — giveaway & reuse",
+    "ur": "مفت سیکشن — عطیہ اور دوبارہ استعمال",
+    "hi": "मुफ़्त अनुभाग — दान और पुनः उपयोग",
+    "bn": "বিনামূল্যের বিভাগ — উপহার ও পুনঃব্যবহার",
+    "fr": "Section gratuite — dons et réutilisation"
+  },
+  "الكيان غير موجود في دولتك": {
+    "en": "Entity not found in your country",
+    "ur": "ادارہ آپ کے ملک میں موجود نہیں",
+    "hi": "इकाई आपके देश में नहीं मिली",
+    "bn": "আপনার দেশে প্রতিষ্ঠানটি পাওয়া যায়নি",
+    "fr": "Entité introuvable dans votre pays"
+  },
+  "المالك": {
+    "en": "Owner",
+    "ur": "مالک",
+    "hi": "मालिक",
+    "bn": "মালিক",
+    "fr": "Propriétaire"
+  },
+  "المعارض والوكالات — مجانًا": {
+    "en": "Showrooms & agencies — free",
+    "ur": "شورومز اور ایجنسیاں — مفت",
+    "hi": "शोरूम और एजेंसियाँ — मुफ़्त",
+    "bn": "শোরুম ও এজেন্সি — বিনামূল্যে",
+    "fr": "Showrooms et agences — gratuit"
+  },
+  "تبرع": {
+    "en": "Donation",
+    "ur": "عطیہ",
+    "hi": "दान",
+    "bn": "দান",
+    "fr": "Don"
+  },
+  "تعذر تحميل القسم المجاني": {
+    "en": "Could not load the free section",
+    "ur": "مفت سیکشن لوڈ نہیں ہو سکا",
+    "hi": "मुफ़्त अनुभाग लोड नहीं हो सका",
+    "bn": "বিনামূল্যের বিভাগ লোড করা যায়নি",
+    "fr": "Impossible de charger la section gratuite"
+  },
+  "تم إرسال الدعوة": {
+    "en": "Invitation sent",
+    "ur": "دعوت بھیج دی گئی",
+    "hi": "निमंत्रण भेजा गया",
+    "bn": "আমন্ত্রণ পাঠানো হয়েছে",
+    "fr": "Invitation envoyée"
+  },
+  "تم إرسال طلبك — سيصلك رد المعطي": {
+    "en": "Request sent — the giver will reply",
+    "ur": "درخواست بھیج دی گئی — دینے والا جواب دے گا",
+    "hi": "अनुरोध भेजा गया — देने वाला जवाब देगा",
+    "bn": "অনুরোধ পাঠানো হয়েছে — দাতা উত্তর দেবেন",
+    "fr": "Demande envoyée — le donateur répondra"
+  },
+  "تم إنشاء الكيان مجانًا": {
+    "en": "Entity created for free",
+    "ur": "ادارہ مفت بن گیا",
+    "hi": "इकाई मुफ़्त बन गई",
+    "bn": "বিনামূল্যে প্রতিষ্ঠান তৈরি হয়েছে",
+    "fr": "Entité créée gratuitement"
+  },
+  "تم ربط الإعلان": {
+    "en": "Listing attached",
+    "ur": "اشتہار منسلک ہو گیا",
+    "hi": "विज्ञापन जुड़ गया",
+    "bn": "বিজ্ঞাপন সংযুক্ত হয়েছে",
+    "fr": "Annonce associée"
+  },
+  "تمت إزالة العضو": {
+    "en": "Member removed",
+    "ur": "رکن ہٹا دیا گیا",
+    "hi": "सदस्य हटाया गया",
+    "bn": "সদস্য সরানো হয়েছে",
+    "fr": "Membre retiré"
+  },
+  "دعوة عضو": {
+    "en": "Invite member",
+    "ur": "رکن کو دعوت دیں",
+    "hi": "सदस्य को आमंत्रित करें",
+    "bn": "সদস্যকে আমন্ত্রণ জানান",
+    "fr": "Inviter un membre"
+  },
+  "دعوة للانضمام إلى {name}": {
+    "en": "Invitation to join {name}",
+    "ur": "{name} میں شامل ہونے کی دعوت",
+    "hi": "{name} में शामिल होने का निमंत्रण",
+    "bn": "{name}-এ যোগ দেওয়ার আমন্ত্রণ",
+    "fr": "Invitation à rejoindre {name}"
+  },
+  "صفحة كيان بأعضاء وإعلانات، بلا اشتراك وبلا أي رسوم.": {
+    "en": "An entity page with members and listings — no subscription, no fees.",
+    "ur": "ارکان اور اشتہارات کے ساتھ ادارے کا صفحہ — کوئی سبسکرپشن، کوئی فیس نہیں۔",
+    "hi": "सदस्यों और विज्ञापनों वाला इकाई पृष्ठ — कोई सदस्यता नहीं, कोई शुल्क नहीं।",
+    "bn": "সদস্য ও বিজ্ঞাপনসহ প্রতিষ্ঠানের পেজ — কোনো সাবস্ক্রিপশন নেই, কোনো ফি নেই।",
+    "fr": "Une page d'entité avec membres et annonces — sans abonnement ni frais."
+  },
+  "طلب عطاء": {
+    "en": "Giveaway request",
+    "ur": "عطیے کی درخواست",
+    "hi": "दान अनुरोध",
+    "bn": "উপহারের অনুরোধ",
+    "fr": "Demande de don"
+  },
+  "عضو": {
+    "en": "Member",
+    "ur": "رکن",
+    "hi": "सदस्य",
+    "bn": "সদস্য",
+    "fr": "Membre"
+  },
+  "عطاء مجاني": {
+    "en": "Free giveaway",
+    "ur": "مفت عطیہ",
+    "hi": "मुफ़्त दान",
+    "bn": "বিনামূল্যে উপহার",
+    "fr": "Don gratuit"
+  },
+  "عمر الإعلان {days} يوم": {
+    "en": "Listed {days} days ago",
+    "ur": "اشتہار {days} دن پرانا",
+    "hi": "विज्ञापन {days} दिन पुराना",
+    "bn": "বিজ্ঞাপন {days} দিনের পুরনো",
+    "fr": "Annonce publiée il y a {days} jours"
+  },
+  "قائمة فحص عند اللقاء والمعاينة": {
+    "en": "Meetup & inspection checklist",
+    "ur": "ملاقات اور معائنے کی چیک لسٹ",
+    "hi": "मुलाकात और निरीक्षण चेकलिस्ट",
+    "bn": "সাক্ষাৎ ও পরিদর্শনের চেকলিস্ট",
+    "fr": "Liste de contrôle de rencontre et d'inspection"
+  },
+  "كل الكيانات في دولتك": {
+    "en": "All entities in your country",
+    "ur": "آپ کے ملک کے تمام ادارے",
+    "hi": "आपके देश की सभी इकाइयाँ",
+    "bn": "আপনার দেশের সব প্রতিষ্ঠান",
+    "fr": "Toutes les entités de votre pays"
+  },
+  "كل ما هنا بسعر صفر مقصود وموسوم — لا دفع ولا رسوم، والاستلام بالاتفاق المباشر في مكان عام. إعادة بيع ما تستلمه بالعطاء ممنوعة.": {
+    "en": "Everything here is intentionally priced at zero and labelled — no payment, no fees; pickup by direct agreement in a public place. Reselling what you receive as a giveaway is prohibited.",
+    "ur": "یہاں سب کچھ جان بوجھ کر صفر قیمت پر ہے اور نشان زد ہے — کوئی ادائیگی، کوئی فیس نہیں؛ عوامی جگہ پر براہ راست معاہدے سے وصولی۔ عطیے میں ملی چیز دوبارہ بیچنا ممنوع ہے۔",
+    "hi": "यहाँ सब कुछ जानबूझकर शून्य मूल्य पर है और चिह्नित है — कोई भुगतान नहीं, कोई शुल्क नहीं; सार्वजनिक स्थान पर सीधे समझौते से पिकअप। दान में मिली वस्तु पुनः बेचना प्रतिबंधित है।",
+    "bn": "এখানে সবকিছু ইচ্ছাকৃতভাবে শূন্য দামে এবং লেবেলযুক্ত — কোনো পেমেন্ট নেই, কোনো ফি নেই; পাবলিক স্থানে সরাসরি সম্মতিতে সংগ্রহ। উপহারে পাওয়া জিনিস পুনরায় বিক্রি নিষিদ্ধ।",
+    "fr": "Tout ici est intentionnellement à prix zéro et étiqueté — aucun paiement, aucun frais ; retrait par accord direct dans un lieu public. Revendre ce que vous recevez en don est interdit."
+  },
+  "كياناتي": {
+    "en": "My entities",
+    "ur": "میرے ادارے",
+    "hi": "मेरी इकाइयाँ",
+    "bn": "আমার প্রতিষ্ঠান",
+    "fr": "Mes entités"
+  },
+  "لا إعلانات مرتبطة بعد": {
+    "en": "No listings attached yet",
+    "ur": "ابھی کوئی اشتہار منسلک نہیں",
+    "hi": "अभी कोई विज्ञापन नहीं जुड़ा",
+    "bn": "এখনো কোনো বিজ্ঞাপন সংযুক্ত নেই",
+    "fr": "Aucune annonce associée pour l'instant"
+  },
+  "لا عطاءات متاحة حاليًا في دولتك": {
+    "en": "No giveaways available in your country right now",
+    "ur": "اس وقت آپ کے ملک میں کوئی عطیہ دستیاب نہیں",
+    "hi": "अभी आपके देश में कोई दान उपलब्ध नहीं",
+    "bn": "এখন আপনার দেশে কোনো উপহার নেই",
+    "fr": "Aucun don disponible dans votre pays pour le moment"
+  },
+  "لا كيانات بعد في دولتك": {
+    "en": "No entities in your country yet",
+    "ur": "آپ کے ملک میں ابھی کوئی ادارہ نہیں",
+    "hi": "आपके देश में अभी कोई इकाई नहीं",
+    "bn": "আপনার দেশে এখনো কোনো প্রতিষ্ঠান নেই",
+    "fr": "Aucune entité dans votre pays pour l'instant"
+  },
+  "متجر": {
+    "en": "Store",
+    "ur": "اسٹور",
+    "hi": "स्टोर",
+    "bn": "স্টোর",
+    "fr": "Boutique"
+  },
+  "مجاني بلا اشتراك": {
+    "en": "Free, no subscription",
+    "ur": "مفت، کوئی سبسکرپشن نہیں",
+    "hi": "मुफ़्त, कोई सदस्यता नहीं",
+    "bn": "বিনামূল্যে, সাবস্ক্রিপশন ছাড়া",
+    "fr": "Gratuit, sans abonnement"
+  },
+  "معرض": {
+    "en": "Showroom",
+    "ur": "شوروم",
+    "hi": "शोरूम",
+    "bn": "শোরুম",
+    "fr": "Showroom"
+  },
+  "معرّف المستخدم لدعوته": {
+    "en": "User ID to invite",
+    "ur": "دعوت کے لیے صارف کی شناخت",
+    "hi": "आमंत्रित करने के लिए उपयोगकर्ता ID",
+    "bn": "আমন্ত্রণের জন্য ব্যবহারকারীর ID",
+    "fr": "ID de l'utilisateur à inviter"
+  },
+  "من {n} محادثة": {
+    "en": "from {n} conversations",
+    "ur": "{n} گفتگوؤں سے",
+    "hi": "{n} वार्तालापों से",
+    "bn": "{n}টি কথোপকথন থেকে",
+    "fr": "sur {n} conversations"
+  },
+  "نوع الكيان": {
+    "en": "Entity type",
+    "ur": "ادارے کی قسم",
+    "hi": "इकाई का प्रकार",
+    "bn": "প্রতিষ্ঠানের ধরন",
+    "fr": "Type d'entité"
+  },
+  "نُشر اليوم": {
+    "en": "Listed today",
+    "ur": "آج شائع ہوا",
+    "hi": "आज प्रकाशित",
+    "bn": "আজ প্রকাশিত",
+    "fr": "Publiée aujourd'hui"
+  },
+  "وصف قصير": {
+    "en": "Short description",
+    "ur": "مختصر تفصیل",
+    "hi": "संक्षिप्त विवरण",
+    "bn": "সংক্ষিপ্ত বিবরণ",
+    "fr": "Courte description"
+  },
+  "وكالة": {
+    "en": "Agency",
+    "ur": "ایجنسی",
+    "hi": "एजेंसी",
+    "bn": "এজেন্সি",
+    "fr": "Agence"
+  },
+  "عطاء بسعر صفر مقصود — سيظهر في القسم المجاني": {
+    "en": "Giveaway at an intentional zero price — it will appear in the free section",
+    "ur": "جان بوجھ کر صفر قیمت پر عطیہ — مفت سیکشن میں ظاہر ہوگا",
+    "hi": "जानबूझकर शून्य मूल्य पर दान — मुफ़्त अनुभाग में दिखेगा",
+    "bn": "ইচ্ছাকৃত শূন্য দামে উপহার — বিনামূল্যের বিভাগে দেখাবে",
+    "fr": "Don à prix zéro intentionnel — il apparaîtra dans la section gratuite"
+  },
+  "نوع العطاء": {
+    "en": "Giveaway type",
+    "ur": "عطیے کی قسم",
+    "hi": "दान का प्रकार",
+    "bn": "উপহারের ধরন",
+    "fr": "Type de don"
+  },
+  "يحتاج إصلاحًا": {
+    "en": "Needs repair",
+    "ur": "مرمت درکار",
+    "hi": "मरम्मत चाहिए",
+    "bn": "মেরামত দরকার",
+    "fr": "Nécessite une réparation"
+  },
+  "أتعهد أن هذا عطاء مجاني كليًا بلا أي مقابل، وأن المستلم لن يعيد بيعه": {
+    "en": "I pledge this is a completely free giveaway with nothing in return, and the recipient will not resell it",
+    "ur": "میں عہد کرتا ہوں کہ یہ مکمل مفت عطیہ ہے بغیر کسی بدلے کے، اور وصول کنندہ اسے دوبارہ نہیں بیچے گا",
+    "hi": "मैं वचन देता हूँ कि यह पूरी तरह मुफ़्त दान है, बदले में कुछ नहीं, और प्राप्तकर्ता इसे पुनः नहीं बेचेगा",
+    "bn": "আমি অঙ্গীকার করছি এটি সম্পূর্ণ বিনামূল্যের উপহার, বিনিময়ে কিছু নয়, এবং গ্রহীতা এটি পুনরায় বিক্রি করবেন না",
+    "fr": "Je m'engage à ce que ce don soit entièrement gratuit, sans contrepartie, et que le destinataire ne le revendra pas"
+  },
+  "صفحة الكيان": {
+    "en": "Entity page",
+    "ur": "ادارے کا صفحہ",
+    "hi": "इकाई पृष्ठ",
+    "bn": "প্রতিষ্ঠানের পেজ",
+    "fr": "Page de l'entité"
+  },
+  "طلبات العطاء": {
+    "en": "Giveaway requests",
+    "ur": "عطیے کی درخواستیں",
+    "hi": "उपहार अनुरोध",
+    "bn": "উপহারের অনুরোধ",
+    "fr": "Demandes de don"
+  },
+  "معلّق": {
+    "en": "Pending",
+    "ur": "زیر التوا",
+    "hi": "लंबित",
+    "bn": "মুলতুবি",
+    "fr": "En attente"
+  },
+  "سجل التدقيق": {
+    "en": "Audit log",
+    "ur": "آڈٹ لاگ",
+    "hi": "ऑडिट लॉग",
+    "bn": "অডিট লগ",
+    "fr": "Journal d'audit"
+  },
+  "تعديل الكيان": {
+    "en": "Edit entity",
+    "ur": "ادارے میں ترمیم",
+    "hi": "इकाई संपादित करें",
+    "bn": "প্রতিষ্ঠান সম্পাদনা",
+    "fr": "Modifier l'entité"
+  },
+  "فصل الإعلان عن الكيان": {
+    "en": "Detach listing from entity",
+    "ur": "اشتہار ادارے سے الگ کریں",
+    "hi": "विज्ञापन इकाई से अलग करें",
+    "bn": "প্রতিষ্ঠান থেকে বিজ্ঞাপন আলাদা করুন",
+    "fr": "Détacher l'annonce de l'entité"
+  },
+  "لا طلبات عطاء بعد": {
+    "en": "No giveaway requests yet",
+    "ur": "ابھی عطیے کی کوئی درخواست نہیں",
+    "hi": "अभी कोई उपहार अनुरोध नहीं",
+    "bn": "এখনও উপহারের কোনো অনুরোধ নেই",
+    "fr": "Aucune demande de don pour l'instant"
+  },
+  "أنت المعطي": {
+    "en": "You are the giver",
+    "ur": "آپ دینے والے ہیں",
+    "hi": "आप दाता हैं",
+    "bn": "আপনি দাতা",
+    "fr": "Vous êtes le donateur"
+  },
+  "أنت المستلم": {
+    "en": "You are the recipient",
+    "ur": "آپ وصول کنندہ ہیں",
+    "hi": "आप प्राप्तकर्ता हैं",
+    "bn": "আপনি গ্রহীতা",
+    "fr": "Vous êtes le bénéficiaire"
+  },
+  "إيقاف الكيان مؤقتًا": {
+    "en": "Pause entity",
+    "ur": "ادارہ عارضی بند کریں",
+    "hi": "इकाई रोकें",
+    "bn": "প্রতিষ্ঠান সাময়িক বন্ধ করুন",
+    "fr": "Mettre l'entité en pause"
+  },
+  "استئناف الكيان": {
+    "en": "Resume entity",
+    "ur": "ادارہ دوبارہ شروع کریں",
+    "hi": "इकाई फिर शुरू करें",
+    "bn": "প্রতিষ্ঠান আবার চালু করুন",
+    "fr": "Réactiver l'entité"
+  },
+  "عرض سجل التدقيق": {
+    "en": "View audit log",
+    "ur": "آڈٹ لاگ دیکھیں",
+    "hi": "ऑडिट लॉग देखें",
+    "bn": "অডিট লগ দেখুন",
+    "fr": "Voir le journal d'audit"
+  },
+  "تم حسم الطلب": {
+    "en": "Request decided",
+    "ur": "درخواست کا فیصلہ ہو گیا",
+    "hi": "अनुरोध का निर्णय हो गया",
+    "bn": "অনুরোধের সিদ্ধান্ত হয়েছে",
+    "fr": "Demande traitée"
+  },
+  "وكيل الشراء": {
+    "en": "Buying agent",
+    "ur": "خریداری ایجنٹ",
+    "hi": "खरीद एजेंट",
+    "bn": "ক্রয় এজেন্ট",
+    "fr": "Agent d'achat"
+  },
+  "وكيل شراء آلي بقواعد عربية حتمية دون مفتاح ذكاء اصطناعي: ليس بائعًا ولا يرسل رسائل نيابة عنك.": {
+    "en": "Automated buying agent using deterministic Arabic rules with no AI key: it is not a seller and never messages on your behalf.",
+    "ur": "بغیر AI کلید کے متعین عربی قواعد والا خودکار خریداری ایجنٹ: یہ بیچنے والا نہیں اور آپ کی طرف سے پیغام نہیں بھیجتا۔",
+    "hi": "बिना AI कुंजी के निश्चित अरबी नियमों वाला स्वचालित खरीद एजेंट: यह विक्रेता नहीं है और आपकी ओर से संदेश नहीं भेजता।",
+    "bn": "AI কী ছাড়া নির্দিষ্ট আরবি নিয়মের স্বয়ংক্রিয় ক্রয় এজেন্ট: এটি বিক্রেতা নয় এবং আপনার পক্ষে বার্তা পাঠায় না।",
+    "fr": "Agent d'achat automatisé à règles arabes déterministes, sans clé IA : ce n'est pas un vendeur et il n'envoie jamais de message pour vous."
+  },
+  "صف ما تبحث عنه بكلماتك": {
+    "en": "Describe what you are looking for in your own words",
+    "ur": "اپنے الفاظ میں بتائیں کہ آپ کیا تلاش کر رہے ہیں",
+    "hi": "अपने शब्दों में बताएं कि आप क्या खोज रहे हैं",
+    "bn": "নিজের ভাষায় বলুন আপনি কী খুঁজছেন",
+    "fr": "Décrivez ce que vous cherchez avec vos mots"
+  },
+  "مثال: سيارة موديل 2020 فأحدث تحت 60 ألف في الرياض": {
+    "en": "Example: a 2020-or-newer car under 60 thousand in Riyadh",
+    "ur": "مثال: ریاض میں 60 ہزار سے کم 2020 یا نئی گاڑی",
+    "hi": "उदाहरण: रियाद में 60 हज़ार से कम 2020 या नई कार",
+    "bn": "উদাহরণ: রিয়াদে 60 হাজারের নিচে 2020 বা নতুন গাড়ি",
+    "fr": "Exemple : une voiture de 2020 ou plus récente à moins de 60 mille à Riyad"
+  },
+  "حوّل الوصف إلى فلاتر": {
+    "en": "Turn description into filters",
+    "ur": "تفصیل کو فلٹرز میں بدلیں",
+    "hi": "विवरण को फ़िल्टर में बदलें",
+    "bn": "বিবরণকে ফিল্টারে রূপান্তর করুন",
+    "fr": "Convertir la description en filtres"
+  },
+  "فلاتر قابلة للتعديل": {
+    "en": "Editable filters",
+    "ur": "قابلِ ترمیم فلٹرز",
+    "hi": "संपादन योग्य फ़िल्टर",
+    "bn": "সম্পাদনযোগ্য ফিল্টার",
+    "fr": "Filtres modifiables"
+  },
+  "الترتيب": {
+    "en": "Sort",
+    "ur": "ترتیب",
+    "hi": "क्रमबद्ध करें",
+    "bn": "সাজানো",
+    "fr": "Tri"
+  },
+  "أقل سعر": {
+    "en": "Minimum price",
+    "ur": "کم از کم قیمت",
+    "hi": "न्यूनतम कीमत",
+    "bn": "সর্বনিম্ন দাম",
+    "fr": "Prix minimum"
+  },
+  "سنة الصنع من": {
+    "en": "Year from",
+    "ur": "سال سے",
+    "hi": "वर्ष से",
+    "bn": "সাল থেকে",
+    "fr": "Année à partir de"
+  },
+  "الممشى حتى (كم)": {
+    "en": "Mileage up to (km)",
+    "ur": "مائلیج زیادہ سے زیادہ (کلومیٹر)",
+    "hi": "माइलेज अधिकतम (किमी)",
+    "bn": "মাইলেজ সর্বোচ্চ (কিমি)",
+    "fr": "Kilométrage maximum (km)"
+  },
+  "عدد الغرف من": {
+    "en": "Rooms from",
+    "ur": "کمروں کی تعداد سے",
+    "hi": "कमरे से",
+    "bn": "রুম থেকে",
+    "fr": "Pièces à partir de"
+  },
+  "بائع موثق فقط": {
+    "en": "Verified sellers only",
+    "ur": "صرف تصدیق شدہ بیچنے والے",
+    "hi": "केवल सत्यापित विक्रेता",
+    "bn": "শুধুমাত্র যাচাইকৃত বিক্রেতা",
+    "fr": "Vendeurs vérifiés uniquement"
+  },
+  "بصور فقط": {
+    "en": "With photos only",
+    "ur": "صرف تصاویر کے ساتھ",
+    "hi": "केवल तस्वीरों के साथ",
+    "bn": "শুধুমাত্র ছবিসহ",
+    "fr": "Avec photos uniquement"
+  },
+  "ابحث بهذه الفلاتر": {
+    "en": "Search with these filters",
+    "ur": "ان فلٹرز سے تلاش کریں",
+    "hi": "इन फ़िल्टरों से खोजें",
+    "bn": "এই ফিল্টার দিয়ে খুঁজুন",
+    "fr": "Rechercher avec ces filtres"
+  },
+  "قارن": {
+    "en": "Compare",
+    "ur": "موازنہ کریں",
+    "hi": "तुलना करें",
+    "bn": "তুলনা করুন",
+    "fr": "Comparer"
+  },
+  "مسودة رسالة للبائع": {
+    "en": "Draft message to seller",
+    "ur": "بیچنے والے کے لیے پیغام کا مسودہ",
+    "hi": "विक्रेता के लिए संदेश ड्राफ्ट",
+    "bn": "বিক্রেতার জন্য বার্তার খসড়া",
+    "fr": "Brouillon de message au vendeur"
+  },
+  "نقاط القواعد": {
+    "en": "Rule points",
+    "ur": "قواعد کے پوائنٹس",
+    "hi": "नियम अंक",
+    "bn": "নিয়ম পয়েন্ট",
+    "fr": "Points de règles"
+  },
+  "مسودة رسالة — لن تُرسل تلقائيًا": {
+    "en": "Message draft — never sent automatically",
+    "ur": "پیغام کا مسودہ — خودکار طور پر نہیں بھیجا جائے گا",
+    "hi": "संदेश ड्राफ्ट — स्वतः नहीं भेजा जाएगा",
+    "bn": "বার্তার খসড়া — স্বয়ংক্রিয়ভাবে পাঠানো হবে না",
+    "fr": "Brouillon de message — jamais envoyé automatiquement"
+  },
   "اسم الشركة": {
     "en": "Company name",
     "fr": "Nom de l'entreprise",
@@ -30679,306 +31281,5 @@
     "ur": "حذف شدہ",
     "hi": "हटाए गए",
     "bn": "মুছে ফেলা"
-  },
-  "اتصال ضعيف — فعّلنا توفير البيانات وتأجيل الرفع الثقيل": {
-    "en": "Weak connection — data saver on, heavy uploads deferred",
-    "ur": "کمزور کنکشن — ڈیٹا سیور آن ہے، بھاری اپ لوڈ مؤخر",
-    "hi": "कमज़ोर कनेक्शन — डेटा सेवर चालू, भारी अपलोड टाले गए",
-    "bn": "দুর্বল সংযোগ — ডেটা সেভার চালু, ভারী আপলোড স্থগিত",
-    "fr": "Connexion faible — économiseur de données activé, envois lourds reportés"
-  },
-  "جارٍ مزامنة {n} عنصر…": {
-    "en": "Syncing {n} item(s)…",
-    "ur": "{n} آئٹم ہم آہنگ ہو رہے ہیں…",
-    "hi": "{n} आइटम सिंक हो रहे हैं…",
-    "bn": "{n}টি আইটেম সিঙ্ক হচ্ছে…",
-    "fr": "Synchronisation de {n} élément(s)…"
-  },
-  "بانتظار المزامنة: {n} عنصر": {
-    "en": "Waiting to sync: {n} item(s)",
-    "ur": "ہم آہنگی کے منتظر: {n} آئٹم",
-    "hi": "सिंक की प्रतीक्षा: {n} आइटम",
-    "bn": "সিঙ্কের অপেক্ষায়: {n}টি আইটেম",
-    "fr": "En attente de synchronisation : {n} élément(s)"
-  },
-  "تعذّر إرسال {n} عنصر — راجعه وأعد المحاولة أو احذفه": {
-    "en": "{n} item(s) could not be sent — retry or delete",
-    "ur": "{n} آئٹم نہیں بھیجے جا سکے — دوبارہ کوشش کریں یا حذف کریں",
-    "hi": "{n} आइटम नहीं भेजे जा सके — फिर कोशिश करें या हटाएँ",
-    "bn": "{n}টি আইটেম পাঠানো যায়নি — আবার চেষ্টা করুন বা মুছুন",
-    "fr": "{n} élément(s) n'ont pas pu être envoyés — réessayez ou supprimez"
-  },
-  "مساحة التخزين ممتلئة — لم يُحفظ آخر عنصر على الجهاز": {
-    "en": "Storage is full — the last item was not saved on this device",
-    "ur": "اسٹوریج بھری ہوئی ہے — آخری آئٹم اس ڈیوائس پر محفوظ نہیں ہوا",
-    "hi": "स्टोरेज भर गया है — आखिरी आइटम इस डिवाइस पर सेव नहीं हुआ",
-    "bn": "স্টোরেজ পূর্ণ — শেষ আইটেমটি এই ডিভাইসে সংরক্ষিত হয়নি",
-    "fr": "Stockage plein — le dernier élément n'a pas été enregistré sur cet appareil"
-  },
-  "مزامنة الآن": {
-    "en": "Sync now",
-    "ur": "ابھی ہم آہنگ کریں",
-    "hi": "अभी सिंक करें",
-    "bn": "এখনই সিঙ্ক করুন",
-    "fr": "Synchroniser"
-  },
-  "حُفظ على الجهاز وسيُرسل عند عودة الاتصال": {
-    "en": "Saved on this device; will send when connection returns",
-    "ur": "اس ڈیوائس پر محفوظ ہے؛ کنکشن واپس آنے پر بھیجا جائے گا",
-    "hi": "इस डिवाइस पर सेव है; कनेक्शन लौटने पर भेजा जाएगा",
-    "bn": "এই ডিভাইসে সংরক্ষিত; সংযোগ ফিরলে পাঠানো হবে",
-    "fr": "Enregistré sur cet appareil ; envoi dès le retour de la connexion"
-  },
-  "آخر تحديث: {n}": {
-    "en": "Last updated: {n}",
-    "ur": "آخری تازہ کاری: {n}",
-    "hi": "अंतिम अपडेट: {n}",
-    "bn": "সর্বশেষ হালনাগাদ: {n}",
-    "fr": "Dernière mise à jour : {n}"
-  },
-  "توفير البيانات": {
-    "en": "Data saver",
-    "ur": "ڈیٹا سیور",
-    "hi": "डेटा सेवर",
-    "bn": "ডেটা সেভার",
-    "fr": "Économiseur de données"
-  },
-  "سيارتك الحالية": {
-    "en": "Your current car",
-    "ur": "آپ کی موجودہ گاڑی",
-    "hi": "आपकी वर्तमान कार",
-    "bn": "আপনার বর্তমান গাড়ি",
-    "fr": "Votre voiture actuelle"
-  },
-  "كن أول من يعلن في مدينتك": {
-    "en": "Be the first to post in your city",
-    "ur": "اپنے شہر میں سب سے پہلے اشتہار لگائیں",
-    "hi": "अपने शहर में सबसे पहले विज्ञापन डालें",
-    "bn": "আপনার শহরে প্রথম বিজ্ঞাপন দিন",
-    "fr": "Soyez le premier à publier dans votre ville"
-  },
-  "أضف إعلانك": {
-    "en": "Add your listing",
-    "ur": "اپنا اشتہار شامل کریں",
-    "hi": "अपना विज्ञापन जोड़ें",
-    "bn": "আপনার বিজ্ঞাপন যোগ করুন",
-    "fr": "Ajoutez votre annonce"
-  },
-  "المزادات": {
-    "en": "Auctions",
-    "ur": "نیلامیاں",
-    "hi": "नीलामी",
-    "bn": "নিলাম",
-    "fr": "Enchères"
-  },
-  "الخريطة": {
-    "en": "Map",
-    "ur": "نقشہ",
-    "hi": "नक्शा",
-    "bn": "মানচিত্র",
-    "fr": "Carte"
-  },
-  "أضف": {
-    "en": "Add",
-    "ur": "شامل کریں",
-    "hi": "जोड़ें",
-    "bn": "যোগ করুন",
-    "fr": "Ajouter"
-  },
-  "الشريحة": {
-    "en": "Slide",
-    "ur": "سلائیڈ",
-    "hi": "स्लाइड",
-    "bn": "স্লাইড",
-    "fr": "Diapositive"
-  },
-  "عرض شبكة": {
-    "en": "Grid view",
-    "ur": "گرڈ منظر",
-    "hi": "ग्रिड दृश्य",
-    "bn": "গ্রিড ভিউ",
-    "fr": "Vue grille"
-  },
-  "عرض قائمة": {
-    "en": "List view",
-    "ur": "فہرست منظر",
-    "hi": "सूची दृश्य",
-    "bn": "তালিকা ভিউ",
-    "fr": "Vue liste"
-  },
-  "تطبيق الفلاتر": {
-    "en": "Apply filters",
-    "ur": "فلٹرز لاگو کریں",
-    "hi": "फ़िल्टर लागू करें",
-    "bn": "ফিল্টার প্রয়োগ করুন",
-    "fr": "Appliquer les filtres"
-  },
-  "الأعلى خصمًا": {
-    "en": "Highest discount",
-    "ur": "سب سے زیادہ رعایت",
-    "hi": "सबसे अधिक छूट",
-    "bn": "সর্বোচ্চ ছাড়",
-    "fr": "Plus grosse remise"
-  },
-  "الأكبر توفيرًا": {
-    "en": "Biggest savings",
-    "ur": "سب سے زیادہ بچت",
-    "hi": "सबसे बड़ी बचत",
-    "bn": "সবচেয়ে বড় সাশ্রয়",
-    "fr": "Plus grosses économies"
-  },
-  "الصورة السابقة": {
-    "en": "Previous image",
-    "ur": "پچھلی تصویر",
-    "hi": "पिछली छवि",
-    "bn": "আগের ছবি",
-    "fr": "Image précédente"
-  },
-  "الصورة التالية": {
-    "en": "Next image",
-    "ur": "اگلی تصویر",
-    "hi": "अगली छवि",
-    "bn": "পরের ছবি",
-    "fr": "Image suivante"
-  },
-  "نتيجة": {
-    "en": "results",
-    "ur": "نتائج",
-    "hi": "परिणाम",
-    "bn": "ফলাফল",
-    "fr": "résultats"
-  },
-  "تعذر تحديث المفضلة، حاول مرة أخرى": {
-    "en": "Could not update favorites, please try again",
-    "ur": "پسندیدہ اپ ڈیٹ نہیں ہو سکا، دوبارہ کوشش کریں",
-    "hi": "पसंदीदा अपडेट नहीं हो सका, फिर से प्रयास करें",
-    "bn": "পছন্দ আপডেট করা যায়নি, আবার চেষ্টা করুন",
-    "fr": "Impossible de mettre à jour les favoris, réessayez"
-  },
-  "تم تفعيل تنبيه الأسعار. ستتلقى إشعاراً عند تخفيض السعر.": {
-    "en": "Price alert enabled. You will be notified when the price drops.",
-    "ur": "قیمت الرٹ فعال ہو گیا۔ قیمت کم ہونے پر آپ کو اطلاع ملے گی۔",
-    "hi": "मूल्य अलर्ट चालू हो गया। कीमत घटने पर आपको सूचना मिलेगी।",
-    "bn": "মূল্য সতর্কতা চালু হয়েছে। দাম কমলে আপনাকে জানানো হবে।",
-    "fr": "Alerte prix activée. Vous serez averti en cas de baisse."
-  },
-  "تم تحديد الإعلان كمباع. شكراً لاستخدامك شاري!": {
-    "en": "Listing marked as sold. Thanks for using Shaary!",
-    "ur": "اشتہار فروخت شدہ نشان زد ہو گیا۔ شاری استعمال کرنے کا شکریہ!",
-    "hi": "विज्ञापन बिका हुआ चिह्नित हो गया। शारी उपयोग करने के लिए धन्यवाद!",
-    "bn": "বিজ্ঞাপন বিক্রিত হিসেবে চিহ্নিত হয়েছে। শারি ব্যবহারের জন্য ধন্যবাদ!",
-    "fr": "Annonce marquée comme vendue. Merci d'utiliser Shaary !"
-  },
-  "شكراً، نتمنى لك بيعاً موفقاً دائماً!": {
-    "en": "Thank you, wishing you successful sales always!",
-    "ur": "شکریہ، ہمیشہ کامیاب فروخت کی خواہش!",
-    "hi": "धन्यवाद, हमेशा सफल बिक्री की शुभकामनाएँ!",
-    "bn": "ধন্যবাদ, সবসময় সফল বিক্রয়ের শুভেচ্ছা!",
-    "fr": "Merci, nous vous souhaitons toujours de bonnes ventes !"
-  },
-  "تم استئناف الإعلان": {
-    "en": "Listing resumed",
-    "ur": "اشتہار دوبارہ شروع ہو گیا",
-    "hi": "विज्ञापन फिर से शुरू हो गया",
-    "bn": "বিজ্ঞাপন আবার চালু হয়েছে",
-    "fr": "Annonce reprise"
-  },
-  "تم إيقاف الإعلان مؤقتاً": {
-    "en": "Listing paused",
-    "ur": "اشتہار عارضی طور پر روک دیا گیا",
-    "hi": "विज्ञापन अस्थायी रूप से रोका गया",
-    "bn": "বিজ্ঞাপন সাময়িকভাবে বন্ধ করা হয়েছে",
-    "fr": "Annonce mise en pause"
-  },
-  "تم نسخ رابط الإعلان": {
-    "en": "Listing link copied",
-    "ur": "اشتہار کا لنک کاپی ہو گیا",
-    "hi": "विज्ञापन लिंक कॉपी हो गया",
-    "bn": "বিজ্ঞাপনের লিঙ্ক কপি হয়েছে",
-    "fr": "Lien de l'annonce copié"
-  },
-  "أدخل سعرًا صحيحًا أكبر من صفر": {
-    "en": "Enter a valid price greater than zero",
-    "ur": "صفر سے زیادہ درست قیمت درج کریں",
-    "hi": "शून्य से अधिक सही कीमत डालें",
-    "bn": "শূন্যের বেশি সঠিক দাম দিন",
-    "fr": "Saisissez un prix valide supérieur à zéro"
-  },
-  "تصفح الإعلانات": {
-    "en": "Browse listings",
-    "ur": "اشتہارات دیکھیں",
-    "hi": "विज्ञापन देखें",
-    "bn": "বিজ্ঞাপন দেখুন",
-    "fr": "Parcourir les annonces"
-  },
-  "تعذر تحميل المحادثات": {
-    "en": "Could not load conversations",
-    "ur": "گفتگو لوڈ نہیں ہو سکی",
-    "hi": "बातचीत लोड नहीं हो सकी",
-    "bn": "কথোপকথন লোড করা যায়নি",
-    "fr": "Impossible de charger les conversations"
-  },
-  "تعذّر الاتصال بخدمة الموقع. حاول لاحقاً.": {
-    "en": "Could not reach the location service. Try again later.",
-    "ur": "مقام کی سروس سے رابطہ نہیں ہو سکا۔ بعد میں کوشش کریں۔",
-    "hi": "स्थान सेवा से संपर्क नहीं हो सका। बाद में प्रयास करें।",
-    "bn": "অবস্থান পরিষেবার সাথে যোগাযোগ করা যায়নি। পরে চেষ্টা করুন।",
-    "fr": "Impossible de joindre le service de localisation. Réessayez plus tard."
-  },
-  "تعذّر الوصول للموقع. تأكد من تفعيل GPS.": {
-    "en": "Could not access your location. Make sure GPS is on.",
-    "ur": "آپ کے مقام تک رسائی نہیں ہو سکی۔ GPS آن ہونے کی تصدیق کریں۔",
-    "hi": "आपके स्थान तक पहुँच नहीं हो सकी। GPS चालू होना सुनिश्चित करें।",
-    "bn": "আপনার অবস্থানে পৌঁছানো যায়নি। GPS চালু আছে কিনা নিশ্চিত করুন।",
-    "fr": "Impossible d'accéder à votre position. Vérifiez que le GPS est activé."
-  },
-  "تعذّر تحديد المدينة من موقعك. اختر يدوياً من القائمة.": {
-    "en": "Could not determine the city from your location. Choose manually from the list.",
-    "ur": "آپ کے مقام سے شہر معلوم نہیں ہو سکا۔ فہرست سے خود منتخب کریں۔",
-    "hi": "आपके स्थान से शहर पता नहीं चल सका। सूची से स्वयं चुनें।",
-    "bn": "আপনার অবস্থান থেকে শহর জানা যায়নি। তালিকা থেকে নিজে বেছে নিন।",
-    "fr": "Impossible de déterminer la ville depuis votre position. Choisissez-la manuellement dans la liste."
-  },
-  "تم تحديد الموقع": {
-    "en": "Location set",
-    "ur": "مقام مقرر ہو گیا",
-    "hi": "स्थान तय हो गया",
-    "bn": "অবস্থান নির্ধারিত হয়েছে",
-    "fr": "Position définie"
-  },
-  "تم تغيير كلمة المرور بنجاح! جاري تحويلك...": {
-    "en": "Password changed successfully! Redirecting you...",
-    "ur": "پاس ورڈ کامیابی سے بدل گیا! آپ کو منتقل کیا جا رہا ہے...",
-    "hi": "पासवर्ड सफलतापूर्वक बदल गया! आपको भेजा जा रहा है...",
-    "bn": "পাসওয়ার্ড সফলভাবে বদলানো হয়েছে! আপনাকে পাঠানো হচ্ছে...",
-    "fr": "Mot de passe modifié avec succès ! Redirection en cours..."
-  },
-  "خطوات إضافة الإعلان": {
-    "en": "Steps to post a listing",
-    "ur": "اشتہار لگانے کے مراحل",
-    "hi": "विज्ञापन लगाने के चरण",
-    "bn": "বিজ্ঞাপন দেওয়ার ধাপসমূহ",
-    "fr": "Étapes pour publier une annonce"
-  },
-  "رفضت الإذن للوصول للموقع. فعّل الموقع من إعدادات المتصفح ثم حاول مرة أخرى.": {
-    "en": "You denied location access. Enable location in your browser settings, then try again.",
-    "ur": "آپ نے مقام کی رسائی سے انکار کیا۔ براؤزر کی ترتیبات میں مقام فعال کریں، پھر دوبارہ کوشش کریں۔",
-    "hi": "आपने स्थान की अनुमति नहीं दी। ब्राउज़र सेटिंग में स्थान चालू करें, फिर फिर प्रयास करें।",
-    "bn": "আপনি অবস্থানের অনুমতি দেননি। ব্রাউজার সেটিংসে অবস্থান চালু করে আবার চেষ্টা করুন।",
-    "fr": "Vous avez refusé l'accès à la position. Activez la localisation dans les réglages du navigateur, puis réessayez."
-  },
-  "مرحباً بعودتك": {
-    "en": "Welcome back",
-    "ur": "واپسی پر خوش آمدید",
-    "hi": "वापसी पर स्वागत है",
-    "bn": "ফিরে আসায় স্বাগতম",
-    "fr": "Bon retour"
-  },
-  "موقعك خارج المنطقة المدعومة (الخليج + مصر). يرجى اختيار المدينة يدوياً.": {
-    "en": "Your location is outside the supported region (Gulf + Egypt). Please choose the city manually.",
-    "ur": "آپ کا مقام معاون علاقے (خلیج + مصر) سے باہر ہے۔ براہ کرم شہر خود منتخب کریں۔",
-    "hi": "आपका स्थान समर्थित क्षेत्र (खाड़ी + मिस्र) से बाहर है। कृपया शहर स्वयं चुनें।",
-    "bn": "আপনার অবস্থান সমর্থিত অঞ্চলের (উপসাগর + মিশর) বাইরে। অনুগ্রহ করে শহর নিজে বেছে নিন।",
-    "fr": "Votre position est hors de la zone prise en charge (Golfe + Égypte). Veuillez choisir la ville manuellement."
   }
 }

@@ -12,7 +12,7 @@ import ImageViewer from "@/components/ImageViewer";
 import VoiceCallModal from "@/components/VoiceCallModal";
 import { BlockStatusBanner, BlockToggleButton, ReportUserButton } from "@/components/account/AccountPanels";
 import ReportDialog from "@/components/ReportDialog";
-import ChatSafetyBanner, { ChatBlockedNotice, parseChatBlocked as rawParseChatBlocked } from "@/components/ChatSafetyBanner";
+import ChatSafetyBanner, { ChatSafetyNote, ChatBlockedNotice, parseChatBlocked as rawParseChatBlocked } from "@/components/ChatSafetyBanner";
 import SafetyNotice from "@/components/SafetyNotice";
 import { Skeleton, ErrorState } from "@/components/ui";
 import { ViewingProposeDialog } from "@/components/listings/TrustBits";
@@ -1824,6 +1824,7 @@ export default function ChatPage() {
                                 </div>
                             )}
                             <div className="px-3 pt-3 space-y-2"><BlockStatusBanner userId={activeOther.id} onStatus={(v) => setPeerBlocked(v === true)} /><div className="flex flex-wrap gap-2"><BlockToggleButton userId={activeOther.id} /><ReportUserButton userId={activeOther.id} /></div></div>
+                            <ChatSafetyNote />
                             <ChatSafetyBanner messages={messages} currentUserId={user.id} />
                             <ChatBlockedNotice blocked={chatBlocked ? chatBlocked.verdict : null} draftText={chatBlocked ? chatBlocked.draft : ""} receiverId={activeOther.id} onDismiss={() => setChatBlocked(null)} />
                             {guardian && (

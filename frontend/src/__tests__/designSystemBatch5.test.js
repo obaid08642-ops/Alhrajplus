@@ -46,8 +46,8 @@ describe("shaary identity batch 5 (rest + admin, whole-project sweep)", () => {
         const pages = fs.readdirSync(path.join(root, "frontend/src/pages")).filter((f) => f.endsWith(".js"));
         const screens = fs.readdirSync(path.join(root, "mobile/src/screens")).filter((f) => f.endsWith(".js"));
         const admin = fs.readdirSync(path.join(root, "frontend/src/components/admin")).filter((f) => f.endsWith(".js"));
-        expect(pages.length).toBe(40);
-        expect(screens.length).toBe(31);
+        expect(pages.length).toBe(43); // +3 phase5-7 pages (adjacent/buying-agent/free-section/entities merged in)
+        expect(screens.length).toBe(33); // +2 phase7 screens (buying agent, free growth)
         expect(admin.length).toBe(35);
         for (const f of pages) expect(ALL).toContain(`frontend/src/pages/${f}`);
         for (const f of screens) expect(ALL).toContain(`mobile/src/screens/${f}`);

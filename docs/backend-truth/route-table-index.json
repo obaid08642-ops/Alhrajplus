@@ -2,8 +2,8 @@
  "generated_by": "tools/route_table_index.py (S24/U-101)",
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
-  "routes": 636,
-  "tables": 170,
+  "routes": 656,
+  "tables": 174,
   "orphans": 0
  },
  "routes": [
@@ -1305,6 +1305,72 @@
    "owner": "ai-assist",
    "sources": [
     "phase4-assist.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/buying-agent/compare",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-084",
+   "owner": "buying-agent",
+   "sources": [
+    "buying-agent-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/buying-agent/draft-message",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-084",
+   "owner": "buying-agent",
+   "sources": [
+    "buying-agent-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/buying-agent/parse",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-084",
+   "owner": "buying-agent",
+   "sources": [
+    "buying-agent-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/buying-agent/sectors/cars",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-084",
+   "owner": "buying-agent",
+   "sources": [
+    "buying-agent-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/buying-agent/sectors/jobs",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-084",
+   "owner": "buying-agent",
+   "sources": [
+    "buying-agent-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ai/buying-agent/sectors/realestate",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-084",
+   "owner": "buying-agent",
+   "sources": [
+    "buying-agent-routes.ts"
    ]
   },
   {
@@ -3057,6 +3123,17 @@
    ]
   },
   {
+   "path": "/api/free-section",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-083",
+   "owner": "free-section",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
    "path": "/api/geo/detect-country",
    "methods": [
     "GET"
@@ -3076,6 +3153,28 @@
    "owner": "locations",
    "sources": [
     "discovery-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/giveaway/claims/mine",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-083",
+   "owner": "free-section",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/giveaway/claims/{}/decide",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-083",
+   "owner": "free-section",
+   "sources": [
+    "s32b-free-routes.ts"
    ]
   },
   {
@@ -3326,7 +3425,8 @@
    "owner": "listings",
    "sources": [
     "index.ts",
-    "listings-routes.ts"
+    "listings-routes.ts",
+    "s32b-free-routes.ts"
    ]
   },
   {
@@ -3710,6 +3810,17 @@
    ]
   },
   {
+   "path": "/api/listings/{}/giveaway/claim",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-083",
+   "owner": "free-section",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
    "path": "/api/listings/{}/haggle-rule",
    "methods": [],
    "item": "U-037",
@@ -3754,6 +3865,17 @@
    "owner": "listings",
    "sources": [
     "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/meetup-checklist",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-083",
+   "owner": "meetup-checklist",
+   "sources": [
+    "s32b-free-routes.ts"
    ]
   },
   {
@@ -4963,6 +5085,97 @@
    ]
   },
   {
+   "path": "/api/seller-entities",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "item": "U-082",
+   "owner": "free-entities",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-entities/mine",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-082",
+   "owner": "free-entities",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-entities/{}",
+   "methods": [
+    "GET",
+    "PATCH"
+   ],
+   "item": "U-082",
+   "owner": "free-entities",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-entities/{}/audit",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-082",
+   "owner": "free-entities",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-entities/{}/listings/{}",
+   "methods": [
+    "DELETE",
+    "POST"
+   ],
+   "item": "U-082",
+   "owner": "free-entities",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-entities/{}/members",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-082",
+   "owner": "free-entities",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-entities/{}/members/me/respond",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-082",
+   "owner": "free-entities",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/seller-entities/{}/members/{}",
+   "methods": [
+    "DELETE"
+   ],
+   "item": "U-082",
+   "owner": "free-entities",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
    "path": "/api/seller-offers",
    "methods": [],
    "item": "U-039",
@@ -6066,6 +6279,17 @@
    ]
   },
   {
+   "path": "/api/viewings/meeting-points",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-083",
+   "owner": "meetup-checklist",
+   "sources": [
+    "s32b-free-routes.ts"
+   ]
+  },
+  {
    "path": "/api/viewings/mine",
    "methods": [],
    "item": "U-039",
@@ -6951,6 +7175,13 @@
    "created_in": "0019_phase5_trust.sql"
   },
   {
+   "table": "giveaway_claims",
+   "item": "U-083",
+   "owner": "free-section",
+   "retention": "content",
+   "created_in": "0068_s32b_giveaway_claim_decide.sql"
+  },
+  {
    "table": "haggle_events",
    "item": "U-092",
    "owner": "ops-analytics",
@@ -7488,6 +7719,27 @@
    "owner": "seller",
    "retention": "account",
    "created_in": "0011_phase2_groupc.sql"
+  },
+  {
+   "table": "seller_entities",
+   "item": "U-082",
+   "owner": "free-entities",
+   "retention": "account",
+   "created_in": "0067_s32b_free_entities_giveaway.sql"
+  },
+  {
+   "table": "seller_entity_audit",
+   "item": "U-082",
+   "owner": "free-entities",
+   "retention": "audit",
+   "created_in": "0067_s32b_free_entities_giveaway.sql"
+  },
+  {
+   "table": "seller_entity_members",
+   "item": "U-082",
+   "owner": "free-entities",
+   "retention": "account",
+   "created_in": "0067_s32b_free_entities_giveaway.sql"
   },
   {
    "table": "seller_events",
