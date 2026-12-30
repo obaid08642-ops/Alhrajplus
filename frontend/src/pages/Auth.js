@@ -248,6 +248,7 @@ function SocialLoginButtons({ cap }) {
             nav(postAuthDestination(returnTo, result));
         } catch (e) {
             if (tab) { try { tab.close(); } catch (_) {} }
+            if (get(e, "appealUrl") === "/ban-appeal") { nav("/ban-appeal"); return; }
             toast.error(errMsg(e) || tr("تعذر بدء تسجيل الدخول بتيليجرام"));
         } finally {
             oauthRef.current = false;
@@ -363,6 +364,7 @@ export function LoginPage() {
     const [password, setPassword] = useState("");
     const [showPw, setShowPw] = useState(false);
     const [err, setErr] = useState("");
+    const [showAppealLink, setShowAppealLink] = useState(false);
     const [busy, setBusy] = useState(false);
     const [mfaCode, setMfaCode] = useState("");
     // Email OTP is the working sign-in while the Worker runs
@@ -431,7 +433,7 @@ export function LoginPage() {
         try {
             const result = await verifyEmailOtp(safeEmail(safeEmailInput), safeOtpCode, safeOtpCountry);
             if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result));
-        } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
+        } catch (e) { setErr(errMsg(e)); setShowAppealLink(get(e, "appealUrl") === "/ban-appeal"); } finally { setBusy(false); submitRef.current = false; }
     };
     const submitMfa = async (e) => {
         prevent(e);
@@ -457,7 +459,7 @@ export function LoginPage() {
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("login")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("مرحباً بعودتك 👋")}</p>
 
-                {(safeErr || callbackError) && <div data-testid="login-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr || tr(callbackErrorKey(callbackError))}</div>}
+                {(safeErr || callbackError) && <div data-testid="login-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr || tr(callbackErrorKey(callbackError))}{showAppealLink && <> <Link to="/ban-appeal" data-testid="ban-appeal-link" className="font-bold underline">{tr("استئناف حظر الحساب")}</Link></>}</div>}
                 <CapabilitiesNotice failed={capFailed} retry={retryCap} />
                 {cap.loaded && !anySignIn(cap) && <div data-testid="no-signin-methods" className="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300/40 p-3 text-sm text-[var(--text)] font-arabic-body mb-4">{tr("لا توجد وسيلة دخول مهيأة حالياً. حاول لاحقاً أو تواصل مع الدعم.")}</div>}
 

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import * as Linking from "expo-linking";
-import api, { saveToken, clearToken, syncProfileLanguage, hasStoredSession } from "./api";
+import api, { saveToken, clearToken, syncProfileLanguage, hasStoredSession, saveBanAppealToken } from "./api";
 import { currentLang } from "./I18nContext";
 import { unregisterForNotifications } from "./notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -309,11 +309,25 @@ export function AuthProvider(props) {
             throw new Error("invalid_otp_code");
         }
         const country = await otpCountry();
-        const response = await api.post("/auth/otp/verify", {
-            channel: "email", identifier, code: cleanCode, purpose: "login",
-            platform: Platform.OS === "ios" ? "ios" : "android",
-            ...(country ? { country } : {}),
-        });
+        let response;
+        try {
+            response = await api.post("/auth/otp/verify", {
+                channel: "email", identifier, code: cleanCode, purpose: "login",
+                platform: Platform.OS === "ios" ? "ios" : "android",
+                ...(country ? { country } : {}),
+            });
+        } catch (e) {
+            // S13: identity proven but account banned/suspended — keep
+            // only the appeal-scoped token (secure storage), no session.
+            const appealToken = safeGet(safeGet(safeGet(e, "response"), "data"), "appeal_token");
+            if (typeof appealToken === "string" && appealToken.length <= 4096
+                && await saveBanAppealToken(appealToken)) {
+                const err = new Error("account_not_active");
+                err.appealUrl = "/ban-appeal";
+                throw err;
+            }
+            throw e;
+        }
         return applyAuthResponse(response);
     });
     const register = (payload) => guard("register", async () => {

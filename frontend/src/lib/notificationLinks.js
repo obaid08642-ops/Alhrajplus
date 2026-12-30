@@ -6,6 +6,16 @@ const LISTING_TYPES = new Set([
   "new_listing", "moderation_flagged", "ai_moderation_flagged",
   "seller_offer_update", "listing_question", "question_answered",
   "question_rejected", "listing_comment", "comment_rejected", "job_application", "job_application_update",
+  "comment_new", "listing_question_new", "listing_question_answered",
+  "listing_question_answer", "category_new_listing", "category_new",
+  "price_alert", "saved_search_match", "wanted_match", "haggle_counter",
+  "haggle_declined", "offer_accepted", "offer_rejected", "offer_counter",
+  "offer_auto_rejected", "auction_buy_now", "auction_buy_now_seller",
+  "auction_buy_now_loser", "listing_appeal_decided", "listing_stale_price",
+  "listing_reconfirm_due", "listing_reconfirm_expired",
+  "price_drop_schedule", "viewed_bought_found", "car_document_expiring",
+  "car_document_expired", "car_document_expiry", "job_application_new",
+  "job_application_status",
 ]);
 
 import { SITE_URL, OWN_HOSTS } from "./siteConfig";
@@ -154,7 +164,19 @@ export function notificationUrl(notification) {
     explicit = internalize(candidate);
     if (explicit) break;
   }
+  const ticketIdEarly = firstId(
+    readGuarded(data, "ticket_id"), readGuarded(data, "ticketId"),
+    readGuarded(notification, "ticket_id"),
+    readGuarded(data, "entity") === "support_ticket"
+      ? readGuarded(data, "entity_id") : null,
+  );
   if (explicit) {
+    // S13: a support tap opens THAT ticket, never the list. Legacy
+    // payloads stored '/support' while carrying ticket_id in data.
+    if ((explicit === "/support" || explicit.startsWith("/support?")) &&
+        ticketIdEarly) {
+      return `/support/${encodeURIComponent(ticketIdEarly)}`;
+    }
     // Legacy backend deep links (/chat/<convoId>, /sell?..,
     // /admin/listings/<id>) name routes the SPA never had; heal
     // them here so stored inbox rows and old push payloads land
@@ -235,6 +257,43 @@ export function notificationUrl(notification) {
        "verification_approved", "verification_rejected",
        "account_unbanned"].includes(type)) {
     return "/profile";
+  }
+  if (["support_reply", "support_ticket_new", "support_ticket_escalated",
+       "support_ticket_assigned", "support_user_reply"].includes(type)) {
+    if (ticketIdEarly) {
+      return type === "support_reply"
+        ? `/support/${encodeURIComponent(ticketIdEarly)}`
+        : `/admin?tab=support&ticket=${encodeURIComponent(ticketIdEarly)}`;
+    }
+    return type === "support_reply" ? "/support" : "/admin?tab=support";
+  }
+  if (["account_ban_appeal_new"].includes(type)) {
+    const appealId = firstId(readGuarded(data, "appeal_id"),
+      readGuarded(notification, "appeal_id"));
+    return appealId
+      ? `/admin?tab=support&appeal=${encodeURIComponent(appealId)}`
+      : "/admin?tab=support";
+  }
+  if (["account_ban_appeal_decided", "account_banned"].includes(type)) {
+    return "/ban-appeal";
+  }
+  if (["kyc_approved", "kyc_rejected", "kyc_revoked",
+       "verification_approved", "verification_rejected",
+       "licence_update", "chat_appeal_approved", "chat_appeal_rejected",
+       "seriousness_appeal", "listing_appeal_new"].includes(type)) {
+    return "/trust";
+  }
+  if (["viewing_proposed", "viewing_accepted", "viewing_declined",
+       "viewing_cancelled", "viewing_completed", "viewing_reminder",
+       "vacation_resumed"].includes(type)) return "/adjacent";
+  if (["coins_earned_referral", "coins_spent_upgrade",
+       "coins_expiring_soon", "coins_expired",
+       "referral_review_rejected"].includes(type)) return "/coins";
+  if (["abandoned_draft", "publish_prompt"].includes(type)) return "/post";
+  if (["abandoned_search", "reengage", "periodic_digest",
+       "daily_digest", "digest"].includes(type)) return "/notifications";
+  if (type === "report_status_update" || type === "report_resolved") {
+    return "/my-reports";
   }
   if (type === "listing_removed") return "/my-listings";
   if (type === "admin_broadcast" && explicit) return explicit;
