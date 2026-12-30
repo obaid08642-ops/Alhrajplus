@@ -12,7 +12,7 @@ import ListingTypeBadge from "@/components/ListingTypeBadge";
 import { featuredState, fill as coinsFill } from "@/lib/earnedCoins";
 const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgradeDialog"));
 import ListingCard from "@/components/listings/ListingCard";
-import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
+import TrustBadge, { TrustEarnedChips, TrustMeaning } from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
 import AuctionPanel from "@/components/listings/AuctionPanel";
 import PriceAlertButton from "@/components/listings/PriceAlertButton";
@@ -644,7 +644,7 @@ export default function ListingDetail() {
                         <TrustBadge trust={sellerTrust} />
                         <SellerTypeBadge sellerType={listing.seller_type || (listing.seller ? listing.seller.seller_type : "")} />
                     </div>
-                    {sellerTrust && sellerTrust.badge && <div className="mt-1.5"><TrustEarnedChips trust={sellerTrust} /></div>}
+                    {sellerTrust && sellerTrust.badge === true && <div className="mt-1.5"><TrustEarnedChips trust={sellerTrust} />{!(Array.isArray(sellerTrust.earned) && sellerTrust.earned.length) && <TrustMeaning trust={sellerTrust} />}</div>}
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body">
                         {t("joined")} {listing.seller && listing.seller.created_at ? new Date(listing.seller.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}
                     </div>

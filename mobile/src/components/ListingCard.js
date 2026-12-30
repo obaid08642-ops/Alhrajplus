@@ -18,6 +18,7 @@ import HighlightedText from "../highlight";
 import { checkFavorite, setFavoriteCached } from "../listingFlags";
 import { thumbUrl } from "../imageUrl";
 import { featuredState, fill } from "../earnedCoins";
+import { TrustMeaningMobile } from "./TrustBitsMobile";
 
 // Quiet relative publish time (slim payload carries created_at).
 // Cache one formatter per language: constructing Intl.RelativeTimeFormat
@@ -290,6 +291,7 @@ function ListingCard(props) {
             </View>
             <View style={styles.body}>
                 <HighlightedText text={title} query={highlightQuery} style={styles.title} />
+                {trustTier && <TrustMeaningMobile trust={listing.seller_trust} compact />}
                 <View style={styles.footer}>
                     <PriceDisplay listing={listing} />
                 </View>

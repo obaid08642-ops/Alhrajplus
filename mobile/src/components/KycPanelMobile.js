@@ -1,7 +1,8 @@
 /**
  * KYC identity-document badge (Task D) — mobile twin of web KycPanel.
  * Backend flag OFF by default pending owner legal sign-off: while
- * disabled with no prior submission this renders nothing. The badge
+ * locked (S09) this stays visible, explains the legal closure, and
+ * offers NO document/selfie upload. The badge
  * claims document review only, never a platform guarantee.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +14,7 @@ import { useI18n, tr as globalTr } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
+import { kycLockState, KYC_LOCKED_TITLE_KEY, KYC_LOCKED_REASON_KEY, IDENTITY_BLOCKED_MEANING_KEY } from "../trust";
 
 const DOC_LABELS = Object.freeze({
   national_id: "بطاقة هوية وطنية", // i18n-data: t() key
@@ -169,15 +171,15 @@ export default function KycPanelMobile() {
   useEffect(() => { try { load(); } catch { /* degrade */ } }, [load]);
 
   if (!status || typeof status !== "object" || Array.isArray(status)) return null;
-  const statusEnabled = safeGet(status, "enabled") === true;
   const statusName = safeGet(status, "status");
   const badgeActive = safeGet(status, "badge_active") === true;
   const docTypes = kycDocTypesOf(safeGet(status, "document_types"));
   const masked = kycTextOf(safeGet(status, "document_number_masked"), 64);
-  if (!statusEnabled && statusName === "none" && !badgeActive) return null;
+  const lock = kycLockState(status);
 
   const pickFront = async () => {
-    if (pickRef.current || busyRef.current) return;
+    // S09 hard guard: never open a document/selfie picker while locked.
+    if (pickRef.current || busyRef.current || !kycLockState(status).canUpload) return;
     pickRef.current = true;
     try {
       const requestPerm = safeGet(ImagePicker, "requestMediaLibraryPermissionsAsync");
@@ -274,6 +276,22 @@ export default function KycPanelMobile() {
         accessibilityRole="text" accessibilityLabel={bodyText}>
         {bodyText}
       </Text>
+      {lock.locked ? (
+        <View testID="kyc-locked" style={s.lockedBox}>
+          <Text style={[s.body, { color: kycColorOf(safeGet(palette, "text")), fontWeight: "900" }]}
+            accessibilityRole="text" accessibilityLabel={tr(KYC_LOCKED_TITLE_KEY)}>
+            {tr(KYC_LOCKED_TITLE_KEY)}
+          </Text>
+          <Text style={[s.body, { color: kycColorOf(safeGet(palette, "textMuted")) }]}
+            accessibilityRole="text" accessibilityLabel={tr(KYC_LOCKED_REASON_KEY)}>
+            {tr(KYC_LOCKED_REASON_KEY)}
+          </Text>
+          <Text style={[s.body, { color: kycColorOf(safeGet(palette, "textMuted")) }]}
+            accessibilityRole="text" accessibilityLabel={tr(IDENTITY_BLOCKED_MEANING_KEY)}>
+            {tr(IDENTITY_BLOCKED_MEANING_KEY)}
+          </Text>
+        </View>
+      ) : null}
       {statusName === "pending" ? (
         <Text style={[s.body, { color: kycColorOf(safeGet(palette, "text")), fontWeight: "800" }]} testID="kyc-status"
           accessibilityRole="text" accessibilityLabel={pendingText}>
@@ -348,4 +366,5 @@ const s = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: "800", color: kycColorOf(safeGet(colors, "text")) },
   btn: { borderRadius: 12, paddingVertical: 12, alignItems: "center" },
   btnText: { fontSize: 13, fontWeight: "900" },
+  lockedBox: { borderWidth: 1, borderColor: "rgba(245,158,11,0.55)", backgroundColor: "rgba(245,158,11,0.10)", borderRadius: 14, padding: 10, marginTop: 10 },
 });
