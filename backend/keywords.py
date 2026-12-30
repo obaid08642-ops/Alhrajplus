@@ -138,7 +138,6 @@ ROUTE_PATTERNS = (
     "/city/{city_id}/jobs/{sector_key}",
     "/auctions",
     "/deals",
-    "/flights",
     "/reels",
 )
 

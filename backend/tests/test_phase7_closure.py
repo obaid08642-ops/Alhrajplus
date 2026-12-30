@@ -441,7 +441,7 @@ def test_fal_gate_normalizes_listed_by():
 def test_index_registry_closure_additions():
     reg = {(c, keys): kw for c, keys, kw in ops.INDEX_REGISTRY}
     assert ("ai_usage_events", (("created_at", -1),)) in reg
-    assert ("ads", (("placement", 1), ("country_code", 1))) in reg
+    assert not any(c == "ads" for c, _ in reg)  # U-013 removed
     assert ("buy_requests", (("expires_at", 1),)) in reg
     # draft_listings retired (no writer after the legacy route
     # went): the nudge index lives on listing_drafts instead.

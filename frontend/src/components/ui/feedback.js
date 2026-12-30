@@ -49,12 +49,11 @@ export function BottomSheet({ open, onClose, title, children,
         setSnap(best);
     };
     return (
-        <div role="presentation" onClick={onClose} style={{
+        <div role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} style={{
             position: "fixed", inset: 0, background: "var(--overlay)",
             zIndex: 90, display: "flex", alignItems: "flex-end",
         }}>
             <div role="dialog" aria-modal="true" aria-label={title}
-                 onClick={(e) => e.stopPropagation()}
                  style={{
                      width: "100%", maxWidth: 640, margin: "0 auto",
                      height, maxHeight: "96dvh", display: "flex",
@@ -99,7 +98,7 @@ export function Dialog({ open, onClose, title, children, actions }) {
     useEscape(open, onClose);
     if (!open) return null;
     return (
-        <div role="presentation" onClick={onClose} style={{
+        <div role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} style={{
             position: "fixed", inset: 0, background: "var(--overlay)",
             zIndex: 95, display: "flex", alignItems: "center",
             justifyContent: "center", padding: 20,
@@ -107,7 +106,6 @@ export function Dialog({ open, onClose, title, children, actions }) {
             paddingBottom: "calc(20px + var(--safe-bottom))",
         }}>
             <div role="dialog" aria-modal="true" aria-label={title}
-                 onClick={(e) => e.stopPropagation()}
                  style={{
                      width: "100%", maxWidth: 420, background: "var(--surface)",
                      color: "var(--text)", borderRadius: "var(--radius-card)",

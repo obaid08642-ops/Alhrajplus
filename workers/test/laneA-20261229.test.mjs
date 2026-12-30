@@ -121,7 +121,7 @@ test('telegram one-tap: start -> webhook approve -> status issues session once',
     assert.deepEqual(await pending.json(), { ok: true, status: 'pending' });
 
     const hook = await handleTelegramWebhook(post('/api/telegram/webhook', {
-      message: { chat: { id: 555001 }, text: '/start ' + started.nonce },
+      message: { chat: { id: 555001, type: 'private' }, from: { id: 555001 }, text: '/start ' + started.nonce },
     }, { 'x-telegram-bot-api-secret-token': 'webhook-secret-at-least-16' }), env);
     assert.equal(hook.status, 200);
 
@@ -217,7 +217,7 @@ test('telegram webhook without secret approves nothing', async () => {
     const started = await (await handleTelegramLoginStart(
       post('/api/auth/telegram/start', { country: 'SA' }), env)).json();
     const hook = await handleTelegramWebhook(post('/api/telegram/webhook', {
-      message: { chat: { id: 777 }, text: '/start ' + started.nonce },
+      message: { chat: { id: 777, type: 'private' }, from: { id: 777 }, text: '/start ' + started.nonce },
     }, { 'x-telegram-bot-api-secret-token': 'wrong-secret-value-1234' }), env);
     assert.equal(hook.status, 401);
     assert.equal(db.prepare(

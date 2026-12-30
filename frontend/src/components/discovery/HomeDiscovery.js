@@ -254,8 +254,8 @@ export function StoryStrip() {
                 </div>
             )}
             {viewer && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--media-overlay)] p-4" role="dialog" aria-modal="true" aria-label={viewer.title} data-testid="story-viewer" onClick={() => setViewer(null)}>
-                    <div className="relative w-full max-w-sm overflow-hidden rounded-[24px] bg-[var(--surface)]" onClick={(e) => e.stopPropagation()}>
+                <div role="presentation" className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--media-overlay)] p-4" data-testid="story-viewer" onClick={(e) => { if (e.target === e.currentTarget) setViewer(null); }}>
+                    <div role="dialog" aria-modal="true" aria-label={viewer.title} className="relative w-full max-w-sm overflow-hidden rounded-[24px] bg-[var(--surface)]">
                         <img src={viewer.image} alt={viewer.title} className="aspect-[3/4] w-full object-cover" />
                         <div className="flex items-center gap-2 p-3">
                             <span className="flex-1 truncate font-arabic font-bold text-[var(--text)]">{viewer.title}</span>

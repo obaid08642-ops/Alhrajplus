@@ -484,7 +484,11 @@ async function handleNative(
   }
   const sd = socialDeps(env, d);
   const identityUser = await sd.findIdentityUser(provider, profile.subject);
-  const emailUser = !identityUser && profile.email && profile.emailVerified
+  // Look the email up regardless of provider verification (U-100):
+  // skipping it for unverified provider email made resolveAccountPlan
+  // choose create_user against an existing unique email (500 / fork
+  // attempt) instead of the honest conflict the web flow returns.
+  const emailUser = !identityUser && profile.email
     ? await sd.findUserByEmail(profile.email) : null;
   const plan: AccountPlan = resolveAccountPlan({ profile, identityUser, emailUser, requestedCountry });
   if (!isRow(plan) || typeof plan.action !== 'string') fail(500, 'internal_error');

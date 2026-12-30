@@ -429,3 +429,29 @@ test('S08-B fraud: repeated chat blocks queue human review, never auto-ban', asy
     "SELECT COUNT(*) n FROM listings WHERE seller_id='bad-eg' AND status='active'",
   ).get().n, 6);
 });
+
+test('P12 matrix: moderator chat-appeals fenced to own country, admin panels 403', async () => {
+  const now = Date.now();
+  db.prepare(
+    'INSERT INTO users (id,country_code,display_name,email,phone_e164,role,email_verified_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+  ).run('mod-eg', 'EG', 'mod-eg', 'mod-eg@example.invalid',
+    '+201000000699', 'moderator', now, now, now);
+  const mod = await auth('mod-eg', 'moderator');
+  // Appeals tab is moderator-visible and calls chat-appeals: the
+  // server fence must include it (was admin-only 403 behind the tab).
+  const queue = await admin(env,
+    '/api/admin/chat-appeals?status=pending', mod, undefined, 'GET');
+  assert.equal(queue.status, 200, JSON.stringify(queue.body));
+  assert.equal(queue.body.country_code, 'EG');
+  // Naming another country is indistinguishable from missing.
+  const foreign = await admin(env,
+    '/api/admin/chat-appeals?status=pending&country_code=SA',
+    mod, undefined, 'GET');
+  assert.equal(foreign.status, 404);
+  // Admin-only panels stay admin-only for the same moderator.
+  for (const path of ['/api/admin/users', '/api/admin/overview',
+    '/api/admin/team', '/api/admin/kyc/queue']) {
+    const denied = await admin(env, path, mod, undefined, 'GET');
+    assert.equal(denied.status, 403, `${path} -> ${denied.status}`);
+  }
+});

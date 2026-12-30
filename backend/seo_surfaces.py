@@ -214,7 +214,7 @@ TRAINING_BOTS = (
 # Account/app surfaces that must never be crawled (verified against the
 # frontend route table). /search is the query space: results pages are
 # not canonical content. Public hubs (/category, /city, /listing,
-# /seller, /company, /auctions, /deals, /reels, /flights) stay allowed.
+# /seller, /company, /auctions, /deals, /reels) stay allowed.
 PRIVATE_ROUTES = (
     "/admin", "/api/", "/auth/", "/chat", "/profile", "/settings",
     "/wallet", "/notifications", "/post", "/my-listings",
@@ -1676,7 +1676,6 @@ Patterns (replace the braced parts; concrete links are below):
 - [Auctions]({site}/auctions): live auctions
 - [Deals]({site}/deals): current deals
 - [Reels]({site}/reels): short listing videos
-- [Flights]({site}/flights): flight offers
 - [Platform comparison]({site}/compare): dated, sourced editorial
   comparison with other classifieds platforms (Arabic; ?lang=en)
 - [Sitemap index]({site}/sitemap.xml): all indexable public URLs
@@ -1810,7 +1809,6 @@ Patterns (replace the braced parts; concrete links are below):
 - [Auctions]({site}/auctions): live auctions
 - [Deals]({site}/deals): current deals
 - [Reels]({site}/reels): short listing videos
-- [Flights]({site}/flights): flight offers
 - [Platform comparison]({site}/compare): dated, sourced editorial
   comparison with other classifieds platforms (Arabic; ?lang=en)
 - [Sitemap index]({site}/sitemap.xml): all indexable public URLs

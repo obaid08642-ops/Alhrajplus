@@ -1378,11 +1378,56 @@ async function listRatings(
       seller.country_code !== country || !cleanText(seller.display_name, 500)) {
     return sellerNotFound();
   }
+  // P12 U-097: a blind rating whose window closed reveals at the
+  // deadline even if neither party ever opens /deal-ratings/mine —
+  // the public list is a reveal surface too. Claim-then-publish,
+  // exactly like phase4 revealBlindRatings (subject is the seller
+  // here, so the seller_ratings copy is always the public row).
+  const dueAll = await db
+    .prepare(
+      'SELECT id, author_id, listing_id, stars, comment FROM deal_ratings ' +
+        "WHERE subject_id = ? AND country_code = ? AND status = 'hidden' " +
+        'AND window_closes_at <= ? LIMIT 50',
+    )
+    .bind(sellerId, country, Date.now())
+    .all<{ id: string; author_id: string; listing_id: string;
+           stars: number; comment: string }>();
+  const due = rowsOf<{ id: string; author_id: string; listing_id: string;
+                        stars: number; comment: string }>(dueAll);
+  if (due === null) return internalError();
+  for (const row of due) {
+    if (!isRow(row) || !cleanId(row.id) || !cleanId(row.author_id) ||
+        !cleanId(row.listing_id) || !cleanInt(row.stars, 1, 5) ||
+        !cleanBodyText(row.comment, 500)) continue;
+    const nowMs = Date.now();
+    const claim = await db
+      .prepare(
+        "UPDATE deal_ratings SET status = 'revealed', revealed_at = ?, " +
+          "updated_at = ? WHERE id = ? AND status = 'hidden'",
+      )
+      .bind(nowMs, nowMs, row.id)
+      .run();
+    if (metaChanges(claim) !== 1) continue;
+    await db
+      .prepare(
+        'INSERT OR IGNORE INTO seller_ratings (id, country_code, seller_id, ' +
+          'buyer_id, listing_id, stars, body, status, client_id, created_at, ' +
+          "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?, ?)",
+      )
+      .bind(row.id, country, sellerId, row.author_id, row.listing_id,
+        row.stars, row.comment, `blind:${row.id}`, nowMs, nowMs)
+      .run();
+  }
   // Aggregate from real visible rows only; average null when none exist.
+  // A revealed rating whose public copy was moderator-hidden or
+  // author-deleted leaves the aggregate too (list and average agree).
   const groupedAll = await db
     .prepare(
       'SELECT stars, COUNT(*) AS n FROM deal_ratings ' +
-        "WHERE subject_id = ? AND country_code = ? AND status = 'revealed' GROUP BY stars",
+        "WHERE subject_id = ? AND country_code = ? AND status = 'revealed' " +
+        'AND NOT EXISTS (SELECT 1 FROM seller_ratings sr ' +
+        "WHERE sr.id = deal_ratings.id AND sr.status <> 'visible') " +
+        'GROUP BY stars',
     )
     .bind(sellerId, country)
     .all<{ stars: number; n: number }>();
@@ -1410,6 +1455,18 @@ async function listRatings(
     .all<RatingRow>();
   const results = rowsOf<RatingRow>(all);
   if (results === null) return internalError();
+  // P12: load-more must key off the ITEMS total, not aggregate.count
+  // (confirmed-deal only) — the two legitimately differ while legacy
+  // rows are listed, and keying off the aggregate hid or looped pages.
+  const totalRow = await db
+    .prepare(
+      'SELECT COUNT(*) AS n FROM seller_ratings ' +
+        "WHERE seller_id = ? AND country_code = ? AND status = 'visible'",
+    )
+    .bind(sellerId, country)
+    .first<{ n: number }>();
+  const itemsTotal = isRow(totalRow) && cleanInt(totalRow.n, 0, 1000000000)
+    ? totalRow.n : results.length;
   return json(
     {
       seller: { id: seller.id, display_name: seller.display_name, country_code: seller.country_code },
@@ -1426,6 +1483,8 @@ async function listRatings(
       country,
       limit: page.limit,
       offset: page.offset,
+      items_total: itemsTotal,
+      has_more: page.offset + results.length < itemsTotal,
     },
     200,
     publicCacheHeaders(country, explicit),
@@ -1521,6 +1580,17 @@ async function createRating(
       .bind(value.stars, value.body, value.client_id, now, id, country)
       .run();
     if (metaChanges(updated) !== 1) return internalError();
+    // P12: if this row is the public copy of a revealed blind rating
+    // (same id), keep deal_ratings in sync or the aggregate would
+    // keep counting the pre-edit stars forever.
+    await actor.db
+      .prepare(
+        'UPDATE deal_ratings SET stars = ?, comment = ?, updated_at = ? ' +
+          "WHERE id = ? AND author_id = ? AND country_code = ? " +
+          "AND status = 'revealed'",
+      )
+      .bind(value.stars, value.body, now, id, actor.user.id, country)
+      .run();
   } else {
     id = crypto.randomUUID();
     created = true;
@@ -1580,6 +1650,15 @@ async function ratingAction(
       .bind(now, ratingId, actor.user.country_code)
       .run();
     if (metaChanges(deleted) !== 1) return internalError();
+    // P12: deleting the public copy of a revealed blind rating also
+    // removes the deal_ratings row, so it leaves every aggregate.
+    await actor.db
+      .prepare(
+        'DELETE FROM deal_ratings WHERE id = ? AND author_id = ? ' +
+          'AND country_code = ?',
+      )
+      .bind(ratingId, row.buyer_id, actor.user.country_code)
+      .run();
     if (isMod && row.buyer_id !== actor.user.id) {
       await auditStaff(actor, 'admin.ratings.delete', 'seller_rating',
         ratingId, 'admin.ratings.delete');

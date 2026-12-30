@@ -44,6 +44,11 @@ export function normRating(row) {
         buyer: { id: ratingIdOf(buyer.id), display_name: textOf(buyer.display_name, 200) },
         created_at: typeof row.created_at === "number" && Number.isFinite(row.created_at)
             ? row.created_at : null,
+        updated_at: typeof row.updated_at === "number" && Number.isFinite(row.updated_at)
+            ? row.updated_at : null,
+        edited: typeof row.created_at === "number"
+            && typeof row.updated_at === "number"
+            && row.updated_at > row.created_at,
     };
 }
 
@@ -68,7 +73,14 @@ export function normRatingsPage(data) {
     const distRaw = isRecord(agg.distribution) ? agg.distribution : {};
     const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     for (const star of [1, 2, 3, 4, 5]) distribution[star] = countOf(distRaw[star]);
-    return { items, aggregate: { count, average, distribution } };
+    // P12: pagination truth from the backend (items_total/has_more);
+    // aggregate.count is confirmed-deal only and must not drive
+    // load-more. Fallback for older backends: a full page may have more.
+    const itemsTotal = countOf(rec.items_total) || items.length;
+    const hasMore = typeof rec.has_more === "boolean" ? rec.has_more
+        : items.length >= 20;
+    return { items, aggregate: { count, average, distribution },
+        items_total: itemsTotal, has_more: hasMore };
 }
 
 // Returns the POST body, or null when the draft cannot succeed:

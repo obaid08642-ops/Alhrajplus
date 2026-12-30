@@ -54,10 +54,11 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
         { count: 0, average: null, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [stars, setStars] = useState(5);
+    const [stars, setStars] = useState(0); // P12: no default 5 stars
     const [body, setBody] = useState("");
     const [busy, setBusy] = useState(false);
     const [moreBusy, setMoreBusy] = useState(false);
+    const [hasMore, setHasMore] = useState(false);
     const seqRef = useRef(0);
     const busyRef = useRef(false);
     const own = ownRatingFor(items, user && user.id, listingId);
@@ -75,6 +76,7 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
             if (seq !== seqRef.current) return;
             const page = normRatingsPage(data);
             setAggregate(page.aggregate);
+            setHasMore(page.has_more);
             setItems((prev) => (offset
                 ? mergeRatingItems(prev, page.items) : page.items));
         } catch (e) {
@@ -92,7 +94,7 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
 
     useEffect(() => {
         setItems([]); setLoading(true); setError("");
-        setStars(5); setBody("");
+        setStars(0); setBody("");
     }, [sellerId, listingId]);
     useEffect(() => { load(); }, [load]);
 
@@ -129,7 +131,7 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
         setBusy(true);
         try {
             await api.delete(`/seller-ratings/${encodeURIComponent(own.id)}`);
-            setStars(5); setBody("");
+            setStars(0); setBody("");
             await load();
         } catch (e) {
             Alert.alert(t("خطأ"), errText(e, t("تعذر تنفيذ الإجراء")));
@@ -201,7 +203,7 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
                         placeholderTextColor={palette.textMuted}
                         style={styles.input} testID="mobile-seller-rating-body" />
                     <View style={styles.formActions}>
-                        <TouchableOpacity onPress={submit} disabled={busy}
+                        <TouchableOpacity onPress={submit} disabled={busy || stars < 1}
                             accessibilityRole="button"
                             accessibilityLabel={t("إرسال")}
                             accessibilityState={{ disabled: busy, busy }}
@@ -259,13 +261,19 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
                                     {r.buyer.display_name || t("مستخدم")}
                                 </Text>
                                 <View style={{ flexDirection: "row", gap: 1 }} accessibilityRole="image" accessibilityLabel={`${r.stars}/5`}>{Array.from({ length: Math.max(0, Math.min(5, r.stars || 0)) }).map((_, i) => <Star key={i} size={13} color={palette.warning} fill={palette.warning} />)}</View>
+                                {r.created_at ? (
+                                    <Text style={styles.date}>
+                                        {new Date(r.created_at).toLocaleDateString()}
+                                        {r.edited ? ` · ${t("معدّل")}` : ""}
+                                    </Text>
+                                ) : null}
                             </View>
                             {r.body ? (
                                 <Text style={styles.body}>{r.body}</Text>
                             ) : null}
                         </View>
                     ))}
-                    {items.length < aggregate.count && (
+                    {hasMore && (
                         <TouchableOpacity onPress={loadMore}
                             disabled={moreBusy}
                             accessibilityRole="button"
@@ -313,6 +321,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     author: { color: palette.text, fontWeight: "800", fontSize: 12 },
     starsText: { color: palette.warning, fontSize: 12 },
     body: { marginTop: 4, color: palette.text, fontSize: 13 },
+    date: { color: palette.textMuted, fontSize: 11 },
     more: { minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: palette.surfaceElevated },
     moreText: { color: palette.primary, fontWeight: "800" },
 });

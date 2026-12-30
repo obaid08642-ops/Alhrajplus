@@ -2514,6 +2514,9 @@ async function computeRiskSignalsJson(
     // source and the listing_id-without-images fallback.
     let hashes: (string | null)[] | null = null;
     let subjectDhashes: string[] = [];
+    // U-018: subset computed by the server from landed bytes
+    // (unforgeable); client-source hashes stay weaker evidence.
+    let subjectServerDhashes: string[] = [];
     let draftKeys: string[] | null = null;
     let draftUrlHashes: string[] = [];
     const draftUrls = Array.isArray(input.draftImages)
@@ -2558,7 +2561,7 @@ async function computeRiskSignalsJson(
         let row: unknown;
         try {
           row = await db.prepare(
-            'SELECT content_sha256, dhash FROM media_assets ' +
+            'SELECT content_sha256, dhash, dhash_source FROM media_assets ' +
             'WHERE r2_key = ? AND country_code = ? ' +
             "AND kind = 'image' AND status = 'ready' " +
             'AND deleted_at IS NULL LIMIT 1',
@@ -2579,7 +2582,13 @@ async function computeRiskSignalsJson(
         draftKeys.push(key);
         const rowDhash = validDhash(
           (row as unknown as Record<string, unknown>).dhash);
-        if (rowDhash !== null) subjectDhashes.push(rowDhash);
+        if (rowDhash !== null) {
+          subjectDhashes.push(rowDhash);
+          if ((row as unknown as Record<string, unknown>)
+            .dhash_source === 'server') {
+            subjectServerDhashes.push(rowDhash);
+          }
+        }
         // Hashless ready row: key identity observed, bytes
         // unobserved (null entry, partial gate below).
         hashes.push(typeof row.content_sha256 === 'string' &&
@@ -2591,7 +2600,7 @@ async function computeRiskSignalsJson(
       let found: { results?: unknown } | null;
       try {
         found = await db.prepare(
-          'SELECT content_sha256, dhash FROM media_assets ' +
+          'SELECT content_sha256, dhash, dhash_source FROM media_assets ' +
           'WHERE listing_id = ? AND country_code = ? ' +
           "AND kind = 'image' AND status = 'ready' " +
           'AND deleted_at IS NULL ' +
@@ -2611,6 +2620,10 @@ async function computeRiskSignalsJson(
       const attachedRows = safeRows(found?.results)
         .filter(isPlainObj);
       subjectDhashes = attachedRows
+        .map((r) => validDhash(r.dhash))
+        .filter((d): d is string => d !== null);
+      subjectServerDhashes = attachedRows
+        .filter((r) => r.dhash_source === 'server')
         .map((r) => validDhash(r.dhash))
         .filter((d): d is string => d !== null);
       hashes = attachedRows.map((r) =>
@@ -2650,6 +2663,7 @@ async function computeRiskSignalsJson(
           ? 'AND l.created_at < (SELECT created_at FROM ' +
             'listings WHERE id = ?) '
           : '';
+        let serverVerifiedHit = false;
         const identityHit = async (
           sellerClause: string, firstCome: boolean,
         ): Promise<boolean> => {
@@ -2730,7 +2744,7 @@ async function computeRiskSignalsJson(
               const bands = [...new Set(subjectDhashes
                 .flatMap((d) => hashBands(d)))];
               const rows = await db.prepare(
-                'SELECT DISTINCT m.dhash AS dhash FROM ' +
+                'SELECT DISTINCT m.dhash AS dhash, m.dhash_source AS dhash_source FROM ' +
                 'media_dhash_bands b ' +
                 'JOIN media_assets m ON m.id = b.media_id ' +
                 'AND m.country_code = b.country_code ' +
@@ -2759,6 +2773,13 @@ async function computeRiskSignalsJson(
                   const distance = hammingHex(subject, r.dhash);
                   if (distance !== null &&
                       distance <= NEAR_DUPLICATE_MAX_DISTANCE) {
+                    // U-018 strong form: both sides computed by
+                    // the server from landed bytes -- neither
+                    // uploader could forge or omit the hash.
+                    if (r.dhash_source === 'server' &&
+                        subjectServerDhashes.includes(subject)) {
+                      serverVerifiedHit = true;
+                    }
                     return true;
                   }
                 }
@@ -2771,6 +2792,8 @@ async function computeRiskSignalsJson(
           'AND l.seller_id <> ? ', true);
         if (dupHit || complete) {
           signals.duplicate_photo_other_seller = dupHit;
+          signals.duplicate_photo_server_verified =
+            dupHit && serverVerifiedHit;
         }
         const ownHit = await identityHit(
           'AND l.seller_id = ? ', false);

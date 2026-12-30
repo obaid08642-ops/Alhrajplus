@@ -245,6 +245,11 @@ test('publish is atomic; list/detail/bids contract; two-account bidding', async 
   assert.equal(report.status, 201);
   assert.ok(db.prepare('SELECT * FROM reports WHERE reporter_id = ?')
     .get('buyer-eg'));
+  // Reporter gets a receipt notice; the seller is not told.
+  const reportNotifs = db.prepare(
+    "SELECT user_id FROM notifications WHERE kind = 'report_received'")
+    .all();
+  assert.deepEqual(reportNotifs.map((n) => n.user_id), ['buyer-eg']);
 
   // Buy-now ends it, archives the listing as sold, outcome records.
   const buyNow = await call(`/api/auctions/${listingId}/buy-now`, buyer,
@@ -276,6 +281,11 @@ test('publish is atomic; list/detail/bids contract; two-account bidding', async 
   // Original history intact.
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM bids WHERE auction_id = ?')
     .get(auctionRow.id).n, 3);
+  // Previous bidders are notified of the relist.
+  const relistNotifs = db.prepare(
+    "SELECT user_id FROM notifications WHERE kind = 'auction_relisted'")
+    .all().map((n) => n.user_id).sort();
+  assert.deepEqual(relistNotifs, ['buyer-eg', 'buyer2-eg']);
 });
 
 test('cancel before first bid; ended without winner archives + relists', async () => {
@@ -287,6 +297,9 @@ test('cancel before first bid; ended without winner archives + relists', async (
   const listingId = created.body.id;
   db.prepare("UPDATE listings SET status = 'active' WHERE id = ?")
     .run(listingId);
+  db.prepare(
+    'INSERT INTO favorites (user_id, listing_id, country_code, created_at) ' +
+    'VALUES (?, ?, ?, ?)').run('buyer-eg', listingId, 'EG', now);
   const notSeller = await call(`/api/auctions/${listingId}/cancel`, buyer, {});
   assert.equal(notSeller.status, 403);
   const cancel = await call(`/api/auctions/${listingId}/cancel`, seller, {});
@@ -294,6 +307,11 @@ test('cancel before first bid; ended without winner archives + relists', async (
   assert.equal(cancel.body.auction.status, 'cancelled');
   assert.equal(db.prepare('SELECT status FROM listings WHERE id = ?')
     .get(listingId).status, 'expired');
+  // Favoriters are notified of the cancellation.
+  const cancelNotifs = db.prepare(
+    "SELECT user_id FROM notifications WHERE kind = 'auction_cancelled'")
+    .all();
+  assert.deepEqual(cancelNotifs.map((n) => n.user_id), ['buyer-eg']);
 
   const created2 = await publishAuction('مزاد ينتهي بلا فائز', {
     start_price_minor: 50000, min_increment_minor: 1000,

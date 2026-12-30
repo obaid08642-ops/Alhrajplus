@@ -493,7 +493,7 @@ test('resolve: existing identity logs in, home country fixed despite request', (
 });
 
 test('resolve: verified email links, unverified email conflicts (no auto-link)', () => {
-  const emailUser = { id: 'u2', countryCode: 'SA', status: 'active' };
+  const emailUser = { id: 'u2', countryCode: 'SA', status: 'active', email_verified_at: 1700000000000 };
   const link = resolveAccountPlan({ profile: profile(), emailUser, requestedCountry: 'EG' });
   assert.equal(link.action, 'link_and_login');
   assert.equal(link.homeCountry, 'SA'); // existing user's home wins
@@ -592,7 +592,7 @@ test('callback: unverified email conflict -> 409, verified -> link', async () =>
         nowMs: NOW,
         fetchImpl: fakeFetch({ tokenBody: { access_token: 'at', id_token: idToken } }),
         findIdentityUser: async () => null,
-        findUserByEmail: async () => ({ id: 'u-existing', country_code: 'SA', status: 'active' }),
+        findUserByEmail: async () => ({ id: 'u-existing', country_code: 'SA', status: 'active', email_verified_at: 1700000000000 }),
         linkIdentity: async (userId) => { linked = userId; },
       },
     );

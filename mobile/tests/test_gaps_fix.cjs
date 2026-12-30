@@ -16,11 +16,15 @@ const path = require("node:path");
     return mod.exports;
   };
   const admin = await load("src/adminSections.js", ["ADMIN_SECTIONS","adminParitySummary"]);
-  assert.strictEqual(admin.ADMIN_SECTIONS.length, 33, "33 sections (S06: + read-only coins_referrals review)");
-  assert.strictEqual(new Set(admin.ADMIN_SECTIONS.map((s) => s.key)).size, 33);
+  // P12: 32 sections mirror the 32 web tabs (stale S06 "ads" orphan
+  // removed); only read-only in-screen cards count as mobile surface,
+  // user-surface routes are not admin parity (web-only law, U-123).
+  assert.strictEqual(admin.ADMIN_SECTIONS.length, 32, "32 sections mirror web tabs");
+  assert.strictEqual(new Set(admin.ADMIN_SECTIONS.map((s) => s.key)).size, 32);
+  assert.ok(!admin.ADMIN_SECTIONS.some((s) => s.key === "ads"));
   const sum = admin.adminParitySummary();
-  assert.strictEqual(sum.total, 33);
-  assert.ok(sum.mobile >= 8 && sum.webOnly > 0, JSON.stringify(sum));
+  assert.deepStrictEqual({ ...sum }, { total: 32, mobile: 3, webOnly: 29 });
+  assert.ok(admin.ADMIN_SECTIONS.every((s) => s.webOnly === true || s.inScreen));
   const conn = await load("src/connectivity.js", ["normalizeNetState","subscribeConnectivity","fetchConnectivity"]);
   assert.deepStrictEqual(conn.normalizeNetState(null), { online: null, type: null });
   assert.strictEqual(conn.normalizeNetState({ isConnected: false }).online, false);

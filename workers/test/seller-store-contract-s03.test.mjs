@@ -90,8 +90,10 @@ test('S03 seller profile round-trips store, followers, rating, hours', async () 
   assert.equal(r.json.followers, 3);
   assert.equal(r.json.rating_avg, 4);
   assert.equal(r.json.rating_count, 2);
-  assert.equal(r.json.business_hours.text, '9-21 daily');
-  assert.deepEqual(r.json.business_hours.sat, { open: '09:00', close: '21:00' });
+  // U-005: legacy {text} unified to note; days gain explicit closed.
+  assert.equal(r.json.business_hours.note, '9-21 daily');
+  assert.deepEqual(r.json.business_hours.sat,
+    { closed: false, open: '09:00', close: '21:00' });
   assert.equal(r.json.active_listings, 25);
 });
 

@@ -2,7 +2,7 @@
  "generated_by": "tools/route_table_index.py (S24/U-101)",
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
-  "routes": 657,
+  "routes": 658,
   "tables": 174,
   "orphans": 0
  },
@@ -2857,6 +2857,15 @@
   },
   {
    "path": "/api/deal-ratings/mine",
+   "methods": [],
+   "item": "U-039",
+   "owner": "offers",
+   "sources": [
+    "phase4-offers.ts"
+   ]
+  },
+  {
+   "path": "/api/deal-ratings/{}",
    "methods": [],
    "item": "U-039",
    "owner": "offers",
@@ -6708,6 +6717,7 @@
    "owner": "seo",
    "sources": [
     "chat-engine.ts",
+    "chat-routes.ts",
     "engagement-routes.ts",
     "jobs-routes.ts",
     "listings-routes.ts",

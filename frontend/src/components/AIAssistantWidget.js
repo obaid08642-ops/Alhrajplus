@@ -346,8 +346,8 @@ export default function AIAssistantWidget() {
 
             {/* Panel */}
             {open && (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-2 sm:p-4" onClick={() => setOpen(false)}>
-                    <div data-testid="ai-assistant-panel" role="dialog" aria-modal="true" aria-labelledby="ai-assistant-title" onClick={(e) => e.stopPropagation()} className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md border border-[var(--border)] shadow-2xl flex flex-col max-h-[85vh]">
+                <div role="presentation" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-2 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+                    <div data-testid="ai-assistant-panel" role="dialog" aria-modal="true" aria-labelledby="ai-assistant-title" className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md border border-[var(--border)] shadow-2xl flex flex-col max-h-[85vh]">
                         <div className="px-4 py-3 border-b border-[var(--border)] flex items-center gap-3">
                             <div className="w-9 h-9 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--on-primary)]">
                                 <Bot className="w-5 h-5" />

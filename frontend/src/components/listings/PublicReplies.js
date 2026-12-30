@@ -197,7 +197,9 @@ export default function PublicReplies({ listing }) {
     const removeAnswer = (q) => act(q, (id) => api.delete(`/listing-questions/${id}/answer`));
     const report = (q, target) => {
         const qid = safeId(q?.id);
-        if (qid) setReportTarget({ id: qid, target });
+        const preview = target === "answer"
+            ? (q?.answer?.text || "") : (q?.question?.text || q?.text || "");
+        if (qid) setReportTarget({ id: qid, target, preview });
     };
 
     const actionBtn = "inline-flex items-center gap-1 min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--text-muted)] hover:text-[var(--primary-text)]";
@@ -314,6 +316,7 @@ export default function PublicReplies({ listing }) {
                 </div>
             )}
             <ReportDialog open={!!reportTarget}
+                contextPreview={reportTarget?.preview || ""}
                 title={tr("الإبلاغ عن السؤال")} initialReason="offensive"
                 onClose={() => setReportTarget(null)}
                 onSubmit={async (reason, details) => {

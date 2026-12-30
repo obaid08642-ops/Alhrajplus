@@ -11,6 +11,7 @@ import PriceDisplay from "@/components/listings/PriceDisplay";
 import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "@/lib/cursorPaging";
 import { cleanReels as cleanReelsContract, isTimeoutError, reelReportPayload, REEL_REPORT_REASONS } from "@/lib/reelsMap";
 import { REPORT_REASON_LABELS } from "@/lib/reportReasons";
+import ReportDialog from "@/components/ReportDialog";
 
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -157,15 +158,16 @@ export default function ReelsPage() {
             }).catch(() => {});
     }, [active, reels, country]);
 
-    const reportReel = async (l, reason) => {
+    // U-017: reason menu only opens the confirm dialog (reason +
+    // optional details + context preview); cancel = zero requests.
+    const [reportReason, setReportReason] = useState("scam");
+    const [reportDialogFor, setReportDialogFor] = useState(null);
+    const reportReel = async (l, reason, details) => {
         const payload = reelReportPayload(l?.id, reason);
-        if (!payload) return;
-        if (!user) return nav(loginUrlFor("/reels"));
-        try {
-            await api.post("/reports", payload);
-            toast.success(tr("تم إرسال البلاغ"));
-            setReportFor(null);
-        } catch (_) { toast.error(tr("تعذر إرسال البلاغ")); }
+        if (!payload) throw new Error("reel_report_payload_missing");
+        await api.post("/reports", { ...payload, details });
+        toast.success(tr("تم إرسال البلاغ"));
+        setReportDialogFor(null);
     };
 
     const blockSeller = async (l) => {
@@ -369,7 +371,7 @@ export default function ReelsPage() {
                                 <div className="absolute end-14 bottom-0 w-48 rounded-2xl bg-[var(--media-overlay)] backdrop-blur p-2 flex flex-col gap-1" data-testid={`reel-report-menu-${l.id}`}>
                                     {REEL_REPORT_REASONS.map((reason) => (
                                         <button key={reason} data-testid={`reel-report-${l.id}-${reason}`}
-                                            onClick={() => reportReel(l, reason)}
+                                            onClick={() => { setReportReason(reason); setReportDialogFor(l.id); setReportFor(null); }}
                                             className="text-start text-xs font-arabic px-3 py-2 rounded-xl hover:bg-[var(--media-overlay)]">
                                             {tr(REPORT_REASON_LABELS[reason] || reason)}
                                         </button>
@@ -384,6 +386,16 @@ export default function ReelsPage() {
                     </div>
                 ))}
             </div>
+            <ReportDialog open={!!reportDialogFor}
+                title={tr("الإبلاغ عن الإعلان")}
+                initialReason={reportReason}
+                contextPreview={(reels.find((r) => r.id === reportDialogFor) || {}).title || ""}
+                onClose={() => setReportDialogFor(null)}
+                onSubmit={async (reason, details) => {
+                    const reel = reels.find((r) => r.id === reportDialogFor);
+                    if (!reel) throw new Error("reel_missing");
+                    await reportReel(reel, reason, details);
+                }} />
         </main>
     );
 }

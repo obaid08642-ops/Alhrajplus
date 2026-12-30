@@ -198,12 +198,17 @@ export default function PublicRepliesMobile(props) { const { palette } = useThem
     ]);
     const report = (q, target) => {
         const id = replyIdOf(replyRecordOf(q).id);
-        if (id) setReportTarget({ id, target });
+        const rec = replyRecordOf(q);
+        const preview = target === "answer"
+            ? replyTextOf(replyRecordOf(rec.answer).text, 500)
+            : replyTextOf(rec.text, 500);
+        if (id) setReportTarget({ id, target, preview });
     };
 
     return (
         <View onLayout={onLayout} testID="mobile-public-replies">
             <ReportDialogMobile visible={!!reportTarget}
+                contextPreview={reportTarget?.preview || ""}
                 title={t("الإبلاغ عن السؤال")} initialReason="offensive"
                 onClose={() => setReportTarget(null)}
                 onSubmit={async (reason, details) => {

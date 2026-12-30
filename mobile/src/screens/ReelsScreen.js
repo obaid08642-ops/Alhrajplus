@@ -16,6 +16,7 @@ import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "../curs
 import { setFavoriteCached } from "../listingFlags";
 import { cleanReels, isTimeoutError, reelReportPayload, REEL_REPORT_REASONS } from "../reelsMap";
 import { REPORT_REASON_LABELS } from "../reportReasons";
+import ReportDialogMobile from "../components/ReportDialogMobile";
 import { colors } from "../theme";
 import { useThemeMode } from "../ThemeContext";
 
@@ -375,6 +376,7 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
   const onBlock = field(props, "onBlock");
   const viewCountProp = field(props, "viewCount");
   const [reportOpen, setReportOpen] = useState(false);
+  const [reportDialogReason, setReportDialogReason] = useState(null);
   const tRaw = field(safeHookValue(useI18n), "t");
   const t = useCallback((v) => { try { const r = typeof tRaw === "function" ? tRaw(v) : v; return typeof r === "string" && r ? r.slice(0, 500) : v; } catch (_) { return v; } }, [tRaw]);
   const nav = safeHookValue(useNavigation);
@@ -497,15 +499,13 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
     }
   };
 
-  const onReport = async (reason) => {
+  // U-017: reason menu only opens the confirm dialog; cancel = 0 requests.
+  const onReport = async (reason, details) => {
     const payload = reelReportPayload(itemId, reason);
-    if (!payload) return;
-    if (!user) { navigateOf(nav, "Login", { returnTo: "Reels" }); return; }
-    try {
-      await api.post("/reports", payload);
-      setReportOpen(false);
-      Alert.alert(t("تم إرسال البلاغ"));
-    } catch (_) { Alert.alert(t("تعذر إرسال البلاغ")); }
+    if (!payload) throw new Error("reel_report_payload_missing");
+    await api.post("/reports", { ...payload, details });
+    setReportDialogReason(null);
+    Alert.alert(t("تم إرسال البلاغ"));
   };
   const onBlockSeller = async () => {
     if (!sellerId) return;
@@ -563,7 +563,7 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
                     {reportOpen && (
                       <View style={styles.reportMenu} testID={`reel-report-menu-${itemId}`}>
                         {REEL_REPORT_REASONS.map((reason) => (
-                          <TouchableOpacity key={reason} onPress={() => onReport(reason)}
+                          <TouchableOpacity key={reason} onPress={() => { setReportOpen(false); setReportDialogReason(reason); }}
                             accessibilityRole="button" testID={`reel-report-${itemId}-${reason}`}
                             style={styles.reportItem}>
                             <Text style={styles.reportItemText}>{t(REPORT_REASON_LABELS[reason] || reason)}</Text>
@@ -571,6 +571,12 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
                         ))}
                       </View>
                     )}
+                    <ReportDialogMobile visible={!!reportDialogReason}
+                      title={t("الإبلاغ عن الإعلان")}
+                      initialReason={reportDialogReason || "scam"}
+                      contextPreview={title}
+                      onClose={() => setReportDialogReason(null)}
+                      onSubmit={onReport} />
                     {price > 0 ? <View style={[styles.sideBtn, styles.pricePill]}>
                         <Text style={styles.priceChip}>{numberTextOf(price)}</Text>
                         <Text style={styles.sideTxt}>{currency || t("ر.س")}</Text>

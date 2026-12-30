@@ -12,6 +12,8 @@
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { aiProviderStatus, resolveAiProviderKey } from './ai-provider.mjs';
+import { decodeImagePixels } from './image-decode.mjs';
+import { detectPrivacyRegions } from './privacy-detect.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { minorToMajor } from './currency.mjs';
 import { authenticateRequest } from './auth-routes.ts';
@@ -22,6 +24,7 @@ import {
 } from './logic.mjs';
 import { publicListing, type ListingDbRow } from './listings.mjs';
 import { maskContactInfo } from './jobs.mjs';
+import { normalizeBusinessHours } from './groupa.mjs';
 import { seriousnessFor, verificationBlock } from './gap-routes.ts';
 import { computeTrust } from './trust-truth.ts';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
@@ -803,32 +806,11 @@ function sellerProfileJson(seller: SellerRow): SellerRow {
 const profileStr = (v: unknown, max: number): string | null =>
   cleanText(v, 1, max, true) ? v : null;
 
-// backend get_seller_profile business_hours sanitizer, verbatim rules:
-// at most 7 days, open/close HH:MM only, closed boolean only.
+// U-005 unified store hours: one normalizer (groupa.mjs) for write
+// and public read — valid sat..fri days only, strict HH:MM, legacy
+// {text} read as note, note contact-masked (it leaked raw before).
 function cleanBusinessHours(raw: unknown): SellerRow | null {
-  let hours: unknown = raw;
-  if (typeof raw === 'string') {
-    try { hours = JSON.parse(raw); } catch { return null; }
-  }
-  if (!isRow(hours)) return null;
-  const clean: SellerRow = {};
-  for (const [day, val] of Object.entries(hours).slice(0, 9)) {
-    // Free-text hours note saved by Web ({text}) / Mobile ({note}).
-    if ((day === 'text' || day === 'note') &&
-        typeof val === 'string' && val.trim()) {
-      clean[day] = val.trim().slice(0, 200);
-      continue;
-    }
-    if (!isRow(val)) continue;
-    const entry: SellerRow = {};
-    for (const k of ['open', 'close']) {
-      const v = typeof val[k] === 'string' ? val[k] : '';
-      if (/^\d{1,2}:\d{2}$/.test(v)) entry[k] = v;
-    }
-    if (typeof val.closed === 'boolean') entry.closed = val.closed;
-    if (Object.keys(entry).length > 0) clean[day.slice(0, 20)] = entry;
-  }
-  return Object.keys(clean).length > 0 ? clean : null;
+  return normalizeBusinessHours(raw).value as SellerRow | null;
 }
 
 async function sellerLegacyKeys(
@@ -1967,6 +1949,11 @@ const AI_PRIVACY = {
   max_image_bytes: AI_IMAGE_MAX_BYTES,
   manual_posting_always_available: true,
   free: true,
+  // U-038: classical face/plate heuristic runs server-side on
+  // the decoded photo BEFORE any provider call; detected
+  // regions require explicit privacy_ack, else the photo is
+  // not sent. Heuristic warning, not a guarantee of absence.
+  face_plate_check_before_send: true,
 };
 const manualBody = (base: Record<string, unknown>, reason: string,
   extra: Record<string, unknown> = {}) => ({
@@ -2006,6 +1993,40 @@ async function aiAutofill(
         { manual_available: true, privacy: AI_PRIVACY });
     }
     image = parsed;
+    // U-038 privacy gate BEFORE quota/provider: decode the
+    // photo server-side (PNG/JPEG pure-JS, no paid service)
+    // and run the classical face/plate heuristic. Detected
+    // regions stop the send unless the seller explicitly
+    // acknowledges (privacy_ack: true) -- they can blur/crop
+    // or post manually. Undecodable (WebP/progressive) is
+    // disclosed as unobserved, never claimed clean.
+    let privacyCheck: Record<string, unknown> = {
+      method: 'unobserved', faces: null, plates: null };
+    try {
+      const bin = atob(image.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const decoded = await decodeImagePixels(bytes, image.mime);
+      if (decoded !== null) {
+        const found = detectPrivacyRegions(decoded);
+        privacyCheck = {
+          method: 'classical_heuristic',
+          faces: found.faces, plates: found.plates,
+        };
+        if ((found.faces.length > 0 || found.plates.length > 0) &&
+            body.privacy_ack !== true) {
+          return errorJson(422, 'privacy_regions_detected',
+            'privacy_regions_detected', {
+              manual_available: true, privacy: AI_PRIVACY,
+              privacy_check: privacyCheck,
+              hint: 'blur_or_crop_or_resend_with_privacy_ack',
+            });
+        }
+      }
+    } catch { /* fail-open disclosed as unobserved above */ }
+    (image as Record<string, unknown>).privacy_check = privacyCheck;
   }
   for (const key of ['category_key', 'subcategory_key']) {
     if (key in body && body[key] !== null && body[key] !== undefined &&

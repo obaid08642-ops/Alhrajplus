@@ -38,6 +38,9 @@ import {
   computeTrust, grantIsValid, SAFE_MEETING_ITEMS,
   SAFE_MEETING_MEANINGS_AR,
 } from './trust-truth.ts';
+import {
+  parseReportContext, reportContextJson,
+} from './report-context.mjs';
 
 export const PHASE5_TRUST_ROUTES = [
   'POST /api/reports',
@@ -739,6 +742,7 @@ interface ReportRow {
   id: string; target_type: string; target_id: string; reason: string;
   details: string; status: string; severity: string; sla_due_at: number | null;
   created_at: number; outcome_code?: string | null;
+  context_snapshot_json?: string | null;
 }
 const REPORT_STATUSES = new Set(['open', 'reviewing', 'actioned', 'dismissed']);
 const REPORT_SEVERITIES = new Set(['low', 'medium', 'high']);
@@ -760,6 +764,8 @@ const reportView = (r: ReportRow, country: string): Record<string, unknown> => (
   severity: r.severity,
   sla_due_at: r.sla_due_at === null ? null : iso(r.sla_due_at),
   created_at: iso(r.created_at),
+  // U-017: server-captured context snapshot (null on pre-0071 rows).
+  context_snapshot: parseReportContext(r.context_snapshot_json),
 });
 
 /** Resolve report target owner in-country; null = indistinguishable 404. */
@@ -800,6 +806,115 @@ async function reportTargetOwner(
   return isPlainObj(row) ? cleanId(row.owner) : null;
 }
 
+/** U-017: capture the reported context from server rows only.
+ *  Message capture re-checks participation (no existence leak);
+ *  every other target was already owner-resolved in-country.
+ *  Returns storage JSON or null (report still proceeds). */
+export async function captureReportContext(
+  db: D1Database, country: string, reporterId: string,
+  targetType: string, targetId: string, subTarget = '', now = Date.now(),
+): Promise<string | null> {
+  try {
+    let raw: Record<string, unknown> | null = null;
+    if (targetType === 'message') {
+      const row = await db.prepare(
+        'SELECT m.id, m.conversation_id, m.sender_id, m.kind, m.body, ' +
+        'm.created_at, m.deleted_for_all_at, c.listing_id, ' +
+        'u.display_name AS author_name, l.title AS listing_title ' +
+        'FROM messages m ' +
+        'JOIN conversation_participants cp ' +
+        'ON cp.conversation_id = m.conversation_id AND cp.user_id = ? ' +
+        'LEFT JOIN conversations c ON c.id = m.conversation_id ' +
+        'LEFT JOIN users u ON u.id = m.sender_id ' +
+        'LEFT JOIN listings l ON l.id = c.listing_id ' +
+        'WHERE m.id = ? AND m.country_code = ?',
+      ).bind(reporterId, targetId, country)
+        .first<Record<string, unknown>>();
+      if (!isPlainObj(row) || row.id !== targetId) return null;
+      raw = { kind: 'message', target_id: targetId,
+        conversation_id: row.conversation_id, author_id: row.sender_id,
+        author_name: row.author_name, message_kind: row.kind,
+        text: typeof row.body === 'string' && row.body
+          ? row.body : `[${String(row.kind ?? 'message')}]`,
+        listing_id: row.listing_id, listing_title: row.listing_title,
+        status: row.deleted_for_all_at ? 'deleted_for_all' : 'visible',
+        target_created_at: row.created_at };
+    } else if (targetType === 'listing') {
+      const row = await db.prepare(
+        'SELECT l.id, l.seller_id, l.title, l.description, l.status, ' +
+        'l.price_minor, l.currency_code, l.category_id, l.city_id, ' +
+        'l.created_at, u.display_name AS author_name FROM listings l ' +
+        'LEFT JOIN users u ON u.id = l.seller_id ' +
+        'WHERE l.id = ? AND l.country_code = ? AND l.deleted_at IS NULL',
+      ).bind(targetId, country).first<Record<string, unknown>>();
+      if (!isPlainObj(row) || row.id !== targetId) return null;
+      raw = { kind: 'listing', target_id: targetId,
+        listing_id: targetId, listing_title: row.title,
+        title: row.title, text: row.description,
+        author_id: row.seller_id, author_name: row.author_name,
+        status: row.status, price_minor: row.price_minor,
+        currency_code: row.currency_code, category_id: row.category_id,
+        city_id: row.city_id, target_created_at: row.created_at };
+    } else if (targetType === 'user') {
+      const row = await db.prepare(
+        'SELECT id, display_name, status, created_at FROM users ' +
+        'WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
+      ).bind(targetId, country).first<Record<string, unknown>>();
+      if (!isPlainObj(row) || row.id !== targetId) return null;
+      raw = { kind: 'user', target_id: targetId, author_id: targetId,
+        author_name: row.display_name, title: row.display_name,
+        status: row.status, target_created_at: row.created_at };
+    } else if (targetType === 'comment') {
+      const row = await db.prepare(
+        'SELECT c.id, c.listing_id, c.author_id, c.body, c.status, ' +
+        'c.created_at, u.display_name AS author_name, ' +
+        'l.title AS listing_title FROM listing_comments c ' +
+        'LEFT JOIN users u ON u.id = c.author_id ' +
+        'LEFT JOIN listings l ON l.id = c.listing_id ' +
+        'WHERE c.id = ? AND c.country_code = ? AND c.deleted_at IS NULL',
+      ).bind(targetId, country).first<Record<string, unknown>>();
+      if (!isPlainObj(row) || row.id !== targetId) return null;
+      raw = { kind: 'comment', target_id: targetId, text: row.body,
+        listing_id: row.listing_id, listing_title: row.listing_title,
+        author_id: row.author_id, author_name: row.author_name,
+        status: row.status, target_created_at: row.created_at };
+    } else if (targetType === 'question') {
+      const row = await db.prepare(
+        'SELECT q.id, q.listing_id, q.asker_id, q.question, q.answer, ' +
+        'q.status, q.created_at, l.seller_id, l.title AS listing_title ' +
+        'FROM listing_questions q ' +
+        'LEFT JOIN listings l ON l.id = q.listing_id ' +
+        'WHERE q.id = ? AND q.country_code = ?',
+      ).bind(targetId, country).first<Record<string, unknown>>();
+      if (!isPlainObj(row) || row.id !== targetId) return null;
+      const answer = subTarget === 'answer';
+      raw = { kind: answer ? 'answer' : 'question', target_id: targetId,
+        question: row.question, answer: row.answer,
+        text: answer ? row.answer : row.question,
+        listing_id: row.listing_id, listing_title: row.listing_title,
+        author_id: answer ? row.seller_id : row.asker_id,
+        status: row.status, target_created_at: row.created_at };
+    }
+    return raw ? reportContextJson(raw, now) : null;
+  } catch { return null; }
+}
+
+async function selectReportRow(
+  db: D1Database, reporterId: string, targetType: string, targetId: string,
+): Promise<ReportRow | null> {
+  const base = 'SELECT id, target_type, target_id, reason, details, status, ' +
+    'severity, sla_due_at, created_at';
+  const tail = ' FROM reports WHERE reporter_id = ? AND target_type = ? ' +
+    'AND target_id = ?';
+  try {
+    return await db.prepare(`${base}, context_snapshot_json${tail}`)
+      .bind(reporterId, targetType, targetId).first<ReportRow>();
+  } catch {
+    return db.prepare(base + tail)
+      .bind(reporterId, targetType, targetId).first<ReportRow>();
+  }
+}
+
 async function createReport(
   actor: Actor, targetType: string, targetId: string,
   reason: string, details: string, subTarget = '',
@@ -810,10 +925,8 @@ async function createReport(
   if (owner === actor.user.id) {
     return errorJson(400, 'cannot_report_own_content', 'cannot_report_own_content');
   }
-  const existing = await actor.db.prepare(
-    'SELECT id, target_type, target_id, reason, details, status, severity, ' +
-    'sla_due_at, created_at FROM reports WHERE reporter_id = ? AND target_type = ? AND target_id = ?',
-  ).bind(actor.user.id, targetType, targetId).first<ReportRow>();
+  const existing = await selectReportRow(
+    actor.db, actor.user.id, targetType, targetId);
   if (existing) {
     if (!reportSane(existing) || existing.target_type !== targetType ||
         existing.target_id !== targetId) return internalError();
@@ -831,16 +944,28 @@ async function createReport(
   }
   const severity = severityFor(reason);
   const id = crypto.randomUUID();
-  const inserted = await actor.db.prepare(
-    'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
-    'target_id, reason, details, status, severity, sla_due_at, created_at, updated_at) ' +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
-  ).bind(id, country, actor.user.id, targetType, targetId, reason, details,
-    severity, now + slaMs(severity), now, now).run();
-  const row = await actor.db.prepare(
-    'SELECT id, target_type, target_id, reason, details, status, severity, ' +
-    'sla_due_at, created_at FROM reports WHERE reporter_id = ? AND target_type = ? AND target_id = ?',
-  ).bind(actor.user.id, targetType, targetId).first<ReportRow>();
+  const contextJson = await captureReportContext(
+    actor.db, country, actor.user.id, targetType, targetId, subTarget, now);
+  let inserted: unknown;
+  try {
+    inserted = await actor.db.prepare(
+      'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
+      'target_id, reason, details, status, severity, sla_due_at, created_at, ' +
+      'updated_at, context_snapshot_json) ' +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)",
+    ).bind(id, country, actor.user.id, targetType, targetId, reason, details,
+      severity, now + slaMs(severity), now, now, contextJson).run();
+  } catch (err) {
+    if (!/no such column|has no column/i.test(String(err))) throw err;
+    inserted = await actor.db.prepare(
+      'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
+      'target_id, reason, details, status, severity, sla_due_at, created_at, updated_at) ' +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
+    ).bind(id, country, actor.user.id, targetType, targetId, reason, details,
+      severity, now + slaMs(severity), now, now).run();
+  }
+  const row = await selectReportRow(
+    actor.db, actor.user.id, targetType, targetId);
   if (!reportSane(row) || row.target_type !== targetType ||
       row.target_id !== targetId) return internalError();
   const deduplicated = changesOf(inserted) === 0;
@@ -929,16 +1054,25 @@ async function handleMyReports(request: Request, env: Env, url: URL): Promise<Re
   try {
     results = (await actor.db.prepare(
       'SELECT id, target_type, target_id, reason, details, status, severity, ' +
-      'sla_due_at, created_at, outcome_code FROM reports ' +
+      'sla_due_at, created_at, outcome_code, context_snapshot_json FROM reports ' +
       'WHERE reporter_id = ? AND country_code = ? ' +
       'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
     ).bind(actor.user.id, country, page.limit, page.offset).all<ReportRow>()).results;
   } catch {
-    results = (await actor.db.prepare(
-      'SELECT id, target_type, target_id, reason, details, status, severity, ' +
-      'sla_due_at, created_at FROM reports WHERE reporter_id = ? AND country_code = ? ' +
-      'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
-    ).bind(actor.user.id, country, page.limit, page.offset).all<ReportRow>()).results;
+    try {
+      results = (await actor.db.prepare(
+        'SELECT id, target_type, target_id, reason, details, status, severity, ' +
+        'sla_due_at, created_at, outcome_code FROM reports ' +
+        'WHERE reporter_id = ? AND country_code = ? ' +
+        'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+      ).bind(actor.user.id, country, page.limit, page.offset).all<ReportRow>()).results;
+    } catch {
+      results = (await actor.db.prepare(
+        'SELECT id, target_type, target_id, reason, details, status, severity, ' +
+        'sla_due_at, created_at FROM reports WHERE reporter_id = ? AND country_code = ? ' +
+        'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+      ).bind(actor.user.id, country, page.limit, page.offset).all<ReportRow>()).results;
+    }
   }
   return jsonNoStore({
     country_code: country,

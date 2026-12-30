@@ -1814,6 +1814,7 @@ const s = makeStyles(palette);
             <ChatSafetyBannerMobile messages={messages} currentUserId={user?.id} />
             <ChatBlockedNoticeMobile blocked={chatBlocked?.verdict} draftText={chatBlocked?.draft} receiverId={other?.id} onDismiss={() => setChatBlocked(null)} />
             <ReportDialogMobile visible={!!reportDialog}
+              contextPreview={reportDialog?.preview || other?.name || ""}
               title={reportDialog?.kind === "message" ? t("إبلاغ عن الرسالة") : t("الإبلاغ عن المستخدم")}
               initialReason="scam"
               onClose={() => setReportDialog(null)}
@@ -2008,7 +2009,7 @@ const s = makeStyles(palette);
                     {[t("هل ما زال هذا الإعلان متاحًا؟"), t("شكراً لك!")].map(q => (
                       <TouchableOpacity key={q} testID="chat-quick-reply" accessibilityRole="button" accessibilityLabel={q}
                         onPress={() => { setInput(q); persistDraft(q); }}
-                        style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 12, minHeight: 36, justifyContent: "center" }}>
+                        style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 12, minHeight: 44, justifyContent: "center" }}>
                         <Text style={{ color: palette.text, fontSize: 12, fontWeight: "700" }}>{q}</Text>
                       </TouchableOpacity>))}
                     {input.length > 3500 && <Text testID="chat-char-counter" accessibilityLiveRegion="polite" style={{ marginStart: "auto", color: palette.textMuted, fontSize: 12, fontWeight: "700" }}>{4000 - input.length} / 4000</Text>}
@@ -2090,7 +2091,7 @@ const s = makeStyles(palette);
                         {!String(longPressMsg.id).startsWith("tmp_") ? <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); togglePin(message); }} style={s.lpRow} testID="msg-action-pin" accessibilityRole="button"><Pin size={18} color={palette.text} /><Text style={s.lpText}>{pinnedMsgs.some(x => x.id === longPressMsg.id) ? t("إلغاء تثبيت الرسالة") : t("تثبيت الرسالة")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${encId(message.id)}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me" accessibilityRole="button"><Trash2 size={18} color={palette.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
                         {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${encId(message.id)}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all" accessibilityRole="button"><Trash2 size={18} color={palette.danger} /><Text style={[s.lpText, { color: palette.danger }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
-                        <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); setReportDialog({ kind: "message", id: message.id }); }} style={s.lpRow} testID="msg-action-report" accessibilityRole="button"><Flag size={18} color={palette.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
+                        <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); setReportDialog({ kind: "message", id: message.id, preview: message.text || "" }); }} style={s.lpRow} testID="msg-action-report" accessibilityRole="button"><Flag size={18} color={palette.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
                     </View>
                 </TouchableOpacity>
             </Modal>}

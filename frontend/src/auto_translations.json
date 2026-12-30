@@ -31519,5 +31519,257 @@
     "hi": "विज्ञापन संपादित करें",
     "bn": "বিজ্ঞাপন সম্পাদনা করুন",
     "fr": "Modifier l'annonce"
+  },
+  "السبت": {
+    "en": "Saturday",
+    "ur": "ہفتہ",
+    "hi": "शनिवार",
+    "bn": "শনিবার",
+    "fr": "Samedi"
+  },
+  "الأحد": {
+    "en": "Sunday",
+    "ur": "اتوار",
+    "hi": "रविवार",
+    "bn": "রবিবার",
+    "fr": "Dimanche"
+  },
+  "الاثنين": {
+    "en": "Monday",
+    "ur": "پیر",
+    "hi": "सोमवार",
+    "bn": "সোমবার",
+    "fr": "Lundi"
+  },
+  "الثلاثاء": {
+    "en": "Tuesday",
+    "ur": "منگل",
+    "hi": "मंगलवार",
+    "bn": "মঙ্গলবার",
+    "fr": "Mardi"
+  },
+  "الأربعاء": {
+    "en": "Wednesday",
+    "ur": "بدھ",
+    "hi": "बुधवार",
+    "bn": "বুধবার",
+    "fr": "Mercredi"
+  },
+  "الخميس": {
+    "en": "Thursday",
+    "ur": "جمعرات",
+    "hi": "गुरुवार",
+    "bn": "বৃহস্পতিবার",
+    "fr": "Jeudi"
+  },
+  "الجمعة": {
+    "en": "Friday",
+    "ur": "جمعہ",
+    "hi": "शुक्रवार",
+    "bn": "শুক্রবার",
+    "fr": "Vendredi"
+  },
+  "نسخ إلى كل الأيام": {
+    "en": "Copy to all days",
+    "ur": "تمام دنوں پر نقل کریں",
+    "hi": "सभी दिनों पर कॉपी करें",
+    "bn": "সব দিনে কপি করুন",
+    "fr": "Copier sur tous les jours"
+  },
+  "ملاحظة ساعات العمل": {
+    "en": "Business hours note",
+    "ur": "کاروباری اوقات کا نوٹ",
+    "hi": "व्यावसायिक समय नोट",
+    "bn": "ব্যবসার সময়ের নোট",
+    "fr": "Note sur les horaires"
+  },
+  "رفع الشعار": {
+    "en": "Upload logo",
+    "ur": "لوگو اپ لوڈ کریں",
+    "hi": "लोगो अपलोड करें",
+    "bn": "লোগো আপলোড করুন",
+    "fr": "Téléverser le logo"
+  },
+  "رفع الغلاف": {
+    "en": "Upload cover",
+    "ur": "کور اپ لوڈ کریں",
+    "hi": "कवर अपलोड करें",
+    "bn": "কভার আপলোড করুন",
+    "fr": "Téléverser la couverture"
+  },
+  "شعار المتجر": {
+    "en": "Store logo",
+    "ur": "اسٹور لوگو",
+    "hi": "स्टोर लोगो",
+    "bn": "স্টোর লোগো",
+    "fr": "Logo de la boutique"
+  },
+  "غلاف المتجر": {
+    "en": "Store cover",
+    "ur": "اسٹور کور",
+    "hi": "स्टोर कवर",
+    "bn": "স্টোর কভার",
+    "fr": "Couverture de la boutique"
+  },
+  "قص شعار المتجر": {
+    "en": "Crop store logo",
+    "ur": "اسٹور لوگو تراشیں",
+    "hi": "स्टोर लोगो क्रॉप करें",
+    "bn": "স্টোর লোগো ক্রপ করুন",
+    "fr": "Recadrer le logo de la boutique"
+  },
+  "قص غلاف المتجر": {
+    "en": "Crop store cover",
+    "ur": "اسٹور کور تراشیں",
+    "hi": "स्टोर कवर क्रॉप करें",
+    "bn": "স্টোর কভার ক্রপ করুন",
+    "fr": "Recadrer la couverture de la boutique"
+  },
+  "اسحب لتحريك الصورة": {
+    "en": "Drag to move the image",
+    "ur": "تصویر منتقل کرنے کے لیے گھسیٹیں",
+    "hi": "छवि हटाने के लिए खींचें",
+    "bn": "ছবি সরাতে টেনে আনুন",
+    "fr": "Faites glisser pour déplacer l'image"
+  },
+  "تكبير": {
+    "en": "Zoom",
+    "ur": "زوم",
+    "hi": "ज़ूम",
+    "bn": "জুম",
+    "fr": "Zoom"
+  },
+  "تطبيق القص": {
+    "en": "Apply crop",
+    "ur": "تراش لاگو کریں",
+    "hi": "क्रॉप लागू करें",
+    "bn": "ক্রপ প্রয়োগ করুন",
+    "fr": "Appliquer le recadrage"
+  },
+  "مفتوح الآن": {
+    "en": "Open now",
+    "ur": "ابھی کھلا ہے",
+    "hi": "अभी खुला है",
+    "bn": "এখন খোলা",
+    "fr": "Ouvert maintenant"
+  },
+  "تحقق من ساعات العمل: وقت الإغلاق لا يساوي وقت الفتح.": {
+    "en": "Check the business hours: closing time cannot equal opening time.",
+    "ur": "کاروباری اوقات چیک کریں: بند ہونے کا وقت کھلنے کے وقت کے برابر نہیں ہو سکتا۔",
+    "hi": "व्यावसायिक समय जांचें: बंद होने का समय खुलने के समय के बराबर नहीं हो सकता।",
+    "bn": "ব্যবসার সময় যাচাই করুন: বন্ধের সময় খোলার সময়ের সমান হতে পারে না।",
+    "fr": "Vérifiez les horaires : l'heure de fermeture ne peut pas égaler l'heure d'ouverture."
+  },
+  "فتح المحادثة مع البائع": {
+    "en": "Open conversation with the seller",
+    "ur": "بیچنے والے سے گفتگو کھولیں",
+    "hi": "विक्रेता से बातचीत खोलें",
+    "bn": "বিক্রেতার সাথে কথোপকথন খুলুন",
+    "fr": "Ouvrir la conversation avec le vendeur"
+  },
+  "سيُغلق المزاد وتُفتح محادثة مع البائع — لا دفع عبر المنصة، تتفقان مباشرة على الاستلام والدفع.": {
+    "en": "The auction will close and a conversation with the seller will open — no payment through the platform; you arrange handover and payment directly.",
+    "ur": "نیلامی بند ہو جائے گی اور بیچنے والے سے گفتگو کھل جائے گی — پلیٹ فارم کے ذریعے کوئی ادائیگی نہیں؛ حوالگی اور ادائیگی براہ راست طے کریں۔",
+    "hi": "नीलामी बंद हो जाएगी और विक्रेता से बातचीत खुलेगी — प्लेटफ़ॉर्म से कोई भुगतान नहीं; सौंपना और भुगतान सीधे तय करें।",
+    "bn": "নিলাম বন্ধ হবে এবং বিক্রেতার সাথে কথোপকথন খুলবে — প্ল্যাটফর্মের মাধ্যমে কোনো পেমেন্ট নয়; হস্তান্তর ও পেমেন্ট সরাসরি ঠিক করুন।",
+    "fr": "L'enchère se clôturera et une conversation avec le vendeur s'ouvrira — aucun paiement via la plateforme ; convenez directement de la remise et du paiement."
+  },
+  "لقطة السياق التي ستُرفق بالبلاغ": {
+    "en": "Context snapshot that will be attached to the report",
+    "ur": "سیاق کا اسنیپ شاٹ جو رپورٹ کے ساتھ منسلک ہوگا",
+    "hi": "संदर्भ स्नैपशॉट जो रिपोर्ट के साथ संलग्न होगा",
+    "bn": "প্রসঙ্গের স্ন্যাপশট যা রিপোর্টের সঙ্গে সংযুক্ত হবে",
+    "fr": "Aperçu du contexte qui sera joint au signalement"
+  },
+  "لقطة سياق البلاغ": {
+    "en": "Report context snapshot",
+    "ur": "رپورٹ کے سیاق کا اسنیپ شاٹ",
+    "hi": "रिपोर्ट संदर्भ स्नैपशॉट",
+    "bn": "রিপোর্ট প্রসঙ্গের স্ন্যাপশট",
+    "fr": "Aperçu du contexte du signalement"
+  },
+  "سيحفظ النظام نسخة من المحتوى المُبلَّغ عنه وقت الإرسال ليراها المراجع، حتى لو حُذف أو عُدّل لاحقًا.": {
+    "en": "The system will save a copy of the reported content at submission time for the reviewer, even if it is later deleted or edited.",
+    "ur": "نظام جمع کراتے وقت رپورٹ شدہ مواد کی نقل محفوظ کرے گا تاکہ جائزہ لینے والا اسے دیکھ سکے، چاہے بعد میں حذف یا ترمیم ہو جائے۔",
+    "hi": "सिस्टम सबमिट करते समय रिपोर्ट की गई सामग्री की एक प्रति समीक्षक के लिए सहेजेगा, भले ही बाद में उसे हटाया या बदला जाए।",
+    "bn": "সিস্টেম জমা দেওয়ার সময় রিপোর্ট করা বিষয়বস্তুর একটি অনুলিপি পর্যালোচকের জন্য সংরক্ষণ করবে, এমনকি পরে তা মুছে ফেলা বা সম্পাদনা করা হলেও।",
+    "fr": "Le système enregistrera une copie du contenu signalé au moment de l'envoi pour le modérateur, même s'il est ensuite supprimé ou modifié."
+  },
+  "صاحب المحتوى": {
+    "en": "Content owner",
+    "ur": "مواد کا مالک",
+    "hi": "सामग्री स्वामी",
+    "bn": "বিষয়বস্তুর মালিক",
+    "fr": "Auteur du contenu"
+  },
+  "نطاق دولتك فقط": {
+    "en": "Your country only",
+    "ur": "صرف آپ کا ملک",
+    "hi": "केवल आपका देश",
+    "bn": "শুধু আপনার দেশ",
+    "fr": "Votre pays uniquement"
+  },
+  "فلتر الدولة داخل هذا القسم": {
+    "en": "Country filter inside this section",
+    "ur": "اس حصے کے اندر ملک کا فلٹر",
+    "hi": "इस अनुभाग के अंदर देश फ़िल्टर",
+    "bn": "এই বিভাগের ভিতরে দেশের ফিল্টার",
+    "fr": "Filtre de pays dans cette section"
+  },
+  "تعديل التقييم": {
+    "en": "Edit rating",
+    "ur": "درجہ بندی میں ترمیم",
+    "hi": "रेटिंग संपادित करें",
+    "bn": "রেটিং সম্পাদনা করুন",
+    "fr": "Modifier l’évaluation"
+  },
+  "حذف تقييمي": {
+    "en": "Delete my rating",
+    "ur": "میری درجہ بندی حذف کریں",
+    "hi": "मेरी रेटिंग हटाएं",
+    "bn": "আমার রেটিং মুছুন",
+    "fr": "Supprimer mon évaluation"
+  },
+  "حذف تقييمك نهائيًا؟": {
+    "en": "Delete your rating permanently?",
+    "ur": "اپنی درجہ بندی مستقل طور پر حذف کریں؟",
+    "hi": "अपनी रेटिंग स्थायी रूप से हटाएं?",
+    "bn": "আপনার রেটিং স্থায়ীভাবে মুছবেন?",
+    "fr": "Supprimer définitivement votre évaluation ?"
+  },
+  "معدّل": {
+    "en": "Edited",
+    "ur": "ترمیم شدہ",
+    "hi": "संपादित",
+    "bn": "সম্পাদিত",
+    "fr": "Modifié"
+  },
+  "تقييمك مخفي حتى يقيّم الطرف الآخر أو تنتهي النافذة، ويمكنك تعديله أو حذفه ما دام تقييمك.": {
+    "en": "Your rating is hidden until the other party rates or the window ends; you can edit or delete it while it is yours.",
+    "ur": "آپ کی درجہ بندی اس وقت تک پوشیدہ ہے جب تک دوسرا فریق درجہ بندی نہ کرے یا مدت ختم نہ ہو؛ آپ اسے ترمیم یا حذف کر سکتے ہیں۔",
+    "hi": "आपकी रेटिंग तब तक छिपी है जब तक दूसरा पक्ष रेटिंग न दे या अवधि समाप्त न हो; आप इसे संपादित या हटा सकते हैं।",
+    "bn": "অন্য পক্ষ রেটিং না দেওয়া বা সময়সীমা শেষ না হওয়া পর্যন্ত আপনার রেটিং লুকানো; আপনি এটি সম্পাদনা বা মুছতে পারেন।",
+    "fr": "Votre évaluation est masquée jusqu’à ce que l’autre partie évalue ou que le délai expire ; vous pouvez la modifier ou la supprimer."
+  },
+  "تقييمك مخفي ولا يراه الطرف الآخر حتى يقيّم هو أيضًا أو تنتهي المهلة، ويمكنك تعديله أو حذفه ما دام تقييمك.": {
+    "en": "Your rating is hidden from the other party until they also rate or the deadline passes; you can edit or delete it while it is yours.",
+    "ur": "آپ کی درجہ بندی دوسرے فریق سے پوشیدہ ہے جب تک وہ بھی درجہ بندی نہ کرے یا مہلت ختم نہ ہو؛ آپ اسے ترمیم یا حذف کر سکتے ہیں۔",
+    "hi": "आपकी रेटिंग दूसरे पक्ष से छिपी है जब तक वह भी रेटिंग न दे या समयसीमा समाप्त न हो; आप इसे संपादित या हटा सकते हैं।",
+    "bn": "অন্য পক্ষও রেটিং না দেওয়া বা সময়সীমা শেষ না হওয়া পর্যন্ত আপনার রেটিং তার কাছ থেকে লুকানো; আপনি এটি সম্পাদনা বা মুছতে পারেন।",
+    "fr": "Votre évaluation est masquée à l’autre partie jusqu’à ce qu’elle évalue aussi ou que le délai expire ; vous pouvez la modifier ou la supprimer."
+  },
+  "عُدّل تقييمك": {
+    "en": "Your rating was updated",
+    "ur": "آپ کی درجہ بندی اپ ڈیٹ ہو گئی",
+    "hi": "आपकी रेटिंग अपडेट हो गई",
+    "bn": "আপনার রেটিং আপডেট হয়েছে",
+    "fr": "Votre évaluation a été mise à jour"
+  },
+  "حُذف تقييمك": {
+    "en": "Your rating was deleted",
+    "ur": "آپ کی درجہ بندی حذف ہو گئی",
+    "hi": "आपकी रेटिंग हटा दी गई",
+    "bn": "আপনার রেটিং মুছে ফেলা হয়েছে",
+    "fr": "Votre évaluation a été supprimée"
   }
 }

@@ -182,7 +182,7 @@ def test_sitemap_all_category_and_bad_lastmod():
 def test_llms_factual_counts_and_routes():
     text = server._agent_llms_txt()
     assert "Categories (20)" in text
-    assert "/company/{employer_id}" in text and "/flights" in text
+    assert "/company/{employer_id}" in text and "/flights" not in text  # U-013
     full = server._agent_llms_full_txt()
-    assert "20 categories" in full and "/flights" in full
+    assert "20 categories" in full and "/flights" not in full  # U-013
     assert "SearchAction" not in full

@@ -29,6 +29,7 @@ import { economyGate, removedEconomyResponse } from './no-payments.ts';
 import {
   isDeterministicContentFlag, sanitizeStoredFlags,
 } from './content-flags.mjs';
+import { parseReportContext } from './report-context.mjs';
 import {
   loadCoinsConfig, validateCoinsConfigPatch, qualifyReferrals,
   expireReferralCoins, coinsBalance,
@@ -2972,16 +2973,28 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
     let results: Row[];
     try {
       results = (await ctx.db.prepare(
-        `SELECT ${cols}, outcome_code, internal_note ${where} ` +
+        `SELECT ${cols}, outcome_code, internal_note, ` +
+        `context_snapshot_json ${where} ` +
         'ORDER BY created_at DESC LIMIT ? OFFSET ?',
       ).bind(...binds, page.limit, page.offset).all<Row>()).results;
     } catch {
-      results = (await ctx.db.prepare(
-        `SELECT ${cols} ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
-      ).bind(...binds, page.limit, page.offset).all<Row>()).results;
+      try {
+        results = (await ctx.db.prepare(
+          `SELECT ${cols}, outcome_code, internal_note ${where} ` +
+          'ORDER BY created_at DESC LIMIT ? OFFSET ?',
+        ).bind(...binds, page.limit, page.offset).all<Row>()).results;
+      } catch {
+        results = (await ctx.db.prepare(
+          `SELECT ${cols} ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+        ).bind(...binds, page.limit, page.offset).all<Row>()).results;
+      }
     }
     const items = safeRows(results, ctx.country).map((r) => ({
       ...r,
+      // U-017: reviewer sees the immutable captured context;
+      // the raw stored JSON never leaves the server.
+      context_snapshot: parseReportContext(r.context_snapshot_json),
+      context_snapshot_json: undefined,
       review_status: reportReviewStatus(r.status),
       category: reportCategory(r.reason),
       outcome_code: typeof r.outcome_code === 'string' ? r.outcome_code : null,
@@ -4775,7 +4788,11 @@ async function marketGap(ctx: Ctx, url: URL): Promise<Response> {
 // ---------------------------------------------------------------------------
 // Dispatcher
 // ---------------------------------------------------------------------------
-const MODERATOR_PREFIXES = ['/api/admin/listings', '/api/admin/reports', '/api/admin/listing-questions'];
+// Chat-appeals ride the moderator appeals tab: the handler is
+// country-pinned (ctx.country) and every decide is audit-logged,
+// so it belongs inside the moderator fence, not admin-only 403
+// behind a tab moderators can open (P12 matrix audit).
+const MODERATOR_PREFIXES = ['/api/admin/listings', '/api/admin/reports', '/api/admin/listing-questions', '/api/admin/chat-appeals'];
 
 export async function handlePhase5AdminRoute(
   request: Request, env: Env, url: URL,

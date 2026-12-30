@@ -36,7 +36,7 @@ const errTextKyc=(e,fb)=>{try{return safeText(formatApiError(e?.response?.data?.
 const normKycItem=(v)=>{if(!isObj(v))return null;const id=safeId(v.id);if(!id)return null;return{id,user_id:safeId(v.user_id),user_name:safeText(v.user_name,200),country_code:safeCountry(v.country_code),document_type:safeText(v.document_type,64),document_number_masked:safeText(v.document_number_masked,64),duplicate_suspect:v.duplicate_suspect===true,docs_purged:v.docs_purged===true,has_back:v.has_back===true,status:KYC_STATUSES.includes(v.status)?v.status:"",doc_expires_on:typeof v.doc_expires_on==="string"?v.doc_expires_on.slice(0,10):""};};
 const normKycItems=(v)=>(Array.isArray(v)?v:[]).map(normKycItem).filter(Boolean).slice(0,100);
 const normDetail=(v)=>{if(!isObj(v))return null;return{status:safeText(v.status,64),created_at:typeof v.created_at==="string"?v.created_at.slice(0,10):"",decided_at:typeof v.decided_at==="string"?v.decided_at.slice(0,10):"",reason_code:safeText(v.reason_code,64)};};
-const safeQueueParams=(status,country)=>({status:KYC_STATUSES.includes(status)?status:"pending",country_code:country==="ALL"?"ALL":(safeCountry(country)||"ALL")});
+const safeQueueParams=(status,country)=>{const params={status:KYC_STATUSES.includes(status)?status:"pending"};const cc=safeCountry(country);if(cc)params.country_code=cc;return params;};
 
 function KycRow({ item, onDone }) {
     const [reason, setReason] = useState("unreadable");

@@ -74,7 +74,6 @@ _PUBLIC_ROUTES = (
      "categories"),
     (re.compile(r"^/api/agent/(search|listings)(/|$)"), "search"),
     (re.compile(r"^/api/discovery/"), "search"),
-    (re.compile(r"^/api/ads$"), "listings"),
     (re.compile(r"^/api/sellers/[^/]+$"), "detail"),
     (re.compile(r"^/(sitemap\.xml|sitemaps/)"), "sitemap"),
     (re.compile(r"^/(listing|category|city|model|jobs|answer|"
@@ -426,7 +425,7 @@ class CloudflarePurger:
             feeds = ("/api/listings",
                      "/api/listings/trending",
                      "/api/listings/recommended",
-                     "/api/listings/stories", "/api/ads")
+                     "/api/listings/stories")
             urls = [f"{self.site_url}{f}?country_code={cc}"
                     for f in feeds]
             urls.append(f"{self.site_url}/sitemap.xml")

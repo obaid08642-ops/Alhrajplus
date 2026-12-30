@@ -855,6 +855,96 @@ export function storefrontSlug(name, userId) {
   return slug || `store-${safeStr(userId).slice(0, 8)}`;
 }
 
+// --- U-005 unified store hours -------------------------------------------
+// ONE schema on every surface (web/mobile editors, Workers, legacy
+// backend): flat day keys sat..fri, each {closed, open, close} with
+// strict HH:MM (00:00-23:59); close <= open means overnight (e.g.
+// 18:00-02:00), open === close is invalid (never a fake 24h). An
+// optional free-text note (<=200, contact info rejected on write and
+// masked on public read) rides along; legacy {text} from the old web
+// free-text field is read as the note and rewritten as note on save.
+export const STORE_DAYS = Object.freeze(
+  ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri']);
+const STORE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const isStoreTime = (v) =>
+  typeof v === 'string' && STORE_TIME_RE.test(v);
+
+/**
+ * normalizeBusinessHours(raw, {strict}) -> {ok, value}
+ * strict (write path): unknown keys / partial days / bad times /
+ * contact-bearing note fail closed. Lenient (public read): salvage
+ * valid days only, mask the note, never throw, null when empty.
+ */
+export function normalizeBusinessHours(raw, options = {}) {
+  const strict = isPlainObject(options) && options.strict === true;
+  try {
+    let hours = raw;
+    if (typeof hours === 'string') {
+      try { hours = JSON.parse(hours); } catch { hours = null; }
+    }
+    if (!isPlainObject(hours)) {
+      return strict && raw !== null && raw !== undefined
+        ? { ok: false, value: null } : { ok: true, value: null };
+    }
+    if (Object.keys(hours).length > 14 ||
+        JSON.stringify(hours).length > 4000) {
+      return strict ? { ok: false, value: null } : { ok: true, value: null };
+    }
+    const out = {};
+    let ok = true;
+    for (const [key, entry] of Object.entries(hours)) {
+      if (key === 'note' || key === 'text') {
+        if (typeof entry !== 'string') { ok = false; continue; }
+        const note = cleanText(entry).trim().slice(0, 200);
+        if (!note) continue;
+        if (strict && (BAD_CHARS.test(entry) || containsContact(note))) {
+          ok = false; continue;
+        }
+        // note beats legacy text regardless of key order.
+        if (key === 'note' || !out.note) {
+          out.note = strict ? note : maskContact(note);
+        }
+        continue;
+      }
+      if (!STORE_DAYS.includes(key)) { ok = false; continue; }
+      if (!isPlainObject(entry)) { ok = false; continue; }
+      for (const k of Object.keys(entry)) {
+        if (!['closed', 'open', 'close'].includes(k)) ok = false;
+      }
+      const closed = entry.closed;
+      if (closed !== undefined && typeof closed !== 'boolean') {
+        ok = false; continue;
+      }
+      if (closed === true) {
+        // A closed day keeps no times: one truth, no stale hours.
+        out[key] = { closed: true };
+        continue;
+      }
+      let { open, close } = entry;
+      if (!strict) {
+        // Legacy rows may carry H:MM; pad on public read (write
+        // stays strict HH:MM — both editors emit padded times).
+        const pad = (v) => (typeof v === 'string' &&
+          /^([01]?\d|2[0-3]):[0-5]\d$/.test(v)
+          ? v.padStart(5, '0') : v);
+        open = pad(open); close = pad(close);
+      }
+      if (open === undefined && close === undefined &&
+          closed === undefined) {
+        ok = false; continue; // empty day object carries no truth
+      }
+      if (!isStoreTime(open) || !isStoreTime(close) || open === close) {
+        ok = false; continue;
+      }
+      out[key] = { closed: false, open, close };
+    }
+    if (strict && !ok) return { ok: false, value: null };
+    return { ok: true, value: Object.keys(out).length ? out : null };
+  } catch {
+    return strict ? { ok: false, value: null } : { ok: true, value: null };
+  }
+}
+
 /** Partial storefront update validation (legacy StorefrontUpdateIn). */
 export function validateStorefrontInput(body) {
   try { return validateStorefrontInputImpl(body); }
@@ -901,42 +991,10 @@ function validateStorefrontInputImpl(body) {
   if (has(body, 'business_hours')) {
     const hours = body.business_hours;
     if (hours === null) value.business_hours = {};
-    else if (!isPlainObject(hours) || sanitizeJson(hours) === undefined ||
-             Object.keys(hours).length > 14 ||
-             JSON.stringify(hours).length > 4000) {
-      errors.push('business_hours_invalid');
-    } else {
-      const cleaned = {};
-      let hoursOk = true;
-      for (const [day, entry] of Object.entries(hours)) {
-        if (UNSAFE_KEYS.has(day)) { hoursOk = false; continue; }
-        // Free-text hours note: Web sends {text}, Mobile sends {note}.
-        if ((day === 'text' || day === 'note') &&
-            typeof entry === 'string') {
-          const note = entry.trim().slice(0, 200);
-          if (note) cleaned[day] = note;
-          continue;
-        }
-        if (!isPlainObject(entry)) { hoursOk = false; continue; }
-        const cleanEntry = {};
-        for (const key of ['open', 'close']) {
-          if (entry[key] === undefined) continue;
-          if (typeof entry[key] === 'string' &&
-              /^([01]\d|2[0-3]):[0-5]\d$/.test(entry[key])) {
-            cleanEntry[key] = entry[key];
-          } else hoursOk = false;
-        }
-        if (entry.closed !== undefined) {
-          if (typeof entry.closed === 'boolean') {
-            cleanEntry.closed = entry.closed;
-          } else hoursOk = false;
-        }
-        if (Object.keys(cleanEntry).length) {
-          cleaned[String(day).slice(0, 20)] = cleanEntry;
-        }
-      }
-      if (!hoursOk) errors.push('business_hours_invalid');
-      else value.business_hours = cleaned;
+    else {
+      const norm = normalizeBusinessHours(hours, { strict: true });
+      if (!norm.ok) errors.push('business_hours_invalid');
+      else value.business_hours = norm.value ?? {};
     }
   }
   return { ok: errors.length === 0, errors: [...new Set(errors)], value };
@@ -944,11 +1002,7 @@ function validateStorefrontInputImpl(body) {
 
 export function storefrontView(row) {
   if (!isPlainObject(row)) return null;
-  let hours = {};
-  try {
-    hours = typeof row.business_hours_json === 'string'
-      ? JSON.parse(row.business_hours_json) : {};
-  } catch { hours = {}; }
+  const hours = normalizeBusinessHours(row.business_hours_json).value ?? {};
   const httpsOnly = (v) => {
     const cleaned = cleanUrl(v, 500);
     return typeof cleaned === 'string' &&
@@ -960,7 +1014,7 @@ export function storefrontView(row) {
     store_description: strOrNull(row.store_description),
     store_logo: httpsOnly(row.store_logo),
     store_cover: httpsOnly(row.store_cover),
-    business_hours: isPlainObject(hours) ? hours : {},
+    business_hours: hours,
     country_code: strOrNull(row.country_code),
     updated_at: iso(row.updated_at),
   };

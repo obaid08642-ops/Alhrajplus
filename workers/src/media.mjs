@@ -92,7 +92,7 @@ export const KIND_MIME_EXT = Object.freeze({
   audio: AUDIO_MIME_EXT,
   document: DOCUMENT_MIME_EXT,
 });
-export const MEDIA_SCOPES = Object.freeze(['listing', 'chat', 'avatar', 'story']);
+export const MEDIA_SCOPES = Object.freeze(['listing', 'chat', 'avatar', 'story', 'store']);
 export const MEDIA_KINDS = Object.freeze(['image', 'video', 'audio', 'document']);
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -171,7 +171,7 @@ function validateUploadIntentInner(body, country) {
   const scope = body.scope === undefined ? 'listing'
     : typeof body.scope === 'string' ? body.scope.trim().toLowerCase() : '';
   if (!MEDIA_SCOPES.includes(scope)) return fail('scope_unsupported', 'scope');
-  if (scope === 'avatar' && kind !== 'image') return fail('scope_kind_mismatch', 'scope');
+  if ((scope === 'avatar' || scope === 'store') && kind !== 'image') return fail('scope_kind_mismatch', 'scope');
   // Voice notes live in chat; documents attach to a listing context
   // (CV / 3D model) or a chat thread (pdf/doc/docx only, capped at
   // 10 MiB by DOCUMENT_MIME_CAPS; the 80 MiB GLB model stays

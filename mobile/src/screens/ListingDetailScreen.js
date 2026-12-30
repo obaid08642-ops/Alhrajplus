@@ -494,7 +494,7 @@ export default function ListingDetailScreen({
     } finally { setCommentBusy(false); }
   };
   const deleteComment = comment => Alert.alert(t("حذف التعليق"), t("هل تريد حذف تعليقك؟"), [{ text: t("إلغاء"), style: "cancel" }, { text: t("حذف"), style: "destructive", onPress: async () => { try { await api.delete(`/listing-comments/${encId(comment.id)}`); await refreshComments(); } catch (e) { setCommentError(detailOf(e) || t("تعذر حذف التعليق")); } } }]);
-  const reportComment = comment => setReportDialog({ kind: "comment", id: comment.id });
+  const reportComment = comment => setReportDialog({ kind: "comment", id: comment.id, preview: comment.text || "" });
   const submitReport = async (reason, details) => {
     const target = reportDialog;
     if (!target) throw new Error("report_target_missing");
@@ -745,6 +745,7 @@ export default function ListingDetailScreen({
 
   return <View style={[styles.wrap, { backgroundColor: palette.bg }]} {...listingSwipeResponder.panHandlers}>
         <ReportDialogMobile visible={!!reportDialog}
+          contextPreview={reportDialog?.preview || listing.title || ""}
           title={reportDialog?.kind === "comment" ? t("إبلاغ عن تعليق") : t("الإبلاغ عن الإعلان")}
           initialReason={reportDialog?.kind === "comment" ? "offensive" : "scam"}
           onClose={() => setReportDialog(null)} onSubmit={submitReport} />
@@ -1037,6 +1038,7 @@ export default function ListingDetailScreen({
                     user={user}
                     isOwner={isOwner}
                     onLogin={() => goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })}
+                    onOpenConversation={(convo) => goNav(navigation, "Chat", { convo, listing_id: id })}
                     onLayout={(e) => { auctionPanelY.current = e.nativeEvent.layout.y; }}
                 />}
                 {!!listing.description?.trim() && <>

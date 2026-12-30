@@ -33,8 +33,10 @@
 //   1. Existing (provider, subject) identity -> that user, always. The
 //      identity is global; the user's home country is fixed at creation
 //      and never moved by a later login from another country.
-//   2. Else a VERIFIED provider email matching an existing user -> link
-//      the identity to that user (home country = that user's).
+//   2. Else a VERIFIED provider email matching an existing user whose
+//      own email is verified -> link the identity to that user (home
+//      country = that user's). Matching an UNVERIFIED existing email
+//      is a conflict (pre-hijack guard, U-100).
 //   3. An UNVERIFIED email matching an existing user NEVER auto-links:
 //      conflict (account-takeover guard).
 //   4. Else a new user, which requires an explicitly supported country
@@ -1088,6 +1090,22 @@ export function resolveAccountPlan(input) {
     const userId = isObj(emailUser) ? userIdValue(sget(emailUser, 'id')) : null;
     if (userId == null) return { action: 'reject', code: 'invalid_user' };
     if (!userActive(emailUser)) return { action: 'reject', code: 'account_not_active' };
+    // Pre-hijack guard (U-100, mirrors the email-OTP path in
+    // auth-routes.ts): a verified provider email may auto-link ONLY
+    // to an existing account whose own email is verified. Otherwise
+    // an attacker who password-registered the victim's email (never
+    // verified) would keep password access after the victim's first
+    // social login links into that account. Fail closed as conflict;
+    // the owner signs in with the existing method and links manually.
+    const existingVerifiedAt = sget(emailUser, 'email_verified_at');
+    const existingEmailVerified =
+      (typeof existingVerifiedAt === 'number' &&
+        Number.isFinite(existingVerifiedAt) && existingVerifiedAt > 0) ||
+      sget(emailUser, 'emailVerified') === true ||
+      sget(emailUser, 'email_verified') === true;
+    if (!existingEmailVerified) {
+      return { action: 'conflict', code: 'email_conflict_unverified_existing', profile };
+    }
     return {
       action: 'link_and_login',
       userId,
@@ -1265,9 +1283,18 @@ export async function handleSocialAuthStart(request, env = {}, provider, deps = 
   // must present the same state in an HttpOnly cookie set here. An
   // attacker who initiates a flow cannot plant this cookie in a
   // victim's browser, so their code+state cannot log the victim in.
+  // Apple returns via cross-site form_post: a SameSite=Lax cookie is
+  // withheld on cross-site POSTs older than Chrome's ~2-minute
+  // Lax+POST window, so a slow Apple sign-in lost its state cookie
+  // and failed invalid_state. SameSite=None (Secure+HttpOnly) for
+  // Apple only; the login-CSRF property is unchanged because the
+  // cookie value must still equal the presented state and an
+  // attacker cannot plant this cookie in a victim browser.
   const stateCookie =
     'oauth_state=' + result.state +
-    '; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=600';
+    '; HttpOnly; Secure; SameSite=' +
+    (result.provider === 'apple' ? 'None' : 'Lax') +
+    '; Path=/api/auth; Max-Age=600';
   if (wantsJsonStart(parts)) {
     const binder = await browserBinderFor(
       sget(argObj(env), 'SESSION_SIGNING_KEY'), result.provider, result.state,
@@ -1294,12 +1321,14 @@ export async function handleSocialAuthStart(request, env = {}, provider, deps = 
 
 async function readCallbackParams(request, parts) {
   const params = new Map();
-  const put = (k, v) => {
+  const bodyKeys = new Set();
+  const put = (k, v, fromBody = false) => {
     if (typeof k !== 'string' || k.length > 64 || typeof v !== 'string' || v.length > 16384) {
       return false;
     }
     if (params.has(k) || params.size >= 50) return false; // duplicate keys rejected
     params.set(k, v);
+    if (fromBody) bodyKeys.add(k);
     return true;
   };
   for (const [k, v] of parts.url.searchParams.entries()) {
@@ -1317,7 +1346,7 @@ async function readCallbackParams(request, parts) {
         if (typeof formData !== 'function') return null;
         const form = await formData.call(request);
         for (const [k, v] of form.entries()) {
-          if (typeof v === 'string' && !put(k, v)) return null;
+          if (typeof v === 'string' && !put(k, v, true)) return null;
         }
       } else if (contentType.includes('application/json')) {
         const json = sget(request, 'json');
@@ -1327,14 +1356,14 @@ async function readCallbackParams(request, parts) {
         const entries = Object.entries(body);
         if (entries.length > 50) return null;
         for (const [k, v] of entries) {
-          if (typeof v === 'string' && !put(k, v)) return null;
+          if (typeof v === 'string' && !put(k, v, true)) return null;
         }
       }
     } catch {
       return null; // malformed body: caller answers invalid_callback
     }
   }
-  return params;
+  return { params, bodyKeys };
 }
 
 export async function handleSocialAuthCallback(request, env = {}, provider, deps = {}) {
@@ -1351,8 +1380,9 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   if (!validSigningKey(sget(e, 'SESSION_SIGNING_KEY'))) {
     return errorResponse(503, 'state_signing_not_configured', { provider: p });
   }
-  const params = await readCallbackParams(request, parts);
-  if (!params) return errorResponse(400, 'invalid_callback', { provider: p });
+  const callbackParams = await readCallbackParams(request, parts);
+  if (!callbackParams) return errorResponse(400, 'invalid_callback', { provider: p });
+  const { params, bodyKeys } = callbackParams;
   const cookieHeader = parts.getHeader('cookie') ?? '';
   const cookieMatches = cookieHeader.length <= 8192
     ? [...cookieHeader.matchAll(/(?:^|;\s*)oauth_state=([^;]*)/g)]
@@ -1367,7 +1397,14 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   // the state to the browser that started the flow; neither present
   // or mismatched fails closed exactly as before.
   let binderOk = false;
-  const presentedBinder = tokenText(params.get('browser_binder'), 512);
+  // Binder is accepted ONLY from a POST body (the frontend callback
+  // page POSTs it from sessionStorage). Accepting it in the query
+  // string would let an attacker craft a top-level callback link
+  // carrying their own code+state+binder (login CSRF) and rely
+  // solely on the frontend pending marker to stop it.
+  const presentedBinder = bodyKeys.has('browser_binder')
+    ? tokenText(params.get('browser_binder'), 512)
+    : null;
   if (!cookieOk && presentedBinder && presentedState) {
     const expectedBinder = await browserBinderFor(
       sget(e, 'SESSION_SIGNING_KEY'), p, presentedState,
@@ -1622,7 +1659,8 @@ export async function handleSocialAuthRequest(request, env = {}, deps = {}) {
   if (!isObj(body)) return res;
   const target = new URL('/auth/callback', siteRaw);
   const clearCookie =
-    'oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0';
+    'oauth_state=; HttpOnly; Secure; SameSite=' +
+    (provider === 'apple' ? 'None' : 'Lax') + '; Path=/api/auth; Max-Age=0';
   const accessToken = tokenText(sget(body, 'access_token'), 8192);
   const refreshToken = tokenText(sget(body, 'refresh_token'), 8192);
   const challengeId = tokenText(sget(body, 'challenge_id'), 512);

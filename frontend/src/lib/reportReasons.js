@@ -159,3 +159,31 @@ export function blockedMeOf(data) {
     if (!data || typeof data !== "object" || Array.isArray(data)) return false;
     return data.blocked_me === true;
 }
+
+// U-017: server-captured report context snapshot. The client only
+// renders it (whitelist + caps); it never supplies snapshot text.
+const CONTEXT_TEXT_FIELDS = ["title", "text", "listing_title",
+    "author_name", "question", "answer", "status", "message_kind"];
+export function cleanReportContext(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const out = {};
+    for (const field of CONTEXT_TEXT_FIELDS) {
+        const v = raw[field];
+        if (typeof v === "string" && v.trim()) {
+            out[field] = v.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "").slice(0, 1000);
+        }
+    }
+    if (typeof raw.kind === "string" && /^[a-z_]{1,30}$/.test(raw.kind)) {
+        out.kind = raw.kind;
+    }
+    if (Number.isSafeInteger(raw.captured_at) && raw.captured_at > 0) {
+        out.captured_at = raw.captured_at;
+    }
+    return Object.keys(out).length ? out : null;
+}
+export function reportContextPreview(raw) {
+    const ctx = cleanReportContext(raw);
+    if (!ctx) return null;
+    return ctx.text || ctx.answer || ctx.question || ctx.title
+        || ctx.listing_title || ctx.author_name || null;
+}

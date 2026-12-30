@@ -15,6 +15,8 @@ export default function ReportDialogMobile(props) { const { palette } = useTheme
   const visible = props?.visible === true;
   const title = typeof props?.title === "string" ? props.title : "";
   const initialReason = props?.initialReason;
+  const initialDetails = typeof props?.initialDetails === "string" ? props.initialDetails.slice(0, 1000) : "";
+  const contextPreview = typeof props?.contextPreview === "string" ? props.contextPreview.trim().slice(0, 500) : "";
   const onClose = typeof props?.onClose === "function" ? props.onClose : () => {};
   const onSubmit = typeof props?.onSubmit === "function" ? props.onSubmit : null;
   let t = (s) => s;
@@ -31,10 +33,10 @@ export default function ReportDialogMobile(props) { const { palette } = useTheme
   useEffect(() => {
     if (visible) {
       setReason(normalizeReportReason(initialReason));
-      setDetails("");
+      setDetails(initialDetails);
       setError("");
     }
-  }, [visible, initialReason]);
+  }, [visible, initialReason, initialDetails]);
 
   if (!visible) return null;
 
@@ -59,6 +61,11 @@ export default function ReportDialogMobile(props) { const { palette } = useTheme
       <View style={styles.backdrop} testID="report-dialog">
         <View style={styles.card}>
           <Text style={styles.title}>{title || t("إبلاغ")}</Text>
+          <View style={styles.contextBox} testID="report-context-snapshot">
+            <Text style={styles.contextTitle}>{t("لقطة السياق التي ستُرفق بالبلاغ")}</Text>
+            {!!contextPreview && <Text style={styles.contextText}>{contextPreview}</Text>}
+            <Text style={styles.contextText}>{t("سيحفظ النظام نسخة من المحتوى المُبلَّغ عنه وقت الإرسال ليراها المراجع، حتى لو حُذف أو عُدّل لاحقًا.")}</Text>
+          </View>
           <Text style={styles.label}>{t("اختر سبب الإبلاغ")}</Text>
           <View style={styles.chips}>
             {REPORT_REASONS.map((code) => (
@@ -97,6 +104,7 @@ export default function ReportDialogMobile(props) { const { palette } = useTheme
               </Text>
             </TouchableOpacity>
             <TouchableOpacity disabled={busy} onPress={onClose}
+              testID="report-cancel-btn"
               accessibilityRole="button" accessibilityLabel={t("إلغاء")}
               style={styles.cancel}>
               <Text style={styles.cancelText}>{t("إلغاء")}</Text>
@@ -118,6 +126,12 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderRadius: 24, padding: 20,
   },
   title: { fontSize: 18, fontWeight: "900", color: palette.brandBlack, textAlign: "right" },
+  contextBox: {
+    borderWidth: 1, borderColor: palette.border, borderRadius: 12,
+    backgroundColor: palette.surfaceElevated, padding: 10, marginTop: 12,
+  },
+  contextTitle: { fontSize: 12, fontWeight: "800", color: palette.brandBlack, textAlign: "right" },
+  contextText: { fontSize: 12, color: palette.textMuted, marginTop: 4, textAlign: "right", lineHeight: 17 },
   label: {
     fontSize: 12, fontWeight: "800", color: palette.textMuted,
     textAlign: "right", marginTop: 14, marginBottom: 8,

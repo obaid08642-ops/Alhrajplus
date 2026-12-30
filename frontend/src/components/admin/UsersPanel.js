@@ -225,7 +225,7 @@ export default function UsersPanel({ country = "ALL" }) {
                         {tr(seg.label)} <span className="font-latin">({counts[seg.key] || 0})</span>
                     </button>
                 ))}
-                <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{scope === "ALL" ? tr("النطاق: كل الدول") : `${tr("معزول على دولة")}: ${scope}`}</span>
+                <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{scope === "ALL" ? tr("نطاق دولتك فقط") : `${tr("معزول على دولة")}: ${scope}`}</span>
                 <span className="ms-auto flex flex-wrap gap-1.5">
                     <button type="button" data-testid="users-export-csv" onClick={exportCsv} className="min-h-[44px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] inline-flex items-center gap-1"><Download className="w-3.5 h-3.5" />CSV</button>
                     <button type="button" data-testid="users-save-view" onClick={saveView} className="min-h-[44px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] inline-flex items-center gap-1"><Bookmark className="w-3.5 h-3.5" />{tr("حفظ العرض")}</button>
@@ -374,8 +374,8 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
     };
 
     return (
-        <div className="fixed inset-0 z-[200] flex justify-end bg-[var(--media-overlay)]" data-testid="user-details-drawer" onClick={onClose}>
-            <div className="w-full sm:w-[480px] max-w-full h-full bg-[var(--bg)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div role="presentation" className="fixed inset-0 z-[200] flex justify-end bg-[var(--media-overlay)]" data-testid="user-details-drawer" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+            <div role="dialog" aria-modal="true" aria-label={tr("تفاصيل المستخدم")} className="w-full sm:w-[480px] max-w-full h-full bg-[var(--bg)] overflow-y-auto">
                 <div className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border)] flex items-center justify-between px-4 py-3">
                     <h3 className="font-arabic font-black text-lg text-[var(--text)]">{tr("تفاصيل المستخدم")}</h3>
                     <button type="button" data-testid="user-drawer-close" onClick={onClose} className="bg-[var(--surface-elevated)] rounded-full w-12 h-12 flex items-center justify-center" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>

@@ -195,7 +195,9 @@ function ImageViewerDialog({ images = [], initialIndex = 0, onClose, alt = "" })
                 </div>
             )}
 
-            <div
+            {/* Pan/zoom surface: keyboard alternative is the zoom and
+                prev/next buttons above; the img keeps its own alt. */}
+            <div role="presentation"
                 className="w-full h-full flex items-center justify-center overflow-hidden touch-pan-y"
                 onWheel={onWheel}
                 onMouseDown={onMouseDown}

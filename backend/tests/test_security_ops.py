@@ -12,7 +12,7 @@ import pytest
 import security_ops as ops
 
 EXPECTED_COLLECTIONS = {
-    "ads", "ai_chats", "ai_config", "ai_provider_state",
+    "ai_chats", "ai_config", "ai_provider_state",
     "apple_oauth_states", "banned_words", "buy_request_matches",
     "buy_requests", "contact_messages", "data_integrity_repairs",
     "listing_drafts", "economy_config", "email_verify_tokens",
@@ -54,10 +54,10 @@ class FakeDB:
 
 # ---------------------------------------------------------------- registry
 
-def test_registry_covers_exactly_27_collections():
+def test_registry_covers_exactly_26_collections():
     cols = {c for c, _, _ in ops.INDEX_REGISTRY}
     assert cols == EXPECTED_COLLECTIONS
-    assert len(cols) == 27  # + Task B chat_block_* (3)
+    assert len(cols) == 26  # U-013: ads indexes removed with the surface
 
 
 def test_registry_index_names_unique_and_explicit():
@@ -100,7 +100,7 @@ def test_ensure_indexes_idempotent_and_counted():
     second = asyncio.run(ops.ensure_security_indexes(db))
     total = len(ops.INDEX_REGISTRY)
     assert first["attempted"] == total and first["ok"] == total
-    assert first["failed"] == 0 and first["collections"] == 27
+    assert first["failed"] == 0 and first["collections"] == 26
     assert first["failures"] == [] and first["checked_at"]
     assert {k: v for k, v in second.items() if k != "checked_at"} == \
         {k: v for k, v in first.items() if k != "checked_at"}

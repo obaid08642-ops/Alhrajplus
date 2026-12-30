@@ -7,7 +7,7 @@ import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { Shield, Users, FileText, Flag, Palette, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, Search as SearchIcon, Monitor, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight, HelpCircle, Star, Clock, Command } from "lucide-react";
 import { tr as rawTr } from "@/contexts/I18nContext";
 import { canAccessAdminConsole as rawCanAccessAdminConsole, adminConsoleRole as rawAdminConsoleRole, adminMfaEnrollmentRequired as rawAdminMfaEnrollmentRequired } from "@/lib/accessControl";
-import { ADMIN_TAB_KEYS, tabKeysForRole, isTabAllowedForRole, resolveAdminTab, countrySelectorApplies } from "@/lib/adminTabs";
+import { ADMIN_TAB_KEYS, tabKeysForRole, isTabAllowedForRole, resolveAdminTab, countrySelectorApplies, countryScopeKind } from "@/lib/adminTabs";
 const AnalyticsPanel = lazy(() => import("@/components/admin/AnalyticsPanel"));
 const ModerationPanel = lazy(() => import("@/components/admin/ModerationPanel"));
 const ListingsPanel = lazy(() => import("@/components/admin/ListingsPanel"));
@@ -80,7 +80,7 @@ export default function AdminPage() {
     const [adminCountry, setAdminCountry] = useState(() => { try { const st = safeStorage(); return safeAdminCountryScope(st ? st.getItem("hp_admin_country") : "ALL"); } catch { return "ALL"; } });
     const pickCountry = (v) => { const c = safeAdminCountryScope(v); setAdminCountry(c); try { const st = safeStorage(); if (st) st.setItem("hp_admin_country", c); } catch {} };
     // Command palette (Ctrl/Cmd+K), favorites, recents, nav filter:
-    // 35 tabs are only usable if any section is 2 keystrokes away.
+    // 32 tabs are only usable if any section is 2 keystrokes away.
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [paletteQ, setPaletteQ] = useState("");
     const [navQ, setNavQ] = useState("");
@@ -122,9 +122,13 @@ export default function AdminPage() {
 
     const safeTab = resolveAdminTab(role, safeTabKey(tab)) || "overview";
     const ownCountry = safeUserCountry(user);
+    // No ALL scope exists server-side (one country DB per staff
+    // request); a legacy stored "ALL" resolves to the admin's own
+    // country instead of claiming a global view that never happens.
+    const storedCountry = safeAdminCountryScope(adminCountry);
     const safeAdminCountry = role === "moderator"
-        ? (ownCountry || "ALL")
-        : safeAdminCountryScope(adminCountry);
+        ? (ownCountry || "SA")
+        : (storedCountry !== "ALL" ? storedCountry : (ownCountry || "SA"));
     const safeFavorites = sanitizeKeyList(favorites).filter((k) => isTabAllowedForRole(role, k));
     const safeRecents = sanitizeKeyList(recents, 6).filter((k) => isTabAllowedForRole(role, k));
     const safePaletteQ = safeStr(paletteQ, 60);
@@ -177,12 +181,11 @@ export default function AdminPage() {
     const groups = [
         { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
         { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "licences", "kyc", "seriousness", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
-        { title: tr("النمو والتقارير"), keys: ["insights", "reports_center"] },
+        { title: tr("النمو والتقارير"), keys: ["insights", "reports_center", "coins_referrals"] },
         { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "fraud", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
     ];
     const byKey = Object.fromEntries(tabs.map((t) => [t.key, t]));
     const ADMIN_COUNTRIES = [
-        { code: "ALL", label: tr("كل الدول") },
         { code: "SA", label: tr("السعودية") },
         { code: "AE", label: tr("الإمارات") },
         { code: "KW", label: tr("الكويت") },
@@ -204,7 +207,9 @@ export default function AdminPage() {
         <span data-testid="admin-country-scope-note" className="text-[11px] font-arabic-body opacity-70">
             {role === "moderator"
                 ? `${tr("نطاق الإشراف")}: ${ownCountry || tr("دولتك")}`
-                : tr("منتقي الدولة لا ينطبق على هذا القسم")}
+                : countryScopeKind(safeTab) === "internal"
+                    ? tr("فلتر الدولة داخل هذا القسم")
+                    : `${tr("نطاق دولتك فقط")}: ${ownCountry || tr("دولتك")}`}
         </span>
     );
 
@@ -222,7 +227,7 @@ export default function AdminPage() {
             </div>
 
             {/* Backdrop (mobile) */}
-            {safeNavOpen && <div className="fixed inset-0 bg-[var(--media-overlay)] z-40 lg:hidden" onClick={() => setNavOpen(false)} />}
+            {safeNavOpen && <div role="presentation" className="fixed inset-0 bg-[var(--media-overlay)] z-40 lg:hidden" onClick={() => setNavOpen(false)} />}
 
             {/* Sidebar — the admin console has its own identity: always-dark
                 navy with a gold accent, independent of the site theme. */}
@@ -286,7 +291,7 @@ export default function AdminPage() {
                 <div className="hidden lg:flex items-center gap-3 px-8 py-5">
                     <LayoutDashboard className="w-5 h-5 text-[var(--accent)]" />
                     <h1 className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</h1>
-                    {showCountrySelect && <span className="text-xs font-arabic-body text-[var(--text-muted)]">{safeAdminCountry === "ALL" ? tr("النطاق: كل الدول") : `${tr("النطاق")}: ${safeAdminCountry}`}</span>}
+                    {showCountrySelect && <span className="text-xs font-arabic-body text-[var(--text-muted)]">{`${tr("النطاق")}: ${safeAdminCountry}`}</span>}
                     <button type="button" data-testid="admin-palette-open-desktop" onClick={() => setPaletteOpen(true)} className="ms-auto flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text-muted)]"><SearchIcon className="w-4 h-4" />{tr("بحث سريع")}<span className="text-[11px] font-latin bg-[var(--surface-elevated)] rounded px-1.5 py-0.5">Ctrl+K</span></button>
                     <span>{countrySelect}</span>
                 </div>
@@ -328,8 +333,8 @@ export default function AdminPage() {
                 </div>
             </main>
             {safePaletteOpen && (
-                <div className="fixed inset-0 z-[300] bg-[var(--media-overlay)] flex items-start justify-center px-3 pt-[10vh]" data-testid="admin-command-palette" role="dialog" aria-modal="true" aria-label={tr("بحث سريع في الأقسام")} onClick={() => setPaletteOpen(false)}>
-                    <div className="w-full max-w-lg bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                <div role="presentation" className="fixed inset-0 z-[300] bg-[var(--media-overlay)] flex items-start justify-center px-3 pt-[10vh]" data-testid="admin-command-palette" onClick={(e) => { if (e.target === e.currentTarget) setPaletteOpen(false); }}>
+                    <div role="dialog" aria-modal="true" aria-label={tr("بحث سريع في الأقسام")} className="w-full max-w-lg bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden shadow-2xl">
                         <input ref={paletteInputRef} data-testid="admin-palette-input" value={safePaletteQ} onChange={(e) => setPaletteQ(safeStr(e?.target?.value, 60))}
                             onKeyDown={(e) => { try { if (e?.key === "Enter" && paletteResults[0]) openTab(paletteResults[0].key); } catch (_) {} }}
                             placeholder={tr("اكتب اسم القسم... (مثال: مستخدمون، بلاغات، تقارير)")} aria-label={tr("بحث سريع في الأقسام")}

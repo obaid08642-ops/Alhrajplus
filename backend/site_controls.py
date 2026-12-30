@@ -15,6 +15,7 @@ without a database; server.py only does the storage and wiring.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import re as _re
 
 # A seller counts as brand-new for the require_review_new_sellers hold
 # while their account is younger than this, or until their first listing
@@ -159,6 +160,12 @@ def public_banner(settings: dict | None) -> dict:
                         or (url.startswith("/")
                             and not url.startswith("//")))):
         url = ""
+    # U-013: operational notice only — never an affiliate/payment/
+    # wallet/showcase/top-up banner link (Workers twin guard).
+    if url and _re.search(
+            r"affiliate|checkout|payment|wallet|showcase|topup",
+            url, _re.IGNORECASE):
+        url = ""
     return {
         "text_ar": text_ar,
         "text_en": text_en,
@@ -173,8 +180,6 @@ def public_banner(settings: dict | None) -> dict:
 # huge nested blob became a public-adjacent payload. Validate +
 # normalize at the write gate; unknown fields are a 422 so panel/code
 # drift surfaces instead of storing dead config.
-import re as _re
-
 _KEY_RE = _re.compile(r"^[a-z0-9][a-z0-9_\-]{0,79}$")
 _CC_RE = _re.compile(r"^[A-Z]{2}$")
 
@@ -269,6 +274,10 @@ def validate_site_control(key: str, value) -> dict:
         level = value.get("level") or "info"
         if level not in ("info", "warning"):
             raise ValueError("level must be info or warning")
+        if _re.search(r"affiliate|checkout|payment|wallet|showcase|topup",
+                      str(value.get("url") or ""), _re.IGNORECASE):
+            raise ValueError(
+                "banner url must not be an affiliate/payment link")
         return {"enabled": _bool_field(value.get("enabled"), "enabled"),
                 "text_ar": _text_field(value.get("text_ar"), "text_ar", 300),
                 "text_en": _text_field(value.get("text_en"), "text_en", 300),

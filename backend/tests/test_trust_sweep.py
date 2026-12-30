@@ -350,3 +350,78 @@ def test_malformed_stored_subdocs_never_crash_or_mint_trust():
         assert row["available"] is False and row["value"] is None
     healthy = ts.gated_metric("blind_rating_avg", 4.5, 20)
     assert healthy["available"] is True and healthy["value"] == 4.5
+
+
+# --- P12 U-021/U-097: author edit/delete + PIN abuse mirror ----------
+
+def test_pin_mint_cooldown_only_while_active():
+    deal = {"delivery": {"pin_hash": "x", "attempts": 0,
+                         "pin_created_at": NOW.isoformat(),
+                         "pin_expires_at": (
+                             NOW + timedelta(hours=72)).isoformat()}}
+    assert ts.pin_mint_cooldown_remaining(deal, NOW) > 0
+    assert ts.pin_mint_cooldown_remaining(
+        deal, NOW + timedelta(seconds=61)) == 0
+    deal["delivery"]["attempts"] = ts.DELIVERY_PIN_MAX_ATTEMPTS
+    assert ts.pin_mint_cooldown_remaining(deal, NOW) == 0  # locked: remint
+    assert '"/deal-ratings/{rating_id}"' in SERVER
+    assert '"delivery.attempts": {"$lt"' in SERVER  # atomic reservation
+
+
+def test_author_edit_delete_blind_rating_syncs_published(monkeypatch):
+    import asyncio
+
+    from fastapi import HTTPException, Response
+    from mongomock_motor import AsyncMongoMockClient
+
+    import server
+
+    mock = AsyncMongoMockClient()["p12_rating"]
+    monkeypatch.setattr(server, "db", mock)
+    now = datetime.now(timezone.utc).isoformat()
+    author = {"id": "b1", "country_code": "EG"}
+    other = {"id": "s1", "country_code": "EG"}
+
+    async def seed():
+        await mock.users.insert_one(
+            {"id": "s1", "country_code": "EG", "banned": False})
+        await mock.deal_ratings.insert_one({
+            "id": "r1", "deal_id": "d1", "listing_id": "l1",
+            "country_code": "EG", "author_id": "b1",
+            "subject_id": "s1", "role": "buyer", "stars": 2,
+            "comment": "تأخر", "would_deal_again": None,
+            "status": "revealed", "revealed_at": now,
+            "window_closes_at": now, "created_at": now,
+            "updated_at": now})
+        await mock.ratings.insert_one({
+            "id": "r1", "author_id": "b1", "seller_id": "s1",
+            "stars": 2, "comment": "تأخر", "source": "blind_deal",
+            "country_code": "EG", "created_at": now})
+
+    asyncio.run(seed())
+    # Stranger/subject cannot edit or delete: same 404 as missing.
+    for who in (other, {"id": "x", "country_code": "EG"},
+                {"id": "b1", "country_code": "SA"}):
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(server.edit_blind_rating(
+                "r1", server.BlindRatingIn(stars=5), Response(), who))
+        assert exc.value.status_code == 404
+    out = asyncio.run(server.edit_blind_rating(
+        "r1", server.BlindRatingIn(stars=4, comment="أفضل"),
+        Response(), author))
+    assert out["stars"] == 4 and out["edited"] is True
+    published = asyncio.run(mock.ratings.find_one({"id": "r1"}))
+    assert published["stars"] == 4 and published["comment"] == "أفضل"
+    summary = asyncio.run(server.get_seller_ratings_summary("s1"))
+    assert summary["count"] == 1 and summary["average"] == 4
+    assert summary["distribution"]["4"] == 1
+    assert summary["items_total"] == 1
+    with pytest.raises(HTTPException):
+        asyncio.run(server.delete_blind_rating("r1", Response(), other))
+    out = asyncio.run(server.delete_blind_rating(
+        "r1", Response(), author))
+    assert out["status"] == "deleted"
+    assert asyncio.run(mock.deal_ratings.count_documents({})) == 0
+    assert asyncio.run(mock.ratings.count_documents({})) == 0
+    summary = asyncio.run(server.get_seller_ratings_summary("s1"))
+    assert summary["count"] == 0 and summary["average"] is None

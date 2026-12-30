@@ -46,6 +46,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
     const [notice, setNotice] = useState("");
+    const [convoId, setConvoId] = useState("");
     const [endedLocal, setEndedLocal] = useState(false);
     const [cancelledLocal, setCancelledLocal] = useState(false);
     const [relistedEndAt, setRelistedEndAt] = useState(null);
@@ -110,10 +111,11 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
 
     const submitBuyNow = async () => {
         if (!user) { onLogin?.(); return; }
-        if (!await confirmDialog(`${tr("شراء فوري بسعر")} ${fmt(buyNow)} ${currency}؟ ${tr("متابعة؟")}`)) return;
+        if (!await confirmDialog(`${tr("شراء فوري بسعر")} ${fmt(buyNow)} ${currency}؟ ${tr("سيُغلق المزاد وتُفتح محادثة مع البائع — لا دفع عبر المنصة، تتفقان مباشرة على الاستلام والدفع.")} ${tr("متابعة؟")}`)) return;
         setErr(""); setNotice(""); setBusy(true);
         try {
-            await api.post(`/auctions/${listing.id}/buy-now`, { client_bid_id: newClientBidId() });
+            const { data } = await api.post(`/auctions/${listing.id}/buy-now`, { client_bid_id: newClientBidId() });
+            if (typeof data?.conversation_id === "string" && data.conversation_id) setConvoId(data.conversation_id);
             setEndedLocal(true);
             setNotice(tr("مبروك! اشتريت بسعر الشراء الفوري — تواصل مع البائع لإتمام البيع مباشرة"));
         } catch (e2) {
@@ -263,7 +265,12 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                         <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
                     </button>
                     {showReport && (
-                        <div className="mt-2 space-y-2 rounded-2xl bg-[var(--surface-elevated)] p-3">
+                        <div className="mt-2 space-y-2 rounded-2xl bg-[var(--surface-elevated)] p-3" data-testid="auction-report-dialog">
+                            <div data-testid="report-context-snapshot" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+                                <p className="text-xs font-arabic font-bold text-[var(--text)]">{tr("لقطة السياق التي ستُرفق بالبلاغ")}</p>
+                                {listing.title ? <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1">{String(listing.title).slice(0, 500)}</p> : null}
+                                <p className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-1">{tr("سيحفظ النظام نسخة من المحتوى المُبلَّغ عنه وقت الإرسال ليراها المراجع، حتى لو حُذف أو عُدّل لاحقًا.")}</p>
+                            </div>
                             <div className="flex flex-wrap gap-1.5">
                                 {REPORT_REASONS.map((key) => { const label = tr(REPORT_REASON_LABELS[key]); return (
                                     <button key={key} type="button" data-testid={`auction-report-reason-${key}`} aria-pressed={reportReason === key} onClick={() => setReportReason(key)} className={`px-3 py-1.5 rounded-full text-xs font-arabic font-bold border ${reportReason === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "border-[var(--border)] text-[var(--text)]"}`}>
@@ -272,15 +279,25 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                                 ); })}
                             </div>
                             <textarea aria-label={tr("تفاصيل")} data-testid="auction-report-details" value={reportDetails} onChange={(e) => setReportDetails(e.target.value.slice(0, 1000))} placeholder={`${tr("تفاصيل")} (${tr("اختياري")})`} rows={2} className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                            <button type="button" data-testid="auction-report-submit" onClick={submitReport} disabled={busy} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50">
-                                {busy ? tr("جاري الإرسال...") : tr("إرسال البلاغ")}
-                            </button>
+                            <div className="flex gap-2">
+                                <button type="button" data-testid="auction-report-submit" onClick={submitReport} disabled={busy} className="flex-1 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50">
+                                    {busy ? tr("جاري الإرسال...") : tr("إرسال البلاغ")}
+                                </button>
+                                <button type="button" data-testid="report-cancel-btn" onClick={() => { setShowReport(false); setReportDetails(""); }} disabled={busy} className="rounded-xl px-4 py-2.5 font-arabic font-bold text-sm border border-[var(--border)] text-[var(--text)] disabled:opacity-50">
+                                    {tr("إلغاء")}
+                                </button>
+                            </div>
                         </div>
                     )}
                 </div>
             )}
             {err && <div data-testid="auction-error" className="text-xs text-[var(--danger)] font-arabic-body mt-2">{err}</div>}
             {notice && <div data-testid="auction-notice" className="text-xs text-[var(--success)] font-arabic font-bold mt-2">{notice}</div>}
+            {convoId && (
+                <a data-testid="auction-open-conversation" href={`/chat?convo=${encodeURIComponent(convoId)}&listing=${encodeURIComponent(listing.id)}`} className="mt-2 flex items-center justify-center gap-2 w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm">
+                    {tr("فتح المحادثة مع البائع")}
+                </a>
+            )}
 
             {bids.length > 0 && (
                 <div className="mt-4">

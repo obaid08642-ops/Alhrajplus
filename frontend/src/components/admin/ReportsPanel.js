@@ -13,6 +13,7 @@ import {
 } from "@/lib/sellerOps";
 import {
     reportReasonLabelKey, reportStatusLabelKey, reportOutcomeLabelKey,
+    cleanReportContext, reportContextPreview,
 } from "@/lib/reportReasons";
 
 // Batch 3 slice B: admin report queue with closed-loop transitions
@@ -38,7 +39,7 @@ const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Dat
 
 const SEVERITIES=["critical","high","medium","low"];
 const deriveSeverity=(reason)=>reason==="scam"||reason==="prohibited_item"?"high":reason==="wrong_category"?"low":"medium";
-const normReport=(r)=>{if(!isObj(r)||!safeId(r.id))return null;const sev=SEVERITIES.includes(r.severity)?r.severity:deriveSeverity(safeText(r.reason,64));const created=safeDate(r.created_at);const sla=safeDate(r.sla_due_at)||(created?new Date(new Date(created).getTime()+(SLA_HOURS[sev]||72)*3600000).toISOString():"");return{...r,id:safeId(r.id),target_type:["listing","user","comment","question","message"].includes(r.target_type)?r.target_type:"",target_id:safeId(r.target_id),reporter_id:safeText(r.reporter_id,128),status:safeText(r.status,32),review_status:safeText(r.review_status,32),category:safeText(r.category,64),severity:sev,outcome_code:safeText(r.outcome_code,64),outcome:safeText(r.outcome,64),reason:safeText(r.reason,2000),details:safeText(r.details,2000),created_at:created,sla_due_at:sla};};
+const normReport=(r)=>{if(!isObj(r)||!safeId(r.id))return null;const sev=SEVERITIES.includes(r.severity)?r.severity:deriveSeverity(safeText(r.reason,64));const created=safeDate(r.created_at);const sla=safeDate(r.sla_due_at)||(created?new Date(new Date(created).getTime()+(SLA_HOURS[sev]||72)*3600000).toISOString():"");return{...r,id:safeId(r.id),target_type:["listing","user","comment","question","message"].includes(r.target_type)?r.target_type:"",target_id:safeId(r.target_id),reporter_id:safeText(r.reporter_id,128),status:safeText(r.status,32),review_status:safeText(r.review_status,32),category:safeText(r.category,64),severity:sev,outcome_code:safeText(r.outcome_code,64),outcome:safeText(r.outcome,64),reason:safeText(r.reason,2000),details:safeText(r.details,2000),context_snapshot:cleanReportContext(r.context_snapshot),created_at:created,sla_due_at:sla};};
 const normReports=(data,headers,page)=>{const rows=(Array.isArray(data)?data:Array.isArray(data?.items)?data.items:[]).map(normReport).filter(Boolean).slice(0,1000);const raw=headers?.["x-total-count"];const headerTotal=(typeof raw==="string"&&raw.trim()!=="")||typeof raw==="number"?Number(raw):NaN;return{rows,total:Number.isFinite(headerTotal)?clampInt(headerTotal,0,1000000000,rows.length):clampInt(page,0,1000000,0)*PAGE_SIZE+rows.length};};
 const safeReportParams=(country,status,page,limit=PAGE_SIZE)=>{const params={limit,skip:clampInt(page,0,1000000,0)*PAGE_SIZE};const cc=safeCountry(country);if(cc)params.country_code=cc;if(["open","reviewing","actioned","dismissed"].includes(status))params.status=status;return params;};
 // UI filters are buckets over canonical statuses: open bucket =
@@ -276,6 +277,26 @@ export default function ReportsPanel({ country = "ALL" }) {
                                 <div><b>{tr("السبب الكامل:")}</b> {categoryKey ? tr(categoryKey) : "—"}{r.details ? ` — ${r.details}` : ""}</div>
                                 <div><b>{tr("المُبلِّغ ID:")}</b> {String(r.reporter_id || "").slice(0, 12)}…</div>
                                 <div><b>{tr("الهدف ID:")}</b> {r.target_id}</div>
+                                {reportContextPreview(r.context_snapshot) && (
+                                    <div data-testid={`admin-report-context-${r.id}`}
+                                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+                                        <b>{tr("لقطة سياق البلاغ")}:</b>{" "}
+                                        <span className="whitespace-pre-wrap break-words">
+                                            {reportContextPreview(r.context_snapshot)}
+                                        </span>
+                                        {r.context_snapshot?.listing_title
+                                            && r.context_snapshot.listing_title !== reportContextPreview(r.context_snapshot) && (
+                                            <div className="text-[var(--text-muted)] mt-1">
+                                                {tr("الإعلان")}: {r.context_snapshot.listing_title}
+                                            </div>
+                                        )}
+                                        {r.context_snapshot?.author_name && (
+                                            <div className="text-[var(--text-muted)] mt-1">
+                                                {tr("صاحب المحتوى")}: {r.context_snapshot.author_name}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
                                 <ReportTimeline report={timelineReport} />
                                 {r.target_type === "listing" && r.target_id && (
                                     <Link to={`/listing/${encodeURIComponent(r.target_id)}`} target="_blank" rel="noopener noreferrer"

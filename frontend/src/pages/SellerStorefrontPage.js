@@ -17,6 +17,7 @@ import {
     VERIFICATION_STATUS_LABELS, labelOf,
 } from "@/lib/trustSweep";
 import { normRatingsPage, ratingPayload } from "@/lib/sellerRatings";
+import { storeHoursRows, isStoreOpenNow } from "@/lib/storeHours";
 
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -233,7 +234,7 @@ export default function SellerStorefrontPage() {
                             {seller.store_logo || seller.avatar_url ? <img src={seller.store_logo || seller.avatar_url} alt={title || ""} loading="lazy" decoding="async" width={96} height={96} className="w-full h-full object-cover" /> : (seller.name || "U")[0]}
                         </div>
                         <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <span data-testid="seller-verified-badge" role="img" aria-label={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} title={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}><BadgeCheck className="w-5 h-5 text-[var(--success)]" /></span>}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers ?? "—"} {tr("متابع")}</span>{seller.created_at && <span>{tr("عضو منذ")} {new Date(seller.created_at).getFullYear()}</span>}<span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-[var(--warning)] text-[var(--warning)]" />{seller.rating_avg ?? "—"} ({seller.rating_count ?? "—"})</span></div></div>
-                        <Link to={`/chat?to=${encodeURIComponent(seller.id || "")}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link>{(!user || String(user.id) !== String(seller.id)) && <button type="button" onClick={toggleFollow} disabled={followBusy} data-testid="seller-follow-toggle" aria-pressed={following} className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm disabled:opacity-50">{following ? <UserCheck className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}{following ? tr("متابَع") : tr("متابعة")}</button>}<BlockToggleButton userId={seller.id} /><ReportUserButton userId={seller.id} />
+                        <Link to={`/chat?to=${encodeURIComponent(seller.id || "")}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link>{(!user || String(user.id) !== String(seller.id)) && <button type="button" onClick={toggleFollow} disabled={followBusy} data-testid="seller-follow-toggle" aria-pressed={following} className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm disabled:opacity-50">{following ? <UserCheck className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}{following ? tr("متابَع") : tr("متابعة")}</button>}<BlockToggleButton userId={seller.id} /><ReportUserButton userId={seller.id} userName={title || ""} />
                     </div>
                     {seller.seller_trust?.badge === true && <div className="mt-4"><TrustEarnedChips trust={seller.seller_trust} />{!(Array.isArray(seller.seller_trust.earned) && seller.seller_trust.earned.length) && <TrustMeaning trust={seller.seller_trust} />}</div>}
                     {seller.verification?.levels && (
@@ -255,7 +256,12 @@ export default function SellerStorefrontPage() {
                         </div>
                     )}
                     {(seller.store_description || seller.bio) && <p className="max-w-3xl mt-5 text-sm leading-7 text-[var(--text-muted)] font-arabic-body">{seller.store_description || seller.bio}</p>}
-                    {(seller.business_hours?.text || seller.business_hours?.note) && <p className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body" data-testid="seller-business-hours">{tr("ساعات العمل")}: {safeStr(seller.business_hours.text || seller.business_hours.note, 200)}</p>}
+                    {(() => { const { rows, note } = storeHoursRows(seller.business_hours); const openNow = isStoreOpenNow(seller.business_hours); if (!rows.length && !note) return null; return (
+                        <div className="mt-3 text-xs text-[var(--text-muted)] font-arabic-body" data-testid="seller-business-hours">
+                            <p className="font-arabic font-bold text-[var(--text)]">{tr("ساعات العمل")}{openNow !== null && <span data-testid="seller-open-now" className={openNow ? " text-[var(--success)]" : " text-[var(--danger)]"}> · {openNow ? tr("مفتوح الآن") : tr("مغلق")}</span>}</p>
+                            {rows.map((row) => <p key={row.key} data-testid={`seller-hours-${row.key}`}>{tr(row.label)}: {row.closed ? tr("مغلق") : <span dir="ltr">{row.open} – {row.close}</span>}</p>)}
+                            {note && <p>{safeStr(note, 200)}</p>}
+                        </div>); })()}
                 </div>
             </div>
             <BlockStatusBanner userId={seller.id} />

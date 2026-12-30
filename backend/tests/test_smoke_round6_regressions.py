@@ -28,7 +28,7 @@ def test_leaderboard_qualified_only():
 
 
 def test_cloudinary_folder_exact():
-    assert 'folder not in ("listings", "stories", "avatars", "ads", "chat", "resumes")' in SRC
+    assert 'folder not in ("listings", "stories", "avatars", "chat", "resumes")' in SRC
     assert "folder.startswith(p.rstrip" not in SRC
 
 
