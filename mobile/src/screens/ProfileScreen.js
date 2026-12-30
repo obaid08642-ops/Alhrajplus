@@ -15,6 +15,7 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import CountrySwitcher from "../components/CountrySwitcher";
 import KycPanelMobile from "../components/KycPanelMobile";
+import MyTrustDataPanelMobile from "../components/MyTrustDataPanelMobile";
 import { thumbUrl } from "../imageUrl";
 
 function field(obj, key) {
@@ -334,6 +335,7 @@ export default function ProfileScreen() {
                     </View>
                 </View>}
 
+            <MyTrustDataPanelMobile />
             <KycPanelMobile />
 
             {/* Quick actions grid */}

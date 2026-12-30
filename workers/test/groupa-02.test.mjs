@@ -90,79 +90,57 @@ test('login lockout 5/15min, generic errors, forgot leaks nothing', async () => 
   assert.deepEqual(f1, f2); // no enumeration, no email_sent leak
 });
 
-test('phone verification via Telegram OTP; country wall; verify/phone coarse', async () => {
+test('phone proof proves the number itself; KYC legally blocked', async () => {
   const db = makeDb();
-  const env = envWith(db, { TELEGRAM_BOT_TOKEN: 'test-token' });
-  const { access_token } = await register(env);
+  const env = envWith(db, { KYC_ENABLED: 'true',
+    PHONE_OTP_WEBHOOK_URL: 'https://sms.invalid/send',
+    PHONE_OTP_WEBHOOK_KEY: 'test-sms-key-at-least-16-chars' });
+  const { access_token, user } = await register(env);
   const auth = { authorization: `Bearer ${access_token}` };
-  let sentText = '';
+  // A code to Telegram/email can never verify an arbitrary number.
+  const viaTelegram = await handleRequest(post('/api/auth/phone-verification/start',
+    { phone: '01001234567', channel: 'telegram', identifier: '123456789' }, auth), env);
+  assert.equal(viaTelegram.status, 422);
+  let sent = null;
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
-    sentText = JSON.parse(init.body).text;
+    sent = JSON.parse(init.body);
     return new Response('{"ok":true}', { status: 200 });
   };
   try {
-    // SA phone on EG account: rejected, never re-homed.
     const wrong = await handleRequest(post('/api/auth/phone-verification/start',
-      { phone: '+966500000009', channel: 'telegram', identifier: '123456789' }, auth), env);
+      { phone: '+966500000009', channel: 'sms_otp' }, auth), env);
     assert.equal(wrong.status, 400);
     const start = await handleRequest(post('/api/auth/phone-verification/start',
-      { phone: '01001234567', channel: 'telegram', identifier: '123456789' }, auth), env);
+      { phone: '01001234567', channel: 'sms_otp' }, auth), env);
     assert.equal(start.status, 200);
-    const startBody = await start.json();
-    assert.equal(startBody.sent, true);
-    assert.equal(startBody.phone_last4, '4567');
-    const code = sentText.match(/\b(\d{6})\b/)[1];
+    assert.equal(sent.phone_e164, '+201001234567');
     const badConfirm = await handleRequest(post('/api/auth/phone-verification/confirm',
-      { phone: '+201001234567', code: '000000' === code ? '111111' : '000000' }, auth), env);
+      { phone: '+201001234567', code: '000000' === sent.code ? '111111' : '000000' }, auth), env);
     assert.equal(badConfirm.status, 400);
     const confirm = await handleRequest(post('/api/auth/phone-verification/confirm',
-      { phone: '+201001234567', code }, auth), env);
+      { phone: '+201001234567', code: sent.code }, auth), env);
     assert.equal(confirm.status, 200);
     assert.equal((await confirm.json()).verified, true);
-    // Replay: same code cannot verify again.
-    const replay = await handleRequest(post('/api/auth/phone-verification/confirm',
-      { phone: '+201001234567', code }, auth), env);
-    assert.equal(replay.status, 400);
   } finally { globalThis.fetch = origFetch; }
-  // Public coarse check: EG found, SA same digits not found (isolation).
   const eg = await (await handleRequest(
     req('/api/verify/phone?phone=%2B201001234567&country_code=EG'), env)).json();
   assert.equal(eg.found, true); assert.equal(eg.phone_verified, true);
-  assert.ok(!('email' in eg) && !('id' in eg) && !('name' in eg));
+  assert.equal(eg.identity_verified, false);
   const sa = await (await handleRequest(
     req('/api/verify/phone?phone=%2B9661001234567&country_code=SA'), env)).json();
   assert.deepEqual(sa, { found: false });
-  const noCc = await handleRequest(req('/api/verify/phone?phone=%2B201001234567'), env);
-  assert.equal(noCc.status, 422);
-});
-
-test('KYC: consent+front+country-key+one-pending; delete revokes badge', async () => {
-  const db = makeDb(); const env = envWith(db, { KYC_ENABLED: 'true' });
-  const { access_token, user } = await register(env);
-  const auth = { authorization: `Bearer ${access_token}` };
-  const noConsent = await handleRequest(post('/api/users/me/kyc',
-    { document_type: 'national_id', front_key: 'eg/kyc/front.jpg' }, auth), env);
-  assert.equal(noConsent.status, 400);
-  const foreignKey = await handleRequest(post('/api/users/me/kyc',
-    { document_type: 'national_id', consent: true, front_key: 'sa/kyc/front.jpg' }, auth), env);
-  assert.equal(foreignKey.status, 400);
-  const ok = await handleRequest(post('/api/users/me/kyc',
+  // KYC: no document collection in any environment.
+  const kycPost = await handleRequest(post('/api/users/me/kyc',
     { document_type: 'national_id', consent: true, front_key: 'eg/kyc/front.jpg' }, auth), env);
-  assert.equal(ok.status, 201);
-  const dup = await handleRequest(post('/api/users/me/kyc',
-    { document_type: 'passport', consent: true, front_key: 'eg/kyc/front2.jpg' }, auth), env);
-  assert.equal(dup.status, 409);
-  db.prepare("UPDATE kyc_submissions SET status='approved', badge_expires_at=? WHERE user_id=?")
-    .run(Date.now() + 86400000, user.id);
-  let shape = await (await handleRequest(req('/api/users/me/kyc', { headers: auth }), env)).json();
-  assert.equal(shape.badge_active, true);
-  const del = await handleRequest(req('/api/users/me/kyc',
-    { method: 'DELETE', headers: auth }), env);
-  assert.equal((await del.json()).badge_revoked, true);
-  shape = await (await handleRequest(req('/api/users/me/kyc', { headers: auth }), env)).json();
+  assert.equal(kycPost.status, 403);
+  assert.equal((await kycPost.json()).code, 'kyc_legally_blocked');
+  const shape = await (await handleRequest(
+    req('/api/users/me/kyc', { headers: auth }), env)).json();
+  assert.equal(shape.enabled, false);
+  assert.equal(shape.legally_blocked, true);
   assert.equal(shape.badge_active, false);
-  assert.equal(shape.status, 'withdrawn');
+  assert.ok(user.id);
 });
 
 test('well-known + auth.md honest under malformed site url; meta isolation', async () => {

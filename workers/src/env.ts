@@ -63,6 +63,8 @@ export interface Env {
   TELEGRAM_BOT_TOKEN?: string; // secret
   TELEGRAM_BOT_USERNAME?: string; // public, no @ (bot-first OTP link)
   TELEGRAM_WEBHOOK_SECRET?: string; // secret, setWebhook secret_token
+  PHONE_OTP_WEBHOOK_URL?: string; // owner SMS provider webhook; absent = no SMS proof
+  PHONE_OTP_WEBHOOK_KEY?: string; // secret bearer for the SMS webhook
   SESSION_SIGNING_KEY?: string;
   DEMAND_SIGNAL_SALT?: string; // secret; falls back to SESSION_SIGNING_KEY
   R2_ACCESS_KEY_ID?: string;

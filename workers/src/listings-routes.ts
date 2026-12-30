@@ -1058,21 +1058,22 @@ async function browseListings(
     binds.push(now - days * 86_400_000);
   }
   if (verifiedOnly === true) {
-    sql += ' AND (u.identity_verified_at IS NOT NULL' +
-      ' OR u.licence_verified_at IS NOT NULL)';
+    // Identity badge legally blocked (S09): licence grant only.
+    sql += ' AND u.licence_verified_at IS NOT NULL';
   }
-  // min_trust mirrors the honest badge tiers: contact = phone OTP,
-  // established = phone+email verified and account >= 90 days,
-  // trusted = identity/licence verified by admin review.
+  // min_trust mirrors trust-truth tiers: contact = proven phone,
+  // established = proven phone + email and account >= 90 days,
+  // trusted = reviewed licence grant (identity legally blocked).
+  const phoneProven = "u.phone_verified_at IS NOT NULL AND " +
+    "u.phone_proof_method IN ('telegram_contact', 'sms_otp')";
   if (minTrustRaw === 'contact_verified') {
-    sql += ' AND u.phone_verified_at IS NOT NULL';
+    sql += ' AND ' + phoneProven;
   } else if (minTrustRaw === 'established') {
-    sql += ' AND u.phone_verified_at IS NOT NULL' +
+    sql += ' AND ' + phoneProven +
       ' AND u.email_verified_at IS NOT NULL AND u.created_at <= ?';
     binds.push(now - 90 * 86_400_000);
   } else if (minTrustRaw === 'trusted') {
-    sql += ' AND (u.identity_verified_at IS NOT NULL' +
-      ' OR u.licence_verified_at IS NOT NULL)';
+    sql += ' AND u.licence_verified_at IS NOT NULL';
   }
   if (hasRealPrice === true) {
     sql += " AND l.price_minor > 0 AND l.price_type IN ('fixed', 'negotiable')";
@@ -1092,9 +1093,9 @@ async function browseListings(
     binds.push(country);
   }
   if (minRating !== null) {
-    sql += ' AND EXISTS (SELECT 1 FROM seller_ratings sr' +
-      ' WHERE sr.seller_id = l.seller_id AND sr.country_code = ?' +
-      " AND sr.status = 'visible' GROUP BY sr.seller_id" +
+    sql += ' AND EXISTS (SELECT 1 FROM deal_ratings sr' +
+      ' WHERE sr.subject_id = l.seller_id AND sr.country_code = ?' +
+      " AND sr.status = 'revealed' GROUP BY sr.subject_id" +
       ' HAVING AVG(sr.stars) >= ?)';
     binds.push(country, minRating);
   }

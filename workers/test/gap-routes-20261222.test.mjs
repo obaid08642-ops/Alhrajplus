@@ -80,9 +80,9 @@ function makeDb() {
     ['admin-eg', 'EG', 'admin', now], ['buyer-sa', 'SA', 'user', null],
   ];
   users.forEach(([id, cc, role, verified], i) => {
-    ins('INSERT INTO users (id,country_code,display_name,email,phone_e164,role,email_verified_at,phone_verified_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    ins('INSERT INTO users (id,country_code,display_name,email,phone_e164,role,email_verified_at,phone_verified_at,phone_proof_method,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       id, cc, id, `${id}@example.invalid`, `+20100000030${i}`, role,
-      verified, verified, now - 400 * 86_400_000, now);
+      verified, verified, verified ? 'sms_otp' : null, now - 400 * 86_400_000, now);
   });
   ins(`INSERT INTO listings (id,country_code,seller_id,category_id,city_id,slug,title,description,title_norm,desc_norm,price_minor,currency_code,status,attrs_json,created_at,updated_at)
        VALUES ('lst-1','EG','seller-eg','cat-eg-cars','city-cairo','lst-1','هيونداي النترا 2020','وصف كامل للسيارة بحالة ممتازة',?,?,50000000,'EGP','active','{}',?,?)`,

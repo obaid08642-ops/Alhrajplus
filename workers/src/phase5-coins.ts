@@ -818,8 +818,7 @@ export async function qualifyReferrals(
 ): Promise<number> {
   if (!cfg.referral_enabled || cfg.referral_coins <= 0) return 0;
   let results: PendingReferral[] = [];
-  try {
-    const out = await db.prepare(
+  const runQuery = async (phoneProof: boolean) => db.prepare(
       'SELECT e.id, e.referrer_id, e.invitee_id, e.created_at, ' +
       'e.review_status FROM referral_events e ' +
       'JOIN users inv ON inv.id = e.invitee_id ' +
@@ -833,9 +832,13 @@ export async function qualifyReferrals(
       // Both verified: a farm of unverified throwaway accounts can
       // never mint coins, and the earner is a real account too.
       'AND (inv.email_verified_at IS NOT NULL ' +
-      'OR inv.phone_verified_at IS NOT NULL) ' +
+      (phoneProof
+        ? "OR (inv.phone_verified_at IS NOT NULL AND inv.phone_proof_method IN ('telegram_contact','sms_otp'))) "
+        : ') ') +
       'AND (ref.email_verified_at IS NOT NULL ' +
-      'OR ref.phone_verified_at IS NOT NULL) ' +
+      (phoneProof
+        ? "OR (ref.phone_verified_at IS NOT NULL AND ref.phone_proof_method IN ('telegram_contact','sms_otp'))) "
+        : ') ') +
       'AND inv.created_at <= ? ' +
       // Linked at signup, not farmed from old accounts later
       // (admin-approved events bypass the window: a human decided).
@@ -851,9 +854,18 @@ export async function qualifyReferrals(
       country, now - cfg.referral_qualify_days * DAY_MS,
       cfg.referral_link_window_days * DAY_MS,
     ).all<PendingReferral>();
+  try {
+    const out = await runQuery(true);
     if (Array.isArray(out.results)) results = out.results;
   } catch {
-    return 0; // pre-0051 schema: nothing qualifies until migrated
+    // Pre-0055 schema: email proof still qualifies; defective phone
+    // verifications never do.
+    try {
+      const out = await runQuery(false);
+      if (Array.isArray(out.results)) results = out.results;
+    } catch {
+      return 0; // pre-0051 schema: nothing qualifies until migrated
+    }
   }
   const monthStart = Date.UTC(
     new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1,

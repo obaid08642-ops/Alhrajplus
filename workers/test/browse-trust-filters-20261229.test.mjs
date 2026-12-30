@@ -50,10 +50,10 @@ function makeDb() {
     'city-eg', 'EG', 'region-EG', 'capital', 'العاصمة', NOW, NOW);
   ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,'adm2',?,?,?,?)",
     'city-eg-2', 'EG', 'region-EG', 'other', 'مدينة أخرى', NOW, NOW);
-  // Verified trader (identity + phone + email, old account).
-  ins('INSERT INTO users (id,country_code,display_name,email,phone_e164,role,phone_verified_at,email_verified_at,identity_verified_at,profile_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+  // Verified trader (licence grant + proven phone + email, old account).
+  ins('INSERT INTO users (id,country_code,display_name,email,phone_e164,role,phone_verified_at,phone_proof_method,email_verified_at,licence_verified_at,profile_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
     'u-verified', 'EG', 'verified', 'v@eg.test', '+20100000001', 'user',
-    NOW, NOW, NOW, '{"account_type":"dealer"}', NOW - 200 * 86400000, NOW);
+    NOW, 'sms_otp', NOW, NOW, '{"account_type":"dealer"}', NOW - 200 * 86400000, NOW);
   // Plain new individual.
   ins('INSERT INTO users (id,country_code,display_name,email,phone_e164,role,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
     'u-plain', 'EG', 'plain', 'p@eg.test', '+20100000002', 'user', NOW, NOW);
@@ -138,9 +138,8 @@ test('has_real_price, photo_only, has_video, min_rating', async () => {
     kind === 'video' ? 'video/mp4' : 'image/jpeg', 1000, 'ready', NOW);
   media('m-img', 'l-real', 'image');
   media('m-vid', 'l-real', 'video');
-  db.prepare(
-    'INSERT INTO seller_ratings (id,country_code,seller_id,buyer_id,listing_id,stars,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
-  ).run('r-1', 'EG', 'u-verified', 'u-buyer', 'l-real', 5, 'visible', NOW, NOW);
+  db.prepare(`INSERT INTO deal_confirmations (id,country_code,listing_id,seller_id,buyer_id,initiator_id,final_price_minor,status,confirmed_at,created_at,updated_at) VALUES (?,'EG',?,?,?,?,100000,'confirmed',?,?,?)`).run('deal-1','l-real','u-verified','u-buyer','u-verified',NOW,NOW,NOW);
+  db.prepare(`INSERT INTO deal_ratings (id,country_code,deal_id,listing_id,author_id,subject_id,role,stars,status,window_closes_at,created_at,updated_at) VALUES (?,'EG',?,?,?,?,'buyer',?,'revealed',?,?,?)`).run('dr-deal-1','deal-1','l-real','u-buyer','u-verified',5,NOW+86400000,NOW,NOW);
   for (const [path, want] of [
     ['has_real_price=true', ['l-real']],
     ['photo_only=true', ['l-real']],

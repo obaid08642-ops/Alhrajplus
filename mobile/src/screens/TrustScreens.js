@@ -14,7 +14,7 @@ import { colors, radius, shadow } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
-import { SafetyTipsMobile } from "../components/TrustBitsMobile";
+import { SafetyTipsMobile, SafeMeetingChecklistMobile } from "../components/TrustBitsMobile";
 import { VIEWING_STATUS_LABELS, labelOf } from "../trust";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -381,6 +381,7 @@ export function ViewingsScreen(props) {
                     </View>
                 );
             })}
+            <SafeMeetingChecklistMobile scope="viewings" />
             <View style={[s.card, shadowCard]}>
                 <Text style={s.cardTitle}>{t("نصائح معاينة آمنة")}</Text>
                 <SafetyTipsMobile tips={tips} />

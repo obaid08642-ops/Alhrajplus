@@ -256,3 +256,165 @@ export function percentileScopeKey(scope) {
     return norm === "city" || /^city(_[a-z0-9]+)+$/.test(norm)
         ? "مدينتك" : "دولتك"; // i18n-data: tr() key
 }
+
+// ---- S09: honest badge meanings, phone proof, KYC lock, safe meeting ----
+// Every badge/level carries a written meaning beside it. A confirmed
+// phone proves possession of that number only, never official
+// identity; confirmed deals are a past record, never a guarantee;
+// official-identity document verification is legally blocked while
+// the KYC flag is off, so no document/selfie may be requested.
+export const TRUST_TIER_MEANINGS = {
+    trusted: "مستوى بائع موثوق: هاتف مؤكد وتقييمات وصفقات مكتملة مسجلة دون بلاغات مفتوحة، وليس ضمانًا من المنصة لأي صفقة", // i18n-data: t() key
+    established: "مستوى بائع راسخ: هاتف مؤكد وإشارات نشاط متراكمة على المنصة، وليس ضمانًا من المنصة لأي صفقة", // i18n-data: t() key
+    contact_verified: "مستوى تواصل مؤكد: أثبت البائع امتلاك رقم هاتفه، ولا يثبت هويته الرسمية ولا يضمن أي صفقة", // i18n-data: t() key
+    new: "بائع جديد: لم تكتمل إشارات الثقة بعد، فلا شارة له — تعامل بحذر وقابل في مكان عام", // i18n-data: t() key
+};
+export const TRUST_CRITERION_MEANINGS = {
+    phone_verified: "هاتف مؤكد: أثبت صاحب الحساب امتلاك الرقم نفسه وقت التأكيد — لا يثبت هويته الرسمية", // i18n-data: t() key
+    email_verified: "بريد مؤكد: أثبت صاحب الحساب الوصول إلى بريده — لا يثبت هويته الرسمية", // i18n-data: t() key
+    identity_verified: "هوية رسمية رُوجعت مستنداتها وقت المراجعة — ليست ضمانًا للبائع أو لأي صفقة", // i18n-data: t() key
+    account_age: "عمر الحساب محسوب من تاريخ إنشائه على المنصة", // i18n-data: t() key
+    completed_listings: "صفقات مؤكدة: {n} صفقة مكتملة مسجلة على المنصة — سجل سابق، لا ضمان لصفقتك القادمة", // i18n-data: t() key
+    ratings: "تقييمات مشترين سابقين مسجلة على المنصة — آراء مستخدمين، ليست ضمانًا", // i18n-data: t() key
+};
+export const IDENTITY_BLOCKED_MEANING_KEY = "الهوية الرسمية: غير مؤكدة — توثيق المستندات الرسمية محجوب قانونيًا حاليًا، فلا تُطلب منك وثيقة ولا صورة سيلفي"; // i18n-data: t() key
+export const KYC_LOCKED_TITLE_KEY = "توثيق الهوية بالمستند مقفل حاليًا"; // i18n-data: t() key
+export const KYC_LOCKED_REASON_KEY = "سبب الإغلاق: لم تكتمل المتطلبات القانونية والتراخيص اللازمة لمعالجة مستندات الهوية الرسمية، لذلك لا نطلب ولا نقبل أي وثيقة أو صورة سيلفي الآن. أي موقع أو شخص يطلبها باسم المنصة فهو لا يمثلنا — بلّغ عنه."; // i18n-data: t() key
+export const PHONE_PROOF_KEY = "إثبات الرقم نفسه: التأكيد يكون برمز يصل إلى الرقم نفسه أو بمشاركة جهة اتصالك عبر تيليجرام من الرقم نفسه — لا يكفي كتابة الرقم أو إرسال صورة له."; // i18n-data: t() key
+export const PHONE_TELEGRAM_UNAVAILABLE_KEY = "اربط تيليجرام أولًا ثم شارك جهة اتصالك من بوت شاري، أو استخدم رمزًا يصل إلى الرقم نفسه إن كانت خدمة الرسائل مهيأة."; // i18n-data: t() key
+export const PHONE_TELEGRAM_PENDING_KEY = "أرسلنا طلب مشاركة جهة الاتصال إلى بوت شاري في تيليجرام. شارك رقمك نفسه من هناك ثم اضغط تأكيد هنا."; // i18n-data: t() key
+export const PHONE_NO_CHANNEL_REFUSAL_KEY = "لا توجد قناة إثبات متاحة حاليًا، لذلك رُفض التأكيد: لن يُعتبر الرقم مؤكدًا ولن تظهر أي شارة حتى تتوفر قناة تصل إلى الرقم نفسه."; // i18n-data: t() key
+export const PHONE_MEANING_KEY = "تأكيد الهاتف يثبت امتلاك الرقم فقط، ولا يثبت هويتك الرسمية."; // i18n-data: t() key
+
+const _EARNED_TIERS = new Set(["trusted", "established", "contact_verified"]);
+const _count = (v) => (typeof v === "number" && Number.isFinite(v)
+    ? Math.min(1000000000, Math.max(0, Math.floor(v))) : 0);
+
+// Server contract (trust_lifecycle.public_trust): badge is a boolean,
+// never a string. A string "true"/"false", a badge on the "new" tier,
+// or an unknown tier all fail closed to no badge.
+export function normalizeSellerTrust(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const tierRaw = field(raw, "tier");
+    const tier = typeof tierRaw === "string"
+        && Object.prototype.hasOwnProperty.call(TRUST_TIER_MEANINGS, tierRaw)
+        ? tierRaw : null;
+    const earnedRaw = field(raw, "earned");
+    const criteriaRaw = field(raw, "criteria");
+    let earned = [];
+    if (Array.isArray(earnedRaw)) {
+        earned = earnedRaw.filter((k) => typeof k === "string"
+            && Object.prototype.hasOwnProperty.call(
+                TRUST_CRITERION_MEANINGS, k));
+    } else if (Array.isArray(criteriaRaw)) {
+        earned = criteriaRaw
+            .filter((c) => c && typeof c === "object"
+                && field(c, "earned") === true)
+            .map((c) => field(c, "key"))
+            .filter((k) => typeof k === "string"
+                && Object.prototype.hasOwnProperty.call(
+                    TRUST_CRITERION_MEANINGS, k));
+    }
+    const signals = field(raw, "signals");
+    const sold = _count(field(raw, "sold_count")
+        ?? (signals && typeof signals === "object"
+            ? field(signals, "sold_count") : undefined));
+    const scoreRaw = field(raw, "score");
+    return {
+        tier,
+        badge: field(raw, "badge") === true && _EARNED_TIERS.has(tier),
+        score: typeof scoreRaw === "number" && Number.isFinite(scoreRaw)
+            ? Math.min(100, Math.max(0, Math.round(scoreRaw))) : null,
+        earned: [...new Set(earned)].slice(0, 6),
+        sold_count: sold,
+        rating_count: _count(field(raw, "rating_count")),
+    };
+}
+
+// Written meaning lines beside a badge/level: [{id, key, n}] where key
+// is an Arabic t() key and {n} in it is replaced by n when present.
+export function trustMeaningLines(rawTrust) {
+    const trust = normalizeSellerTrust(rawTrust);
+    if (!trust || !trust.tier) return [];
+    const lines = [{ id: `tier-${trust.tier}`,
+        key: TRUST_TIER_MEANINGS[trust.tier] }];
+    const has = (k) => trust.earned.includes(k);
+    if (has("phone_verified")) {
+        lines.push({ id: "phone_verified",
+            key: TRUST_CRITERION_MEANINGS.phone_verified });
+    }
+    if (has("email_verified")) {
+        lines.push({ id: "email_verified",
+            key: TRUST_CRITERION_MEANINGS.email_verified });
+    }
+    if (trust.sold_count > 0 || has("completed_listings")) {
+        lines.push({ id: "completed_listings",
+            key: TRUST_CRITERION_MEANINGS.completed_listings,
+            n: trust.sold_count });
+    }
+    if (has("ratings")) {
+        lines.push({ id: "ratings",
+            key: TRUST_CRITERION_MEANINGS.ratings });
+    }
+    if (has("account_age")) {
+        lines.push({ id: "account_age",
+            key: TRUST_CRITERION_MEANINGS.account_age });
+    }
+    lines.push(has("identity_verified")
+        ? { id: "identity_verified",
+            key: TRUST_CRITERION_MEANINGS.identity_verified }
+        : { id: "identity_blocked", key: IDENTITY_BLOCKED_MEANING_KEY });
+    return lines;
+}
+
+// KYC lock: while enabled is not strictly true, no document/selfie
+// upload may be offered at all; the panel explains the legal closure.
+export function kycLockState(status) {
+    if (!status || typeof status !== "object" || Array.isArray(status)) {
+        return { known: false, locked: true, canUpload: false };
+    }
+    const enabled = field(status, "enabled") === true;
+    const name = field(status, "status");
+    return {
+        known: true,
+        locked: !enabled,
+        canUpload: enabled && field(status, "badge_active") !== true
+            && name !== "pending",
+    };
+}
+
+// Explicit refusal when no proof channel reaches the number itself
+// (provider unconfigured = HTTP 503 from the start endpoint).
+export function phoneChannelRefusal(errorLike) {
+    if (!errorLike || typeof errorLike !== "object") return false;
+    const status = field(errorLike, "status")
+        ?? field(field(errorLike, "response"), "status");
+    if (status === 503) return true;
+    const detail = field(errorLike, "detail");
+    return typeof detail === "string"
+        && (detail.includes("غير مهيأة") || detail.includes("غير متاحة")); // i18n-allow: S09 assertion/matcher/comment
+}
+
+// Safe-meeting checklist: interactive, stored locally only (no server
+// contract exists for it), shareable details built from the same state.
+export const SAFE_MEETING_CHECKLIST_CODES = Object.keys(SAFETY_TIP_LABELS);
+export function safeMeetingChecked(raw) {
+    let rows = raw;
+    if (typeof raw === "string") {
+        try { rows = JSON.parse(raw.slice(0, 4096)); } catch (_) { rows = []; }
+    }
+    if (rows && typeof rows === "object" && !Array.isArray(rows)) {
+        rows = field(rows, "checked");
+    }
+    if (!Array.isArray(rows)) return [];
+    return [...new Set(rows.filter((c) => typeof c === "string"
+        && Object.prototype.hasOwnProperty.call(SAFETY_TIP_LABELS, c)))];
+}
+export function safeMeetingToggle(checked, code) {
+    const current = safeMeetingChecked(checked);
+    if (!Object.prototype.hasOwnProperty.call(SAFETY_TIP_LABELS, code)) {
+        return current;
+    }
+    return current.includes(code)
+        ? current.filter((c) => c !== code) : [...current, code];
+}

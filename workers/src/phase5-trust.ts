@@ -32,6 +32,10 @@ import {
   parseCountryCode,
   resolveCountry,
 } from './logic.mjs';
+import {
+  computeTrust, grantIsValid, SAFE_MEETING_ITEMS,
+  SAFE_MEETING_MEANINGS_AR,
+} from './trust-truth.ts';
 
 export const PHASE5_TRUST_ROUTES = [
   'POST /api/reports',
@@ -44,6 +48,9 @@ export const PHASE5_TRUST_ROUTES = [
   'DELETE /api/trust-circle/vouch/{vouched_id}',
   'GET /api/sellers/{seller_id}/trust',
   'GET /api/trust/transparency',
+  'GET /api/trust/safe-meeting-checklist',
+  'PUT /api/trust/safe-meeting-checklist',
+  'GET /api/trust/badges/me',
   'POST /api/contact',
   'POST /api/support/tickets',
   'GET /api/support/tickets',
@@ -161,48 +168,38 @@ export interface TrustScore {
   factors: TrustFactor[];
 }
 
-/** Explained trust score 0..100. Pure. KYC contributes only when a
- *  verified flag row exists (caller passes kycVerified); scoring
- *  itself never grants verification. */
+/** Explained trust score 0..100. S09: delegates to the single
+ *  truth in trust-truth.ts. soldCount is interpreted as CONFIRMED
+ *  deals only (callers must pass deal_confirmations, never
+ *  self-marked sold) and kycVerified contributes nothing: official
+ *  identity is legally blocked. */
 export function trustScore(rawInput: Partial<TrustSignals>): TrustScore {
   const input = plainInput<TrustSignals>(rawInput);
-  const age = ageDays(input.accountAgeDays);
-  const ratingCount = Math.trunc(nonNeg(input.ratingCount));
-  const ratingAvg = typeof input.ratingAvg === 'number' && Number.isFinite(input.ratingAvg)
-    ? Math.min(5, Math.max(0, input.ratingAvg)) : null;
-  const factors: TrustFactor[] = [];
-  const add = (key: string, impact: number, detail: string): void => {
-    if (impact !== 0) factors.push({ key, impact: Math.round(impact), detail });
-  };
-  add('account_age', age >= 365 ? 20 : age >= 180 ? 15 : age >= 90 ? 10 : age >= 30 ? 6 : age >= 7 ? 3 : 0,
-    `member for ${Math.floor(age)}d`);
-  add('email_verified', input.emailVerified === true ? 5 : 0, 'email verified');
-  add('phone_verified', input.phoneVerified === true ? 5 : 0, 'phone verified');
-  add('kyc_verified', input.kycVerified === true ? 10 : 0, 'identity verified (flag row)');
-  if (ratingAvg !== null && ratingCount > 0) {
-    const confidence = Math.min(ratingCount, 10) / 10;
-    add('ratings', (ratingAvg / 5) * 25 * confidence,
-      `${ratingAvg.toFixed(1)} average over ${ratingCount} rating(s)`);
-  }
-  add('sold_listings', Math.min(15, Math.trunc(nonNeg(input.soldCount)) * 3),
-    `${Math.trunc(nonNeg(input.soldCount))} sold listing(s)`);
-  add('active_listings', Math.min(5, Math.trunc(nonNeg(input.activeCount))),
-    `${Math.trunc(nonNeg(input.activeCount))} active listing(s)`);
-  add('vouches', Math.min(10, Math.trunc(nonNeg(input.vouchesReceived)) * 2),
-    `${Math.trunc(nonNeg(input.vouchesReceived))} trust-circle vouch(es)`);
-  add('open_reports', -Math.min(30, Math.trunc(nonNeg(input.openReports)) * 10),
-    `${Math.trunc(nonNeg(input.openReports))} open report(s)`);
-  add('actioned_reports', -Math.min(30, Math.trunc(nonNeg(input.actionedReports)) * 15),
-    `${Math.trunc(nonNeg(input.actionedReports))} actioned report(s)`);
-  add('guard_blocks', -Math.min(20, Math.trunc(nonNeg(input.guardBlocks30d)) * 5),
-    `${Math.trunc(nonNeg(input.guardBlocks30d))} chat guard block(s) in 30d`);
-  const score = Math.max(0, Math.min(100,
-    factors.reduce((sum, f) => sum + f.impact, 0)));
+  const result = computeTrust({
+    accountAgeDays: ageDays(input.accountAgeDays),
+    emailVerified: input.emailVerified === true,
+    phoneProven: input.phoneVerified === true,
+    phoneVerifiedAt: null,
+    identityVerified: false,
+    identityExpiresAt: null,
+    licenceVerified: false,
+    licenceExpiresAt: null,
+    confirmedDeals: Math.trunc(nonNeg(input.soldCount)),
+    dealRatingAvg: typeof input.ratingAvg === 'number' ? input.ratingAvg : null,
+    dealRatingCount: Math.trunc(nonNeg(input.ratingCount)),
+    activeListings: Math.trunc(nonNeg(input.activeCount)),
+    vouchesReceived: Math.trunc(nonNeg(input.vouchesReceived)),
+    openReports: Math.trunc(nonNeg(input.openReports)),
+  });
+  const tier = result.tier === 'trusted' ? 'highly_trusted'
+    : result.tier === 'established' ? 'trusted'
+    : result.tier === 'contact_verified' ? 'building' : 'new';
   return {
-    score,
-    tier: score >= 75 ? 'highly_trusted' : score >= 50 ? 'trusted'
-      : score >= 25 ? 'building' : 'new',
-    factors,
+    score: result.score,
+    tier,
+    factors: result.criteria
+      .filter((c) => c.points !== 0)
+      .map((c) => ({ key: c.key, impact: c.points, detail: c.key })),
   };
 }
 
@@ -1003,26 +1000,20 @@ async function handleAppeal(
 
 // --- Trust circle + seller trust ----------------------------------------------
 
-async function kycVerified(
+async function licenceGrant(
   db: D1Database, country: string, userId: string, now: number,
-): Promise<boolean> {
-  // Badge only from an existing verified flag row; KYC activation OFF.
-  const row = await db.prepare(
-    'SELECT 1 AS x FROM trust_identity_verifications WHERE country_code = ? ' +
-    "AND user_id = ? AND kind = 'identity' AND status = 'verified' " +
-    'AND verified_at IS NOT NULL AND (expires_at IS NULL OR expires_at > ?) LIMIT 1',
-  ).bind(country, userId, now).first<{ x: number }>();
-  if (isPlainObj(row) && row.x === 1) return true;
+): Promise<{ verified: boolean; expiresAt: number | null }> {
   try {
-    // Admin group (0020) records reviews separately; badge only when
-    // it explicitly marked the row badge_visible (KYC on + approved).
-    const review = await db.prepare(
-      'SELECT 1 AS x FROM verification_reviews WHERE country_code = ? ' +
-      "AND user_id = ? AND kind = 'identity' AND status = 'approved' " +
-      'AND badge_visible = 1 LIMIT 1',
-    ).bind(country, userId).first<{ x: number }>();
-    return isPlainObj(review) && review.x === 1;
-  } catch { return false; }
+    const row = await db.prepare(
+      'SELECT status, expires_at, evidence_ref, reviewer_id, ' +
+      'second_reviewer_id FROM trust_identity_verifications ' +
+      "WHERE country_code = ? AND user_id = ? AND kind = 'licence'",
+    ).bind(country, userId).first<Record<string, unknown>>();
+    if (!isPlainObj(row) || row.status !== 'verified' ||
+        !grantIsValid(row, now)) return { verified: false, expiresAt: null };
+    return { verified: true,
+      expiresAt: typeof row.expires_at === 'number' ? row.expires_at : null };
+  } catch { return { verified: false, expiresAt: null }; }
 }
 
 interface SellerTrustRow {
@@ -1032,28 +1023,50 @@ interface SellerTrustRow {
   active_count: number; sold_count: number; vouches: number;
 }
 
-async function sellerTrustPayload(
-  db: D1Database, country: string, sellerId: string,
-): Promise<Record<string, unknown> | null> {
-  const now = Date.now();
-  const seller = await db.prepare(
+async function sellerTrustQuery(
+  db: D1Database, country: string, sellerId: string, now: number,
+  full: boolean,
+): Promise<SellerTrustRow | null> {
+  const row = await db.prepare(
     'SELECT u.id AS id, u.display_name AS display_name, u.created_at AS created_at, ' +
     'u.email_verified_at AS email_verified_at, u.phone_verified_at AS phone_verified_at, ' +
-    '(SELECT AVG(stars) FROM seller_ratings r WHERE r.country_code = ? ' +
-    "  AND r.seller_id = u.id AND r.status = 'visible') AS rating_avg, " +
-    '(SELECT COUNT(*) FROM seller_ratings r WHERE r.country_code = ? ' +
-    "  AND r.seller_id = u.id AND r.status = 'visible') AS rating_count, " +
+    (full ? 'u.phone_proof_method AS phone_proof_method, ' : 'NULL AS phone_proof_method, ') +
+    (full
+      ? '(SELECT AVG(stars) FROM deal_ratings r WHERE r.country_code = ? ' +
+        "  AND r.subject_id = u.id AND r.status = 'revealed') AS rating_avg, " +
+        '(SELECT COUNT(*) FROM deal_ratings r WHERE r.country_code = ? ' +
+        "  AND r.subject_id = u.id AND r.status = 'revealed') AS rating_count, "
+      : 'NULL AS rating_avg, 0 AS rating_count, ') +
     '(SELECT COUNT(*) FROM listings l WHERE l.country_code = ? AND l.seller_id = u.id ' +
     "  AND l.status = 'active' AND l.deleted_at IS NULL " +
     '  AND (l.expires_at IS NULL OR l.expires_at > ?)) AS active_count, ' +
-    '(SELECT COUNT(*) FROM listings l WHERE l.country_code = ? AND l.seller_id = u.id ' +
-    "  AND l.status = 'sold' AND l.deleted_at IS NULL) AS sold_count, " +
+    (full
+      ? '(SELECT COUNT(*) FROM deal_confirmations d WHERE d.country_code = ? ' +
+        "  AND d.seller_id = u.id AND d.status = 'confirmed') AS sold_count, "
+      : '0 AS sold_count, ') +
     '(SELECT COUNT(*) FROM trust_vouches v WHERE v.country_code = ? ' +
     '  AND v.vouched_id = u.id) AS vouches ' +
     "FROM users u WHERE u.id = ? AND u.country_code = ? AND u.status = 'active' " +
     'AND u.deleted_at IS NULL',
-  ).bind(country, country, country, now, country, country, sellerId, country)
+  ).bind(...(full
+    ? [country, country, country, now, country, country, sellerId, country]
+    : [country, now, country, sellerId, country]))
     .first<SellerTrustRow>();
+  return isPlainObj(row) ? row : null;
+}
+
+async function sellerTrustPayload(
+  db: D1Database, country: string, sellerId: string,
+): Promise<Record<string, unknown> | null> {
+  const now = Date.now();
+  let seller: SellerTrustRow | null;
+  try {
+    seller = await sellerTrustQuery(db, country, sellerId, now, true);
+  } catch {
+    try {
+      seller = await sellerTrustQuery(db, country, sellerId, now, false);
+    } catch { return null; }
+  }
   if (!isPlainObj(seller) || seller.id !== sellerId ||
       !boundedStr(seller.display_name, 200) || !tsOk(seller.created_at) ||
       !optTsOk(seller.email_verified_at) ||
@@ -1068,27 +1081,31 @@ async function sellerTrustPayload(
       !Number.isFinite(seller.rating_avg) ? null
     : Math.min(5, Math.max(0, seller.rating_avg));
   const signals = await gatherSignals(db, country, sellerId, now);
-  const kyc = await kycVerified(db, country, sellerId, now);
-  const scored = trustScore({
+  const licence = await licenceGrant(db, country, sellerId, now);
+  const sellerRow = seller as unknown as Record<string, unknown>;
+  const phoneProven = seller.phone_verified_at !== null &&
+    (sellerRow.phone_proof_method === 'telegram_contact' ||
+     sellerRow.phone_proof_method === 'sms_otp');
+  const trust = computeTrust({
     accountAgeDays: Math.max(0, (now - seller.created_at) / 86400_000),
     emailVerified: seller.email_verified_at !== null,
-    phoneVerified: seller.phone_verified_at !== null,
-    kycVerified: kyc,
-    ratingAvg,
-    ratingCount,
-    soldCount,
-    activeCount,
+    phoneProven,
+    phoneVerifiedAt: seller.phone_verified_at,
+    identityVerified: false,
+    identityExpiresAt: null,
+    licenceVerified: licence.verified,
+    licenceExpiresAt: licence.expiresAt,
+    confirmedDeals: soldCount,
+    dealRatingAvg: ratingAvg,
+    dealRatingCount: ratingCount,
+    activeListings: activeCount,
     vouchesReceived,
     openReports: signals?.openReports ?? 0,
-    actionedReports: signals?.actionedReports ?? 0,
-    guardBlocks30d: signals?.guardBlocks30d ?? 0,
   });
-  const earned: string[] = [];
-  if (kyc) earned.push('kyc_verified');
-  if (seller.email_verified_at !== null) earned.push('email_verified');
-  if (seller.phone_verified_at !== null) earned.push('phone_verified');
-  if (vouchesReceived >= 3) earned.push('vouched');
-  if (soldCount >= 5) earned.push('experienced_seller');
+  const scored = { score: trust.score, tier: trust.tier,
+    factors: trust.criteria.map((c) => ({
+      key: c.key, impact: c.points, detail: c.key })) };
+  const earned = trust.earned;
   // No phone/email values ever leave this payload -- booleans only.
   return {
     seller_id: seller.id,
@@ -1096,18 +1113,22 @@ async function sellerTrustPayload(
     country_code: country,
     score: scored.score,
     tier: scored.tier,
-    badge: kyc,
-    kyc_verified: kyc,
-    kyc_activation: 'off',
+    badge: trust.badge,
+    badges: trust.badges,
+    kyc_verified: false,
+    kyc_activation: 'legally_blocked',
+    licence_verified: licence.verified,
+    licence_expires_at: licence.expiresAt ? iso(licence.expiresAt) : null,
     earned,
     factors: scored.factors,
-    rating_avg: ratingAvg === null ? 0 : Math.round(ratingAvg * 10) / 10,
+    rating_avg: ratingAvg === null ? null : Math.round(ratingAvg * 10) / 10,
     rating_count: ratingCount,
     active_count: activeCount,
+    confirmed_deals: soldCount,
     sold_count: soldCount,
     vouches_received: vouchesReceived,
     email_verified: seller.email_verified_at !== null,
-    phone_verified: seller.phone_verified_at !== null,
+    phone_verified: phoneProven,
     member_since: iso(seller.created_at),
     signals_available: signals !== null,
   };
@@ -1289,7 +1310,7 @@ async function handleTransparency(
       ],
       auto_ban: false,
       human_decides: true,
-      kyc_activation: 'off',
+      kyc_activation: 'legally_blocked',
       note: 'Scores queue human review only; no account or listing is ' +
         'actioned automatically. Aggregates are country-scoped counts.',
     },
@@ -1876,6 +1897,124 @@ async function handleDeleteWaitlist(
   return jsonNoStore({ success: true, deleted: true, id: entryId });
 }
 
+
+// --- Safe meeting checklist + my badges (S09) --------------------------------
+// Interactive, saved per user (optionally per listing). Sharing
+// details with a trusted person is recorded by the user; the
+// platform never claims the place is verified safe.
+async function handleSafeMeeting(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal',
+    '/api/trust/safe-meeting-checklist');
+  if (!isActor(actor)) return actor.error;
+  const country = actor.user.country_code;
+  const listingId = url.searchParams.get('listing_id');
+  if (listingId !== null && cleanId(listingId) === null) {
+    return invalid('listing_id');
+  }
+  const itemsShape = (raw: unknown): Record<string, boolean> => {
+    let parsed: unknown = raw;
+    if (typeof raw === 'string') {
+      try { parsed = JSON.parse(raw); } catch { parsed = {}; }
+    }
+    const out: Record<string, boolean> = {};
+    for (const key of SAFE_MEETING_ITEMS) {
+      out[key] = isPlainObj(parsed) && parsed[key] === true;
+    }
+    return out;
+  };
+  if (request.method === 'GET') {
+    const row = await actor.db.prepare(
+      'SELECT items_json, meeting_place, meeting_at, shared_with_name, ' +
+      'updated_at FROM safe_meeting_checklists WHERE country_code = ? ' +
+      'AND user_id = ? AND listing_id IS ?',
+    ).bind(country, actor.user.id, listingId).first<Record<string, unknown>>()
+      .catch(() => null);
+    const items = itemsShape(isPlainObj(row) ? row.items_json : {});
+    return jsonNoStore({
+      listing_id: listingId,
+      items,
+      meanings_ar: SAFE_MEETING_MEANINGS_AR,
+      completed: SAFE_MEETING_ITEMS.filter((k) => items[k]).length,
+      total: SAFE_MEETING_ITEMS.length,
+      meeting_place: isPlainObj(row) && boundedStr(row.meeting_place, 200)
+        ? row.meeting_place : null,
+      meeting_at: isPlainObj(row) && tsOk(row.meeting_at)
+        ? iso(row.meeting_at) : null,
+      shared_with_name: isPlainObj(row) &&
+          boundedStr(row.shared_with_name, 100) ? row.shared_with_name : null,
+      note_ar: 'قائمة مساعدة فقط؛ شاري لا تتحقق أن المكان آمن ولا تضمن الصفقة.',
+    });
+  }
+  const body = await readBody(request);
+  if (!body) return invalid('body');
+  const gate = countrySwitchError(actor, body.country_code, body.country);
+  if (gate) return gate;
+  const bodyListing = typeof body.listing_id === 'string'
+    ? body.listing_id : listingId;
+  if (bodyListing !== null && cleanId(bodyListing) === null) {
+    return invalid('listing_id');
+  }
+  if (bodyListing) {
+    const listing = await actor.db.prepare(
+      'SELECT id FROM listings WHERE id = ? AND country_code = ? ' +
+      'AND deleted_at IS NULL',
+    ).bind(bodyListing, country).first().catch(() => null);
+    if (!isPlainObj(listing)) return notFound('listing');
+  }
+  const items = itemsShape(body.items);
+  const place = typeof body.meeting_place === 'string'
+    ? stripInvisible(body.meeting_place).trim().slice(0, 200) || null : null;
+  const shared = typeof body.shared_with_name === 'string'
+    ? stripInvisible(body.shared_with_name).trim().slice(0, 100) || null : null;
+  const meetingAt = typeof body.meeting_at === 'number' && tsOk(body.meeting_at)
+    ? body.meeting_at
+    : typeof body.meeting_at === 'string' &&
+        Number.isFinite(Date.parse(body.meeting_at))
+      ? Date.parse(body.meeting_at) : null;
+  const now = Date.now();
+  await actor.db.prepare(
+    'INSERT INTO safe_meeting_checklists (id, country_code, user_id, ' +
+    'listing_id, items_json, meeting_place, meeting_at, shared_with_name, ' +
+    'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(user_id, listing_id) DO UPDATE SET ' +
+    'items_json = excluded.items_json, meeting_place = excluded.meeting_place, ' +
+    'meeting_at = excluded.meeting_at, ' +
+    'shared_with_name = excluded.shared_with_name, ' +
+    'updated_at = excluded.updated_at',
+  ).bind(crypto.randomUUID(), country, actor.user.id, bodyListing,
+    JSON.stringify(items), place, meetingAt, shared, now, now).run();
+  return jsonNoStore({
+    listing_id: bodyListing, items,
+    meanings_ar: SAFE_MEETING_MEANINGS_AR,
+    completed: SAFE_MEETING_ITEMS.filter((k) => items[k]).length,
+    total: SAFE_MEETING_ITEMS.length,
+    meeting_place: place,
+    meeting_at: meetingAt ? iso(meetingAt) : null,
+    shared_with_name: shared,
+    saved: true,
+  });
+}
+
+async function handleMyBadges(
+  request: Request, env: Env,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal',
+    '/api/trust/badges/me');
+  if (!isActor(actor)) return actor.error;
+  const payload = await sellerTrustPayload(
+    actor.db, actor.user.country_code, actor.user.id);
+  if (!payload) return notFound('seller');
+  return jsonNoStore({
+    badges: payload.badges,
+    tier: payload.tier,
+    score: payload.score,
+    identity_legally_blocked: true,
+    privacy_ar: 'تُعرض الشارات بمعناها وحدودها وتاريخ انتهائها؛ لا يُعرض رقم هاتف أو هوية كامل علنًا، ويمكنك سحب إثبات الهاتف أو طلب حذف بياناتك من إعدادات الحساب.',
+  });
+}
+
 // --- Dispatcher ---------------------------------------------------------------------
 // Null for everything not owned here, including blocks (chat-routes),
 // /api/cars/{id}/report and /api/seller/analytics (groupc-routes).
@@ -1896,7 +2035,7 @@ async function handleAdminKyc(request: Request, env: Env, url: URL): Promise<Res
     }
   }
   const db = actor.db; const now = Date.now(); const DAY = 86400000;
-  const enabled = env.KYC_ENABLED === 'true';
+  const enabled = false; // S09 legally blocked in every environment
   if (pathname === '/api/admin/kyc/queue' && method === 'GET') {
     const { results } = await db.prepare(
       "SELECT id,user_id,country_code,document_type,status,created_at FROM kyc_submissions WHERE country_code = ? AND status = 'pending' ORDER BY created_at LIMIT 100",
@@ -1920,67 +2059,9 @@ async function handleAdminKyc(request: Request, env: Env, url: URL): Promise<Res
     ).bind(now, now, country, now - 30 * DAY).run().catch(() => null);
     return jsonNoStore({ purged: changesOf(res) });
   }
-  const doc = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/document\/(front|back|selfie)$/);
-  if (doc && method === 'GET') {
-    const docId = cleanId(safeDecode(doc[1]!));
-    if (docId === null) return errorJson(404, 'kyc_document_not_found', 'kyc_document_not_found');
-    const row = await db.prepare(
-      'SELECT front_key,back_key,selfie_key FROM kyc_submissions WHERE id = ? AND country_code = ?',
-    ).bind(docId, country).first<Record<string, unknown>>().catch(() => null);
-    const key = isPlainObj(row) ? row[`${doc[2]}_key`] : null;
-    if (!boundedStr(key, 512) || key === '' || CTRL_RE.test(key) ||
-        key.includes('\\')) {
-      return errorJson(404, 'kyc_document_not_found', 'kyc_document_not_found');
-    }
-    // Serve the document itself to the reviewing admin; the raw R2 key
-    // is never returned (it was, with a note pointing at a signed-URL
-    // route that does not exist). No-store, nosniff, attachment-free
-    // inline image/pdf only by stored content type.
-    if (!env.MEDIA || typeof env.MEDIA.get !== 'function') {
-      return errorJson(503, 'media_not_configured', 'media_not_configured');
-    }
-    const object = await env.MEDIA.get(key).catch(() => null);
-    if (!object || !object.body) {
-      return errorJson(404, 'kyc_document_not_found', 'kyc_document_not_found');
-    }
-    const contentType = object.httpMetadata?.contentType;
-    const safeType = typeof contentType === 'string' &&
-      /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(contentType)
-      ? contentType : 'application/octet-stream';
-    await db.prepare(
-      'INSERT INTO audit_log (id, country_code, actor_id, actor_kind, action, ' +
-      'target_type, target_id, details_json, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
-    ).bind(crypto.randomUUID(), country, actor.user.id, 'admin',
-      'admin.kyc.document.view', 'kyc_submission', docId,
-      JSON.stringify({ side: doc[2] }), now).run().catch(() => null);
-    return new Response(object.body, {
-      status: 200,
-      headers: {
-        'content-type': safeType,
-        'cache-control': 'no-store',
-        'x-content-type-options': 'nosniff',
-        'content-disposition': 'inline',
-      },
-    });
-  }
-  const decision = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/decision$/);
-  if (decision && method === 'POST') {
-    if (!enabled) return errorJson(403, 'kyc_disabled', 'kyc_disabled');
-    const decisionId = cleanId(safeDecode(decision[1]!));
-    if (decisionId === null) return errorJson(404, 'submission_not_found', 'submission_not_found');
-    const body = await readBody(request);
-    if (body?.decision !== 'approved' && body?.decision !== 'rejected') {
-      return errorJson(400, 'decision_invalid', 'decision_invalid');
-    }
-    const res = await db.prepare(
-      "UPDATE kyc_submissions SET status = ?, reviewer_id = ?, decision_reason = ?, decided_at = ?, badge_expires_at = ?, updated_at = ? WHERE id = ? AND country_code = ? AND status = 'pending'",
-    ).bind(body.decision, actor.user.id,
-      typeof body.reason === 'string'
-        ? stripInvisible(body.reason).slice(0, 500) : null, now,
-      body.decision === 'approved' ? now + 365 * DAY : null, now,
-      decisionId, country).run().catch(() => null);
-    if (changesOf(res) !== 1) return errorJson(404, 'submission_not_found', 'submission_not_found');
-    return jsonNoStore({ success: true, status: body.decision });
+  if (/^\/api\/admin\/kyc\/[^/]+\/(document\/(front|back|selfie)|decision)$/.test(pathname)) {
+    // Legally blocked: no document viewing or approval, ever.
+    return errorJson(403, 'kyc_legally_blocked', 'kyc_legally_blocked');
   }
   const revoke = pathname.match(/^\/api\/admin\/kyc\/users\/([^/]+)\/revoke$/);
   if (revoke && method === 'POST') {
@@ -2088,6 +2169,16 @@ async function dispatchPhase5TrustRoute(
     if (method !== 'GET') return methodNotAllowed(['GET']);
     if (id === '') return notFound('seller');
     return handleSellerTrust(request, env, url, id);
+  }
+  if (pathname === '/api/trust/safe-meeting-checklist') {
+    if (method !== 'GET' && method !== 'PUT' && method !== 'POST') {
+      return methodNotAllowed(['GET', 'PUT']);
+    }
+    return handleSafeMeeting(request, env, url);
+  }
+  if (pathname === '/api/trust/badges/me') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    return handleMyBadges(request, env);
   }
   if (pathname === '/api/trust/transparency') {
     if (method !== 'GET') return methodNotAllowed(['GET']);

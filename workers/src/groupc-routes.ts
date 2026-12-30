@@ -1061,10 +1061,11 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     return internalError();
   }
   const ratingRow = await actor.db.prepare(
-    'SELECT COUNT(*) AS n, AVG(stars) AS avg_stars FROM seller_ratings ' +
-    "WHERE country_code = ? AND seller_id = ? AND status = 'visible'",
+    'SELECT COUNT(*) AS n, AVG(stars) AS avg_stars FROM deal_ratings ' +
+    "WHERE country_code = ? AND subject_id = ? AND status = 'revealed'",
   ).bind(country, actor.user.id)
-    .first<{ n: number; avg_stars: number | null }>();
+    .first<{ n: number; avg_stars: number | null }>()
+    .catch(() => ({ n: 0, avg_stars: null }));
   if (!ratingRow || !isRow(ratingRow) ||
       !cleanInt(ratingRow.n, 0, 1000000000) ||
       !(ratingRow.avg_stars === null ||

@@ -215,8 +215,8 @@ test('PUT /users/me backend parity keys from real tables', async () => {
   assert.ok('referred_by' in me);
   assert.equal('coins_level' in me, false);
   assert.equal(me.resume.file_name, 'cv.pdf');
-  assert.equal(me.trust_score, 72);
-  assert.equal(me.verified, true);
+  assert.equal(me.trust_score, null); // S09 single truth: /users/me/trust
+  assert.equal(me.verified, false); // identity legally blocked (S09)
   assert.deepEqual(Object.keys(me.chat_privacy).sort(),
     ['last_seen', 'online', 'read_receipts', 'typing']);
 });
