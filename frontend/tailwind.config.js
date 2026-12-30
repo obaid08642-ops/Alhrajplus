@@ -7,12 +7,11 @@ module.exports = {
     theme: {
         extend: {
             fontFamily: {
-                heading: ['"Readex Pro"', '"IBM Plex Sans Arabic"', '"Noto Nastaliq Urdu"', '"Noto Sans Devanagari"', '"Noto Sans Bengali"', 'system-ui', 'sans-serif'],
-                body: ['"IBM Plex Sans Arabic"', '"Noto Sans Arabic"', '"Noto Nastaliq Urdu"', '"Noto Sans Devanagari"', '"Noto Sans Bengali"', 'system-ui', 'sans-serif'],
-                // Legacy class names kept onto identity fonts.
-                arabic: ['"Readex Pro"', '"IBM Plex Sans Arabic"', 'system-ui', 'sans-serif'],
-                'arabic-body': ['"IBM Plex Sans Arabic"', 'system-ui', 'sans-serif'],
-                latin: ['"IBM Plex Sans Arabic"', 'system-ui', 'sans-serif'],
+                heading: ['-apple-system','BlinkMacSystemFont','system-ui','"Segoe UI"','Roboto','"Helvetica Neue"','Arial','"Noto Sans Arabic"','sans-serif'],
+                body: ['-apple-system','BlinkMacSystemFont','system-ui','"Segoe UI"','Roboto','"Helvetica Neue"','Arial','"Noto Sans Arabic"','sans-serif'],
+                arabic: ['-apple-system','BlinkMacSystemFont','system-ui','"Segoe UI"','Roboto','"Helvetica Neue"','Arial','"Noto Sans Arabic"','sans-serif'],
+                'arabic-body': ['-apple-system','BlinkMacSystemFont','system-ui','"Segoe UI"','Roboto','"Helvetica Neue"','Arial','"Noto Sans Arabic"','sans-serif'],
+                latin: ['-apple-system','BlinkMacSystemFont','system-ui','"Segoe UI"','Roboto','"Helvetica Neue"','Arial','"Noto Sans Arabic"','sans-serif'],
             },
             fontSize: {
                 h1: ['24px', { lineHeight: '1.3', fontWeight: '700' }],

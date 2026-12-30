@@ -4,7 +4,7 @@ import api from "@/lib/api";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
-import { Plus, ChevronDown, Flame, Gavel, Clapperboard, MapPinned } from "lucide-react";
+import { Plus, ChevronDown, Flame, Gavel, Clapperboard, MapPinned, CarFront, Building2, Smartphone, Gift, Megaphone } from "lucide-react";
 import { CategoryIcon } from "@/components/ui";
 import ListingCard from "@/components/listings/ListingCard";
 import PriceDisplay from "@/components/listings/PriceDisplay";
@@ -232,16 +232,28 @@ export default function HomePage() {
     );
 }
 
+const CAROUSEL_AUTOPLAY_MS = 4000;
+
 function HomeCarousel({ country = "" }) {
-    // Brief carousel: lime post card always; orange deals and black
-    // auctions cards ONLY when those surfaces actually have content
-    // (checked against the same endpoints their pages use). A failed
-    // or empty check shows the post card alone — no unbacked claim.
+    // Always multi-slide: the evergreen destinations (post, cars,
+    // real estate, phones/electronics, free section) are real routes
+    // that exist regardless of inventory, so the carousel never
+    // collapses to one card. Orange deals and black auctions cards
+    // join ONLY when those surfaces actually have content (checked
+    // against the same endpoints their pages use) — no unbacked claim.
+    // Artwork is original inline SVG + Lucide icons; no external images.
     const [hasDeals, setHasDeals] = useState(false);
     const [hasAuctions, setHasAuctions] = useState(false);
     const [index, setIndex] = useState(0);
     const [paused, setPaused] = useState(false);
+    const [reducedMotion, setReducedMotion] = useState(false);
+    const [cycle, setCycle] = useState(0);
     const touchX = useRef(null);
+    // Remaining autoplay time, so hover/touch/focus pauses resume the
+    // same slide (and its progress bar) instead of restarting it.
+    const remainingRef = useRef(CAROUSEL_AUTOPLAY_MS);
+    const cycleRef = useRef(0);
+    const bumpCycle = () => { cycleRef.current += 1; setCycle(cycleRef.current); };
     useEffect(() => {
         let cancelled = false;
         const countOf = (data) => {
@@ -257,22 +269,52 @@ function HomeCarousel({ country = "" }) {
             .catch(() => {});
         return () => { cancelled = true; };
     }, [country]);
+    useEffect(() => {
+        let mq = null;
+        const onChange = () => setReducedMotion(mq.matches === true);
+        try {
+            mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+            onChange();
+            mq.addEventListener("change", onChange);
+        } catch (_) { return undefined; }
+        return () => { try { mq.removeEventListener("change", onChange); } catch (_) {} };
+    }, []);
+    const cat = (key) => (country ? `/${country}/category/${key}` : `/category/${key}`);
     const slides = [
-        { key: "post", to: "/post", title: tr("أضف إعلانك"), bg: "var(--lime)", fg: "var(--on-lime)", testid: "home-carousel-post" },
-        ...(hasDeals ? [{ key: "deals", to: country ? `/${country}/deals` : "/deals", title: tr("صفقات اليوم"), bg: "var(--primary)", fg: "var(--on-primary)", testid: "home-carousel-deals" }] : []),
-        ...(hasAuctions ? [{ key: "auctions", to: "/auctions", title: tr("المزادات"), bg: "var(--secondary)", fg: "var(--secondary-fg)", testid: "home-carousel-auctions" }] : []),
+        { key: "post", to: "/post", Icon: Megaphone, title: tr("أضف إعلانك"), subtitle: tr("انشر إعلانك مجاناً في دقائق"), cta: tr("أنشر مجاناً"), bg: "var(--lime)", fg: "var(--on-lime)", testid: "home-carousel-post" },
+        ...(hasDeals ? [{ key: "deals", to: country ? `/${country}/deals` : "/deals", Icon: Flame, title: tr("صفقات اليوم"), subtitle: tr("صفقات مختارة لك اليوم"), cta: tr("عرض الكل"), bg: "var(--primary)", fg: "var(--on-primary)", testid: "home-carousel-deals" }] : []),
+        ...(hasAuctions ? [{ key: "auctions", to: "/auctions", Icon: Gavel, title: tr("المزادات"), subtitle: tr("زايد واكسب أفضل الأسعار"), cta: tr("عرض الكل"), bg: "var(--secondary)", fg: "var(--secondary-fg)", testid: "home-carousel-auctions" }] : []),
+        { key: "cars", to: cat("cars"), Icon: CarFront, title: tr("سيارات"), subtitle: tr("سيارات جديدة ومستعملة بالقرب منك"), cta: tr("عرض الكل"), bg: "color-mix(in srgb, var(--primary-tint-bg) 55%, var(--primary-tint))", fg: "var(--text)", testid: "home-carousel-cars" },
+        { key: "realestate", to: cat("realestate"), Icon: Building2, title: tr("عقارات"), subtitle: tr("شقق وفلل وأراضٍ للبيع والإيجار"), cta: tr("عرض الكل"), bg: "color-mix(in srgb, var(--secondary) 78%, var(--primary))", fg: "var(--secondary-fg)", testid: "home-carousel-realestate" },
+        { key: "phones", to: cat("phones"), Icon: Smartphone, title: tr("هواتف وإلكترونيات"), subtitle: tr("أحدث الهواتف والأجهزة بأسعار منافسة"), cta: tr("عرض الكل"), bg: "color-mix(in srgb, var(--primary) 72%, var(--secondary))", fg: "var(--on-primary)", testid: "home-carousel-phones" },
+        { key: "free", to: "/free", Icon: Gift, title: tr("القسم المجاني"), subtitle: tr("عطاءات مجانية وإعادة استخدام"), cta: tr("عرض الكل"), bg: "color-mix(in srgb, var(--lime) 62%, var(--surface))", fg: "var(--on-lime)", testid: "home-carousel-free" },
     ];
     const safeIndex = slides.length ? Math.min(index, slides.length - 1) : 0;
     useEffect(() => { if (index !== safeIndex) setIndex(safeIndex); }, [index, safeIndex]);
+    const jumpTo = useCallback((i) => {
+        remainingRef.current = CAROUSEL_AUTOPLAY_MS;
+        bumpCycle();
+        setIndex(i);
+    }, []);
     useEffect(() => {
-        if (paused || slides.length < 2) return undefined;
-        let reduced = false;
-        try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) {}
-        if (reduced) return undefined;
-        const id = setInterval(() => setIndex((i) => (i + 1) % slides.length), 4000);
-        return () => clearInterval(id);
-    }, [paused, slides.length]);
-    const go = (dir) => setIndex((i) => (i + dir + slides.length) % slides.length);
+        if (paused || reducedMotion || slides.length < 2) return undefined;
+        const started = Date.now();
+        const epoch = cycleRef.current;
+        const id = setTimeout(() => {
+            remainingRef.current = CAROUSEL_AUTOPLAY_MS;
+            bumpCycle();
+            setIndex((i) => (i + 1) % slides.length);
+        }, Math.max(remainingRef.current, 0));
+        return () => {
+            clearTimeout(id);
+            // A manual jump / fired timer already reset the budget and
+            // bumped the epoch; only a plain pause banks elapsed time.
+            if (cycleRef.current === epoch) {
+                remainingRef.current = Math.max(remainingRef.current - (Date.now() - started), 0);
+            }
+        };
+    }, [paused, reducedMotion, safeIndex, cycle, slides.length]);
+    const go = (dir) => jumpTo((safeIndex + dir + slides.length) % slides.length);
     const onTouchStart = (e) => { setPaused(true); touchX.current = e.touches?.[0]?.clientX ?? null; };
     const onTouchEnd = (e) => {
         const start = touchX.current;
@@ -285,6 +327,7 @@ function HomeCarousel({ country = "" }) {
         const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
         go((end < start) === rtl ? 1 : -1);
     };
+    const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
     return (
         <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-carousel"
             aria-roledescription="carousel" aria-label={tr("أضف إعلانك")}
@@ -293,20 +336,57 @@ function HomeCarousel({ country = "" }) {
             <div className="relative overflow-hidden rounded-[22px]" style={{ height: 148 }}
                 onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
                 <div className="flex h-full transition-transform duration-300 motion-reduce:transition-none"
-                    style={{ transform: `translateX(${safeIndex * (typeof document !== "undefined" && document.documentElement.dir === "rtl" ? 100 : -100)}%)` }}>
+                    style={{ transform: `translateX(${safeIndex * (rtl ? 100 : -100)}%)` }}>
                     {slides.map((s, i) => (
                         <Link key={s.key} to={s.to} data-testid={s.testid}
                             aria-hidden={i !== safeIndex} tabIndex={i === safeIndex ? 0 : -1}
-                            className="flex h-full w-full shrink-0 flex-col items-start justify-center gap-2 px-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] sm:px-8"
-                            style={{ backgroundColor: s.bg, color: s.fg }}>
-                            <span className="font-arabic text-[24px] font-bold leading-tight">{s.title}</span>
-                            <span className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-current px-4 font-arabic text-[13px] font-bold">
-                                {s.key === "post" ? <Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : null}
-                                {s.key === "post" ? tr("أنشر مجاناً") : tr("عرض الكل")}
+                            aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}: ${s.title}`}
+                            className="relative flex h-full w-full shrink-0 items-center justify-between gap-3 overflow-hidden px-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] sm:px-8"
+                            style={{ background: s.bg, color: s.fg }}>
+                            {/* Original decorative SVG: concentric arcs +
+                                dot grid, tinted by the slide foreground. */}
+                            <svg aria-hidden="true" focusable="false" viewBox="0 0 200 200"
+                                className="pointer-events-none absolute -top-16 end-[-40px] h-[220px] w-[220px] opacity-25">
+                                <circle cx="150" cy="60" r="34" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                                <circle cx="150" cy="60" r="58" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 7" />
+                                <circle cx="150" cy="60" r="84" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                                <circle cx="150" cy="60" r="112" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2 9" />
+                                {Array.from({ length: 4 }).map((_, r) => Array.from({ length: 5 }).map((__, c) => (
+                                    <circle key={`${r}-${c}`} cx={18 + c * 14} cy={150 + r * 14} r="2.2" fill="currentColor" />
+                                )))}
+                            </svg>
+                            <span className="relative z-10 flex min-w-0 flex-col items-start gap-1.5">
+                                <span className="font-arabic text-[24px] font-bold leading-tight">{s.title}</span>
+                                <span className="font-arabic-body text-[13px] leading-snug opacity-80">{s.subtitle}</span>
+                                <span className="mt-1 inline-flex min-h-[44px] items-center gap-1 rounded-full border border-current px-4 font-arabic text-[13px] font-bold"
+                                    style={{ backgroundColor: "color-mix(in srgb, currentColor 10%, transparent)" }}>
+                                    {s.key === "post" ? <Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : null}
+                                    {s.cta}
+                                </span>
+                            </span>
+                            <span aria-hidden="true" className="relative z-10 hidden h-[76px] w-[76px] shrink-0 items-center justify-center rounded-full border border-current min-[400px]:flex sm:h-[92px] sm:w-[92px]"
+                                style={{ backgroundColor: "color-mix(in srgb, currentColor 14%, transparent)" }}>
+                                <s.Icon className="h-9 w-9 sm:h-11 sm:w-11" strokeWidth={1.6} aria-hidden="true" />
                             </span>
                         </Link>
                     ))}
                 </div>
+                {/* Thin autoplay progress for the current slide; frozen
+                    while paused, absent under reduced motion. */}
+                {!reducedMotion && slides.length > 1 && (
+                    <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[3px]"
+                        style={{ color: slides[safeIndex].fg, backgroundColor: "color-mix(in srgb, currentColor 18%, transparent)" }}>
+                        <div key={`${safeIndex}-${cycle}`} data-testid="home-carousel-progress"
+                            className="home-carousel-progress h-full"
+                            style={{
+                                backgroundColor: "currentColor",
+                                opacity: 0.55,
+                                animationDuration: `${CAROUSEL_AUTOPLAY_MS}ms`,
+                                animationPlayState: paused ? "paused" : "running",
+                                transformOrigin: rtl ? "right" : "left",
+                            }} />
+                    </div>
+                )}
             </div>
             {slides.length > 1 && (
                 <div className="flex items-center justify-center" data-testid="home-carousel-dots">
@@ -314,7 +394,7 @@ function HomeCarousel({ country = "" }) {
                         <button key={s.key} type="button" data-testid={`home-carousel-dot-${s.key}`}
                             aria-label={`${tr("الشريحة")} ${i + 1}`}
                             aria-current={i === safeIndex ? "true" : undefined}
-                            onClick={() => setIndex(i)}
+                            onClick={() => jumpTo(i)}
                             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                             <span className="block h-2 rounded-full transition-all motion-reduce:transition-none"
                                 style={{ width: i === safeIndex ? 20 : 8, backgroundColor: i === safeIndex ? "var(--primary-strong)" : "var(--border-strong)" }} />

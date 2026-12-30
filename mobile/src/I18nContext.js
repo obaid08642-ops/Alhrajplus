@@ -21,14 +21,33 @@ function languageFromLocale(locale) {
         ? DEVICE_LANGS[base] : null;
 }
 
+// Owner rule (2026-12-31), mirrors web: supported device language wins;
+// detected-but-unsupported falls back to English; detection failure
+// (no valid tag) falls back to Arabic. Manual choice overrides (below).
+export function resolveDeviceLanguage(candidates) {
+    let sawValidTag = false;
+    for (const raw of Array.isArray(candidates) ? candidates.slice(0, 32) : []) {
+        if (typeof raw !== "string" || raw.length > 64) continue;
+        const base = raw.trim().toLowerCase().split("-")[0].split("_")[0];
+        if (!/^[a-z]{2,3}$/.test(base)) continue;
+        sawValidTag = true;
+        const lang = languageFromLocale(raw);
+        if (lang) return lang;
+    }
+    return sawValidTag ? "en" : "ar";
+}
+
 function detectDeviceLanguage() {
     try {
         // Expo reads the native device preference on Android and iOS; Intl remains
         // a web-compatible fallback for Expo web or constrained runtimes.
-        const nativeLocale = Localization.getLocales?.()[0]?.languageCode;
-        return languageFromLocale(nativeLocale)
-            || languageFromLocale(Intl?.DateTimeFormat?.().resolvedOptions?.().locale)
-            || "ar";
+        const locales = Localization.getLocales?.();
+        const candidates = (Array.isArray(locales) ? locales.slice(0, 32) : [])
+            .flatMap((l) => [l?.languageCode, l?.languageTag]);
+        if (!candidates.some((c) => typeof c === "string" && c)) {
+            candidates.push(Intl?.DateTimeFormat?.().resolvedOptions?.().locale);
+        }
+        return resolveDeviceLanguage(candidates);
     } catch (_) { return "ar"; }
 }
 
