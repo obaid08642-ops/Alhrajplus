@@ -27,14 +27,17 @@ describe("country-prefixed SPA routes", () => {
 
 describe("social buttons fail closed", () => {
   const auth = read("../pages/Auth.js");
+  const caps = read("../lib/authCapabilities.js");
   test("providers start disabled and stay disabled on fetch failure", () => {
-    expect(auth).toContain(
-      "useState({ google: false, apple: false, x: false, snapchat: false, telegram: false })"
+    // S10: capabilities live in authCapabilities; EMPTY_CAPABILITIES is
+    // all-false and is both the initial state and the fetch-failure
+    // state, so no dead provider button can render.
+    expect(caps).toContain(
+      "google: false, apple: false, x: false, snapchat: false, telegram: false"
     );
+    expect(auth).toContain("useState(EMPTY_CAPABILITIES)");
     expect(auth).not.toContain("apple: true");
-    expect(auth).toContain(
-      ".catch(() => setProviders({ google: false, apple: false, x: false, snapchat: false, telegram: false }))"
-    );
+    expect(auth).toContain("setCap(EMPTY_CAPABILITIES); setFailed(true)");
   });
 });
 

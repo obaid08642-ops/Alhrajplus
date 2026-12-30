@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useCal
 import api, { formatApiError, tokenStore } from "@/lib/api";
 import { unsubscribeWebPush } from "@/lib/webPush";
 import { syncProfileLanguage } from "@/contexts/I18nContext";
+import { classifySessionError, readCachedUser, writeCachedUser, clearCachedUser } from "@/lib/authSession";
 
 const isRecord = (v) => {
     try { return !!v && typeof v === "object" && !Array.isArray(v); }
@@ -99,11 +100,25 @@ const syncUiLanguage = () => {
     } catch (_) {}
 };
 
+const sessionStore = () => {
+    try { return sessionStore(); } catch (_) { return null; }
+};
+
 const AuthCtx = createContext(null);
 
 export function AuthProvider({ children }) {
-    const [user, setUser] = useState(null); // null = checking, false = anonymous, object = logged
+    const [user, setUser] = useState(null); // null = checking/unknown, false = anonymous (401 only), object = logged
     const [loading, setLoading] = useState(true);
+    // Tri-state session (S10): checking | authenticated | guest | unknown.
+    // Only a real 401 is "guest"; offline/5xx is "unknown" and must
+    // never render as a guest with a sign-in invitation.
+    const [sessionState, setSessionState] = useState("checking");
+    const userRef = useRef(null);
+    const applyUser = useCallback((next, state) => {
+        userRef.current = next;
+        setUser(next);
+        if (state) setSessionState(state);
+    }, []);
     const [mfaChallenge, setMfaChallenge] = useState(null);
     const genRef = useRef(0);
     const fetchSeqRef = useRef(0);
@@ -130,15 +145,33 @@ export function AuthProvider({ children }) {
         try {
             const { data } = await api.get("/auth/me");
             const next = safeUser(data);
-            if (fresh()) setUser(next);
+            if (fresh()) {
+                if (next) {
+                    writeCachedUser(sessionStore(), next);
+                    applyUser(next, "authenticated");
+                } else {
+                    // A 200 without a user record is not proof of a
+                    // session, but it is not a 401 either: unknown.
+                    applyUser(userRef.current || readCachedUser(sessionStore()) || null, "unknown");
+                }
+            }
             return next;
-        } catch {
-            if (fresh()) setUser(false);
-            return false;
+        } catch (err) {
+            if (classifySessionError(err) === "guest") {
+                clearCachedUser(sessionStore());
+                if (fresh()) applyUser(false, "guest");
+                return false;
+            }
+            // Offline / 5xx / timeout: keep the known account (or the
+            // session-tab cache) and mark the session unverified.
+            const known = isRecord(userRef.current) ? userRef.current
+                : readCachedUser(sessionStore());
+            if (fresh()) applyUser(known || null, "unknown");
+            return known || null;
         } finally {
             if (fresh()) setLoading(false);
         }
-    }, []);
+    }, [applyUser]);
 
     // One auth action at a time; a rapid double submit joins the in-flight
     // promise instead of racing a second request. A flight started before
@@ -173,7 +206,10 @@ export function AuthProvider({ children }) {
         // exactly as a token session was.
         if (next === false) next = safeUser(await fetchMe());
         if (gen !== genRef.current || !mountedRef.current) return next;
-        setUser(next);
+        if (next) {
+            writeCachedUser(sessionStore(), next);
+            applyUser(next, "authenticated");
+        }
         setChallenge(null);
         syncUiLanguage();
         return next;
@@ -193,6 +229,11 @@ export function AuthProvider({ children }) {
             }
         }
         fetchMe();
+        // Connectivity returning re-verifies an unknown session
+        // without any sign-in detour.
+        const onOnline = () => { fetchMe(); };
+        window.addEventListener("online", onOnline);
+        return () => window.removeEventListener("online", onOnline);
     }, [fetchMe]);
 
     const login = useCallback((email, password) => runAuth(async (gen) => {
@@ -350,7 +391,11 @@ export function AuthProvider({ children }) {
             "verified", "is_verified", "kyc_status", "kyc_verified"]) {
             delete clean[k];
         }
-        setUser((current) => (isRecord(current) ? { ...current, ...clean } : current));
+        setUser((current) => {
+            const next = isRecord(current) ? { ...current, ...clean } : current;
+            userRef.current = next;
+            return next;
+        });
     }, []);
 
     const logout = useCallback(() => {
@@ -363,14 +408,17 @@ export function AuthProvider({ children }) {
             try { await withTimeout(unsubscribeWebPush(), 3000); } catch (_) {}
             try { await withTimeout(api.post("/auth/logout"), 5000); } catch (_) {}
             try { tokenStore.clear(); } catch (_) {}
+            clearCachedUser(sessionStore());
             // Invalidate any auth flight started DURING this logout too:
             // its late response must not resurrect a session (or a token)
             // after logout has already cleared both.
             genRef.current += 1;
             fetchSeqRef.current += 1;
             mfaRef.current = null;
+            userRef.current = false;
             if (mountedRef.current) {
                 setUser(false);
+                setSessionState("guest");
                 setMfaChallenge(null);
             }
         })();
@@ -385,9 +433,9 @@ export function AuthProvider({ children }) {
     // Memoized value: a fresh object every render re-renders every
     // consumer of the auth context on any provider render.
     const value = useMemo(() => ({
-        user, loading, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, refresh: fetchMe,
+        user, loading, sessionState, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, refresh: fetchMe,
         formatApiError, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge,
-    }), [user, loading, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, fetchMe,
+    }), [user, loading, sessionState, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, fetchMe,
         mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge]);
 
     return (
@@ -398,7 +446,7 @@ export function AuthProvider({ children }) {
 }
 
 const AUTH_FALLBACK = {
-    user: false, loading: false,
+    user: false, loading: false, sessionState: "guest",
     login: async () => false, register: async () => false,
     requestEmailOtp: async () => false, verifyEmailOtp: async () => false,
     loginWithTelegram: async () => false,
@@ -417,11 +465,14 @@ export const useAuth = () => {
         const fns = ["login", "register", "requestEmailOtp", "verifyEmailOtp", "loginWithTelegram", "logout", "updateUser", "refresh",
             "verifyMfa", "startMfaChallenge", "clearMfaChallenge"];
         const userOk = ctx.user === false || ctx.user === null || isRecord(ctx.user);
-        if (userOk && typeof ctx.loading === "boolean"
+        const stateOk = ["checking", "authenticated", "guest", "unknown"].includes(ctx.sessionState);
+        if (userOk && typeof ctx.loading === "boolean" && stateOk
             && fns.every((k) => typeof ctx[k] === "function")) return ctx;
         const repaired = { ...AUTH_FALLBACK };
         if (userOk) repaired.user = isRecord(ctx.user) ? safeUser(ctx.user) : ctx.user;
         if (typeof ctx.loading === "boolean") repaired.loading = ctx.loading;
+        repaired.sessionState = stateOk ? ctx.sessionState
+            : (isRecord(ctx.user) ? "authenticated" : ctx.user === false ? "guest" : "unknown");
         for (const k of fns) {
             if (typeof ctx[k] === "function") repaired[k] = ctx[k];
         }

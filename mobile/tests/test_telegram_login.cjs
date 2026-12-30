@@ -34,7 +34,7 @@ assert.ok(ctx.includes('platform: "web"'), "web platform tag");
 
 const auth = read("frontend/src/pages/Auth.js");
 assert.ok(auth.includes('data-testid="telegram-login-btn"'), "web button testID");
-assert.ok(auth.includes('"telegram_otp"'), "web fail-closed provider flag");
+assert.ok(auth.includes("safeProviders.telegram"), "web fail-closed provider flag");
 assert.ok(auth.includes("loginWithTelegram(startCountry"), "web button calls helper with country");
 
 // Country-prefixed publish route parity: SPA route + edge classifier.

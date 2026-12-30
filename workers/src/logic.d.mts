@@ -37,6 +37,10 @@ export interface ProviderFlagsEnv {
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_BOT_USERNAME?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
+  PASSWORD_AUTH_MODE?: string;
+  PASSWORD_VERIFIER_URL?: string;
+  PASSWORD_VERIFIER_KEY?: string;
+  MFA_ENCRYPTION_KEY?: string;
 }
 export declare function normalizeTelegramBotUsername(
   value: unknown,
@@ -57,6 +61,15 @@ export declare function providerFlags(env?: ProviderFlagsEnv): {
   telegram_otp: boolean;
   telegram_bot_username: string | null;
   password_optional: boolean;
+  password: boolean;
+  password_auth: boolean;
+  password_login: boolean;
+  password_register: boolean;
+  password_reset: boolean;
+  email_verification: boolean;
+  mfa_user: boolean;
+  sms_otp: boolean;
+  whatsapp_otp: boolean;
 };
 export declare function errorBody(
   detail: string,

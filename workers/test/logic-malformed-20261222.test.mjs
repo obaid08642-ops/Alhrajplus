@@ -133,7 +133,10 @@ test('classifyRoute: guest routes and public mutations stay guest; junk never th
 test('providerFlags: junk env, inherited keys, throwing getters, invisible-only secrets', () => {
   const allFalse = {
     google: false, apple: false, x: false, snapchat: false,
-    email_otp: false, telegram_otp: false, telegram_bot_username: null, password_optional: true,
+    email_otp: false, telegram_otp: false, telegram_bot_username: null, password_optional: false,
+    password: false, password_auth: false, password_login: false,
+    password_register: false, password_reset: false, email_verification: false,
+    mfa_user: false, sms_otp: false, whatsapp_otp: false,
   };
   assert.deepEqual(providerFlags(null), allFalse);
   assert.deepEqual(providerFlags(SYM), allFalse);

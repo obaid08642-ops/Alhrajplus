@@ -11,7 +11,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const screens = read("mobile/src/screens/AuthScreens.js");
 assert.ok(!screens.includes('field(data, "google") !== false'), "google not fail-open");
 assert.ok(!screens.includes("providers.apple !== false"), "apple not fail-open");
-assert.ok(screens.includes("useState({ google: false, apple: false, x: false, snapchat: false, telegram: false })"), "providers start closed");
+assert.ok(screens.includes("useState({ google: false, apple: false, x: false, snapchat: false, telegram: false, emailOtp: false, password: false })"), "providers start closed");
 for (const k of ["google", "apple", "x", "snapchat"]) {
   assert.ok(screens.includes(`field(data, "${k}") === true`), `${k} fail-closed flag`);
   assert.ok(screens.includes(`providers.${k} === true &&`), `${k} button fail-closed`);

@@ -51,8 +51,10 @@ const safeGet = (o, k) => { try { return o?.[k]; } catch (_) { return undefined;
  * Global country filter.
  * - Persisted to localStorage under `hp_country` so it survives reloads.
  * - Anyone (logged-in or anonymous) can choose a country to filter listings.
- * - When a logged-in user changes it, we also PATCH /api/users/me so the
- *   server-side preference matches (recommendations, push targeting, etc.).
+ * - S10 (U-120): this is the BROWSING country only. Changing it never
+ *   writes to the account (the old PUT /users/me silently moved the
+ *   account country and cleared the saved city). Moving the account
+ *   to another country is an explicit, warned action in Settings.
  * - When user logs in for the first time and has no localStorage value,
  *   we seed from user.country_code; otherwise localStorage wins.
  */
@@ -214,31 +216,23 @@ export function CountryProvider({ children }) {
     // Sync during render (not in an effect) so a setCountry call landing
     // before effects flush still compares against the latest country.
     countryRef.current = country;
-    const putChainRef = useRef(Promise.resolve());
 
-    const setCountry = useCallback(async (code, opts = {}) => {
+    // Browsing country only: local state + storage, never a server
+    // write. opts is accepted for legacy callers (skipServer) and
+    // ignored — there is no server sync to skip any more.
+    const setCountry = useCallback(async (code) => {
         const c = normalizeCountryCode(code);
         // A malformed or unsupported request is a no-op: never silently
-        // move the user to SA (and never PUT that invented choice).
+        // move the user to SA.
         if (!isSupportedCountry(c)) return;
-        if (c === countryRef.current) return; // same choice: no re-purge/PUT
+        if (c === countryRef.current) return; // same choice: no re-purge
         countryRef.current = c;
         try { purgeCountryResidue(localStorage, [STORAGE_KEY, SEEN_PICKER_KEY]); }
         catch (_) { /* storage access itself may throw; state still updates */ }
         try { localStorage.setItem(STORAGE_KEY, c); } catch (_) {}
         setCountryState(c);
         try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}
-        // Sync to backend if logged in (best-effort), serialized so rapid
-        // switches cannot land on the server out of order.
-        const skipServer = !!(opts && typeof opts === "object"
-            && safeGet(opts, "skipServer") === true);
-        if (user && user !== false && !skipServer) {
-            putChainRef.current = putChainRef.current
-                .then(() => api.put("/users/me", { country_code: c }))
-                .catch(() => {});
-            await putChainRef.current;
-        }
-    }, [user]);
+    }, []);
 
     const dismissPicker = useCallback(() => {
         try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}

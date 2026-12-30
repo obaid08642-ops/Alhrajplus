@@ -90,7 +90,16 @@ test('providerFlags: unconfigured env reports every provider false', () => {
     email_otp: false,
     telegram_otp: false,
     telegram_bot_username: null,
-    password_optional: true,
+    password_optional: false,
+    password: false,
+    password_auth: false,
+    password_login: false,
+    password_register: false,
+    password_reset: false,
+    email_verification: false,
+    mfa_user: false,
+    sms_otp: false,
+    whatsapp_otp: false,
   });
   assert.deepEqual(providerFlags(), providerFlags({}));
 });
@@ -105,7 +114,7 @@ test('providerFlags: partial config stays false (callback must complete)', () =>
     providerFlags({
       GOOGLE_CLIENT_ID: 'x',
       GOOGLE_CLIENT_SECRET: 'y',
-      GOOGLE_REDIRECT_URI: 'https://example.invalid/cb',
+      GOOGLE_REDIRECT_URI: 'https://example.invalid/api/auth/google/callback',
     }).google,
     true,
   );

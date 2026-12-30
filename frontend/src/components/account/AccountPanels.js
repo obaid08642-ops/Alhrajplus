@@ -6,6 +6,7 @@ import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { formatAuthError } from "@/lib/authErrors";
 import ReportDialog from "@/components/ReportDialog";
 import { blockedByMeOf } from "@/lib/reportReasons";
 
@@ -37,8 +38,9 @@ const fmtNum=(v)=>{const n=clampNum(v,0,1000000000000);
     return (n===null?0:Math.round(n)).toLocaleString();};
 const safeDate=(v)=>{if(typeof v!=="string"&&typeof v!=="number")return "";
     const d=new Date(v);return Number.isNaN(d.getTime())?"":d.toLocaleString();};
-const errText=(e,fb)=>{const t=e?.response?.data?.detail;
-    return typeof t==="string"&&t.trim()?t.slice(0,300):fb;};
+// Server codes are never shown raw (S10): translate via the shared
+// auth/account error map, falling back to the panel's own message.
+const errText=(e,fb)=>formatAuthError(e,tr,fb);
 const normPriceAlerts=(data)=>{
     if(!Array.isArray(data))return[];
     const out=[];const seen=new Set();
@@ -148,6 +150,11 @@ export function PriceAlertsPanel() {
     const remove = async (listingId) => {
         const id = safeId(listingId);
         if (!id || busyRef.current) return;
+        if (s.current === true) {
+            let confirmed = false;
+            try { confirmed = await confirmDialog(tr("إنهاء الجلسة الحالية سيُخرجك من هذا الجهاز. متابعة؟")); } catch (_) { confirmed = false; }
+            if (!confirmed) return;
+        }
         busyRef.current = id; setBusy(id);
         try { await api.delete(`/price-alerts/${encodeURIComponent(id)}`); setRows((r) => (r || []).filter((x) => x.listing_id !== id)); }
         catch (e) { toast.error(errText(e, tr("تعذر الحذف"))); }
@@ -333,14 +340,27 @@ export function ResendVerificationButton() {
     const { user } = useAuth();
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState("");
+    const [cooldown, setCooldown] = useState(0);
     const busyRef = useRef(false);
+    useEffect(() => {
+        if (!cooldown) return undefined;
+        const t = setInterval(() => setCooldown((v) => Math.max(0, v - 1)), 1000);
+        return () => clearInterval(t);
+    }, [cooldown > 0]); // eslint-disable-line react-hooks/exhaustive-deps
     if (!isRecord(user) || user.email_verified === true) return null;
+    const email = safeText(user.email, 254).trim();
     const resend = async () => {
-        if (busyRef.current) return;
+        if (busyRef.current || cooldown > 0 || !email) return;
         busyRef.current = true; setBusy(true); setNotice("");
         try {
-            const { data } = await api.post("/auth/resend-verification");
-            setNotice(isRecord(data) && data.already_verified === true ? tr("بريدك موثّق بالفعل") : isRecord(data) && data.sent === true ? tr("تم إرسال رسالة التحقق") : tr("تعذر إرسال رسالة التحقق"));
+            // The server requires the address in the body (a bodyless
+            // POST was a permanent 400); its generic anti-enumeration
+            // success counts as sent for the signed-in owner.
+            const { data } = await api.post("/auth/resend-verification", { email });
+            setNotice(isRecord(data) && data.already_verified === true
+                ? tr("بريدك موثّق بالفعل")
+                : tr("تم إرسال رسالة التحقق. تحقق من بريدك."));
+            setCooldown(60);
         } catch (e) { setNotice(errText(e, tr("تعذر إرسال رسالة التحقق"))); }
         finally { busyRef.current = false; setBusy(false); }
     };
@@ -350,10 +370,10 @@ export function ResendVerificationButton() {
                 <MailCheck className="w-5 h-5 text-[var(--primary)] shrink-0" />
                 <div className="flex-1 min-w-0">
                     <h3 className={title}>{tr("إعادة إرسال رسالة التحقق")}</h3>
-                    <p className={muted}>{safeText(user.email, 254)}</p>
+                    <p className={muted}>{email}</p>
                     {notice && <p role="status" className="text-xs font-arabic-body text-[var(--text)] mt-1">{safeText(notice, 300)}</p>}
                 </div>
-                <button type="button" disabled={busy} onClick={resend} className={btn} data-testid="resend-verification-btn">{busy ? tr("جاري التحميل...") : tr("إرسال")}</button>
+                <button type="button" disabled={busy || cooldown > 0 || !email} onClick={resend} className={btn} data-testid="resend-verification-btn">{busy ? tr("جاري التحميل...") : cooldown > 0 ? `${tr("إرسال")} (${cooldown})` : tr("إرسال")}</button>
             </div>
         </section>
     );

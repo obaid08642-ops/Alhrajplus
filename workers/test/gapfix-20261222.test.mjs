@@ -95,14 +95,22 @@ test('forgot/reset + verify-email token flow, no enumeration', async () => {
   assert.equal(reset.status, 200);
   const again = await handleRequest(post('/api/auth/reset-password',
     { token: 'known-reset-token-0123456789abcdef', new_password: 'new password 42' }), env);
-  assert.equal(again.status, 400); // single-use
+  assert.equal(again.status, 410); // single-use, consumed is explicit (S10)
+  assert.equal((await again.json()).code, 'token_consumed');
   const login = await handleRequest(post('/api/auth/login',
     { email: 'c@example.com', password: 'new password 42' }), env);
   assert.equal(login.status, 200);
   db.prepare("UPDATE auth_tokens SET token_hash = ? WHERE purpose = 'verify_email'")
     .run(await sha256Hex('known-verify-token-0123456789abcde'));
-  const verify = await handleRequest(
+  // S10: GET is a non-consuming status probe (link previews cannot
+  // burn the token); POST confirms.
+  const probe = await handleRequest(
     req('/api/auth/verify-email?token=known-verify-token-0123456789abcde'), env);
+  assert.equal(probe.status, 200);
+  assert.equal((await probe.json()).requires_confirmation, true);
+  assert.equal(db.prepare('SELECT email_verified_at FROM users').get().email_verified_at, null);
+  const verify = await handleRequest(post('/api/auth/verify-email',
+    { token: 'known-verify-token-0123456789abcde' }), env);
   assert.equal(verify.status, 200);
   assert.ok(db.prepare('SELECT email_verified_at FROM users').get().email_verified_at);
   // Phone verification is authenticated (legacy contract); guest = 401.

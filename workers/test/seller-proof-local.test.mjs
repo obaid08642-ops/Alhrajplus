@@ -183,12 +183,23 @@ test('full seller proof locally: account -> photo listing -> reject -> appeal ->
       adapter);
     assert.equal(otpReq.status, 200, JSON.stringify(otpReq.json));
     assert.ok(otpCode, 'OTP code captured from fake Resend call');
+    const loginCode = otpCode;
+    // Step past the 60s OTP resend cooldown (same identifier).
+    db.prepare('UPDATE otp_challenges SET created_at = created_at - 120000').run();
+    // S10 deletion re-auth: a fresh verify_contact code for the
+    // same inbox, requested before the run like the login code.
+    const delReq = await requestOtp(
+      { BASE: 'https://staging.example.invalid', E2E_SELLER_EMAIL: email, E2E_COUNTRY: 'EG' },
+      adapter, 'verify_contact');
+    assert.equal(delReq.status, 200, JSON.stringify(delReq.json));
+    assert.ok(otpCode && otpCode !== loginCode, 'delete OTP captured');
 
     const report = await runSellerE2e({
       BASE: 'https://staging.example.invalid',
       E2E_COUNTRY: 'EG',
       E2E_SELLER_EMAIL: email,
-      E2E_OTP_CODE: otpCode,
+      E2E_OTP_CODE: loginCode,
+      E2E_DELETE_OTP_CODE: otpCode,
       E2E_DELETE_ACCOUNT: '1',
       ADMIN_TOKEN: adminToken,
       E2E_CATEGORY_ID: 'cat-eg-vehicles',

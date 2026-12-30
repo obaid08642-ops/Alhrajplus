@@ -208,8 +208,14 @@ export function CountryProvider(props) {
     // STRICT: localStorage is the source of truth. We DO NOT auto-sync the
     // profile country into storage on every load — that caused refresh to
     // silently snap users back to SA when their stored choice differed from
-    // the (stale) value in the DB. The user changes country only via
-    // setCountry(), which itself persists to both storage AND profile.
+    // the (stale) value in the DB.
+    //
+    // S10 (U-120): browse country and account country are separate.
+    // setCountry() changes ONLY what this device browses; it must never
+    // write the account (the old PUT /users/me silently moved the
+    // account and wiped its city). Moving the account is the explicit
+    // moveAccountCountry() below, called only from account settings
+    // after a warning confirmation.
 
     const setCountry = useCallback((code) => {
         const requested = normalizeCountryCode(code);
@@ -230,13 +236,29 @@ export function CountryProvider(props) {
                 return (Number.isFinite(n) ? Math.min(1000000000, Math.max(0, Math.floor(n))) : 0) + 1;
             });
             await safeAwait(() => AsyncStorage.setItem(STORAGE_KEY, c), null);
-            await safeAwait(() => api.put("/users/me", { country_code: c }), null);
+            // Browse-only: no server write. Account country and city
+            // stay exactly as they were.
         })();
         busy[requested] = promise;
         const clear = () => { if (busy[requested] === promise) delete busy[requested]; };
         promise.then(clear, clear);
         return promise;
     }, [countries]);
+
+    // Explicit account move (settings only, after warning): writes
+    // the account country on the server — which clears the account
+    // city server-side — then aligns browse country with it.
+    // Throws on failure so the UI never claims a move that failed.
+    const moveAccountCountry = useCallback(async (code) => {
+        const requested = normalizeCountryCode(code);
+        const supportedCodes = supportedCodesFrom(countries);
+        if (!supportedCodes.includes(requested)) {
+            throw new Error("unsupported_country");
+        }
+        await api.put("/users/me", { country_code: requested });
+        await setCountry(requested);
+        return requested;
+    }, [countries, setCountry]);
 
     const cleanList = cleanCountries(countries);
     const cleanCountry = normalizeCountryCode(country);
@@ -247,6 +269,7 @@ export function CountryProvider(props) {
         <Ctx.Provider value={{
             country: cleanCountry,
             setCountry,
+            moveAccountCountry,
             current,
             countries: cleanList,
             dataVersion: Number.isFinite(versionNumber) ? Math.min(1000000000, Math.max(0, Math.floor(versionNumber))) : 0,
@@ -271,6 +294,9 @@ export const useCountry = () => {
             : (list.find((c) => c.code === country) || null),
         countries: list,
         setCountry: typeof safeGet(ctx, "setCountry") === "function" ? safeGet(ctx, "setCountry") : () => {},
+        moveAccountCountry: typeof safeGet(ctx, "moveAccountCountry") === "function"
+            ? safeGet(ctx, "moveAccountCountry")
+            : async () => { throw new Error("unsupported_country"); },
         dataVersion: Number.isFinite(version) ? Math.min(1000000000, Math.max(0, Math.floor(version))) : 0,
         hydrated: safeGet(ctx, "hydrated") === true,
     };

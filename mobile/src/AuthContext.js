@@ -4,8 +4,15 @@ import api, { saveToken, clearToken, syncProfileLanguage, hasStoredSession } fro
 import { currentLang } from "./I18nContext";
 import { unregisterForNotifications } from "./notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform } from "react-native";
+import { Platform, AppState } from "react-native";
 import { consumeOAuthPending } from "./oauthPending";
+import { classifySession, isAuthRejection } from "./accountJourney";
+import { disableBiometric } from "./biometric";
+
+// Last verified profile, cached so an offline cold start with a
+// stored credential shows the account (unverified) instead of
+// impersonating a guest (S10 three-way session, U-119/U-023).
+const CACHED_USER_KEY = "hp_cached_user";
 
 const AuthCtx = createContext(null);
 
@@ -50,6 +57,8 @@ async function bestEffort(fn) {
 export function AuthProvider(props) {
     const children = safeGet(props, "children");
     const [user, setUser] = useState(null);
+    // "loading" | "authenticated" | "guest" | "unverified"
+    const [sessionState, setSessionState] = useState("loading");
     const [loading, setLoading] = useState(true);
     const [mfaChallenge, setMfaChallenge] = useState(null);
     const busyRef = useRef({});
@@ -81,32 +90,93 @@ export function AuthProvider(props) {
         } catch (_) {}
     }, []);
 
+    const cacheUser = useCallback(async (profile) => {
+        try {
+            if (profile) await AsyncStorage.setItem(CACHED_USER_KEY, JSON.stringify(profile));
+            else await AsyncStorage.removeItem(CACHED_USER_KEY);
+        } catch (_) {}
+    }, []);
+    const readCachedUser = useCallback(async () => {
+        try {
+            const raw = await AsyncStorage.getItem(CACHED_USER_KEY);
+            if (typeof raw !== "string" || !raw || raw.length > 20000) return null;
+            return cleanRecord(JSON.parse(raw));
+        } catch (_) { return null; }
+    }, []);
+
     const fetchMe = useCallback(() => guard("fetchMe", async () => {
         try {
             // Guest fast path: no stored credential => no session to
             // restore, so never block first frame on the network.
             if (!(await hasStoredSession())) {
                 safeSet(setUser, false);
+                safeSet(setSessionState, "guest");
                 return false;
             }
             const response = await api.get("/auth/me");
             const data = cleanRecord(safeGet(response, "data"));
-            if (!data) {
+            if (!data || !safeGet(data, "id")) {
+                // A 200 without a profile is malformed, not a logout:
+                // keep the cached account as unverified.
+                const cached = await readCachedUser();
+                if (cached) {
+                    safeSet(setUser, cached);
+                    safeSet(setSessionState, "unverified");
+                    return cached;
+                }
                 safeSet(setUser, false);
+                safeSet(setSessionState, "unverified");
                 return false;
             }
             safeSet(setUser, data);
+            safeSet(setSessionState, "authenticated");
+            cacheUser(data);
             syncLanguageIfNeeded(data);
             return data;
-        } catch (_) {
-            safeSet(setUser, false);
-            return false;
+        } catch (err) {
+            const status = safeGet(safeGet(err, "response"), "status");
+            const state = classifySession({
+                hasStoredCredential: true,
+                status: typeof status === "number" ? status : null,
+            });
+            if (state === "guest" && isAuthRejection(status)) {
+                // Only a real 401/403 ends the session.
+                safeSet(setUser, false);
+                safeSet(setSessionState, "guest");
+                cacheUser(null);
+                return false;
+            }
+            // Offline / 5xx / timeout with a stored credential:
+            // unverified, never a false guest. The cached profile
+            // stays visible and a later refresh (foreground/retry)
+            // restores the verified session without re-login.
+            const cached = await readCachedUser();
+            if (cached) safeSet(setUser, cached);
+            safeSet(setSessionState, "unverified");
+            return cached || false;
         } finally {
             safeSet(setLoading, false);
         }
-    }), [guard, syncLanguageIfNeeded]);
+    }), [guard, syncLanguageIfNeeded, cacheUser, readCachedUser]);
 
     useEffect(() => { fetchMe(); }, [fetchMe]);
+
+    // Returning to the foreground while unverified (offline cold
+    // start) retries verification; success restores the session
+    // with no re-login, a real 401/403 alone becomes guest.
+    const sessionStateRef = useRef("loading");
+    useEffect(() => { sessionStateRef.current = sessionState; }, [sessionState]);
+    useEffect(() => {
+        let sub = null;
+        try {
+            sub = AppState.addEventListener("change", (next) => {
+                if (next === "active" && sessionStateRef.current === "unverified") {
+                    fetchMe();
+                }
+            });
+        } catch (_) { sub = null; }
+        return () => { try { sub?.remove?.(); } catch (_) {} };
+    }, [fetchMe]);
 
     // Capture tokens from a deep-link if the user returns to the app via
     // shaary://auth/callback#access_token=... while the app was already open
@@ -174,6 +244,8 @@ export function AuthProvider(props) {
         if (token) await saveToken(token, safeStr(data.refresh_token, 8192) || undefined);
         const profile = cleanRecord(data.user);
         safeSet(setUser, profile || false);
+        safeSet(setSessionState, profile ? "authenticated" : "guest");
+        if (profile) cacheUser(profile);
         safeSet(setMfaChallenge, null);
         if (profile) syncLanguageIfNeeded(profile);
         return profile;
@@ -256,12 +328,18 @@ export function AuthProvider(props) {
         await bestEffort(() => unregisterForNotifications());
         await bestEffort(() => api.post("/auth/logout"));
         await bestEffort(() => clearToken());
+        // Biometric credentials belong to the signed-in account:
+        // logout wipes them so the next user of this device cannot
+        // sign in as the previous one (S10/U-120).
+        await bestEffort(() => disableBiometric());
+        await bestEffort(() => cacheUser(null));
         safeSet(setUser, false);
+        safeSet(setSessionState, "guest");
         safeSet(setMfaChallenge, null);
     });
 
     return (
-        <AuthCtx.Provider value={{ user, loading, login, register, requestEmailOtp, verifyEmailOtp, logout, refresh: fetchMe, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => safeSet(setMfaChallenge, null) }}>
+        <AuthCtx.Provider value={{ user, loading, sessionState, login, register, requestEmailOtp, verifyEmailOtp, logout, refresh: fetchMe, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => safeSet(setMfaChallenge, null) }}>
             {children}
         </AuthCtx.Provider>
     );
@@ -278,6 +356,8 @@ export const useAuth = () => {
     return {
         user: rawUser && typeof rawUser === "object" ? rawUser : (rawUser === null ? null : false),
         loading: safeGet(ctx, "loading") === true,
+        sessionState: ["authenticated", "guest", "unverified"].includes(safeGet(ctx, "sessionState"))
+            ? safeGet(ctx, "sessionState") : "loading",
         login: fn("login"),
         register: fn("register"),
         requestEmailOtp: fn("requestEmailOtp"),

@@ -4,6 +4,7 @@ import { CheckCircle2, Eye, EyeOff, Flag, HelpCircle, Send, Trash2 } from "lucid
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
 import { toast } from "sonner";
 import ReportDialog from "@/components/ReportDialog";
 
@@ -223,7 +224,7 @@ export default function PublicReplies({ listing }) {
                     </button>
                 </form>
             ) : (
-                <button type="button" onClick={() => nav("/login")}
+                <button type="button" onClick={() => nav(loginUrlFor(listingId ? `/listing/${listingId}?resume=comment#comments` : "/"))}
                     className="w-full mb-4 rounded-xl py-2.5 min-h-[48px] bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">
                     {tr("سجل الدخول لطرح سؤال")}
                 </button>

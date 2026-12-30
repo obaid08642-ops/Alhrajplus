@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import api, { formatApiError as rawFormatApiError } from "@/lib/api";
 import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Wifi, WifiOff, Plus, BadgeCheck } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
 import { tr as rawTr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
@@ -273,7 +274,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
         if (submittingRef.current || busy) return;
         if (!listing.id) return;
         if (!user) {
-            navigate("/login");
+            navigate(loginUrlFor(listing.id ? `/listing/${listing.id}` : "/auctions"));
             return;
         }
         // Client-side validation mirrors backend enforcement so users see the

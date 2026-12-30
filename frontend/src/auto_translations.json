@@ -26186,104 +26186,6 @@
     "bn": "আইন লঙ্ঘনকারী কিছু, চোরাই বা নকল পণ্য, অথবা আপনার দেশে যার বিক্রি নিষিদ্ধ তা প্রকাশ করা নিষেধ। প্রতারণা, অন্যের পরিচয় ধারণ, অন্য ব্যবহারকারীদের হয়রানি, স্প্যাম, অনুমতি ছাড়া অন্যের ব্যক্তিগত তথ্য প্রকাশ, প্ল্যাটফর্মের ব্যবস্থা ফাঁকি দেওয়াও নিষেধ।",
     "fr": "Il est interdit de publier tout ce qui enfreint la loi, des biens volés ou contrefaits, ou tout ce dont la vente est interdite dans votre pays. La fraude, l'usurpation d'identité, le harcèlement d'autres utilisateurs, le spam, la publication de données personnelles d'autrui sans autorisation, le contournement des systèmes de la plateforme sont également interdits."
   },
-  "إبلاغ عن تعليق": {
-    "en": "Report a comment",
-    "ur": "تبصرے کی رپورٹ کریں",
-    "hi": "टिप्पणी की रिपोर्ट करें",
-    "bn": "মন্তব্য রিপোর্ট করুন",
-    "fr": "Signaler un commentaire"
-  },
-  "استئنافات الإعلانات": {
-    "en": "Listing appeals",
-    "ur": "اشتہارات کی اپیلیں",
-    "hi": "विज्ञापन अपीलें",
-    "bn": "বিজ্ঞাপনের আপিল",
-    "fr": "Appels d'annonces"
-  },
-  "استئنافات حظر الشات": {
-    "en": "Chat-block appeals",
-    "ur": "چیٹ بلاک اپیلیں",
-    "hi": "चैट ब्लॉक अपीलें",
-    "bn": "চ্যাট ব্লক আপিল",
-    "fr": "Appels de blocage du chat"
-  },
-  "الإبلاغ عن المستخدم": {
-    "en": "Report user",
-    "ur": "صارف کی رپورٹ کریں",
-    "hi": "उपयोगकर्ता की रिपोर्ट करें",
-    "bn": "ব্যবহারকারীকে রিপোর্ট করুন",
-    "fr": "Signaler l'utilisateur"
-  },
-  "الاستئنافات": {
-    "en": "Appeals",
-    "ur": "اپیلیں",
-    "hi": "अपीलें",
-    "bn": "আপিলসমূহ",
-    "fr": "Appels"
-  },
-  "تعليق": {
-    "en": "Comment",
-    "ur": "تبصرہ",
-    "hi": "टिप्पणी",
-    "bn": "মন্তব্য",
-    "fr": "Commentaire"
-  },
-  "سبب": {
-    "en": "Reason",
-    "ur": "وجہ",
-    "hi": "कारण",
-    "bn": "কারণ",
-    "fr": "Raison"
-  },
-  "سبب الحظر": {
-    "en": "Ban reason",
-    "ur": "پابندی کی وجہ",
-    "hi": "प्रतिबंध का कारण",
-    "bn": "নিষেধাজ্ঞার কারণ",
-    "fr": "Motif du bannissement"
-  },
-  "سبب الحظر مطلوب": {
-    "en": "Ban reason is required",
-    "ur": "پابندی کی وجہ ضروری ہے",
-    "hi": "प्रतिबंध का कारण आवश्यक है",
-    "bn": "নিষেধাজ্ঞার কারণ আবশ্যক",
-    "fr": "Le motif du bannissement est requis"
-  },
-  "سبب القرار": {
-    "en": "Decision reason",
-    "ur": "فیصلے کی وجہ",
-    "hi": "निर्णय का कारण",
-    "bn": "সিদ্ধান্তের কারণ",
-    "fr": "Motif de la décision"
-  },
-  "سبب القرار مطلوب": {
-    "en": "Decision reason is required",
-    "ur": "فیصلے کی وجہ ضروری ہے",
-    "hi": "निर्णय का कारण आवश्यक है",
-    "bn": "সিদ্ধান্তের কারণ আবশ্যক",
-    "fr": "Le motif de la décision est requis"
-  },
-  "قبول الاستئناف": {
-    "en": "Approve appeal",
-    "ur": "اپیل منظور کریں",
-    "hi": "अपील स्वीकृत करें",
-    "bn": "আপিল অনুমোদন করুন",
-    "fr": "Approuver l'appel"
-  },
-  "محتوى غير لائق": {
-    "en": "Inappropriate content",
-    "ur": "نامناسب مواد",
-    "hi": "अनुचित सामग्री",
-    "bn": "অনুপযুক্ত বিষয়বস্তু",
-    "fr": "Contenu inapproprié"
-  },
-  "رفع حظر الحساب أيضاً عند القبول": {
-    "en": "Also lift the account ban on approval",
-    "ur": "قبولیت پر اکاؤنٹ کی پابندی بھی ختم کریں",
-    "hi": "स्वीकृति पर खाता प्रतिबंध भी हटाएँ",
-    "bn": "অনুমোদনে অ্যাকাউন্টের নিষেধাজ্ঞাও তুলুন",
-    "fr": "Lever aussi le bannissement du compte en cas d'approbation"
-  },
   "العملات المكتسبة والدعوات": {
     "en": "Earned coins & invites",
     "ur": "کمائی ہوئی کوائنز اور دعوتیں",
@@ -26893,6 +26795,1623 @@
     "bn": "দুই ধাপের যাচাই চালু করার আগে পরিচয় নিশ্চিত করতে বর্তমান পাসওয়ার্ড দিন",
     "fr": "Saisissez votre mot de passe actuel pour confirmer votre identité avant d'activer l'authentification à deux facteurs"
   },
+  "آخر طريقة دخول في حسابك؛ اربط طريقة أخرى قبل فصلها.": {
+    "en": "Your last sign-in method; link another before unlinking it.",
+    "ur": "آپ کے اکاؤنٹ کا آخری لاگ ان طریقہ؛ اسے منقطع کرنے سے پہلے دوسرا منسلک کریں۔",
+    "hi": "आपकी अंतिम साइन-इन विधि; इसे हटाने से पहले दूसरी जोड़ें।",
+    "bn": "আপনার শেষ সাইন-ইন পদ্ধতি; বিচ্ছিন্ন করার আগে আরেকটি যুক্ত করুন।",
+    "fr": "Votre dernière méthode de connexion ; liez-en une autre avant de la dissocier."
+  },
+  "أدخل اسماً صحيحاً لا يتجاوز 80 حرفاً.": {
+    "en": "Enter a valid name of up to 80 characters.",
+    "ur": "80 حروف تک کا درست نام درج کریں۔",
+    "hi": "80 अक्षरों तक का मान्य नाम दर्ज करें।",
+    "bn": "80 অক্ষর পর্যন্ত একটি বৈধ নাম দিন।",
+    "fr": "Saisissez un nom valide de 80 caractères maximum."
+  },
+  "أدخل رمز التأكيد المرسل إلى بريدك الجديد.": {
+    "en": "Enter the confirmation code sent to your new email.",
+    "ur": "اپنے نئے ای میل پر بھیجا گیا تصدیقی کوڈ درج کریں۔",
+    "hi": "अपने नए ईमेल पर भेजा गया पुष्टि कोड दर्ज करें।",
+    "bn": "আপনার নতুন ইমেলে পাঠানো নিশ্চিতকরণ কোড দিন।",
+    "fr": "Saisissez le code de confirmation envoyé à votre nouvel e-mail."
+  },
+  "أدخل رمز التحقق أولاً.": {
+    "en": "Enter the verification code first.",
+    "ur": "پہلے تصدیقی کوڈ درج کریں۔",
+    "hi": "पहले सत्यापन कोड दर्ज करें।",
+    "bn": "আগে যাচাইকরণ কোড দিন।",
+    "fr": "Saisissez d'abord le code de vérification."
+  },
+  "أدخل كلمة المرور الحالية أولاً.": {
+    "en": "Enter your current password first.",
+    "ur": "پہلے اپنا موجودہ پاس ورڈ درج کریں۔",
+    "hi": "पहले अपना वर्तमान पासवर्ड दर्ज करें।",
+    "bn": "আগে আপনার বর্তমান পাসওয়ার্ড দিন।",
+    "fr": "Saisissez d'abord votre mot de passe actuel."
+  },
+  "أعد تأكيد هويتك بكلمة المرور أو رمز التحقق بخطوتين قبل الحذف.": {
+    "en": "Re-confirm your identity with your password or two-step code before deletion.",
+    "ur": "حذف سے پہلے پاس ورڈ یا دو مرحلہ کوڈ سے اپنی شناخت دوبارہ تصدیق کریں۔",
+    "hi": "हटाने से पहले पासवर्ड या दो-चरण कोड से अपनी पहचान फिर पुष्ट करें।",
+    "bn": "মুছে ফেলার আগে পাসওয়ার্ড বা দুই-ধাপ কোড দিয়ে পরিচয় আবার নিশ্চিত করুন।",
+    "fr": "Reconfirmez votre identité avec votre mot de passe ou code en deux étapes avant la suppression."
+  },
+  "أفهم أن حسابي سيُعطَّل فوراً وأن الحذف نهائي بعد 48 ساعة ما لم ألغه.": {
+    "en": "I understand my account will be disabled immediately and deletion is final after 48 hours unless I cancel.",
+    "ur": "میں سمجھتا ہوں کہ میرا اکاؤنٹ فوراً غیر فعال ہو جائے گا اور 48 گھنٹے بعد حذف حتمی ہوگا جب تک میں منسوخ نہ کروں۔",
+    "hi": "मैं समझता हूँ कि मेरा खाता तुरंत अक्षम होगा और रद्द न करने पर 48 घंटे बाद हटाना अंतिम होगा।",
+    "bn": "আমি বুঝি আমার অ্যাকাউন্ট সঙ্গে সঙ্গে নিষ্ক্রিয় হবে এবং বাতিল না করলে 48 ঘণ্টা পর মুছে ফেলা চূড়ান্ত হবে।",
+    "fr": "Je comprends que mon compte sera désactivé immédiatement et la suppression définitive après 48 heures sauf annulation."
+  },
+  "أو رمز التحقق بخطوتين": {
+    "en": "Or two-step verification code",
+    "ur": "یا دو مرحلہ تصدیقی کوڈ",
+    "hi": "या दो-चरण सत्यापन कोड",
+    "bn": "অথবা দুই-ধাপ যাচাইকরণ কোড",
+    "fr": "Ou code de vérification en deux étapes"
+  },
+  "أوافق على": {
+    "en": "I agree to the",
+    "ur": "میں متفق ہوں",
+    "hi": "मैं सहमत हूँ",
+    "bn": "আমি সম্মত",
+    "fr": "J'accepte les"
+  },
+  "أُرسل الرمز عبر": {
+    "en": "Code sent via",
+    "ur": "کوڈ بھیجا گیا بذریعہ",
+    "hi": "कोड भेजा गया द्वारा",
+    "bn": "কোড পাঠানো হয়েছে মাধ্যমে",
+    "fr": "Code envoyé via"
+  },
+  "أُرسل رمز التأكيد إلى بريدك الجديد.": {
+    "en": "A confirmation code was sent to your new email.",
+    "ur": "آپ کے نئے ای میل پر تصدیقی کوڈ بھیجا گیا۔",
+    "hi": "आपके नए ईमेल पर पुष्टि कोड भेजा गया।",
+    "bn": "আপনার নতুন ইমেলে নিশ্চিতকরণ কোড পাঠানো হয়েছে।",
+    "fr": "Un code de confirmation a été envoyé à votre nouvel e-mail."
+  },
+  "أُرسل رمز الدخول إلى": {
+    "en": "Sign-in code sent to",
+    "ur": "لاگ ان کوڈ بھیجا گیا",
+    "hi": "साइन-इन कोड भेजा गया",
+    "bn": "সাইন-ইন কোড পাঠানো হয়েছে",
+    "fr": "Code de connexion envoyé à"
+  },
+  "أُلغي الدخول عند المزوّد. يمكنك المحاولة مجدداً أو اختيار وسيلة أخرى.": {
+    "en": "Sign-in was cancelled at the provider. Try again or choose another method.",
+    "ur": "فراہم کنندہ پر لاگ ان منسوخ ہوا۔ دوبارہ کوشش کریں یا دوسرا طریقہ چنیں۔",
+    "hi": "प्रदाता पर साइन-इन रद्द हुआ। फिर कोशिश करें या दूसरी विधि चुनें।",
+    "bn": "প্রদানকারীর কাছে সাইন-ইন বাতিল হয়েছে। আবার চেষ্টা করুন বা অন্য পদ্ধতি বেছে নিন।",
+    "fr": "Connexion annulée chez le fournisseur. Réessayez ou choisissez une autre méthode."
+  },
+  "إذا كان البريد مسجلاً وغير موثّق، فسيصلك رابط تحقق جديد.": {
+    "en": "If the email is registered and unverified, a new verification link will arrive.",
+    "ur": "اگر ای میل رجسٹرڈ اور غیر تصدیق شدہ ہے تو نیا تصدیقی لنک آئے گا۔",
+    "hi": "यदि ईमेल पंजीकृत और असत्यापित है, तो नया सत्यापन लिंक आएगा।",
+    "bn": "ইমেল নিবন্ধিত ও অযাচাইকৃত হলে নতুন যাচাইকরণ লিঙ্ক আসবে।",
+    "fr": "Si l'e-mail est enregistré et non vérifié, un nouveau lien de vérification arrivera."
+  },
+  "إرسال رمز التأكيد إلى البريد الجديد": {
+    "en": "Send confirmation code to the new email",
+    "ur": "نئے ای میل پر تصدیقی کوڈ بھیجیں",
+    "hi": "नए ईमेल पर पुष्टि कोड भेजें",
+    "bn": "নতুন ইমেলে নিশ্চিতকরণ কোড পাঠান",
+    "fr": "Envoyer le code de confirmation au nouvel e-mail"
+  },
+  "إظهار": {
+    "en": "Show",
+    "ur": "دکھائیں",
+    "hi": "दिखाएँ",
+    "bn": "দেখান",
+    "fr": "Afficher"
+  },
+  "إعادة إرسال رابط التحقق": {
+    "en": "Resend verification link",
+    "ur": "تصدیقی لنک دوبارہ بھیجیں",
+    "hi": "सत्यापन लिंक फिर भेजें",
+    "bn": "যাচাইকরণ লিঙ্ক আবার পাঠান",
+    "fr": "Renvoyer le lien de vérification"
+  },
+  "إلغاء طلب الحذف": {
+    "en": "Cancel deletion request",
+    "ur": "حذف کی درخواست منسوخ کریں",
+    "hi": "हटाने का अनुरोध रद्द करें",
+    "bn": "মুছে ফেলার অনুরোধ বাতিল করুন",
+    "fr": "Annuler la demande de suppression"
+  },
+  "إنشاء الحساب بكلمة مرور غير مفعّل حالياً. أنشئ حسابك برمز يصلك على بريدك أو بإحدى وسائل الدخول التالية.": {
+    "en": "Password sign-up is currently disabled. Create your account with an email code or one of the sign-in methods below.",
+    "ur": "پاس ورڈ سے اکاؤنٹ بنانا فی الحال غیر فعال ہے۔ ای میل کوڈ یا ذیل کے لاگ ان طریقوں سے اکاؤنٹ بنائیں۔",
+    "hi": "पासवर्ड साइन-अप अभी अक्षम है। ईमेल कोड या नीचे की साइन-इन विधियों से खाता बनाएँ।",
+    "bn": "পাসওয়ার্ড দিয়ে অ্যাকাউন্ট খোলা এখন বন্ধ। ইমেল কোড বা নিচের সাইন-ইন পদ্ধতিতে অ্যাকাউন্ট খুলুন।",
+    "fr": "L'inscription par mot de passe est désactivée. Créez votre compte avec un code e-mail ou une méthode ci-dessous."
+  },
+  "إنشاء حساب برمز البريد": {
+    "en": "Create account with email code",
+    "ur": "ای میل کوڈ سے اکاؤنٹ بنائیں",
+    "hi": "ईमेल कोड से खाता बनाएँ",
+    "bn": "ইমেল কোড দিয়ে অ্যাকাউন্ট খুলুন",
+    "fr": "Créer un compte avec un code e-mail"
+  },
+  "إنشاء رموز استرداد جديدة سيُبطل الرموز القديمة فوراً. متابعة؟": {
+    "en": "Creating new recovery codes will invalidate the old ones immediately. Continue?",
+    "ur": "نئے ریکوری کوڈ بنانے سے پرانے فوراً غیر مؤثر ہو جائیں گے۔ جاری رکھیں؟",
+    "hi": "नए रिकवरी कोड बनाने से पुराने तुरंत अमान्य होंगे। जारी रखें?",
+    "bn": "নতুন পুনরুদ্ধার কোড তৈরি করলে পুরনোগুলো সঙ্গে সঙ্গে অকার্যকর হবে। চালিয়ে যাবেন?",
+    "fr": "Créer de nouveaux codes de récupération invalidera immédiatement les anciens. Continuer ?"
+  },
+  "إنهاء الجلسة الحالية سيُخرجك من هذا الجهاز. متابعة؟": {
+    "en": "Ending the current session will sign you out on this device. Continue?",
+    "ur": "موجودہ سیشن ختم کرنے سے آپ اس ڈیوائس سے لاگ آؤٹ ہو جائیں گے۔ جاری رکھیں؟",
+    "hi": "वर्तमान सत्र समाप्त करने से आप इस डिवाइस से साइन आउट होंगे। जारी रखें?",
+    "bn": "বর্তমান সেশন শেষ করলে এই ডিভাইস থেকে সাইন আউট হবেন। চালিয়ে যাবেন?",
+    "fr": "Terminer la session actuelle vous déconnectera sur cet appareil. Continuer ?"
+  },
+  "اختر دولة الحساب أولاً.": {
+    "en": "Choose your account country first.",
+    "ur": "پہلے اپنے اکاؤنٹ کا ملک چنیں۔",
+    "hi": "पहले अपने खाते का देश चुनें।",
+    "bn": "আগে আপনার অ্যাকাউন্টের দেশ বেছে নিন।",
+    "fr": "Choisissez d'abord le pays de votre compte."
+  },
+  "اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز 5 ميجابايت.": {
+    "en": "Choose a JPG, PNG or WebP image up to 5 MB.",
+    "ur": "5 MB تک کی JPG، PNG یا WebP تصویر چنیں۔",
+    "hi": "5 MB तक की JPG, PNG या WebP छवि चुनें।",
+    "bn": "5 MB পর্যন্ত JPG, PNG বা WebP ছবি বেছে নিন।",
+    "fr": "Choisissez une image JPG, PNG ou WebP de 5 Mo maximum."
+  },
+  "اختر طريقة الدخول أولاً.": {
+    "en": "Choose a sign-in method first.",
+    "ur": "پہلے لاگ ان کا طریقہ چنیں۔",
+    "hi": "पहले साइन-इन विधि चुनें।",
+    "bn": "আগে সাইন-ইন পদ্ধতি বেছে নিন।",
+    "fr": "Choisissez d'abord une méthode de connexion."
+  },
+  "اختيار ظهور الحضور غير صالح.": {
+    "en": "Invalid presence visibility choice.",
+    "ur": "موجودگی کی نمائش کا انتخاب درست نہیں۔",
+    "hi": "उपस्थिति दृश्यता चुनाव अमान्य है।",
+    "bn": "উপস্থিতি দৃশ্যমানতার পছন্দ বৈধ নয়।",
+    "fr": "Choix de visibilité de présence invalide."
+  },
+  "اختياري؛ يمكنك إضافته وتوثيقه لاحقاً من حسابك.": {
+    "en": "Optional; you can add and verify it later from your account.",
+    "ur": "اختیاری؛ آپ بعد میں اپنے اکاؤنٹ سے اسے شامل اور تصدیق کر سکتے ہیں۔",
+    "hi": "वैकल्पिक; आप बाद में अपने खाते से इसे जोड़कर सत्यापित कर सकते हैं।",
+    "bn": "ঐচ্ছিক; পরে অ্যাকাউন্ট থেকে যোগ ও যাচাই করতে পারবেন।",
+    "fr": "Facultatif ; vous pourrez l'ajouter et le vérifier plus tard depuis votre compte."
+  },
+  "ادخل برمز يصلك على بريدك؛ كلمة المرور غير مطلوبة.": {
+    "en": "Sign in with a code sent to your email; no password needed.",
+    "ur": "اپنے ای میل پر بھیجے گئے کوڈ سے لاگ ان کریں؛ پاس ورڈ درکار نہیں۔",
+    "hi": "अपने ईमेल पर भेजे कोड से साइन इन करें; पासवर्ड आवश्यक नहीं।",
+    "bn": "ইমেলে পাঠানো কোڈ দিয়ে সাইন ইন করুন; পাসওয়ার্ড লাগবে না।",
+    "fr": "Connectez-vous avec un code envoyé à votre e-mail ; aucun mot de passe requis."
+  },
+  "استعادة كلمة المرور غير مفعّلة حالياً. ادخل برمز يصلك على بريدك بدلاً من ذلك.": {
+    "en": "Password recovery is currently disabled. Sign in with an email code instead.",
+    "ur": "پاس ورڈ بحالی فی الحال غیر فعال ہے۔ اس کے بجائے ای میل کوڈ سے لاگ ان کریں۔",
+    "hi": "पासवर्ड पुनर्प्राप्ति अभी अक्षम है। इसके बजाय ईमेल कोड से साइन इन करें।",
+    "bn": "পাসওয়ার্ড পুনরুদ্ধার এখন বন্ধ। বরং ইমেল কোড দিয়ে সাইন ইন করুন।",
+    "fr": "La récupération de mot de passe est désactivée. Connectez-vous plutôt avec un code e-mail."
+  },
+  "اسم المدينة غير صالح.": {
+    "en": "Invalid city name.",
+    "ur": "شہر کا نام درست نہیں۔",
+    "hi": "शहर का नाम अमान्य है।",
+    "bn": "শহরের নাম বৈধ নয়।",
+    "fr": "Nom de ville invalide."
+  },
+  "اضغط الزر التالي لتأكيد بريدك. لن يُستهلك الرابط قبل تأكيدك.": {
+    "en": "Tap the button below to confirm your email. The link will not be consumed before you confirm.",
+    "ur": "اپنے ای میل کی تصدیق کے لیے نیچے بٹن دبائیں۔ آپ کی تصدیق سے پہلے لنک استعمال نہیں ہوگا۔",
+    "hi": "अपना ईमेल पुष्ट करने के लिए नीचे बटन दबाएँ। आपकी पुष्टि से पहले लिंक उपयोग नहीं होगा।",
+    "bn": "ইমেল নিশ্চিত করতে নিচের বোতাম চাপুন। আপনার নিশ্চিতকরণের আগে লিঙ্ক ব্যবহৃত হবে না।",
+    "fr": "Appuyez sur le bouton ci-dessous pour confirmer votre e-mail. Le lien ne sera pas consommé avant votre confirmation."
+  },
+  "الإعدادات واللغة والدولة": {
+    "en": "Settings, language and country",
+    "ur": "ترتیبات، زبان اور ملک",
+    "hi": "सेटिंग्स, भाषा और देश",
+    "bn": "সেটিংস, ভাষা ও দেশ",
+    "fr": "Paramètres, langue et pays"
+  },
+  "الاسم الظاهر": {
+    "en": "Display name",
+    "ur": "ظاہر نام",
+    "hi": "प्रदर्शित नाम",
+    "bn": "প্রদর্শিত নাম",
+    "fr": "Nom affiché"
+  },
+  "الاسم المرسل غير متطابق. حدّث الصفحة وحاول مجدداً.": {
+    "en": "The submitted name does not match. Refresh the page and try again.",
+    "ur": "بھیجا گیا نام مطابقت نہیں رکھتا۔ صفحہ تازہ کر کے دوبارہ کوشش کریں۔",
+    "hi": "भेजा गया नाम मेल नहीं खाता। पृष्ठ ताज़ा करके फिर कोशिश करें।",
+    "bn": "পাঠানো নাম মিলছে না। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।",
+    "fr": "Le nom envoyé ne correspond pas. Actualisez la page et réessayez."
+  },
+  "الاسم والصورة": {
+    "en": "Name and photo",
+    "ur": "نام اور تصویر",
+    "hi": "नाम और फोटो",
+    "bn": "নাম ও ছবি",
+    "fr": "Nom et photo"
+  },
+  "البريد الجديد": {
+    "en": "New email",
+    "ur": "نیا ای میل",
+    "hi": "नया ईमेल",
+    "bn": "নতুন ইমেল",
+    "fr": "Nouvel e-mail"
+  },
+  "البريد الحالي": {
+    "en": "Current email",
+    "ur": "موجودہ ای میل",
+    "hi": "वर्तमान ईमेल",
+    "bn": "বর্তমান ইমেল",
+    "fr": "E-mail actuel"
+  },
+  "التحقق بخطوتين مفعّل بالفعل.": {
+    "en": "Two-step verification is already enabled.",
+    "ur": "دو مرحلہ تصدیق پہلے سے فعال ہے۔",
+    "hi": "दो-चरण सत्यापन पहले से सक्षम है।",
+    "bn": "দুই-ধাপ যাচাইকরণ ইতিমধ্যে চালু আছে।",
+    "fr": "La vérification en deux étapes est déjà activée."
+  },
+  "الحساب غير موجود.": {
+    "en": "Account not found.",
+    "ur": "اکاؤنٹ نہیں ملا۔",
+    "hi": "खाता नहीं मिला।",
+    "bn": "অ্যাকাউন্ট পাওয়া যায়নি।",
+    "fr": "Compte introuvable."
+  },
+  "الخدمة غير مهيأة حالياً. حاول لاحقاً أو تواصل مع الدعم.": {
+    "en": "The service is not configured right now. Try later or contact support.",
+    "ur": "سروس فی الحال ترتیب نہیں دی گئی۔ بعد میں کوشش کریں یا سپورٹ سے رابطہ کریں۔",
+    "hi": "सेवा अभी कॉन्फ़िगर नहीं है। बाद में कोशिश करें या सहायता से संपर्क करें।",
+    "bn": "পরিষেবা এখন কনফিগার করা নেই। পরে চেষ্টা করুন বা সহায়তায় যোগাযোগ করুন।",
+    "fr": "Le service n'est pas configuré pour le moment. Réessayez plus tard ou contactez le support."
+  },
+  "الخصوصية": {
+    "en": "Privacy",
+    "ur": "رازداری",
+    "hi": "गोपनीयता",
+    "bn": "গোপনীয়তা",
+    "fr": "Confidentialité"
+  },
+  "الدخول برمز البريد": {
+    "en": "Sign in with email code",
+    "ur": "ای میل کوڈ سے لاگ ان",
+    "hi": "ईमेल कोड से साइन इन",
+    "bn": "ইমেল কোড দিয়ে সাইন ইন",
+    "fr": "Se connecter avec un code e-mail"
+  },
+  "الدخول بكلمة المرور غير مفعّل حالياً. ادخل برمز يصلك على بريدك.": {
+    "en": "Password sign-in is currently disabled. Sign in with a code sent to your email.",
+    "ur": "پاس ورڈ لاگ ان فی الحال غیر فعال ہے۔ اپنے ای میل پر بھیجے گئے کوڈ سے لاگ ان کریں۔",
+    "hi": "पासवर्ड साइन-इन अभी अक्षम है। अपने ईमेल पर भेजे कोड से साइन इन करें।",
+    "bn": "পাসওয়ার্ড সাইন-ইন এখন বন্ধ। ইমেলে পাঠানো কোড দিয়ে সাইন ইন করুন।",
+    "fr": "La connexion par mot de passe est désactivée. Connectez-vous avec un code envoyé à votre e-mail."
+  },
+  "الدخول بكلمة المرور غير مفعّل حالياً؛ حسابك يعمل برمز البريد ووسائل الدخول المرتبطة.": {
+    "en": "Password sign-in is currently disabled; your account works with email codes and linked sign-in methods.",
+    "ur": "پاس ورڈ لاگ ان فی الحال غیر فعال ہے؛ آپ کا اکاؤنٹ ای میل کوڈ اور منسلک لاگ ان طریقوں سے چلتا ہے۔",
+    "hi": "पासवर्ड साइन-इन अभी अक्षम है; आपका खाता ईमेल कोड और जुड़ी साइन-इन विधियों से चलता है।",
+    "bn": "পাসওয়ার্ড সাইন-ইন এখন বন্ধ; আপনার অ্যাকাউন্ট ইমেল কোড ও যুক্ত সাইন-ইন পদ্ধতিতে চলে।",
+    "fr": "La connexion par mot de passe est désactivée ; votre compte fonctionne avec des codes e-mail et les méthodes liées."
+  },
+  "الرابط غير صالح أو منتهٍ أو مستخدم من قبل. اطلب رابطاً جديداً.": {
+    "en": "The link is invalid, expired or already used. Request a new link.",
+    "ur": "لنک درست نہیں، ختم ہو چکا ہے یا پہلے استعمال ہو چکا ہے۔ نیا لنک مانگیں۔",
+    "hi": "लिंक अमान्य, समाप्त या पहले उपयोग हो चुका है। नया लिंक माँगें।",
+    "bn": "লিঙ্কটি অবৈধ, মেয়াদোত্তীর্ণ বা আগে ব্যবহৃত। নতুন লিঙ্ক চান।",
+    "fr": "Le lien est invalide, expiré ou déjà utilisé. Demandez-en un nouveau."
+  },
+  "المدينة (اختياري)": {
+    "en": "City (optional)",
+    "ur": "شہر (اختیاری)",
+    "hi": "शहर (वैकल्पिक)",
+    "bn": "শহর (ঐচ্ছিক)",
+    "fr": "Ville (facultatif)"
+  },
+  "المستخدمون المحظورون": {
+    "en": "Blocked users",
+    "ur": "مسدود صارفین",
+    "hi": "अवरुद्ध उपयोगकर्ता",
+    "bn": "অবরুদ্ধ ব্যবহারকারী",
+    "fr": "Utilisateurs bloqués"
+  },
+  "الموقع غير موجود في الدولة المختارة": {
+    "en": "Location not found in the selected country",
+    "ur": "منتخب ملک میں مقام نہیں ملا",
+    "hi": "चुने देश में स्थान नहीं मिला",
+    "bn": "নির্বাচিত দেশে অবস্থান পাওয়া যায়নি",
+    "fr": "Lieu introuvable dans le pays sélectionné"
+  },
+  "امسح رمز QR بتطبيق المصادقة، أو أضف المفتاح يدوياً، ثم أدخل الرمز:": {
+    "en": "Scan the QR code with your authenticator app, or add the key manually, then enter the code:",
+    "ur": "تصدیقی ایپ سے QR کوڈ اسکین کریں، یا کلید دستی طور پر شامل کریں، پھر کوڈ درج کریں:",
+    "hi": "प्रमाणक ऐप से QR कोड स्कैन करें, या कुंजी मैन्युअल जोड़ें, फिर कोड दर्ज करें:",
+    "bn": "অথেনটিকেটর অ্যাপ দিয়ে QR কোড স্ক্যান করুন, বা ম্যানুয়ালি কী যোগ করুন, তারপর কোড দিন:",
+    "fr": "Scannez le QR code avec votre application d'authentification, ou ajoutez la clé manuellement, puis saisissez le code :"
+  },
+  "انتهت جلستك. سجّل دخولك من جديد.": {
+    "en": "Your session has ended. Sign in again.",
+    "ur": "آپ کا سیشن ختم ہو گیا۔ دوبارہ لاگ ان کریں۔",
+    "hi": "आपका सत्र समाप्त हो गया। फिर साइन इन करें।",
+    "bn": "আপনার সেশন শেষ হয়েছে। আবার সাইন ইন করুন।",
+    "fr": "Votre session est terminée. Reconnectez-vous."
+  },
+  "بيانات الدخول غير صحيحة. تحقق من البريد وكلمة المرور أو ادخل برمز يصلك على البريد.": {
+    "en": "Incorrect sign-in details. Check your email and password, or sign in with an email code.",
+    "ur": "لاگ ان تفصیلات درست نہیں۔ ای میل اور پاس ورڈ چیک کریں، یا ای میل کوڈ سے لاگ ان کریں۔",
+    "hi": "साइन-इन विवरण गलत हैं। ईमेल और पासवर्ड जाँचें, या ईमेल कोड से साइन इन करें।",
+    "bn": "সাইন-ইন তথ্য ভুল। ইমেল ও পাসওয়ার্ড যাচাই করুন, বা ইমেল কোড দিয়ে সাইন ইন করুন।",
+    "fr": "Identifiants incorrects. Vérifiez votre e-mail et mot de passe, ou connectez-vous avec un code e-mail."
+  },
+  "بيانات غير صالحة. حدّث الصفحة وحاول مجدداً.": {
+    "en": "Invalid data. Refresh the page and try again.",
+    "ur": "درست ڈیٹا نہیں۔ صفحہ تازہ کر کے دوبارہ کوشش کریں۔",
+    "hi": "अमान्य डेटा। पृष्ठ ताज़ा करके फिर कोशिश करें।",
+    "bn": "অবৈধ ডেটা। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।",
+    "fr": "Données invalides. Actualisez la page et réessayez."
+  },
+  "تأكيد بريدي": {
+    "en": "Confirm my email",
+    "ur": "میرا ای میل تصدیق کریں",
+    "hi": "मेरा ईमेल पुष्ट करें",
+    "bn": "আমার ইমেল নিশ্চিত করুন",
+    "fr": "Confirmer mon e-mail"
+  },
+  "تأكيد تغيير البريد": {
+    "en": "Confirm email change",
+    "ur": "ای میل تبدیلی تصدیق کریں",
+    "hi": "ईमेल बदलाव पुष्ट करें",
+    "bn": "ইমেল পরিবর্তন নিশ্চিত করুন",
+    "fr": "Confirmer le changement d'e-mail"
+  },
+  "تصحيح البريد أو إعادة الإرسال": {
+    "en": "Correct the email or resend",
+    "ur": "ای میل درست کریں یا دوبارہ بھیجیں",
+    "hi": "ईमेल सुधारें या फिर भेजें",
+    "bn": "ইমেল ঠিক করুন বা আবার পাঠান",
+    "fr": "Corriger l'e-mail ou renvoyer"
+  },
+  "تصفح بحرية، وسجّل دخولك فقط عند النشر أو التواصل أو التعليق أو إظهار رقم.": {
+    "en": "Browse freely; sign in only to post, contact, comment or reveal a number.",
+    "ur": "آزادانہ براؤز کریں؛ صرف پوسٹ، رابطہ، تبصرہ یا نمبر ظاہر کرنے پر لاگ ان کریں۔",
+    "hi": "स्वतंत्र रूप से ब्राउज़ करें; केवल पोस्ट, संपर्क, टिप्पणी या नंबर दिखाने पर साइन इन करें।",
+    "bn": "স্বাধীনভাবে ব্রাউজ করুন; শুধু পোস্ট, যোগাযোগ, মন্তব্য বা নম্বর দেখাতে সাইন ইন করুন।",
+    "fr": "Naviguez librement ; connectez-vous seulement pour publier, contacter, commenter ou afficher un numéro."
+  },
+  "تعذر إتمام الدخول عبر Apple. حاول مرة أخرى أو جرّب وسيلة أخرى.": {
+    "en": "Could not complete sign-in with Apple. Try again or another method.",
+    "ur": "Apple سے لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں یا دوسرا طریقہ آزمائیں۔",
+    "hi": "Apple से साइन-इन पूरा नहीं हो सका। फिर कोशिश करें या दूसरी विधि आज़माएँ।",
+    "bn": "Apple দিয়ে সাইন-ইন সম্পূর্ণ হয়নি। আবার চেষ্টা করুন বা অন্য পদ্ধতি নিন।",
+    "fr": "Connexion avec Apple impossible. Réessayez ou essayez une autre méthode."
+  },
+  "تعذر إتمام الدخول عبر Google. حاول مرة أخرى أو جرّب وسيلة أخرى.": {
+    "en": "Could not complete sign-in with Google. Try again or another method.",
+    "ur": "Google سے لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں یا دوسرا طریقہ آزمائیں۔",
+    "hi": "Google से साइन-इन पूरा नहीं हो सका। फिर कोशिश करें या दूसरी विधि आज़माएँ।",
+    "bn": "Google দিয়ে সাইন-ইন সম্পূর্ণ হয়নি। আবার চেষ্টা করুন বা অন্য পদ্ধতি নিন।",
+    "fr": "Connexion avec Google impossible. Réessayez ou essayez une autre méthode."
+  },
+  "تعذر إتمام الدخول عبر Snapchat. حاول مرة أخرى أو جرّب وسيلة أخرى.": {
+    "en": "Could not complete sign-in with Snapchat. Try again or another method.",
+    "ur": "Snapchat سے لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں یا دوسرا طریقہ آزمائیں۔",
+    "hi": "Snapchat से साइन-इन पूरा नहीं हो सका। फिर कोशिश करें या दूसरी विधि आज़माएँ।",
+    "bn": "Snapchat দিয়ে সাইন-ইন সম্পূর্ণ হয়নি। আবার চেষ্টা করুন বা অন্য পদ্ধতি নিন।",
+    "fr": "Connexion avec Snapchat impossible. Réessayez ou essayez une autre méthode."
+  },
+  "تعذر إتمام الدخول عبر X. حاول مرة أخرى أو جرّب وسيلة أخرى.": {
+    "en": "Could not complete sign-in with X. Try again or another method.",
+    "ur": "X سے لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں یا دوسرا طریقہ آزمائیں۔",
+    "hi": "X से साइन-इन पूरा नहीं हो सका। फिर कोशिश करें या दूसरी विधि आज़माएँ।",
+    "bn": "X দিয়ে সাইন-ইন সম্পূর্ণ হয়নি। আবার চেষ্টা করুন বা অন্য পদ্ধতি নিন।",
+    "fr": "Connexion avec X impossible. Réessayez ou essayez une autre méthode."
+  },
+  "تعذر إتمام الدخول عبر تيليجرام. حاول مرة أخرى أو جرّب وسيلة أخرى.": {
+    "en": "Could not complete sign-in with Telegram. Try again or another method.",
+    "ur": "Telegram سے لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں یا دوسرا طریقہ آزمائیں۔",
+    "hi": "Telegram से साइन-इन पूरा नहीं हो सका। फिर कोशिश करें या दूसरी विधि आज़माएँ।",
+    "bn": "Telegram দিয়ে সাইন-ইন সম্পূর্ণ হয়নি। আবার চেষ্টা করুন বা অন্য পদ্ধতি নিন।",
+    "fr": "Connexion avec Telegram impossible. Réessayez ou essayez une autre méthode."
+  },
+  "تعذر إرسال الرمز": {
+    "en": "Could not send the code",
+    "ur": "کوڈ نہیں بھیجا جا سکا",
+    "hi": "कोड नहीं भेजा जा सका",
+    "bn": "কোড পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer le code"
+  },
+  "تعذر إرسال الرمز حالياً. حاول مرة أخرى بعد قليل.": {
+    "en": "Could not send the code right now. Try again shortly.",
+    "ur": "فی الحال کوڈ نہیں بھیجا جا سکا۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+    "hi": "अभी कोड नहीं भेजा जा सका। थोड़ी देर बाद फिर कोशिश करें।",
+    "bn": "এখন কোড পাঠানো যায়নি। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+    "fr": "Impossible d'envoyer le code pour le moment. Réessayez bientôt."
+  },
+  "تعذر إرسال طلب الحذف": {
+    "en": "Could not send the deletion request",
+    "ur": "حذف کی درخواست نہیں بھیجی جا سکی",
+    "hi": "हटाने का अनुरोध नहीं भेजा जा सका",
+    "bn": "মুছে ফেলার অনুরোধ পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer la demande de suppression"
+  },
+  "تعذر إلغاء طلب الحذف": {
+    "en": "Could not cancel the deletion request",
+    "ur": "حذف کی درخواست منسوخ نہیں ہو سکی",
+    "hi": "हटाने का अनुरोध रद्द नहीं हो सका",
+    "bn": "মুছে ফেলার অনুরোধ বাতিল করা যায়নি",
+    "fr": "Impossible d'annuler la demande de suppression"
+  },
+  "تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.": {
+    "en": "Could not reach the server. Check your connection and try again.",
+    "ur": "سرور تک رسائی نہیں ہو سکی۔ اپنا کنکشن چیک کر کے دوبارہ کوشش کریں۔",
+    "hi": "सर्वर तक नहीं पहुँच सके। अपना कनेक्शन जाँचकर फिर कोशिश करें।",
+    "bn": "সার্ভারে পৌঁছানো যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করুন।",
+    "fr": "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez."
+  },
+  "تعذر التحقق من جلستك": {
+    "en": "Could not verify your session",
+    "ur": "آپ کے سیشن کی تصدیق نہیں ہو سکی",
+    "hi": "आपके सत्र का सत्यापन नहीं हो सका",
+    "bn": "আপনার সেশন যাচাই করা যায়নি",
+    "fr": "Impossible de vérifier votre session"
+  },
+  "تعذر التحقق من جلستك حالياً؛ قد لا تُحفظ التغييرات حتى يعود الاتصال.": {
+    "en": "Your session could not be verified right now; changes may not save until connection returns.",
+    "ur": "فی الحال آپ کے سیشن کی تصدیق نہیں ہو سکی؛ کنکشن واپس آنے تک تبدیلیاں محفوظ نہیں ہو سکتیں۔",
+    "hi": "अभी आपके सत्र का सत्यापन नहीं हो सका; कनेक्शन लौटने तक बदलाव सहेजे नहीं जा सकते।",
+    "bn": "এখন আপনার সেশন যাচাই করা যায়নি; সংযোগ ফিরে না আসা পর্যন্ত পরিবর্তন সংরক্ষিত নাও হতে পারে।",
+    "fr": "Votre session n'a pas pu être vérifiée ; les modifications peuvent ne pas être enregistrées avant le retour de la connexion."
+  },
+  "تعذر التحقق من حالة التحقق بخطوتين.": {
+    "en": "Could not check two-step verification status.",
+    "ur": "دو مرحلہ تصدیق کی حالت چیک نہیں ہو سکی۔",
+    "hi": "दो-चरण सत्यापन स्थिति जाँच नहीं हो सकी।",
+    "bn": "দুই-ধাপ যাচাইকরণের অবস্থা যাচাই করা যায়নি।",
+    "fr": "Impossible de vérifier l'état de la vérification en deux étapes."
+  },
+  "تعذر التحقق من وسائل الدخول المتاحة حالياً.": {
+    "en": "Could not check available sign-in methods right now.",
+    "ur": "فی الحال دستیاب لاگ ان طریقے چیک نہیں ہو سکے۔",
+    "hi": "अभी उपलब्ध साइन-इन विधियाँ जाँच नहीं हो सकीं।",
+    "bn": "এখন উপলব্ধ সাইন-ইন পদ্ধতি যাচাই করা যায়নি।",
+    "fr": "Impossible de vérifier les méthodes de connexion disponibles pour le moment."
+  },
+  "تعذر النسخ؛ انسخ النص يدوياً.": {
+    "en": "Could not copy; copy the text manually.",
+    "ur": "نقل نہیں ہو سکی؛ متن دستی طور پر نقل کریں۔",
+    "hi": "कॉपी नहीं हो सका; पाठ मैन्युअल कॉपी करें।",
+    "bn": "কপি করা যায়নি; ম্যানুয়ালি লেখা কপি করুন।",
+    "fr": "Copie impossible ; copiez le texte manuellement."
+  },
+  "تعذر تحديث إظهار الجوال": {
+    "en": "Could not update phone visibility",
+    "ur": "موبائل نمائش اپ ڈیٹ نہیں ہو سکی",
+    "hi": "फ़ोन दृश्यता अपडेट नहीं हो सकी",
+    "bn": "ফোন দৃশ্যমানতা আপডেট করা যায়নি",
+    "fr": "Impossible de mettre à jour la visibilité du téléphone"
+  },
+  "تعذر تحديث إظهار الجوال. حاول مرة أخرى.": {
+    "en": "Could not update phone visibility. Try again.",
+    "ur": "موبائل نمائش اپ ڈیٹ نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
+    "hi": "फ़ोन दृश्यता अपडेट नहीं हो सकी। फिर कोशिश करें।",
+    "bn": "ফোন দৃশ্যমানতা আপডেট করা যায়নি। আবার চেষ্টা করুন।",
+    "fr": "Impossible de mettre à jour la visibilité du téléphone. Réessayez."
+  },
+  "تعذر تحميل طرق الدخول": {
+    "en": "Could not load sign-in methods",
+    "ur": "لاگ ان طریقے لوڈ نہیں ہو سکے",
+    "hi": "साइन-इन विधियाँ लोड नहीं हो सकीं",
+    "bn": "সাইন-ইন পদ্ধতি লোড করা যায়নি",
+    "fr": "Impossible de charger les méthodes de connexion"
+  },
+  "تعذر تحميل قائمة الدول والمدن؛ يمكنك اختيار دولتك من القائمة الأساسية.": {
+    "en": "Could not load the country and city list; you can pick your country from the basic list.",
+    "ur": "ملکوں اور شہروں کی فہرست لوڈ نہیں ہو سکی؛ آپ بنیادی فہرست سے اپنا ملک چن سکتے ہیں۔",
+    "hi": "देश और शहर सूची लोड नहीं हो सकी; आप मूल सूची से अपना देश चुन सकते हैं।",
+    "bn": "দেশ ও শহরের তালিকা লোড করা যায়নি; মৌলিক তালিকা থেকে দেশ বেছে নিতে পারেন।",
+    "fr": "Impossible de charger la liste des pays et villes ; choisissez votre pays dans la liste de base."
+  },
+  "تعذر تحميل قائمة المحظورين": {
+    "en": "Could not load the blocked list",
+    "ur": "مسدود فہرست لوڈ نہیں ہو سکی",
+    "hi": "अवरुद्ध सूची लोड नहीं हो सकी",
+    "bn": "অবরুদ্ধ তালিকা লোড করা যায়নি",
+    "fr": "Impossible de charger la liste des bloqués"
+  },
+  "تعذر تصدير البيانات": {
+    "en": "Could not export data",
+    "ur": "ڈیٹا برآمد نہیں ہو سکا",
+    "hi": "डेटा निर्यात नहीं हो सका",
+    "bn": "ডেটা রপ্তানি করা যায়নি",
+    "fr": "Impossible d'exporter les données"
+  },
+  "تعذر تغيير البريد": {
+    "en": "Could not change email",
+    "ur": "ای میل تبدیل نہیں ہو سکا",
+    "hi": "ईमेल नहीं बदला जा सका",
+    "bn": "ইমেল পরিবর্তন করা যায়নি",
+    "fr": "Impossible de changer l'e-mail"
+  },
+  "تعذر تغيير كلمة المرور": {
+    "en": "Could not change password",
+    "ur": "پاس ورڈ تبدیل نہیں ہو سکا",
+    "hi": "पासवर्ड नहीं बदला जा सका",
+    "bn": "পাসওয়ার্ড পরিবর্তন করা যায়নি",
+    "fr": "Impossible de changer le mot de passe"
+  },
+  "تعذر تنزيل الرموز؛ انسخها يدوياً.": {
+    "en": "Could not download the codes; copy them manually.",
+    "ur": "کوڈ ڈاؤن لوڈ نہیں ہو سکے؛ انہیں دستی طور پر نقل کریں۔",
+    "hi": "कोड डाउनलोड नहीं हो सके; उन्हें मैन्युअल कॉपी करें।",
+    "bn": "কোড ডাউনলোড করা যায়নি; ম্যানুয়ালি কপি করুন।",
+    "fr": "Impossible de télécharger les codes ; copiez-les manuellement."
+  },
+  "تعذر حذف الصورة": {
+    "en": "Could not delete the photo",
+    "ur": "تصویر حذف نہیں ہو سکی",
+    "hi": "फोटो नहीं हटाई जा सकी",
+    "bn": "ছবি মুছে ফেলা যায়নি",
+    "fr": "Impossible de supprimer la photo"
+  },
+  "تعذر حفظ إعداد الحضور": {
+    "en": "Could not save presence setting",
+    "ur": "موجودگی ترتیب محفوظ نہیں ہو سکی",
+    "hi": "उपस्थिति सेटिंग सहेजी नहीं जा सकी",
+    "bn": "উপস্থিতি সেটিং সংরক্ষণ করা যায়নি",
+    "fr": "Impossible d'enregistrer le réglage de présence"
+  },
+  "تعذر حفظ الاسم": {
+    "en": "Could not save the name",
+    "ur": "نام محفوظ نہیں ہو سکا",
+    "hi": "नाम सहेजा नहीं जा सका",
+    "bn": "নাম সংরক্ষণ করা যায়নি",
+    "fr": "Impossible d'enregistrer le nom"
+  },
+  "تعذر رفع الصورة": {
+    "en": "Could not upload the photo",
+    "ur": "تصویر اپ لوڈ نہیں ہو سکی",
+    "hi": "फोटो अपलोड नहीं हो सकी",
+    "bn": "ছবি আপলোড করা যায়নি",
+    "fr": "Impossible de téléverser la photo"
+  },
+  "تعذر رفع الملف. حاول مرة أخرى.": {
+    "en": "Could not upload the file. Try again.",
+    "ur": "فائل اپ لوڈ نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
+    "hi": "फ़ाइल अपलोड नहीं हो सकी। फिर कोशिश करें।",
+    "bn": "ফাইল আপলোড করা যায়নি। আবার চেষ্টা করুন।",
+    "fr": "Impossible de téléverser le fichier. Réessayez."
+  },
+  "تعذر فصل طريقة الدخول": {
+    "en": "Could not unlink the sign-in method",
+    "ur": "لاگ ان طریقہ منقطع نہیں ہو سکا",
+    "hi": "साइन-इन विधि अलग नहीं हो सकी",
+    "bn": "সাইন-ইন পদ্ধতি বিচ্ছিন্ন করা যায়নি",
+    "fr": "Impossible de dissocier la méthode de connexion"
+  },
+  "تعذر نقل دولة الحساب": {
+    "en": "Could not move the account country",
+    "ur": "اکاؤنٹ کا ملک منتقل نہیں ہو سکا",
+    "hi": "खाते का देश नहीं बदला जा सका",
+    "bn": "অ্যাকাউন্টের দেশ সরানো যায়নি",
+    "fr": "Impossible de changer le pays du compte"
+  },
+  "تعطيل التحقق بخطوتين يقلل حماية حسابك. متابعة؟": {
+    "en": "Disabling two-step verification reduces your account protection. Continue?",
+    "ur": "دو مرحلہ تصدیق غیر فعال کرنے سے آپ کے اکاؤنٹ کی حفاظت کم ہوگی۔ جاری رکھیں؟",
+    "hi": "दो-चरण सत्यापन बंद करने से खाते की सुरक्षा घटेगी। जारी रखें?",
+    "bn": "দুই-ধাপ যাচাইকরণ বন্ধ করলে অ্যাকাউন্টের সুরক্ষা কমবে। চালিয়ে যাবেন?",
+    "fr": "Désactiver la vérification en deux étapes réduit la protection de votre compte. Continuer ?"
+  },
+  "تغيير الصورة": {
+    "en": "Change photo",
+    "ur": "تصویر تبدیل کریں",
+    "hi": "फोटो बदलें",
+    "bn": "ছবি পরিবর্তন করুন",
+    "fr": "Changer la photo"
+  },
+  "تغيير كلمة المرور": {
+    "en": "Change password",
+    "ur": "پاس ورڈ تبدیل کریں",
+    "hi": "पासवर्ड बदलें",
+    "bn": "পাসওয়ার্ড পরিবর্তন করুন",
+    "fr": "Changer le mot de passe"
+  },
+  "تغيّر الإعلانات المعروضة فقط، ولا تغيّر دولة حسابك أو مدينتك.": {
+    "en": "Changes only the listings shown; it does not change your account country or city.",
+    "ur": "صرف دکھائے جانے والے اشتہارات بدلتا ہے؛ آپ کے اکاؤنٹ کا ملک یا شہر نہیں بدلتا۔",
+    "hi": "केवल दिखाए जाने वाले विज्ञापन बदलता है; आपके खाते का देश या शहर नहीं बदलता।",
+    "bn": "শুধু প্রদর্শিত বিজ্ঞাপন বদলায়; অ্যাকাউন্টের দেশ বা শহর বদলায় না।",
+    "fr": "Ne change que les annonces affichées ; ne modifie ni le pays ni la ville de votre compte."
+  },
+  "تم إرسال رسالة التحقق. تحقق من بريدك.": {
+    "en": "Verification email sent. Check your inbox.",
+    "ur": "تصدیقی ای میل بھیجا گیا۔ اپنا ان باکس چیک کریں۔",
+    "hi": "सत्यापन ईमेल भेजा गया। अपना इनबॉक्स जाँचें।",
+    "bn": "যাচাইকরণ ইমেল পাঠানো হয়েছে। ইনবক্স দেখুন।",
+    "fr": "E-mail de vérification envoyé. Vérifiez votre boîte de réception."
+  },
+  "تم إلغاء طلب الحذف؛ حسابك باقٍ.": {
+    "en": "Deletion request cancelled; your account remains.",
+    "ur": "حذف کی درخواست منسوخ ہو گئی؛ آپ کا اکاؤنٹ باقی ہے۔",
+    "hi": "हटाने का अनुरोध रद्द हुआ; आपका खाता बना रहेगा।",
+    "bn": "মুছে ফেলার অনুরোধ বাতিল হয়েছে; আপনার অ্যাকাউন্ট থাকবে।",
+    "fr": "Demande de suppression annulée ; votre compte est conservé."
+  },
+  "تم إنهاء الجلسة لأسباب أمنية. سجّل دخولك من جديد.": {
+    "en": "The session was ended for security reasons. Sign in again.",
+    "ur": "سیکیورٹی وجوہات سے سیشن ختم کیا گیا۔ دوبارہ لاگ ان کریں۔",
+    "hi": "सुरक्षा कारणों से सत्र समाप्त किया गया। फिर साइन इन करें।",
+    "bn": "নিরাপত্তার কারণে সেশন শেষ করা হয়েছে। আবার সাইন ইন করুন।",
+    "fr": "La session a été terminée pour des raisons de sécurité. Reconnectez-vous."
+  },
+  "تم استلام طلب حذف الحساب. يمكنك إلغاؤه خلال 48 ساعة.": {
+    "en": "Account deletion request received. You can cancel it within 48 hours.",
+    "ur": "اکاؤنٹ حذف کی درخواست موصول ہوئی۔ آپ 48 گھنٹے کے اندر اسے منسوخ کر سکتے ہیں۔",
+    "hi": "खाता हटाने का अनुरोध मिला। आप 48 घंटे के भीतर इसे रद्द कर सकते हैं।",
+    "bn": "অ্যাকাউন্ট মুছে ফেলার অনুরোধ পাওয়া গেছে। 48 ঘণ্টার মধ্যে বাতিল করতে পারবেন।",
+    "fr": "Demande de suppression reçue. Vous pouvez l'annuler sous 48 heures."
+  },
+  "تم تأكيد بريدك الإلكتروني بنجاح.": {
+    "en": "Your email was confirmed successfully.",
+    "ur": "آپ کا ای میل کامیابی سے تصدیق ہو گیا۔",
+    "hi": "आपका ईमेल सफलतापूर्वक पुष्ट हुआ।",
+    "bn": "আপনার ইমেল সফলভাবে নিশ্চিত হয়েছে।",
+    "fr": "Votre e-mail a été confirmé avec succès."
+  },
+  "تم تحديث الصورة": {
+    "en": "Photo updated",
+    "ur": "تصویر اپ ڈیٹ ہو گئی",
+    "hi": "फोटो अपडेट हुई",
+    "bn": "ছবি আপডেট হয়েছে",
+    "fr": "Photo mise à jour"
+  },
+  "تم تغيير البريد وتوثيقه": {
+    "en": "Email changed and verified",
+    "ur": "ای میل تبدیل اور تصدیق ہو گیا",
+    "hi": "ईमेल बदला और सत्यापित हुआ",
+    "bn": "ইমেল পরিবর্তন ও যাচাই হয়েছে",
+    "fr": "E-mail changé et vérifié"
+  },
+  "تم تغيير كلمة المرور": {
+    "en": "Password changed",
+    "ur": "پاس ورڈ تبدیل ہو گیا",
+    "hi": "पासवर्ड बदला गया",
+    "bn": "পাসওয়ার্ড পরিবর্তন হয়েছে",
+    "fr": "Mot de passe changé"
+  },
+  "تم تنزيل نسخة بياناتك": {
+    "en": "Your data copy was downloaded",
+    "ur": "آپ کے ڈیٹا کی نقل ڈاؤن لوڈ ہو گئی",
+    "hi": "आपके डेटा की प्रति डाउनलोड हुई",
+    "bn": "আপনার ডেটার অনুলিপি ডাউনলোড হয়েছে",
+    "fr": "Votre copie de données a été téléchargée"
+  },
+  "تم حذف الصورة": {
+    "en": "Photo deleted",
+    "ur": "تصویر حذف ہو گئی",
+    "hi": "फोटो हटाई गई",
+    "bn": "ছবি মুছে ফেলা হয়েছে",
+    "fr": "Photo supprimée"
+  },
+  "تم حفظ إعداد الحضور": {
+    "en": "Presence setting saved",
+    "ur": "موجودگی ترتیب محفوظ ہو گئی",
+    "hi": "उपस्थिति सेटिंग सहेजी गई",
+    "bn": "উপস্থিতি সেটিং সংরক্ষিত হয়েছে",
+    "fr": "Réglage de présence enregistré"
+  },
+  "تم حفظ الاسم": {
+    "en": "Name saved",
+    "ur": "نام محفوظ ہو گیا",
+    "hi": "नाम सहेजा गया",
+    "bn": "নাম সংরক্ষিত হয়েছে",
+    "fr": "Nom enregistré"
+  },
+  "تم فصل طريقة الدخول": {
+    "en": "Sign-in method unlinked",
+    "ur": "لاگ ان طریقہ منقطع ہو گیا",
+    "hi": "साइन-इन विधि अलग हुई",
+    "bn": "সাইন-ইন পদ্ধতি বিচ্ছিন্ন হয়েছে",
+    "fr": "Méthode de connexion dissociée"
+  },
+  "تم نسخ المفتاح": {
+    "en": "Key copied",
+    "ur": "کلید نقل ہو گئی",
+    "hi": "कुंजी कॉपी हुई",
+    "bn": "কী কপি হয়েছে",
+    "fr": "Clé copiée"
+  },
+  "تم نسخ رموز الاسترداد": {
+    "en": "Recovery codes copied",
+    "ur": "ریکوری کوڈ نقل ہو گئے",
+    "hi": "रिकवरी कोड कॉपी हुए",
+    "bn": "পুনরুদ্ধার কোড কপি হয়েছে",
+    "fr": "Codes de récupération copiés"
+  },
+  "تم نقل دولة الحساب": {
+    "en": "Account country moved",
+    "ur": "اکاؤنٹ کا ملک منتقل ہو گیا",
+    "hi": "खाते का देश बदला गया",
+    "bn": "অ্যাকাউন্টের দেশ সরানো হয়েছে",
+    "fr": "Pays du compte changé"
+  },
+  "تنزيل الرموز": {
+    "en": "Download codes",
+    "ur": "کوڈ ڈاؤن لوڈ کریں",
+    "hi": "कोड डाउनलोड करें",
+    "bn": "কোড ডাউনলোড করুন",
+    "fr": "Télécharger les codes"
+  },
+  "تنزيل بياناتي": {
+    "en": "Download my data",
+    "ur": "میرا ڈیٹا ڈاؤن لوڈ کریں",
+    "hi": "मेरा डेटा डाउनलोड करें",
+    "bn": "আমার ডেটা ডাউনলোড করুন",
+    "fr": "Télécharger mes données"
+  },
+  "جهات اتصالي فقط": {
+    "en": "My contacts only",
+    "ur": "صرف میرے رابطے",
+    "hi": "केवल मेरे संपर्क",
+    "bn": "শুধু আমার পরিচিতরা",
+    "fr": "Mes contacts uniquement"
+  },
+  "حاول بعد": {
+    "en": "Try again in",
+    "ur": "دوبارہ کوشش کریں",
+    "hi": "फिर कोशिश करें",
+    "bn": "আবার চেষ্টা করুন",
+    "fr": "Réessayez dans"
+  },
+  "حدث خطأ في الخادم. حاول مرة أخرى بعد قليل.": {
+    "en": "A server error occurred. Try again shortly.",
+    "ur": "سرور میں خرابی ہوئی۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+    "hi": "सर्वर त्रुटि हुई। थोड़ी देर बाद फिर कोशिश करें।",
+    "bn": "সার্ভারে ত্রুটি হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+    "fr": "Une erreur serveur est survenue. Réessayez bientôt."
+  },
+  "حدث خطأ. حاول مرة أخرى.": {
+    "en": "Something went wrong. Try again.",
+    "ur": "کچھ غلط ہوا۔ دوبارہ کوشش کریں۔",
+    "hi": "कुछ गलत हुआ। फिर कोशिश करें।",
+    "bn": "কিছু ভুল হয়েছে। আবার চেষ্টা করুন।",
+    "fr": "Une erreur est survenue. Réessayez."
+  },
+  "حذف الصورة": {
+    "en": "Delete photo",
+    "ur": "تصویر حذف کریں",
+    "hi": "फोटो हटाएँ",
+    "bn": "ছবি মুছুন",
+    "fr": "Supprimer la photo"
+  },
+  "حسابك مجدول للحذف. يمكنك إلغاء الطلب خلال نافذة 48 ساعة من تقديمه.": {
+    "en": "Your account is scheduled for deletion. You can cancel within 48 hours of the request.",
+    "ur": "آپ کا اکاؤنٹ حذف کے لیے طے ہے۔ درخواست کے 48 گھنٹے کے اندر آپ منسوخ کر سکتے ہیں۔",
+    "hi": "आपका खाता हटाने के लिए निर्धारित है। अनुरोध के 48 घंटे के भीतर रद्द कर सकते हैं।",
+    "bn": "আপনার অ্যাকাউন্ট মুছে ফেলার জন্য নির্ধারিত। অনুরোধের 48 ঘণ্টার মধ্যে বাতিল করতে পারবেন।",
+    "fr": "Votre compte est programmé pour suppression. Vous pouvez annuler sous 48 heures."
+  },
+  "دقيقة تقريباً.": {
+    "en": "minutes approx.",
+    "ur": "منٹ تقریباً۔",
+    "hi": "मिनट लगभग।",
+    "bn": "মিনিট প্রায়।",
+    "fr": "minutes environ."
+  },
+  "دولة التصفح": {
+    "en": "Browsing country",
+    "ur": "براؤزنگ کا ملک",
+    "hi": "ब्राउज़िंग देश",
+    "bn": "ব্রাউজিং দেশ",
+    "fr": "Pays de navigation"
+  },
+  "دولة التصفح تغيّر الإعلانات المعروضة فقط، ولا تغيّر دولة حسابك أو مدينتك.": {
+    "en": "The browsing country changes only the listings shown; it does not change your account country or city.",
+    "ur": "براؤزنگ کا ملک صرف دکھائے جانے والے اشتہارات بدلتا ہے؛ آپ کے اکاؤنٹ کا ملک یا شہر نہیں بدلتا۔",
+    "hi": "ब्राउज़िंग देश केवल दिखाए जाने वाले विज्ञापन बदलता है; खाते का देश या शहर नहीं बदलता।",
+    "bn": "ব্রাউজিং দেশ শুধু প্রদর্শিত বিজ্ঞাপন বদলায়; অ্যাকাউন্টের দেশ বা শহর বদলায় না।",
+    "fr": "Le pays de navigation ne change que les annonces affichées ; il ne modifie ni le pays ni la ville du compte."
+  },
+  "دولة الحساب": {
+    "en": "Account country",
+    "ur": "اکاؤنٹ کا ملک",
+    "hi": "खाते का देश",
+    "bn": "অ্যাকাউন্টের দেশ",
+    "fr": "Pays du compte"
+  },
+  "رابط إعادة التعيين غير صالح أو منتهٍ. اطلب رابطاً جديداً.": {
+    "en": "The reset link is invalid or expired. Request a new link.",
+    "ur": "ری سیٹ لنک درست نہیں یا ختم ہو چکا ہے۔ نیا لنک مانگیں۔",
+    "hi": "रीसेट लिंक अमान्य या समाप्त है। नया लिंक माँगें।",
+    "bn": "রিসেট লিঙ্ক অবৈধ বা মেয়াদোত্তীর্ণ। নতুন লিঙ্ক চান।",
+    "fr": "Le lien de réinitialisation est invalide ou expiré. Demandez-en un nouveau."
+  },
+  "رابط الصورة غير صالح.": {
+    "en": "Invalid photo link.",
+    "ur": "تصویر کا لنک درست نہیں۔",
+    "hi": "फोटो लिंक अमान्य है।",
+    "bn": "ছবির লিঙ্ক বৈধ নয়।",
+    "fr": "Lien de photo invalide."
+  },
+  "رقم الجوال ظاهر للمشترين": {
+    "en": "Phone number visible to buyers",
+    "ur": "موبائل نمبر خریداروں کو ظاہر ہے",
+    "hi": "फ़ोन नंबर खरीदारों को दिखता है",
+    "bn": "ফোন নম্বর ক্রেতাদের কাছে দৃশ্যমান",
+    "fr": "Numéro de téléphone visible pour les acheteurs"
+  },
+  "رقم الجوال لا ينتمي إلى الدولة المختارة. تحقق من الدولة والرقم.": {
+    "en": "The phone number does not belong to the selected country. Check the country and number.",
+    "ur": "موبائل نمبر منتخب ملک کا نہیں ہے۔ ملک اور نمبر چیک کریں۔",
+    "hi": "फ़ोन नंबर चुने देश का नहीं है। देश और नंबर जाँचें।",
+    "bn": "ফোন নম্বর নির্বাচিত দেশের নয়। দেশ ও নম্বর যাচাই করুন।",
+    "fr": "Le numéro ne correspond pas au pays sélectionné. Vérifiez le pays et le numéro."
+  },
+  "رقم الجوال مخفي عن المشترين": {
+    "en": "Phone number hidden from buyers",
+    "ur": "موبائل نمبر خریداروں سے چھپا ہے",
+    "hi": "फ़ोन नंबर खरीदारों से छिपा है",
+    "bn": "ফোন নম্বর ক্রেতাদের কাছ থেকে লুকানো",
+    "fr": "Numéro de téléphone masqué aux acheteurs"
+  },
+  "رقم الجوال مسجل بالفعل في حساب آخر.": {
+    "en": "This phone number is already registered to another account.",
+    "ur": "یہ موبائل نمبر پہلے سے کسی اور اکاؤنٹ میں رجسٹرڈ ہے۔",
+    "hi": "यह फ़ोन नंबर पहले से दूसरे खाते में पंजीकृत है।",
+    "bn": "এই ফোন নম্বর ইতিমধ্যে অন্য অ্যাকাউন্টে নিবন্ধিত।",
+    "fr": "Ce numéro est déjà enregistré sur un autre compte."
+  },
+  "رقم جوالك ظاهر الآن": {
+    "en": "Your phone number is now visible",
+    "ur": "آپ کا موبائل نمبر اب ظاہر ہے",
+    "hi": "आपका फ़ोन नंबर अब दिखता है",
+    "bn": "আপনার ফোন নম্বর এখন দৃশ্যমান",
+    "fr": "Votre numéro est maintenant visible"
+  },
+  "رقم جوالك مخفي الآن": {
+    "en": "Your phone number is now hidden",
+    "ur": "آپ کا موبائل نمبر اب چھپا ہے",
+    "hi": "आपका फ़ोन नंबर अब छिपा है",
+    "bn": "আপনার ফোন নম্বর এখন লুকানো",
+    "fr": "Votre numéro est maintenant masqué"
+  },
+  "رمز التأكيد": {
+    "en": "Confirmation code",
+    "ur": "تصدیقی کوڈ",
+    "hi": "पुष्टि कोड",
+    "bn": "নিশ্চিতকরণ কোড",
+    "fr": "Code de confirmation"
+  },
+  "رمز التحقق بخطوتين": {
+    "en": "Two-step verification code",
+    "ur": "دو مرحلہ تصدیقی کوڈ",
+    "hi": "दो-चरण सत्यापन कोड",
+    "bn": "দুই-ধাপ যাচাইকরণ কোড",
+    "fr": "Code de vérification en deux étapes"
+  },
+  "رمز التحقق غير صحيح أو منتهٍ. تحقق منه أو اطلب رمزاً جديداً.": {
+    "en": "The verification code is incorrect or expired. Check it or request a new code.",
+    "ur": "تصدیقی کوڈ غلط یا ختم ہو چکا ہے۔ اسے چیک کریں یا نیا کوڈ مانگیں۔",
+    "hi": "सत्यापन कोड गलत या समाप्त है। जाँचें या नया कोड माँगें।",
+    "bn": "যাচাইকরণ কোড ভুল বা মেয়াদোত্তীর্ণ। যাচাই করুন বা নতুন কোড চান।",
+    "fr": "Le code de vérification est incorrect ou expiré. Vérifiez-le ou demandez-en un nouveau."
+  },
+  "سبب الحذف (اختياري)": {
+    "en": "Reason for deletion (optional)",
+    "ur": "حذف کی وجہ (اختیاری)",
+    "hi": "हटाने का कारण (वैकल्पिक)",
+    "bn": "মুছে ফেলার কারণ (ঐচ্ছিক)",
+    "fr": "Motif de suppression (facultatif)"
+  },
+  "سجّل دخولك لإدارة حسابك وأمانه وخصوصيتك.": {
+    "en": "Sign in to manage your account, security and privacy.",
+    "ur": "اپنے اکاؤنٹ، سیکیورٹی اور رازداری کے انتظام کے لیے لاگ ان کریں۔",
+    "hi": "अपने खाते, सुरक्षा और गोपनीयता प्रबंधन के लिए साइन इन करें।",
+    "bn": "অ্যাকাউন্ট, নিরাপত্তা ও গোপনীয়তা পরিচালনায় সাইন ইন করুন।",
+    "fr": "Connectez-vous pour gérer votre compte, sa sécurité et sa confidentialité."
+  },
+  "سيصلك الرمز على بريدك الموثّق، لا برسالة SMS إلى الجوال.": {
+    "en": "The code will arrive at your verified email, not by SMS to the phone.",
+    "ur": "کوڈ آپ کے تصدیق شدہ ای میل پر آئے گا، موبائل پر SMS سے نہیں۔",
+    "hi": "कोड आपके सत्यापित ईमेल पर आएगा, फ़ोन पर SMS से नहीं।",
+    "bn": "কোড আপনার যাচাইকৃত ইমেলে আসবে, ফোনে SMS দিয়ে নয়।",
+    "fr": "Le code arrivera à votre e-mail vérifié, pas par SMS sur le téléphone."
+  },
+  "سيصلك الرمز على تيليجرام المرتبط بحسابك، لا برسالة SMS إلى الجوال.": {
+    "en": "The code will arrive on the Telegram linked to your account, not by SMS to the phone.",
+    "ur": "کوڈ آپ کے اکاؤنٹ سے منسلک Telegram پر آئے گا، موبائل پر SMS سے نہیں۔",
+    "hi": "कोड आपके खाते से जुड़े Telegram पर आएगा, फ़ोन पर SMS से नहीं।",
+    "bn": "কোড অ্যাকাউন্টে যুক্ত Telegram-এ আসবে, ফোনে SMS দিয়ে নয়।",
+    "fr": "Le code arrivera sur le Telegram lié à votre compte, pas par SMS sur le téléphone."
+  },
+  "سيُعطَّل حسابك فوراً وتُنهى كل جلساتك، ويمكنك إلغاء الطلب خلال 48 ساعة. متابعة؟": {
+    "en": "Your account will be disabled immediately and all sessions ended; you can cancel within 48 hours. Continue?",
+    "ur": "آپ کا اکاؤنٹ فوراً غیر فعال ہوگا اور تمام سیشن ختم ہوں گے؛ آپ 48 گھنٹے میں منسوخ کر سکتے ہیں۔ جاری رکھیں؟",
+    "hi": "आपका खाता तुरंत अक्षम होगा और सभी सत्र समाप्त होंगे; 48 घंटे में रद्द कर सकते हैं। जारी रखें?",
+    "bn": "অ্যাকাউন্ট সঙ্গে সঙ্গে নিষ্ক্রিয় হবে ও সব সেশন শেষ হবে; 48 ঘণ্টায় বাতিল করতে পারবেন। চালিয়ে যাবেন?",
+    "fr": "Votre compte sera désactivé immédiatement et toutes les sessions terminées ; annulation possible sous 48 heures. Continuer ?"
+  },
+  "طرق الدخول المرتبطة": {
+    "en": "Linked sign-in methods",
+    "ur": "منسلک لاگ ان طریقے",
+    "hi": "जुड़ी साइन-इन विधियाँ",
+    "bn": "যুক্ত সাইন-ইন পদ্ধতি",
+    "fr": "Méthodes de connexion liées"
+  },
+  "طريقة الدخول هذه غير مرتبطة بحسابك.": {
+    "en": "This sign-in method is not linked to your account.",
+    "ur": "یہ لاگ ان طریقہ آپ کے اکاؤنٹ سے منسلک نہیں ہے۔",
+    "hi": "यह साइन-इन विधि आपके खाते से जुड़ी नहीं है।",
+    "bn": "এই সাইন-ইন পদ্ধতি আপনার অ্যাকাউন্টে যুক্ত নয়।",
+    "fr": "Cette méthode de connexion n'est pas liée à votre compte."
+  },
+  "طريقة الدخول هذه مرتبطة بحساب آخر بالفعل.": {
+    "en": "This sign-in method is already linked to another account.",
+    "ur": "یہ لاگ ان طریقہ پہلے سے کسی اور اکاؤنٹ سے منسلک ہے۔",
+    "hi": "यह साइन-इन विधि पहले से दूसरे खाते से जुड़ी है।",
+    "bn": "এই সাইন-ইন পদ্ধতি ইতিমধ্যে অন্য অ্যাকাউন্টে যুক্ত।",
+    "fr": "Cette méthode de connexion est déjà liée à un autre compte."
+  },
+  "طلب حذف قيد التنفيذ": {
+    "en": "Deletion request in progress",
+    "ur": "حذف کی درخواست جاری ہے",
+    "hi": "हटाने का अनुरोध प्रगति में",
+    "bn": "মুছে ফেলার অনুরোধ চলমান",
+    "fr": "Demande de suppression en cours"
+  },
+  "طلب رابط جديد": {
+    "en": "Request a new link",
+    "ur": "نیا لنک مانگیں",
+    "hi": "नया लिंक माँगें",
+    "bn": "নতুন লিঙ্ক চান",
+    "fr": "Demander un nouveau lien"
+  },
+  "فصل": {
+    "en": "Unlink",
+    "ur": "منقطع کریں",
+    "hi": "अलग करें",
+    "bn": "বিচ্ছিন্ন করুন",
+    "fr": "Dissocier"
+  },
+  "فصل طريقة الدخول هذه؟ لن تستطيع الدخول بها بعد الآن.": {
+    "en": "Unlink this sign-in method? You will no longer be able to sign in with it.",
+    "ur": "یہ لاگ ان طریقہ منقطع کریں؟ آپ اس سے مزید لاگ ان نہیں کر سکیں گے۔",
+    "hi": "यह साइन-इन विधि अलग करें? आप इससे फिर साइन इन नहीं कर पाएँगे।",
+    "bn": "এই সাইন-ইন পদ্ধতি বিচ্ছিন্ন করবেন? এটি দিয়ে আর সাইন ইন করতে পারবেন না।",
+    "fr": "Dissocier cette méthode ? Vous ne pourrez plus vous connecter avec."
+  },
+  "فعّل تأكيد فهمك لما سيُحذف قبل المتابعة.": {
+    "en": "Confirm you understand what will be deleted before continuing.",
+    "ur": "جاری رکھنے سے پہلے تصدیق کریں کہ آپ سمجھتے ہیں کیا حذف ہوگا۔",
+    "hi": "जारी रखने से पहले पुष्ट करें कि आप समझते हैं क्या हटाया जाएगा।",
+    "bn": "চালিয়ে যাওয়ার আগে নিশ্চিত করুন আপনি বোঝেন কী মুছে যাবে।",
+    "fr": "Confirmez que vous comprenez ce qui sera supprimé avant de continuer."
+  },
+  "قناة إرسال الرمز غير متاحة حالياً. جرّب وسيلة دخول أخرى.": {
+    "en": "The code delivery channel is currently unavailable. Try another sign-in method.",
+    "ur": "کوڈ بھیجنے کا ذریعہ فی الحال دستیاب نہیں۔ دوسرا لاگ ان طریقہ آزمائیں۔",
+    "hi": "कोड भेजने का माध्यम अभी उपलब्ध नहीं। दूसरी साइन-इन विधि आज़माएँ।",
+    "bn": "কোড পাঠানোর মাধ্যম এখন উপলব্ধ নয়। অন্য সাইন-ইন পদ্ধতি নিন।",
+    "fr": "Le canal d'envoi du code est indisponible. Essayez une autre méthode."
+  },
+  "كلمة المرور الحالية (إن وُجدت)": {
+    "en": "Current password (if any)",
+    "ur": "موجودہ پاس ورڈ (اگر ہو)",
+    "hi": "वर्तमान पासवर्ड (यदि हो)",
+    "bn": "বর্তমান পাসওয়ার্ড (যদি থাকে)",
+    "fr": "Mot de passe actuel (le cas échéant)"
+  },
+  "كلمة المرور الحالية (لإعادة تأكيد هويتك)": {
+    "en": "Current password (to re-confirm your identity)",
+    "ur": "موجودہ پاس ورڈ (شناخت دوبارہ تصدیق کے لیے)",
+    "hi": "वर्तमान पासवर्ड (पहचान फिर पुष्ट करने के लिए)",
+    "bn": "বর্তমান পাসওয়ার্ড (পরিচয় আবার নিশ্চিত করতে)",
+    "fr": "Mot de passe actuel (pour reconfirmer votre identité)"
+  },
+  "كلمة المرور ضعيفة. استخدم أحرفاً كبيرة وصغيرة وأرقاماً ورموزاً.": {
+    "en": "Weak password. Use upper and lower case letters, numbers and symbols.",
+    "ur": "کمزور پاس ورڈ۔ بڑے اور چھوٹے حروف، اعداد اور علامات استعمال کریں۔",
+    "hi": "कमज़ोर पासवर्ड। बड़े-छोटे अक्षर, अंक और प्रतीक उपयोग करें।",
+    "bn": "দুর্বল পাসওয়ার্ড। বড়-ছোট অক্ষর, সংখ্যা ও প্রতীক ব্যবহার করুন।",
+    "fr": "Mot de passe faible. Utilisez majuscules, minuscules, chiffres et symboles."
+  },
+  "كلمة المرور غير مقبولة. استخدم 8 أحرف على الأقل وبحد أقصى 128 حرفاً.": {
+    "en": "Password not accepted. Use at least 8 and at most 128 characters.",
+    "ur": "پاس ورڈ قبول نہیں۔ کم از کم 8 اور زیادہ سے زیادہ 128 حروف استعمال کریں۔",
+    "hi": "पासवर्ड स्वीकार नहीं। कम से कम 8 और अधिकतम 128 अक्षर उपयोग करें।",
+    "bn": "পাসওয়ার্ড গ্রহণযোগ্য নয়। কমপক্ষে 8 ও সর্বোচ্চ 128 অক্ষর ব্যবহার করুন।",
+    "fr": "Mot de passe refusé. Utilisez entre 8 et 128 caractères."
+  },
+  "كلمة المرور يجب ألا تتجاوز 128 حرفاً.": {
+    "en": "Password must not exceed 128 characters.",
+    "ur": "پاس ورڈ 128 حروف سے زیادہ نہیں ہونا چاہیے۔",
+    "hi": "पासवर्ड 128 अक्षरों से अधिक नहीं होना चाहिए।",
+    "bn": "পাসওয়ার্ড 128 অক্ষরের বেশি হবে না।",
+    "fr": "Le mot de passe ne doit pas dépasser 128 caractères."
+  },
+  "كود الدعوة (اختياري)": {
+    "en": "Invite code (optional)",
+    "ur": "دعوتی کوڈ (اختیاری)",
+    "hi": "आमंत्रण कोड (वैकल्पिक)",
+    "bn": "আমন্ত্রণ কোড (ঐচ্ছিক)",
+    "fr": "Code d'invitation (facultatif)"
+  },
+  "لا توجد تغييرات لحفظها.": {
+    "en": "No changes to save.",
+    "ur": "محفوظ کرنے کے لیے کوئی تبدیلی نہیں۔",
+    "hi": "सहेजने के लिए कोई बदलाव नहीं।",
+    "bn": "সংরক্ষণের মতো পরিবর্তন নেই।",
+    "fr": "Aucune modification à enregistrer."
+  },
+  "لا توجد طرق دخول مرتبطة ظاهرة.": {
+    "en": "No linked sign-in methods shown.",
+    "ur": "کوئی منسلک لاگ ان طریقہ ظاہر نہیں۔",
+    "hi": "कोई जुड़ी साइन-इन विधि नहीं दिख रही।",
+    "bn": "কোনো যুক্ত সাইন-ইন পদ্ধতি দেখা যাচ্ছে না।",
+    "fr": "Aucune méthode de connexion liée affichée."
+  },
+  "لا توجد قناة إرسال بعد: وثّق بريدك أو اربط تيليجرام أولاً، فالرمز لا يصل برسالة SMS إلى الجوال.": {
+    "en": "No delivery channel yet: verify your email or link Telegram first; the code does not arrive by SMS.",
+    "ur": "ابھی کوئی ترسیلی ذریعہ نہیں: پہلے ای میل تصدیق کریں یا Telegram منسلک کریں؛ کوڈ SMS سے نہیں آتا۔",
+    "hi": "अभी कोई माध्यम नहीं: पहले ईमेल सत्यापित करें या Telegram जोड़ें; कोड SMS से नहीं आता।",
+    "bn": "এখনো পাঠানোর মাধ্যম নেই: আগে ইমেল যাচাই করুন বা Telegram যুক্ত করুন; কোড SMS-এ আসে না।",
+    "fr": "Aucun canal d'envoi pour l'instant : vérifiez votre e-mail ou liez Telegram d'abord ; le code n'arrive pas par SMS."
+  },
+  "لا توجد قناة لإرسال رمز توثيق الجوال. وثّق بريدك أولاً أو اربط حساب تيليجرام ثم حاول مجدداً.": {
+    "en": "No channel to send the phone verification code. Verify your email or link Telegram, then try again.",
+    "ur": "موبائل تصدیقی کوڈ بھیجنے کا کوئی ذریعہ نہیں۔ ای میل تصدیق کریں یا Telegram منسلک کریں، پھر دوبارہ کوشش کریں۔",
+    "hi": "फ़ोन सत्यापन कोड भेजने का माध्यम नहीं। ईमेल सत्यापित करें या Telegram जोड़ें, फिर कोशिश करें।",
+    "bn": "ফোন যাচাইকরণ কোড পাঠানোর মাধ্যম নেই। ইমেল যাচাই করুন বা Telegram যুক্ত করুন, তারপর চেষ্টা করুন।",
+    "fr": "Aucun canal pour envoyer le code de vérification du téléphone. Vérifiez votre e-mail ou liez Telegram, puis réessayez."
+  },
+  "لا توجد وسيلة دخول مهيأة حالياً. حاول لاحقاً أو تواصل مع الدعم.": {
+    "en": "No sign-in method is configured right now. Try later or contact support.",
+    "ur": "فی الحال کوئی لاگ ان طریقہ ترتیب نہیں دیا گیا۔ بعد میں کوشش کریں یا سپورٹ سے رابطہ کریں۔",
+    "hi": "अभी कोई साइन-इन विधि कॉन्फ़िगर नहीं है। बाद में कोशिश करें या सहायता से संपर्क करें।",
+    "bn": "এখন কোনো সাইন-ইন পদ্ধতি কনফিগার করা নেই। পরে চেষ্টা করুন বা সহায়তায় যোগাযোগ করুন।",
+    "fr": "Aucune méthode de connexion n'est configurée. Réessayez plus tard ou contactez le support."
+  },
+  "لا يمكنك فصل آخر طريقة دخول في حسابك. اربط طريقة أخرى أولاً.": {
+    "en": "You cannot unlink your last sign-in method. Link another first.",
+    "ur": "آپ آخری لاگ ان طریقہ منقطع نہیں کر سکتے۔ پہلے دوسرا منسلک کریں۔",
+    "hi": "आप अंतिम साइन-इन विधि अलग नहीं कर सकते। पहले दूसरी जोड़ें।",
+    "bn": "শেষ সাইন-ইন পদ্ধতি বিচ্ছিন্ন করতে পারবেন না। আগে আরেকটি যুক্ত করুন।",
+    "fr": "Vous ne pouvez pas dissocier votre dernière méthode. Liez-en une autre d'abord."
+  },
+  "لا يوجد مستخدمون محظورون.": {
+    "en": "No blocked users.",
+    "ur": "کوئی مسدود صارف نہیں۔",
+    "hi": "कोई अवरुद्ध उपयोगकर्ता नहीं।",
+    "bn": "কোনো অবরুদ্ধ ব্যবহারকারী নেই।",
+    "fr": "Aucun utilisateur bloqué."
+  },
+  "لتغيير البريد نرسل رمز تأكيد إلى البريد الجديد، ولا يتم التغيير قبل إدخاله.": {
+    "en": "To change your email we send a confirmation code to the new address; nothing changes before you enter it.",
+    "ur": "ای میل تبدیل کرنے کے لیے ہم نئے پتے پر تصدیقی کوڈ بھیجتے ہیں؛ اسے درج کرنے سے پہلے کچھ نہیں بدلتا۔",
+    "hi": "ईमेल बदलने के लिए हम नए पते पर पुष्टि कोड भेजते हैं; दर्ज करने से पहले कुछ नहीं बदलता।",
+    "bn": "ইমেল বদলাতে নতুন ঠিকানায় নিশ্চিতকরণ কোড পাঠাই; দেওয়ার আগে কিছু বদলায় না।",
+    "fr": "Pour changer d'e-mail, nous envoyons un code à la nouvelle adresse ; rien ne change avant sa saisie."
+  },
+  "لربط بريد جديد استخدم قسم البريد أعلاه. ربط تيليجرام يتم من شاشة الدخول بنفس الحساب.": {
+    "en": "To link a new email use the email section above. Telegram linking happens from the sign-in screen with the same account.",
+    "ur": "نیا ای میل منسلک کرنے کے لیے اوپر ای میل حصہ استعمال کریں۔ Telegram منسلک کرنا اسی اکاؤنٹ سے لاگ ان اسکرین سے ہوتا ہے۔",
+    "hi": "नया ईमेल जोड़ने के लिए ऊपर ईमेल अनुभाग उपयोग करें। Telegram जोड़ना उसी खाते से साइन-इन स्क्रीन से होता है।",
+    "bn": "নতুন ইমেল যুক্ত করতে উপরের ইমেল অংশ ব্যবহার করুন। Telegram যুক্ত করা একই অ্যাকাউন্টে সাইন-ইন স্ক্রিন থেকে হয়।",
+    "fr": "Pour lier un nouvel e-mail, utilisez la section ci-dessus. La liaison Telegram se fait depuis l'écran de connexion avec le même compte."
+  },
+  "متابعة التصفح": {
+    "en": "Continue browsing",
+    "ur": "براؤزنگ جاری رکھیں",
+    "hi": "ब्राउज़िंग जारी रखें",
+    "bn": "ব্রাউজিং চালিয়ে যান",
+    "fr": "Continuer la navigation"
+  },
+  "محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.": {
+    "en": "Too many attempts. Wait a little, then try again.",
+    "ur": "بہت زیادہ کوششیں۔ تھوڑا انتظار کر کے دوبارہ کوشش کریں۔",
+    "hi": "बहुत प्रयास। थोड़ा प्रतीक्षा करके फिर कोशिश करें।",
+    "bn": "অনেক চেষ্টা হয়েছে। কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন।",
+    "fr": "Trop de tentatives. Attendez un peu, puis réessayez."
+  },
+  "من يرى حضورك (متصل الآن)": {
+    "en": "Who sees your presence (online now)",
+    "ur": "آپ کی موجودگی کون دیکھتا ہے (اب آن لائن)",
+    "hi": "आपकी उपस्थिति कौन देखता है (अभी ऑनलाइन)",
+    "bn": "আপনার উপস্থিতি কে দেখে (এখন অনলাইন)",
+    "fr": "Qui voit votre présence (en ligne)"
+  },
+  "نزّل ملفاً مقروءاً فيه بيانات حسابك وإعلاناتك ومحادثاتك.": {
+    "en": "Download a readable file with your account data, listings and conversations.",
+    "ur": "اپنے اکاؤنٹ ڈیٹا، اشتہارات اور گفتگوؤں والی قابل مطالعہ فائل ڈاؤن لوڈ کریں۔",
+    "hi": "अपने खाता डेटा, विज्ञापनों और वार्तालापों वाली पठनीय फ़ाइल डाउनलोड करें।",
+    "bn": "অ্যাকাউন্ট ডেটা, বিজ্ঞাপন ও কথোপকথনসহ পাঠযোগ্য ফাইল ডাউনলোড করুন।",
+    "fr": "Téléchargez un fichier lisible avec vos données, annonces et conversations."
+  },
+  "نسخ": {
+    "en": "Copy",
+    "ur": "نقل کریں",
+    "hi": "कॉपी करें",
+    "bn": "কপি করুন",
+    "fr": "Copier"
+  },
+  "نسخ الرموز": {
+    "en": "Copy codes",
+    "ur": "کوڈ نقل کریں",
+    "hi": "कोड कॉपी करें",
+    "bn": "কোড কপি করুন",
+    "fr": "Copier les codes"
+  },
+  "نسخة من بياناتي": {
+    "en": "A copy of my data",
+    "ur": "میرے ڈیٹا کی نقل",
+    "hi": "मेरे डेटा की प्रति",
+    "bn": "আমার ডেটার অনুলিপি",
+    "fr": "Une copie de mes données"
+  },
+  "نقل الحساب": {
+    "en": "Move account",
+    "ur": "اکاؤنٹ منتقل کریں",
+    "hi": "खाता स्थानांतरित करें",
+    "bn": "অ্যাকাউন্ট সরান",
+    "fr": "Déplacer le compte"
+  },
+  "نقل الحساب إلى دولة أخرى": {
+    "en": "Move account to another country",
+    "ur": "اکاؤنٹ دوسرے ملک منتقل کریں",
+    "hi": "खाता दूसरे देश में ले जाएँ",
+    "bn": "অ্যাকাউন্ট অন্য দেশে সরান",
+    "fr": "Déplacer le compte vers un autre pays"
+  },
+  "نقل حسابك إلى دولة أخرى يغيّر دولة حسابك، ويمسح مدينتك المحفوظة، وقد تحتاج لإعادة توثيق جوالك. متابعة؟": {
+    "en": "Moving your account changes its country, clears your saved city, and may require re-verifying your phone. Continue?",
+    "ur": "اکاؤنٹ منتقل کرنے سے اس کا ملک بدلتا ہے، محفوظ شہر مٹتا ہے، اور موبائل دوبارہ تصدیق درکار ہو سکتی ہے۔ جاری رکھیں؟",
+    "hi": "खाता स्थानांतरित करने से उसका देश बदलता है, सहेजा शहर मिटता है, और फ़ोन फिर सत्यापित करना पड़ सकता है। जारी रखें?",
+    "bn": "অ্যাকাউন্ট সরালে দেশ বদলায়, সংরক্ষিত শহর মুছে যায়, ফোন আবার যাচাই লাগতে পারে। চালিয়ে যাবেন?",
+    "fr": "Déplacer votre compte change son pays, efface votre ville enregistrée et peut exiger une nouvelle vérification du téléphone. Continuer ?"
+  },
+  "هذا البريد مسجل بالفعل. سجّل دخولك بدلاً من إنشاء حساب جديد.": {
+    "en": "This email is already registered. Sign in instead of creating a new account.",
+    "ur": "یہ ای میل پہلے سے رجسٹرڈ ہے۔ نیا اکاؤنٹ بنانے کے بجائے لاگ ان کریں۔",
+    "hi": "यह ईमेल पहले से पंजीकृत है। नया खाता बनाने के बजाय साइन इन करें।",
+    "bn": "এই ইমেল ইতিমধ্যে নিবন্ধিত। নতুন অ্যাকাউন্টের বদলে সাইন ইন করুন।",
+    "fr": "Cet e-mail est déjà enregistré. Connectez-vous au lieu de créer un compte."
+  },
+  "هذا الحساب غير نشط حالياً. تواصل مع الدعم.": {
+    "en": "This account is currently inactive. Contact support.",
+    "ur": "یہ اکاؤنٹ فی الحال غیر فعال ہے۔ سپورٹ سے رابطہ کریں۔",
+    "hi": "यह खाता अभी निष्क्रिय है। सहायता से संपर्क करें।",
+    "bn": "এই অ্যাকাউন্ট এখন নিষ্ক্রিয়। সহায়তায় যোগাযোগ করুন।",
+    "fr": "Ce compte est actuellement inactif. Contactez le support."
+  },
+  "هذا الحساب محظور. تواصل مع الدعم إن كنت ترى أن هذا خطأ.": {
+    "en": "This account is banned. Contact support if you believe this is a mistake.",
+    "ur": "یہ اکاؤنٹ مسدود ہے۔ اگر آپ سمجھتے ہیں یہ غلطی ہے تو سپورٹ سے رابطہ کریں۔",
+    "hi": "यह खाता प्रतिबंधित है। यदि यह गलती लगे तो सहायता से संपर्क करें।",
+    "bn": "এই অ্যাকাউন্ট নিষিদ্ধ। ভুল মনে হলে সহায়তায় যোগাযোগ করুন।",
+    "fr": "Ce compte est banni. Contactez le support si vous pensez à une erreur."
+  },
+  "هذا الحقل غير قابل للتعديل من هنا.": {
+    "en": "This field cannot be edited here.",
+    "ur": "یہ خانہ یہاں سے تبدیل نہیں ہو سکتا۔",
+    "hi": "यह फ़ील्ड यहाँ से संपादित नहीं हो सकता।",
+    "bn": "এই ক্ষেত্র এখান থেকে সম্পাদনা করা যায় না।",
+    "fr": "Ce champ ne peut pas être modifié ici."
+  },
+  "هذا الرمز استُخدم من قبل. اطلب رمزاً جديداً.": {
+    "en": "This code was already used. Request a new code.",
+    "ur": "یہ کوڈ پہلے استعمال ہو چکا ہے۔ نیا کوڈ مانگیں۔",
+    "hi": "यह कोड पहले उपयोग हो चुका है। नया कोड माँगें।",
+    "bn": "এই কোড আগে ব্যবহৃত হয়েছে। নতুন কোড চান।",
+    "fr": "Ce code a déjà été utilisé. Demandez-en un nouveau."
+  },
+  "هذا هو بريدك الحالي بالفعل.": {
+    "en": "This is already your current email.",
+    "ur": "یہ پہلے سے آپ کا موجودہ ای میل ہے۔",
+    "hi": "यह पहले से आपका वर्तमान ईमेल है।",
+    "bn": "এটি ইতিমধ্যে আপনার বর্তমান ইমেল।",
+    "fr": "C'est déjà votre e-mail actuel."
+  },
+  "هذه الجلسة غير موجودة أو منتهية بالفعل.": {
+    "en": "This session does not exist or has already ended.",
+    "ur": "یہ سیشن موجود نہیں یا پہلے ختم ہو چکا ہے۔",
+    "hi": "यह सत्र मौजूद नहीं या पहले समाप्त हो चुका है।",
+    "bn": "এই সেশন নেই বা ইতিমধ্যে শেষ হয়েছে।",
+    "fr": "Cette session n'existe pas ou est déjà terminée."
+  },
+  "هذه الدولة غير مدعومة حالياً.": {
+    "en": "This country is not supported right now.",
+    "ur": "یہ ملک فی الحال معاون نہیں ہے۔",
+    "hi": "यह देश अभी समर्थित नहीं है।",
+    "bn": "এই দেশ এখন সমর্থিত নয়।",
+    "fr": "Ce pays n'est pas pris en charge pour le moment."
+  },
+  "هذه الدولة غير مهيأة بعد. اختر دولة أخرى أو حاول لاحقاً.": {
+    "en": "This country is not set up yet. Choose another country or try later.",
+    "ur": "یہ ملک ابھی ترتیب نہیں دیا گیا۔ دوسرا ملک چنیں یا بعد میں کوشش کریں۔",
+    "hi": "यह देश अभी सेट नहीं है। दूसरा देश चुनें या बाद में कोशिश करें।",
+    "bn": "এই দেশ এখনো সেটআপ হয়নি। অন্য দেশ বেছে নিন বা পরে চেষ্টা করুন।",
+    "fr": "Ce pays n'est pas encore configuré. Choisissez-en un autre ou réessayez plus tard."
+  },
+  "هذه اللغة غير مدعومة حالياً.": {
+    "en": "This language is not supported right now.",
+    "ur": "یہ زبان فی الحال معاون نہیں ہے۔",
+    "hi": "यह भाषा अभी समर्थित नहीं है।",
+    "bn": "এই ভাষা এখন সমর্থিত নয়।",
+    "fr": "Cette langue n'est pas prise en charge pour le moment."
+  },
+  "و": {
+    "en": "and",
+    "ur": "اور",
+    "hi": "और",
+    "bn": "এবং",
+    "fr": "et"
+  },
+  "وسيلة التواصل هذه مرتبطة بحساب آخر بالفعل.": {
+    "en": "This contact method is already linked to another account.",
+    "ur": "یہ رابطہ طریقہ پہلے سے کسی اور اکاؤنٹ سے منسلک ہے۔",
+    "hi": "यह संपर्क विधि पहले से दूसरे खाते से जुड़ी है।",
+    "bn": "এই যোগাযোগ পদ্ধতি ইতিমধ্যে অন্য অ্যাকাউন্টে যুক্ত।",
+    "fr": "Ce moyen de contact est déjà lié à un autre compte."
+  },
+  "وسيلة الدخول هذه غير مهيأة على الخادم حالياً. جرّب وسيلة أخرى.": {
+    "en": "This sign-in method is not configured on the server right now. Try another method.",
+    "ur": "یہ لاگ ان طریقہ فی الحال سرور پر ترتیب نہیں دیا گیا۔ دوسرا طریقہ آزمائیں۔",
+    "hi": "यह साइन-इन विधि अभी सर्वर पर कॉन्फ़िगर नहीं है। दूसरी विधि आज़माएँ।",
+    "bn": "এই সাইন-ইন পদ্ধতি এখন সার্ভারে কনফিগার করা নেই। অন্য পদ্ধতি নিন।",
+    "fr": "Cette méthode de connexion n'est pas configurée sur le serveur. Essayez-en une autre."
+  },
+  "يبدو أن الاتصال غير متاح حالياً. لم يتم تسجيل خروجك؛ تحقق من اتصالك ثم حاول مجدداً.": {
+    "en": "Connection seems unavailable right now. You have not been signed out; check your connection and try again.",
+    "ur": "فی الحال کنکشن دستیاب نہیں لگتا۔ آپ لاگ آؤٹ نہیں ہوئے؛ اپنا کنکشن چیک کر کے دوبارہ کوشش کریں۔",
+    "hi": "अभी कनेक्शन उपलब्ध नहीं लगता। आप साइन आउट नहीं हुए; कनेक्शन जाँचकर फिर कोशिश करें।",
+    "bn": "এখন সংযোগ পাওয়া যাচ্ছে না। আপনি সাইন আউট হননি; সংযোগ যাচাই করে আবার চেষ্টা করুন।",
+    "fr": "La connexion semble indisponible. Vous n'avez pas été déconnecté ; vérifiez votre connexion et réessayez."
+  },
+  "يلزم الموافقة على الشروط وسياسة الخصوصية لإنشاء الحساب.": {
+    "en": "You must agree to the terms and privacy policy to create an account.",
+    "ur": "اکاؤنٹ بنانے کے لیے شرائط اور رازداری پالیسی سے اتفاق ضروری ہے۔",
+    "hi": "खाता बनाने के लिए शर्तों और गोपनीयता नीति से सहमति आवश्यक है।",
+    "bn": "অ্যাকাউন্ট খুলতে শর্তাবলী ও গোপনীয়তা নীতিতে সম্মতি আবশ্যক।",
+    "fr": "Vous devez accepter les conditions et la politique de confidentialité pour créer un compte."
+  },
+  "يلزم تأكيد صريح قبل تنفيذ هذا الإجراء.": {
+    "en": "Explicit confirmation is required before this action.",
+    "ur": "اس عمل سے پہلے واضح تصدیق ضروری ہے۔",
+    "hi": "इस कार्य से पहले स्पष्ट पुष्टि आवश्यक है।",
+    "bn": "এই কাজের আগে স্পষ্ট নিশ্চিতকরণ আবশ্যক।",
+    "fr": "Une confirmation explicite est requise avant cette action."
+  },
+  "يلزم تأكيد هويتك قبل هذا التغيير.": {
+    "en": "You must confirm your identity before this change.",
+    "ur": "اس تبدیلی سے پہلے اپنی شناخت تصدیق کرنا ضروری ہے۔",
+    "hi": "इस बदलाव से पहले अपनी पहचान पुष्ट करना आवश्यक है।",
+    "bn": "এই পরিবর্তনের আগে পরিচয় নিশ্চিত করা আবশ্যক।",
+    "fr": "Vous devez confirmer votre identité avant ce changement."
+  },
+  "يلزم تفعيل التحقق بخطوتين أولاً.": {
+    "en": "Two-step verification must be enabled first.",
+    "ur": "پہلے دو مرحلہ تصدیق فعال کرنا ضروری ہے۔",
+    "hi": "पहले दो-चरण सत्यापन सक्षम करना आवश्यक है।",
+    "bn": "আগে দুই-ধাপ যাচাইকরণ চালু করা আবশ্যক।",
+    "fr": "La vérification en deux étapes doit d'abord être activée."
+  },
+  "يُحفظ هذا الاختيار في حسابك ويظهر على كل أجهزتك.": {
+    "en": "This choice is saved to your account and appears on all your devices.",
+    "ur": "یہ انتخاب آپ کے اکاؤنٹ میں محفوظ ہوتا ہے اور تمام ڈیوائسز پر ظاہر ہوتا ہے۔",
+    "hi": "यह चुनाव आपके खाते में सहेजा जाता है और सभी डिवाइसों पर दिखता है।",
+    "bn": "এই পছন্দ অ্যাকাউন্টে সংরক্ষিত হয় ও সব ডিভাইসে দেখা যায়।",
+    "fr": "Ce choix est enregistré sur votre compte et visible sur tous vos appareils."
+  },
+  "يُعطَّل حسابك فوراً وتُنهى جلساتك، ثم تُحذف بياناتك الشخصية وإعلاناتك وصورك نهائياً بعد نافذة إلغاء مدتها 48 ساعة. قد تبقى سجلات محدودة يفرضها القانون. نزّل نسخة بياناتك أولاً إن أردت الاحتفاظ بها.": {
+    "en": "Your account is disabled immediately and sessions ended, then your personal data, listings and photos are permanently deleted after a 48-hour cancel window. Limited records required by law may remain. Download your data first if you want to keep it.",
+    "ur": "آپ کا اکاؤنٹ فوراً غیر فعال اور سیشن ختم ہوں گے، پھر 48 گھنٹے منسوخی مدت کے بعد آپ کا ذاتی ڈیٹا، اشتہارات اور تصاویر مستقل حذف ہوں گے۔ قانون کے تقاضے والے محدود ریکارڈ رہ سکتے ہیں۔ رکھنا چاہیں تو پہلے ڈیٹا ڈاؤن لوڈ کریں۔",
+    "hi": "आपका खाता तुरंत अक्षम और सत्र समाप्त होंगे, फिर 48 घंटे रद्द अवधि के बाद आपका व्यक्तिगत डेटा, विज्ञापन और फोटो स्थायी हटाए जाएँगे। कानून द्वारा आवश्यक सीमित रिकॉर्ड रह सकते हैं। रखना चाहें तो पहले डेटा डाउनलोड करें।",
+    "bn": "অ্যাকাউন্ট সঙ্গে সঙ্গে নিষ্ক্রিয় ও সেশন শেষ হবে, তারপর 48 ঘণ্টা বাতিলের সময়ের পর ব্যক্তিগত ডেটা, বিজ্ঞাপন ও ছবি স্থায়ীভাবে মুছে যাবে। আইনে প্রয়োজনীয় সীমিত রেকর্ড থাকতে পারে। রাখতে চাইলে আগে ডেটা ডাউনলোড করুন।",
+    "fr": "Votre compte est désactivé immédiatement et les sessions terminées, puis vos données personnelles, annonces et photos sont supprimées définitivement après un délai d'annulation de 48 heures. Des registres limités exigés par la loi peuvent subsister. Téléchargez vos données d'abord si vous voulez les garder."
+  },
+  " الرئيسية": {
+    "en": " Home",
+    "ur": " ہوم",
+    "hi": " होम",
+    "bn": " হোম",
+    "fr": " Accueil"
+  },
+  " العودة": {
+    "en": " Back",
+    "ur": " واپس",
+    "hi": " वापस",
+    "bn": " ফিরে যান",
+    "fr": " Retour"
+  },
+  " حدد الموقع": {
+    "en": " Set location",
+    "ur": " مقام منتخب کریں",
+    "hi": " स्थान चुनें",
+    "bn": " অবস্থান নির্ধারণ করুন",
+    "fr": " Définir le lieu"
+  },
+  "المزادات النشطة ": {
+    "en": "Active auctions ",
+    "ur": "فعال نیلامیاں ",
+    "hi": "सक्रिय नीलामी ",
+    "bn": "সক্রিয় নিলাম ",
+    "fr": "Enchères actives "
+  },
+  "كلمة محظورة: ": {
+    "en": "Blocked word: ",
+    "ur": "ممنوع لفظ: ",
+    "hi": "प्रतिबंधित शब्द: ",
+    "bn": "নিষিদ্ধ শব্দ: ",
+    "fr": "Mot interdit : "
+  },
+  "للتثبيت على iPhone أو iPad، افتح زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية». ": {
+    "en": "To install on iPhone or iPad, open the Share button in Safari then choose “Add to Home Screen”. ",
+    "ur": "iPhone یا iPad پر انسٹال کرنے کے لیے Safari میں شیئر بٹن کھولیں پھر «ہوم اسکرین میں شامل کریں» منتخب کریں۔ ",
+    "hi": "iPhone या iPad पर इंस्टॉल करने के लिए Safari में शेयर बटन खोलें फिर «होम स्क्रीन में जोड़ें» चुनें। ",
+    "bn": "iPhone বা iPad-এ ইনস্টল করতে Safari-তে শেয়ার বোতাম খুলে «হোম স্ক্রিনে যোগ করুন» বেছে নিন। ",
+    "fr": "Pour installer sur iPhone ou iPad, ouvrez le bouton Partager dans Safari puis choisissez « Sur l'écran d'accueil ». "
+  },
+  "مبلغ المزايدة ": {
+    "en": "Bid amount ",
+    "ur": "بولی کی رقم ",
+    "hi": "बोली राशि ",
+    "bn": "বিডের পরিমাণ ",
+    "fr": "Montant de l'enchère "
+  },
+  "❌ تعذّر الإرسال: ": {
+    "en": "❌ Could not send: ",
+    "ur": "❌ بھیجا نہیں جا سکا: ",
+    "hi": "❌ भेजा नहीं जा सका: ",
+    "bn": "❌ পাঠানো যায়নি: ",
+    "fr": "❌ Envoi impossible : "
+  },
+  "❌ تعذّر التفعيل: ": {
+    "en": "❌ Could not activate: ",
+    "ur": "❌ فعال نہیں ہو سکا: ",
+    "hi": "❌ सक्रिय नहीं हो सका: ",
+    "bn": "❌ সক্রিয় করা যায়নি: ",
+    "fr": "❌ Activation impossible : "
+  },
+  "تغيير البريد غير مفعّل حالياً على الخادم.": {
+    "en": "Changing your email is not enabled on the server right now.",
+    "ur": "سرور پر اس وقت ای میل تبدیل کرنا فعال نہیں ہے۔",
+    "hi": "सर्वर पर अभी ईमेल बदलना सक्षम नहीं है।",
+    "bn": "সার্ভারে এখন ইমেল পরিবর্তন সক্রিয় নয়।",
+    "fr": "Le changement d'e-mail n'est pas activé sur le serveur pour le moment."
+  },
+  "تغيير البريد غير مفعّل حاليًا على الخادم.": {
+    "en": "Changing your email is not enabled on the server right now.",
+    "ur": "سرور پر اس وقت ای میل تبدیل کرنا فعال نہیں ہے۔",
+    "hi": "सर्वर पर अभी ईमेल बदलना सक्षम नहीं है।",
+    "bn": "সার্ভারে এখন ইমেল পরিবর্তন সক্রিয় নয়।",
+    "fr": "Le changement d'e-mail n'est pas activé sur le serveur pour le moment."
+  },
+  "كود الدعوة غير صحيح؛ اتركه فارغاً أو أدخل الكود كاملاً.": {
+    "en": "The invite code is not valid; leave it empty or enter the full code.",
+    "ur": "دعوتی کوڈ درست نہیں ہے؛ اسے خالی چھوڑیں یا مکمل کوڈ درج کریں۔",
+    "hi": "आमंत्रण कोड मान्य नहीं है; इसे खाली छोड़ें या पूरा कोड दर्ज करें।",
+    "bn": "আমন্ত্রণ কোডটি সঠিক নয়; খালি রাখুন বা সম্পূর্ণ কোড দিন।",
+    "fr": "Le code d'invitation n'est pas valide ; laissez-le vide ou saisissez le code complet."
+  },
+  "كود الإحالة غير صحيح؛ اتركه فارغًا أو أدخل الكود كاملًا.": {
+    "en": "The referral code is not valid; leave it empty or enter the full code.",
+    "ur": "ریفرل کوڈ درست نہیں ہے؛ اسے خالی چھوڑیں یا مکمل کوڈ درج کریں۔",
+    "hi": "रेफ़रल कोड मान्य नहीं है; इसे खाली छोड़ें या पूरा कोड दर्ज करें।",
+    "bn": "রেফারেল কোডটি সঠিক নয়; খালি রাখুন বা সম্পূর্ণ কোড দিন।",
+    "fr": "Le code de parrainage n'est pas valide ; laissez-le vide ou saisissez le code complet."
+  },
+  "إلغاء طلب حذف الحساب": {
+    "en": "Cancel account deletion request",
+    "ur": "اکاؤنٹ حذف کرنے کی درخواست منسوخ کریں",
+    "hi": "खाता हटाने का अनुरोध रद्द करें",
+    "bn": "অ্যাকাউন্ট মুছে ফেলার অনুরোধ বাতিল করুন",
+    "fr": "Annuler la demande de suppression du compte"
+  },
+  "تأكيد حذف الحساب": {
+    "en": "Confirm account deletion",
+    "ur": "اکاؤنٹ حذف کرنے کی تصدیق کریں",
+    "hi": "खाता हटाने की पुष्टि करें",
+    "bn": "অ্যাকাউন্ট মুছে ফেলা নিশ্চিত করুন",
+    "fr": "Confirmer la suppression du compte"
+  },
+  "اضغط الزر لإلغاء طلب الحذف واستعادة حسابك.": {
+    "en": "Press the button to cancel the deletion request and restore your account.",
+    "ur": "حذف کی درخواست منسوخ کرنے اور اپنا اکاؤنٹ بحال کرنے کے لیے بٹن دبائیں۔",
+    "hi": "हटाने का अनुरोध रद्द करने और अपना खाता बहाल करने के लिए बटन दबाएँ।",
+    "bn": "মুছে ফেলার অনুরোধ বাতিল করে অ্যাকাউন্ট ফিরে পেতে বোতামটি চাপুন।",
+    "fr": "Appuyez sur le bouton pour annuler la demande de suppression et restaurer votre compte."
+  },
+  "اضغط الزر لتأكيد حذف حسابك. يمكنك الإلغاء خلال 48 ساعة.": {
+    "en": "Press the button to confirm deleting your account. You can cancel within 48 hours.",
+    "ur": "اپنا اکاؤنٹ حذف کرنے کی تصدیق کے لیے بٹن دبائیں۔ آپ 48 گھنٹوں کے اندر منسوخ کر سکتے ہیں۔",
+    "hi": "अपना खाता हटाने की पुष्टि के लिए बटन दबाएँ। आप 48 घंटों के भीतर रद्द कर सकते हैं।",
+    "bn": "অ্যাকাউন্ট মুছে ফেলা নিশ্চিত করতে বোতামটি চাপুন। 48 ঘণ্টার মধ্যে বাতিল করতে পারবেন।",
+    "fr": "Appuyez sur le bouton pour confirmer la suppression de votre compte. Vous pouvez annuler sous 48 heures."
+  },
+  "تعذر تنفيذ الطلب": {
+    "en": "Could not complete the request",
+    "ur": "درخواست مکمل نہیں ہو سکی",
+    "hi": "अनुरोध पूरा नहीं हो सका",
+    "bn": "অনুরোধটি সম্পন্ন করা যায়নি",
+    "fr": "Impossible d'exécuter la demande"
+  },
+  "تم إلغاء طلب الحذف؛ حسابك باقٍ. سجّل الدخول من جديد.": {
+    "en": "Deletion request cancelled; your account remains. Sign in again.",
+    "ur": "حذف کی درخواست منسوخ ہو گئی؛ آپ کا اکاؤنٹ برقرار ہے۔ دوبارہ سائن ان کریں۔",
+    "hi": "हटाने का अनुरोध रद्द हो गया; आपका खाता बना रहेगा। फिर से साइन इन करें।",
+    "bn": "মুছে ফেলার অনুরোধ বাতিল হয়েছে; আপনার অ্যাকাউন্ট থাকবে। আবার সাইন ইন করুন।",
+    "fr": "Demande de suppression annulée ; votre compte est conservé. Reconnectez-vous."
+  },
+  "تأكيد الحذف": {
+    "en": "Confirm deletion",
+    "ur": "حذف کرنے کی تصدیق کریں",
+    "hi": "हटाने की पुष्टि करें",
+    "bn": "মুছে ফেলা নিশ্চিত করুন",
+    "fr": "Confirmer la suppression"
+  },
+  "أرسلنا رمز إعادة التأكيد. أدخله ثم أكّد الحذف.": {
+    "en": "We sent a re-confirmation code. Enter it, then confirm deletion.",
+    "ur": "ہم نے دوبارہ تصدیق کا کوڈ بھیجا ہے۔ اسے درج کریں، پھر حذف کی تصدیق کریں۔",
+    "hi": "हमने पुनः पुष्टि कोड भेजा है। इसे दर्ज करें, फिर हटाने की पुष्टि करें।",
+    "bn": "আমরা পুনরায় নিশ্চিতকরণ কোড পাঠিয়েছি। এটি লিখুন, তারপর মুছে ফেলার বিষয়টি নিশ্চিত করুন।",
+    "fr": "Nous avons envoyé un code de reconfirmation. Saisissez-le, puis confirmez la suppression."
+  },
+  "أرسلنا رمز تأكيد الحذف إلى بريدك المؤكد. أدخله ثم أكّد الحذف.": {
+    "en": "We sent a deletion confirmation code to your verified email. Enter it, then confirm deletion.",
+    "ur": "ہم نے آپ کے تصدیق شدہ ای میل پر حذف کی تصدیق کا کوڈ بھیجا ہے۔ اسے درج کریں، پھر حذف کی تصدیق کریں۔",
+    "hi": "हमने आपके सत्यापित ईमेल पर हटाने की पुष्टि का कोड भेजा है। इसे दर्ज करें, फिर हटाने की पुष्टि करें।",
+    "bn": "আমরা আপনার যাচাই করা ইমেলে মুছে ফেলার নিশ্চিতকরণ কোড পাঠিয়েছি। এটি লিখুন, তারপর মুছে ফেলার বিষয়টি নিশ্চিত করুন।",
+    "fr": "Nous avons envoyé un code de confirmation de suppression à votre e-mail vérifié. Saisissez-le, puis confirmez la suppression."
+  },
+  "أرسلنا رابط تأكيد الحذف إلى بريدك المؤكد. افتحه وأكّد الحذف من هناك.": {
+    "en": "We sent a deletion confirmation link to your verified email. Open it and confirm deletion there.",
+    "ur": "ہم نے آپ کے تصدیق شدہ ای میل پر حذف کی تصدیق کا لنک بھیجا ہے۔ اسے کھولیں اور وہیں حذف کی تصدیق کریں۔",
+    "hi": "हमने आपके सत्यापित ईमेल पर हटाने की पुष्टि का लिंक भेजा है। इसे खोलें और वहाँ हटाने की पुष्टि करें।",
+    "bn": "আমরা আপনার যাচাই করা ইমেলে মুছে ফেলার নিশ্চিতকরণ লিঙ্ক পাঠিয়েছি। এটি খুলুন এবং সেখানে মুছে ফেলার বিষয়টি নিশ্চিত করুন।",
+    "fr": "Nous avons envoyé un lien de confirmation de suppression à votre e-mail vérifié. Ouvrez-le et confirmez la suppression là-bas."
+  },
+  "إعادة تأكيد الهوية غير صحيحة. تحقق وحاول مرة أخرى.": {
+    "en": "Identity re-confirmation is incorrect. Check and try again.",
+    "ur": "شناخت کی دوبارہ تصدیق غلط ہے۔ جانچیں اور دوبارہ کوشش کریں۔",
+    "hi": "पहचान की पुनः पुष्टि गलत है। जाँच करें और फिर प्रयास करें।",
+    "bn": "পরিচয় পুনরায় নিশ্চিতকরণ ভুল। যাচাই করে আবার চেষ্টা করুন।",
+    "fr": "La reconfirmation d'identité est incorrecte. Vérifiez et réessayez."
+  },
+  "لا توجد وسيلة لإعادة تأكيد هويتك. وثّق بريدك أو اربط وسيلة دخول أولاً.": {
+    "en": "There is no way to re-confirm your identity. Verify your email or link a sign-in method first.",
+    "ur": "آپ کی شناخت کی دوبارہ تصدیق کا کوئی طریقہ نہیں ہے۔ پہلے اپنا ای میل تصدیق کریں یا سائن ان کا طریقہ منسلک کریں۔",
+    "hi": "आपकी पहचान की पुनः पुष्टि का कोई तरीका नहीं है। पहले अपना ईमेल सत्यापित करें या साइन-इन विधि जोड़ें।",
+    "bn": "আপনার পরিচয় পুনরায় নিশ্চিত করার কোনো উপায় নেই। প্রথমে আপনার ইমেল যাচাই করুন বা সাইন-ইন পদ্ধতি যুক্ত করুন।",
+    "fr": "Il n'y a aucun moyen de reconfirmer votre identité. Vérifiez d'abord votre e-mail ou liez une méthode de connexion."
+  },
+  "إرسال رمز إعادة التأكيد": {
+    "en": "Send re-confirmation code",
+    "ur": "دوبارہ تصدیق کا کوڈ بھیجیں",
+    "hi": "पुनः पुष्टि कोड भेजें",
+    "bn": "পুনরায় নিশ্চিতকরণ কোড পাঠান",
+    "fr": "Envoyer le code de reconfirmation"
+  },
+  "أعد تأكيد هويتك قبل الحذف؛ وسيلة واحدة تكفي.": {
+    "en": "Re-confirm your identity before deletion; one method is enough.",
+    "ur": "حذف سے پہلے اپنی شناخت کی دوبارہ تصدیق کریں؛ ایک طریقہ کافی ہے۔",
+    "hi": "हटाने से पहले अपनी पहचान की पुनः पुष्टि करें; एक विधि पर्याप्त है।",
+    "bn": "মুছে ফেলার আগে আপনার পরিচয় পুনরায় নিশ্চিত করুন; একটি পদ্ধতিই যথেষ্ট।",
+    "fr": "Reconfirmez votre identité avant la suppression ; une seule méthode suffit."
+  },
+  "يلزم تأكيد هويتك قبل هذا الإجراء.": {
+    "en": "You must confirm your identity before this action.",
+    "ur": "اس کارروائی سے پہلے آپ کو اپنی شناخت کی تصدیق کرنا ہوگی۔",
+    "hi": "इस क्रिया से पहले आपको अपनी पहचान की पुष्टि करनी होगी।",
+    "bn": "এই কাজের আগে আপনাকে আপনার পরিচয় নিশ্চিত করতে হবে।",
+    "fr": "Vous devez confirmer votre identité avant cette action."
+  },
+  "إبلاغ عن تعليق": {
+    "en": "Report a comment",
+    "ur": "تبصرے کی رپورٹ کریں",
+    "hi": "टिप्पणी की रिपोर्ट करें",
+    "bn": "মন্তব্য রিপোর্ট করুন",
+    "fr": "Signaler un commentaire"
+  },
+  "استئنافات الإعلانات": {
+    "en": "Listing appeals",
+    "ur": "اشتہارات کی اپیلیں",
+    "hi": "विज्ञापन अपीलें",
+    "bn": "বিজ্ঞাপনের আপিল",
+    "fr": "Appels d'annonces"
+  },
+  "استئنافات حظر الشات": {
+    "en": "Chat-block appeals",
+    "ur": "چیٹ بلاک اپیلیں",
+    "hi": "चैट ब्लॉक अपीलें",
+    "bn": "চ্যাট ব্লক আপিল",
+    "fr": "Appels de blocage du chat"
+  },
+  "الإبلاغ عن المستخدم": {
+    "en": "Report user",
+    "ur": "صارف کی رپورٹ کریں",
+    "hi": "उपयोगकर्ता की रिपोर्ट करें",
+    "bn": "ব্যবহারকারীকে রিপোর্ট করুন",
+    "fr": "Signaler l'utilisateur"
+  },
+  "الاستئنافات": {
+    "en": "Appeals",
+    "ur": "اپیلیں",
+    "hi": "अपीलें",
+    "bn": "আপিলসমূহ",
+    "fr": "Appels"
+  },
+  "تعليق": {
+    "en": "Comment",
+    "ur": "تبصرہ",
+    "hi": "टिप्पणी",
+    "bn": "মন্তব্য",
+    "fr": "Commentaire"
+  },
+  "سبب": {
+    "en": "Reason",
+    "ur": "وجہ",
+    "hi": "कारण",
+    "bn": "কারণ",
+    "fr": "Raison"
+  },
+  "سبب الحظر": {
+    "en": "Ban reason",
+    "ur": "پابندی کی وجہ",
+    "hi": "प्रतिबंध का कारण",
+    "bn": "নিষেধাজ্ঞার কারণ",
+    "fr": "Motif du bannissement"
+  },
+  "سبب الحظر مطلوب": {
+    "en": "Ban reason is required",
+    "ur": "پابندی کی وجہ ضروری ہے",
+    "hi": "प्रतिबंध का कारण आवश्यक है",
+    "bn": "নিষেধাজ্ঞার কারণ আবশ্যক",
+    "fr": "Le motif du bannissement est requis"
+  },
+  "سبب القرار": {
+    "en": "Decision reason",
+    "ur": "فیصلے کی وجہ",
+    "hi": "निर्णय का कारण",
+    "bn": "সিদ্ধান্তের কারণ",
+    "fr": "Motif de la décision"
+  },
+  "سبب القرار مطلوب": {
+    "en": "Decision reason is required",
+    "ur": "فیصلے کی وجہ ضروری ہے",
+    "hi": "निर्णय का कारण आवश्यक है",
+    "bn": "সিদ্ধান্তের কারণ আবশ্যক",
+    "fr": "Le motif de la décision est requis"
+  },
+  "قبول الاستئناف": {
+    "en": "Approve appeal",
+    "ur": "اپیل منظور کریں",
+    "hi": "अपील स्वीकृत करें",
+    "bn": "আপিল অনুমোদন করুন",
+    "fr": "Approuver l'appel"
+  },
+  "محتوى غير لائق": {
+    "en": "Inappropriate content",
+    "ur": "نامناسب مواد",
+    "hi": "अनुचित सामग्री",
+    "bn": "অনুপযুক্ত বিষয়বস্তু",
+    "fr": "Contenu inapproprié"
+  },
+  "رفع حظر الحساب أيضاً عند القبول": {
+    "en": "Also lift the account ban on approval",
+    "ur": "قبولیت پر اکاؤنٹ کی پابندی بھی ختم کریں",
+    "hi": "स्वीकृति पर खाता प्रतिबंध भी हटाएँ",
+    "bn": "অনুমোদনে অ্যাকাউন্টের নিষেধাজ্ঞাও তুলুন",
+    "fr": "Lever aussi le bannissement du compte en cas d'approbation"
+  },
   "{done} من {total} خطوات مكتملة": {
     "en": "{done} of {total} steps done",
     "ur": "{total} میں سے {done} مراحل مکمل",
@@ -26941,13 +28460,6 @@
     "hi": "समाप्ति:",
     "bn": "মেয়াদ শেষ:",
     "fr": "Expiration :"
-  },
-  "الخصوصية": {
-    "en": "Privacy",
-    "ur": "رازداری",
-    "hi": "गोपनीयता",
-    "bn": "গোপনীয়তা",
-    "fr": "Confidentialité"
   },
   "الهوية الرسمية: غير مؤكدة — توثيق المستندات الرسمية محجوب قانونيًا حاليًا، فلا تُطلب منك وثيقة ولا صورة سيلفي": {
     "en": "Official identity: not confirmed — official document verification is legally blocked for now, so no document or selfie is asked of you",

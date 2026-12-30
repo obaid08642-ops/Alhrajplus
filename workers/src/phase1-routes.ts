@@ -20,7 +20,7 @@ import {
   createD1Store, authenticate, issueSession, handleRefresh, handleLogout,
   handleLogoutAll, handleListSessions, handleRevokeSession, handleGetMe,
   handleUpdateProfile, handleLinkContact, handleListIdentities,
-  handleUnlinkIdentity, handleRequestAccountDeletion,
+  handleUnlinkIdentity,
   presentMe, type SessionAccountDeps, type HandlerResult, type UserRow,
 } from './session-account.mjs';
 import {
@@ -31,7 +31,8 @@ import {
 } from './mfa.mjs';
 import { mfaGateResponse, mfaGateBody, handleMfaLoginVerify } from './mfa-gate.ts';
 import { adminMfaRequired } from './admin-gate.ts';
-import { verifyOtpChallenge } from './auth.mjs';
+import { verifyOtpChallenge, maskDestination, PASSWORD_POLICY } from './auth.mjs';
+import { cookieValue, ACCESS_COOKIE } from './auth-cookies.mjs';
 
 type Body = Record<string, unknown>;
 // --- Malformed-input containment helpers (2026-12-22 hardening) ---
@@ -257,7 +258,7 @@ function deps(env: Env): SessionAccountDeps | null {
     // Link-contact OTP consumption (purpose verify_contact), atomic
     // single-use with the same attempt accounting as login OTP.
     consumeOtpChallenge: async ({ channel, destination, code, purpose, nowMs }) => {
-      if (channel !== 'email') return { ok: false, reason: 'provider_not_configured' };
+      if (channel !== 'email' && channel !== 'telegram') return { ok: false, reason: 'provider_not_configured' };
       const row = await db
         .prepare(
           'SELECT id, channel, destination, purpose, code_hash, attempts, max_attempts, expires_at, consumed_at ' +
@@ -625,6 +626,7 @@ async function handleMfa(
       return errorJson(409, 'already_enabled', 'already_enabled');
     }
     return jsonNoStore({ secret: r.secretBase32, otpauth_uri: r.otpauthUri,
+      otpauth_url: r.otpauthUri,
       expires_in: Math.round(MFA_PENDING_TTL_MS / 1000) });
   }
   const recoveryRaw: unknown = await db.prepare(
@@ -853,7 +855,7 @@ async function externalPassword(env: Env, action: string, email: string, passwor
     return isRow(body) && body.ok === true;
   } catch { return null; }
 }
-async function mintAuthToken(env: Env, userId: string, purpose: string): Promise<string> {
+async function mintAuthToken(env: Env, userId: string, purpose: string, ttlMs = 3600000): Promise<string> {
   const token = [...crypto.getRandomValues(new Uint8Array(32))]
     .map((b) => b.toString(16).padStart(2, '0')).join('');
   if (!cleanId(userId)) fail(500, 'internal_error');
@@ -864,7 +866,7 @@ async function mintAuthToken(env: Env, userId: string, purpose: string): Promise
   if (metaChanges(prior) === null) fail(500, 'internal_error');
   requireChanges(await env.DB!.prepare(
     'INSERT INTO auth_tokens (id,user_id,purpose,token_hash,expires_at,consumed_at,created_at) VALUES (?,?,?,?,?,NULL,?)',
-  ).bind(crypto.randomUUID(), userId, purpose, await sha256Hex(token), now + 3600000, now).run(), 1);
+  ).bind(crypto.randomUUID(), userId, purpose, await sha256Hex(token), now + ttlMs, now).run(), 1);
   return token;
 }
 async function consumeAuthToken(env: Env, token: unknown, purpose: string): Promise<string | null> {
@@ -880,6 +882,91 @@ async function consumeAuthToken(env: Env, token: unknown, purpose: string): Prom
   ).bind(Date.now(), row.id).run();
   return metaChanges(used) === 1 ? row.user_id : null;
 }
+// --- S10 account-journey helpers -------------------------------------------
+// Languages the clients ship; a registration/profile language outside
+// this list is refused, never silently stored as 'ar'.
+const ACCOUNT_LANGUAGES = ['ar', 'en', 'ur', 'hi', 'bn', 'fr'];
+function cleanLanguage(body: Body): string | null | undefined {
+  const raw = body.language ?? body.locale;
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw !== 'string') return undefined;
+  const lang = raw.trim().toLowerCase().split('-')[0] ?? '';
+  return ACCOUNT_LANGUAGES.includes(lang) ? lang : undefined;
+}
+// Same-site absolute path only (open-redirect guard for returnTo).
+function safeReturnTo(raw: unknown): string | null {
+  return typeof raw === 'string' && raw.length >= 1 && raw.length <= 2048 &&
+    raw.startsWith('/') && !raw.startsWith('//') &&
+    !/[\\\u0000-\u0020\u007f-\u009f]/.test(raw) &&
+    !CONTROL_OR_BIDI_RE.test(raw) ? raw : null;
+}
+// Emailed links land on the WEB page (never raw JSON on the api host),
+// carrying the account language and a sanitized returnTo. The page
+// then POSTs the confirmation, so a mail-scanner/link-preview GET
+// cannot burn the single-use token.
+function authEmailLink(env: Env, page: string, token: string,
+    lang: string | null, returnTo: string | null): string {
+  const base = safeSiteBase(env.PUBLIC_SITE_URL);
+  const q = new URLSearchParams({ token });
+  if (lang) q.set('lang', lang);
+  if (returnTo) q.set('returnTo', returnTo);
+  return `${base}${page}?${q.toString()}`;
+}
+type TokenState = 'pending' | 'expired' | 'consumed' | 'invalid';
+async function authTokenState(env: Env, token: unknown,
+    purpose: string): Promise<{ state: TokenState; userId: string | null }> {
+  if (typeof token !== 'string' || token.length < 32 || token.length > 128 ||
+      token !== token.trim() || CONTROL_OR_BIDI_RE.test(token)) {
+    return { state: 'invalid', userId: null };
+  }
+  const row = firstRow(await env.DB!.prepare(
+    'SELECT id,user_id,expires_at,consumed_at FROM auth_tokens WHERE token_hash = ? AND purpose = ?',
+  ).bind(await sha256Hex(token), purpose).first());
+  if (!row || !cleanId(row.id) || !cleanId(row.user_id) ||
+      !cleanTs(row.expires_at)) return { state: 'invalid', userId: null };
+  if (row.consumed_at !== null && row.consumed_at !== undefined) {
+    return { state: 'consumed', userId: row.user_id };
+  }
+  if (row.expires_at <= Date.now()) {
+    return { state: 'expired', userId: row.user_id };
+  }
+  return { state: 'pending', userId: row.user_id };
+}
+function tokenStateError(state: TokenState): Response {
+  // Consumed/expired are distinct, actionable states (the client
+  // shows a working resend button), not one opaque invalid_token.
+  if (state === 'expired') {
+    return errorJson(410, 'token_expired', 'token_expired',
+      { resend_available: true });
+  }
+  if (state === 'consumed') {
+    return errorJson(410, 'token_consumed', 'token_consumed',
+      { resend_available: true });
+  }
+  return errorJson(400, 'invalid_token', 'invalid_token',
+    { resend_available: true });
+}
+// Optional session for legacy routes that also serve guests
+// (resend-verification): a presented-but-invalid credential is 401,
+// never a silent downgrade to the anonymous path.
+async function optionalAuthUser(request: Request, _env: Env,
+    d: SessionAccountDeps): Promise<UserRow | null | 'invalid'> {
+  const token = bearerToken(request.headers.get('authorization')) ??
+    cookieValue(request.headers.get('cookie'), ACCESS_COOKIE);
+  if (!token) return null;
+  const authRaw: unknown = await authenticate(d, token, Date.now());
+  if (!isRow(authRaw) || authRaw.ok !== true) return 'invalid';
+  const user = validUser(authRaw.user);
+  return user && user.status === 'active' && user.deleted_at == null
+    ? user : 'invalid';
+}
+function userLanguage(user: UserRow): string | null {
+  const raw = (user as unknown as Row).locale;
+  return typeof raw === 'string' && ACCOUNT_LANGUAGES.includes(raw)
+    ? raw : null;
+}
+type Row = Record<string, unknown>;
+
 async function issueForUser(env: Env, d: SessionAccountDeps, user: UserRow): Promise<Response> {
   const checked = validUser(user, user?.id);
   if (!checked || checked.status !== 'active' || checked.deleted_at != null) {
@@ -901,18 +988,57 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
   if (path === '/api/auth/verify-email') {
     if (method !== 'GET' && method !== 'POST') return methodNotAllowed(['GET', 'POST']);
     const d = deps(env); if (!d) return notConfigured();
-    const tokenRaw = method === 'GET'
-      ? singleParam(new URL(request.url), 'token')
-      : (await readBody(request))?.token;
-    const userId = await consumeAuthToken(env, tokenRaw, 'verify_email');
-    if (!userId) return errorJson(400, 'invalid_token', 'invalid_token');
+    if (method === 'GET') {
+      // A GET never consumes (S10/U-119): mail scanners and link
+      // previews fetch URLs, and the old GET burned the token before
+      // the human clicked. Browser navigations redirect to the web
+      // confirmation page; API callers get the token state and POST
+      // to confirm.
+      const url = new URL(request.url);
+      const tokenRaw = singleParam(url, 'token');
+      const accept = request.headers.get('accept') ?? '';
+      if (accept.includes('text/html')) {
+        const langRaw = singleParam(url, 'lang');
+        const lang = langRaw && ACCOUNT_LANGUAGES.includes(langRaw)
+          ? langRaw : null;
+        const target = new URL('/verify-email', url.origin);
+        if (tokenRaw) target.searchParams.set('token', tokenRaw);
+        if (lang) target.searchParams.set('lang', lang);
+        const rt = safeReturnTo(singleParam(url, 'returnTo') ??
+          singleParam(url, 'return_to'));
+        if (rt) target.searchParams.set('returnTo', rt);
+        return new Response(null, { status: 302, headers: {
+          location: target.toString(), 'cache-control': 'no-store' } });
+      }
+      const st = await authTokenState(env, tokenRaw, 'verify_email');
+      if (st.state === 'invalid') return tokenStateError(st.state);
+      return jsonNoStore({
+        success: st.state === 'pending',
+        status: st.state,
+        email_verified: st.state === 'consumed',
+        requires_confirmation: st.state === 'pending',
+        resend_available: st.state !== 'pending',
+      }, st.state === 'pending' ? 200 : 410);
+    }
+    const body = await readBody(request);
+    const st = await authTokenState(env, body?.token, 'verify_email');
+    if (st.state !== 'pending') return tokenStateError(st.state);
+    const userId = await consumeAuthToken(env, body?.token, 'verify_email');
+    if (!userId) return tokenStateError('consumed');
     requireChanges(await env.DB!.prepare(
       'UPDATE users SET email_verified_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
     ).bind(Date.now(), Date.now(), userId).run(), 1);
-    return jsonNoStore({ success: true, email_verified: true });
+    return jsonNoStore({ success: true, email_verified: true,
+      status: 'verified',
+      return_to: safeReturnTo(body?.returnTo ?? body?.return_to) });
   }
   if (method !== 'POST') return methodNotAllowed(['POST']);
-  const body = await readBody(request);
+  // Resend-verification is called by signed-in clients with NO body
+  // at all (web AccountPanels, mobile Profile/More): an empty body is
+  // the contract, not invalid_body. The account comes from the
+  // session. Other legacy routes still require a JSON body.
+  const body = (await readBody(request)) ??
+    (path === '/api/auth/resend-verification' ? {} : null);
   if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
   const d = deps(env); if (!d) return notConfigured();
   const db = env.DB!;
@@ -925,13 +1051,15 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     }
     const pw = body.new_password ?? body.password;
     const bad = validatePassword(pw);
-    if (bad) return errorJson(400, bad, bad);
+    if (bad) return errorJson(400, bad, bad, { password_policy: PASSWORD_POLICY });
+    const tokenSt = await authTokenState(env, body.token, 'reset_password');
+    if (tokenSt.state !== 'pending') return tokenStateError(tokenSt.state);
     // Hash BEFORE consuming the single-use token: a hashing failure must
     // not burn the token and strand the account.
     const mode = passwordAuthMode(env as unknown as Record<string, string | undefined>);
     const hash = mode === 'local_pbkdf2' ? await hashPassword(pw as string) : null;
     const userId = await consumeAuthToken(env, body.token, 'reset_password');
-    if (!userId) return errorJson(400, 'invalid_token', 'invalid_token');
+    if (!userId) return tokenStateError('consumed');
     const now = Date.now();
     if (mode === 'external') {
       const owner = firstRow(await db.prepare('SELECT email FROM users WHERE id = ?')
@@ -964,37 +1092,102 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     ]), [-1, -1, -1]);
     return jsonNoStore({ success: true, message: 'password_reset' });
   }
-  const email = normalizeEmail(body.email);
-  if (!email) return errorJson(400, 'invalid_email', 'invalid_email');
-  if (path === '/api/auth/forgot-password' || path === '/api/auth/resend-verification') {
-    const kind = path.endsWith('forgot-password') ? 'forgot' : 'resend';
+  if (path === '/api/auth/forgot-password' ||
+      path === '/api/auth/resend-verification') {
+    const isForgot = path.endsWith('forgot-password');
+    const kind = isForgot ? 'forgot' : 'resend';
+    // Signed-in resend (the broken journey, U-119): clients POST with
+    // no body and no email; the account email comes from the session.
+    // A body email that disagrees with the session is refused, never
+    // mailed. Anonymous resend/forgot keep the generic anti-
+    // enumeration answer.
+    const sessionUser = isForgot ? null
+      : await optionalAuthUser(request, env, d);
+    if (sessionUser === 'invalid') {
+      return errorJson(401, 'invalid_token', 'invalid_token');
+    }
+    const bodyEmail = body.email === undefined || body.email === null ||
+      body.email === '' ? null : normalizeEmail(body.email);
+    if (body.email !== undefined && body.email !== null &&
+        body.email !== '' && !bodyEmail) {
+      return errorJson(400, 'invalid_email', 'invalid_email');
+    }
+    if (sessionUser && bodyEmail &&
+        normalizeEmail(sessionUser.email) !== bodyEmail) {
+      return errorJson(400, 'email_mismatch', 'email_mismatch');
+    }
+    const email = sessionUser
+      ? normalizeEmail(sessionUser.email) : bodyEmail;
+    if (!email) {
+      // Signed-in account without an email (Telegram/social): honest
+      // state with the linking exit, not a dead 400.
+      if (sessionUser) {
+        return jsonNoStore({ success: true, sent: false,
+          already_verified: false, reason: 'no_email',
+          alternatives: ['link_email', 'telegram_otp'] });
+      }
+      return errorJson(400, 'invalid_email', 'invalid_email');
+    }
+    if (sessionUser && sessionUser.email_verified_at != null) {
+      // Already verified: clear message, NO email sent, no rate
+      // budget burned (mobile already renders this shape).
+      return jsonNoStore({ success: true, sent: false,
+        already_verified: true, message: 'already_verified' });
+    }
     const keyHash = await sha256Hex(kind + ':' + email);
     const ipHash = await ipKeyHash(request, env);
     if (await rateCount(env, kind, keyHash, 3600000) >= 3 ||
         await rateCount(env, kind, ipHash, 3600000) >= 20) {
-      return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 3600 });
+      return errorJson(429, 'rate_limited', 'rate_limited',
+        { retry_after_seconds: 3600 });
     }
     await rateRecord(env, kind, keyHash, null);
     await rateRecord(env, kind, ipHash, null);
-    const userRaw: unknown = await d.store.findUserByEmail(email);
-    const user = validUser(userRaw);
-    if (user && normalizeEmail(user.email) === email &&
-        user.status === 'active' && user.deleted_at == null) {
-      const purpose = path.endsWith('forgot-password') ? 'reset_password' : 'verify_email';
-      const recent = countOf(firstRow(await db.prepare(
-        'SELECT COUNT(*) AS n FROM auth_tokens WHERE user_id = ? AND purpose = ? AND created_at > ?',
-      ).bind(user.id, purpose, Date.now() - 3600000).first()));
-      if (recent < 3 && (purpose === 'reset_password' || user.email_verified_at == null)) {
-        const token = await mintAuthToken(env, user.id, purpose);
-        const base = safeSiteBase(env.PUBLIC_SITE_URL);
-        await sendAuthEmail(env, email, 'Shaary',
-          `${base}${purpose === 'reset_password' ? '/reset-password' : '/api/auth/verify-email'}?token=${token}`);
+    // Forgot in otp_only mode must not mail a reset link whose reset
+    // endpoint answers 503 (dead end, U-119): answer generically with
+    // the working exits and send nothing.
+    const passwordAvailable =
+      passwordAuthMode(env as unknown as Record<string, string | undefined>) !== 'otp_only';
+    let sent = false;
+    if (!isForgot || passwordAvailable) {
+      const user = sessionUser ??
+        validUser(await d.store.findUserByEmail(email));
+      if (user && normalizeEmail(user.email) === email &&
+          user.status === 'active' && user.deleted_at == null) {
+        const purpose = isForgot ? 'reset_password' : 'verify_email';
+        const recent = countOf(firstRow(await db.prepare(
+          'SELECT COUNT(*) AS n FROM auth_tokens WHERE user_id = ? AND purpose = ? AND created_at > ?',
+        ).bind(user.id, purpose, Date.now() - 3600000).first()));
+        if (recent < 3 &&
+            (purpose === 'reset_password' || user.email_verified_at == null)) {
+          const token = await mintAuthToken(env, user.id, purpose);
+          const link = authEmailLink(env,
+            purpose === 'reset_password' ? '/reset-password' : '/verify-email',
+            token, userLanguage(user) ?? cleanLanguage(body) ?? null,
+            safeReturnTo(body.returnTo ?? body.return_to));
+          sent = await sendAuthEmail(env, email, 'Shaary', link);
+        }
       }
     }
-    // Generic answer either way: no account enumeration (send success
-    // is never reported -- it would reveal the account exists).
-    return jsonNoStore({ success: true, message: 'if_account_exists_email_sent' });
+    if (sessionUser) {
+      // The caller proved the session, so the send outcome is theirs
+      // to know (sent=false when mail is unconfigured: honest, and
+      // the minted token still redeems via a later resend).
+      return jsonNoStore({ success: true, sent,
+        already_verified: false,
+        rate_limit: { max_per_hour: 3 },
+        message: sent ? 'verification_email_sent' : 'email_not_sent' });
+    }
+    // Generic answer either way: no account enumeration.
+    return jsonNoStore({ success: true,
+      message: 'if_account_exists_email_sent',
+      ...(isForgot && !passwordAvailable
+        ? { password_reset_available: false,
+            alternatives: ['email_otp', 'telegram_otp', 'social'] }
+        : {}) });
   }
+  const email = normalizeEmail(body.email);
+  if (!email) return errorJson(400, 'invalid_email', 'invalid_email');
   if (path === '/api/auth/register') {
     if (body.password === undefined || body.password === null || body.password === '') {
       return errorJson(422, 'password_optional_use_otp', 'password_optional_use_otp',
@@ -1002,7 +1195,7 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     }
     const gate = passwordModeGate(env); if (gate) return gate;
     const bad = validatePassword(body.password);
-    if (bad) return errorJson(400, bad, bad);
+    if (bad) return errorJson(400, bad, bad, { password_policy: PASSWORD_POLICY });
     const regIp = await ipKeyHash(request, env);
     if (await rateCount(env, 'register', regIp, 3600000) >= 10) {
       return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 3600 });
@@ -1052,6 +1245,62 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
         return errorJson(409, 'phone_already_registered', 'phone_already_registered');
       }
     }
+    // S10/U-119: no registration field is silently dropped. Language,
+    // city and referral code are validated and persisted; an invalid
+    // value is a loud 400, not a quiet 'ar'/empty.
+    const language = cleanLanguage(body);
+    if (language === undefined) {
+      return errorJson(400, 'unsupported_language', 'unsupported_language',
+        { supported: ACCOUNT_LANGUAGES });
+    }
+    const profile: Row = {};
+    const cityIdRaw = body.city_id ?? body.location_id;
+    if (body.city !== undefined && body.city !== null && body.city !== '') {
+      if (!cleanText(body.city, 1, 100)) {
+        return errorJson(400, 'invalid_city', 'invalid_city');
+      }
+      profile.city = (body.city as string).trim();
+    }
+    if (cityIdRaw !== undefined && cityIdRaw !== null && cityIdRaw !== '') {
+      if (!cleanId(cityIdRaw)) {
+        return errorJson(400, 'invalid_city', 'invalid_city');
+      }
+      const loc = firstRow(await db.prepare(
+        'SELECT id, name_ar FROM locations WHERE id = ? AND country_code = ? AND is_active = 1',
+      ).bind(cityIdRaw, country).first());
+      if (!loc || loc.id !== cityIdRaw) {
+        return errorJson(422, 'location_not_found', 'location_not_found',
+          { country_code: country });
+      }
+      profile.city_id = cityIdRaw;
+      profile.location_id = cityIdRaw;
+      if (!profile.city && cleanText(loc.name_ar, 1, 100)) {
+        profile.city = loc.name_ar;
+      }
+    }
+    const referralRaw = body.referral_code ?? body.ref;
+    let referralCode: string | null = null;
+    let referrerId: string | null = null;
+    if (referralRaw !== undefined && referralRaw !== null &&
+        referralRaw !== '') {
+      if (typeof referralRaw !== 'string' ||
+          !/^[A-Za-z0-9_-]{6,32}$/.test(referralRaw.trim())) {
+        return errorJson(400, 'referral_code_invalid', 'referral_code_invalid');
+      }
+      referralCode = referralRaw.trim().toUpperCase();
+      // Earned-coins surface touched ONLY to bind this signup to its
+      // inviter (owner rule): same-country profile or no link, and
+      // the outcome is reported, never faked.
+      try {
+        const ref = firstRow(await db.prepare(
+          'SELECT user_id FROM referral_profiles WHERE code = ? AND country_code = ?',
+        ).bind(referralCode, country).first());
+        if (ref && cleanId(ref.user_id)) {
+          referrerId = ref.user_id;
+          profile.referred_by = referralCode;
+        }
+      } catch { referrerId = null; }
+    }
     const mode = passwordAuthMode(env as unknown as Record<string, string | undefined>);
     if (mode === 'external') {
       const okExt = await externalPassword(env, 'register', email, body.password as string);
@@ -1063,7 +1312,8 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     const user = {
       id: crypto.randomUUID(), country_code: country,
       display_name: typeof nameRaw === 'string' ? nameRaw : '',
-      email, phone_e164: phoneE164, locale: 'ar', role: 'user', status: 'active',
+      email, phone_e164: phoneE164, locale: language ?? 'ar', role: 'user', status: 'active',
+      profile_json: JSON.stringify(profile),
       email_verified_at: null, phone_verified_at: null,
       presence_visibility: 'everyone', created_at: now, updated_at: now, deleted_at: null,
     } as UserRow;
@@ -1073,9 +1323,10 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
       regBatch = await db.batch([
         db.prepare(
           `INSERT INTO users (id,country_code,display_name,email,phone_e164,locale,role,status,
-             email_verified_at,phone_verified_at,last_seen_at,created_at,updated_at)
-           VALUES (?,?,?,?,?,'ar','user','active',NULL,NULL,?,?,?)`,
-        ).bind(user.id, country, user.display_name, email, phoneE164, now, now, now),
+             email_verified_at,phone_verified_at,last_seen_at,profile_json,created_at,updated_at)
+           VALUES (?,?,?,?,?,?,'user','active',NULL,NULL,?,?,?,?)`,
+        ).bind(user.id, country, user.display_name, email, phoneE164,
+          language ?? 'ar', now, JSON.stringify(profile), now, now),
         db.prepare(
           `INSERT INTO identities (id,user_id,provider,provider_subject,email,password_hash,password_algo,linked_at,last_used_at)
            VALUES (?,?, 'password', ?, ?, ?, ?, ?, ?)`,
@@ -1084,14 +1335,30 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
       ]);
     } catch { return errorJson(409, 'email_already_registered', 'email_already_registered'); }
     requireBatch(regBatch, [1, 1]);
+    // Bind the referral at signup itself (not only via the client's
+    // follow-up /referral/open, whose failure used to lose it). The
+    // event starts pending; qualification/coins stay in phase5-coins.
+    let referralLinked = false;
+    if (referrerId && referralCode) {
+      try {
+        const ev = await db.prepare(
+          `INSERT INTO referral_events
+             (id, country_code, referrer_id, invitee_id, code, status, created_at)
+           VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
+        ).bind(crypto.randomUUID(), country, referrerId, user.id,
+          referralCode, now).run();
+        referralLinked = metaChanges(ev) === 1;
+      } catch { referralLinked = false; }
+    }
     const token = await mintAuthToken(env, user.id, 'verify_email');
-    const base = safeSiteBase(env.PUBLIC_SITE_URL);
     const sent = await sendAuthEmail(env, email, 'Shaary',
-      `${base}/api/auth/verify-email?token=${token}`);
+      authEmailLink(env, '/verify-email', token, language,
+        safeReturnTo(body.returnTo ?? body.return_to)));
     const res = await issueForUser(env, d, user);
     const payload: unknown = await res.json().catch(() => null);
     if (!isRow(payload)) fail(500, 'internal_error');
-    return jsonNoStore({ ...payload, verification_sent: sent }, res.status);
+    return jsonNoStore({ ...payload, verification_sent: sent,
+      referral_linked: referralLinked }, res.status);
   }
   // login (legacy lockout: 5 failures / 15 min per account + per IP)
   const gate = passwordModeGate(env); if (gate) return gate;
@@ -1403,6 +1670,537 @@ async function handleVerifyPhone(request: Request, env: Env): Promise<Response> 
   });
 }
 
+// --- S10 account identity management (U-120) -------------------------------
+// Email change with confirmation to BOTH addresses, password change,
+// data export, and deletion with server-side re-authentication + 48h
+// cancel. Deletion contract: POST /auth/request-account-deletion
+// { confirm: true, current_password? | code? | mfa_code?, reason? }.
+// Exactly one valid proof is required -- the current password when a
+// password identity exists, a fresh OTP code (email/Telegram identity,
+// purpose verify_contact via /api/auth/otp/request), or an MFA
+// TOTP/recovery code when MFA is enrolled; any one of the methods the
+// account actually has suffices. A stolen session alone never deletes
+// an account. Social-only accounts (no password/OTP/MFA) with a
+// verified email confirm through an emailed token instead (202
+// confirmation_required, method email_link; POST
+// /auth/me/delete/confirm). Cancel is the single POST
+// /auth/me/cancel-deletion (48h cancel token returned once + emailed);
+// GET /auth/me/deletion-status reports the window. Export first:
+// GET /auth/me/export.
+const DELETION_GRACE_MS = 48 * 3600000;
+
+async function reauthMethods(env: Env, userId: string): Promise<{
+  passwordHash: string | null;
+  otp: { channel: 'email' | 'telegram'; destination: string } | null;
+  mfaEnabled: boolean;
+}> {
+  const db = env.DB!;
+  const pw = firstRow(await db.prepare(
+    "SELECT password_hash FROM identities WHERE provider = 'password' AND user_id = ?",
+  ).bind(userId).first());
+  const passwordHash = pw && cleanText(pw.password_hash, 1, 1024)
+    ? pw.password_hash : null;
+  const rows: unknown = await db.prepare(
+    "SELECT provider, provider_subject FROM identities WHERE user_id = ? AND provider IN ('email_otp','telegram_otp')",
+  ).bind(userId).all();
+  let otp: { channel: 'email' | 'telegram'; destination: string } | null = null;
+  if (isRow(rows) && Array.isArray(rows.results)) {
+    for (const r of rows.results) {
+      if (!isRow(r) || !cleanText(r.provider_subject, 1, 254)) continue;
+      if (r.provider === 'email_otp' && normalizeEmail(r.provider_subject)) {
+        otp = { channel: 'email', destination: normalizeEmail(r.provider_subject)! };
+        break;
+      }
+      if (r.provider === 'telegram_otp') {
+        otp = { channel: 'telegram', destination: r.provider_subject };
+      }
+    }
+  }
+  let mfaEnabled = false;
+  try {
+    const mfaRow = firstRow(await db.prepare(
+      'SELECT enabled_at FROM user_mfa WHERE user_id = ?',
+    ).bind(userId).first());
+    mfaEnabled = !!mfaRow && cleanTs(mfaRow.enabled_at);
+  } catch { mfaEnabled = false; }
+  return { passwordHash, otp, mfaEnabled };
+}
+
+// MFA re-auth proof (TOTP or recovery code) with the same lockout,
+// replay-counter and recovery-claim persistence as handleMfa.
+// Returns true only when the code is consumed successfully.
+async function verifyMfaReauth(env: Env, userId: string,
+    code: string): Promise<boolean> {
+  if (!isMfaEncryptionConfigured(env.MFA_ENCRYPTION_KEY)) return false;
+  const db = env.DB!;
+  const now = Date.now();
+  const rowRaw: unknown = await db.prepare(
+    'SELECT * FROM user_mfa WHERE user_id = ?').bind(userId).first();
+  if (!isRow(rowRaw) || rowRaw.user_id !== userId ||
+      !cleanText(rowRaw.secret_encrypted, 1, 4096) ||
+      !cleanTs(rowRaw.enabled_at) ||
+      !(rowRaw.last_counter === null ||
+        cleanInt(rowRaw.last_counter, 0, Number.MAX_SAFE_INTEGER)) ||
+      !cleanInt(rowRaw.failed_attempts, 0, 1000000) ||
+      !cleanTsOrNull(rowRaw.locked_until) ||
+      !cleanTs(rowRaw.created_at) || !cleanTs(rowRaw.updated_at)) {
+    return false;
+  }
+  const recoveryRaw: unknown = await db.prepare(
+    `SELECT id, user_id, code_hash, used_at, created_at
+       FROM mfa_recovery_codes WHERE user_id = ?`,
+  ).bind(userId).all();
+  if (!isRow(recoveryRaw) || !Array.isArray(recoveryRaw.results) ||
+      recoveryRaw.results.length > 100 ||
+      recoveryRaw.results.some((c) => !isRow(c) || !cleanId(c.id) ||
+        c.user_id !== userId || !cleanText(c.code_hash, 1, 512) ||
+        !cleanTsOrNull(c.used_at) || !cleanTs(c.created_at))) {
+    fail(500, 'internal_error');
+  }
+  const r = await verifyLoginMfa({
+    record: toRecord(rowRaw as unknown as MfaRow),
+    recoveryRecords: recoveryRaw.results as RecoveryCodeRecord[],
+    code, encryptionKey: env.MFA_ENCRYPTION_KEY, nowMs: now });
+  if (!isRow(r) || typeof r.ok !== 'boolean') fail(500, 'internal_error');
+  if (!r.ok) {
+    if (isRow(r.record)) {
+      if (!cleanInt(r.record.failed_attempts, 0, 1000000) ||
+          !cleanTsOrNull(r.record.locked_until)) {
+        fail(500, 'internal_error');
+      }
+      requireChanges(await db.prepare(
+        'UPDATE user_mfa SET failed_attempts = ?, locked_until = ?, updated_at = ? WHERE user_id = ?',
+      ).bind(r.record.failed_attempts, r.record.locked_until, now,
+        userId).run(), 1);
+    }
+    return false;
+  }
+  if (r.method === 'totp' && typeof r.counter === 'number') {
+    const adv = await db.prepare(
+      `UPDATE user_mfa SET last_counter = ?, failed_attempts = 0,
+         locked_until = NULL, updated_at = ?
+       WHERE user_id = ? AND (last_counter IS NULL OR last_counter < ?)`,
+    ).bind(r.counter, now, userId, r.counter).run();
+    if (metaChanges(adv) !== 1) return false; // replayed counter
+  } else if (r.method === 'recovery' && r.recoveryRecordId) {
+    const used = await db.prepare(
+      `UPDATE mfa_recovery_codes SET used_at = ?
+       WHERE id = ? AND user_id = ? AND used_at IS NULL`,
+    ).bind(now, r.recoveryRecordId, userId).run();
+    if (metaChanges(used) !== 1) return false;
+    requireChanges(await db.prepare(
+      `UPDATE user_mfa SET failed_attempts = 0, locked_until = NULL,
+         updated_at = ? WHERE user_id = ?`,
+    ).bind(now, userId).run(), 1);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+// Returns null when re-auth passes, else the error Response. Any ONE
+// valid proof among the methods the account has passes (password /
+// OTP code / MFA code); no proof at all is 403 reauth_required with
+// the available methods, a wrong proof is 403 reauth_failed, and an
+// account with no method is 403 reauth_no_method so the deletion
+// flow can fall back to the emailed confirmation token.
+async function verifyReauth(env: Env, d: SessionAccountDeps,
+    user: UserRow, body: Body): Promise<Response | null> {
+  const { passwordHash, otp, mfaEnabled } =
+    await reauthMethods(env, user.id);
+  const methods: string[] = [];
+  if (passwordHash) methods.push('current_password');
+  if (otp) methods.push('otp_code');
+  if (mfaEnabled) methods.push('mfa_code');
+  if (!methods.length) {
+    return errorJson(403, 'reauth_no_method', 'reauth_no_method',
+      { alternatives: ['link_email', 'link_telegram'] });
+  }
+  const givenPassword = typeof body.current_password === 'string'
+    ? body.current_password : '';
+  const givenCode = typeof body.code === 'string' ? body.code.trim() : '';
+  const givenMfa = typeof body.mfa_code === 'string'
+    ? body.mfa_code.trim() : '';
+  if (!givenPassword && !givenCode && !givenMfa) {
+    return errorJson(403, 'reauth_required', 'reauth_required', {
+      methods,
+      ...(otp ? {
+        channel: otp.channel,
+        destination_masked: maskDestination(otp.channel, otp.destination),
+        otp_request: { path: '/api/auth/otp/request',
+          channel: otp.channel, purpose: 'verify_contact' },
+      } : {}),
+    });
+  }
+  if (passwordHash && givenPassword) {
+    const mode = passwordAuthMode(
+      env as unknown as Record<string, string | undefined>);
+    const ok = mode === 'external' && normalizeEmail(user.email)
+      ? (await externalPassword(env, 'login',
+          normalizeEmail(user.email)!, givenPassword)) === true
+      : await verifyPassword(givenPassword, passwordHash);
+    if (ok) return null;
+  }
+  if (otp && givenCode) {
+    if (!d.consumeOtpChallenge) return notConfigured();
+    const consumed: unknown = await d.consumeOtpChallenge({
+      channel: otp.channel, destination: otp.destination, code: givenCode,
+      purpose: 'verify_contact', nowMs: Date.now(),
+    });
+    if (isRow(consumed) && consumed.ok === true) return null;
+  }
+  if (mfaEnabled && givenMfa &&
+      await verifyMfaReauth(env, user.id, givenMfa)) {
+    return null;
+  }
+  return errorJson(403, 'reauth_failed', 'reauth_failed', { methods });
+}
+
+async function scheduleDeletion(env: Env, user: UserRow): Promise<Response> {
+  const db = env.DB!;
+  const now = Date.now();
+  const cancelToken = await mintAuthToken(
+    env, user.id, 'cancel_deletion', DELETION_GRACE_MS);
+  requireBatch(await db.batch([
+    db.prepare(
+      "UPDATE users SET status = 'deleted', deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+    ).bind(now, now, user.id),
+    db.prepare(
+      'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+    ).bind(now, user.id),
+    db.prepare('DELETE FROM push_subscriptions WHERE user_id = ?')
+      .bind(user.id),
+  ]), [1, -1, -1]);
+  const email = normalizeEmail(user.email);
+  let cancelEmailSent = false;
+  if (email) {
+    cancelEmailSent = await sendAuthEmail(env, email, 'Shaary',
+      authEmailLink(env, '/cancel-deletion', cancelToken,
+        userLanguage(user), null));
+  }
+  return jsonNoStore({
+    success: true, status: 'deletion_scheduled',
+    cancel_deadline: new Date(now + DELETION_GRACE_MS).toISOString(),
+    erasure_at: new Date(now + DELETION_GRACE_MS).toISOString(),
+    // The caller just re-authenticated; handing them the cancel
+    // token (also emailed) is what makes the 48h undo usable after
+    // every session is revoked.
+    cancel_token: cancelToken,
+    cancel_email_sent: cancelEmailSent,
+  });
+}
+
+async function handleDeleteAccount(request: Request, env: Env,
+    d: SessionAccountDeps, auth: { user: UserRow }): Promise<Response> {
+  const body = await readBody(request);
+  if (!body || body.confirm !== true) {
+    return errorJson(400, 'confirmation_required', 'confirmation_required',
+      { export_path: '/api/auth/me/export' });
+  }
+  const reauth = await verifyReauth(env, d, auth.user, body);
+  if (!reauth) return scheduleDeletion(env, auth.user);
+  const code = await reauth.clone().json()
+    .then((b: unknown) => isRow(b) ? b.code : null).catch(() => null);
+  if (code !== 'reauth_no_method') return reauth;
+  // Social-only account: the confirmed email inbox is the proof.
+  // Only a verified, real address may receive the confirm token;
+  // otherwise the honest exit is verifying/linking a contact first.
+  const email = normalizeEmail(auth.user.email);
+  if (!email || email.endsWith('.local') ||
+      !cleanTs(auth.user.email_verified_at)) {
+    return reauth;
+  }
+  const token = await mintAuthToken(env, auth.user.id, 'delete_confirm');
+  const sent = await sendAuthEmail(env, email, 'Shaary',
+    authEmailLink(env, '/delete-account', token,
+      userLanguage(auth.user), null));
+  return jsonNoStore({ success: true, status: 'confirmation_required',
+    method: 'email_link', confirmation_email_sent: sent,
+    message: 'confirm_deletion_via_email' }, 202);
+}
+
+// Unauthenticated token endpoints: cancel within 48h, confirm an
+// emailed deletion, confirm an email change from the new inbox.
+async function handleAccountToken(request: Request, env: Env,
+    path: string): Promise<Response> {
+  const d = deps(env); if (!d) return notConfigured();
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
+  const db = env.DB!;
+  if (path === '/api/auth/me/cancel-deletion') {
+    if (body.token === undefined || body.token === null || body.token === '') {
+      return errorJson(404, 'no_pending_deletion', 'no_pending_deletion');
+    }
+    const st = await authTokenState(env, body.token, 'cancel_deletion');
+    if (st.state !== 'pending' || !st.userId) {
+      return tokenStateError(st.state);
+    }
+    const row = firstRow(await db.prepare(
+      'SELECT id, status, deleted_at FROM users WHERE id = ?',
+    ).bind(st.userId).first());
+    if (!row || row.status !== 'deleted' ||
+        !cleanTs(row.deleted_at) ||
+        Date.now() - row.deleted_at > DELETION_GRACE_MS) {
+      return errorJson(410, 'deletion_cancel_window_closed',
+        'deletion_cancel_window_closed');
+    }
+    const userId = await consumeAuthToken(env, body.token, 'cancel_deletion');
+    if (!userId) return tokenStateError('consumed');
+    requireChanges(await db.prepare(
+      "UPDATE users SET status = 'active', deleted_at = NULL, updated_at = ? WHERE id = ? AND status = 'deleted'",
+    ).bind(Date.now(), userId).run(), 1);
+    return jsonNoStore({ success: true, status: 'deletion_cancelled',
+      message: 'account_restored_login_required' });
+  }
+  if (path === '/api/auth/me/delete/confirm') {
+    const st = await authTokenState(env, body.token, 'delete_confirm');
+    if (st.state !== 'pending' || !st.userId) {
+      return tokenStateError(st.state);
+    }
+    const user = validUser(await d.store.getUserById(st.userId), st.userId);
+    if (!user || user.status !== 'active' || user.deleted_at != null) {
+      return errorJson(409, 'account_not_active', 'account_not_active');
+    }
+    const userId = await consumeAuthToken(env, body.token, 'delete_confirm');
+    if (!userId) return tokenStateError('consumed');
+    return scheduleDeletion(env, user);
+  }
+  // email-change/confirm: the token was mailed to the NEW address;
+  // the pending address lives in profile_json until confirmed.
+  const st = await authTokenState(env, body.token, 'email_change');
+  if (st.state !== 'pending' || !st.userId) {
+    return tokenStateError(st.state);
+  }
+  const raw = firstRow(await db.prepare(
+    'SELECT id, email, profile_json FROM users WHERE id = ? AND deleted_at IS NULL',
+  ).bind(st.userId).first());
+  if (!raw || raw.id !== st.userId) {
+    return errorJson(409, 'account_not_active', 'account_not_active');
+  }
+  let profile: Row = {};
+  try {
+    const parsed: unknown = JSON.parse(
+      typeof raw.profile_json === 'string' ? raw.profile_json : '{}');
+    if (isRow(parsed)) profile = parsed;
+  } catch { profile = {}; }
+  const newEmail = normalizeEmail(profile.pending_email);
+  if (!newEmail) return tokenStateError('invalid');
+  const clash = firstRow(await db.prepare(
+    'SELECT id FROM users WHERE email = ? AND deleted_at IS NULL AND id <> ?',
+  ).bind(newEmail, st.userId).first());
+  if (clash) return errorJson(409, 'email_already_registered',
+    'email_already_registered');
+  const userId = await consumeAuthToken(env, body.token, 'email_change');
+  if (!userId) return tokenStateError('consumed');
+  const oldEmail = normalizeEmail(raw.email);
+  delete profile.pending_email;
+  const now = Date.now();
+  requireBatch(await db.batch([
+    db.prepare(
+      'UPDATE users SET email = ?, email_verified_at = ?, profile_json = ?, updated_at = ? WHERE id = ?',
+    ).bind(newEmail, now, JSON.stringify(profile), now, userId),
+    db.prepare(
+      "UPDATE identities SET email = ? WHERE user_id = ? AND provider = 'password'",
+    ).bind(newEmail, userId),
+    db.prepare(
+      "DELETE FROM identities WHERE user_id = ? AND provider = 'email_otp'",
+    ).bind(userId),
+    db.prepare(
+      `INSERT INTO identities (id,user_id,provider,provider_subject,email,linked_at,last_used_at)
+       VALUES (?,?, 'email_otp', ?, ?, ?, ?)`,
+    ).bind(crypto.randomUUID(), userId, newEmail, newEmail, now, now),
+    // Identity anchor moved: every existing session dies; the user
+    // signs in again under the new address.
+    db.prepare(
+      'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+    ).bind(now, userId),
+  ]), [1, -1, -1, 1, -1]);
+  if (oldEmail && oldEmail !== newEmail) {
+    await sendAuthEmail(env, oldEmail, 'Shaary',
+      'Your Shaary account email was changed. If this was not you, contact support.');
+  }
+  return jsonNoStore({ success: true, email_changed: true,
+    email: newEmail, sessions_revoked: true });
+}
+
+// GET /api/auth/me/deletion-status: with ?token=<cancel_token> it
+// reports the pending window; with a live session and no token the
+// account is active, so nothing is pending. No credential = 401.
+async function handleDeletionStatus(request: Request, env: Env,
+    url: URL): Promise<Response> {
+  const d = deps(env); if (!d) return notConfigured();
+  const tokenRaw = singleParam(url, 'token');
+  if (tokenRaw) {
+    const st = await authTokenState(env, tokenRaw, 'cancel_deletion');
+    if (st.state !== 'pending' || !st.userId) {
+      return jsonNoStore({ requested: false, can_cancel: false,
+        can_export: false, requested_at: null, cancel_until: null });
+    }
+    const row = firstRow(await env.DB!.prepare(
+      'SELECT status, deleted_at FROM users WHERE id = ?',
+    ).bind(st.userId).first());
+    const pending = !!row && row.status === 'deleted' &&
+      cleanTs(row.deleted_at) &&
+      Date.now() - row.deleted_at <= DELETION_GRACE_MS;
+    return jsonNoStore({
+      requested: pending, can_cancel: pending, can_export: false,
+      requested_at: pending
+        ? new Date(row.deleted_at as number).toISOString() : null,
+      cancel_until: pending
+        ? new Date((row.deleted_at as number) + DELETION_GRACE_MS)
+            .toISOString() : null,
+    });
+  }
+  const token = bearerToken(request.headers.get('authorization'));
+  const authRaw: unknown = await authenticate(d, token, Date.now());
+  if (!isRow(authRaw) || authRaw.ok !== true) {
+    return errorJson(401, 'invalid_token', 'invalid_token');
+  }
+  return jsonNoStore({ requested: false, can_cancel: false,
+    can_export: true, requested_at: null, cancel_until: null });
+}
+
+async function handleEmailChange(request: Request, env: Env,
+    d: SessionAccountDeps, auth: { user: UserRow }): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
+  const newEmail = normalizeEmail(body.new_email ?? body.email);
+  if (!newEmail) return errorJson(400, 'invalid_email', 'invalid_email');
+  if (newEmail === normalizeEmail(auth.user.email)) {
+    return jsonNoStore({ success: true, already_current: true,
+      email: newEmail });
+  }
+  const reauth = await verifyReauth(env, d, auth.user, body);
+  if (reauth) return reauth;
+  const db = env.DB!;
+  const clash = firstRow(await db.prepare(
+    'SELECT id FROM users WHERE email = ? AND deleted_at IS NULL AND id <> ?',
+  ).bind(newEmail, auth.user.id).first());
+  if (clash) return errorJson(409, 'email_already_registered',
+    'email_already_registered');
+  const raw = firstRow(await db.prepare(
+    'SELECT profile_json FROM users WHERE id = ?',
+  ).bind(auth.user.id).first());
+  let profile: Row = {};
+  try {
+    const parsed: unknown = JSON.parse(
+      typeof raw?.profile_json === 'string' ? raw.profile_json : '{}');
+    if (isRow(parsed)) profile = parsed;
+  } catch { profile = {}; }
+  profile.pending_email = newEmail;
+  requireChanges(await db.prepare(
+    'UPDATE users SET profile_json = ?, updated_at = ? WHERE id = ?',
+  ).bind(JSON.stringify(profile), Date.now(), auth.user.id).run(), 1);
+  const token = await mintAuthToken(env, auth.user.id, 'email_change');
+  const sentNew = await sendAuthEmail(env, newEmail, 'Shaary',
+    authEmailLink(env, '/verify-email', token, userLanguage(auth.user),
+      safeReturnTo(body.returnTo ?? body.return_to)));
+  const oldEmail = normalizeEmail(auth.user.email);
+  const sentOld = oldEmail
+    ? await sendAuthEmail(env, oldEmail, 'Shaary',
+        'An email change was requested for your Shaary account. ' +
+        'It takes effect only after confirmation from the new address.')
+    : false;
+  return jsonNoStore({ success: true, status: 'confirmation_required',
+    pending_email: newEmail, confirmation_email_sent: sentNew,
+    notice_email_sent: sentOld });
+}
+
+async function handlePasswordChange(request: Request, env: Env,
+    d: SessionAccountDeps,
+    auth: { user: UserRow; session?: { id?: unknown } }): Promise<Response> {
+  const gate = passwordModeGate(env); if (gate) return gate;
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
+  const bad = validatePassword(body.new_password);
+  if (bad) {
+    return errorJson(400, bad, bad, { password_policy: PASSWORD_POLICY });
+  }
+  const reauth = await verifyReauth(env, d, auth.user, body);
+  if (reauth) return reauth;
+  const db = env.DB!;
+  const mode = passwordAuthMode(
+    env as unknown as Record<string, string | undefined>);
+  const now = Date.now();
+  if (mode === 'external') {
+    const email = normalizeEmail(auth.user.email);
+    const ok = email ? await externalPassword(
+      env, 'reset', email, body.new_password as string) : null;
+    if (ok !== true) return notConfigured();
+  } else {
+    const hash = await hashPassword(body.new_password as string);
+    requireBatch(await db.batch([
+      db.prepare(
+        "DELETE FROM identities WHERE provider = 'password' AND user_id = ?",
+      ).bind(auth.user.id),
+      db.prepare(
+        `INSERT INTO identities (id,user_id,provider,provider_subject,email,password_hash,password_algo,linked_at,last_used_at)
+         VALUES (?,?, 'password', ?, ?, ?, 'pbkdf2-sha256', ?, ?)`,
+      ).bind(crypto.randomUUID(), auth.user.id, auth.user.id,
+        normalizeEmail(auth.user.email), hash, now, now),
+    ]), [-1, 1]);
+  }
+  // Other sessions die; the current one (which just re-authenticated)
+  // survives so the user is not logged out by their own change.
+  const sid = cleanId(auth.session?.id) ? auth.session.id : null;
+  const revoked = await db.prepare(
+    'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND id <> ?',
+  ).bind(now, auth.user.id, sid ?? '').run();
+  return jsonNoStore({ success: true, password_changed: true,
+    other_sessions_revoked: metaChanges(revoked) ?? 0 });
+}
+
+async function handleExport(env: Env, _d: SessionAccountDeps,
+    auth: { user: UserRow }): Promise<Response> {
+  const db = env.DB!;
+  const user = auth.user;
+  const rows = async (sql: string, binds: unknown[]): Promise<Row[]> => {
+    try {
+      const res: unknown = await db.prepare(sql).bind(...binds).all();
+      return isRow(res) && Array.isArray(res.results)
+        ? res.results.filter(isRow) : [];
+    } catch { return []; } // partial deploy: absent table = empty section
+  };
+  const identities = await rows(
+    'SELECT provider, email, linked_at, last_used_at FROM identities WHERE user_id = ? ORDER BY linked_at ASC',
+    [user.id]);
+  const sessions = await rows(
+    'SELECT id, device_label, platform, created_at, last_used_at, expires_at, revoked_at FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 100',
+    [user.id]);
+  const listings = await rows(
+    'SELECT id, title, status, country_code, city_id, price_minor, currency_code, created_at, updated_at FROM listings WHERE seller_id = ? AND country_code = ? ORDER BY created_at DESC LIMIT 500',
+    [user.id, user.country_code]);
+  const favorites = await rows(
+    'SELECT listing_id, country_code, created_at FROM favorites WHERE user_id = ? AND country_code = ? ORDER BY created_at DESC LIMIT 500',
+    [user.id, user.country_code]);
+  const conversations = await rows(
+    `SELECT m.conversation_id, m.sender_id, m.kind, m.body, m.created_at
+       FROM messages m
+       JOIN conversation_participants cp
+         ON cp.conversation_id = m.conversation_id AND cp.user_id = ?
+      WHERE m.country_code = ? AND m.deleted_for_all_at IS NULL
+        AND m.seq > cp.cleared_before_seq
+      ORDER BY m.created_at DESC LIMIT 500`,
+    [user.id, user.country_code]);
+  return jsonNoStore({
+    exported_at: new Date().toISOString(),
+    format: 'shaary-account-export/v1',
+    account: presentMe(user),
+    identities,
+    sessions: sessions.map((s) => ({
+      ...s, current: false,
+      revoked: s.revoked_at !== null && s.revoked_at !== undefined,
+    })),
+    listings,
+    favorites,
+    conversations,
+    deletion: {
+      grace_hours: 48,
+      note: 'Deletion is reversible for 48 hours via the cancel token; after that the account is erased.',
+    },
+  });
+}
+
 // Returns null when the path is not a Phase 1 route (router falls through).
 export async function handlePhase1Request(
   request: Request, env: Env,
@@ -1457,6 +2255,16 @@ async function handlePhase1Inner(
   }
   const legacyRes = await handleLegacyAuth(request, env, path, method);
   if (legacyRes) return legacyRes;
+  if (path === '/api/auth/me/cancel-deletion' ||
+      path === '/api/auth/me/delete/confirm' ||
+      path === '/api/auth/me/email-change/confirm') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return handleAccountToken(request, env, path);
+  }
+  if (path === '/api/auth/me/deletion-status') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    return handleDeletionStatus(request, env, url);
+  }
 
   if (path === '/api/auth/google' || path === '/api/auth/apple/native') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
@@ -1539,7 +2347,22 @@ async function handlePhase1Inner(
   }
   if (path === '/api/auth/request-account-deletion') {
     return method === 'POST'
-      ? send(await handleRequestAccountDeletion(d, auth as never, await readBody(request), now))
+      ? handleDeleteAccount(request, env, d, auth)
+      : methodNotAllowed(['POST']);
+  }
+  if (path === '/api/auth/me/export') {
+    return method === 'GET'
+      ? handleExport(env, d, auth)
+      : methodNotAllowed(['GET']);
+  }
+  if (path === '/api/auth/me/email-change') {
+    return method === 'POST'
+      ? handleEmailChange(request, env, d, auth)
+      : methodNotAllowed(['POST']);
+  }
+  if (path === '/api/auth/me/password') {
+    return method === 'POST'
+      ? handlePasswordChange(request, env, d, auth as never)
       : methodNotAllowed(['POST']);
   }
   if (path === '/api/users/me/kyc') {
@@ -1606,10 +2429,6 @@ async function handlePhase1Inner(
     case '/api/auth/me/unlink-identity':
       return method === 'POST'
         ? send(await handleUnlinkIdentity(d, auth as never, await readBody(request), now))
-        : methodNotAllowed(['POST']);
-    case '/api/auth/me/delete':
-      return method === 'POST'
-        ? send(await handleRequestAccountDeletion(d, auth as never, await readBody(request), now))
         : methodNotAllowed(['POST']);
     default:
       if (sessionMatch) {

@@ -2704,12 +2704,41 @@ async def _run_daily_digest(day: str = "") -> dict:
 # ============================================================
 # Security helpers
 # ============================================================
+# S10 unified password policy (same as Workers validatePassword):
+# 8..128 chars, at least one letter and one digit, everywhere a
+# password is set (register / reset / change).
+PASSWORD_POLICY = {"min_length": 8, "max_length": 128,
+                   "requires_letter": True, "requires_digit": True}
+
+
+def password_policy_error(pw) -> str | None:
+    if not isinstance(pw, str) or len(pw) < 8:
+        return "password_too_short"
+    if len(pw) > 128:
+        return "password_too_long"
+    if not any(c.isalpha() for c in pw) or not any(c.isdigit() for c in pw):
+        return "password_weak"
+    return None
+
+
+def _bcrypt_material(pw: str) -> bytes:
+    raw = pw.encode()
+    # bcrypt silently truncates past 72 bytes; pre-hash long
+    # passwords so characters past 72 still matter (128 cap above).
+    if len(raw) > 72:
+        return base64.b64encode(hashlib.sha256(raw).digest())
+    return raw
+
+
 def hash_password(pw: str) -> str:
-    return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
+    return bcrypt.hashpw(_bcrypt_material(pw), bcrypt.gensalt()).decode()
 
 def verify_password(pw: str, hashed: str) -> bool:
     try:
-        return bcrypt.checkpw(pw.encode(), hashed.encode())
+        if bcrypt.checkpw(_bcrypt_material(pw), hashed.encode()):
+            return True
+        raw = pw.encode()
+        return len(raw) > 72 and bcrypt.checkpw(raw[:72], hashed.encode())
     except Exception:
         return False
 
@@ -2944,6 +2973,21 @@ async def _rotate_auth_session(user: dict, request: Request, session_id: str, ol
          "revoked_at": None, "expires_at": {"$gt": now}},
         {"_id": 0, "mfa_verified": 1})
     if not session:
+        # S10/U-023 reuse detection (Workers parity): a refresh token
+        # whose session is still live but whose jti was already
+        # rotated away is a spent token presented again -- treat as
+        # theft and revoke every session the user has.
+        _live = await db.auth_sessions.find_one(
+            {"id": session_id, "user_id": user["id"],
+             "revoked_at": None, "expires_at": {"$gt": now}},
+            {"_id": 0, "id": 1})
+        if _live:
+            await db.auth_sessions.update_many(
+                {"user_id": user["id"], "revoked_at": None},
+                {"$set": {"revoked_at": now,
+                          "revoked_reason": "refresh_reuse_detected"}})
+            await db.push_tokens.delete_many({"user_id": user["id"]})
+            raise HTTPException(401, "refresh_reuse_detected")
         raise HTTPException(401, "جلسة التحديث غير صالحة أو انتهت")
     mfa_verified = bool(session.get("mfa_verified")) and bool(user.get("mfa_enabled"))
     refresh, new_jti = create_refresh_token(user["id"], session_id)
@@ -3517,8 +3561,18 @@ class RegisterIn(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     phone: str = Field(min_length=8, max_length=20)
     country_code: str = Field(min_length=2, max_length=3)
-    city: Optional[str] = None
-    referral_code: Optional[str] = None
+    city: Optional[str] = Field(default=None, max_length=100)
+    city_id: Optional[str] = Field(default=None, max_length=120)
+    referral_code: Optional[str] = Field(default=None, max_length=32)
+    language: Optional[str] = Field(default=None, max_length=8)
+
+    @field_validator("password")
+    @classmethod
+    def _password_strength(cls, v):
+        err = password_policy_error(v)
+        if err:
+            raise ValueError(err)
+        return v
 
 class LoginIn(BaseModel):
     email: EmailStr
@@ -4322,11 +4376,29 @@ async def get_auth_providers(response: Response = None):
     # actually complete — Google/Apple also need the secret and
     # the registered redirect URI, or the button leads to a
     # guaranteed token_exchange failure.
+    # S10 honest capabilities, same shape as Workers /auth/providers:
+    # a client must never render a form whose endpoint cannot
+    # complete. Python serves password auth itself; email OTP /
+    # Telegram OTP live on Workers, so they are not claimed here.
+    email_ready = bool(RESEND_API_KEY)
     return {
         "google": _google_oauth_configured(),
         "apple": _apple_oauth_configured(),
         "x": _x_oauth_configured(),
         "snapchat": _snap_oauth_configured(),
+        "email_otp": False,
+        "telegram_otp": False,
+        "telegram_bot_username": None,
+        "password_optional": True,
+        "password": True,
+        "password_auth": True,
+        "password_login": True,
+        "password_register": True,
+        "password_reset": email_ready,
+        "email_verification": email_ready,
+        "mfa_user": True,
+        "sms_otp": False,
+        "whatsapp_otp": False,
     }
 
 @api.get("/meta/countries")
@@ -4406,6 +4478,9 @@ async def register(body: RegisterIn, request: Request, response: Response):
     valid_codes = {c["code"] for c in COUNTRIES}
     if body.country_code not in valid_codes:
         raise HTTPException(400, "Invalid country code")
+    if body.language and body.language.strip().lower().split("-")[0] \
+            not in ("ar", "en", "ur", "hi", "bn", "fr"):
+        raise HTTPException(422, "unsupported_language")
     # Validate phone format per country
     if not validate_phone(body.country_code, body.phone):
         raise HTTPException(400, f"رقم الجوال غير صحيح لدولة {body.country_code}. تحقق من البادئة والطول")
@@ -4459,7 +4534,10 @@ async def register(body: RegisterIn, request: Request, response: Response):
         "trust_score": 50,
         "avatar_url": None,
         "bio": "",
-        "language": "ar",
+        "language": (body.language or "ar").strip().lower().split("-")[0]
+            if (body.language or "ar").strip().lower().split("-")[0]
+            in ("ar", "en", "ur", "hi", "bn", "fr") else "ar",
+        "city_id": body.city_id,
         "banned": False,
         "referral_code": gen_referral_code(body.name),
         "referred_by": referred_by,
@@ -4489,12 +4567,13 @@ async def register(body: RegisterIn, request: Request, response: Response):
     try:
         verify_token = secrets.token_urlsafe(32)
         await db.email_verify_tokens.insert_one({
-            "token": verify_token, "user_id": uid, "email": email,
+            "token_hash": hashlib.sha256(verify_token.encode()).hexdigest(),
+            "user_id": uid, "email": email,
             "expires_at": datetime.now(timezone.utc) + timedelta(hours=24),
             "created_at": datetime.now(timezone.utc),
         })
         origin = _site_cfg.site_url_or(str(request.base_url))
-        await send_verification_email(email, f"{origin}/verify-email?token={verify_token}", user["name"], user.get("language", "ar"))
+        await send_verification_email(email, f"{origin}/verify-email?token={verify_token}&lang={user.get('language', 'ar')}", user["name"], user.get("language", "ar"))
     except Exception as e:
         logger.error(f"[Register verify-email] {e}")
 
@@ -4600,7 +4679,10 @@ class MeUpdateIn(BaseModel):
     city: Optional[str] = Field(default=None, max_length=100)
     city_id: Optional[str] = Field(default=None, max_length=120)
     location_id: Optional[str] = Field(default=None, max_length=120)
-    country_code: Optional[str] = None  # 2-letter ISO; restricted to GCC + EG
+    country_code: Optional[str] = None  # BROWSE country (S10): preference only
+    browse_country_code: Optional[str] = None
+    account_country_code: Optional[str] = None  # explicit account transfer
+    confirm_country_transfer: Optional[bool] = None
     avatar_url: Optional[str] = Field(default=None, max_length=500)
     show_phone: Optional[bool] = None  # control whether buyers see the phone
     language: Optional[str] = None  # ar/en/ur/hi/bn/fr — notification language
@@ -4616,12 +4698,31 @@ async def update_me(body: MeUpdateIn, request: Request,
                     user: dict = Depends(get_current_user)):
     update = {}
     _email_changed_to = None
-    requested_cc = str(body.country_code or "").strip().upper() if body.country_code is not None else ""
-    if body.country_code is not None and requested_cc not in supported_country_codes():
-        raise HTTPException(422, "يرجى اختيار دولة مدعومة")
-    target_cc = requested_cc or country_code_or_default(user.get("country_code"), "SA")
-    if body.country_code is not None:
-        update["country_code"] = target_cc
+    # S10/U-120: country_code is the BROWSE country (web
+    # CountryContext PUTs it on every browse switch). It is stored
+    # as a preference and must never rewrite the account country or
+    # wipe the stored city. Moving the account needs the explicit
+    # account_country_code + confirm_country_transfer pair.
+    _account_cc = country_code_or_default(user.get("country_code"), "SA")
+    _browse_raw = body.browse_country_code or body.country_code
+    if _browse_raw is not None:
+        _browse_cc = str(_browse_raw or "").strip().upper()
+        if _browse_cc not in supported_country_codes():
+            raise HTTPException(422, "يرجى اختيار دولة مدعومة")
+        update["browse_country_code"] = _browse_cc
+    target_cc = _account_cc
+    _transferred = False
+    if body.account_country_code is not None:
+        _target = str(body.account_country_code or "").strip().upper()
+        if _target not in supported_country_codes():
+            raise HTTPException(422, "يرجى اختيار دولة مدعومة")
+        if _target != _account_cc and body.confirm_country_transfer is not True:
+            raise HTTPException(
+                400, "country_transfer_confirmation_required")
+        target_cc = _target
+        _transferred = _target != _account_cc
+        if _transferred:
+            update["country_code"] = target_cc
     if body.name is not None:
         n = body.name.strip()
         if len(n) >= 2:
@@ -4733,7 +4834,7 @@ async def update_me(body: MeUpdateIn, request: Request,
             update["city_id"] = None
             update["region_id"] = None
             update["location_id"] = None
-    elif body.country_code is not None and user.get("city"):
+    elif _transferred and user.get("city"):
         # Country changes never carry a location across borders implicitly
         # (الرياض exists in both SA and EG — same name, different place).
         update["city"] = ""
@@ -4789,6 +4890,27 @@ async def update_me(body: MeUpdateIn, request: Request,
                       "revoked_reason": "email_changed"}})
         await _security_event(user["id"], "email_changed", request,
                               {"email": _email_changed_to})
+        # S10 confirmation to BOTH addresses: the new address starts
+        # unverified and gets its verify link immediately (no extra
+        # resend tap); the old address gets a notice. Send failures
+        # never roll back the step-up-proven change; resend remains.
+        try:
+            _vt = secrets.token_urlsafe(32)
+            await db.email_verify_tokens.delete_many(
+                {"user_id": user["id"]})
+            await db.email_verify_tokens.insert_one({
+                "token_hash": hashlib.sha256(_vt.encode()).hexdigest(),
+                "user_id": user["id"], "email": _email_changed_to,
+                "expires_at": datetime.now(timezone.utc)
+                + timedelta(hours=24),
+                "created_at": datetime.now(timezone.utc)})
+            await send_verification_email(
+                _email_changed_to,
+                f"{_public_site_url()}/verify-email?token={_vt}"
+                f"&lang={user.get('language', 'ar')}",
+                user.get("name", ""), user.get("language", "ar"))
+        except Exception:
+            logger.warning("[email-change] confirm send failed")
     new_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0, "mfa_secret": 0, "mfa_recovery_hashes": 0, "mfa_last_totp_counter": 0})
     return _public_user(new_user or {})
 
@@ -4907,7 +5029,8 @@ async def mfa_enroll(request: Request,
     )
     label = quote(f"{MFA_ISSUER}:{user.get('email') or user['id']}")
     uri = f"otpauth://totp/{label}?secret={secret}&issuer={quote(MFA_ISSUER)}&algorithm=SHA1&digits=6&period=30"
-    return {"secret": secret, "otpauth_uri": uri, "expires_in": 600}
+    return {"secret": secret, "otpauth_uri": uri, "otpauth_url": uri,
+            "expires_in": 600}
 
 
 @api.post("/auth/mfa/enroll/verify")
@@ -5402,6 +5525,14 @@ class ResetIn(BaseModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
 
+    @field_validator("new_password")
+    @classmethod
+    def _password_strength(cls, v):
+        err = password_policy_error(v)
+        if err:
+            raise ValueError(err)
+        return v
+
 @api.post("/auth/forgot-password")
 async def forgot_password(body: ForgotIn, request: Request):
     # Round 8 (CRITICAL): never return the reset link/token to the
@@ -5409,6 +5540,17 @@ async def forgot_password(body: ForgotIn, request: Request):
     # or whether sending worked, never log the token. The stored
     # token is a SHA-256 hash; the raw token only travels by email.
     email = body.email.lower().strip()
+    # S10 rate limit (Workers parity: 3/hour per address). The answer
+    # stays generic either way -- a 429 here would enumerate accounts
+    # only for addresses someone already hammered, and the limit is
+    # keyed by the supplied address, existent or not.
+    _ident = f"forgot:{email}"
+    _cutoff = datetime.now(timezone.utc) - timedelta(hours=1)
+    if await db.login_attempts.count_documents(
+            {"identifier": _ident, "ts": {"$gt": _cutoff}}) >= 3:
+        raise HTTPException(429, "rate_limited")
+    await db.login_attempts.insert_one(
+        {"identifier": _ident, "ts": datetime.now(timezone.utc)})
     user = await db.users.find_one({"email": email})
     if user:
         token = secrets.token_urlsafe(32)
@@ -5419,14 +5561,18 @@ async def forgot_password(body: ForgotIn, request: Request):
             "used": False, "created_at": datetime.now(timezone.utc),
         })
         origin = _site_cfg.site_url_or(str(request.base_url))
-        reset_url = f"{origin}/reset-password?token={token}"
+        reset_url = (f"{origin}/reset-password?token={token}"
+                     f"&lang={user.get('language', 'ar')}")
         try:
             await send_password_reset_email(
                 email, reset_url, user.get("name", ""),
                 user.get("language", "ar"))
         except Exception:
             logger.warning("[PWD-RESET] email send failed")
-    return {"message": "إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين"}
+    return {"success": True,
+            "message": "إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين",
+            "password_reset_available": bool(RESEND_API_KEY),
+            "alternatives": ["email_otp", "telegram_otp", "social"]}
 
 @api.post("/auth/reset-password")
 async def reset_password(body: ResetIn):
@@ -5441,7 +5587,11 @@ async def reset_password(body: ResetIn):
         {"$set": {"used": True, "used_at": now}},
     )
     if not rec:
-        raise HTTPException(400, "رابط غير صالح أو مستخدم")
+        _prior = await db.password_reset_tokens.find_one(
+            {"$or": [{"token_hash": token_hash}, {"token": body.token}]})
+        if _prior and _prior.get("used"):
+            raise HTTPException(410, "token_consumed")
+        raise HTTPException(400, "invalid_token")
     expires_at = rec.get("expires_at")
     if isinstance(expires_at, str):
         try:
@@ -5452,7 +5602,7 @@ async def reset_password(body: ResetIn):
     if expires_at and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if not expires_at or expires_at < now:
-        raise HTTPException(400, "انتهت صلاحية الرابط")
+        raise HTTPException(410, "token_expired")
     await db.users.update_one({"id": rec["user_id"]}, {"$set": {"password_hash": hash_password(body.new_password), "password_set": True}})
     # A password reset is an account-recovery event: every existing
     # session (possibly the attacker's) dies with it.
@@ -21152,6 +21302,31 @@ async def delete_price_alert(listing_id: str, country_code: Optional[str] = None
 # ============================================================
 # Block user — hides their listings + prevents messaging.
 # ============================================================
+@api.get("/blocks")
+async def list_blocks(user: dict = Depends(get_current_user)):
+    """My blocked list (privacy panel), same shape as Workers."""
+    rows = await db.blocks.find(
+        {"blocker_id": user["id"]}, {"_id": 0},
+    ).sort("ts", -1).to_list(length=200)
+    items = []
+    for row in rows:
+        target_id = row.get("blocked_id")
+        if not target_id:
+            continue
+        target = await db.users.find_one(
+            {"id": target_id},
+            {"_id": 0, "name": 1, "avatar_url": 1}) or {}
+        items.append({
+            "user_id": target_id, "id": target_id,
+            "blocked_id": target_id,
+            "name": target.get("name"),
+            "display_name": target.get("name"),
+            "avatar_url": target.get("avatar_url"),
+            "created_at": row.get("ts"),
+        })
+    return {"items": items, "blocked": items}
+
+
 @api.post("/blocks/{target_id}")
 async def block_user(target_id: str, user: dict = Depends(get_current_user)):
     if target_id == user["id"]:
@@ -26257,28 +26432,463 @@ async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict 
                            exc_info=True)
     return {"success": True, "message": item, "status": status, "ticket_id": ticket_id}
 
-@api.post("/auth/request-account-deletion")
-async def request_account_deletion(user: dict = Depends(get_current_user)):
-    """Create one reviewable pending deletion request per account.
+class DeleteAccountIn(BaseModel):
+    # S10 deletion re-auth contract (parity with Workers):
+    # { confirm: true, current_password? | code? | mfa_code?,
+    #   reason? } -- exactly one valid proof is required: the
+    # current password when the account has one, an MFA
+    # TOTP/recovery code when MFA is enrolled, or (social-only
+    # accounts) the emailed confirmation code. A stolen session
+    # alone never deletes an account.
+    confirm: Optional[bool] = None
+    reason: Optional[str] = Field(default=None, max_length=500)
+    current_password: Optional[str] = Field(default=None, max_length=128)
+    code: Optional[str] = Field(default=None, max_length=12)
+    mfa_code: Optional[str] = Field(default=None, max_length=32)
 
-    The endpoint does not erase data immediately: a request must be reviewed by
-    an authorized administrator. Repeated UI taps and network retries receive a
-    truthful duplicate response instead of creating a queue of PII-bearing
-    records for the same account.
-    """
-    existing = await db.account_deletion_requests.find_one({"user_id": user["id"], "status": "pending"}, {"_id": 0})
+
+async def _verify_mfa_proof(user_id: str, secure: dict, code: str) -> bool:
+    """Consume one MFA proof (TOTP counter or recovery code) with
+    the shared per-user lockout; True only when consumed."""
+    await _mfa_assert_not_locked(user_id)
+    recovery_hash = _recovery_code_hash(code)
+    if recovery_hash in (secure.get("mfa_recovery_hashes") or []):
+        consumed = await db.users.update_one(
+            {"id": user_id, "mfa_enabled": True,
+             "mfa_recovery_hashes": recovery_hash},
+            {"$pull": {"mfa_recovery_hashes": recovery_hash}})
+        if getattr(consumed, "matched_count", 0):
+            await _mfa_clear_failures(user_id)
+            return True
+        await _mfa_record_failure(user_id, None)
+        return False
+    counter = _verify_totp_counter(
+        _mfa_decrypt(secure.get("mfa_secret", "")), code)
+    if counter is None or not await _mfa_claim_totp_counter(
+            user_id, counter):
+        await _mfa_record_failure(user_id, None)
+        return False
+    await _mfa_clear_failures(user_id)
+    return True
+
+
+async def _reauth_or_403(user: dict, body) -> None:
+    """Password-change re-authentication: any one valid proof --
+    current password when the account has one, or an MFA code when
+    MFA is enrolled."""
+    secure = await db.users.find_one(
+        {"id": user["id"]},
+        {"_id": 0, "password_hash": 1, "password_set": 1,
+         "mfa_enabled": 1, "mfa_secret": 1, "mfa_recovery_hashes": 1,
+         "x_id": 1, "snap_id": 1, "google_sub": 1,
+         "apple_id": 1}) or {}
+    has_password = _account_has_password(secure)
+    has_mfa = bool(secure.get("mfa_enabled"))
+    if not has_password and not has_mfa:
+        # No password and no MFA: the live session sets the first
+        # password (clients only show this form with a password
+        # identity).
+        return
+    supplied = getattr(body, "current_password", None) or ""
+    code = getattr(body, "mfa_code", None) or ""
+    if not supplied and not code:
+        raise HTTPException(403, "reauth_required")
+    if has_password and supplied and verify_password(
+            supplied, secure["password_hash"]):
+        return
+    if has_mfa and code and await _verify_mfa_proof(
+            user["id"], secure, code):
+        return
+    raise HTTPException(403, "reauth_failed")
+
+
+async def send_deletion_code_email(to_email: str, code: str,
+                                   user_name: str = "",
+                                   language: str = "ar") -> bool:
+    """Mail the social-only deletion confirmation code via Resend."""
+    if not RESEND_API_KEY:
+        return False
+    en = str(language or "ar").lower().startswith("en")
+    subject = ("Confirm your Shaary account deletion" if en
+               else "تأكيد حذف حسابك في شاري")
+    body_text = (
+        f"Your account deletion confirmation code is {code}. "
+        "It expires in 15 minutes. If you did not request deletion, "
+        "ignore this email." if en else
+        f"رمز تأكيد حذف حسابك هو {code}. تنتهي صلاحيته خلال 15 دقيقة. "
+        "إن لم تطلب الحذف فتجاهل هذه الرسالة.")
+    html = (
+        '<div style="font-family:Arial,Tahoma,sans-serif;'
+        'max-width:560px;margin:0 auto;padding:24px;color:#0F1A35">'
+        f"<p>{html_escape(body_text, quote=True)}</p></div>")
+    params = {"from": SENDER_EMAIL, "to": [to_email],
+              "subject": subject, "html": html}
+    try:
+        await asyncio.to_thread(resend.Emails.send, params)
+        return True
+    except Exception as e:
+        logger.error(f"[Resend deletion-code] {e}")
+        return False
+
+
+_DELETION_CODE_TTL_MINUTES = 15
+_DELETION_CODE_MAX_ATTEMPTS = 5
+
+
+async def _deletion_reauth(user: dict, body) -> Optional[dict]:
+    """Deletion re-authentication (server-side, parity with
+    Workers). Returns None when one valid proof passes; returns a
+    202 payload when a confirmation code was emailed to a
+    social-only account's verified inbox; raises 403 otherwise
+    (reauth_required / reauth_failed / reauth_no_method)."""
+    secure = await db.users.find_one(
+        {"id": user["id"]},
+        {"_id": 0, "email": 1, "email_verified": 1, "name": 1,
+         "language": 1, "password_hash": 1, "password_set": 1,
+         "mfa_enabled": 1, "mfa_secret": 1, "mfa_recovery_hashes": 1,
+         "x_id": 1, "snap_id": 1, "google_sub": 1,
+         "apple_id": 1}) or {}
+    has_password = _account_has_password(secure)
+    has_mfa = bool(secure.get("mfa_enabled"))
+    email = str(secure.get("email") or user.get("email") or "") \
+        .strip().lower()
+    verified_email = bool(
+        email and secure.get("email_verified")
+        and not _is_placeholder_email(email))
+    methods = []
+    if has_password:
+        methods.append("current_password")
+    if has_mfa:
+        methods.append("mfa_code")
+    if not has_password and not has_mfa and verified_email:
+        methods.append("email_code")
+    supplied = getattr(body, "current_password", None) or ""
+    mfa_code = getattr(body, "mfa_code", None) or ""
+    email_code = str(getattr(body, "code", None) or "").strip()
+    if has_password and supplied and verify_password(
+            supplied, secure["password_hash"]):
+        return None
+    if has_mfa and mfa_code and await _verify_mfa_proof(
+            user["id"], secure, mfa_code):
+        return None
+    if "email_code" in methods and email_code:
+        now = datetime.now(timezone.utc)
+        rec = await db.deletion_reauth_codes.find_one(
+            {"user_id": user["id"]}, {"_id": 0},
+            sort=[("created_at", -1)])
+        expires_at = (rec or {}).get("expires_at")
+        if isinstance(expires_at, str):
+            try:
+                expires_at = datetime.fromisoformat(
+                    expires_at.replace("Z", "+00:00"))
+            except ValueError:
+                expires_at = None
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        digest = hashlib.sha256(
+            f"{user['id']}:{email_code}".encode()).hexdigest()
+        if (rec and expires_at and expires_at > now
+                and int(rec.get("attempts") or 0)
+                < _DELETION_CODE_MAX_ATTEMPTS
+                and hmac.compare_digest(
+                    str(rec.get("code_hash") or ""), digest)
+                and str(rec.get("email") or "") == email):
+            # Single use: claim by deleting the exact record.
+            claimed = await db.deletion_reauth_codes.delete_one(
+                {"id": rec["id"], "code_hash": digest})
+            if getattr(claimed, "deleted_count", 0):
+                return None
+        if rec:
+            await db.deletion_reauth_codes.update_one(
+                {"id": rec["id"]}, {"$inc": {"attempts": 1}})
+        raise HTTPException(403, "reauth_failed")
+    if supplied or mfa_code or email_code:
+        raise HTTPException(403, "reauth_failed")
+    if not methods:
+        raise HTTPException(403, "reauth_no_method")
+    if methods == ["email_code"]:
+        # Social-only: mail a fresh code to the verified inbox
+        # (60s resend cooldown; only the newest code stays valid).
+        now = datetime.now(timezone.utc)
+        latest = await db.deletion_reauth_codes.find_one(
+            {"user_id": user["id"]}, {"_id": 0, "created_at": 1},
+            sort=[("created_at", -1)])
+        created_at = (latest or {}).get("created_at")
+        if isinstance(created_at, str):
+            try:
+                created_at = datetime.fromisoformat(
+                    created_at.replace("Z", "+00:00"))
+            except ValueError:
+                created_at = None
+        if created_at and created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        if created_at and (now - created_at).total_seconds() < 60:
+            return {"success": True, "status": "confirmation_required",
+                    "method": "email_code",
+                    "confirmation_email_sent": True,
+                    "message": "confirm_deletion_via_email_code"}
+        code = f"{secrets.randbelow(1000000):06d}"
+        await db.deletion_reauth_codes.delete_many(
+            {"user_id": user["id"]})
+        await db.deletion_reauth_codes.insert_one({
+            "id": str(uuid.uuid4()), "user_id": user["id"],
+            "email": email,
+            "code_hash": hashlib.sha256(
+                f"{user['id']}:{code}".encode()).hexdigest(),
+            "attempts": 0, "created_at": now,
+            "expires_at": now + timedelta(
+                minutes=_DELETION_CODE_TTL_MINUTES),
+        })
+        sent = await send_deletion_code_email(
+            email, code, secure.get("name", ""),
+            secure.get("language", "ar"))
+        return {"success": True, "status": "confirmation_required",
+                "method": "email_code",
+                "confirmation_email_sent": sent,
+                "message": "confirm_deletion_via_email_code"}
+    raise HTTPException(403, "reauth_required")
+
+
+@api.post("/auth/request-account-deletion")
+async def request_account_deletion(
+        body: Optional[DeleteAccountIn] = None,
+        user: dict = Depends(get_current_user)):
+    """S10: { confirm: true } plus one server-verified re-auth
+    proof (current_password | mfa_code | emailed code for
+    social-only accounts, which first answers 202
+    confirmation_required); reversible for 48 hours via the single
+    POST /auth/me/cancel-deletion, status via
+    GET /auth/me/deletion-status. Export first: GET /auth/me/export."""
+    if body is None or body.confirm is not True:
+        raise HTTPException(400, "confirmation_required")
+    pending_confirmation = await _deletion_reauth(user, body)
+    if pending_confirmation is not None:
+        return JSONResponse(pending_confirmation, status_code=202)
+    existing = await db.account_deletion_requests.find_one(
+        {"user_id": user["id"], "status": "pending"}, {"_id": 0})
+    now = datetime.now(timezone.utc)
     if existing:
-        return {"success": True, "duplicate": True, "message": "يوجد طلب حذف قيد المراجعة"}
+        return {"success": True, "duplicate": True,
+                "status": "deletion_scheduled",
+                "cancel_deadline": existing.get("cancel_deadline"),
+                "message": "يوجد طلب حذف قيد المراجعة"}
+    deadline = now + timedelta(hours=48)
     request_doc = {
-        "id": str(uuid.uuid4()), "user_id": user["id"], "email": user.get("email"),
-        "country_code": country_code_or_default(user.get("country_code"), "SA"),
-        "requested_at": datetime.now(timezone.utc).isoformat(), "status": "pending",
+        "id": str(uuid.uuid4()), "user_id": user["id"],
+        "email": user.get("email"),
+        "country_code": country_code_or_default(
+            user.get("country_code"), "SA"),
+        "requested_at": now.isoformat(), "status": "pending",
+        "cancel_deadline": deadline.isoformat(),
+        "reason": (body.reason or "")[:500] or None,
     }
     try:
         await db.account_deletion_requests.insert_one(request_doc)
     except DuplicateKeyError:
-        return {"success": True, "duplicate": True, "message": "يوجد طلب حذف قيد المراجعة"}
-    return {"success": True, "message": "تم استلام طلب الحذف"}
+        return {"success": True, "duplicate": True,
+                "status": "deletion_scheduled",
+                "message": "يوجد طلب حذف قيد المراجعة"}
+    return {"success": True, "status": "deletion_scheduled",
+            "cancel_deadline": deadline.isoformat(),
+            "erasure_at": deadline.isoformat(),
+            "message": "تم استلام طلب الحذف"}
+
+
+@api.post("/auth/me/cancel-deletion")
+async def cancel_account_deletion(user: dict = Depends(get_current_user)):
+    """Undo a pending deletion inside the 48h grace window."""
+    existing = await db.account_deletion_requests.find_one(
+        {"user_id": user["id"], "status": "pending"}, {"_id": 0})
+    if not existing:
+        raise HTTPException(404, "no_pending_deletion")
+    deadline_raw = existing.get("cancel_deadline")
+    try:
+        deadline = datetime.fromisoformat(
+            str(deadline_raw).replace("Z", "+00:00"))
+        if deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        deadline = None
+    if deadline is not None and datetime.now(timezone.utc) > deadline:
+        raise HTTPException(410, "deletion_cancel_window_closed")
+    await db.account_deletion_requests.update_one(
+        {"id": existing["id"], "status": "pending"},
+        {"$set": {"status": "cancelled",
+                  "cancelled_at": datetime.now(timezone.utc).isoformat()}})
+    return {"success": True, "status": "deletion_cancelled"}
+
+
+@api.get("/auth/me/deletion-status")
+async def deletion_status(user: dict = Depends(get_current_user),
+                          response: Response = None):
+    """Unified shape with Workers: requested/can_cancel/cancel_until."""
+    _private_no_store(response)
+    existing = await db.account_deletion_requests.find_one(
+        {"user_id": user["id"], "status": "pending"}, {"_id": 0})
+    if not existing:
+        return {"requested": False, "can_cancel": False,
+                "can_export": True, "requested_at": None,
+                "cancel_until": None}
+    deadline_raw = existing.get("cancel_deadline")
+    try:
+        deadline = datetime.fromisoformat(
+            str(deadline_raw).replace("Z", "+00:00"))
+        if deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        deadline = None
+    can_cancel = deadline is None or datetime.now(timezone.utc) <= deadline
+    return {"requested": True, "can_cancel": can_cancel,
+            "can_export": True,
+            "requested_at": existing.get("requested_at"),
+            "cancel_until": deadline_raw}
+
+
+@api.get("/auth/me/export")
+async def export_my_data(user: dict = Depends(get_current_user),
+                         response: Response = None):
+    """Readable account export (S10): profile, identities (no secret
+    material), sessions (no refresh jti), listings, favorites."""
+    _private_no_store(response)
+    uid = user["id"]
+    sessions = await db.auth_sessions.find(
+        {"user_id": uid}, {"_id": 0, "refresh_jti": 0},
+    ).sort("created_at", -1).to_list(length=100)
+    listings = await db.listings.find(
+        {"user_id": uid},
+        {"_id": 0, "id": 1, "title": 1, "status": 1,
+         "country_code": 1, "city_id": 1, "price": 1,
+         "created_at": 1, "updated_at": 1},
+    ).sort("created_at", -1).to_list(length=500)
+    favorites = await db.favorites.find(
+        {"user_id": uid}, {"_id": 0},
+    ).sort("created_at", -1).to_list(length=500)
+    conversations = await db.messages.find(
+        {"$or": [{"sender_id": uid}, {"receiver_id": uid}],
+         "deleted": {"$ne": True}},
+        {"_id": 0, "convo_id": 1, "sender_id": 1, "receiver_id": 1,
+         "text": 1, "created_at": 1, "ts": 1},
+    ).sort("created_at", -1).to_list(length=500)
+    return {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "format": "shaary-account-export/v1",
+        "account": _public_user(user),
+        "identities": _identity_list(user),
+        "sessions": sessions,
+        "listings": listings,
+        "favorites": favorites,
+        "conversations": conversations,
+        "deletion": {"grace_hours": 48},
+    }
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: Optional[str] = Field(default=None, max_length=256)
+    mfa_code: Optional[str] = Field(default=None, max_length=32)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _password_strength(cls, v):
+        err = password_policy_error(v)
+        if err:
+            raise ValueError(err)
+        return v
+
+
+@api.post("/auth/me/password")
+async def change_my_password(body: PasswordChangeIn, request: Request,
+                             user: dict = Depends(get_current_user)):
+    await _reauth_or_403(user, body)
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"password_hash": hash_password(body.new_password),
+                  "password_set": True}})
+    # Other sessions die; the current one just re-authenticated.
+    _auth = request.headers.get("Authorization", "")
+    _tok = (_auth[7:].strip() if _auth.startswith("Bearer ")
+            else "") or (request.cookies.get("access_token") or "")
+    _sid = ""
+    try:
+        _sid = jwt.decode(
+            _tok, JWT_SECRET, algorithms=[JWT_ALGORITHM],
+            options={"verify_exp": False}).get("sid", "") if _tok else ""
+    except jwt.InvalidTokenError:
+        _sid = ""
+    result = await db.auth_sessions.update_many(
+        {"user_id": user["id"], "revoked_at": None,
+         **({"id": {"$ne": _sid}} if _sid else {})},
+        {"$set": {"revoked_at": datetime.now(timezone.utc),
+                  "revoked_reason": "password_changed"}})
+    await _security_event(user["id"], "password_changed", request)
+    return {"success": True, "password_changed": True,
+            "other_sessions_revoked": result.modified_count}
+
+
+_IDENTITY_FIELDS = {
+    "google": "google_sub", "apple": "apple_id",
+    "x": "x_id", "snapchat": "snap_id",
+}
+
+
+def _identity_list(user: dict) -> list:
+    out = []
+    secure = user or {}
+    if _account_has_password(secure) or secure.get("password_set"):
+        out.append({"id": "password", "provider": "password",
+                    "email": secure.get("email")})
+    for provider, field in _IDENTITY_FIELDS.items():
+        if secure.get(field):
+            out.append({"id": provider, "provider": provider,
+                        "email": secure.get("email")})
+    if secure.get("email") and not str(
+            secure.get("email")).endswith(".local"):
+        out.append({"id": "email", "provider": "email",
+                    "email": secure.get("email"),
+                    "email_verified": bool(secure.get("email_verified"))})
+    return out
+
+
+@api.get("/auth/me/identities")
+async def my_identities(user: dict = Depends(get_current_user),
+                        response: Response = None):
+    _private_no_store(response)
+    secure = await db.users.find_one(
+        {"id": user["id"]},
+        {"_id": 0, "password_hash": 1, "password_set": 1, "email": 1,
+         "email_verified": 1, "google_sub": 1, "apple_id": 1,
+         "x_id": 1, "snap_id": 1}) or user
+    identities = _identity_list(secure)
+    return {"identities": identities, "login_methods": len(identities)}
+
+
+class UnlinkIdentityIn(BaseModel):
+    # Clients send identity_id (the id from GET /auth/me/identities);
+    # provider stays accepted as the same value on this server.
+    provider: Optional[str] = Field(default=None, max_length=32)
+    identity_id: Optional[str] = Field(default=None, max_length=128)
+
+
+@api.post("/auth/me/unlink-identity")
+async def unlink_my_identity(body: UnlinkIdentityIn,
+                             user: dict = Depends(get_current_user)):
+    provider = (body.provider or body.identity_id or "").strip().lower()
+    field = _IDENTITY_FIELDS.get(provider)
+    if not field:
+        raise HTTPException(400, "identity_not_unlinkable")
+    secure = await db.users.find_one(
+        {"id": user["id"]},
+        {"_id": 0, "password_hash": 1, "password_set": 1, "email": 1,
+         "email_verified": 1, "google_sub": 1, "apple_id": 1,
+         "x_id": 1, "snap_id": 1}) or {}
+    if not secure.get(field):
+        raise HTTPException(404, "identity_not_found")
+    if len(_identity_list(secure)) <= 1:
+        raise HTTPException(409, "last_login_method")
+    await db.users.update_one(
+        {"id": user["id"]}, {"$set": {field: None}})
+    return {"success": True, "provider": provider}
+
 
 
 # ============================================================
@@ -33716,12 +34326,19 @@ async def send_verification_email(to_email: str, verify_url: str, name: str = ""
         return False
 
 
-@api.get("/auth/verify-email")
-async def verify_email(token: Annotated[str, Query(max_length=512)], request: Request = None, response: Response = None):
-    _private_no_store(response)
-    rec = await db.email_verify_tokens.find_one({"token": token})
+async def _verify_email_token_state(token: str):
+    """(state, record): pending|expired|consumed|invalid. Tokens are
+    stored hashed; legacy plaintext rows (pre-S10, max 24h old at
+    deploy) are matched once by raw value."""
+    if not token or len(token) > 512:
+        return "invalid", None
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    rec = await db.email_verify_tokens.find_one(
+        {"$or": [{"token_hash": digest}, {"token": token}]})
     if not rec:
-        raise HTTPException(400, "رابط غير صالح")
+        return "invalid", None
+    if rec.get("used_at"):
+        return "consumed", rec
     expires_at = rec.get("expires_at")
     if isinstance(expires_at, str):
         try:
@@ -33732,31 +34349,73 @@ async def verify_email(token: Annotated[str, Query(max_length=512)], request: Re
     if expires_at and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if not expires_at or expires_at < datetime.now(timezone.utc):
-        raise HTTPException(400, "انتهت صلاحية الرابط")
+        return "expired", rec
+    return "pending", rec
+
+
+@api.get("/auth/verify-email")
+async def verify_email_status(token: Annotated[str, Query(max_length=512)], request: Request = None, response: Response = None):
+    """S10: a GET never consumes -- mail scanners/link previews fetch
+    URLs and used to burn the token before the human clicked. The web
+    page reads this state, then POSTs the confirmation."""
+    _private_no_store(response)
+    state, _rec = await _verify_email_token_state(token)
+    if state == "invalid":
+        raise HTTPException(400, "invalid_token")
+    return {"success": state == "pending", "status": state,
+            "email_verified": state == "consumed",
+            "requires_confirmation": state == "pending",
+            "resend_available": state != "pending"}
+
+
+class VerifyEmailIn(BaseModel):
+    token: str = Field(min_length=1, max_length=512)
+    returnTo: Optional[str] = Field(default=None, max_length=2048)
+
+
+@api.post("/auth/verify-email")
+async def verify_email(body: VerifyEmailIn, response: Response = None):
+    _private_no_store(response)
+    state, rec = await _verify_email_token_state(body.token)
+    if state == "expired":
+        raise HTTPException(410, "token_expired")
+    if state == "consumed":
+        raise HTTPException(410, "token_consumed")
+    if state != "pending" or not rec:
+        raise HTTPException(400, "invalid_token")
     # Round16-D: the token binds the ADDRESS it was mailed to, not
-    # just the user — a link minted for the old email must not
-    # verify a new address the account moved to afterwards (and
-    # unbound legacy tokens fail closed; resend mints a bound one).
+    # just the user (unbound legacy tokens fail closed).
     _bound = str(rec.get("email") or "").strip().lower()
     _owner = await db.users.find_one(
         {"id": rec["user_id"]}, {"_id": 0, "email": 1})
     if not _owner or not _bound or _bound != str(
             _owner.get("email") or "").strip().lower():
-        await db.email_verify_tokens.delete_one({"token": token})
-        raise HTTPException(400, "رابط غير صالح")
-    await db.users.update_one({"id": rec["user_id"]}, {"$set": {"email_verified": True}})
-    # Slice B: verification pays welcome 30 once and may complete
-    # invite qualification (also needs approved listing + 7d, so
-    # email alone no longer pays the inviter).
+        raise HTTPException(400, "invalid_token")
+    # Atomic claim: exactly one confirmation wins; the row stays as a
+    # consumed tombstone so a replay reads token_consumed, not invalid.
+    digest = hashlib.sha256(body.token.encode()).hexdigest()
+    claimed = await db.email_verify_tokens.find_one_and_update(
+        {"$or": [{"token_hash": digest}, {"token": body.token}],
+         "used_at": None},
+        {"$set": {"used_at": datetime.now(timezone.utc)}})
+    if not claimed:
+        raise HTTPException(410, "token_consumed")
+    await db.users.update_one({"id": rec["user_id"]},
+                              {"$set": {"email_verified": True}})
     await _coins_on_verified(rec["user_id"])
-    await db.email_verify_tokens.delete_one({"token": token})
-    return {"success": True, "message": "تم تأكيد البريد بنجاح"}
+    _rt = body.returnTo or ""
+    return {"success": True, "email_verified": True,
+            "status": "verified",
+            "return_to": _rt if _rt.startswith("/")
+            and not _rt.startswith("//") else None,
+            "message": "تم تأكيد البريد بنجاح"}
 
 
 @api.post("/auth/resend-verification")
 async def resend_verification(request: Request, user: dict = Depends(get_current_user)):
     if user.get("email_verified"):
-        return {"already_verified": True, "sent": False}
+        return {"success": True, "already_verified": True,
+                "sent": False, "message": "already_verified"}
     if str(user.get("email") or "").endswith(".local"):
         # OAuth placeholder address (x_/snap_/apple_): mailing it
         # only burns sender reputation on a guaranteed bounce.
@@ -33781,15 +34440,18 @@ async def resend_verification(request: Request, user: dict = Depends(get_current
     await db.email_verify_tokens.delete_many({"user_id": user["id"]})
     token = secrets.token_urlsafe(32)
     await db.email_verify_tokens.insert_one({
-        "token": token, "user_id": user["id"],
+        "token_hash": hashlib.sha256(token.encode()).hexdigest(),
+        "user_id": user["id"],
         "email": str(user.get("email") or "").strip().lower(),
         "expires_at": datetime.now(timezone.utc) + timedelta(hours=24),
         "created_at": datetime.now(timezone.utc),
     })
     origin = _public_site_url()
-    verify_url = f"{origin}/verify-email?token={token}"
+    verify_url = (f"{origin}/verify-email?token={token}"
+                  f"&lang={user.get('language', 'ar')}")
     sent = await send_verification_email(user["email"], verify_url, user.get("name", ""), user.get("language", "ar"))
-    return {"sent": sent, "already_verified": False, "cooldown_seconds": 60}
+    return {"success": True, "sent": sent,
+            "already_verified": False, "cooldown_seconds": 60}
 
 
 # ============================================================

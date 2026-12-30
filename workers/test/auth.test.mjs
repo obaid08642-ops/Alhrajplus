@@ -339,7 +339,7 @@ function fakeDb() {
         if (sql.includes('UPDATE otp_challenges SET consumed_at') && sql.includes('channel = ?')) {
           let n = 0;
           for (const row of tables.otp) {
-            if (row.channel === v[1] && row.destination === v[2] && row.consumed_at === null && row.id !== v[3]) {
+            if (row.channel === v[1] && row.destination === v[2] && row.purpose === v[3] && row.consumed_at === null && row.id !== v[4]) {
               row.consumed_at = v[0]; n++;
             }
           }
@@ -398,7 +398,8 @@ function fakeDb() {
         }
         if (sql.includes('code_hash') && sql.includes('FROM otp_challenges')) {
           const rows = tables.otp
-            .filter((r) => r.channel === v[0] && r.destination === v[1] && r.consumed_at === null)
+            .filter((r) => r.channel === v[0] && r.destination === v[1] && r.consumed_at === null
+              && (r.purpose === 'login' || r.purpose === 'register'))
             .sort((a, b) => b.created_at - a.created_at);
           return rows[0] ?? null;
         }

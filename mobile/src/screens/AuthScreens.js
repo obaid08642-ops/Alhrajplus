@@ -15,6 +15,8 @@ import { trackEvent } from "../analytics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { PENDING_ACTION_KEY, parsePendingAction, pendingActionRoute, isAuthenticated } from "../guestGate";
 import { referralOpenPayload } from "../earnedCoins";
+import { normalizeProviders, anySignInMethod, buildRegisterPayload, maskEmail, SUPPORTED_COUNTRIES, COUNTRY_NAMES_AR, normalizeCountryCode, normalizeLanguage } from "../accountJourney";
+import { useCountry } from "../CountryContext";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -179,7 +181,7 @@ async function resumeOrHome(navigation, user, routeParams) {
     "HiddenListings", "VerifySeller", "Notifications",
     "SavedSearches", "Following", "PriceAlerts", "MyApplications",
     "MyCars", "ListingDetail", "Chat", "Settings", "Main",
-    "PhoneVerification", "MfaSecurity", "NotifSettings", "Sessions",
+    "PhoneVerification", "MfaSecurity", "NotifSettings", "Sessions", "AccountSettings",
     "CallHistory", "StorefrontSettings", "SellerProfile", "Coins"];
   const returnToName = textOf(field(safeRouteParams, "returnTo"), 80);
   if (RETURN_TO_SCREENS.includes(returnToName)) {
@@ -255,9 +257,75 @@ function AuthHeader(props) {
   );
 }
 
+// Provider capabilities (S10/U-119): fail closed. Nothing renders
+// until /auth/providers proves it configured — no dead social
+// button, no dead password form in otp_only mode, no dead OTP
+// toggle when email OTP is unconfigured. A failed fetch leaves
+// every method closed and the screen offers an honest retry.
+function useProviders() {
+  const [providers, setProviders] = useState({ google: false, apple: false, x: false, snapchat: false, telegram: false, emailOtp: false, password: false });
+  const [providersState, setProvidersState] = useState("loading");
+  const aliveRef = useRef(true);
+  const load = useCallback(() => {
+    setProvidersState("loading");
+    let request = null;
+    try { request = api.get("/auth/providers"); } catch (_) { request = null; }
+    if (!request || typeof request.then !== "function") {
+      if (aliveRef.current) setProvidersState("error");
+      return;
+    }
+    request.then((response) => {
+      if (!aliveRef.current) return;
+      const data = plainCopyOf(field(response, "data"));
+      setProviders({
+        google: field(data, "google") === true,
+        apple: field(data, "apple") === true,
+        x: field(data, "x") === true,
+        snapchat: field(data, "snapchat") === true,
+        telegram: field(data, "telegram_otp") === true,
+        emailOtp: field(data, "email_otp") === true,
+        // Explicit capability only (see accountJourney): the
+        // always-true password_optional must not show a dead form.
+        password: field(data, "password") === true,
+      });
+      setProvidersState("ready");
+    }).catch(() => { if (aliveRef.current) setProvidersState("error"); });
+  }, []);
+  useEffect(() => {
+    aliveRef.current = true;
+    load();
+    return () => { aliveRef.current = false; };
+  }, [load]);
+  return { providers, providersState, reloadProviders: load };
+}
+
+function ProvidersNotice(props) {
+  const i18n = plainCopyOf(safeHookValue(useI18n));
+  const t = useTOf(field(i18n, "t"));
+  const state = textOf(field(props, "state"), 20);
+  const providers = plainCopyOf(field(props, "providers"));
+  const onRetry = field(props, "onRetry");
+  if (state === "loading") {
+    return <Text style={styles.enableBioText} testID="providers-loading">{t("جارٍ التحقق من طرق الدخول المتاحة...")}</Text>;
+  }
+  if (state === "error") {
+    return <View testID="providers-error">
+      <Text style={styles.enableBioText}>{t("تعذر التحقق من طرق الدخول المتاحة. تحقق من الاتصال ثم أعد المحاولة.")}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => { try { callOf(onRetry); } catch (_) {} }} style={styles.linkWrap} testID="providers-retry">
+        <Text style={styles.linkStrong}>{t("إعادة المحاولة")}</Text>
+      </TouchableOpacity>
+    </View>;
+  }
+  if (!anySignInMethod(providers)) {
+    return <Text style={styles.enableBioText} testID="providers-none">{t("لا توجد طريقة دخول مهيأة حاليًا. حاول لاحقًا أو تواصل مع الدعم.")}</Text>;
+  }
+  return null;
+}
+
 function SocialButtons(props) {
   const navigation = field(props, "navigation");
   const onSuccess = field(props, "onSuccess");
+  const providers = plainCopyOf(field(props, "providers"));
   const i18n = plainCopyOf(safeHookValue(useI18n));
   const t = useTOf(field(i18n, "t"));
   const auth = plainCopyOf(safeHookValue(useAuth));
@@ -265,24 +333,8 @@ function SocialButtons(props) {
   const [busy, setBusy] = useState(null);
   const busyRef = useRef(false);
   const aliveRef = useRef(true);
-  const [providers, setProviders] = useState({ google: false, apple: false, x: false, snapchat: false, telegram: false });
   useEffect(() => {
     aliveRef.current = true;
-    let request = null;
-    try { request = api.get("/auth/providers"); } catch (_) { request = null; }
-    if (request && typeof request.then === "function") {
-      request.then((response) => {
-        if (!aliveRef.current) return;
-        const data = plainCopyOf(field(response, "data"));
-        setProviders({
-          google: field(data, "google") === true,
-          apple: field(data, "apple") === true,
-          x: field(data, "x") === true,
-          snapchat: field(data, "snapchat") === true,
-          telegram: field(data, "telegram_otp") === true,
-        });
-      }).catch(() => {});
-    }
     return () => { aliveRef.current = false; };
   }, []);
   const run = (provider, fn) => async () => {
@@ -355,6 +407,22 @@ export function LoginScreen(props) {
   const [otpMode, setOtpMode] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const { providers, providersState, reloadProviders } = useProviders();
+  const passwordAvailable = providers.passwordLogin === true;
+  const emailOtpAvailable = providers.emailOtp === true;
+  // Default to the OTP form when password is not a configured
+  // capability; never present the dead password form (U-119).
+  useEffect(() => {
+    if (providersState === "ready" && !passwordAvailable && emailOtpAvailable) {
+      setOtpMode(true);
+    }
+  }, [providersState, passwordAvailable, emailOtpAvailable]);
+  useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const timer = setTimeout(() => setOtpCooldown((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [otpCooldown]);
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioEnabled, setBioEnabled] = useState(false);
   const [bioLabel, setBioLabel] = useState(t("البصمة"));
@@ -396,12 +464,7 @@ export function LoginScreen(props) {
             setBusy(true);
             try {
               const signedIn = await asyncCallOf(login, credEmail, credPassword);
-              if (referral_code) {
-        // Signed-in open links the new account to the referrer.
-        const payload = referralOpenPayload(referral_code);
-        if (payload) { try { await api.post("/referral/open", payload); } catch (_) {} }
-      }
-      await resumeOrHome(navigation, signedIn, routeParams);
+              await resumeOrHome(navigation, signedIn, routeParams);
             } catch (_) {} finally {
               busyRef.current = false;
               if (aliveRef.current) setBusy(false);
@@ -463,12 +526,29 @@ export function LoginScreen(props) {
     try {
       if (!otpSent) {
         await asyncCallOf(requestEmailOtp, safeEmail);
-        if (aliveRef.current) setOtpSent(true);
+        if (aliveRef.current) { setOtpSent(true); setOtpCooldown(60); }
       } else {
         const result = plainCopyOf(await asyncCallOf(verifyEmailOtp, safeEmail, textOf(otpCode, 12)));
         if (field(result, "mfaRequired") === true) return;
         await resumeOrHome(navigation, result, routeParams);
       }
+    } catch (e) {
+      if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
+    }
+  };
+  const resendOtp = async () => {
+    if (busyRef.current || otpCooldown > 0) return;
+    const safeEmail = textOf(email, 254).trim();
+    if (!safeEmail) { setErr(t("حدث خطأ. حاول مرة أخرى.")); return; }
+    busyRef.current = true;
+    setErr("");
+    setBusy(true);
+    try {
+      await asyncCallOf(requestEmailOtp, safeEmail);
+      if (aliveRef.current) { setOtpCode(""); setOtpCooldown(60); }
     } catch (e) {
       if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
@@ -543,14 +623,16 @@ export function LoginScreen(props) {
                         <TextInput placeholder={t("رمز التحقق أو رمز الاسترداد")} placeholderTextColor={safeThemeColors.textMuted} value={mfaCode} maxLength={64} onChangeText={(v) => setMfaCode(textOf(v, 64))} autoCapitalize="characters" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق أو رمز الاسترداد")} style={styles.input} testID="mobile-mfa-code" />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تأكيد التحقق")} accessibilityState={{ disabled: busy, busy }} onPress={submitMfa} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-mfa-submit"><Text style={styles.btnText}>{busy ? "..." : t("تأكيد التحقق")}</Text></TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة إلى تسجيل الدخول")} onPress={() => { try { callOf(clearMfaChallenge); } catch (_) {} setMfaCode(""); }} style={styles.linkWrap} testID="mobile-mfa-back"><Text style={styles.linkText}>{t("العودة إلى تسجيل الدخول")}</Text></TouchableOpacity>
-                    </> : <><TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(textOf(v, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email" />
-                    <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={password} maxLength={256} onChangeText={(v) => setPassword(textOf(v, 256))} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password" />
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></TouchableOpacity>
-                    {otpMode ? <>{otpSent && <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={safeThemeColors.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="mobile-otp-code" />}
+                    </> : <><ProvidersNotice state={providersState} providers={providers} onRetry={reloadProviders} />
+                    {(passwordAvailable || emailOtpAvailable) && <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(textOf(v, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email" />}
+                    {passwordAvailable && !otpMode && <><TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={password} maxLength={256} onChangeText={(v) => setPassword(textOf(v, 256))} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password" />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></TouchableOpacity></>}
+                    {emailOtpAvailable && otpMode ? <>{otpSent && <Text style={styles.enableBioText} testID="mobile-otp-destination">{t("أرسلنا رمزًا إلى")} {maskEmail(email)}</Text>}
+                    {otpSent && <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={safeThemeColors.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="mobile-otp-code" />}
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")} accessibilityState={{ disabled: busy, busy }} onPress={submitOtp} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-otp-submit"><Text style={styles.btnText}>{busy ? "..." : otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")}</Text></TouchableOpacity>
-                    {otpSent && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} onPress={() => { setOtpSent(false); setOtpCode(""); }} style={styles.linkWrap} testID="mobile-otp-resend"><Text style={styles.linkText}>{t("إعادة إرسال الرمز")}</Text></TouchableOpacity>}</> : null}
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")} onPress={() => { setOtpMode(!otpMode); setOtpSent(false); setOtpCode(""); setErr(""); }} style={styles.linkWrap} testID="mobile-otp-toggle"><Text style={styles.linkText}>{otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")}</Text></TouchableOpacity>
-                    {bioEnabled && bioAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={safeThemeColors.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
+                    {otpSent && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="mobile-otp-resend"><Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text></TouchableOpacity>}</> : null}
+                    {passwordAvailable && emailOtpAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")} onPress={() => { setOtpMode(!otpMode); setOtpSent(false); setOtpCode(""); setErr(""); }} style={styles.linkWrap} testID="mobile-otp-toggle"><Text style={styles.linkText}>{otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")}</Text></TouchableOpacity>}
+                    {passwordAvailable && bioEnabled && bioAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={safeThemeColors.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
 
                     {askEnable && <View style={styles.enableBioBox}>
                             <Text style={styles.enableBioText}>{t("تفعيل الدخول بـ")}{bioLabel}{t("في المرات القادمة؟")}</Text>
@@ -565,19 +647,19 @@ export function LoginScreen(props) {
                         </View>}
 
                     <View style={styles.divider}><View style={styles.line} /><Text style={styles.dividerText}>{t("أو")}</Text><View style={styles.line} /></View>
-                    <SocialButtons navigation={navigation} onSuccess={() => asyncCallOf(refresh)} />
+                    <SocialButtons navigation={navigation} providers={providers} onSuccess={() => asyncCallOf(refresh)} />
 
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} onPress={() => go("Register", { returnTo: textOf(field(routeParams, "returnTo"), 80) || undefined, returnParams: paramsOf(field(routeParams, "returnParams")) })} style={styles.linkWrap}>
                         <Text style={styles.linkText}>{t("ليس لديك حساب؟")} <Text style={styles.linkStrong}>{t("إنشاء حساب")}</Text></Text>
                     </TouchableOpacity>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("نسيت كلمة المرور؟")} onPress={() => go("ForgotPassword")} style={{
+                    {passwordAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("نسيت كلمة المرور؟")} onPress={() => go("ForgotPassword")} style={{
           marginTop: 6,
           alignItems: "center"
         }} testID="mobile-forgot-link">
                         <Text style={[styles.linkStrong, {
             fontSize: 12
           }]}>{t("نسيت كلمة المرور؟")}</Text>
-                    </TouchableOpacity>
+                    </TouchableOpacity>}
                 </View>
             </ScrollView>
         </KeyboardAvoidingView>;
@@ -595,15 +677,45 @@ export function RegisterScreen(props) {
   const userId = idOf(field(user, "id"));
   const register = field(auth, "register");
   const refresh = field(auth, "refresh");
-  const initialRef = (() => { const raw = textOf(field(routeParams, "ref"), 64).trim(); return /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : ""; })();
+  const requestEmailOtp = field(auth, "requestEmailOtp");
+  const verifyEmailOtp = field(auth, "verifyEmailOtp");
+  const { providers, providersState, reloadProviders } = useProviders();
+  const passwordAvailable = providers.passwordRegister === true;
+  const emailOtpAvailable = providers.emailOtp === true;
+  const countryCtx = plainCopyOf(safeHookValue(useCountry));
+  const browseCountry = normalizeCountryCode(textOf(field(countryCtx, "country"), 10));
+  const langRaw = textOf(field(i18n, "lang"), 20).trim();
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const timer = setTimeout(() => setOtpCooldown((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [otpCooldown]);
+  const initialRef = (() => { const raw = textOf(field(routeParams, "ref"), 64).trim(); return /^[A-Za-z0-9_-]{6,32}$/.test(raw) ? raw : ""; })();
+  // Multi-country registration (S10/U-119): the account country is
+  // an explicit choice starting from the browse country — never
+  // silently Saudi-only. City/language/referral ride along and are
+  // sent, never dropped.
   const [form, setForm] = useState({
     name: "",
     email: "",
     password: "",
     phone: "",
-    country_code: "SA",
+    country_code: browseCountry || "SA",
+    city: "",
     referral_code: initialRef,
   });
+  useEffect(() => {
+    if (browseCountry) {
+      setForm((prev) => {
+        const cur = plainCopyOf(prev);
+        return textOf(field(cur, "countryTouched"), 5) === "1"
+          ? cur : { ...cur, country_code: browseCountry };
+      });
+    }
+  }, [browseCountry]);
   const referralOpenedRef = useRef(false);
   useEffect(() => {
     // Invitee opened an invite link: record the open once
@@ -654,30 +766,100 @@ export function RegisterScreen(props) {
       name: textOf(field(form, "name"), 100).trim(),
       email: textOf(field(form, "email"), 254).trim(),
       password: textOf(field(form, "password"), 256),
-      phone: textOf(field(form, "phone"), 20),
-      country_code: textOf(field(form, "country_code"), 10) || "SA",
-      referral_code: (() => { const raw = textOf(field(form, "referral_code"), 64).trim(); return /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : ""; })(),
+      phone: textOf(field(form, "phone"), 20).trim(),
+      country_code: normalizeCountryCode(textOf(field(form, "country_code"), 10)) || "SA",
+      city: textOf(field(form, "city"), 100).trim(),
+      language: normalizeLanguage(langRaw === "auto" ? "ar" : langRaw),
+      referral_code: (() => { const raw = textOf(field(form, "referral_code"), 64).trim(); return /^[A-Za-z0-9_-]{6,32}$/.test(raw) ? raw : ""; })(),
     };
-    busyRef.current = true;
-    setErr("");
-    setBusy(true);
-    try {
+    if (!safeForm.name || !safeForm.email) {
+      setErr(t("أدخل الاسم والبريد الإلكتروني."));
+      return;
+    }
+    if (textOf(field(form, "referral_code"), 64).trim()
+        && !safeForm.referral_code) {
+      setErr(t("كود الإحالة غير صحيح؛ اتركه فارغًا أو أدخل الكود كاملًا."));
+      return;
+    }
+    // Phone is optional (OTP era); when given it must belong to the
+    // chosen account country.
+    let normalizedPhone = "";
+    if (safeForm.phone) {
       let validation = {};
       try {
         validation = plainCopyOf(typeof validatePhone === "function"
           ? validatePhone(safeForm.phone, safeForm.country_code) : null);
       } catch (_) { validation = {}; }
       if (field(validation, "ok") !== true) {
-        if (aliveRef.current) setErr(textOf(field(validation, "error"), 500) || t("حدث خطأ. حاول مرة أخرى."));
+        setErr(textOf(field(validation, "error"), 500) || t("حدث خطأ. حاول مرة أخرى."));
         return;
       }
-      const { referral_code, ...registerForm } = safeForm;
-      const signedIn = await asyncCallOf(register, {
-        ...registerForm,
-        ...(referral_code ? { referral_code } : {}),
-        phone: textOf(field(validation, "normalized"), 20) || safeForm.phone
-      });
+      normalizedPhone = textOf(field(validation, "normalized"), 20) || safeForm.phone;
+    }
+    busyRef.current = true;
+    setErr("");
+    setBusy(true);
+    try {
+      // The chosen account country also becomes the browse country
+      // so OTP auto-create and first screens agree with the account.
+      try { await AsyncStorage.setItem("hp_country", safeForm.country_code); } catch (_) {}
+      if (passwordAvailable) {
+        if (safeForm.password.length < 8) {
+          setErr(t("كلمة المرور قصيرة. استخدم 8 أحرف على الأقل."));
+          return;
+        }
+        const signedIn = await asyncCallOf(register, buildRegisterPayload({
+          ...safeForm, phone: normalizedPhone,
+        }));
+        await resumeOrHome(navigation, signedIn, routeParams);
+        return;
+      }
+      if (!emailOtpAvailable) {
+        setErr(t("لا توجد طريقة إنشاء حساب مهيأة حاليًا. جرّب إحدى طرق الدخول المتاحة."));
+        return;
+      }
+      // Password not configured: account creation is the email-OTP
+      // flow (first verify auto-creates). No dead password form.
+      if (!otpSent) {
+        await asyncCallOf(requestEmailOtp, safeForm.email);
+        if (aliveRef.current) { setOtpSent(true); setOtpCooldown(60); }
+        return;
+      }
+      const signedIn = await asyncCallOf(verifyEmailOtp, safeForm.email, textOf(otpCode, 12));
+      if (field(plainCopyOf(signedIn), "mfaRequired") === true) {
+        go("Login", { returnTo: textOf(field(routeParams, "returnTo"), 80) || undefined, returnParams: paramsOf(field(routeParams, "returnParams")) });
+        return;
+      }
+      // Persist the fields OTP auto-create cannot carry yet; a
+      // failure here is surfaced, never silently dropped.
+      try {
+        await api.put("/users/me", {
+          name: safeForm.name,
+          ...(safeForm.city ? { city: safeForm.city } : {}),
+          language: safeForm.language,
+        });
+      } catch (_) {
+        if (aliveRef.current) setErr(t("تم إنشاء الحساب، لكن تعذر حفظ الاسم أو المدينة. أكملها من الإعدادات."));
+      }
+      if (safeForm.referral_code) {
+        const payload = referralOpenPayload(safeForm.referral_code);
+        if (payload) { try { await api.post("/referral/open", payload); } catch (_) {} }
+      }
       await resumeOrHome(navigation, signedIn, routeParams);
+    } catch (e) {
+      if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
+    }
+  };
+  const resendRegisterOtp = async () => {
+    if (busyRef.current || otpCooldown > 0) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await asyncCallOf(requestEmailOtp, textOf(field(form, "email"), 254).trim());
+      if (aliveRef.current) { setOtpCode(""); setOtpCooldown(60); }
     } catch (e) {
       if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
@@ -696,20 +878,37 @@ export function RegisterScreen(props) {
                     <Text style={styles.title}>{t("إنشاء حساب")}</Text>
 
                     {err ? <View accessibilityLiveRegion="polite" style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
+                    <ProvidersNotice state={providersState} providers={providers} onRetry={reloadProviders} />
 
                     <TextInput placeholder={t("الاسم الكامل")} placeholderTextColor={safeThemeColors.textMuted} value={form.name} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), name: textOf(v, 100) }))} autoComplete="name" textContentType="name" accessibilityLabel={t("الاسم الكامل")} style={styles.input} />
                     <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={form.email} maxLength={254} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), email: textOf(v, 254) }))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} />
-                    <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={form.password} maxLength={256} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), password: textOf(v, 256) }))} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} />
-                    <TextInput placeholder={t("رقم الجوال") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={safeThemeColors.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال")} style={styles.input} testID="register-phone-input" />
+                    <Text style={styles.enableBioText}>{t("دولة الحساب")}</Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 }} testID="register-country-picker">
+                        {SUPPORTED_COUNTRIES.map((code) => (
+                            <TouchableOpacity key={code} accessibilityRole="button" accessibilityLabel={t(COUNTRY_NAMES_AR[code])} accessibilityState={{ selected: form.country_code === code }} onPress={() => setForm((prev) => ({ ...plainCopyOf(prev), country_code: code, countryTouched: "1", phone: "" }))} style={[styles.langRow, form.country_code === code && styles.langRowActive, { borderWidth: 1, borderColor: safeThemeColors.border }]} testID={`register-country-${code}`}>
+                                <Text style={[styles.langRowText, form.country_code === code && { color: safeThemeColors.primary, fontWeight: "900" }]}>{t(COUNTRY_NAMES_AR[code])}</Text>
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                    <TextInput placeholder={t("المدينة (اختياري)")} placeholderTextColor={safeThemeColors.textMuted} value={form.city} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), city: textOf(v, 100) }))} autoComplete="address-level2" accessibilityLabel={t("المدينة (اختياري)")} style={styles.input} testID="register-city-input" />
+                    {passwordAvailable && <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={form.password} maxLength={256} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), password: textOf(v, 256) }))} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="register-password-input" />}
+                    {!passwordAvailable && emailOtpAvailable && otpSent && <>
+                        <Text style={styles.enableBioText} testID="register-otp-destination">{t("أرسلنا رمزًا إلى")} {maskEmail(form.email)}</Text>
+                        <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={safeThemeColors.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="register-otp-code" />
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendRegisterOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="register-otp-resend">
+                            <Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text>
+                        </TouchableOpacity>
+                    </>}
+                    <TextInput placeholder={t("رقم الجوال (اختياري)") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={safeThemeColors.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال (اختياري)")} style={styles.input} testID="register-phone-input" />
 
                     <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={safeThemeColors.textMuted} value={form.referral_code} maxLength={64} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 64).trim() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" />
 
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]}>
-                        <Text style={styles.btnText}>{busy ? "..." : t("إنشاء حساب")}</Text>
-                    </TouchableOpacity>
+                    {(passwordAvailable || emailOtpAvailable) && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="register-submit">
+                        <Text style={styles.btnText}>{busy ? "..." : (!passwordAvailable && emailOtpAvailable && !otpSent ? t("إرسال رمز إنشاء الحساب إلى بريدي") : t("إنشاء حساب"))}</Text>
+                    </TouchableOpacity>}
 
                     <View style={styles.divider}><View style={styles.line} /><Text style={styles.dividerText}>{t("أو")}</Text><View style={styles.line} /></View>
-                    <SocialButtons navigation={navigation} onSuccess={() => asyncCallOf(refresh)} />
+                    <SocialButtons navigation={navigation} providers={providers} onSuccess={() => asyncCallOf(refresh)} />
 
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login")} style={styles.linkWrap}>
                         <Text style={styles.linkText}>{t("لديك حساب بالفعل؟")} <Text style={styles.linkStrong}>{t("تسجيل الدخول")}</Text></Text>

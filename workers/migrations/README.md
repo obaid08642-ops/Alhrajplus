@@ -85,10 +85,12 @@ Claim the next number only after checking open PR file lists.
 `0051_referral_coins.sql` (S06, merged #701+#702) claimed 0051.
 S07 admin MFA/RBAC migrations were renumbered before merge to
 `0052_sessions_mfa_verified.sql` and
-`0053_audit_log_moderator_kind.sql` (S07, merged #703). S08
-antifraud/reports migration was renumbered before merge to
-`0054_s08_reports_appeals.sql` (S08, merged #704). S09 phone/trust
-takes `0055_phone_trust_truth.sql`. The next free number is `0056`;
-claim it only after checking open PR file lists. Apply 0051, then
-0052, then 0053, then 0054, then 0055 in lexical order before
-deploying code that reads them.
+`0053_audit_log_moderator_kind.sql` (S07, merged #703).
+`0054_s08_reports_appeals.sql` (S08, merged #704) and
+`0055_phone_trust_truth.sql` (S09, merged #705) claim 0054/0055 in
+merge order; S10 therefore takes `0056_s10_account_tokens.sql`
+(renumbered from 0054 in phase-2 gate review, 2026-12-30).
+The next free number is `0057`; claim it only after checking
+open PR file lists. Apply 0051, then 0052, then 0053, then
+0054, then 0055, then 0056 in lexical order before deploying
+code that reads them.

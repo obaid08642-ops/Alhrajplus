@@ -254,6 +254,9 @@ async function presentMe(db: D1Database, user: Row): Promise<Row> {
     location_id: typeof profile.location_id === 'string' ? profile.location_id : null,
     region_id: typeof profile.region_id === 'string' ? profile.region_id : null,
     country_code: user.country_code,
+    browse_country_code: typeof profile.browse_country_code === 'string' &&
+      isSupportedCountry(profile.browse_country_code)
+      ? profile.browse_country_code : null,
     language: typeof user.locale === 'string' ? user.locale : 'ar',
     locale: typeof user.locale === 'string' ? user.locale : 'ar',
     show_phone: profile.show_phone !== false,
@@ -287,14 +290,39 @@ async function updateMe(request: Request, env: Env): Promise<Response> {
   if (!body) return err(422, 'invalid_body');
   const { db, user } = actor;
   const profile = profileOf(user);
+  // S10/U-120: country_code here is the BROWSE country (the web
+  // CountryContext PUTs it on every browse switch). It is stored as
+  // a preference only -- it must not rewrite the account country or
+  // wipe the stored city. Moving the account needs the explicit
+  // account_country_code + confirm_country_transfer pair.
   let targetCc = actor.country;
-  if (body.country_code !== undefined && body.country_code !== null) {
-    const cc = typeof body.country_code === 'string'
-      ? body.country_code.trim().toUpperCase() : '';
+  let transferred = false;
+  const browseRaw = body.browse_country_code ?? body.country_code;
+  if (browseRaw !== undefined && browseRaw !== null) {
+    const cc = typeof browseRaw === 'string'
+      ? browseRaw.trim().toUpperCase() : '';
     if (!isSupportedCountry(cc)) {
       return err(422, 'unsupported_country', 'يرجى اختيار دولة مدعومة');
     }
+    profile.browse_country_code = cc;
+  }
+  if (body.account_country_code !== undefined &&
+      body.account_country_code !== null) {
+    const cc = typeof body.account_country_code === 'string'
+      ? body.account_country_code.trim().toUpperCase() : '';
+    if (!isSupportedCountry(cc)) {
+      return err(422, 'unsupported_country', 'يرجى اختيار دولة مدعومة');
+    }
+    if (cc !== actor.country && body.confirm_country_transfer !== true) {
+      return jsonNoStore({
+        detail: 'يلزم تأكيد نقل دولة الحساب؛ سيتم مسح المدينة المحفوظة',
+        code: 'country_transfer_confirmation_required',
+        account_country: actor.country, requested_country: cc,
+        warning: 'account_country_transfer_clears_city',
+      }, 400);
+    }
     targetCc = cc;
+    transferred = cc !== actor.country;
   }
   for (const field of ['email', 'phone'] as const) {
     if (body[field] === undefined || body[field] === null) continue;
@@ -363,10 +391,22 @@ async function updateMe(request: Request, env: Env): Promise<Response> {
   await db.prepare(
     `UPDATE users SET ${sets.join(', ')} WHERE id = ? AND country_code = ?`,
   ).bind(...binds).run();
+  if (transferred) {
+    // Session JWTs carry the old country claim; revoke them so no
+    // route can act under a stale country. The client re-logs in
+    // (or refreshes, which re-mints claims from the row).
+    await db.prepare(
+      'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+    ).bind(Date.now(), user.id).run();
+  }
   const fresh: unknown = await db.prepare(
     'SELECT * FROM users WHERE id = ?',
   ).bind(user.id).first();
-  return jsonNoStore(await presentMe(db, isRow(fresh) ? fresh : user));
+  const presented = await presentMe(db, isRow(fresh) ? fresh : user);
+  return jsonNoStore(transferred
+    ? { ...presented, account_country_transferred: true,
+        requires_relogin: true }
+    : presented);
 }
 
 // --- Notification settings (canonical pref keys, Smoke15-A) -----------------

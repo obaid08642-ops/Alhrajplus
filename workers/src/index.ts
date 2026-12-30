@@ -1043,6 +1043,15 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
         env, telegramVerified ? telegramUsername : null),
       telegram_bot_username: telegramUsername,
       password_optional: safeGet(flags, 'password_optional') === true,
+      password: safeGet(flags, 'password') === true,
+      password_auth: safeGet(flags, 'password_auth') === true,
+      password_login: safeGet(flags, 'password_login') === true,
+      password_register: safeGet(flags, 'password_register') === true,
+      password_reset: safeGet(flags, 'password_reset') === true,
+      email_verification: safeGet(flags, 'email_verification') === true,
+      mfa_user: safeGet(flags, 'mfa_user') === true,
+      sms_otp: false,
+      whatsapp_otp: false,
     });
   }
 

@@ -522,11 +522,22 @@ export function passwordAuthMode(env) {
 }
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+// One strength rule everywhere a password is set (register, reset,
+// change): 8..128 chars with at least one letter and one digit -- the
+// same floor the clients' strength meter calls not-very-weak, enforced
+// server-side so a direct API caller cannot set 'aaaaaaaa'.
 export function validatePassword(pw) {
   if (typeof pw !== 'string' || pw.length < PASSWORD_MIN_LENGTH) return 'password_too_short';
   if (pw.length > PASSWORD_MAX_LENGTH) return 'password_too_long';
+  if (!/\p{L}/u.test(pw) || !/\d/.test(pw)) return 'password_weak';
   return null;
 }
+export const PASSWORD_POLICY = {
+  min_length: PASSWORD_MIN_LENGTH,
+  max_length: PASSWORD_MAX_LENGTH,
+  requires_letter: true,
+  requires_digit: true,
+};
 async function pbkdf2(password, salt, iterations) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(

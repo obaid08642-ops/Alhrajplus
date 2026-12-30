@@ -3,6 +3,7 @@ import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import { tr } from "./I18nContext";
+import { arabicErrorKey } from "./accountJourney";
 
 function validBackendUrl(raw) {
     try {
@@ -566,13 +567,17 @@ export function getApiErrorContract(err) {
 export function formatApiError(err) {
     const contract = getApiErrorContract(err);
     if (contract.paymentRequired) return tr("هذه العملية تتطلب تفويض دفع من الخدمة.");
-    if (contract.detail) return contract.detail;
-    if (contract.kind === "authentication_required") return tr("انتهت جلسة الدخول. سجل الدخول ثم أعد المحاولة.");
-    if (contract.kind === "authorization_denied") return tr("ليس لديك صلاحية لإتمام هذه العملية.");
-    if (contract.kind === "rate_limited") return tr("تمت محاولات كثيرة. أعد المحاولة بعد قليل.");
-    if (contract.kind === "service_unavailable") return tr("الخدمة غير متاحة مؤقتًا. أعد المحاولة لاحقًا.");
-    if (contract.kind === "network_unavailable") return tr("تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم أعد المحاولة.");
-    return tr("خطأ غير متوقع");
+    // S10 (U-119): errors are always translated. The server code wins,
+    // Arabic server detail passes through, raw English/snake_case
+    // detail never reaches the user.
+    const body = safeRead(safeRead(err, "response"), "data");
+    const code = safeRead(body, "code");
+    const localMessage = typeof err === "string" ? err : safeRead(err, "message");
+    return tr(arabicErrorKey({
+        code: typeof code === "string" ? code : "",
+        detail: contract.detail || (typeof localMessage === "string" ? localMessage : ""),
+        kind: contract.kind,
+    }));
 }
 
 export { BACKEND_URL };

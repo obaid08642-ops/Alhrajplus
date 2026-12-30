@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { Heart, MessageCircle, Share2, ChevronUp, ChevronDown, Volume2, VolumeX, ArrowLeft, Clapperboard, Plus, Pause, Play } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { toast } from "sonner";
@@ -156,7 +157,7 @@ export default function ReelsPage() {
     };
 
     const toggleFav = async (l) => {
-        if (!user) return nav("/login");
+        if (!user) return nav(loginUrlFor(safeId(l?.id) ? `/listing/${safeId(l.id)}` : "/reels"));
         const id = safeId(l?.id);
         if (!id) return;
         try {
@@ -166,8 +167,8 @@ export default function ReelsPage() {
     };
 
     const messageSeller = (l) => {
-        if (!user) return nav("/login");
         const uid = safeId(l?.user_id), lid = safeId(l?.id);
+        if (!user) return nav(loginUrlFor(uid && lid ? `/chat?to=${uid}&listing=${lid}` : "/reels"));
         if (!uid || !lid) return;
         nav(`/chat?to=${encodeURIComponent(uid)}&listing=${encodeURIComponent(lid)}`);
     };
