@@ -251,6 +251,22 @@ INDEX_REGISTRY = (
     _ix("chat_block_appeals", (("user_id", ASC), ("day", ASC))),
     _ix("chat_block_allowlist",
         (("user_id", ASC), ("text_hash", ASC)), unique=True),
+    # Fraud account-linkage (fraud_linkage): shared-signal lookups by
+    # signup network/device hash, phone suffix scans, session subnet
+    # peers, media-hash candidate listings, and the human-review
+    # queue (one case per account pair, open queue by score).
+    _ix("users", (("coins_network_hash", ASC),)),
+    _ix("users", (("coins_device_hash", ASC),)),
+    _ix("users", (("phone_full", ASC),)),
+    _ix("auth_sessions", (("ip", ASC), ("user_id", ASC))),
+    _ix("listings", (("media_hashes.url_hash", ASC),)),
+    _ix("fraud_link_reviews", (("id", ASC),), unique=True),
+    _ix("fraud_link_reviews", (("pair_key", ASC),), unique=True),
+    _ix("fraud_link_reviews",
+        (("status", ASC), ("score", DESC), ("created_at", DESC))),
+    _ix("fraud_link_reviews", (("user_id", ASC), ("status", ASC))),
+    _ix("fraud_link_reviews",
+        (("linked_user_id", ASC), ("status", ASC))),
 )
 
 

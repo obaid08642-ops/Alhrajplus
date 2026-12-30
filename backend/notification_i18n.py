@@ -100,19 +100,19 @@ TEMPLATES: dict = {
     },
     "viewing_accepted": {
         "ar": ("تم قبول موعد المعاينة", "قُبل موعد معاينة «{title}» في {place} بتاريخ {when} — قابل في مكان عام"),
-        "en": ("Viewing accepted", "The viewing of “{title}” at {place} on {when} was accepted — meet in a public place"),
-        "ur": ("معائنہ قبول ہو گیا", "«{title}» کا معائنہ {place} پر {when} کو قبول ہو گیا — عوامی جگہ پر ملیں"),
-        "hi": ("देखना स्वीकृत", "«{title}» को {place} पर {when} को देखना स्वीकृत हुआ — सार्वजनिक जगह पर मिलें"),
-        "bn": ("দেখা গৃহীত", "«{title}» {place}-এ {when} তারিখে দেখা গৃহীত হয়েছে — প্রকাশ্য জায়গায় দেখা করুন"),
-        "fr": ("Visite acceptée", "La visite de « {title} » à {place} le {when} est acceptée — rencontrez-vous dans un lieu public"),
+        "en": ("Viewing appointment accepted", "The viewing of “{title}” at {place} on {when} was accepted — meet in a public place"),
+        "ur": ("معائنے کی ملاقات قبول ہو گئی", "«{title}» کا معائنہ {place} پر {when} کو قبول ہو گیا — عوامی جگہ پر ملیں"),
+        "hi": ("निरीक्षण अपॉइंटमेंट स्वीकार हुआ", "«{title}» को {place} पर {when} को देखना स्वीकृत हुआ — सार्वजनिक जगह पर मिलें"),
+        "bn": ("পরিদর্শনের অ্যাপয়েন্টমেন্ট গৃহীত হয়েছে", "«{title}» {place}-এ {when} তারিখে দেখা গৃহীত হয়েছে — প্রকাশ্য জায়গায় দেখা করুন"),
+        "fr": ("Rendez-vous de visite accepté", "La visite de « {title} » à {place} le {when} est acceptée — rencontrez-vous dans un lieu public"),
     },
     "viewing_declined": {
         "ar": ("تم رفض موعد المعاينة", "رُفض اقتراح معاينة «{title}» في {place} بتاريخ {when}"),
-        "en": ("Viewing declined", "The viewing proposal for “{title}” at {place} on {when} was declined"),
-        "ur": ("معائنہ مسترد ہو گیا", "«{title}» کے معائنہ کی تجویز {place} پر {when} کو مسترد ہو گئی"),
-        "hi": ("देखना अस्वीकृत", "«{title}» को {place} पर {when} को देखने का प्रस्ताव अस्वीकृत हुआ"),
-        "bn": ("দেখা প্রত্যাখ্যাত", "«{title}» {place}-এ {when} তারিখে দেখার প্রস্তাব প্রত্যাখ্যাত হয়েছে"),
-        "fr": ("Visite refusée", "La proposition de visite de « {title} » à {place} le {when} a été refusée"),
+        "en": ("Viewing appointment declined", "The viewing proposal for “{title}” at {place} on {when} was declined"),
+        "ur": ("معائنے کی ملاقات مسترد ہو گئی", "«{title}» کے معائنہ کی تجویز {place} پر {when} کو مسترد ہو گئی"),
+        "hi": ("निरीक्षण अपॉइंटमेंट अस्वीकार हुआ", "«{title}» को {place} पर {when} को देखने का प्रस्ताव अस्वीकृत हुआ"),
+        "bn": ("পরিদর্শনের অ্যাপয়েন্টমেন্ট প্রত্যাখ্যাত হয়েছে", "«{title}» {place}-এ {when} তারিখে দেখার প্রস্তাব প্রত্যাখ্যাত হয়েছে"),
+        "fr": ("Rendez-vous de visite refusé", "La proposition de visite de « {title} » à {place} le {when} a été refusée"),
     },
     "viewing_cancelled": {
         "ar": ("أُلغي موعد المعاينة", "أُلغي موعد معاينة «{title}» في {place} بتاريخ {when}"),
@@ -490,9 +490,9 @@ TEMPLATES: dict = {
     "auction_lost": {
         "ar": ("انتهى المزاد", "انتهى مزاد «{title}» وفاز به مزايد آخر بقيمة {amount} {currency}"),
         "en": ("Auction ended", "“{title}” ended and another bidder won at {amount} {currency}"),
-        "ur": ("نیلامی ختم ہوئی", "«{title}» ختم ہوا اور دوسرے بولی دہندہ نے {amount} {currency} میں جیتا"),
-        "hi": ("नीलामी समाप्त हुई", "“{title}” समाप्त हुआ और दूसरे बोलीदाता ने {amount} {currency} में जीता"),
-        "bn": ("নিলাম শেষ হয়েছে", "“{title}” শেষ হয়েছে এবং অন্য বিডার {amount} {currency}-এ জিতেছেন"),
+        "ur": ("نیلامی ختم ہو گئی", "«{title}» ختم ہوا اور دوسرے بولی دہندہ نے {amount} {currency} میں جیتا"),
+        "hi": ("नीलामी समाप्त", "“{title}” समाप्त हुआ और दूसरे बोलीदाता ने {amount} {currency} में जीता"),
+        "bn": ("নিলাম শেষ", "“{title}” শেষ হয়েছে এবং অন্য বিডার {amount} {currency}-এ জিতেছেন"),
         "fr": ("Enchère terminée", "« {title} » s'est terminé et un autre enchérisseur a gagné à {amount} {currency}"),
     },
     "auction_cancelled": {
@@ -513,11 +513,11 @@ TEMPLATES: dict = {
     },
     "report_received": {
         "ar": ("تم استلام بلاغك", "استلمنا بلاغك عن «{title}» وسيراجعه فريق الإشراف — سنعلمك بالنتيجة"),
-        "en": ("Report received", "We received your report about “{title}”; moderation will review it and we will tell you the outcome"),
+        "en": ("Your report was received", "We received your report about “{title}”; moderation will review it and we will tell you the outcome"),
         "ur": ("آپ کی رپورٹ موصول ہو گئی", "«{title}» کے بارے میں آپ کی رپورٹ موصول ہو گئی؛ نگرانی ٹیم جائزہ لے گی اور نتیجہ بتائے گی"),
-        "hi": ("आपकी रिपोर्ट मिली", "“{title}” के बारे में आपकी रिपोर्ट मिल गई; मॉडरेशन समीक्षा करेगा और परिणाम बताएगा"),
-        "bn": ("আপনার রিপোর্ট পেয়েছি", "“{title}” সম্পর্কে আপনার রিপোর্ট পেয়েছি; মডারেশন পর্যালোচনা করে ফলাফল জানাবে"),
-        "fr": ("Signalement reçu", "Nous avons reçu votre signalement sur « {title} » ; la modération l'examinera et vous informera du résultat"),
+        "hi": ("आपकी रिपोर्ट प्राप्त हो गई", "“{title}” के बारे में आपकी रिपोर्ट मिल गई; मॉडरेशन समीक्षा करेगा और परिणाम बताएगा"),
+        "bn": ("আপনার রিপোর্ট গৃহীত হয়েছে", "“{title}” সম্পর্কে আপনার রিপোর্ট পেয়েছি; মডারেশন পর্যালোচনা করে ফলাফল জানাবে"),
+        "fr": ("Votre signalement a été reçu", "Nous avons reçu votre signalement sur « {title} » ; la modération l'examinera et vous informera du résultat"),
     },
     "offer_accepted": {
         "ar": ("تم قبول عرضك", "{message}"), "en": ("Your offer was accepted", "{message}"),
@@ -742,9 +742,9 @@ TEMPLATES: dict = {
     "publish_prompt": {
         "ar": ("انشر إعلانك مجاناً", "عندك شيء للبيع؟ انشر إعلانك الآن مجاناً ليصل لمشترين في بلدك"),
         "en": ("Post your listing for free", "Have something to sell? Post it now for free to reach buyers in your country"),
-        "ur": ("اپنا اشتہار مفت لگائیں", "کچھ بیچنا ہے؟ ابھی مفت اشتہار لگائیں تاکہ آپ کے ملک کے خریدار دیکھیں"),
-        "hi": ("अपना विज्ञापन मुफ़्त लगाएँ", "कुछ बेचना है? अभी मुफ़्त विज्ञापन लगाएँ ताकि आपके देश के खरीदार देखें"),
-        "bn": ("বিনামূল্যে বিজ্ঞাপন দিন", "কিছু বিক্রি করবেন? এখনই বিনামূল্যে বিজ্ঞাপন দিন যাতে আপনার দেশের ক্রেতারা দেখেন"),
+        "ur": ("اپنا اشتہار مفت شائع کریں", "کچھ بیچنا ہے؟ ابھی مفت اشتہار لگائیں تاکہ آپ کے ملک کے خریدار دیکھیں"),
+        "hi": ("अपना विज्ञापन मुफ़्त पोस्ट करें", "कुछ बेचना है? अभी मुफ़्त विज्ञापन लगाएँ ताकि आपके देश के खरीदार देखें"),
+        "bn": ("আপনার বিজ্ঞাপন বিনামূল্যে পোস্ট করুন", "কিছু বিক্রি করবেন? এখনই বিনামূল্যে বিজ্ঞাপন দিন যাতে আপনার দেশের ক্রেতারা দেখেন"),
         "fr": ("Publiez votre annonce gratuitement", "Quelque chose à vendre ? Publiez gratuitement pour toucher les acheteurs de votre pays"),
     },
     "periodic_digest": {
@@ -1021,26 +1021,26 @@ JOB_STATUS_LABELS = {
 # notifications by _send_user_notification; clients get the code in
 # extra_data and localize their own UI from the same keys.
 REJECTION_REASON_LABELS = {
-    "prohibited_content": {"ar": "محتوى محظور", "en": "prohibited content", "ur": "ممنوعہ مواد", "hi": "प्रतिबंधित सामग्री", "bn": "নিষিদ্ধ বিষয়বস্তু", "fr": "contenu interdit"},
+    "prohibited_content": {"ar": "محتوى محظور", "en": "Prohibited content", "ur": "ممنوعہ مواد", "hi": "प्रतिबंधित सामग्री", "bn": "নিষিদ্ধ বিষয়বস্তু", "fr": "Contenu interdit"},
     "stolen_or_counterfeit": {"ar": "مسروق أو مقلد", "en": "stolen or counterfeit", "ur": "چوری شدہ یا جعلی", "hi": "चोरी का या नकली", "bn": "চুরি বা নকল", "fr": "volé ou contrefait"},
-    "fraud_suspected": {"ar": "اشتباه احتيال", "en": "suspected fraud", "ur": "فراڈ کا شبہ", "hi": "धोखाधड़ी का संदेह", "bn": "প্রতারণার সন্দেহ", "fr": "fraude suspectée"},
-    "misleading_info": {"ar": "معلومات مضللة", "en": "misleading information", "ur": "گمراہ کن معلومات", "hi": "भ्रामक जानकारी", "bn": "বিভ্রান্তিকর তথ্য", "fr": "informations trompeuses"},
-    "duplicate_listing": {"ar": "إعلان مكرر", "en": "duplicate listing", "ur": "نقلی اشتہار", "hi": "डुप्लिकेट विज्ञापन", "bn": "ডুপ্লিকেট বিজ্ঞাপন", "fr": "annonce en double"},
-    "wrong_category": {"ar": "فئة غير صحيحة", "en": "wrong category", "ur": "غلط زمرہ", "hi": "गलत श्रेणी", "bn": "ভুল বিভাগ", "fr": "mauvaise catégorie"},
-    "missing_required_info": {"ar": "معلومات مطلوبة ناقصة", "en": "missing required information", "ur": "ضروری معلومات نامکمل", "hi": "आवश्यक जानकारी अधूरी", "bn": "প্রয়োজনীয় তথ্য অসম্পূর্ণ", "fr": "informations requises manquantes"},
-    "contact_info_in_listing": {"ar": "بيانات تواصل داخل الإعلان", "en": "contact details inside the listing", "ur": "اشتہار میں رابطے کی تفصیلات", "hi": "विज्ञापन में संपर्क विवरण", "bn": "বিজ্ঞাপনে যোগাযোগের তথ্য", "fr": "coordonnées dans l'annonce"},
-    "price_manipulation": {"ar": "تلاعب بالسعر", "en": "price manipulation", "ur": "قیمت میں ہیرا پھیری", "hi": "कीमत में हेरफेर", "bn": "দাম কারসাজি", "fr": "manipulation du prix"},
-    "license_missing": {"ar": "ترخيص مفقود", "en": "missing license", "ur": "لائسنس موجود نہیں", "hi": "लाइसेंस नहीं है", "bn": "লাইসেন্স নেই", "fr": "licence manquante"},
+    "fraud_suspected": {"ar": "اشتباه احتيال", "en": "Suspected fraud", "ur": "مشتبہ دھوکا دہی", "hi": "संदिग्ध धोखाधड़ी", "bn": "সন্দেহভাজন প্রতারণা", "fr": "Fraude suspectée"},
+    "misleading_info": {"ar": "معلومات مضللة", "en": "Misleading information", "ur": "گمراہ کن معلومات", "hi": "भ्रामक जानकारी", "bn": "বিভ্রান্তিকর তথ্য", "fr": "Informations trompeuses"},
+    "duplicate_listing": {"ar": "إعلان مكرر", "en": "Duplicate listing", "ur": "نقل اشتہار", "hi": "डुप्लिकेट विज्ञापन", "bn": "ডুপ্লিকেট বিজ্ঞাপন", "fr": "Annonce en double"},
+    "wrong_category": {"ar": "فئة غير صحيحة", "en": "Wrong category", "ur": "غلط زمرہ", "hi": "गलत श्रेणी", "bn": "ভুল বিভাগ", "fr": "Mauvaise catégorie"},
+    "missing_required_info": {"ar": "معلومات مطلوبة ناقصة", "en": "Missing required information", "ur": "ضروری معلومات نامکمل", "hi": "आवश्यक जानकारी अधूरी", "bn": "প্রয়োজনীয় তথ্য অসম্পূর্ণ", "fr": "Informations requises manquantes"},
+    "contact_info_in_listing": {"ar": "بيانات تواصل داخل الإعلان", "en": "Contact details inside the listing", "ur": "اشتہار میں رابطے کی تفصیلات", "hi": "विज्ञापन के अंदर संपर्क विवरण", "bn": "বিজ্ঞাপনের ভিতরে যোগাযোগের তথ্য", "fr": "Coordonnées dans l'annonce"},
+    "price_manipulation": {"ar": "تلاعب بالسعر", "en": "Price manipulation", "ur": "قیمت میں ہیرا پھیری", "hi": "मूल्य हेरफेर", "bn": "দাম কারসাজি", "fr": "Manipulation des prix"},
+    "license_missing": {"ar": "ترخيص مفقود", "en": "Missing licence", "ur": "لائسنس موجود نہیں", "hi": "लाइसेंस गायब है", "bn": "লাইসেন্স নেই", "fr": "Licence manquante"},
     "spam": {"ar": "محتوى مزعج", "en": "spam", "ur": "اسپام", "hi": "स्पैम", "bn": "স্প্যাম", "fr": "spam"},
     "other": {"ar": "سبب آخر — راجع ملاحظة الإدارة", "en": "another reason — see the admin note", "ur": "کوئی اور وجہ — انتظامی نوٹ دیکھیں", "hi": "कोई अन्य कारण — एडमिन नोट देखें", "bn": "অন্য কারণ — অ্যাডমিন নোট দেখুন", "fr": "autre raison — voir la note admin"},
 }
 
 REPORT_STATUS_LABELS = {
-    "received": {"ar": "تم الاستلام", "en": "received", "ur": "موصول ہو گئی", "hi": "प्राप्त हुई", "bn": "গৃহীত হয়েছে", "fr": "reçu"},
-    "under_review": {"ar": "قيد المراجعة", "en": "under review", "ur": "جائزے میں", "hi": "समीक्षा में", "bn": "পর্যালোচনায়", "fr": "en cours d'examen"},
-    "action_taken": {"ar": "تم اتخاذ إجراء", "en": "action taken", "ur": "کارروائی ہو گئی", "hi": "कार्रवाई हुई", "bn": "ব্যবস্থা নেওয়া হয়েছে", "fr": "mesure prise"},
-    "no_violation": {"ar": "لا مخالفة", "en": "no violation found", "ur": "کوئی خلاف ورزی نہیں", "hi": "कोई उल्लंघن نہیں", "bn": "কোনো লঙ্ঘন নেই", "fr": "aucune violation"},
-    "closed": {"ar": "مغلق", "en": "closed", "ur": "بند", "hi": "बंद", "bn": "বন্ধ", "fr": "fermé"},
+    "received": {"ar": "تم الاستلام", "en": "Received", "ur": "موصول ہو گئی", "hi": "प्राप्त हुई", "bn": "গৃহীত হয়েছে", "fr": "Reçu"},
+    "under_review": {"ar": "قيد المراجعة", "en": "Under review", "ur": "زیرِ جائزہ", "hi": "समीक्षा में", "bn": "পর্যালোচনাধীন", "fr": "En cours de révision"},
+    "action_taken": {"ar": "تم اتخاذ إجراء", "en": "Action taken", "ur": "کارروائی کی گئی", "hi": "कार्रवाई की गई", "bn": "ব্যবস্থা নেওয়া হয়েছে", "fr": "Mesure prise"},
+    "no_violation": {"ar": "لا مخالفة", "en": "No violation", "ur": "کوئی خلاف ورزی نہیں", "hi": "कोई उल्लंघन नहीं", "bn": "কোনো লঙ্ঘন নেই", "fr": "Aucune infraction"},
+    "closed": {"ar": "مغلق", "en": "Closed", "ur": "بند", "hi": "बंद", "bn": "বন্ধ", "fr": "Fermé"},
 }
 
 APPEAL_DECISION_LABELS = {

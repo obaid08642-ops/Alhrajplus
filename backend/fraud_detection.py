@@ -40,6 +40,8 @@ CRITERIA = {
                                 "High posting volume without identity verification"),
     "appeals_open": (5, "طلبات مراجعة حظر محادثة مفتوحة",
                      "Open chat-block appeals"),
+    "linked_accounts": (20, "حسابات مرتبطة بإشارات مشتركة (هاتف/بريد/شبكة/بصمة إعلان)",
+                        "Accounts linked by shared signals (phone/e-mail/network/listing fingerprint)"),
 }
 
 LEVELS = ((70, "critical"), (45, "high"), (25, "medium"), (1, "low"))
@@ -88,6 +90,12 @@ def score_signals(signals: dict) -> dict:
     if s.get("unverified_high_volume"):
         add("unverified_high_volume", 10, n("active_listings"))
     add("appeals_open", min(5, n("appeals_open") * 5), n("appeals_open"))
+    # Linkage depth (fraud_linkage): strongest linked-account score,
+    # banded so one weak shared-network link cannot dominate.
+    link_score = n("linked_account_score")
+    add("linked_accounts",
+        20 if link_score >= 70 else 15 if link_score >= 45
+        else 10 if link_score >= 25 else 0, link_score)
 
     score = min(100, sum(p["points"] for p in parts))
     return {"score": score, "level": _level(score), "breakdown": parts}
@@ -150,6 +158,15 @@ async def collect_signals(db, user: dict, now=None) -> dict:
                 "$lte": (created + timedelta(days=1)).isoformat()}})
         burst = (now - created) <= timedelta(days=7) and first_day >= 10
     verified = bool(user.get("verified"))
+    # Strongest OPEN human-review link case involving this account
+    # (fraud_linkage.enqueue_reviews). Cheap indexed lookup; the
+    # expensive linkage scan itself runs only on trace/links views.
+    linked_score = 0
+    async for row in db.fraud_link_reviews.find(
+            {"status": "open",
+             "$or": [{"user_id": uid}, {"linked_user_id": uid}]},
+            {"_id": 0, "score": 1}).limit(50):
+        linked_score = max(linked_score, int(row.get("score") or 0))
     return {
         "chat_block_attempts": block_attempts,
         "chat_safety_warnings": warn_msgs,
@@ -162,6 +179,7 @@ async def collect_signals(db, user: dict, now=None) -> dict:
         "active_listings": active,
         "unverified_high_volume": (not verified and active >= 20),
         "appeals_open": appeals_open,
+        "linked_account_score": linked_score,
     }
 
 
@@ -196,6 +214,12 @@ async def alerts_queue(db, *, country_code=None, min_score=25,
             if row.get("target_id"):
                 candidate_ids.add(row["target_id"])
 
+    async for row in db.fraud_link_reviews.find(
+            {"status": "open"},
+            {"_id": 0, "user_id": 1, "linked_user_id": 1}).limit(500):
+        for key in ("user_id", "linked_user_id"):
+            if row.get(key):
+                candidate_ids.add(row[key])
     query = {"id": {"$in": sorted(candidate_ids)[:500]},
              "role": {"$ne": "admin"}}
     if country_code:
@@ -251,6 +275,14 @@ async def trace_user(db, user_id: str, *, now=None) -> dict | None:
         {"_id": 0, "id": 1, "codes": 1, "status": 1, "created_at": 1,
          "note": 1}).sort("created_at", -1).limit(20).to_list(20)
     signals = await collect_signals(db, user, now=now)
+    # Account-linkage depth: shared-signal accounts + deep listing
+    # similarity, hashes only, human review only (fraud_linkage).
+    import fraud_linkage as _linkage
+    linkage = await _linkage.link_accounts(db, user_id)
+    if linkage and linkage["items"]:
+        signals["linked_account_score"] = max(
+            signals.get("linked_account_score") or 0,
+            linkage["items"][0]["score"])
     activity = {
         "listings_total": await db.listings.count_documents(
             {"user_id": user_id}),
@@ -267,4 +299,5 @@ async def trace_user(db, user_id: str, *, now=None) -> dict | None:
             "listings": listings, "chat_metadata": chat_meta,
             "block_events": block_events, "appeals": appeals,
             "activity": activity,
+            "linked_accounts": linkage,
             "privacy": "metadata_only_no_message_bodies_no_contact_details"}

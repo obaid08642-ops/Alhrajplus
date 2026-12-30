@@ -1,0 +1,49 @@
+# Gitleaks configuration.
+#
+# Default rules stay fully enabled. The ONLY allowlists are:
+#   1. test code (fixtures use fake credentials by design), and
+#   2. example/placeholder files and obviously-placeholder values.
+# Production source, config and docs are NOT allowlisted: a real
+# secret anywhere else must still fail the scan. Never add a real
+# secret value, a production path, or a broad regex here to silence
+# a finding -- rotate/remove the secret instead.
+title = "Shaary gitleaks config"
+
+[extend]
+useDefault = true
+
+# 1) Test code only.
+[[allowlists]]
+description = "Test fixtures with fake credentials"
+paths = [
+    '''(^|/)backend/tests/''',
+    '''(^|/)frontend/src/__tests__/''',
+    '''(^|/)e2e/tests/''',
+    '''(^|/)workers/test/''',
+    '''(^|/)tests/[^/]+\.test\.[a-z]+$''',
+    '''\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs|py)$''',
+]
+
+# 2) Example/placeholder files only.
+[[allowlists]]
+description = "Example env/config files with placeholder values"
+paths = [
+    '''(^|/)\.env\.example$''',
+    '''\.example\.[a-z0-9]+$''',
+]
+
+# 3) Obviously-placeholder secret values, wherever they appear.
+#    Matches the secret value itself, never a real credential shape.
+[[allowlists]]
+description = "Placeholder secret values"
+regexes = [
+    '''(?i)^(your[-_ ]|placeholder|changeme|change[-_ ]me|example|sample|dummy|fake|test[-_ ]?(key|secret|token|password)|x{4,}|\*{4,}|<[^>]+>|\$\{[^}]+\})''',
+]
+stopwords = [
+    "placeholder",
+    "changeme",
+    "your-api-key",
+    "your_api_key",
+    "your-secret",
+    "your_secret",
+]
