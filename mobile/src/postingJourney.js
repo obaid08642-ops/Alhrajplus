@@ -363,6 +363,7 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
     defects_declaration: isRecord(f.defects_declaration) ? cleanValue(f.defects_declaration) : null,
     listing_mode: listingMode,
     barter: listingMode === "barter" && isRecord(f.barter) ? cleanValue(f.barter) : null,
+    giveaway: mode === "free" && isRecord(f.giveaway) ? cleanValue(f.giveaway) : null,
     rental_terms: listingMode === "rental" && isRecord(f.rental_terms)
       ? cleanValue(f.rental_terms) : null,
     short_video: isRecord(f.short_video) && flagOf(fieldOf(f.short_video, "enabled"))

@@ -28,6 +28,8 @@ import Model3DViewerMobile from "../components/Model3DViewerMobile";
 import ListingSpecsMobile, { buildSpecRows } from "../components/ListingSpecsMobile";
 import ConditionBlockMobile from "../components/ConditionBlockMobile";
 import DecisionNumbersMobile from "../components/DecisionNumbersMobile";
+import { CardStatsLineMobile, GiveawayBadgeMobile } from "../components/CardStatsMobile";
+import { MeetupChecklistMobile } from "./FreeGrowthScreens";
 import ValuationPanelMobile from "../components/ValuationPanelMobile";
 import { SellerResponseTimeLineMobile } from "../components/SellerResponseTimeMobile";
 import { ConfirmedAvailableBadgeMobile } from "../components/SellerOpsBitsMobile";
@@ -946,7 +948,8 @@ export default function ListingDetailScreen({
                             </View>)}
                     </View>}
                 <ConfirmedAvailableBadgeMobile listing={listing} />
-                <DecisionNumbersMobile numbers={listing.decision_numbers} currency={info.currency} countryCode={listing.country_code} />
+                <GiveawayBadgeMobile listing={listing} /><CardStatsLineMobile listing={listing} /><DecisionNumbersMobile numbers={listing.decision_numbers} currency={info.currency} countryCode={listing.country_code} />
+                <MeetupChecklistMobile listing={listing} />
                 <Text style={styles.sectionTitle}>{sellerHeading}</Text>
                 <TouchableOpacity onPress={() => listing.seller?.id && goNav(navigation, "SellerProfile", {
         sellerId: listing.seller.id
@@ -995,7 +998,7 @@ export default function ListingDetailScreen({
                         <Phone size={14} color={palette.primary} />
                         <Text style={styles.moreBtnText}>{numberShown && _normalizedPhone ? _normalizedPhone : t("إظهار الرقم")}</Text>
                     </TouchableOpacity>}
-                {!isOwner && numberShown && _normalizedPhone && <View testID="mobile-payment-safety-warning" style={{ borderWidth: 1, borderColor: palette.warning, backgroundColor: palette.primaryTintBg, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8 }}>
+                {!isOwner && showPhone && <View testID="mobile-payment-safety-warning" style={{ borderWidth: 1, borderColor: palette.warning, backgroundColor: palette.primaryTintBg, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8 }}>
                         <Text style={{ color: palette.warning, fontSize: 13, lineHeight: 18, fontWeight: "700" }}>{t("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</Text>
                     </View>}
                 {moreOpen && <View style={styles.moreRow}>

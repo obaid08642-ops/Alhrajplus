@@ -57,7 +57,7 @@ import { makeIdempotencyKey } from "../syncEngine";
 import { pickerOptions, validateAsset } from "../mediaCompression";
 import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
 import { thumbUrl } from "../imageUrl";
-import ChatSafetyBannerMobile, { ChatBlockedNoticeMobile, parseChatBlocked } from "../components/ChatSafetyBannerMobile";
+import ChatSafetyBannerMobile, { ChatSafetyNoteMobile, ChatBlockedNoticeMobile, parseChatBlocked } from "../components/ChatSafetyBannerMobile";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
 import ReportDialogMobile from "../components/ReportDialogMobile";
 import { blockedByMeOf } from "../reportReasons";
@@ -1763,6 +1763,7 @@ const s = makeStyles(palette);
                     onDone={() => Alert.alert(t("تم إرسال اقتراح المعاينة"))} />
             )}
 
+            <ChatSafetyNoteMobile />
             <ChatSafetyBannerMobile messages={messages} currentUserId={user?.id} />
             <ChatBlockedNoticeMobile blocked={chatBlocked?.verdict} draftText={chatBlocked?.draft} receiverId={other?.id} onDismiss={() => setChatBlocked(null)} />
             <ReportDialogMobile visible={!!reportDialog}
