@@ -1,6 +1,6 @@
 """
 شاري - Backend FastAPI
-JWT Auth + Listings + Categories + Cities + Chat + Admin + Cloudinary + Ads
+JWT Auth + Listings + Categories + Cities + Chat + Admin + Cloudinary
 """
 from dotenv import load_dotenv
 load_dotenv()
@@ -1001,8 +1001,6 @@ _RL_LIMITS = {
     "admin":     int(os.environ.get("RATE_LIMIT_ADMIN", "300")),
     # Smoke12: previously-unthrottled public/internal families.
     "meta":      int(os.environ.get("RATE_LIMIT_META", "600")),
-    "ads":       int(os.environ.get("RATE_LIMIT_ADS", "300")),
-    "ads_event": int(os.environ.get("RATE_LIMIT_ADS_EVENT", "120")),
     "push_test": int(os.environ.get("RATE_LIMIT_PUSH_TEST", "5")),
     "push_write": int(os.environ.get("RATE_LIMIT_PUSH_WRITE", "60")),
     "voice":     int(os.environ.get("RATE_LIMIT_VOICE", "180")),
@@ -1303,11 +1301,6 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
             "/api/push/web/unsubscribe",
             "/api/users/me/notifications/settings"):
         return "push_write"
-    if method == "POST" and path.startswith("/api/ads/") and (
-            path.endswith("/click") or path.endswith("/impression")):
-        return "ads_event"
-    if path == "/api/ads":
-        return "ads"
     if path.startswith("/api/voice/"):
         return "voice"
     if path.startswith("/api/og/"):
@@ -1977,7 +1970,7 @@ async def _debug_db_check(user: dict = Depends(_debug_admin_dependency)):
     except Exception as e:
         return JSONResponse(status_code=500, headers={"Cache-Control": "no-store"}, content={"ok": False, "list_error": type(e).__name__, "mongo_url_masked": _mask_mongo_url(MONGO_URL), "db_name": DB_NAME})
     counts = {}
-    for name in ("listings", "users", "messages", "conversations", "ads", "categories", "cities", "meta_categories"):
+    for name in ("listings", "users", "messages", "conversations", "categories", "cities", "meta_categories"):
         try:
             counts[name] = await db[name].count_documents({})
         except Exception:
@@ -3738,22 +3731,6 @@ class QuestionReportIn(BaseModel):
 
 class QuestionModerationIn(BaseModel):
     target: str = Field(default="question", pattern="^(question|answer)$")
-
-class AdIn(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    image_url: Optional[str] = Field(default="", max_length=500)
-    link_url: Optional[str] = Field(default="", max_length=500)
-    placement: str = Field(min_length=1, max_length=60)
-    active: bool = True
-    country_code: Optional[str] = Field(default=None, max_length=3)
-    # Iframe-based banners (e.g., Trip.com affiliate banners).
-    # Round 9: iframe_url is https-only (validated in the endpoint)
-    # and dimensions are bounded — an unbounded iframe is a
-    # clickjacking/phishing surface on every page.
-    ad_type: Optional[str] = Field(default="image", pattern="^(image|iframe)$")
-    iframe_url: Optional[str] = Field(default="", max_length=500)
-    iframe_width: Optional[int] = Field(default=300, ge=1, le=2000)
-    iframe_height: Optional[int] = Field(default=250, ge=1, le=2000)
 
 class ThemeIn(BaseModel):
     primary_color: Optional[str] = None
@@ -8035,7 +8012,7 @@ async def cloudinary_signature(
         raise HTTPException(400, "Invalid resource_type")
     # Exact folder only: a prefix check signed listings_evil/<id> and
     # listings/../../<other> traversals (smoke round 6).
-    if folder not in ("listings", "stories", "avatars", "ads", "chat", "resumes"):
+    if folder not in ("listings", "stories", "avatars", "chat", "resumes"):
         raise HTTPException(400, "Invalid folder")
     cfg = _mstore.load_config()
     if not cfg.cloudinary_configured:
@@ -10963,6 +10940,10 @@ async def create_delivery_pin(deal_id: str, response: Response,
     now = datetime.now(timezone.utc)
     if _tsweep.delivery_pin_state(row, now) == "delivered":
         raise HTTPException(409, "التسليم مؤكد بالفعل")
+    _cooldown = _tsweep.pin_mint_cooldown_remaining(row, now)
+    if _cooldown:
+        raise HTTPException(
+            429, f"delivery_pin_cooldown:{_cooldown}")
     pin = _tsweep.new_delivery_pin()
     salt = uuid.uuid4().hex
     delivery = {
@@ -11021,12 +11002,18 @@ async def confirm_delivery(deal_id: str, body: DeliveryConfirmIn,
     if delivery.get("pin_created_by") == user["id"]:
         raise HTTPException(
             403, "الطرف الآخر هو من يؤكد التسليم بالرمز")
+    # P12: reserve the attempt atomically BEFORE comparing, so
+    # parallel guesses cannot all pass the <5 gate (at most 5
+    # comparisons per PIN, the successful one included).
+    _reserved = await db.deal_confirmations.update_one(
+        {"id": deal_id,
+         "delivery.pin_hash": delivery.get("pin_hash"),
+         "delivery.attempts": {"$lt": _tsweep.DELIVERY_PIN_MAX_ATTEMPTS}},
+        {"$inc": {"delivery.attempts": 1}})
+    if not getattr(_reserved, "matched_count", 0):
+        raise HTTPException(429, "محاولات كثيرة — أنشئ رمز تسليم جديدًا")
     if not _tsweep.secret_matches(body.pin, delivery.get("pin_salt"),
                                   delivery.get("pin_hash")):
-        await db.deal_confirmations.update_one(
-            {"id": deal_id,
-             "delivery.pin_hash": delivery.get("pin_hash")},
-            {"$inc": {"delivery.attempts": 1}})
         raise HTTPException(422, "رمز التسليم غير صحيح")
     claim = await db.deal_confirmations.update_one(
         {"id": deal_id, "status": "confirmed",
@@ -11119,6 +11106,10 @@ def _blind_rating_view(row, viewer_id):
         "created_at": row.get("created_at"),
         "revealed_at": row.get("revealed_at"),
         "window_closes_at": row.get("window_closes_at"),
+        "edited": bool(row.get("updated_at")
+                       and row.get("created_at")
+                       and row["updated_at"] > row["created_at"]
+                       and row["updated_at"] != row.get("revealed_at")),
     }
     if mine or revealed:
         view.update({"stars": row.get("stars"),
@@ -11133,9 +11124,9 @@ async def submit_blind_rating(deal_id: str, body: BlindRatingIn,
                               response: Response,
                               user: dict = Depends(get_current_user)):
     """Submit a hidden rating for a delivered, both-confirmed deal.
-    Immutable once submitted (editing after seeing the other side
-    would break blindness); reveals with the other side's rating
-    or at window end."""
+    Reveals with the other side's rating or at window end; the
+    author may edit/delete their own rating (PATCH/DELETE
+    /deal-ratings/{id}) — a hidden edit breaks no blindness."""
     _private_no_store(response)
     row, active_cc = await _confirmed_deal_own(deal_id, user)
     now = datetime.now(timezone.utc)
@@ -11186,6 +11177,80 @@ async def submit_blind_rating(deal_id: str, body: BlindRatingIn,
         {"id": rating["id"]}, {"_id": 0}) or rating
     return {**_blind_rating_view(fresh, user["id"]),
             "revealed_now": bool(revealed)}
+
+
+async def _own_blind_rating(rating_id, user):
+    active_cc = _require_active_country(
+        user, None, action="تعديل التقييم")
+    row = await db.deal_ratings.find_one(
+        {"id": rating_id, "author_id": user["id"],
+         "country_code": active_cc}, {"_id": 0})
+    if not row:
+        raise HTTPException(404, "التقييم غير موجود")
+    return row, active_cc
+
+
+@api.patch("/deal-ratings/{rating_id}")
+async def edit_blind_rating(rating_id: str, body: BlindRatingIn,
+                            response: Response,
+                            user: dict = Depends(get_current_user)):
+    """P12 U-021: author edits own rating (hidden or revealed);
+    a revealed rating's published copy syncs in the same request
+    so list and aggregate never disagree. Others get 404."""
+    _private_no_store(response)
+    row, _cc = await _own_blind_rating(rating_id, user)
+    try:
+        clean = _tsweep.validate_blind_rating(
+            body.stars, body.comment, body.would_deal_again)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if clean["comment"] and {f.split(":")[0] for f in
+            detect_moderation_flags(clean["comment"])} & {
+            "phone_spam", "offsite_contact"}:
+        raise HTTPException(422, "التعليق يحتوي بيانات تواصل")
+    clean["comment"] = _qa.mask_contact_info(clean["comment"])[0]
+    if body.would_deal_again is None:
+        clean["would_deal_again"] = row.get("would_deal_again")
+    now = datetime.now(timezone.utc)
+    claim = await db.deal_ratings.update_one(
+        {"id": rating_id, "author_id": user["id"]},
+        {"$set": {**clean, "updated_at": now.isoformat()}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(404, "التقييم غير موجود")
+    if row.get("status") == "revealed":
+        await db.ratings.update_one(
+            {"id": rating_id},
+            {"$set": {"stars": clean["stars"],
+                      "comment": clean["comment"],
+                      "would_deal_again": clean["would_deal_again"],
+                      "updated_at": now.isoformat()}})
+        try:
+            await _coins_recompute_level(row["subject_id"])
+        except Exception:
+            pass
+    fresh = await db.deal_ratings.find_one(
+        {"id": rating_id}, {"_id": 0}) or row
+    return _blind_rating_view(fresh, user["id"])
+
+
+@api.delete("/deal-ratings/{rating_id}")
+async def delete_blind_rating(rating_id: str, response: Response,
+                              user: dict = Depends(get_current_user)):
+    """P12 U-021: author deletes own rating; the published copy
+    goes too, so it leaves every aggregate. Others get 404."""
+    _private_no_store(response)
+    row, _cc = await _own_blind_rating(rating_id, user)
+    claim = await db.deal_ratings.delete_one(
+        {"id": rating_id, "author_id": user["id"]})
+    if not getattr(claim, "deleted_count", 0):
+        raise HTTPException(404, "التقييم غير موجود")
+    await db.ratings.delete_one({"id": rating_id})
+    if row.get("status") == "revealed":
+        try:
+            await _coins_recompute_level(row["subject_id"])
+        except Exception:
+            pass
+    return {"ok": True, "id": rating_id, "status": "deleted"}
 
 
 @api.get("/deal-ratings/mine")
@@ -16468,14 +16533,22 @@ def _auction_public_state(item, top_bid=None, bid_count=None):
             top_amount = None
     reserve = terms.get("reserve_price")
     end_dt = _auction_end_datetime(item)
-    ended = item.get("status") in ("ended", "sold", "expired", "paused") or bool(
+    ended = item.get("status") in ("ended", "sold", "expired", "paused",
+                                   "cancelled") or bool(
         end_dt and end_dt <= datetime.now(timezone.utc))
+    _exp = 10 ** _auction_minor_exponent(item)
+    def _minor(v):
+        return int(round(float(v) * _exp)) if v is not None else None
     return {
         "starting_bid": terms.get("starting_bid"),
+        "start_price_minor": _minor(terms.get("starting_bid")),
         "current_bid": top_amount,
+        "current_price_minor": _minor(top_amount),
         "bid_count": bid_count,
         "min_increment": terms.get("min_increment"),
+        "min_increment_minor": _minor(terms.get("min_increment")),
         "buy_now_price": terms.get("buy_now_price"),
+        "buy_now_price_minor": _minor(terms.get("buy_now_price")),
         "has_reserve": reserve is not None,
         "reserve_met": bool(
             reserve is not None and top_amount is not None
@@ -16622,6 +16695,9 @@ _MUTE_EXEMPT_TYPES = {
     "listing_expired", "listing_expiring", "listing_stale_price",
     "car_document_expiry", "support_reply",
     "job_application_status", "abandoned_draft",
+    # Auction terminal outcomes (own win/loss/sale) — a listing
+    # mute must not silence the result of the recipient's own bid.
+    "auction_won", "auction_ended", "auction_buy_now",
 }
 
 
@@ -20840,7 +20916,41 @@ async def my_listings(country_code: Optional[str] = None,
 # Auctions / Bidding
 # ============================================================
 class BidIn(BaseModel):
-    amount: float = Field(gt=0, le=1e12, allow_inf_nan=False)
+    # Web/mobile contract (U-007): clients send amount_minor (ISO minor
+    # units of the listing currency) + client_bid_id for idempotent
+    # retries; legacy/API callers may send major-unit amount instead.
+    amount: Optional[float] = Field(default=None, gt=0, le=1e12,
+                                    allow_inf_nan=False)
+    amount_minor: Optional[int] = Field(default=None, gt=0, le=10**15)
+    client_bid_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class BuyNowIn(BaseModel):
+    client_bid_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class AuctionRelistIn(BaseModel):
+    # Web contract: {auction: terms, ...terms}; mobile sends {} and
+    # the server reuses the stored terms with a fresh 7-day window.
+    # Money is ISO minor units of the listing currency; ends_at is
+    # epoch ms. Every field optional; present-but-invalid is 422.
+    auction: Optional[dict] = None
+    start_price_minor: Optional[int] = Field(
+        default=None, gt=0, le=10 ** 15)
+    min_increment_minor: Optional[int] = Field(
+        default=None, gt=0, le=10 ** 15)
+    buy_now_price_minor: Optional[int] = Field(
+        default=None, gt=0, le=10 ** 15)
+    reserve_price_minor: Optional[int] = Field(
+        default=None, ge=0, le=10 ** 15)
+    ends_at: Optional[int] = Field(default=None, gt=0)
+
+
+class AuctionReportIn(BaseModel):
+    # Canonical report vocabulary (web reportReasons / Workers
+    # normalizeReportReason); details capped like both clients.
+    reason: Optional[str] = Field(default=None, max_length=500)
+    details: Optional[str] = Field(default=None, max_length=1000)
 
 
 def _auction_end_datetime(listing: dict) -> Optional[datetime]:
@@ -20870,10 +20980,212 @@ def _auction_end_datetime(listing: dict) -> Optional[datetime]:
 
 
 def _public_bid(bid):
-    """Phase 9: public bid projection — amount/time only, never bidder identity."""
+    """Phase 9: public bid projection — amount/time/kind only,
+    never bidder identity. kind lets clients mark the buy-now row;
+    the stored ts stamp is exposed as created_at."""
     if not bid:
         return None
-    return {k: bid.get(k) for k in ("amount", "created_at", "is_buy_now") if bid.get(k) is not None}
+    out = {k: bid.get(k) for k in
+           ("amount", "amount_minor", "kind") if bid.get(k) is not None}
+    ts = bid.get("ts") or bid.get("created_at")
+    if ts is not None:
+        out["created_at"] = ts
+    if bid.get("kind") == "buy_now" or bid.get("is_buy_now"):
+        out["is_buy_now"] = True
+    return out
+
+
+# ISO minor-unit exponent per supported market (KWD/BHD/OMR = 1000
+# fils; the rest = 100). amount_minor from web/mobile converts with
+# the LISTING's own country/currency — never the viewer's (country
+# isolation), matching frontend/src/lib/currency.js.
+_AUCTION_MINOR_EXP = {"KW": 3, "BH": 3, "OM": 3,
+                      "KWD": 3, "BHD": 3, "OMR": 3}
+
+
+def _auction_minor_exponent(listing: dict) -> int:
+    for key in ("country_code", "currency_code", "currency"):
+        code = str((listing or {}).get(key) or "").strip().upper()
+        if code in _AUCTION_MINOR_EXP:
+            return 3
+        if code in ("SA", "AE", "QA", "EG",
+                    "SAR", "AED", "QAR", "EGP"):
+            return 2
+    return 2
+
+
+def _auction_bid_amount(body, listing: dict) -> float:
+    """Resolve a bid amount from amount and/or amount_minor.
+
+    Both present must agree (within one minor unit) — a disagreeing
+    pair is a client bug, never silently pick one money value."""
+    exp = _auction_minor_exponent(listing)
+    minor_major = (body.amount_minor / (10 ** exp)
+                   if getattr(body, "amount_minor", None) else None)
+    amount = getattr(body, "amount", None)
+    if amount is None and minor_major is None:
+        raise HTTPException(400, "مبلغ المزايدة مطلوب")
+    if amount is not None and minor_major is not None and \
+            abs(float(amount) - minor_major) > 1 / (10 ** exp):
+        raise HTTPException(400, "مبلغ المزايدة غير متطابق")
+    value = float(amount) if amount is not None else float(minor_major)
+    if not (0 < value <= 1e12):
+        raise HTTPException(400, "مبلغ المزايدة غير صالح")
+    return value
+
+
+async def _auction_notify(recipient, template, ntype, listing,
+                          amount=None, dedupe_key=None, url=None,
+                          extra=None):
+    """One auction notification (in-app + push via the central
+    sender, recipient language, mute/vacation gates). Never raises:
+    a notification failure must not undo a recorded bid/win."""
+    if not recipient:
+        return
+    listing_id = (listing or {}).get("id")
+    try:
+        await _send_user_notification(
+            user_id=recipient, template=template,
+            params={"title": ((listing or {}).get("title") or "")[:40],
+                    "amount": (f"{float(amount):,.0f}"
+                               if amount is not None else ""),
+                    "currency": (listing or {}).get("currency")
+                    or (listing or {}).get("currency_code") or ""},
+            ntype=ntype, url=url or f"/listing/{listing_id}",
+            extra_data={"listing_id": listing_id,
+                        "amount": amount,
+                        "country_code": (listing or {}).get(
+                            "country_code"),
+                        **({"dedupe_key": dedupe_key}
+                           if dedupe_key else {}),
+                        **(extra or {})},
+            pref_key="deals")
+    except Exception as exc:
+        logger.warning("[auction-notify] %s -> %s: %s",
+                       template, recipient, exc)
+
+
+async def _auction_ws_to_user(user_id, event_type, listing,
+                              amount=None, extra=None):
+    """Live event to ONE party over the chat hub (the auction-room
+    WS only reaches watchers of the listing page; the seller /
+    outbidder / winner may be anywhere in the app). Best-effort."""
+    if not user_id or "_chat_hub" not in globals():
+        return
+    try:
+        await _chat_hub.send_to_user(user_id, {
+            "type": event_type,
+            "data": {"listing_id": (listing or {}).get("id"),
+                     "amount": amount,
+                     "country_code": (listing or {}).get(
+                         "country_code"),
+                     **(extra or {})}})
+    except Exception:
+        pass
+
+
+async def _auction_loser_ids(listing_id, exclude=()):
+    """Distinct non-winning bidders (capped), for win/lose notices."""
+    excluded = {x for x in exclude if x}
+    try:
+        cursor = db.bids.find({"listing_id": listing_id},
+                              {"_id": 0, "user_id": 1})
+        if hasattr(cursor, "limit"):
+            cursor = cursor.limit(1000)
+        rows = await cursor.to_list(length=1000)
+    except Exception:
+        return []
+    seen, out = set(), []
+    for row in rows or []:
+        uid = (row or {}).get("user_id")
+        if uid and uid not in excluded and uid not in seen:
+            seen.add(uid)
+            out.append(uid)
+    return out[:200]
+
+
+async def _open_auction_conversation(listing, winner_id, amount,
+                                     reason, bid_id):
+    """Open (or reuse) the winner<->seller conversation with a
+    system first message. Buy-now / a win moves NO money through
+    the platform: the message states the agreed price and that
+    handover/payment are direct between the parties, with no
+    platform holding or guarantee. Returns (convo_id, opened);
+    opened=False when a block exists or persistence failed (the
+    deterministic convo id is still returned for manual opening,
+    except when blocked)."""
+    seller_id = (listing or {}).get("user_id")
+    if not seller_id or not winner_id or seller_id == winner_id:
+        return None, False
+    convo_id = "_".join(sorted([seller_id, winner_id]))
+    try:
+        blocks = getattr(db, "blocks", None)
+        if blocks is not None:
+            blocked = await blocks.find_one(
+                {"$or": [{"blocker_id": winner_id,
+                          "blocked_id": seller_id},
+                         {"blocker_id": seller_id,
+                          "blocked_id": winner_id}]},
+                {"_id": 0, "blocker_id": 1})
+            if blocked:
+                return None, False
+        title = ((listing or {}).get("title") or "")[:60]
+        currency = (listing or {}).get("currency") or ""
+        price = f"{float(amount):,.0f} {currency}".strip()
+        if reason == "buy_now":
+            text = (f"اشتريت «{title}» بسعر الشراء الفوري {price}. "
+                    "نتفق مباشرة على الاستلام والدفع خارج المنصة — "
+                    "المنصة لا تستلم أو تضمن أي مبلغ.")
+        else:
+            text = (f"فزت بمزاد «{title}» بسعر {price}. "
+                    "نتفق مباشرة على الاستلام والدفع خارج المنصة — "
+                    "المنصة لا تستلم أو تضمن أي مبلغ.")
+        now_iso = datetime.now(timezone.utc).isoformat()
+        msg = {
+            "id": f"auction-win-{bid_id}",
+            "convo_id": convo_id,
+            "sender_id": winner_id,
+            "receiver_id": seller_id,
+            "listing_id": (listing or {}).get("id"),
+            "country_code": (listing or {}).get("country_code"),
+            "text": text,
+            "image": None, "voice": None, "voice_duration_ms": None,
+            "location": None, "reply_to": None,
+            "forwarded_from": None,
+            "client_message_id": f"auction-win-{bid_id}",
+            "system_kind": "auction_win",
+            "auction_reason": reason,
+            "safety_warnings": [], "safety_warning_codes": [],
+            "delivered": False, "delivered_at": None,
+            "read": False, "read_at": None,
+            "ts": now_iso,
+        }
+        inserted = True
+        try:
+            await db.messages.insert_one(msg)
+        except DuplicateKeyError:
+            inserted = False  # replay of the same winning bid
+        update = {"$set": {
+            "id": convo_id,
+            "participants": sorted([seller_id, winner_id]),
+            "listing_id": (listing or {}).get("id"),
+            "country_code": (listing or {}).get("country_code"),
+            "last_message": text, "last_ts": now_iso},
+            "$pull": {"hidden_for": {"$in": [seller_id, winner_id]}}}
+        if inserted:
+            update["$inc"] = {f"unread_{seller_id}": 1}
+        await db.conversations.update_one(
+            {"id": convo_id}, update, upsert=True)
+        if inserted:
+            for uid in (seller_id, winner_id):
+                await _auction_ws_to_user(
+                    uid, "message", listing, amount,
+                    {"convo_id": convo_id, "message": msg})
+        return convo_id, True
+    except Exception as exc:
+        logger.warning("[auction-convo] %s: %s",
+                       (listing or {}).get("id"), exc)
+        return convo_id, False
 
 
 @api.get("/auctions/active")
@@ -20954,7 +21266,8 @@ _AUCTION_WS_IP: dict = {}  # WebSocket -> client ip (per-IP cap)
 _AUCTION_WS_PENDING: dict = {}  # WebSocket -> list while snapshot loads, else None
 _AUCTION_WS_LOCKS: dict = {}  # WebSocket -> asyncio.Lock (send ordering)
 _AUCTION_SEQ: dict = {}  # listing_id -> last broadcast seq
-_AUCTION_TERMINAL_STATUSES = ("ended", "sold", "expired", "paused")
+_AUCTION_TERMINAL_STATUSES = ("ended", "sold", "expired", "paused",
+                              "cancelled")
 # Watcher caps: one hot listing / one abusive IP / the whole process must
 # not be able to exhaust sockets + fan-out memory.
 _AUCTION_WS_MAX_PER_IP = 20
@@ -21050,6 +21363,10 @@ def _auction_snapshot(listing: dict, top, count: int, seq: int) -> dict:
         "ended": ended,
         "buy_now": terms.get("buy_now_price"),
         "buy_now_price": terms.get("buy_now_price"),
+        "buy_now_price_minor": (
+            int(round(float(terms["buy_now_price"])
+                      * (10 ** _auction_minor_exponent(listing or {}))))
+            if terms.get("buy_now_price") is not None else None),
         "min_increment": terms.get("min_increment"),
         "currency": (listing or {}).get("currency")
             or (listing or {}).get("currency_code"),
@@ -21171,23 +21488,111 @@ async def _broadcast_auction_terminal(listing_id: str, status: str,
         "top": public_top, "bid_count": count})
 
 
+async def _auction_close_notices(listing, winner_id, amount, reason,
+                                 bid_id):
+    """Terminal notices for BOTH parties + every losing bidder,
+    plus the winner<->seller conversation. reason: buy_now|time.
+    Returns (convo_id, opened). No money moves through the
+    platform in either path — notices say so explicitly."""
+    listing_id = listing.get("id")
+    seller_id = listing.get("user_id")
+    convo_id, opened = (None, False)
+    if winner_id:
+        convo_id, opened = await _open_auction_conversation(
+            listing, winner_id, amount, reason, bid_id)
+    chat_url = (f"/chat?convo={convo_id}&listing={listing_id}"
+                if convo_id else f"/listing/{listing_id}")
+    dedupe = f"auction-close:{listing_id}:{bid_id or reason}"
+    jobs = []
+    if winner_id:
+        jobs.append(_auction_notify(
+            winner_id,
+            "auction_buy_now_winner" if reason == "buy_now"
+            else "auction_won",
+            "auction_buy_now" if reason == "buy_now"
+            else "auction_won",
+            listing, amount, dedupe_key=f"{dedupe}:winner",
+            url=chat_url,
+            extra={"conversation_id": convo_id, "convo_id": convo_id,
+                   "reason": reason}))
+        jobs.append(_auction_ws_to_user(
+            winner_id, "auction_won", listing, amount,
+            {"convo_id": convo_id, "reason": reason, "ended": True}))
+    if seller_id:
+        jobs.append(_auction_notify(
+            seller_id,
+            "auction_buy_now_seller" if reason == "buy_now"
+            else ("auction_ended_seller" if winner_id
+                  else "auction_ended_no_sale"),
+            "auction_buy_now" if reason == "buy_now"
+            else "auction_ended",
+            listing, amount, dedupe_key=f"{dedupe}:seller",
+            url=chat_url if winner_id else f"/listing/{listing_id}",
+            extra={"conversation_id": convo_id, "convo_id": convo_id,
+                   "reason": reason}))
+        jobs.append(_auction_ws_to_user(
+            seller_id, "auction_ended", listing, amount,
+            {"convo_id": convo_id, "reason": reason, "ended": True,
+             "has_winner": bool(winner_id)}))
+    losers = await _auction_loser_ids(
+        listing_id, exclude=(winner_id, seller_id))
+    for loser in losers:
+        jobs.append(_auction_notify(
+            loser,
+            "auction_buy_now_loser" if reason == "buy_now"
+            else "auction_lost",
+            "auction_buy_now" if reason == "buy_now"
+            else "auction_ended",
+            listing, amount,
+            dedupe_key=f"{dedupe}:loser:{loser}",
+            extra={"reason": reason}))
+        jobs.append(_auction_ws_to_user(
+            loser, "auction_ended", listing, amount,
+            {"reason": reason, "ended": True, "has_winner": True}))
+    if jobs:
+        await asyncio.gather(*jobs, return_exceptions=True)
+    return convo_id, opened
+
+
 async def _maybe_lazy_end_auction(listing: dict) -> bool:
     """Natural end, lazily: an active auction past its end flips to
-    ``ended`` on first touch and its watchers get the final event +
-    eviction. Returns True when the auction is (now) ended by time."""
+    ``ended`` on first touch, its watchers get the final WS event,
+    and BOTH parties are notified (winner / seller / every losing
+    bidder) with the winner<->seller conversation opened. A top
+    bid below the reserve wins nothing (seller told: no sale).
+    Only the request that wins the atomic flip sends notices, and
+    dedupe keys make any replay safe. Returns True when the
+    auction is (now) ended by time."""
     if not listing or listing.get("status") not in (None, "active"):
         return False
     end_dt = _auction_end_datetime(listing)
     if not end_dt or end_dt > datetime.now(timezone.utc):
         return False
+    top = await db.bids.find_one({"listing_id": listing["id"]},
+                                 {"_id": 0}, sort=[("amount", -1)])
+    reserve = _lfmt.auction_terms(listing).get("reserve_price")
+    winner_id = None
+    # Top amount is reported to losing bidders even when the
+    # reserve was not met and nobody won.
+    amount = float(top.get("amount") or 0) if top else None
+    if top and top.get("user_id") and \
+            top.get("user_id") != listing.get("user_id") and \
+            (reserve is None
+             or float(top.get("amount") or 0) >= float(reserve)):
+        winner_id = top["user_id"]
     now_iso = datetime.now(timezone.utc).isoformat()
+    flip = {"status": "ended", "ended_at": now_iso,
+            "ended_reason": "time"}
+    if winner_id:
+        flip["winner_id"] = winner_id
     result = await db.listings.update_one(
-        {"id": listing["id"], "status": "active"},
-        {"$set": {"status": "ended", "ended_at": now_iso}})
-    listing["status"] = "ended"
-    listing["ended_at"] = now_iso
+        {"id": listing["id"], "status": "active"}, {"$set": flip})
+    listing.update(flip)
     if getattr(result, "modified_count", 0):
         await _broadcast_auction_terminal(listing["id"], "ended", "time")
+        await _auction_close_notices(
+            listing, winner_id, amount, "time",
+            (top or {}).get("id"))
     return True
 
 
@@ -21547,6 +21952,18 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
         raise HTTPException(409, "انتهى وقت المزاد")
     if listing.get("status") != "active":
         raise HTTPException(400, "المزاد منتهي")
+    # Idempotent retry (web/mobile client_bid_id): the same attempt
+    # replayed returns the recorded bid, never a second bid/notice.
+    if body.client_bid_id:
+        existing = await db.bids.find_one(
+            {"listing_id": listing_id, "user_id": user["id"],
+             "client_bid_id": body.client_bid_id}, {"_id": 0})
+        if existing:
+            count = await db.bids.count_documents(
+                {"listing_id": listing_id})
+            return {"success": True, "bid": existing,
+                    "bid_count": count, "idempotent_replay": True}
+    bid_amount = _auction_bid_amount(body, listing)
     # Check current top bid
     top = await db.bids.find_one({"listing_id": listing_id}, {"_id": 0}, sort=[("amount", -1)])
     # Owner-defined min increment per bid (e.g. 500 SAR). The owner enters this
@@ -21571,7 +21988,7 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
         min_increment = 1
     current = top["amount"] if top else (listing.get("price") or 0)
     min_required = current + min_increment
-    if body.amount < min_required:
+    if bid_amount < min_required:
         # Format with thousand separators — avoids `2.05e+06`-style scientific
         # notation for large auctions like cars/real-estate.
         raise HTTPException(
@@ -21583,9 +22000,13 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
         "id": bid_id,
         "listing_id": listing_id,
         "user_id": user["id"],
-        "amount": body.amount,
+        "amount": bid_amount,
         "currency": listing.get("currency", "ر.س"),
         "ts": datetime.now(timezone.utc).isoformat(),
+        "amount_minor": int(round(
+            bid_amount * (10 ** _auction_minor_exponent(listing)))),
+        **({"client_bid_id": body.client_bid_id}
+           if body.client_bid_id else {}),
     }
     # Phase 7: atomic top-bid claim closes the simultaneous-bid race.
     # Previously read-top -> check -> insert let two concurrent bids both
@@ -21597,7 +22018,7 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
     # first (idempotent; concurrent backfills write the same top).
     await _auction_backfill_claim_fields(listing, listing_id, top, end_dt)
     _prev_top = _auction_prev_top(listing, top)
-    _claim_ceiling = body.amount - min_increment
+    _claim_ceiling = bid_amount - min_increment
     _claim_now = datetime.now(timezone.utc)
     _claim = await db.listings.update_one(
         {"id": listing_id, "status": "active",
@@ -21615,7 +22036,7 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
                  ]),
              ]},
          ]},
-        {"$set": {"auction_top_amount": body.amount,
+        {"$set": {"auction_top_amount": bid_amount,
                   "auction_top_bidder_id": user["id"],
                   "auction_top_bid_id": bid_id,
                   "auction_top_bid_at": bid["ts"]}})
@@ -21686,26 +22107,41 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
         "bid_count": count,
         "has_reserve": _reserve is not None,
         "reserve_met": bool(_reserve is not None
-                            and float(body.amount) >= float(_reserve)),
+                            and float(bid_amount) >= float(_reserve)),
     }
     if extended_to:
         event["extended_to"] = extended_to
     asyncio.create_task(_broadcast_auction_event(listing_id, event))
-    # Notify the previous top bidder they were outbid (best-effort push).
-    if top and top.get("user_id") != user["id"]:
-        try:
-            asyncio.create_task(_send_user_notification(
-                user_id=top["user_id"],
-                template="auction_outbid",
-                params={"amount": body.amount, "currency": listing.get('currency', 'ر.س'), "title": (listing.get('title') or '')[:40]},
-                ntype="auction_outbid",
-                url=f"/listing/{listing_id}",
-                extra_data={"listing_id": listing_id, "amount": body.amount},
-                pref_key="deals",
-            ))
-        except Exception:
-            pass
-    return {"success": True, "bid": bid, "bid_count": count}
+    # Notify BOTH other parties (best-effort, off the bid path):
+    # seller (new bid) + previous top bidder (outbid), in-app/push
+    # and live over the chat hub for whoever is not watching the
+    # listing page. The bidder gets the response + room WS.
+    async def _bid_notices():
+        jobs = [
+            _auction_notify(
+                listing.get("user_id"), "auction_new_bid",
+                "auction_bid", listing, bid_amount,
+                dedupe_key=f"auction-bid:{bid_id}:seller"),
+            _auction_ws_to_user(
+                listing.get("user_id"), "auction_bid", listing,
+                bid_amount, {"bid_count": count}),
+        ]
+        if top and top.get("user_id") not in (None, user["id"],
+                                              listing.get("user_id")):
+            jobs += [
+                _auction_notify(
+                    top["user_id"], "auction_outbid",
+                    "auction_outbid", listing, bid_amount,
+                    dedupe_key=f"auction-bid:{bid_id}:outbid"),
+                _auction_ws_to_user(
+                    top["user_id"], "auction_outbid", listing,
+                    bid_amount, {"bid_count": count}),
+            ]
+        await asyncio.gather(*jobs, return_exceptions=True)
+    asyncio.create_task(_bid_notices())
+    return {"success": True, "bid": bid, "bid_count": count,
+            "auction_state": _auction_public_state(
+                listing, bid, count)}
 
 @api.get("/auctions/{listing_id}/state")
 async def auction_state(listing_id: str, country_code: Optional[str] = None):
@@ -21738,12 +22174,41 @@ async def auction_state(listing_id: str, country_code: Optional[str] = None):
     return state
 
 @api.post("/auctions/{listing_id}/buy-now")
-async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
-    """Buy-now (4D-4): records a winning bid at the buy-now price and
-    ends the auction. No money moves through the platform (owner rule:
-    no payment holding) — buyer and seller arrange payment directly,
-    exactly like a winning bid."""
+async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user), body: Optional[BuyNowIn] = None):
+    """Buy-now (U-007): accepting the seller's announced price only
+    — records a winning bid at that price, closes/reserves the
+    auction and opens the buyer<->seller conversation. NO payment,
+    wallet, escrow, guarantee or shipping through the platform
+    (owner law); handover/payment are direct between the parties,
+    exactly like a winning bid. Both parties + every losing bidder
+    are notified (in-app/push + chat-hub WS); watchers get the
+    room-WS ended event."""
     active_cc = _require_active_country(user, country_code, action="الشراء الفوري")
+    # Idempotent retry: a replayed client_bid_id whose buy-now
+    # already closed the auction returns that outcome (the ended
+    # listing no longer matches the public filter below).
+    if body and body.client_bid_id:
+        existing = await db.bids.find_one(
+            {"listing_id": listing_id, "user_id": user["id"],
+             "client_bid_id": body.client_bid_id}, {"_id": 0})
+        if existing:
+            if existing.get("kind") != "buy_now":
+                raise HTTPException(
+                    409, "معرّف المحاولة مستخدم لمزايدة سابقة")
+            won_listing = await db.listings.find_one(
+                {"id": listing_id, "country_code": active_cc},
+                {"_id": 0}) or {}
+            convo_id, opened = await _open_auction_conversation(
+                won_listing, user["id"], existing.get("amount"),
+                "buy_now", existing.get("id"))
+            count = await db.bids.count_documents(
+                {"listing_id": listing_id})
+            return {"success": True, "bid": existing,
+                    "bid_count": count, "status": "ended",
+                    "ended_reason": "buy_now",
+                    "conversation_id": convo_id,
+                    "conversation_opened": opened,
+                    "idempotent_replay": True}
     listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id, **_lfmt.auction_match_clause()}), {"_id": 0})
     if not listing:
         raise HTTPException(404, "الإعلان غير موجود")
@@ -21770,6 +22235,11 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
         "currency": listing.get("currency", "ر.س"),
         "ts": now.isoformat(),
         "kind": "buy_now",
+        "amount_minor": int(round(
+            float(buy_now)
+            * (10 ** _auction_minor_exponent(listing)))),
+        **({"client_bid_id": body.client_bid_id}
+           if body and body.client_bid_id else {}),
     }
     # Single atomic claim BEFORE inserting the winning bid (Phase 7
     # closure): status + top move together, gated on still-active,
@@ -21828,25 +22298,482 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
         "ended": True, "bid": _public_bid(bid),
         "top_bid": _public_bid(bid), "top": _public_bid(bid),
         "bid_count": count}))
-    for recipient, template in (
-        (listing.get("user_id"), "auction_buy_now_seller"),
-        ((top or {}).get("user_id"), "auction_buy_now_loser"),
-    ):
-        if recipient and recipient != user["id"]:
+    # Both parties + every losing bidder: in-app/push + chat-hub
+    # WS, and the buyer<->seller conversation is opened.
+    convo_id, opened = await _auction_close_notices(
+        listing, user["id"], float(buy_now), "buy_now", bid["id"])
+    return {"success": True, "bid": bid, "bid_count": count,
+            "status": "ended", "ended_reason": "buy_now",
+            "conversation_id": convo_id,
+            "conversation_opened": opened,
+            "auction_state": _auction_public_state(
+                {**listing, "status": "ended",
+                 "ended_reason": "buy_now"}, bid, count)}
+
+# ============================================================
+# Auction lifecycle: cancel / relist / report (P12 gaps).
+# Web + mobile AuctionPanel called these three POSTs with no
+# Python server behind them (404); Workers already implements
+# them (chat-routes handleAuctionLifecycle) and this is the
+# Python counterpart with the same owner/state rules:
+#   cancel  owner only, live, before the first bid;
+#   relist  owner only, ended/cancelled with NO winner (a sold
+#           auction is final here — the clients relist the same
+#           listing id, so resurrecting a winner-owed auction
+#           would erase the sale; Workers clones instead);
+#   report  non-owner, canonical reasons, shared moderation
+#           queue (db.reports), no auto-ban/hide on report.
+# Country isolation: the listing must live in the caller's
+# active country or it is an indistinguishable 404. No payment
+# anywhere: cancel/relist/report are free.
+# ============================================================
+_AUCTION_REPORT_REASONS = frozenset((
+    "spam", "scam", "prohibited_item", "wrong_category",
+    "offensive", "duplicate", "other"))
+_AUCTION_REPORT_ALIASES = {
+    "fraud": "scam", "fraud_suspected": "scam",
+    "prohibited": "prohibited_item",
+    "prohibited_content": "prohibited_item",
+    "inappropriate": "offensive",
+    "inappropriate_content": "offensive",
+}
+# Report reason -> closed-loop category (seller_ops severity/SLA).
+_AUCTION_REPORT_CATEGORY = {
+    "scam": "fraud", "prohibited_item": "prohibited",
+    "spam": "spam", "duplicate": "spam",
+    "wrong_category": "misleading", "offensive": "other",
+    "other": "other",
+}
+
+
+def _normalize_auction_report_reason(raw, details):
+    """Canonical reason + details, mirroring Workers
+    normalizeReportReason: absent/empty -> other, aliases map
+    (original rides in details), anything else -> None (422)."""
+    details = str(details or "").strip()[:1000]
+    if raw is None or not str(raw).strip():
+        return "other", details
+    text = str(raw).strip().lower()
+    if text in _AUCTION_REPORT_REASONS:
+        return text, details
+    alias = _AUCTION_REPORT_ALIASES.get(text)
+    if alias:
+        merged = " — ".join(
+            x for x in (f"[{text}]", details) if x)[:1000]
+        return alias, merged
+    return None
+
+
+async def _auction_lifecycle_listing(listing_id, active_cc):
+    """Auction listing in the caller's active country, any status
+    (cancelled/ended included); foreign/missing/non-auction is
+    one indistinguishable 404 (country isolation)."""
+    listing = await db.listings.find_one(
+        {"id": listing_id, "country_code": active_cc,
+         **_lfmt.auction_match_clause()}, {"_id": 0})
+    if not listing:
+        raise HTTPException(404, "المزاد غير موجود")
+    return listing
+
+
+async def _auction_favoriter_ids(listing_id, exclude=()):
+    """Distinct users who favorited the listing (capped), minus
+    excluded ids — the interested audience for cancel/relist."""
+    excluded = {x for x in exclude if x}
+    try:
+        cursor = db.favorites.find(
+            {"listing_id": listing_id}, {"_id": 0, "user_id": 1})
+        if hasattr(cursor, "limit"):
+            cursor = cursor.limit(1000)
+        rows = await cursor.to_list(length=1000)
+    except Exception:
+        return []
+    seen, out = set(), []
+    for row in rows or []:
+        uid = (row or {}).get("user_id")
+        if uid and uid not in excluded and uid not in seen:
+            seen.add(uid)
+            out.append(uid)
+    return out[:200]
+
+
+@api.post("/auctions/{listing_id}/cancel")
+async def auction_cancel(listing_id: str,
+                         country_code: Optional[str] = None,
+                         user: dict = Depends(get_current_user),
+                         body: Optional[dict] = None):
+    """Owner cancels a live auction before the first bid (after
+    bids the auction must run — cancelling under bidders is the
+    classic shill exit; Workers enforces the same). Watchers get
+    the terminal WS event; favoriters get an in-app/push notice.
+    Idempotent: cancelling an already-cancelled auction returns
+    its state without a second notice round."""
+    active_cc = _require_active_country(
+        user, country_code, action="إلغاء المزاد")
+    listing = await _auction_lifecycle_listing(listing_id, active_cc)
+    if listing.get("user_id") != user["id"]:
+        raise HTTPException(403, "إلغاء المزاد لصاحب الإعلان فقط")
+    status = str(listing.get("status") or "active").lower()
+    if status == "cancelled":
+        count = await db.bids.count_documents(
+            {"listing_id": listing_id})
+        return {"success": True, "status": "cancelled",
+                "ended": True, "ended_reason": "cancelled",
+                "bid_count": count, "idempotent_replay": True,
+                "auction_state": _auction_public_state(
+                    listing, None, count)}
+    end_dt = _auction_end_datetime(listing)
+    if end_dt and end_dt <= datetime.now(timezone.utc):
+        await _maybe_lazy_end_auction(listing)
+        raise HTTPException(409, "انتهى وقت المزاد")
+    if status != "active":
+        raise HTTPException(409, "لا يمكن إلغاء مزاد بهذه الحالة")
+    if await db.bids.count_documents({"listing_id": listing_id}):
+        raise HTTPException(
+            409, "لا يمكن إلغاء المزاد بعد أول مزايدة")
+    now = datetime.now(timezone.utc)
+    # Atomic claim: still active AND still bid-free (a first bid
+    # racing us claims auction_top_* first and this misses).
+    claimed = await db.listings.update_one(
+        {"id": listing_id, "status": "active",
+         "$and": [
+             _auction_end_claim_clause(end_dt, now),
+             {"$or": _auction_top_absent_clauses()},
+         ]},
+        {"$set": {"status": "cancelled",
+                  "ended_at": now.isoformat(),
+                  "ended_reason": "cancelled",
+                  "updated_at": now.isoformat()}})
+    if not getattr(claimed, "matched_count", 0):
+        if await db.bids.count_documents({"listing_id": listing_id}):
+            raise HTTPException(
+                409, "لا يمكن إلغاء المزاد بعد أول مزايدة")
+        raise HTTPException(409, "لا يمكن إلغاء مزاد بهذه الحالة")
+    # A bid row could still land in the claim window (its own
+    # claim requires status active, so it either claimed before
+    # us — handled above — or its insert recheck withdraws it).
+    _cache_invalidate()
+    _refresh_listing_discovery(
+        {**listing, "status": "cancelled"}, removed=True)
+    await _broadcast_auction_terminal(
+        listing_id, "cancelled", "cancelled")
+    favoriters = await _auction_favoriter_ids(
+        listing_id, exclude=(user["id"],))
+    if favoriters:
+        await asyncio.gather(*(
+            _auction_notify(
+                uid, "auction_cancelled", "auction_ended", listing,
+                dedupe_key=f"auction-cancel:{listing_id}:{uid}",
+                extra={"reason": "cancelled"})
+            for uid in favoriters), return_exceptions=True)
+    await _analytics_event(
+        "auction_cancelled", user_id=user["id"],
+        country_code=active_cc, listing_id=listing_id)
+    return {"success": True, "status": "cancelled", "ended": True,
+            "ended_reason": "cancelled", "bid_count": 0,
+            "auction_state": _auction_public_state(
+                {**listing, "status": "cancelled",
+                 "ended_reason": "cancelled"}, None, 0)}
+
+
+@api.post("/auctions/{listing_id}/relist")
+async def auction_relist(listing_id: str,
+                         country_code: Optional[str] = None,
+                         user: dict = Depends(get_current_user),
+                         body: Optional[AuctionRelistIn] = None):
+    """Owner relists an ended/cancelled auction that produced NO
+    winner (no bids, or reserve unmet — exactly when the web
+    panel offers relist). Same listing id (client contract):
+    fresh window (body ends_at or +7 days), terms from the body
+    minor units or the stored terms, previous-round bids moved
+    to bids_archive so history survives but never counts as the
+    new top. Previous bidders + favoriters are notified. Free:
+    no coins, no payment."""
+    active_cc = _require_active_country(
+        user, country_code, action="إعادة إدراج المزاد")
+    listing = await _auction_lifecycle_listing(listing_id, active_cc)
+    if listing.get("user_id") != user["id"]:
+        raise HTTPException(403, "إعادة الإدراج لصاحب الإعلان فقط")
+    if listing.get("moderation") not in (None, "approved"):
+        raise HTTPException(409, "الإعلان بانتظار المراجعة")
+    await _maybe_lazy_end_auction(listing)
+    status = str(listing.get("status") or "active").lower()
+    if status not in ("ended", "cancelled", "expired"):
+        raise HTTPException(409, "المزاد ما زال جاريًا")
+    if listing.get("winner_id") or status == "sold":
+        raise HTTPException(
+            409, "انتهى المزاد بفائز ولا يمكن إعادة إدراجه")
+    top = await db.bids.find_one(
+        {"listing_id": listing_id}, {"_id": 0},
+        sort=[("amount", -1)])
+    terms = _lfmt.auction_terms(listing)
+    reserve = terms.get("reserve_price")
+    if top and (reserve is None
+                or float(top.get("amount") or 0) >= float(reserve)):
+        # A winning top exists even if winner_id was never stamped
+        # (legacy rows): relisting would erase a sale owed.
+        raise HTTPException(
+            409, "انتهى المزاد بفائز ولا يمكن إعادة إدراجه")
+    # --- terms: body minor units win, stored terms are defaults
+    raw = {}
+    if body is not None:
+        if isinstance(body.auction, dict):
+            raw.update(body.auction)
+        for key in ("start_price_minor", "min_increment_minor",
+                    "buy_now_price_minor", "reserve_price_minor",
+                    "ends_at"):
+            value = getattr(body, key)
+            if value is not None:
+                if key in raw and raw[key] != value:
+                    raise HTTPException(
+                        422, "شروط إعادة الإدراج غير متطابقة")
+                raw[key] = value
+    exp = 10 ** _auction_minor_exponent(listing)
+
+    def _minor_major(key):
+        value = raw.get(key)
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or not 0 < value <= 10 ** 15:
+            raise HTTPException(422, "شروط إعادة الإدراج غير صالحة")
+        return value / exp
+
+    start = _minor_major("start_price_minor")
+    if start is None:
+        start = terms.get("starting_bid") or listing.get("price")
+    increment = _minor_major("min_increment_minor")
+    if increment is None:
+        increment = terms.get("min_increment")
+    buy_now = _minor_major("buy_now_price_minor")
+    if buy_now is None:
+        buy_now = terms.get("buy_now_price")
+    new_reserve = _minor_major("reserve_price_minor")
+    if new_reserve is None:
+        new_reserve = reserve
+    try:
+        start = float(start)
+        increment = float(increment)
+    except (TypeError, ValueError):
+        raise HTTPException(422, "شروط إعادة الإدراج غير صالحة")
+    if not 0 < start <= 1e12 or not 0 < increment <= start:
+        raise HTTPException(422, "شروط إعادة الإدراج غير صالحة")
+    if buy_now is not None and not start < float(buy_now) <= 1e12:
+        raise HTTPException(422, "شروط إعادة الإدراج غير صالحة")
+    if new_reserve is not None and not (
+            start <= float(new_reserve) <= 1e12
+            and (buy_now is None
+                 or float(new_reserve) <= float(buy_now))):
+        raise HTTPException(422, "شروط إعادة الإدراج غير صالحة")
+    now = datetime.now(timezone.utc)
+    ends_raw = raw.get("ends_at")
+    if ends_raw is None:
+        end_dt = now + timedelta(days=7)
+    else:
+        if isinstance(ends_raw, bool) \
+                or not isinstance(ends_raw, int):
+            raise HTTPException(422, "وقت انتهاء المزاد غير صالح")
+        try:
+            end_dt = datetime.fromtimestamp(
+                ends_raw / 1000, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            raise HTTPException(422, "وقت انتهاء المزاد غير صالح")
+    max_days = int(getattr(_lfmt, "MAX_AUCTION_DAYS", 7))
+    if end_dt <= now or end_dt > now + timedelta(
+            days=max_days, minutes=5):
+        raise HTTPException(422, "وقت انتهاء المزاد غير صالح")
+    end_iso = end_dt.isoformat()
+    # --- archive previous-round bids (copy, claim, delete) so a
+    # failed claim restores the ended auction exactly as it was.
+    prev_bids = await db.bids.find(
+        {"listing_id": listing_id}, {"_id": 0}).to_list(length=10000)
+    round_no = int(listing.get("auction_round") or 1)
+    archived_ids = []
+    for bid in prev_bids:
+        archived = {**bid, "auction_round": round_no,
+                    "archived_at": now.isoformat(),
+                    "archive_reason": "relist"}
+        try:
+            await db.bids_archive.insert_one(archived)
+            archived_ids.append(bid.get("id"))
+        except DuplicateKeyError:
+            archived_ids.append(bid.get("id"))
+    cf = dict(listing.get("custom_fields") or {})
+    cf.update({"is_auction": True, "starting_bid": start,
+               "min_increment": increment,
+               "bid_increment": increment,
+               "end_date": end_iso, "end_time": end_iso,
+               "auction_end_at": end_iso,
+               "auction_duration": "7_days"})
+    if buy_now is not None:
+        cf["buy_now_price"] = float(buy_now)
+    else:
+        cf.pop("buy_now_price", None)
+    if new_reserve is not None:
+        cf["reserve_price"] = float(new_reserve)
+    else:
+        cf.pop("reserve_price", None)
+    cf.pop("current_bid", None)
+    claimed = await db.listings.update_one(
+        {"id": listing_id, "status": status,
+         "user_id": user["id"]},
+        {"$set": {"status": "active", "price": start,
+                  "custom_fields": cf,
+                  "auction_end_at": end_iso,
+                  "auction_round": round_no + 1,
+                  "relisted_at": now.isoformat(),
+                  "updated_at": now.isoformat(),
+                  "expires_at": end_iso},
+         "$inc": {"relist_count": 1, "renew_count": 1},
+         "$unset": {"ended_at": "", "ended_reason": "",
+                    "winner_id": "", "auction_top_amount": "",
+                    "auction_top_bidder_id": "",
+                    "auction_top_bid_id": "",
+                    "auction_top_bid_at": ""}})
+    if not getattr(claimed, "matched_count", 0):
+        for bid_id in archived_ids:
             try:
-                asyncio.create_task(_send_user_notification(
-                    user_id=recipient, template=template,
-                    params={"title": (listing.get('title') or '')[:40],
-                            "amount": f"{float(buy_now):,.0f}",
-                            "currency": listing.get('currency', 'ر.س')},
-                    ntype="auction_buy_now", url=f"/listing/{listing_id}",
-                    extra_data={"listing_id": listing_id,
-                                "amount": float(buy_now)},
-                    pref_key="deals"))
+                await db.bids_archive.delete_one({"id": bid_id})
             except Exception:
                 pass
-    return {"success": True, "bid": bid, "bid_count": count,
-            "status": "ended", "ended_reason": "buy_now"}
+        raise HTTPException(409, "تغيّرت حالة المزاد، حدّث الصفحة")
+    if prev_bids:
+        try:
+            await db.bids.delete_many(
+                {"listing_id": listing_id,
+                 "id": {"$in": archived_ids}})
+        except Exception as exc:
+            logger.warning("[auction-relist] bid archive delete "
+                           "%s: %s", listing_id, exc)
+    _cache_invalidate()
+    fresh = {**listing, "status": "active", "price": start,
+             "custom_fields": cf, "auction_end_at": end_iso,
+             "auction_round": round_no + 1}
+    fresh.pop("ended_reason", None)
+    _refresh_listing_discovery(fresh)
+    await _broadcast_auction_event(listing_id, {
+        "type": "relisted", "status": "active", "ended": False,
+        "bid_count": 0, "auction_end_at": end_iso})
+    audience = await _auction_loser_ids(
+        listing_id, exclude=(user["id"],))
+    # Loser ids read live bids (just archived): fall back to the
+    # archived round's bidders, who are the interested parties.
+    if not audience:
+        seen = set()
+        for bid in prev_bids:
+            uid = bid.get("user_id")
+            if uid and uid != user["id"] and uid not in seen:
+                seen.add(uid)
+                audience.append(uid)
+    for uid in await _auction_favoriter_ids(
+            listing_id, exclude=(user["id"], *audience)):
+        audience.append(uid)
+    if audience:
+        await asyncio.gather(*(
+            _auction_notify(
+                uid, "auction_relisted", "auction_ended", fresh,
+                start, dedupe_key=(
+                    f"auction-relist:{listing_id}:"
+                    f"{round_no + 1}:{uid}"),
+                extra={"reason": "relisted",
+                       "auction_round": round_no + 1})
+            for uid in audience[:200]), return_exceptions=True)
+    await _analytics_event(
+        "auction_relisted", user_id=user["id"],
+        country_code=active_cc, listing_id=listing_id)
+    state = _auction_public_state(fresh, None, 0)
+    return {"success": True, "status": "active", "ended": False,
+            "listing_id": listing_id,
+            "relisted_from_listing_id": listing_id,
+            "auction_round": round_no + 1,
+            "archived_bid_count": len(prev_bids),
+            "auction_end_at": end_iso,
+            "ends_at": int(end_dt.timestamp() * 1000),
+            "auction_state": state, "auction": state}
+
+
+@api.post("/auctions/{listing_id}/report")
+async def auction_report(listing_id: str, body: AuctionReportIn,
+                         country_code: Optional[str] = None,
+                         user: dict = Depends(get_current_user)):
+    """Non-owner reports an auction into the shared moderation
+    queue (same db.reports rows, SLA stamp, dedupe and rate
+    limit as POST /reports). Reporting never auto-hides the
+    listing or auto-bans anyone — a human reviews. The reporter
+    gets a receipt notice; the seller is NOT notified (report
+    confidentiality). A context snapshot of the auction at
+    report time rides the row for the reviewer."""
+    active_cc = _require_active_country(
+        user, country_code, action="الإبلاغ عن المزاد")
+    listing = await _auction_lifecycle_listing(listing_id, active_cc)
+    if listing.get("user_id") == user["id"]:
+        raise HTTPException(400, "لا يمكنك الإبلاغ عن مزادك")
+    normalized = _normalize_auction_report_reason(
+        body.reason, body.details)
+    if normalized is None:
+        raise HTTPException(422, "سبب البلاغ غير صالح")
+    reason, details = normalized
+    existing = await db.reports.find_one(
+        {"reporter_id": user["id"], "target_type": "listing",
+         "target_id": listing_id, "status": "open"}, {"_id": 0})
+    if existing:
+        return {**_report_duplicate(existing),
+                "reported": True, "reason": reason}
+    cutoff = (datetime.now(timezone.utc)
+              - timedelta(minutes=_qa.RATE_WINDOW_MINUTES)).isoformat()
+    if await db.reports.count_documents(
+            {"reporter_id": user["id"],
+             "created_at": {"$gte": cutoff}}
+    ) >= _qa.REPORT_RATE_LIMIT:
+        raise HTTPException(429, "بلاغات كثيرة، حاول لاحقًا")
+    top = await db.bids.find_one(
+        {"listing_id": listing_id}, {"_id": 0},
+        sort=[("amount", -1)])
+    count = await db.bids.count_documents({"listing_id": listing_id})
+    state = _auction_public_state(listing, top, count) or {}
+    snapshot = {
+        "kind": "auction", "listing_id": listing_id,
+        "title": str(listing.get("title") or "")[:500],
+        "status": listing.get("status"),
+        "country_code": active_cc,
+        "starting_bid": state.get("starting_bid"),
+        "current_bid": state.get("current_bid"),
+        "bid_count": count,
+        "auction_end_at": state.get("auction_end_at"),
+        "captured_at": datetime.now(timezone.utc).isoformat(),
+    }
+    category = _AUCTION_REPORT_CATEGORY[reason]
+    stamp = _report_stamp(reason, category)
+    rid = str(uuid.uuid4())
+    dup = await _insert_report({
+        **stamp,
+        "id": rid,
+        "reporter_id": user["id"],
+        "target_type": "listing",
+        "target_id": listing_id,
+        "reason": reason,
+        "details": details,
+        "status": "open",
+        "listing_id": listing_id,
+        "reported_user_id": listing.get("user_id"),
+        "country_code": active_cc,
+        "context_snapshot": snapshot,
+    })
+    if dup:
+        return {**dup, "reported": True, "reason": reason}
+    await _auction_notify(
+        user["id"], "report_received", "report_status_update",
+        listing, dedupe_key=f"auction-report:{rid}:reporter",
+        extra={"reason": reason, "report_id": rid})
+    await _analytics_event(
+        "report_submitted", user_id=user["id"],
+        country_code=active_cc, listing_id=listing_id)
+    return {"id": rid, "success": True, "reported": True,
+            "reason": reason, "status": "received",
+            "severity": stamp["severity"],
+            "sla_due_at": stamp["sla_due_at"],
+            "context_snapshot": snapshot}
+
 
 # Map endpoint - returns listings with lat/lng
 @api.get("/listings/map/nearby")
@@ -27823,79 +28750,24 @@ async def unlink_my_identity(body: UnlinkIdentityIn,
 
 
 # ============================================================
-# Ads (banner ads, managed by Admin)
+# Removed paid banners/affiliate ads (U-013): explicit 410 stubs
+# only. No ad serving, impression/click counting or creative
+# storage remains; legacy db.ads rows stay frozen for audit and
+# media reference scans (never served, never deleted here).
 # ============================================================
-_AD_PUBLIC_FIELDS = ("id", "title", "image_url", "link_url", "placement",
-                     "ad_type", "iframe_url", "iframe_width",
-                     "iframe_height", "country_code")
-
-
 @api.get("/ads")
-async def public_ads(placement: Optional[str] = Query(default=None, max_length=60),
-                     country_code: Optional[str] = Query(default=None, max_length=8)):
-    raise HTTPException(410, "feature_removed")  # S06
-    # Smoke12 country isolation: absent country = default market
-    # (was: every country's ads), explicit unsupported = 400
-    # (was: global ads presented as that market; lowercase never
-    # matched its own market). Country-less ads are global by
-    # admin intent and stay eligible in every market.
-    cc = str(country_code or "").upper().strip()
-    if cc and cc not in supported_country_codes():
-        raise HTTPException(400, "Unsupported country_code")
-    cc = cc or country_code_or_default(None)
-    q: dict = {"active": True,
-               "$or": [{"country_code": cc}, {"country_code": None},
-                       {"country_code": ""}]}
-    if placement:
-        q["placement"] = placement
-    projection = {"_id": 0, **{f: 1 for f in _AD_PUBLIC_FIELDS}}
-    ads = await db.ads.find(q, projection).sort("created_at", -1).to_list(length=20)
-    # Counters/internal fields are admin stats, not public payload.
-    return [{f: ad.get(f) for f in _AD_PUBLIC_FIELDS if f in ad}
-            for ad in ads]
-
-
-# Ads analytics: fire-and-forget impression + click tracking. Both endpoints
-# accept anonymous calls (no auth) because ads are public surfaces. Counters
-# are stored on the ad doc; aggregated CTR is computed in admin stats.
-_AD_EVENT_SEEN: dict = {}
-_AD_EVENT_DEDUPE_S = 60.0
-
-
-async def _ad_event(aid: str, field: str, request: Request) -> dict:
-    """Count one impression/click per (ad, IP) per dedupe window,
-    active ads only. Smoke12: counters previously incremented
-    unboundedly for inactive/nonexistent ads — click fraud was a
-    bare loop. Response stays {"ok": True} either way so the
-    endpoint is not an ad-existence oracle."""
-    if not aid or len(aid) > 80:
-        return {"ok": True, "counted": False}
-    # Phase B: fleet-wide dedupe (was per-process: the window
-    # multiplied by instance count) + batched counter with the
-    # active guard preserved in the flush filter. Inline mode
-    # (tests) reports the real matched count; batched mode
-    # reports accepted -- ad ids are public via /api/ads, so this
-    # is not an existence oracle beyond what listing already is.
-    if not await _dedupe_gate().fresh(
-            f"ad_{field}", aid, _client_ip(request),
-            int(_AD_EVENT_DEDUPE_S)):
-        return {"ok": True, "counted": False}
-    result = await _counter_batcher().add(
-        "ads", aid, field, 1, guard={"active": True})
-    counted = True if result.get("queued") else bool(
-        result.get("matched"))
-    return {"ok": True, "counted": counted}
+async def public_ads():
+    raise HTTPException(410, "feature_removed")
 
 
 @api.post("/ads/{aid}/impression")
-async def ad_impression(aid: str, request: Request):
-    raise HTTPException(410, "feature_removed")  # S06
-    return await _ad_event(aid, "impressions", request)
+async def ad_impression(aid: str):
+    raise HTTPException(410, "feature_removed")
+
 
 @api.post("/ads/{aid}/click")
-async def ad_click(aid: str, request: Request):
-    raise HTTPException(410, "feature_removed")  # S06
-    return await _ad_event(aid, "clicks", request)
+async def ad_click(aid: str):
+    raise HTTPException(410, "feature_removed")
 
 
 # ============================================================
@@ -30331,7 +31203,6 @@ async def admin_stats():
         "open_reports": await db.reports.count_documents({"status": "open"}),
         "messages_24h": await db.messages.count_documents({"ts": {"$gt": today.isoformat()}}),
         "new_users_24h": await db.users.count_documents({"created_at": {"$gt": today.isoformat()}}),
-        "ads": await db.ads.count_documents({"active": True}),
         "total_views": int(totals.get("views") or 0),
         "total_clicks": int(totals.get("clicks") or 0),
         "top_categories": top_categories,
@@ -32492,19 +33363,10 @@ async def admin_set_theme(body: ThemeIn, user: dict = Depends(require_admin)):
                           "values": changed, "cleanup": needs_cleanup})
     return payload
 
-# Ads management
+# Removed paid banners/affiliate ads (U-013): 410 stub only.
 @admin_router.get("/ads")
 async def admin_list_ads():
-    raise HTTPException(410, "feature_removed")  # S06
-    ads = await db.ads.find({}, {"_id": 0}).sort("created_at", -1).to_list(length=200)
-    # Compute CTR per ad. Safe-divide; missing counters = 0.
-    for a in ads:
-        imp = int(a.get("impressions") or 0)
-        clk = int(a.get("clicks") or 0)
-        a["ctr"] = round((clk / imp) * 100, 2) if imp > 0 else 0.0
-        a["impressions"] = imp
-        a["clicks"] = clk
-    return ads
+    raise HTTPException(410, "feature_removed")
 
 
 # ============================================================
@@ -32745,105 +33607,19 @@ async def _remove_banned_word(raw_word, user: dict):
         await _reload_banned_words()
     return {"removed": r.deleted_count, "count": len(BANNED_WORDS)}
 
-def _validated_ad_doc(body: AdIn) -> dict:
-    doc = body.model_dump()
-    if doc.get("country_code"):
-        cc = str(doc["country_code"]).strip().upper()
-        if cc not in supported_country_codes():
-            raise HTTPException(422, "country_code غير مدعوم")
-        doc["country_code"] = cc
-    if doc.get("image_url"):
-        doc["image_url"] = _validate_https_url(doc["image_url"],
-                                               field="image_url")
-    if doc.get("link_url"):
-        doc["link_url"] = _validate_deep_url(doc["link_url"],
-                                             field="link_url")
-    if doc.get("ad_type") == "iframe":
-        # https-only, required: an http/javascript iframe on the
-        # home page is mixed-content + script injection.
-        doc["iframe_url"] = _validate_https_url(doc.get("iframe_url"),
-                                                field="iframe_url")
-        if not doc["iframe_url"]:
-            raise HTTPException(422, "iframe_url مطلوب لإعلانات iframe")
-    elif doc.get("iframe_url"):
-        doc["iframe_url"] = _validate_https_url(doc["iframe_url"],
-                                                field="iframe_url")
-    return doc
-
-
 @admin_router.post("/ads")
-async def admin_create_ad(body: AdIn, user: dict = Depends(require_admin)):
-    raise HTTPException(410, "feature_removed")  # S06
-    aid = str(uuid.uuid4())
-    doc = _validated_ad_doc(body)
-    doc["id"] = aid
-    doc["created_at"] = datetime.now(timezone.utc).isoformat()
-    await db.ads.insert_one(doc)
-    await _admin_log(user["id"], "ad_create", aid,
-                     {"placement": doc.get("placement"),
-                      "ad_type": doc.get("ad_type")})
-    doc.pop("_id", None)
-    return doc
+async def admin_create_ad():
+    raise HTTPException(410, "feature_removed")
+
 
 @admin_router.delete("/ads/{aid}")
-async def admin_delete_ad(aid: str, user: dict = Depends(require_admin)):
-    raise HTTPException(410, "feature_removed")  # S06
-    r = await db.ads.delete_one({"id": aid})
-    if not r.deleted_count:
-        raise HTTPException(404, "الإعلان غير موجود")
-    await _admin_log(user["id"], "ad_delete", aid)
-    return {"deleted": r.deleted_count}
-
-class AdPatchIn(BaseModel):
-    """Smoke15-C: every field optional — PUT is a partial merge.
-    AdIn defaults (active=True, image_url='', iframe 300x250,
-    ad_type='image') used to overwrite omitted fields, so toggling
-    `active` alone wiped the creative and re-activated paused ads."""
-    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    image_url: Optional[str] = Field(default=None, max_length=500)
-    link_url: Optional[str] = Field(default=None, max_length=500)
-    placement: Optional[str] = Field(default=None, min_length=1, max_length=60)
-    active: Optional[bool] = None
-    country_code: Optional[str] = Field(default=None, max_length=3)
-    ad_type: Optional[str] = Field(default=None, pattern="^(image|iframe)$")
-    iframe_url: Optional[str] = Field(default=None, max_length=500)
-    iframe_width: Optional[int] = Field(default=None, ge=1, le=2000)
-    iframe_height: Optional[int] = Field(default=None, ge=1, le=2000)
+async def admin_delete_ad(aid: str):
+    raise HTTPException(410, "feature_removed")
 
 
 @admin_router.put("/ads/{aid}")
-async def admin_update_ad(aid: str, body: AdPatchIn,
-                          user: dict = Depends(require_admin)):
-    raise HTTPException(410, "feature_removed")  # S06
-    existing = await db.ads.find_one({"id": aid}, {"_id": 0})
-    if not existing:
-        raise HTTPException(404, "الإعلان غير موجود")
-    patch = body.model_dump(exclude_unset=True)
-    if not patch:
-        return {"updated": 0, "changed": False}
-    # Validate the MERGED document (e.g. switching ad_type to iframe
-    # without an iframe_url anywhere must fail; a stored iframe_url
-    # satisfies it). Counters/identity fields are never patchable.
-    merged = {**{k: existing.get(k) for k in (
-        "title", "image_url", "link_url", "placement", "active",
-        "country_code", "ad_type", "iframe_url", "iframe_width",
-        "iframe_height")}, **patch}
-    try:
-        doc = _validated_ad_doc(AdIn(**merged))
-    except Exception as exc:
-        if isinstance(exc, HTTPException):
-            raise
-        raise HTTPException(422, "invalid ad fields")
-    changed = {k: v for k, v in doc.items() if existing.get(k) != v}
-    if not changed:
-        return {"updated": 0, "changed": False}
-    r = await db.ads.update_one({"id": aid}, {"$set": changed})
-    if not r.matched_count:
-        raise HTTPException(404, "الإعلان غير موجود")
-    await _admin_log(user["id"], "ad_update", aid,
-                     {"placement": doc.get("placement"),
-                      "fields": sorted(changed)})
-    return {"updated": r.modified_count, "changed": True}
+async def admin_update_ad(aid: str):
+    raise HTTPException(410, "feature_removed")
 
 
 # ============================================================
@@ -35690,25 +36466,76 @@ async def get_seller_profile(seller_id: str, request: Request = None):
     for _f in ("bio", "store_description"):
         if isinstance(s.get(_f), str) and s[_f]:
             s[_f] = _qa.mask_contact_info(s[_f])[0]
-    _hours = s.get("business_hours")
-    if isinstance(_hours, dict):
-        _clean_hours = {}
-        for _day, _val in list(_hours.items())[:7]:
-            if not isinstance(_val, dict):
-                continue
-            _entry = {}
-            for _k in ("open", "close"):
-                _v = str(_val.get(_k) or "")
-                if _re_slug.fullmatch(r"\d{1,2}:\d{2}", _v):
-                    _entry[_k] = _v
-            if isinstance(_val.get("closed"), bool):
-                _entry["closed"] = _val["closed"]
-            if _entry:
-                _clean_hours[str(_day)[:20]] = _entry
-        s["business_hours"] = _clean_hours or None
-    else:
-        s["business_hours"] = None
+    s["business_hours"] = _normalize_business_hours(
+        s.get("business_hours"))[1]
     return s
+
+
+# U-005 unified store hours — mirrors workers groupa.mjs
+# normalizeBusinessHours exactly: flat sat..fri days, each
+# {closed, open, close} strict HH:MM, close <= open = overnight,
+# open == close invalid, optional note <=200 (legacy {text} read as
+# note). Strict (write): unknown/partial/bad/contact note -> None
+# sentinel via (False, None). Lenient (public read): salvage valid
+# days, mask note contact info, None when empty.
+_STORE_DAYS = ("sat", "sun", "mon", "tue", "wed", "thu", "fri")
+_STORE_TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def _normalize_business_hours(raw, strict=False):
+    if not isinstance(raw, dict):
+        return (False, None) if strict and raw is not None else (True, None)
+    try:
+        if len(raw) > 14 or len(json.dumps(raw, default=str)) > 4000:
+            return (False, None) if strict else (True, None)
+    except Exception:
+        return (False, None) if strict else (True, None)
+    out, ok = {}, True
+    for key, entry in raw.items():
+        if key in ("note", "text"):
+            if not isinstance(entry, str):
+                ok = False
+                continue
+            note = entry.strip()[:200]
+            if not note:
+                continue
+            if strict and {f.split(":")[0] for f in
+                           detect_moderation_flags(note)} & {
+                    "phone_spam", "offsite_contact"}:
+                ok = False
+                continue
+            if key == "note" or "note" not in out:
+                out["note"] = note if strict else _qa.mask_contact_info(note)[0]
+            continue
+        if key not in _STORE_DAYS or not isinstance(entry, dict):
+            ok = False
+            continue
+        if set(entry) - {"closed", "open", "close"}:
+            ok = False
+        closed = entry.get("closed")
+        if closed is not None and not isinstance(closed, bool):
+            ok = False
+            continue
+        if closed is True:
+            out[key] = {"closed": True}
+            continue
+        open_t, close_t = entry.get("open"), entry.get("close")
+        if not strict:
+            # Legacy H:MM pads to HH:MM on public read.
+            _pad = lambda v: (v.zfill(5) if isinstance(v, str)
+                              and re.match(r"^([01]?\d|2[0-3]):[0-5]\d$", v)
+                              else v)
+            open_t, close_t = _pad(open_t), _pad(close_t)
+        if not (isinstance(open_t, str) and _STORE_TIME_RE.match(open_t)
+                and isinstance(close_t, str)
+                and _STORE_TIME_RE.match(close_t)
+                and open_t != close_t):
+            ok = False
+            continue
+        out[key] = {"closed": False, "open": open_t, "close": close_t}
+    if strict and not ok:
+        return (False, None)
+    return (True, out or None)
 
 
 class StorefrontUpdateIn(BaseModel):
@@ -35751,10 +36578,11 @@ async def update_my_storefront(body: StorefrontUpdateIn, user: dict = Depends(ge
                 raise HTTPException(422, f"{field} must be an http(s) URL")
             update[field] = url or None
     if "business_hours" in provided:
-        hours = body.business_hours if isinstance(body.business_hours, dict) else {}
-        if len(json.dumps(hours, default=str)) > 4000:
-            raise HTTPException(422, "business_hours is too large")
-        update["business_hours"] = hours
+        _ok, _hours = _normalize_business_hours(
+            body.business_hours, strict=True)
+        if not _ok:
+            raise HTTPException(422, "business_hours is invalid")
+        update["business_hours"] = _hours or {}
     await db.users.update_one({"id": user["id"]}, {"$set": update})
     for _mf in ("store_logo", "store_cover"):
         if _mf in update:
@@ -36162,8 +36990,9 @@ async def get_seller_listings(seller_id: str, request: Request = None, limit: in
 
 
 @api.get("/sellers/{seller_id}/ratings")
-async def get_seller_ratings(seller_id: str, request: Request = None, limit: int = 20):
+async def get_seller_ratings(seller_id: str, request: Request = None, limit: int = 20, skip: int = 0):
     limit = max(1, min(limit, 20))
+    skip = max(0, min(skip, 10000))
     if seller_id in await _viewer_blocked_ids(request):
         raise HTTPException(404, "Seller not found")
     if not await db.users.find_one({"id": seller_id, "banned": {"$ne": True}}, {"_id": 0, "id": 1}):
@@ -36176,7 +37005,7 @@ async def get_seller_ratings(seller_id: str, request: Request = None, limit: int
                  {"country_code": {"$exists": False}},
                  {"country_code": None}]},
         {"_id": 0, "id": 1, "stars": 1, "comment": 1, "created_at": 1, "author_id": 1, "source": 1, "would_deal_again": 1}
-    ).sort("created_at", -1).limit(limit).to_list(length=limit)
+    ).sort("created_at", -1).skip(skip).limit(limit).to_list(length=limit)
     # Hydrate author names
     author_ids = list({r.get("author_id") for r in ratings if r.get("author_id")})
     authors = {}
@@ -36198,6 +37027,48 @@ async def get_seller_ratings(seller_id: str, request: Request = None, limit: int
                       else "legacy_unverified")
         out.append(r)
     return out
+
+
+@api.get("/sellers/{seller_id}/ratings/summary")
+async def get_seller_ratings_summary(seller_id: str,
+                                     request: Request = None):
+    """P12 U-021: star distribution + pagination truth. Aggregate
+    counts deal-confirmed (blind_deal) ratings only, exactly like
+    every average; items_total counts every listed row so
+    load-more never keys off the wrong denominator."""
+    if seller_id in await _viewer_blocked_ids(request):
+        raise HTTPException(404, "Seller not found")
+    seller = await db.users.find_one(
+        {"id": seller_id, "banned": {"$ne": True}},
+        {"_id": 0, "country_code": 1})
+    if not seller:
+        raise HTTPException(404, "Seller not found")
+    cc = seller.get("country_code")
+    country_q = {"$or": [{"country_code": cc},
+                         {"country_code": {"$exists": False}},
+                         {"country_code": None}]}
+    rows = await db.ratings.find(
+        {"seller_id": seller_id, **country_q},
+        {"_id": 0, "stars": 1, "source": 1}).to_list(length=100000)
+    distribution = {str(n): 0 for n in range(1, 6)}
+    total_stars = 0
+    for row in rows:
+        if row.get("source") != "blind_deal":
+            continue
+        stars = row.get("stars")
+        if isinstance(stars, int) and not isinstance(stars, bool) \
+                and 1 <= stars <= 5:
+            distribution[str(stars)] += 1
+            total_stars += stars
+    count = sum(distribution.values())
+    return {
+        "seller_id": seller_id, "country_code": cc,
+        "count": count,
+        "average": round(total_stars / count, 2) if count else None,
+        "distribution": distribution,
+        "proof": "confirmed_deal_only",
+        "items_total": len(rows),
+    }
 
 
 class RatingIn(BaseModel):
@@ -36862,7 +37733,6 @@ def _sitemap_static_pages() -> list[tuple[str, float, str]]:
         ("/auctions", 0.9, "daily"),
         ("/deals", 0.9, "daily"),
         ("/reels", 0.8, "daily"),
-        ("/flights", 0.7, "weekly"),
         ("/download", 0.6, "monthly"),
         ("/about", 0.5, "monthly"),
         ("/safety", 0.5, "monthly"),
@@ -43762,7 +44632,7 @@ def _build_assistant_prompt(lang_code: str) -> str:
         f"You are the assistant of 'Shaary' (شاري) — the largest digital marketplace "
         f"for the Arab Gulf and Egypt. You help users with: finding listings (cars, real estate, "
         f"electronics, jobs, services), tips for safe buying and selling, market price estimates, "
-        f"how to post, flights, and auctions.\n\n"
+        f"how to post and auctions.\n\n"
         f"CRITICAL LANGUAGE RULES:\n"
         f"1. Always respond in {lang_name}. This is the user's preferred app language.\n"
         f"2. If the user writes their message in a DIFFERENT language than {lang_name}, "
@@ -45376,6 +46246,12 @@ async def _run_index_migrations() -> dict:
     await _safe_index(db.user_cars, [("user_id", 1), ("country_code", 1), ("updated_at", -1)])
     await db.bids.create_index([("listing_id", 1), ("amount", -1)])
     await db.bids.create_index("ts")
+    # U-007 idempotent bid/buy-now retries: one recorded bid per
+    # (user, client_bid_id); safe-index skips on legacy duplicates.
+    await _safe_index(db.bids, [("user_id", 1), ("client_bid_id", 1)],
+                      unique=True,
+                      partialFilterExpression={
+                          "client_bid_id": {"$type": "string"}})
     await db.location_shares.create_index("expires_at", expireAfterSeconds=0)
     # Smoke15-B unique identities (safe-index: pre-existing duplicate
     # rows log + skip instead of crashing startup; handlers also
@@ -45994,7 +46870,7 @@ async def startup():
         try:
             cols = await db.list_collection_names()
             logger.info("[db] Collections (%d): %s", len(cols), ", ".join(sorted(cols)[:30]))
-            for name in ("listings", "users", "messages", "ads"):
+            for name in ("listings", "users", "messages"):
                 logger.info("[db] %s count = %d", name, await db[name].count_documents({}))
         except Exception as _e:
             logger.warning("[db] count probe failed: %s", _e)
@@ -46132,9 +47008,8 @@ async def startup():
     # Seed default theme
     await db.settings.update_one(
         {"_key": "theme"}, {"$setOnInsert": {"value": DEFAULT_THEME}}, upsert=True)
-    # Advertising records are created and managed by Admin or an approved
-    # campaign integration. Do not seed sample or affiliate ads at startup:
-    # an empty ads collection must render an honest empty state, not fake data.
+    # U-013: no paid banners/affiliate ads exist; nothing is seeded
+    # and legacy ad rows stay frozen for audit only.
 
 
 @app.on_event("shutdown")
