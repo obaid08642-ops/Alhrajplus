@@ -78,6 +78,7 @@ import ai_suggestions as _ai_sugg
 import listing_format as _lfmt
 from price_position import compute_price_position
 import decision_numbers as _decision
+import free_growth as _free_growth  # S32b U-082/U-083
 import seller_ops as _seller_ops
 import trust_core as _trust_core
 import adjacent_features as _adj
@@ -3647,6 +3648,9 @@ class ListingIn(BaseModel):
         default=None, gt=0, le=1_000_000_000_000, allow_inf_nan=False)
     min_offer_visibility: Optional[str] = Field(
         default=None, pattern="^(public|hidden)$")
+    # S32b: free/giveaway block + optional free entity attribution.
+    giveaway: Optional[dict] = None
+    entity_id: Optional[str] = Field(default=None, max_length=80)
 
 class ListingDiscoveryPreviewIn(BaseModel):
     """Unpersisted, fact-bound discovery readiness input for listing authors."""
@@ -12341,6 +12345,622 @@ async def _process_trust_sweep(now: datetime) -> dict:
     return counts
 
 
+# --- S32b free entities / giveaway / meeting points (U-082/U-083) --
+# Completely free: no plan, subscription, fee or coin cost exists on
+# any of these surfaces; referral coins are untouched.
+
+class EntityIn(BaseModel):
+    kind: str = Field(max_length=20)
+    name: str = Field(min_length=3, max_length=100)
+    description: Optional[str] = Field(default=None, max_length=1000)
+    city: Optional[str] = Field(default=None, max_length=80)
+    categories: Optional[list] = None
+    country_code: Optional[str] = None
+
+
+class EntityPatchIn(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=3, max_length=100)
+    description: Optional[str] = Field(default=None, max_length=1000)
+    city: Optional[str] = Field(default=None, max_length=80)
+    categories: Optional[list] = None
+    status: Optional[str] = Field(default=None, pattern="^(active|paused)$")
+    country_code: Optional[str] = None
+
+
+class EntityMemberIn(BaseModel):
+    user_id: str = Field(min_length=1, max_length=80)
+    role: str = Field(default="member", pattern="^(manager|member)$")
+    country_code: Optional[str] = None
+
+
+async def _entity_audit(entity_id, actor_id, action, meta=None):
+    await db.seller_entity_audit.insert_one({
+        "id": str(uuid.uuid4()), "entity_id": entity_id,
+        "actor_id": actor_id, "action": action,
+        "meta": meta or {},
+        "created_at": datetime.now(timezone.utc).isoformat()})
+
+
+async def _entity_or_404(entity_id, country_code, *, public=False):
+    query = {"country_code": country_code,
+             "$or": [{"id": entity_id}, {"slug": entity_id}]}
+    if public:
+        query["status"] = "active"
+    row = await db.seller_entities.find_one(query, {"_id": 0})
+    if not row:
+        raise HTTPException(404, "الكيان غير موجود في دولتك")
+    return row
+
+
+async def _entity_role(entity, user_id):
+    if entity.get("owner_id") == user_id:
+        return "owner"
+    mem = await db.seller_entity_members.find_one(
+        {"entity_id": entity["id"], "user_id": user_id,
+         "status": "active"}, {"_id": 0, "role": 1})
+    return (mem or {}).get("role")
+
+
+async def _entity_counts(entity_id, country_code):
+    members = await db.seller_entity_members.count_documents(
+        {"entity_id": entity_id, "status": "active"}) + 1
+    listings = await db.listings.count_documents(
+        public_listing_filter_for_country(
+            country_code, {"entity_id": entity_id}))
+    return members, listings
+
+
+def _entity_text_gate(*texts):
+    for text in texts:
+        if text and {f.split(":")[0] for f in
+                     detect_moderation_flags(text)} & {
+                "phone_spam", "offsite_contact"}:
+            raise HTTPException(
+                422, "نص الكيان يحتوي محتوى غير مسموح أو بيانات تواصل")
+
+
+@api.post("/seller-entities")
+async def create_seller_entity(body: EntityIn, response: Response,
+                               user: dict = Depends(get_current_user)):
+    """Create a free showroom/agency/store entity. No subscription,
+    no fee, no coins — ever."""
+    _private_no_store(response)
+    cc = _require_active_country(user, body.country_code,
+                                 action="إنشاء كيان")
+    try:
+        fields = _free_growth.validate_entity(
+            body.model_dump(),
+            category_keys={c["key"] for c in CATEGORIES})
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    _entity_text_gate(fields["name"], fields["description"])
+    owned = await db.seller_entities.count_documents(
+        {"owner_id": user["id"], "country_code": cc,
+         "status": {"$ne": "deleted"}})
+    if owned >= _free_growth.ENTITY_MAX_PER_USER:
+        raise HTTPException(429, "وصلت إلى حد الكيانات في دولتك")
+    slug = _slugify(fields["name"])[:80] or f"entity-{user['id'][:8]}"
+    clash = await db.seller_entities.find_one(
+        {"slug": slug, "country_code": cc}, {"_id": 0, "id": 1})
+    if clash:
+        slug = f"{slug[:71]}-{user['id'][:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    row = {"id": str(uuid.uuid4()), "slug": slug, **fields,
+           "country_code": cc, "owner_id": user["id"],
+           "status": "active", "created_at": now, "updated_at": now}
+    await db.seller_entities.insert_one(row)
+    row.pop("_id", None)
+    await _entity_audit(row["id"], user["id"], "entity_created",
+                        {"kind": fields["kind"]})
+    return _free_growth.entity_public_view(row, member_count=1)
+
+
+@api.get("/seller-entities/mine")
+async def my_seller_entities(response: Response,
+                             country_code: Optional[str] = None,
+                             user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    cc = _require_active_country(user, country_code,
+                                 action="عرض كياناتي")
+    owned = await db.seller_entities.find(
+        {"owner_id": user["id"], "country_code": cc,
+         "status": {"$ne": "deleted"}}, {"_id": 0}).sort(
+        "created_at", -1).limit(50).to_list(length=50)
+    member_rows = await db.seller_entity_members.find(
+        {"user_id": user["id"], "status": {"$in": ["active", "invited"]}},
+        {"_id": 0, "entity_id": 1, "role": 1, "status": 1}).limit(
+        50).to_list(length=50)
+    joined = []
+    if member_rows:
+        by_id = {m["entity_id"]: m for m in member_rows}
+        rows = await db.seller_entities.find(
+            {"id": {"$in": sorted(by_id)}, "country_code": cc,
+             "status": {"$ne": "deleted"}}, {"_id": 0}).limit(
+            50).to_list(length=50)
+        for row in rows:
+            view = _free_growth.entity_public_view(row)
+            view["my_role"] = by_id[row["id"]]["role"]
+            view["my_status"] = by_id[row["id"]]["status"]
+            joined.append(view)
+    return {"owned": [_free_growth.entity_public_view(r)
+                      for r in owned],
+            "joined": joined, "country_code": cc, "free": True}
+
+
+@api.get("/seller-entities")
+async def list_seller_entities(country_code: Optional[str] = None,
+                               kind: Optional[str] = None,
+                               city: Optional[str] = None,
+                               q: Optional[str] = None,
+                               limit: int = 20):
+    """Public entity directory, one country only."""
+    cc = country_code_or_default(country_code)
+    query = {"country_code": cc, "status": "active"}
+    if kind:
+        if kind not in _free_growth.ENTITY_KINDS:
+            raise HTTPException(422, "kind غير صحيح")
+        query["kind"] = kind
+    if city:
+        query["city"] = city.strip()[:80]
+    rows = await db.seller_entities.find(query, {"_id": 0}).sort(
+        "created_at", -1).limit(max(1, min(limit, 50))).to_list(
+        length=50)
+    if q and q.strip():
+        needle = q.strip().lower()[:80]
+        rows = [r for r in rows if needle in
+                (r.get("name") or "").lower()]
+    items = []
+    for row in rows:
+        members, listings = await _entity_counts(row["id"], cc)
+        items.append(_free_growth.entity_public_view(
+            row, member_count=members, listing_count=listings))
+    return {"items": items, "country_code": cc, "free": True}
+
+
+@api.get("/seller-entities/{entity_id}")
+async def seller_entity_page(entity_id: str,
+                             country_code: Optional[str] = None):
+    """Public entity page: members + attached public listings."""
+    cc = country_code_or_default(country_code)
+    row = await _entity_or_404(entity_id, cc, public=True)
+    member_rows = await db.seller_entity_members.find(
+        {"entity_id": row["id"], "status": "active"},
+        {"_id": 0, "user_id": 1, "role": 1, "joined_at": 1}).limit(
+        _free_growth.ENTITY_MAX_MEMBERS).to_list(
+        length=_free_growth.ENTITY_MAX_MEMBERS)
+    user_ids = [row["owner_id"]] + [m["user_id"] for m in member_rows]
+    names = {}
+    async for u in db.users.find(
+            {"id": {"$in": user_ids}, "banned": {"$ne": True}},
+            {"_id": 0, "id": 1, "name": 1, "store_name": 1}):
+        names[u["id"]] = u.get("store_name") or u.get("name")
+    members = [{"user_id": row["owner_id"], "role": "owner",
+                "name": names.get(row["owner_id"])}] + [
+        {"user_id": m["user_id"], "role": m["role"],
+         "name": names.get(m["user_id"])} for m in member_rows]
+    listings = await db.listings.find(
+        public_listing_filter_for_country(
+            cc, {"entity_id": row["id"]}),
+        CARD_PROJECTION).sort(
+        [("is_boosted", -1), ("created_at", -1)]).limit(20).to_list(
+        length=20)
+    await _attach_card_extras(listings)
+    for it in listings:
+        _strip_auction_secrets(it)
+    total = await db.listings.count_documents(
+        public_listing_filter_for_country(cc, {"entity_id": row["id"]}))
+    return {**_free_growth.entity_public_view(
+                row, member_count=len(members), listing_count=total),
+            "members": members, "listings": listings}
+
+
+@api.patch("/seller-entities/{entity_id}")
+async def patch_seller_entity(entity_id: str, body: EntityPatchIn,
+                              response: Response,
+                              user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    cc = _require_active_country(user, body.country_code,
+                                 action="تعديل الكيان")
+    row = await _entity_or_404(entity_id, cc)
+    role = await _entity_role(row, user["id"])
+    if not _free_growth.entity_can(role, "edit"):
+        raise HTTPException(403, "لا صلاحية لتعديل هذا الكيان")
+    if body.status and role != "owner":
+        raise HTTPException(403, "إيقاف الكيان للمالك فقط")
+    update = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    merged = {**row, **{k: v for k, v in body.model_dump().items()
+                         if v is not None and k != "country_code"}}
+    try:
+        fields = _free_growth.validate_entity(
+            merged, category_keys={c["key"] for c in CATEGORIES})
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    _entity_text_gate(fields["name"], fields["description"])
+    update.update(fields)
+    if body.status:
+        update["status"] = body.status
+    await db.seller_entities.update_one(
+        {"id": row["id"]}, {"$set": update})
+    await _entity_audit(row["id"], user["id"], "entity_updated",
+                        {"fields": sorted(update)})
+    fresh = await _entity_or_404(row["id"], cc)
+    members, listings = await _entity_counts(row["id"], cc)
+    return _free_growth.entity_public_view(
+        fresh, member_count=members, listing_count=listings)
+
+
+@api.post("/seller-entities/{entity_id}/members")
+async def invite_entity_member(entity_id: str, body: EntityMemberIn,
+                               response: Response,
+                               user: dict = Depends(get_current_user)):
+    """Invite a member (they must accept). Audited, free."""
+    _private_no_store(response)
+    cc = _require_active_country(user, body.country_code,
+                                 action="دعوة عضو")
+    row = await _entity_or_404(entity_id, cc)
+    role = await _entity_role(row, user["id"])
+    if not _free_growth.entity_can(role, "invite"):
+        raise HTTPException(403, "لا صلاحية لدعوة أعضاء")
+    if body.user_id == row["owner_id"]:
+        raise HTTPException(422, "المالك عضو بالفعل")
+    target = await db.users.find_one(
+        {"id": body.user_id, "banned": {"$ne": True},
+         "country_code": cc}, {"_id": 0, "id": 1})
+    if not target:
+        raise HTTPException(404, "المستخدم غير موجود في دولتك")
+    if body.user_id in await _blocked_user_ids(user["id"]):
+        raise HTTPException(403, "لا يمكن دعوة هذا المستخدم")
+    count = await db.seller_entity_members.count_documents(
+        {"entity_id": row["id"], "status": {"$in": ["active", "invited"]}})
+    if count >= _free_growth.ENTITY_MAX_MEMBERS:
+        raise HTTPException(429, "وصل الكيان إلى حد الأعضاء")
+    now = datetime.now(timezone.utc).isoformat()
+    existing = await db.seller_entity_members.find_one(
+        {"entity_id": row["id"], "user_id": body.user_id}, {"_id": 0})
+    if existing and existing.get("status") in ("active", "invited"):
+        raise HTTPException(409, "المستخدم عضو أو مدعو بالفعل")
+    member = {"id": (existing or {}).get("id") or str(uuid.uuid4()),
+              "entity_id": row["id"], "user_id": body.user_id,
+              "role": body.role, "status": "invited",
+              "invited_by": user["id"], "country_code": cc,
+              "created_at": now, "updated_at": now, "joined_at": None}
+    await db.seller_entity_members.update_one(
+        {"entity_id": row["id"], "user_id": body.user_id},
+        {"$set": member}, upsert=True)
+    await _entity_audit(row["id"], user["id"], "member_invited",
+                        {"user_id": body.user_id, "role": body.role})
+    return {"ok": True, "member": {k: member[k] for k in
+            ("user_id", "role", "status")}}
+
+
+@api.post("/seller-entities/{entity_id}/members/me/respond")
+async def respond_entity_invite(entity_id: str, body: dict,
+                               response: Response,
+                               user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    action = str((body or {}).get("action") or "")
+    if action not in ("accept", "decline"):
+        raise HTTPException(422, "action غير صحيح")
+    cc = _require_active_country(user, (body or {}).get("country_code"),
+                                 action="الرد على دعوة كيان")
+    row = await _entity_or_404(entity_id, cc)
+    now = datetime.now(timezone.utc).isoformat()
+    new_status = "active" if action == "accept" else "declined"
+    claim = await db.seller_entity_members.update_one(
+        {"entity_id": row["id"], "user_id": user["id"],
+         "status": "invited"},
+        {"$set": {"status": new_status, "updated_at": now,
+                  "joined_at": now if action == "accept" else None}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(404, "لا دعوة معلقة لك في هذا الكيان")
+    await _entity_audit(row["id"], user["id"],
+                        f"member_{new_status}", {})
+    return {"ok": True, "status": new_status}
+
+
+@api.delete("/seller-entities/{entity_id}/members/{member_user_id}")
+async def remove_entity_member(entity_id: str, member_user_id: str,
+                               response: Response,
+                               country_code: Optional[str] = None,
+                               user: dict = Depends(get_current_user)):
+    """Owner/manager removes a member; a member may remove themself
+    (leave). The owner can never be removed."""
+    _private_no_store(response)
+    cc = _require_active_country(user, country_code,
+                                 action="إزالة عضو")
+    row = await _entity_or_404(entity_id, cc)
+    if member_user_id == row["owner_id"]:
+        raise HTTPException(422, "لا يمكن إزالة مالك الكيان")
+    role = await _entity_role(row, user["id"])
+    if member_user_id != user["id"] and not _free_growth.entity_can(
+            role, "remove_member"):
+        raise HTTPException(403, "لا صلاحية لإزالة الأعضاء")
+    claim = await db.seller_entity_members.update_one(
+        {"entity_id": row["id"], "user_id": member_user_id,
+         "status": {"$in": ["active", "invited"]}},
+        {"$set": {"status": "removed",
+                  "updated_at": datetime.now(timezone.utc).isoformat()}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(404, "العضو غير موجود")
+    # Detach the removed member's listings from the entity page.
+    await db.listings.update_many(
+        {"entity_id": row["id"], "user_id": member_user_id},
+        {"$set": {"entity_id": None}})
+    await _entity_audit(row["id"], user["id"], "member_removed",
+                        {"user_id": member_user_id})
+    _cache_invalidate()
+    return {"ok": True}
+
+
+@api.post("/seller-entities/{entity_id}/listings/{listing_id}")
+async def attach_entity_listing(entity_id: str, listing_id: str,
+                                response: Response,
+                                country_code: Optional[str] = None,
+                                user: dict = Depends(get_current_user)):
+    """Attach your own listing to an entity you belong to (free)."""
+    _private_no_store(response)
+    cc = _require_active_country(user, country_code,
+                                 action="ربط إعلان بكيان")
+    row = await _entity_or_404(entity_id, cc)
+    role = await _entity_role(row, user["id"])
+    if not _free_growth.entity_can(role, "attach"):
+        raise HTTPException(403, "لست عضوًا نشطًا في هذا الكيان")
+    claim = await db.listings.update_one(
+        {"id": listing_id, "user_id": user["id"], "country_code": cc},
+        {"$set": {"entity_id": row["id"]}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    await _entity_audit(row["id"], user["id"], "listing_attached",
+                        {"listing_id": listing_id})
+    _cache_invalidate()
+    return {"ok": True, "entity_id": row["id"], "listing_id": listing_id}
+
+
+@api.delete("/seller-entities/{entity_id}/listings/{listing_id}")
+async def detach_entity_listing(entity_id: str, listing_id: str,
+                                response: Response,
+                                country_code: Optional[str] = None,
+                                user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    cc = _require_active_country(user, country_code,
+                                 action="فصل إعلان عن كيان")
+    row = await _entity_or_404(entity_id, cc)
+    role = await _entity_role(row, user["id"])
+    listing = await db.listings.find_one(
+        {"id": listing_id, "entity_id": row["id"], "country_code": cc},
+        {"_id": 0, "user_id": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير مرتبط بهذا الكيان")
+    if listing["user_id"] != user["id"] and not _free_growth.entity_can(
+            role, "remove_member"):
+        raise HTTPException(403, "لا صلاحية لفصل هذا الإعلان")
+    await db.listings.update_one(
+        {"id": listing_id}, {"$set": {"entity_id": None}})
+    await _entity_audit(row["id"], user["id"], "listing_detached",
+                        {"listing_id": listing_id})
+    _cache_invalidate()
+    return {"ok": True}
+
+
+@api.get("/seller-entities/{entity_id}/audit")
+async def seller_entity_audit(entity_id: str, response: Response,
+                              country_code: Optional[str] = None,
+                              user: dict = Depends(get_current_user)):
+    """Entity audit trail (owner/manager only)."""
+    _private_no_store(response)
+    cc = _require_active_country(user, country_code,
+                                 action="عرض سجل الكيان")
+    row = await _entity_or_404(entity_id, cc)
+    role = await _entity_role(row, user["id"])
+    if not _free_growth.entity_can(role, "audit"):
+        raise HTTPException(403, "سجل التدقيق للمالك والمشرفين")
+    rows = await db.seller_entity_audit.find(
+        {"entity_id": row["id"]}, {"_id": 0}).sort(
+        "created_at", -1).limit(100).to_list(length=100)
+    return {"items": rows, "entity_id": row["id"]}
+
+
+# --- free / giveaway section + claims -------------------------------
+
+@api.get("/free-section")
+async def free_section(country_code: Optional[str] = None,
+                       category: Optional[str] = None,
+                       city: Optional[str] = None,
+                       kind: Optional[str] = None,
+                       limit: int = 20, skip: int = 0):
+    """Free/giveaway/reuse section: intentional-zero listings only,
+    one country, with honest facet counts from the same filter."""
+    cc = country_code_or_default(country_code)
+    extra = {"custom_fields.price_mode": "free"}
+    if category:
+        extra["category"] = {"$in": category_match_values(category)}
+    if city:
+        extra["city"] = city.strip()[:80]
+    if kind:
+        if kind not in _free_growth.GIVEAWAY_KINDS:
+            raise HTTPException(422, "kind غير صحيح")
+        extra["giveaway.kind"] = kind
+        extra["giveaway.state"] = "available"
+    query = public_listing_filter_for_country(cc, extra)
+    limit = max(1, min(limit, 20))
+    skip = max(0, min(skip, 100000))
+    total = await db.listings.count_documents(query)
+    items = await db.listings.find(query, CARD_PROJECTION).sort(
+        [("created_at", -1), ("id", -1)]).skip(skip).limit(
+        limit).to_list(length=limit)
+    await _attach_card_extras(items)
+    for it in items:
+        _strip_auction_secrets(it)
+    facets = {}
+    for k in _free_growth.GIVEAWAY_KINDS:
+        facets[k] = await db.listings.count_documents(
+            public_listing_filter_for_country(cc, {
+                "custom_fields.price_mode": "free",
+                "giveaway.kind": k, "giveaway.state": "available"}))
+    return {"items": items, "total": total, "facets": facets,
+            "country_code": cc,
+            "note_ar": "كل ما هنا بسعر صفر مقصود وموسوم — لا دفع "
+                       "ولا رسوم، والاستلام بالاتفاق المباشر"}
+
+
+class GiveawayClaimIn(BaseModel):
+    pledge_no_resale: bool = False
+    message: Optional[str] = Field(default=None, max_length=500)
+    country_code: Optional[str] = None
+
+
+@api.post("/listings/{listing_id}/giveaway/claim")
+async def claim_giveaway(listing_id: str, body: GiveawayClaimIn,
+                         response: Response,
+                         user: dict = Depends(get_current_user)):
+    """Request a giveaway item with a recorded no-resale pledge."""
+    _private_no_store(response)
+    cc = _require_active_country(user, body.country_code,
+                                 action="طلب عطاء")
+    if body.pledge_no_resale is not True:
+        raise HTTPException(
+            422, "التعهد بعدم إعادة البيع مطلوب لطلب العطاء")
+    listing = await db.listings.find_one(
+        public_listing_filter_for_country(cc, {"id": listing_id}),
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "giveaway": 1})
+    if not listing or not isinstance(listing.get("giveaway"), dict):
+        raise HTTPException(404, "إعلان العطاء غير موجود في دولتك")
+    if listing["giveaway"].get("state") != "available":
+        raise HTTPException(409, "هذا العطاء لم يعد متاحًا")
+    if listing["user_id"] == user["id"]:
+        raise HTTPException(422, "لا يمكنك طلب عطائك")
+    if listing["user_id"] in await _blocked_user_ids(user["id"]):
+        raise HTTPException(403, "لا يمكن التواصل مع هذا المستخدم")
+    month_ago = (datetime.now(timezone.utc)
+                 - timedelta(days=30)).isoformat()
+    accepted = await db.giveaway_claims.count_documents({
+        "claimer_id": user["id"], "status": "accepted",
+        "decided_at": {"$gte": month_ago}})
+    if accepted >= _free_growth.GIVEAWAY_MAX_CLAIMS_PER_MONTH:
+        raise HTTPException(
+            429, "وصلت إلى حد استلام العطاء الشهري")
+    existing = await db.giveaway_claims.find_one(
+        {"listing_id": listing_id, "claimer_id": user["id"],
+         "status": "pending"}, {"_id": 0, "id": 1})
+    if existing:
+        raise HTTPException(409, "لديك طلب معلّق على هذا العطاء")
+    message = None
+    if body.message and body.message.strip():
+        message = _qa.mask_contact_info(body.message.strip())[0]
+    now = datetime.now(timezone.utc).isoformat()
+    row = {"id": str(uuid.uuid4()), "listing_id": listing_id,
+           "listing_title": (listing.get("title") or "")[:120],
+           "giver_id": listing["user_id"], "claimer_id": user["id"],
+           "country_code": cc, "status": "pending",
+           "pledge_no_resale": True, "message": message,
+           "created_at": now, "decided_at": None}
+    await db.giveaway_claims.insert_one(row)
+    row.pop("_id", None)
+    return row
+
+
+@api.get("/giveaway/claims/mine")
+async def my_giveaway_claims(response: Response,
+                             country_code: Optional[str] = None,
+                             user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    cc = _require_active_country(user, country_code,
+                                 action="عرض طلبات العطاء")
+    rows = await db.giveaway_claims.find(
+        {"country_code": cc,
+         "$or": [{"claimer_id": user["id"]},
+                 {"giver_id": user["id"]}]},
+        {"_id": 0}).sort("created_at", -1).limit(100).to_list(
+        length=100)
+    for row in rows:
+        row["role"] = ("giver" if row.get("giver_id") == user["id"]
+                       else "claimer")
+    return {"items": rows, "country_code": cc}
+
+
+@api.post("/giveaway/claims/{claim_id}/decide")
+async def decide_giveaway_claim(claim_id: str, body: dict,
+                                response: Response,
+                                user: dict = Depends(get_current_user)):
+    """Giver accepts one claim (listing becomes claimed, others are
+    declined) or declines it. No money moves at any step."""
+    _private_no_store(response)
+    action = str((body or {}).get("action") or "")
+    if action not in ("accept", "decline"):
+        raise HTTPException(422, "action غير صحيح")
+    cc = _require_active_country(user, (body or {}).get("country_code"),
+                                 action="حسم طلب عطاء")
+    claim = await db.giveaway_claims.find_one(
+        {"id": claim_id, "country_code": cc}, {"_id": 0})
+    if not claim or claim.get("giver_id") != user["id"]:
+        raise HTTPException(404, "الطلب غير موجود")
+    if claim.get("status") != "pending":
+        raise HTTPException(409, "حُسم هذا الطلب بالفعل")
+    now = datetime.now(timezone.utc).isoformat()
+    if action == "decline":
+        await db.giveaway_claims.update_one(
+            {"id": claim_id, "status": "pending"},
+            {"$set": {"status": "declined", "decided_at": now}})
+        return {"ok": True, "status": "declined"}
+    # Conditional claim on the listing first: two accepts race here.
+    won = await db.listings.update_one(
+        {"id": claim["listing_id"], "user_id": user["id"],
+         "country_code": cc, "giveaway.state": "available"},
+        {"$set": {"giveaway.state": "claimed",
+                  "giveaway.claimed_by": claim["claimer_id"],
+                  "giveaway.claimed_at": now, "status": "paused",
+                  "pause_reason": "giveaway_claimed"}})
+    if not getattr(won, "matched_count", 0):
+        raise HTTPException(409, "هذا العطاء لم يعد متاحًا")
+    await db.giveaway_claims.update_one(
+        {"id": claim_id}, {"$set": {"status": "accepted",
+                                    "decided_at": now}})
+    await db.giveaway_claims.update_many(
+        {"listing_id": claim["listing_id"], "status": "pending",
+         "id": {"$ne": claim_id}},
+        {"$set": {"status": "declined", "decided_at": now}})
+    _cache_invalidate()
+    return {"ok": True, "status": "accepted",
+            "listing_id": claim["listing_id"]}
+
+
+# --- expanded meeting points + meetup checklist ---------------------
+
+@api.get("/viewings/meeting-points")
+async def viewing_meeting_points(response: Response,
+                                 country_code: Optional[str] = None,
+                                 user: dict = Depends(get_current_user)):
+    """Suggested public place types — not verified places, and no
+    protection is claimed for any meeting (see disclaimer)."""
+    _private_no_store(response)
+    cc = _require_active_country(user, country_code,
+                                 action="عرض نقاط اللقاء")
+    payload = _free_growth.meeting_points_payload(cc)
+    payload["tips"] = _trust_core.safety_tips_payload(cc)["tips"]
+    return payload
+
+
+@api.get("/listings/{listing_id}/meetup-checklist")
+async def listing_meetup_checklist(listing_id: str, response: Response,
+                                   country_code: Optional[str] = None,
+                                   user: dict = Depends(get_current_user)):
+    """Category checklist for the meet/inspection + meeting points."""
+    _private_no_store(response)
+    cc = _require_active_country(user, country_code,
+                                 action="عرض قائمة فحص اللقاء")
+    listing = await db.listings.find_one(
+        {"id": listing_id, "country_code": cc},
+        {"_id": 0, "id": 1, "category": 1, "title": 1, "status": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    return {"listing_id": listing_id, "country_code": cc,
+            "checklist": _novel2.inspection_template(
+                listing.get("category")),
+            "meeting_points": _free_growth.meeting_points_payload(cc),
+            "safety": _trust_core.safety_tips_payload(cc)}
+
+
+
 # --- safe-meeting viewings --------------------------------------------
 
 class ViewingProposeIn(BaseModel):
@@ -14324,6 +14944,67 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
             price=body.price, listing_mode=_listing_mode)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+    # S32b giveaway/reuse: intentional labelled zero, standard mode
+    # only, giver pledge, active cap. Entity attribution requires
+    # active membership in the same country. Anti-resale: a claim
+    # recipient cannot re-list the claimed title for money for 90d.
+    _giveaway = None
+    if body.giveaway is not None:
+        if _listing_mode != "standard" or _listing_format != "standard":
+            raise HTTPException(
+                422, "العطاء لا يجمع مع المقايضة/الإيجار/المزاد")
+        if _min_offer is not None:
+            raise HTTPException(422, "العطاء بلا حد أدنى للعروض")
+        try:
+            _giveaway = _free_growth.validate_giveaway(
+                body.giveaway, category=body.category,
+                title=body.title, description=body.description)
+        except ValueError as exc:
+            raise HTTPException(422, {
+                "giveaway_pledge_required":
+                    "تعهد العطاء المجاني بلا مقابل مطلوب",
+                "giveaway_category_not_allowed":
+                    "العطاء غير متاح في هذه الفئة",
+                "giveaway_money_demand":
+                    "إعلان العطاء لا يطلب أي مقابل مالي",
+                "giveaway_condition_required":
+                    "اختر حالة السلعة المعطاة",
+            }.get(str(exc), str(exc)))
+        _active_gw = await db.listings.count_documents({
+            "user_id": user["id"], "country_code": effective_cc,
+            "status": "active", "giveaway.state": "available"})
+        if _active_gw >= _free_growth.GIVEAWAY_MAX_ACTIVE_PER_USER:
+            raise HTTPException(
+                429, "وصلت إلى حد إعلانات العطاء النشطة")
+        custom_fields = {**custom_fields, "price_mode": "free"}
+        body.price = 0
+    elif body.price and body.price > 0:
+        _since = (datetime.now(timezone.utc) - timedelta(
+            days=_free_growth.GIVEAWAY_RELIST_BLOCK_DAYS)).isoformat()
+        _claimed = await db.giveaway_claims.find(
+            {"claimer_id": user["id"], "status": "accepted",
+             "decided_at": {"$gte": _since}},
+            {"_id": 0, "listing_title": 1}).limit(50).to_list(length=50)
+        if _free_growth.relist_blocked(
+                body.title,
+                [c.get("listing_title") for c in _claimed]):
+            raise HTTPException(
+                422, "لا يمكن إعادة بيع سلعة استلمتها بالعطاء")
+    _entity_id = None
+    if body.entity_id:
+        _ent = await db.seller_entities.find_one(
+            {"id": body.entity_id, "country_code": effective_cc,
+             "status": "active"}, {"_id": 0, "id": 1, "owner_id": 1})
+        if not _ent:
+            raise HTTPException(404, "الكيان غير موجود في دولتك")
+        if _ent.get("owner_id") != user["id"]:
+            _mem = await db.seller_entity_members.find_one(
+                {"entity_id": body.entity_id, "user_id": user["id"],
+                 "status": "active"}, {"_id": 0, "id": 1})
+            if not _mem:
+                raise HTTPException(
+                    403, "لست عضوًا نشطًا في هذا الكيان")
+        _entity_id = body.entity_id
     _loc = await _resolve_location_snapshot(
         effective_cc, region_id=body.region_id, city_id=body.city_id,
         district_id=body.district_id, location_id=body.location_id,
@@ -14389,6 +15070,8 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "listing_format": _listing_format,
         "listing_mode": _listing_mode,
         "barter": _barter,
+        "giveaway": _giveaway,
+        "entity_id": _entity_id,
         "rental_terms": _rental_terms,
         "short_video": _short_video,
         "min_offer_amount": _min_offer,
@@ -15110,6 +15793,7 @@ CARD_PROJECTION = {
     # Final sweep A card facts: mode blocks are public; reservation
     # rides status/expiry ONLY (buyer identity never on a card).
     "listing_mode": 1, "barter": 1, "rental_terms": 1,
+    "giveaway": 1, "entity_id": 1,  # S32b
     "short_video": 1, "reservation.status": 1,
     # Final sweep B: possession badge inputs (fresh-only block is
     # derived in the scrub; the challenge hash never projects).
@@ -15621,6 +16305,12 @@ def _attach_decision_blocks(item, card=False):
     # seller confirmation is fresh; a stale stamp renders as nothing.
     item["confirmed_available_at"] = \
         _seller_ops.confirmed_available_at(item)
+    _stats = _free_growth.card_decision_stats(item)
+    if _free_growth.has_card_stats(_stats):
+        item.setdefault("card_stats", _stats)
+    _gw = _free_growth.giveaway_public_block(item)
+    if _gw:
+        item["giveaway_block"] = _gw
     if _decision.has_decision_numbers(numbers):
         numbers.pop("price", None)
         # Declared money rides the listing's currency (country default
@@ -15637,10 +16327,66 @@ def _attach_decision_blocks(item, card=False):
     return item
 
 
+# S32b: seller response medians for cards, TTL-cached per
+# (country, seller) so a card grid never rescans chat history per
+# request. Negative results cache too; the >=3-sample gate is
+# applied by free_growth.card_decision_stats at attach time.
+_RESPONSE_MEDIAN_CACHE = {}
+_RESPONSE_MEDIAN_TTL = 600
+
+
+async def _card_response_medians(items):
+    by_country = {}
+    now_ts = time.time()
+    for it in items or []:
+        sid, cc = it.get("user_id"), country_code_or_default(
+            it.get("country_code"))
+        if not sid:
+            continue
+        hit = _RESPONSE_MEDIAN_CACHE.get((cc, sid))
+        if hit and hit[0] > now_ts:
+            continue
+        by_country.setdefault(cc, set()).add(sid)
+    for cc, sids in by_country.items():
+        try:
+            medians = await _seller_response_medians(sorted(sids), cc)
+        except Exception:
+            medians = {}
+        if len(_RESPONSE_MEDIAN_CACHE) > 20000:
+            _RESPONSE_MEDIAN_CACHE.clear()
+        for sid in sids:
+            _RESPONSE_MEDIAN_CACHE[(cc, sid)] = (
+                now_ts + _RESPONSE_MEDIAN_TTL, medians.get(sid))
+    out = {}
+    for it in items or []:
+        sid, cc = it.get("user_id"), country_code_or_default(
+            it.get("country_code"))
+        hit = _RESPONSE_MEDIAN_CACHE.get((cc, sid))
+        if hit and hit[1]:
+            out[sid] = hit[1]
+    return out
+
+
 async def _attach_card_extras(items, lang="ar", prune=True):
     # Trust/seller_type first: card-facts pruning would strip the
     # declared-trader custom_fields the classification reads.
     await _attach_seller_trust(items)
+    # S32b card decision stats: stored counters + age are free;
+    # response time is the measured median or nothing.
+    try:
+        _medians = await _card_response_medians(items)
+    except Exception:
+        _medians = {}
+    for _it in items or []:
+        if not isinstance(_it, dict):
+            continue
+        _stats = _free_growth.card_decision_stats(
+            _it, _medians.get(_it.get("user_id")))
+        if _free_growth.has_card_stats(_stats):
+            _it["card_stats"] = _stats
+        _gw = _free_growth.giveaway_public_block(_it)
+        if _gw:
+            _it["giveaway_block"] = _gw
     # Decision embeds next, while their source keys are still present;
     # card-facts pruning then drops those keys from custom_fields.
     for _it in items or []:
@@ -16079,6 +16825,9 @@ async def list_listings(
     min_trust: Optional[str] = None,
     has_real_price: Optional[bool] = None,
     photo_only: Optional[bool] = None,
+    # S32b free section filters (intentional zero only).
+    free_only: Optional[bool] = None,
+    giveaway_kind: Optional[str] = None,
 ):
     _seller_filter = _parse_seller_filters_or_422(
         seller_type, verified_only, min_trust, has_real_price,
@@ -16224,6 +16973,16 @@ async def list_listings(
     # path (q-engine / nearest / cursor / count) so totals and pages
     # stay exact.
     await _apply_seller_filters(query, country_code, _seller_filter)
+    if giveaway_kind:
+        _gk = str(giveaway_kind).strip().lower()
+        if _gk not in _free_growth.GIVEAWAY_KINDS:
+            raise HTTPException(422, "giveaway_kind غير صحيح")
+        query["giveaway.kind"] = _gk
+        query["giveaway.state"] = "available"
+    elif free_only:
+        # Intentional zero only: explicit price_mode=free. Legacy
+        # missing/symbolic prices are NOT free listings.
+        query["custom_fields.price_mode"] = "free"
     if listing_mode:
         _mode = str(listing_mode).strip().lower()
         if _mode not in _adj.LISTING_MODES:
@@ -44520,6 +45279,18 @@ async def _run_index_migrations() -> dict:
     await db.call_sessions.create_index([("status", 1), ("expires_at", 1)])
     await _safe_index(db.messages, [("call.id", 1)], unique=True, partialFilterExpression={"system_type": "call"})
     await db.favorites.create_index([("user_id", 1), ("listing_id", 1)], unique=True)
+    # S32b free entities / giveaway (U-082/U-083).
+    await _safe_index(db.seller_entities, "id", unique=True)
+    await _safe_index(db.seller_entities, [("country_code", 1), ("slug", 1)], unique=True)
+    await _safe_index(db.seller_entities, [("owner_id", 1), ("country_code", 1), ("status", 1)])
+    await _safe_index(db.seller_entity_members, [("entity_id", 1), ("user_id", 1)], unique=True)
+    await _safe_index(db.seller_entity_members, [("user_id", 1), ("status", 1)])
+    await _safe_index(db.seller_entity_audit, [("entity_id", 1), ("created_at", -1)])
+    await _safe_index(db.giveaway_claims, "id", unique=True)
+    await _safe_index(db.giveaway_claims, [("listing_id", 1), ("claimer_id", 1)], unique=True, partialFilterExpression={"status": "pending"})
+    await _safe_index(db.giveaway_claims, [("claimer_id", 1), ("status", 1), ("decided_at", -1)])
+    await _safe_index(db.listings, [("country_code", 1), ("entity_id", 1), ("status", 1), ("created_at", -1)])
+    await _safe_index(db.listings, [("country_code", 1), ("custom_fields.price_mode", 1), ("giveaway.kind", 1), ("created_at", -1)])
     # Phase 3 (3C): resumable drafts — lookup, per-country list, expiry sweep.
     await _safe_index(db.listing_drafts, "id", unique=True)
     await _safe_index(db.listing_drafts, [("user_id", 1), ("country_code", 1), ("status", 1), ("updated_at", -1)])
