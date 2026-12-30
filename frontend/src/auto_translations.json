@@ -26493,5 +26493,306 @@
     "hi": "दृश्यता अपग्रेड",
     "bn": "দৃশ্যমানতা আপগ্রেড",
     "fr": "Amélioration de visibilité"
+  },
+  "إشراف على المحتوى والبلاغات في دولتك": {
+    "en": "Moderating content and reports in your country",
+    "ur": "اپنے ملک میں مواد اور رپورٹس کی نگرانی",
+    "hi": "अपने देश में सामग्री और रिपोर्ट की निगरानी",
+    "bn": "আপনার দেশে কন্টেন্ট ও রিপোর্ট তদারকি",
+    "fr": "Modération du contenu et des signalements dans votre pays"
+  },
+  "المشرف يرى أقسام الإشراف فقط (الإعلانات والأسئلة والبلاغات والاستئنافات) في دولته، ولا يرى أقسام الأدمن. الخادم يفرض النطاق نفسه على كل طلب.": {
+    "en": "A moderator sees only the moderation sections (listings, questions, reports and appeals) in their country, never admin sections. The server enforces the same scope on every request.",
+    "ur": "نگران صرف اپنے ملک کے نگرانی حصے (اشتہارات، سوالات، رپورٹس اور اپیلیں) دیکھتا ہے، ایڈمن حصے نہیں۔ سرور ہر درخواست پر یہی دائرہ نافذ کرتا ہے۔",
+    "hi": "मॉडरेटर केवल अपने देश के मॉडरेशन अनुभाग (विज्ञापन, प्रश्न, रिपोर्ट और अपील) देखता है, एडमिन अनुभाग नहीं। सर्वर हर अनुरोध पर यही दायरा लागू करता है।",
+    "bn": "মডারেটর শুধু নিজের দেশের মডারেশন বিভাগ (বিজ্ঞাপন, প্রশ্ন, রিপোর্ট ও আপিল) দেখেন, অ্যাডমিন বিভাগ নয়। সার্ভার প্রতিটি অনুরোধে একই সীমা প্রয়োগ করে।",
+    "fr": "Un modérateur ne voit que les sections de modération (annonces, questions, signalements et appels) de son pays, jamais les sections admin. Le serveur applique le même périmètre à chaque requête."
+  },
+  "تأكيد إلغاء توثيق هوية هذا المستخدم؟ ستُزال شارة التوثيق فورًا.": {
+    "en": "Confirm revoking this user identity verification? The badge is removed immediately.",
+    "ur": "اس صارف کی شناختی تصدیق منسوخ کرنے کی تصدیق کریں؟ بیج فوراً ہٹ جائے گا۔",
+    "hi": "इस उपयोगकर्ता की पहचान सत्यापन रद्द करने की पुष्टि करें? बैज तुरंत हट जाएगा।",
+    "bn": "এই ব্যবহারকারীর পরিচয় যাচাই বাতিল নিশ্চিত করুন? ব্যাজ সঙ্গে সঙ্গে সরানো হবে।",
+    "fr": "Confirmer la révocation de la vérification d’identité de cet utilisateur ? Le badge est retiré immédiatement."
+  },
+  "تأكيد إلغاء شارة توثيق": {
+    "en": "Confirm revoking verification badge",
+    "ur": "تصدیقی بیج منسوخ کرنے کی تصدیق",
+    "hi": "सत्यापन बैज रद्द करने की पुष्टि",
+    "bn": "যাচাই ব্যাজ বাতিল নিশ্চিত করুন",
+    "fr": "Confirmer la révocation du badge de vérification"
+  },
+  "تأكيد استرداد الرهان": {
+    "en": "Confirm stake refund",
+    "ur": "رقم واپسی کی تصدیق",
+    "hi": "राशि वापसी की पुष्टि",
+    "bn": "জামানত ফেরত নিশ্চিত করুন",
+    "fr": "Confirmer le remboursement de la mise"
+  },
+  "تأكيد تغيير دور": {
+    "en": "Confirm changing the role of",
+    "ur": "کردار تبدیل کرنے کی تصدیق",
+    "hi": "भूमिका बदलने की पुष्टि",
+    "bn": "ভূমিকা পরিবর্তন নিশ্চিত করুন",
+    "fr": "Confirmer le changement de rôle de"
+  },
+  "تأكيد حرق الرهان": {
+    "en": "Confirm burning the stake",
+    "ur": "رقم ضبط کرنے کی تصدیق",
+    "hi": "राशि जब्त करने की पुष्टि",
+    "bn": "জামানত বাজেয়াপ্ত নিশ্চিত করুন",
+    "fr": "Confirmer la confiscation de la mise"
+  },
+  "تأكيد حظر": {
+    "en": "Confirm banning",
+    "ur": "پابندی کی تصدیق",
+    "hi": "प्रतिबंध की पुष्टि",
+    "bn": "নিষেধাজ্ঞা নিশ্চিত করুন",
+    "fr": "Confirmer le bannissement de"
+  },
+  "تأكيد حظر هذا المستخدم؟": {
+    "en": "Confirm banning this user?",
+    "ur": "اس صارف پر پابندی کی تصدیق کریں؟",
+    "hi": "इस उपयोगकर्ता को प्रतिबंधित करने की पुष्टि करें?",
+    "bn": "এই ব্যবহারকারীকে নিষিদ্ধ করা নিশ্চিত করুন?",
+    "fr": "Confirmer le bannissement de cet utilisateur ?"
+  },
+  "تأكيد رفض الاستئناف": {
+    "en": "Confirm rejecting the appeal",
+    "ur": "اپیل مسترد کرنے کی تصدیق",
+    "hi": "अपील अस्वीकार करने की पुष्टि",
+    "bn": "আপিল প্রত্যাখ্যান নিশ্চিত করুন",
+    "fr": "Confirmer le rejet de l’appel"
+  },
+  "تأكيد رفض الاعتراض": {
+    "en": "Confirm rejecting the objection",
+    "ur": "اعتراض مسترد کرنے کی تصدیق",
+    "hi": "आपत्ति अस्वीकार करने की पुष्टि",
+    "bn": "আপত্তি প্রত্যাখ্যান নিশ্চিত করুন",
+    "fr": "Confirmer le rejet de l’objection"
+  },
+  "تأكيد رفض توثيق ترخيص": {
+    "en": "Confirm rejecting licence verification for",
+    "ur": "لائسنس تصدیق مسترد کرنے کی تصدیق",
+    "hi": "लाइसेंस सत्यापन अस्वीकार करने की पुष्टि",
+    "bn": "লাইসেন্স যাচাই প্রত্যাখ্যান নিশ্চিত করুন",
+    "fr": "Confirmer le rejet de la vérification de licence de"
+  },
+  "تأكيد رفض توثيق هوية": {
+    "en": "Confirm rejecting identity verification for",
+    "ur": "شناختی تصدیق مسترد کرنے کی تصدیق",
+    "hi": "पहचान सत्यापन अस्वीकार करने की पुष्टि",
+    "bn": "পরিচয় যাচাই প্রত্যাখ্যান নিশ্চিত করুন",
+    "fr": "Confirmer le rejet de la vérification d’identité de"
+  },
+  "تأكيد رفض طلب المراجعة": {
+    "en": "Confirm rejecting the review request",
+    "ur": "جائزہ درخواست مسترد کرنے کی تصدیق",
+    "hi": "समीक्षा अनुरोध अस्वीकार करने की पुष्टि",
+    "bn": "পর্যালোচনার অনুরোধ প্রত্যাখ্যান নিশ্চিত করুন",
+    "fr": "Confirmer le rejet de la demande de révision"
+  },
+  "تأكيد قبول الاستئناف": {
+    "en": "Confirm accepting the appeal",
+    "ur": "اپیل قبول کرنے کی تصدیق",
+    "hi": "अपील स्वीकार करने की पुष्टि",
+    "bn": "আপিল গ্রহণ নিশ্চিত করুন",
+    "fr": "Confirmer l’acceptation de l’appel"
+  },
+  "تأكيد قبول الاعتراض": {
+    "en": "Confirm accepting the objection",
+    "ur": "اعتراض قبول کرنے کی تصدیق",
+    "hi": "आपत्ति स्वीकार करने की पुष्टि",
+    "bn": "আপত্তি গ্রহণ নিশ্চিত করুন",
+    "fr": "Confirmer l’acceptation de l’objection"
+  },
+  "تأكيد قبول طلب المراجعة": {
+    "en": "Confirm accepting the review request",
+    "ur": "جائزہ درخواست قبول کرنے کی تصدیق",
+    "hi": "समीक्षा अनुरोध स्वीकार करने की पुष्टि",
+    "bn": "পর্যালোচনার অনুরোধ গ্রহণ নিশ্চিত করুন",
+    "fr": "Confirmer l’acceptation de la demande de révision"
+  },
+  "تأكيد منح صلاحية": {
+    "en": "Confirm granting the role",
+    "ur": "صلاحیت دینے کی تصدیق",
+    "hi": "भूमिका देने की पुष्टि",
+    "bn": "ভূমিকা প্রদান নিশ্চিত করুন",
+    "fr": "Confirmer l’attribution du rôle"
+  },
+  "تعذر تحميل بيانات الفريق": {
+    "en": "Could not load team data",
+    "ur": "ٹیم کا ڈیٹا لوڈ نہیں ہو سکا",
+    "hi": "टीम डेटा लोड नहीं हो सका",
+    "bn": "টিমের তথ্য লোড করা যায়নি",
+    "fr": "Impossible de charger les données de l’équipe"
+  },
+  "تعذر تغيير الدور": {
+    "en": "Could not change the role",
+    "ur": "کردار تبدیل نہیں ہو سکا",
+    "hi": "भूमिका नहीं बदली जा सकी",
+    "bn": "ভূমিকা পরিবর্তন করা যায়নি",
+    "fr": "Impossible de changer le rôle"
+  },
+  "تغيير الدور": {
+    "en": "Change role",
+    "ur": "کردار تبدیل کریں",
+    "hi": "भूमिका बदलें",
+    "bn": "ভূমিকা পরিবর্তন",
+    "fr": "Changer le rôle"
+  },
+  "تم تغيير الدور": {
+    "en": "Role changed",
+    "ur": "کردار تبدیل ہو گیا",
+    "hi": "भूमिका बदल गई",
+    "bn": "ভূমিকা পরিবর্তিত হয়েছে",
+    "fr": "Rôle modifié"
+  },
+  "تم منح الصلاحية": {
+    "en": "Role granted",
+    "ur": "صلاحیت دے دی گئی",
+    "hi": "भूमिका दे दी गई",
+    "bn": "ভূমিকা প্রদান করা হয়েছে",
+    "fr": "Rôle attribué"
+  },
+  "سبب الحظر مطلوب ويُسجَّل في سجل الإدارة": {
+    "en": "A ban reason is required and is recorded in the admin log",
+    "ur": "پابندی کی وجہ ضروری ہے اور ایڈمن لاگ میں درج ہوتی ہے",
+    "hi": "प्रतिबंध का कारण आवश्यक है और एडमिन लॉग में दर्ज होता है",
+    "bn": "নিষেধাজ্ঞার কারণ আবশ্যক এবং অ্যাডমিন লগে লেখা হয়",
+    "fr": "Un motif de bannissement est requis et consigné dans le journal admin"
+  },
+  "سبب تغيير الدور إلى": {
+    "en": "Reason for changing the role to",
+    "ur": "کردار تبدیل کرنے کی وجہ",
+    "hi": "भूमिका बदलने का कारण",
+    "bn": "ভূমিকা পরিবর্তনের কারণ",
+    "fr": "Motif du changement de rôle vers"
+  },
+  "سبب تغيير الدور مطلوب ويُسجَّل في سجل الإدارة": {
+    "en": "A role-change reason is required and is recorded in the admin log",
+    "ur": "کردار تبدیلی کی وجہ ضروری ہے اور ایڈمن لاگ میں درج ہوتی ہے",
+    "hi": "भूमिका परिवर्तन का कारण आवश्यक है और एडमिन लॉग में दर्ज होता है",
+    "bn": "ভূমিকা পরিবর্তনের কারণ আবশ্যক এবং অ্যাডমিন লগে লেখা হয়",
+    "fr": "Un motif de changement de rôle est requis et consigné dans le journal admin"
+  },
+  "سبب حظر": {
+    "en": "Ban reason for",
+    "ur": "پابندی کی وجہ",
+    "hi": "प्रतिबंध का कारण",
+    "bn": "নিষেধাজ্ঞার কারণ",
+    "fr": "Motif du bannissement de"
+  },
+  "سبب حظر هذا المستخدم": {
+    "en": "Reason for banning this user",
+    "ur": "اس صارف پر پابندی کی وجہ",
+    "hi": "इस उपयोगकर्ता को प्रतिबंधित करने का कारण",
+    "bn": "এই ব্যবহারকারীকে নিষিদ্ধ করার কারণ",
+    "fr": "Motif du bannissement de cet utilisateur"
+  },
+  "سبب منح الصلاحية": {
+    "en": "Reason for granting the role",
+    "ur": "صلاحیت دینے کی وجہ",
+    "hi": "भूमिका देने का कारण",
+    "bn": "ভূমিকা প্রদানের কারণ",
+    "fr": "Motif de l’attribution du rôle"
+  },
+  "سبب منح الصلاحية (مطلوب ويُسجَّل)": {
+    "en": "Grant reason (required, recorded)",
+    "ur": "صلاحیت کی وجہ (ضروری، درج ہوگی)",
+    "hi": "भूमिका का कारण (आवश्यक, दर्ज होगा)",
+    "bn": "প্রদানের কারণ (আবশ্যক, লেখা হবে)",
+    "fr": "Motif d’attribution (requis, consigné)"
+  },
+  "سبب منح الصلاحية مطلوب ويُسجَّل في سجل الإدارة": {
+    "en": "A grant reason is required and is recorded in the admin log",
+    "ur": "صلاحیت دینے کی وجہ ضروری ہے اور ایڈمن لاگ میں درج ہوتی ہے",
+    "hi": "भूमिका देने का कारण आवश्यक है और एडमिन लॉग में दर्ज होता है",
+    "bn": "ভূমিকা প্রদানের কারণ আবশ্যক এবং অ্যাডমিন লগে লেখা হয়",
+    "fr": "Un motif d’attribution est requis et consigné dans le journal admin"
+  },
+  "غير معروف من الخادم": {
+    "en": "Unknown from server",
+    "ur": "سرور سے معلوم نہیں",
+    "hi": "सर्वर से अज्ञात",
+    "bn": "সার্ভার থেকে অজানা",
+    "fr": "Inconnu du serveur"
+  },
+  "قبول الاستئناف وإعادة المراجعة": {
+    "en": "Appeal accepted; listing returns to review",
+    "ur": "اپیل قبول؛ اشتہار دوبارہ جائزے میں",
+    "hi": "अपील स्वीकृत; विज्ञापन पुनः समीक्षा में",
+    "bn": "আপিল গৃহীত; বিজ্ঞাপন আবার পর্যালোচনায়",
+    "fr": "Appel accepté ; annonce renvoyée en révision"
+  },
+  "قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه.": {
+    "en": "An individual decision recorded in the admin log; it can be reversed.",
+    "ur": "انفرادی فیصلہ ایڈمن لاگ میں درج ہوتا ہے؛ واپس لیا جا سکتا ہے۔",
+    "hi": "व्यक्तिगत निर्णय एडमिन लॉग में दर्ज होता है; इसे वापस लिया जा सकता है।",
+    "bn": "ব্যক্তিগত সিদ্ধান্ত অ্যাডমিন লগে লেখা হয়; ফেরানো যায়।",
+    "fr": "Décision individuelle consignée dans le journal admin ; réversible."
+  },
+  "مشرف": {
+    "en": "Moderator",
+    "ur": "نگران",
+    "hi": "मॉडरेटर",
+    "bn": "মডারেটর",
+    "fr": "Modérateur"
+  },
+  "ملاحظة القرار مطلوبة كسبب للحسم": {
+    "en": "A decision note is required as the reason",
+    "ur": "فیصلے کی وجہ کے طور پر نوٹ ضروری ہے",
+    "hi": "कारण के रूप में निर्णय नोट आवश्यक है",
+    "bn": "কারণ হিসেবে সিদ্ধান্তের নোট আবশ্যক",
+    "fr": "Une note de décision est requise comme motif"
+  },
+  "من الفريق بدون تحقق بخطوتين — فعّلوه قبل أي إجراء حساس.": {
+    "en": "team members without two-step verification — enable it before any sensitive action.",
+    "ur": "ٹیم ارکان بغیر دو مرحلہ تصدیق — حساس کارروائی سے پہلے فعال کریں۔",
+    "hi": "टीम सदस्य बिना दो-चरण सत्यापन — संवेदनशील कार्रवाई से पहले सक्षम करें।",
+    "bn": "দলের সদস্য দ্বি-ধাপ যাচাই ছাড়া — সংবেদনশীল কাজের আগে চালু করুন।",
+    "fr": "membres de l’équipe sans vérification en deux étapes — activez-la avant toute action sensible."
+  },
+  "منتقي الدولة لا ينطبق على هذا القسم": {
+    "en": "The country selector does not apply to this section",
+    "ur": "ملک کا انتخاب اس حصے پر لاگو نہیں",
+    "hi": "देश चयन इस अनुभाग पर लागू नहीं",
+    "bn": "দেশ নির্বাচন এই বিভাগে প্রযোজ্য নয়",
+    "fr": "Le sélecteur de pays ne s’applique pas à cette section"
+  },
+  "منح صلاحية فريق": {
+    "en": "Grant a team role",
+    "ur": "ٹیم کردار دیں",
+    "hi": "टीम भूमिका दें",
+    "bn": "দলের ভূমিকা দিন",
+    "fr": "Attribuer un rôle d’équipe"
+  },
+  "نطاق الإشراف": {
+    "en": "Moderation scope",
+    "ur": "نگرانی کا دائرہ",
+    "hi": "मॉडरेशन दायरा",
+    "bn": "মডারেশনের সীমা",
+    "fr": "Périmètre de modération"
+  },
+  "إشراف الإعلانات والأسئلة والبلاغات في دولته فقط": {
+    "en": "Moderate listings, questions and reports in their country only",
+    "ur": "صرف اپنے ملک کے اشتہارات، سوالات اور رپورٹس کی نگرانی",
+    "hi": "केवल अपने देश के विज्ञापन, प्रश्न और रिपोर्ट का मॉडरेशन",
+    "bn": "শুধু নিজের দেশের বিজ্ঞাপন, প্রশ্ন ও রিপোর্ট তদারকি",
+    "fr": "Modérer annonces, questions et signalements de son pays uniquement"
+  },
+  "كلمة المرور الحالية": {
+    "en": "Current password",
+    "ur": "موجودہ پاس ورڈ",
+    "hi": "वर्तमान पासवर्ड",
+    "bn": "বর্তমান পাসওয়ার্ড",
+    "fr": "Mot de passe actuel"
+  },
+  "أدخل كلمة المرور الحالية لتأكيد هويتك قبل تفعيل التحقق بخطوتين": {
+    "en": "Enter your current password to confirm your identity before enabling two-factor authentication",
+    "ur": "دو مرحلہ تصدیق فعال کرنے سے پہلے اپنی شناخت کی تصدیق کے لیے موجودہ پاس ورڈ درج کریں",
+    "hi": "दो-चरणीय प्रमाणीकरण सक्षम करने से पहले अपनी पहचान की पुष्टि के लिए वर्तमान पासवर्ड दर्ज करें",
+    "bn": "দুই ধাপের যাচাই চালু করার আগে পরিচয় নিশ্চিত করতে বর্তমান পাসওয়ার্ড দিন",
+    "fr": "Saisissez votre mot de passe actuel pour confirmer votre identité avant d'activer l'authentification à deux facteurs"
   }
 }
