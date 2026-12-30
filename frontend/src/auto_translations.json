@@ -29268,58 +29268,58 @@
   },
   "أدخل سيارتك وقيمتها كما تقدّرها": {
     "en": "Enter your car and its value as you estimate it",
-    "ur": "اپنی گاڑی اور اس کی قیمت درج کریں جیسا آپ اندازہ لگاتے ہیں",
-    "hi": "अपनी कार और उसका मूल्य दर्ज करें जैसा आप अनुमान लगाते हैं",
-    "bn": "আপনার গাড়ি ও আপনার অনুমান অনুযায়ী এর মূল্য দিন",
-    "fr": "Saisissez votre voiture et sa valeur telle que vous l'estimez"
+    "ur": "اپنی گاڑی اور اس کی اپنی اندازاً قیمت درج کریں",
+    "hi": "अपनी कार और उसका अनुमानित मूल्य दर्ज करें",
+    "bn": "আপনার গাড়ি ও এর আনুমানিক মূল্য লিখুন",
+    "fr": "Indiquez votre voiture et sa valeur estimée"
   },
   "تم إرسال طلب الاستبدال للبائع": {
     "en": "Trade-in request sent to the seller",
     "ur": "تبادلے کی درخواست بیچنے والے کو بھیج دی گئی",
     "hi": "ट्रेड-इन अनुरोध विक्रेता को भेज दिया गया",
-    "bn": "বদলির অনুরোধ বিক্রেতাকে পাঠানো হয়েছে",
+    "bn": "ট্রেড-ইন অনুরোধ বিক্রেতার কাছে পাঠানো হয়েছে",
     "fr": "Demande de reprise envoyée au vendeur"
   },
   "تعذر إرسال طلب الاستبدال": {
     "en": "Could not send the trade-in request",
     "ur": "تبادلے کی درخواست نہیں بھیجی جا سکی",
     "hi": "ट्रेड-इन अनुरोध नहीं भेजा जा सका",
-    "bn": "বদলির অনুরোধ পাঠানো যায়নি",
+    "bn": "ট্রেড-ইন অনুরোধ পাঠানো যায়নি",
     "fr": "Impossible d'envoyer la demande de reprise"
   },
   "استبدل سيارتك": {
     "en": "Trade in your car",
-    "ur": "اپنی گاڑی کا تبادلہ کریں",
-    "hi": "अपनी कार का ट्रेड-इन करें",
-    "bn": "আপনার গাড়ি বদলি করুন",
-    "fr": "Reprenez votre voiture"
+    "ur": "اپنی گاڑی تبدیل کریں",
+    "hi": "अपनी कार ट्रेड-इन करें",
+    "bn": "আপনার গাড়ি ট্রেড-ইন করুন",
+    "fr": "Faites reprendre votre voiture"
   },
   "اعرض سيارتك الحالية كجزء من الثمن. القيمة كما تصرّح بها أنت، والتقييم النهائي عند المعاينة.": {
-    "en": "Offer your current car as part of the price. The value is as you declare it; final valuation is at inspection.",
-    "ur": "اپنی موجودہ گاڑی قیمت کے حصے کے طور پر پیش کریں۔ قیمت آپ کے اعلان کے مطابق ہے؛ حتمی جانچ معائنے پر ہوگی۔",
-    "hi": "अपनी वर्तमान कार को मूल्य के हिस्से के रूप में पेश करें। मूल्य आपके घोषित अनुसार है; अंतिम मूल्यांकन निरीक्षण पर होगा।",
-    "bn": "আপনার বর্তমান গাড়িকে দামের অংশ হিসেবে দিন। মূল্য আপনার ঘোষণা অনুযায়ী; চূড়ান্ত মূল্যায়ন পরিদর্শনে হবে।",
-    "fr": "Proposez votre voiture actuelle en partie du prix. La valeur est celle que vous déclarez ; l'évaluation finale se fait à l'inspection."
+    "en": "Offer your current car as part of the price. The value is as you state it; final valuation is on inspection.",
+    "ur": "اپنی موجودہ گاڑی قیمت کے حصے کے طور پر پیش کریں۔ قیمت وہی ہے جو آپ بتائیں؛ حتمی جانچ معائنے پر ہوگی۔",
+    "hi": "अपनी मौजूदा कार कीमत के हिस्से के रूप में पेश करें। मूल्य वही है जो आप बताएँ; अंतिम मूल्यांकन निरीक्षण पर होगा।",
+    "bn": "আপনার বর্তমান গাড়িটি দামের অংশ হিসেবে প্রস্তাব করুন। মূল্য আপনার জানানো অনুযায়ী; চূড়ান্ত মূল্যায়ন পরিদর্শনের সময় হবে।",
+    "fr": "Proposez votre voiture actuelle en partie du prix. La valeur est celle que vous déclarez ; l'évaluation finale se fera lors de l'inspection."
   },
   "طلب استبدال": {
     "en": "Trade-in request",
     "ur": "تبادلے کی درخواست",
     "hi": "ट्रेड-इन अनुरोध",
-    "bn": "বদলির অনুরোধ",
+    "bn": "ট্রেড-ইন অনুরোধ",
     "fr": "Demande de reprise"
   },
   "سيارتك الحالية (الماركة والموديل والسنة)": {
-    "en": "Your current car (make, model, year)",
-    "ur": "آپ کی موجودہ گاڑی (برانڈ، ماڈل، سال)",
-    "hi": "आपकी वर्तमान कार (ब्रांड, मॉडल, वर्ष)",
-    "bn": "আপনার বর্তমান গাড়ি (ব্র্যান্ড, মডেল, বছর)",
-    "fr": "Votre voiture actuelle (marque, modèle, année)"
+    "en": "Your current car (make, model and year)",
+    "ur": "آپ کی موجودہ گاڑی (میک، ماڈل اور سال)",
+    "hi": "आपकी मौजूदा कार (मेक, मॉडल और वर्ष)",
+    "bn": "আপনার বর্তমান গাড়ি (মেক, মডেল ও বছর)",
+    "fr": "Votre voiture actuelle (marque, modèle et année)"
   },
   "القيمة التي تقدّرها لسيارتك": {
     "en": "The value you estimate for your car",
     "ur": "آپ کی گاڑی کی اندازاً قیمت",
     "hi": "आपकी कार का अनुमानित मूल्य",
-    "bn": "আপনার গাড়ির অনুমানিক মূল্য",
+    "bn": "আপনার গাড়ির আনুমানিক মূল্য",
     "fr": "La valeur que vous estimez pour votre voiture"
   },
   "رسالة اختيارية للبائع": {
@@ -29333,7 +29333,7 @@
     "en": "Send trade-in request",
     "ur": "تبادلے کی درخواست بھیجیں",
     "hi": "ट्रेड-इन अनुरोध भेजें",
-    "bn": "বদলির অনুরোধ পাঠান",
+    "bn": "ট্রেড-ইন অনুরোধ পাঠান",
     "fr": "Envoyer la demande de reprise"
   },
   "الفرق التقديري": {
@@ -29344,17 +29344,17 @@
     "fr": "Différence estimée"
   },
   "سيتواصل معك البائع إن قبل العرض مبدئياً.": {
-    "en": "The seller will contact you if they initially accept the offer.",
-    "ur": "اگر بیچنے والا ابتدائی طور پر پیشکش قبول کرے تو وہ آپ سے رابطہ کرے گا۔",
-    "hi": "यदि विक्रेता प्रारंभ में प्रस्ताव स्वीकार करता है तो वह आपसे संपर्क करेगा।",
-    "bn": "বিক্রেতা প্রাথমিকভাবে প্রস্তাব গ্রহণ করলে আপনার সাথে যোগাযোগ করবেন।",
-    "fr": "Le vendeur vous contactera s'il accepte initialement l'offre."
+    "en": "The seller will contact you if they provisionally accept the offer.",
+    "ur": "اگر بیچنے والا پیشکش ابتدائی طور پر قبول کرے تو آپ سے رابطہ کرے گا۔",
+    "hi": "यदि विक्रेता प्रस्ताव अस्थायी रूप से स्वीकार करे तो आपसे संपर्क करेगा।",
+    "bn": "বিক্রেতা প্রস্তাবটি প্রাথমিকভাবে গ্রহণ করলে আপনার সঙ্গে যোগাযোগ করবেন।",
+    "fr": "Le vendeur vous contactera s'il accepte l'offre à titre provisoire."
   },
   "أدخل اسم الشركة": {
     "en": "Enter the company name",
     "ur": "کمپنی کا نام درج کریں",
     "hi": "कंपनी का नाम दर्ज करें",
-    "bn": "কোম্পানির নাম দিন",
+    "bn": "কোম্পানির নাম লিখুন",
     "fr": "Saisissez le nom de l'entreprise"
   },
   "تم حفظ ملف صاحب العمل": {
@@ -29372,9 +29372,9 @@
     "fr": "Impossible d'enregistrer le profil employeur"
   },
   "حذف ملف صاحب العمل؟ لن تُحذف إعلانات الوظائف المنشورة.": {
-    "en": "Delete the employer profile? Published job listings will not be deleted.",
+    "en": "Delete the employer profile? Published job ads will not be deleted.",
     "ur": "آجر کا پروفائل حذف کریں؟ شائع شدہ ملازمت کے اشتہارات حذف نہیں ہوں گے۔",
-    "hi": "नियोक्ता प्रोफ़ाइल हटाएं? प्रकाशित नौकरी विज्ञापन नहीं हटेंगे।",
+    "hi": "नियोक्ता प्रोफ़ाइल हटाएँ? प्रकाशित नौकरी विज्ञापन नहीं हटाए जाएँगे।",
     "bn": "নিয়োগকর্তার প্রোফাইল মুছবেন? প্রকাশিত চাকরির বিজ্ঞাপন মুছবে না।",
     "fr": "Supprimer le profil employeur ? Les offres d'emploi publiées ne seront pas supprimées."
   },
@@ -29382,7 +29382,7 @@
     "en": "Employer profile deleted",
     "ur": "آجر کا پروفائل حذف ہو گیا",
     "hi": "नियोक्ता प्रोफ़ाइल हटा दी गई",
-    "bn": "নিয়োগকর্তার প্রোফাইল মোছা হয়েছে",
+    "bn": "নিয়োগকর্তার প্রোফাইল মুছে ফেলা হয়েছে",
     "fr": "Profil employeur supprimé"
   },
   "تعذر حذف ملف صاحب العمل": {
@@ -29400,11 +29400,11 @@
     "fr": "Profil employeur"
   },
   "بطاقة شركتك كما تعلنها أنت، وتظهر مع إعلانات الوظائف. الحفظ لا يعني توثيقاً من المنصة.": {
-    "en": "Your company card as you declare it, shown with job listings. Saving does not mean platform verification.",
-    "ur": "آپ کی کمپنی کا کارڈ جیسا آپ اعلان کرتے ہیں، ملازمت کے اشتہارات کے ساتھ ظاہر ہوتا ہے۔ محفوظ کرنا پلیٹ فارم کی تصدیق نہیں ہے۔",
-    "hi": "आपका कंपनी कार्ड जैसा आप घोषित करते हैं, नौकरी विज्ञापनों के साथ दिखता है। सहेजने का अर्थ प्लेटफ़ॉर्म सत्यापन नहीं है।",
-    "bn": "আপনার কোম্পানির কার্ড আপনার ঘোষণা অনুযায়ী, চাকরির বিজ্ঞাপনের সাথে দেখায়। সংরক্ষণ মানে প্ল্যাটফর্ম যাচাই নয়।",
-    "fr": "La carte de votre entreprise telle que vous la déclarez, affichée avec les offres d'emploi. L'enregistrement ne vaut pas vérification par la plateforme."
+    "en": "Your company card as you present it, shown with job ads. Saving does not mean verification by the platform.",
+    "ur": "آپ کی کمپنی کا کارڈ جیسا آپ پیش کریں، ملازمت کے اشتہارات کے ساتھ ظاہر ہوگا۔ محفوظ کرنا پلیٹ فارم کی تصدیق نہیں ہے۔",
+    "hi": "आपकी कंपनी का कार्ड जैसा आप प्रस्तुत करें, नौकरी विज्ञापनों के साथ दिखेगा। सहेजने का मतलब प्लेटफ़ॉर्म द्वारा सत्यापन नहीं है।",
+    "bn": "আপনার কোম্পানির কার্ড যেমন আপনি উপস্থাপন করেন, চাকরির বিজ্ঞাপনের সঙ্গে দেখাবে। সংরক্ষণ মানে প্ল্যাটফর্মের যাচাই নয়।",
+    "fr": "La carte de votre entreprise telle que vous la présentez, affichée avec les offres d'emploi. L'enregistrement ne vaut pas vérification par la plateforme."
   },
   "نبذة عن الشركة": {
     "en": "About the company",
@@ -29421,102 +29421,102 @@
     "fr": "Enregistrer le profil"
   },
   "الإعلانات المحذوفة قابلة للاستعادة خلال 30 يوماً من الحذف، ثم تُحذف نهائياً مع وسائطها.": {
-    "en": "Deleted listings can be restored within 30 days, then are permanently deleted with their media.",
-    "ur": "حذف شدہ اشتہارات 30 دن کے اندر بحال کیے جا سکتے ہیں، پھر میڈیا سمیت مستقل حذف ہو جاتے ہیں۔",
-    "hi": "हटाए गए विज्ञापन 30 दिनों के भीतर बहाल किए जा सकते हैं, फिर मीडिया सहित स्थायी रूप से हट जाते हैं।",
-    "bn": "মোছা বিজ্ঞাপন ৩০ দিনের মধ্যে ফেরত আনা যায়, তারপর মিডিয়াসহ স্থায়ীভাবে মুছে যায়।",
+    "en": "Deleted ads can be restored within 30 days of deletion, then are permanently deleted with their media.",
+    "ur": "حذف شدہ اشتہارات حذف کے 30 دن کے اندر بحال ہو سکتے ہیں، پھر میڈیا سمیت مستقل حذف ہو جاتے ہیں۔",
+    "hi": "हटाए गए विज्ञापन हटाने के 30 दिनों के भीतर बहाल हो सकते हैं, फिर मीडिया सहित स्थायी रूप से हट जाते हैं।",
+    "bn": "মুছে ফেলা বিজ্ঞাপন মোছার 30 দিনের মধ্যে পুনরুদ্ধার করা যায়, তারপর মিডিয়াসহ স্থায়ীভাবে মুছে যায়।",
     "fr": "Les annonces supprimées peuvent être restaurées sous 30 jours, puis sont définitivement supprimées avec leurs médias."
   },
   "استعادة من الأرشيف": {
     "en": "Restore from archive",
     "ur": "آرکائیو سے بحال کریں",
-    "hi": "संग्रह से बहाल करें",
-    "bn": "আর্কাইভ থেকে ফেরত আনুন",
+    "hi": "अभिलेखागार से बहाल करें",
+    "bn": "আর্কাইভ থেকে পুনরুদ্ধার করুন",
     "fr": "Restaurer depuis les archives"
   },
   "استعادة الإعلان": {
-    "en": "Restore listing",
+    "en": "Restore ad",
     "ur": "اشتہار بحال کریں",
     "hi": "विज्ञापन बहाल करें",
-    "bn": "বিজ্ঞাপন ফেরত আনুন",
+    "bn": "বিজ্ঞাপন পুনরুদ্ধার করুন",
     "fr": "Restaurer l'annonce"
   },
   "أرشفة": {
     "en": "Archive",
-    "ur": "آرکائیو",
-    "hi": "संग्रह",
-    "bn": "আর্কাইভ",
+    "ur": "آرکائیو کریں",
+    "hi": "अभिलेखित करें",
+    "bn": "আর্কাইভ করুন",
     "fr": "Archiver"
   },
   "نسخ الإعلان": {
-    "en": "Copy listing",
-    "ur": "اشتہار کی نقل",
-    "hi": "विज्ञापन की प्रतिलिपि",
-    "bn": "বিজ্ঞাপন কপি করুন",
-    "fr": "Copier l'annonce"
+    "en": "Duplicate ad",
+    "ur": "اشتہار کی نقل بنائیں",
+    "hi": "विज्ञापन की प्रति बनाएँ",
+    "bn": "বিজ্ঞাপনের অনুলিপি তৈরি করুন",
+    "fr": "Dupliquer l'annonce"
   },
   "قابل للاستعادة حتى": {
     "en": "Restorable until",
-    "ur": "بحالی کی آخری تاریخ",
-    "hi": "बहाली की अंतिम तिथि",
-    "bn": "ফেরত আনার শেষ তারিখ",
+    "ur": "بحالی ممکن ہے، آخری تاریخ",
+    "hi": "बहाल किया जा सकता है, अंतिम तिथि",
+    "bn": "পুনরুদ্ধারযোগ্য, শেষ তারিখ",
     "fr": "Restaurable jusqu'au"
   },
   "ماذا تريد أن تفعل بهذا الإعلان؟ الحذف قابل للاستعادة خلال 30 يوماً من إعلاناتي.": {
-    "en": "What do you want to do with this listing? Deletion can be undone within 30 days from My listings.",
-    "ur": "اس اشتہار کے ساتھ آپ کیا کرنا چاہتے ہیں؟ حذف میرے اشتہارات سے 30 دن کے اندر واپس لیا جا سکتا ہے۔",
-    "hi": "इस विज्ञापन के साथ आप क्या करना चाहते हैं? हटाना मेरे विज्ञापनों से 30 दिनों के भीतर वापस लिया जा सकता है।",
-    "bn": "এই বিজ্ঞাপন দিয়ে কী করতে চান? মোছা আমার বিজ্ঞাপন থেকে ৩০ দিনের মধ্যে ফেরত নেওয়া যায়।",
+    "en": "What do you want to do with this ad? Deletion can be undone within 30 days from My Ads.",
+    "ur": "اس اشتہار کے ساتھ کیا کرنا چاہتے ہیں؟ حذف میرے اشتہارات سے 30 دن کے اندر واپس ہو سکتا ہے۔",
+    "hi": "इस विज्ञापन के साथ क्या करना चाहते हैं? हटाना मेरे विज्ञापनों से 30 दिनों के भीतर वापस हो सकता है।",
+    "bn": "এই বিজ্ঞাপনটি দিয়ে কী করতে চান? আমার বিজ্ঞাপন থেকে 30 দিনের মধ্যে মোছা ফেরানো যায়।",
     "fr": "Que voulez-vous faire de cette annonce ? La suppression peut être annulée sous 30 jours depuis Mes annonces."
   },
   "استعادة الإعلان من الأرشيف؟ قد يعود للمراجعة قبل الظهور.": {
-    "en": "Restore the listing from archive? It may return to review before appearing.",
-    "ur": "اشتہار آرکائیو سے بحال کریں؟ ظاہر ہونے سے پہلے جائزے میں واپس جا سکتا ہے۔",
-    "hi": "विज्ञापन संग्रह से बहाल करें? दिखने से पहले समीक्षा में लौट सकता है।",
-    "bn": "বিজ্ঞাপন আর্কাইভ থেকে ফেরত আনবেন? দেখানোর আগে পর্যালোচনায় ফিরতে পারে।",
-    "fr": "Restaurer l'annonce des archives ? Elle peut repasser en révision avant d'apparaître."
+    "en": "Restore the ad from the archive? It may go back to review before appearing.",
+    "ur": "اشتہار آرکائیو سے بحال کریں؟ ظاہر ہونے سے پہلے دوبارہ جائزے میں جا سکتا ہے۔",
+    "hi": "विज्ञापन अभिलेखागार से बहाल करें? दिखने से पहले फिर समीक्षा में जा सकता है।",
+    "bn": "বিজ্ঞাপনটি আর্কাইভ থেকে পুনরুদ্ধার করবেন? দেখানোর আগে আবার পর্যালোচনায় যেতে পারে।",
+    "fr": "Restaurer l'annonce depuis les archives ? Elle peut repasser en révision avant d'apparaître."
   },
   "أرشفة الإعلان؟ سيختفي من القوائم ويمكنك استعادته أي وقت.": {
-    "en": "Archive the listing? It will disappear from lists and you can restore it anytime.",
-    "ur": "اشتہار آرکائیو کریں؟ یہ فہرستوں سے غائب ہو جائے گا اور آپ کسی وقت بحال کر سکتے ہیں۔",
-    "hi": "विज्ञापन संग्रहित करें? यह सूचियों से गायब हो जाएगा और आप कभी भी बहाल कर सकते हैं।",
-    "bn": "বিজ্ঞাপন আর্কাইভ করবেন? এটি তালিকা থেকে অদৃশ্য হবে এবং যেকোনো সময় ফেরত আনা যাবে।",
+    "en": "Archive the ad? It will disappear from listings and you can restore it anytime.",
+    "ur": "اشتہار آرکائیو کریں؟ فہرستوں سے غائب ہو جائے گا اور آپ کسی وقت بحال کر سکتے ہیں۔",
+    "hi": "विज्ञापन अभिलेखित करें? यह सूचियों से गायब हो जाएगा और आप कभी भी बहाल कर सकते हैं।",
+    "bn": "বিজ্ঞাপনটি আর্কাইভ করবেন? তালিকা থেকে অদৃশ্য হবে এবং যেকোনো সময় পুনরুদ্ধার করতে পারবেন।",
     "fr": "Archiver l'annonce ? Elle disparaîtra des listes et vous pourrez la restaurer à tout moment."
   },
   "تمت استعادة الإعلان": {
-    "en": "Listing restored",
+    "en": "Ad restored",
     "ur": "اشتہار بحال ہو گیا",
     "hi": "विज्ञापन बहाल हो गया",
-    "bn": "বিজ্ঞাপন ফেরত আনা হয়েছে",
+    "bn": "বিজ্ঞাপন পুনরুদ্ধার হয়েছে",
     "fr": "Annonce restaurée"
   },
   "تمت أرشفة الإعلان": {
-    "en": "Listing archived",
+    "en": "Ad archived",
     "ur": "اشتہار آرکائیو ہو گیا",
-    "hi": "विज्ञापन संग्रहित हो गया",
+    "hi": "विज्ञापन अभिलेखित हो गया",
     "bn": "বিজ্ঞাপন আর্কাইভ হয়েছে",
     "fr": "Annonce archivée"
   },
   "نسخ الإعلان كإعلان جديد؟ سيمر النسخ بالمراجعة قبل النشر.": {
-    "en": "Copy the listing as a new listing? The copy will go through review before publishing.",
-    "ur": "اشتہار کو نئے اشتہار کے طور پر نقل کریں؟ نقل اشاعت سے پہلے جائزے سے گزرے گی۔",
-    "hi": "विज्ञापन को नए विज्ञापन के रूप में कॉपी करें? प्रतिलिपि प्रकाशन से पहले समीक्षा से गुजरेगी।",
-    "bn": "বিজ্ঞাপনকে নতুন বিজ্ঞাপন হিসেবে কপি করবেন? কপি প্রকাশের আগে পর্যালোচনায় যাবে।",
-    "fr": "Copier l'annonce comme nouvelle annonce ? La copie passera en révision avant publication."
+    "en": "Duplicate the ad as a new ad? The copy will go through review before publishing.",
+    "ur": "اشتہار کی نقل نئے اشتہار کے طور پر بنائیں؟ نقل اشاعت سے پہلے جائزے سے گزرے گی۔",
+    "hi": "विज्ञापन की प्रति नए विज्ञापन के रूप में बनाएँ? प्रति प्रकाशन से पहले समीक्षा से गुज़रेगी।",
+    "bn": "বিজ্ঞাপনটি নতুন বিজ্ঞাপন হিসেবে অনুলিপি করবেন? অনুলিপিটি প্রকাশের আগে পর্যালোচনার মধ্য দিয়ে যাবে।",
+    "fr": "Dupliquer l'annonce comme nouvelle annonce ? La copie passera en révision avant publication."
   },
   "تم نسخ الإعلان وهو قيد المراجعة": {
-    "en": "Listing copied and under review",
-    "ur": "اشتہار نقل ہو گیا اور جائزے میں ہے",
-    "hi": "विज्ञापन कॉपी हो गया और समीक्षा में है",
-    "bn": "বিজ্ঞাপন কপি হয়েছে এবং পর্যালোচনায় আছে",
-    "fr": "Annonce copiée et en révision"
+    "en": "Ad duplicated and under review",
+    "ur": "اشتہار کی نقل بن گئی اور جائزے میں ہے",
+    "hi": "विज्ञापन की प्रति बन गई है और समीक्षा में है",
+    "bn": "বিজ্ঞাপনের অনুলিপি তৈরি হয়েছে এবং পর্যালোচনায় আছে",
+    "fr": "Annonce dupliquée, en cours de révision"
   },
   "تعذر نسخ الإعلان": {
-    "en": "Could not copy the listing",
-    "ur": "اشتہار نقل نہیں ہو سکا",
-    "hi": "विज्ञापन कॉपी नहीं हो सका",
-    "bn": "বিজ্ঞাপন কপি করা যায়নি",
-    "fr": "Impossible de copier l'annonce"
+    "en": "Could not duplicate the ad",
+    "ur": "اشتہار کی نقل نہیں بن سکی",
+    "hi": "विज्ञापन की प्रति नहीं बन सकी",
+    "bn": "বিজ্ঞাপনের অনুলিপি তৈরি করা যায়নি",
+    "fr": "Impossible de dupliquer l'annonce"
   },
   "تعليق سابق": {
     "en": "Previous comment",
@@ -29533,32 +29533,32 @@
     "fr": "Charger plus de commentaires"
   },
   "وصلت للحد الأقصى: 30 صورة للإعلان": {
-    "en": "You reached the maximum: 30 photos per listing",
-    "ur": "آپ حد تک پہنچ گئے: فی اشتہار 30 تصاویر",
-    "hi": "आप अधिकतम तक पहुँच गए: प्रति विज्ञापन 30 फ़ोटो",
-    "bn": "আপনি সর্বোচ্চে পৌঁছেছেন: প্রতি বিজ্ঞাপনে ৩০টি ছবি",
-    "fr": "Vous avez atteint le maximum : 30 photos par annonce"
+    "en": "Maximum reached: 30 photos per ad",
+    "ur": "حد پوری ہو گئی: فی اشتہار 30 تصاویر",
+    "hi": "अधिकतम पहुँच गया: प्रति विज्ञापन 30 फ़ोटो",
+    "bn": "সর্বোচ্চ সীমা পৌঁছেছে: প্রতি বিজ্ঞাপনে 30টি ছবি",
+    "fr": "Maximum atteint : 30 photos par annonce"
   },
   "وصلت للحد الأقصى: 5 فيديوهات للإعلان": {
-    "en": "You reached the maximum: 5 videos per listing",
-    "ur": "آپ حد تک پہنچ گئے: فی اشتہار 5 ویڈیوز",
-    "hi": "आप अधिकतम तक पहुँच गए: प्रति विज्ञापन 5 वीडियो",
-    "bn": "আপনি সর্বোচ্চে পৌঁছেছেন: প্রতি বিজ্ঞাপনে ৫টি ভিডিও",
-    "fr": "Vous avez atteint le maximum : 5 vidéos par annonce"
+    "en": "Maximum reached: 5 videos per ad",
+    "ur": "حد پوری ہو گئی: فی اشتہار 5 ویڈیوز",
+    "hi": "अधिकतम पहुँच गया: प्रति विज्ञापन 5 वीडियो",
+    "bn": "সর্বোচ্চ সীমা পৌঁছেছে: প্রতি বিজ্ঞাপনে 5টি ভিডিও",
+    "fr": "Maximum atteint : 5 vidéos par annonce"
   },
   "الحد الأقصى 30 صورة — سيتم رفع ما يكفي فقط": {
-    "en": "Maximum 30 photos — only enough will be uploaded",
-    "ur": "زیادہ سے زیادہ 30 تصاویر — صرف کافی اپ لوڈ ہوں گی",
-    "hi": "अधिकतम 30 फ़ोटो — केवल पर्याप्त अपलोड होंगी",
-    "bn": "সর্বোচ্চ ৩০টি ছবি — শুধু প্রয়োজনীয় আপলোড হবে",
-    "fr": "Maximum 30 photos — seules les nécessaires seront téléversées"
+    "en": "Maximum 30 photos — only as many as fit will be uploaded",
+    "ur": "زیادہ سے زیادہ 30 تصاویر — صرف اتنی ہی اپ لوڈ ہوں گی جتنی ممکن ہوں",
+    "hi": "अधिकतम 30 फ़ोटो — केवल उतनी ही अपलोड होंगी जितनी संभव हों",
+    "bn": "সর্বোচ্চ 30টি ছবি — যতগুলো সম্ভব ততগুলোই আপলোড হবে",
+    "fr": "Maximum 30 photos — seules celles qui tiennent seront envoyées"
   },
   "الحد الأقصى 5 فيديوهات — سيتم رفع ما يكفي فقط": {
-    "en": "Maximum 5 videos — only enough will be uploaded",
-    "ur": "زیادہ سے زیادہ 5 ویڈیوز — صرف کافی اپ لوڈ ہوں گی",
-    "hi": "अधिकतम 5 वीडियो — केवल पर्याप्त अपलोड होंगे",
-    "bn": "সর্বোচ্চ ৫টি ভিডিও — শুধু প্রয়োজনীয় আপলোড হবে",
-    "fr": "Maximum 5 vidéos — seules les nécessaires seront téléversées"
+    "en": "Maximum 5 videos — only as many as fit will be uploaded",
+    "fr": "Maximum 5 vidéos — seules celles qui tiennent seront envoyées",
+    "ur": "زیادہ سے زیادہ 5 ویڈیوز — صرف اتنی ہی اپ لوڈ ہوں گی جتنی ممکن ہوں",
+    "hi": "अधिकतम 5 वीडियो — केवल उतने ही अपलोड होंगे जितने संभव हों",
+    "bn": "সর্বোচ্চ ৫টি ভিডিও — যতগুলো সম্ভব ততগুলোই আপলোড হবে"
   },
   "تعذرت معالجة الصورة على الجهاز لحذف بيانات الموقع منها، فتم إيقاف الإرسال حمايةً لخصوصيتك. حدّث التطبيق وحاول مجدداً.": {
     "en": "The photo could not be processed on-device to remove location data, so sending was stopped to protect your privacy. Update the app and try again.",
@@ -29903,298 +29903,347 @@
     "bn": "আলোচনার ধাপ",
     "fr": "Tours de négociation"
   },
-  "الحد الأقصى 5 فيديوهات — سيتم رفع ما يكفي فقط": {
-    "en": "Maximum 5 videos — only as many as fit will be uploaded",
-    "fr": "Maximum 5 vidéos — seules celles qui tiennent seront envoyées",
-    "ur": "زیادہ سے زیادہ 5 ویڈیوز — صرف اتنی ہی اپ لوڈ ہوں گی جتنی ممکن ہوں",
-    "hi": "अधिकतम 5 वीडियो — केवल उतने ही अपलोड होंगे जितने संभव हों",
-    "bn": "সর্বোচ্চ ৫টি ভিডিও — যতগুলো সম্ভব ততগুলোই আপলোড হবে"
+  "تم حفظ حالة العميل": {
+    "en": "Lead status saved",
+    "ur": "لیڈ کی حالت محفوظ ہو گئی",
+    "hi": "लीड स्थिति सहेजी गई",
+    "bn": "লিডের অবস্থা সংরক্ষিত হয়েছে",
+    "fr": "Statut du prospect enregistré"
   },
-  "أدخل سيارتك وقيمتها كما تقدّرها": {
-    "en": "Enter your car and its value as you estimate it",
-    "ur": "اپنی گاڑی اور اس کی اپنی اندازاً قیمت درج کریں",
-    "hi": "अपनी कार और उसका अनुमानित मूल्य दर्ज करें",
-    "bn": "আপনার গাড়ি ও এর আনুমানিক মূল্য লিখুন",
-    "fr": "Indiquez votre voiture et sa valeur estimée"
+  "تجديد جماعي مجاني": {
+    "en": "Free bulk renew",
+    "ur": "مفت بلک تجدید",
+    "hi": "मुफ़्त बल्क रिन्यू",
+    "bn": "ফ্রি বাল্ক রিনিউ",
+    "fr": "Renouvellement groupé gratuit"
   },
-  "تم إرسال طلب الاستبدال للبائع": {
-    "en": "Trade-in request sent to the seller",
-    "ur": "تبادلے کی درخواست بیچنے والے کو بھیج دی گئی",
-    "hi": "ट्रेड-इन अनुरोध विक्रेता को भेज दिया गया",
-    "bn": "ট্রেড-ইন অনুরোধ বিক্রেতার কাছে পাঠানো হয়েছে",
-    "fr": "Demande de reprise envoyée au vendeur"
+  "متخطى": {
+    "en": "Skipped",
+    "ur": "چھوڑا گیا",
+    "hi": "छोड़ा गया",
+    "bn": "বাদ দেওয়া হয়েছে",
+    "fr": "Ignoré"
   },
-  "تعذر إرسال طلب الاستبدال": {
-    "en": "Could not send the trade-in request",
-    "ur": "تبادلے کی درخواست نہیں بھیجی جا سکی",
-    "hi": "ट्रेड-इन अनुरोध नहीं भेजा जा सका",
-    "bn": "ট্রেড-ইন অনুরোধ পাঠানো যায়নি",
-    "fr": "Impossible d'envoyer la demande de reprise"
+  "أُرسلت الدعوة — لا صلاحية قبل قبول العضو": {
+    "en": "Invitation sent — no access before the member accepts",
+    "ur": "دعوت بھیج دی گئی — رکن کے قبول کرنے سے پہلے کوئی رسائی نہیں",
+    "hi": "आमंत्रण भेजा गया — सदस्य के स्वीकार करने से पहले कोई पहुँच नहीं",
+    "bn": "আমন্ত্রণ পাঠানো হয়েছে — সদস্য গ্রহণ করার আগে কোনো অ্যাক্সেস নেই",
+    "fr": "Invitation envoyée — aucun accès avant l'acceptation du membre"
   },
-  "استبدل سيارتك": {
-    "en": "Trade in your car",
-    "ur": "اپنی گاڑی تبدیل کریں",
-    "hi": "अपनी कार ट्रेड-इन करें",
-    "bn": "আপনার গাড়ি ট্রেড-ইন করুন",
-    "fr": "Faites reprendre votre voiture"
+  "أُلغيت العضوية وقُطع الوصول فورًا": {
+    "en": "Membership revoked and access cut immediately",
+    "ur": "رکنیت منسوخ اور رسائی فوراً ختم",
+    "hi": "सदस्यता रद्द और पहुँच तुरंत बंद",
+    "bn": "সদস্যপদ বাতিল এবং অ্যাক্সেস तुरंत বন্ধ",
+    "fr": "Adhésion révoquée et accès coupé immédiatement"
   },
-  "اعرض سيارتك الحالية كجزء من الثمن. القيمة كما تصرّح بها أنت، والتقييم النهائي عند المعاينة.": {
-    "en": "Offer your current car as part of the price. The value is as you state it; final valuation is on inspection.",
-    "ur": "اپنی موجودہ گاڑی قیمت کے حصے کے طور پر پیش کریں۔ قیمت وہی ہے جو آپ بتائیں؛ حتمی جانچ معائنے پر ہوگی۔",
-    "hi": "अपनी मौजूदा कार कीमत के हिस्से के रूप में पेश करें। मूल्य वही है जो आप बताएँ; अंतिम मूल्यांकन निरीक्षण पर होगा।",
-    "bn": "আপনার বর্তমান গাড়িটি দামের অংশ হিসেবে প্রস্তাব করুন। মূল্য আপনার জানানো অনুযায়ী; চূড়ান্ত মূল্যায়ন পরিদর্শনের সময় হবে।",
-    "fr": "Proposez votre voiture actuelle en partie du prix. La valeur est celle que vous déclarez ; l'évaluation finale se fera lors de l'inspection."
+  "قُبلت الدعوة": {
+    "en": "Invitation accepted",
+    "ur": "دعوت قبول ہو گئی",
+    "hi": "आमंत्रण स्वीकार किया गया",
+    "bn": "আমন্ত্রণ গ্রহণ করা হয়েছে",
+    "fr": "Invitation acceptée"
   },
-  "طلب استبدال": {
-    "en": "Trade-in request",
-    "ur": "تبادلے کی درخواست",
-    "hi": "ट्रेड-इन अनुरोध",
-    "bn": "ট্রেড-ইন অনুরোধ",
-    "fr": "Demande de reprise"
+  "العملاء المحتملون لكل إعلان": {
+    "en": "Leads for each listing",
+    "ur": "ہر اشتہار کے لیڈز",
+    "hi": "प्रत्येक विज्ञापन के लीड",
+    "bn": "প্রতিটি বিজ্ঞাপনের লিড",
+    "fr": "Prospects pour chaque annonce"
   },
-  "سيارتك الحالية (الماركة والموديل والسنة)": {
-    "en": "Your current car (make, model and year)",
-    "ur": "آپ کی موجودہ گاڑی (میک، ماڈل اور سال)",
-    "hi": "आपकी मौजूदा कार (मेक, मॉडल और वर्ष)",
-    "bn": "আপনার বর্তমান গাড়ি (মেক, মডেল ও বছর)",
-    "fr": "Votre voiture actuelle (marque, modèle et année)"
+  "لا عملاء محتملين بعد": {
+    "en": "No leads yet",
+    "ur": "ابھی کوئی لیڈ نہیں",
+    "hi": "अभी कोई लीड नहीं",
+    "bn": "এখনও কোনো লিড নেই",
+    "fr": "Aucun prospect pour le moment"
   },
-  "القيمة التي تقدّرها لسيارتك": {
-    "en": "The value you estimate for your car",
-    "ur": "آپ کی گاڑی کی اندازاً قیمت",
-    "hi": "आपकी कार का अनुमानित मूल्य",
-    "bn": "আপনার গাড়ির আনুমানিক মূল্য",
-    "fr": "La valeur que vous estimez pour votre voiture"
+  "غير مقروء": {
+    "en": "unread",
+    "ur": "غیر پڑھا",
+    "hi": "अपठित",
+    "bn": "অপঠিত",
+    "fr": "non lu"
   },
-  "رسالة اختيارية للبائع": {
-    "en": "Optional message to the seller",
-    "ur": "بیچنے والے کے لیے اختیاری پیغام",
-    "hi": "विक्रेता के लिए वैकल्पिक संदेश",
-    "bn": "বিক্রেতার জন্য ঐচ্ছিক বার্তা",
-    "fr": "Message facultatif au vendeur"
+  "حالة العميل": {
+    "en": "Lead status",
+    "ur": "لیڈ کی حالت",
+    "hi": "लीड स्थिति",
+    "bn": "লিডের অবস্থা",
+    "fr": "Statut du prospect"
   },
-  "إرسال طلب الاستبدال": {
-    "en": "Send trade-in request",
-    "ur": "تبادلے کی درخواست بھیجیں",
-    "hi": "ट्रेड-इन अनुरोध भेजें",
-    "bn": "ট্রেড-ইন অনুরোধ পাঠান",
-    "fr": "Envoyer la demande de reprise"
+  "تحويل البيع ومقارنة الفترات": {
+    "en": "Sales conversion and period comparison",
+    "ur": "فروخت تبدیلی اور مدت کا موازنہ",
+    "hi": "बिक्री रूपांतरण और अवधि तुलना",
+    "bn": "বিক্রয় রূপান্তর ও সময়কাল তুলনা",
+    "fr": "Conversion des ventes et comparaison des périodes"
   },
-  "الفرق التقديري": {
-    "en": "Estimated difference",
-    "ur": "اندازاً فرق",
-    "hi": "अनुमानित अंतर",
-    "bn": "আনুমানিক পার্থক্য",
-    "fr": "Différence estimée"
+  "عينة صغيرة": {
+    "en": "small sample",
+    "ur": "چھوٹا نمونہ",
+    "hi": "छोटा नमूना",
+    "bn": "ছোট নমুনা",
+    "fr": "petit échantillon"
   },
-  "سيتواصل معك البائع إن قبل العرض مبدئياً.": {
-    "en": "The seller will contact you if they provisionally accept the offer.",
-    "ur": "اگر بیچنے والا پیشکش ابتدائی طور پر قبول کرے تو آپ سے رابطہ کرے گا۔",
-    "hi": "यदि विक्रेता प्रस्ताव अस्थायी रूप से स्वीकार करे तो आपसे संपर्क करेगा।",
-    "bn": "বিক্রেতা প্রস্তাবটি প্রাথমিকভাবে গ্রহণ করলে আপনার সঙ্গে যোগাযোগ করবেন।",
-    "fr": "Le vendeur vous contactera s'il accepte l'offre à titre provisoire."
+  "جودة الإعلانات ونصائح التحسين": {
+    "en": "Listing quality and improvement tips",
+    "ur": "اشتہار کا معیار اور بہتری کے مشورے",
+    "hi": "विज्ञापन गुणवत्ता और सुधार सुझाव",
+    "bn": "বিজ্ঞাপনের মান ও উন্নতির পরামর্শ",
+    "fr": "Qualité des annonces et conseils d'amélioration"
   },
-  "أدخل اسم الشركة": {
-    "en": "Enter the company name",
-    "ur": "کمپنی کا نام درج کریں",
-    "hi": "कंपनी का नाम दर्ज करें",
-    "bn": "কোম্পানির নাম লিখুন",
-    "fr": "Saisissez le nom de l'entreprise"
+  "تجديد جماعي مجاني للمستحق": {
+    "en": "Free bulk renew of due listings",
+    "ur": "واجب الادا اشتہارات کی مفت بلک تجدید",
+    "hi": "देय विज्ञापनों का मुफ़्त बल्क रिन्यू",
+    "bn": "যোগ্য বিজ্ঞাপনের ফ্রি বাল্ক রিনিউ",
+    "fr": "Renouvellement groupé gratuit des annonces dues"
   },
-  "تم حفظ ملف صاحب العمل": {
-    "en": "Employer profile saved",
-    "ur": "آجر کا پروفائل محفوظ ہو گیا",
-    "hi": "नियोक्ता प्रोफ़ाइल सहेजी गई",
-    "bn": "নিয়োগকর্তার প্রোফাইল সংরক্ষিত হয়েছে",
-    "fr": "Profil employeur enregistré"
+  "جدولة تجديد غدًا": {
+    "en": "Schedule renew tomorrow",
+    "ur": "کل تجدید شیڈول کریں",
+    "hi": "कल रिन्यू शेड्यूल करें",
+    "bn": "আগামীকাল রিনিউ নির্ধারণ করুন",
+    "fr": "Programmer le renouvellement demain"
   },
-  "تعذر حفظ ملف صاحب العمل": {
-    "en": "Could not save the employer profile",
-    "ur": "آجر کا پروفائل محفوظ نہیں ہو سکا",
-    "hi": "नियोक्ता प्रोफ़ाइल सहेजी नहीं जा सकी",
-    "bn": "নিয়োগকর্তার প্রোফাইল সংরক্ষণ করা যায়নি",
-    "fr": "Impossible d'enregistrer le profil employeur"
+  "التجديد مجاني للجميع مرة كل 24 ساعة لكل إعلان؛ الجماعي بحد عدالة 50 في المرة والأقدم أولًا": {
+    "en": "Renew is free for everyone once per 24 hours per listing; bulk is capped fairly at 50 at a time, oldest first",
+    "ur": "تجدید سب کے لیے ہر اشتہار پر 24 گھنٹے میں ایک بار مفت ہے؛ بلک حد 50 ہے، پرانا پہلے",
+    "hi": "रिन्यू सभी के लिए प्रति विज्ञापन 24 घंटे में एक बार मुफ़्त है; बल्क सीमा 50 है, सबसे पुराना पहले",
+    "bn": "রিনিউ সবার জন্য প্রতি বিজ্ঞাপনে 24 ঘণ্টায় একবার ফ্রি; বাল্ক সীমা 50, সবচেয়ে পুরনো আগে",
+    "fr": "Le renouvellement est gratuit pour tous, une fois par 24 h par annonce ; le groupé est limité à 50, les plus anciennes d’abord"
   },
-  "حذف ملف صاحب العمل؟ لن تُحذف إعلانات الوظائف المنشورة.": {
-    "en": "Delete the employer profile? Published job ads will not be deleted.",
-    "ur": "آجر کا پروفائل حذف کریں؟ شائع شدہ ملازمت کے اشتہارات حذف نہیں ہوں گے۔",
-    "hi": "नियोक्ता प्रोफ़ाइल हटाएँ? प्रकाशित नौकरी विज्ञापन नहीं हटाए जाएँगे।",
-    "bn": "নিয়োগকর্তার প্রোফাইল মুছবেন? প্রকাশিত চাকরির বিজ্ঞাপন মুছবে না।",
-    "fr": "Supprimer le profil employeur ? Les offres d'emploi publiées ne seront pas supprimées."
+  "فريق المتجر المجاني": {
+    "en": "Free store team",
+    "ur": "مفت اسٹور ٹیم",
+    "hi": "मुफ़्त स्टोर टीम",
+    "bn": "ফ্রি স্টোর টিম",
+    "fr": "Équipe de boutique gratuite"
   },
-  "تم حذف ملف صاحب العمل": {
-    "en": "Employer profile deleted",
-    "ur": "آجر کا پروفائل حذف ہو گیا",
-    "hi": "नियोक्ता प्रोफ़ाइल हटा दी गई",
-    "bn": "নিয়োগকর্তার প্রোফাইল মুছে ফেলা হয়েছে",
-    "fr": "Profil employeur supprimé"
+  "دعوة من": {
+    "en": "Invitation from",
+    "ur": "دعوت از",
+    "hi": "आमंत्रण",
+    "bn": "আমন্ত্রণ",
+    "fr": "Invitation de"
   },
-  "تعذر حذف ملف صاحب العمل": {
-    "en": "Could not delete the employer profile",
-    "ur": "آجر کا پروفائل حذف نہیں ہو سکا",
-    "hi": "नियोक्ता प्रोफ़ाइल हटाई नहीं जा सकी",
-    "bn": "নিয়োগকর্তার প্রোফাইল মোছা যায়নি",
-    "fr": "Impossible de supprimer le profil employeur"
+  "إلغاء العضوية": {
+    "en": "Revoke membership",
+    "ur": "رکنیت منسوخ کریں",
+    "hi": "सदस्यता रद्द करें",
+    "bn": "সদস্যপদ বাতিল করুন",
+    "fr": "Révoquer l'adhésion"
   },
-  "ملف صاحب العمل": {
-    "en": "Employer profile",
-    "ur": "آجر کا پروفائل",
-    "hi": "नियोक्ता प्रोफ़ाइल",
-    "bn": "নিয়োগকর্তার প্রোফাইল",
-    "fr": "Profil employeur"
+  "معرف العضو": {
+    "en": "Member ID",
+    "ur": "رکن کی شناخت",
+    "hi": "सदस्य आईडी",
+    "bn": "সদস্য আইডি",
+    "fr": "ID du membre"
   },
-  "بطاقة شركتك كما تعلنها أنت، وتظهر مع إعلانات الوظائف. الحفظ لا يعني توثيقاً من المنصة.": {
-    "en": "Your company card as you present it, shown with job ads. Saving does not mean verification by the platform.",
-    "ur": "آپ کی کمپنی کا کارڈ جیسا آپ پیش کریں، ملازمت کے اشتہارات کے ساتھ ظاہر ہوگا۔ محفوظ کرنا پلیٹ فارم کی تصدیق نہیں ہے۔",
-    "hi": "आपकी कंपनी का कार्ड जैसा आप प्रस्तुत करें, नौकरी विज्ञापनों के साथ दिखेगा। सहेजने का मतलब प्लेटफ़ॉर्म द्वारा सत्यापन नहीं है।",
-    "bn": "আপনার কোম্পানির কার্ড যেমন আপনি উপস্থাপন করেন, চাকরির বিজ্ঞাপনের সঙ্গে দেখাবে। সংরক্ষণ মানে প্ল্যাটফর্মের যাচাই নয়।",
-    "fr": "La carte de votre entreprise telle que vous la présentez, affichée avec les offres d'emploi. L'enregistrement ne vaut pas vérification par la plateforme."
+  "مدير": {
+    "en": "Manager",
+    "ur": "مینیجر",
+    "hi": "प्रबंधक",
+    "bn": "ম্যানেজার",
+    "fr": "Gestionnaire"
   },
-  "نبذة عن الشركة": {
-    "en": "About the company",
-    "ur": "کمپنی کے بارے میں",
-    "hi": "कंपनी के बारे में",
-    "bn": "কোম্পানি সম্পর্কে",
-    "fr": "À propos de l'entreprise"
+  "محرر": {
+    "en": "Editor",
+    "ur": "ایڈیٹر",
+    "hi": "संपादक",
+    "bn": "সম্পাদক",
+    "fr": "Éditeur"
   },
-  "حفظ الملف": {
-    "en": "Save profile",
-    "ur": "پروفائل محفوظ کریں",
-    "hi": "प्रोफ़ाइल सहेजें",
-    "bn": "প্রোফাইল সংরক্ষণ করুন",
-    "fr": "Enregistrer le profil"
+  "ردود": {
+    "en": "Responder",
+    "ur": "جواب دہندہ",
+    "hi": "उत्तरदाता",
+    "bn": "উত্তরদাতা",
+    "fr": "Répondeur"
   },
-  "الإعلانات المحذوفة قابلة للاستعادة خلال 30 يوماً من الحذف، ثم تُحذف نهائياً مع وسائطها.": {
-    "en": "Deleted ads can be restored within 30 days of deletion, then are permanently deleted with their media.",
-    "ur": "حذف شدہ اشتہارات حذف کے 30 دن کے اندر بحال ہو سکتے ہیں، پھر میڈیا سمیت مستقل حذف ہو جاتے ہیں۔",
-    "hi": "हटाए गए विज्ञापन हटाने के 30 दिनों के भीतर बहाल हो सकते हैं, फिर मीडिया सहित स्थायी रूप से हट जाते हैं।",
-    "bn": "মুছে ফেলা বিজ্ঞাপন মোছার 30 দিনের মধ্যে পুনরুদ্ধার করা যায়, তারপর মিডিয়াসহ স্থায়ীভাবে মুছে যায়।",
-    "fr": "Les annonces supprimées peuvent être restaurées sous 30 jours, puis sont définitivement supprimées avec leurs médias."
+  "دعوة مجانية": {
+    "en": "Free invitation",
+    "ur": "مفت دعوت",
+    "hi": "मुफ़्त आमंत्रण",
+    "bn": "ফ্রি আমন্ত্রণ",
+    "fr": "Invitation gratuite"
   },
-  "استعادة من الأرشيف": {
-    "en": "Restore from archive",
-    "ur": "آرکائیو سے بحال کریں",
-    "hi": "अभिलेखागार से बहाल करें",
-    "bn": "আর্কাইভ থেকে পুনরুদ্ধার করুন",
-    "fr": "Restaurer depuis les archives"
+  "إعدادات المتجر وحذف الإعلانات وإدارة الفريق للمالك فقط؛ كل إجراء فريق مسجل في سجل تدقيق": {
+    "en": "Store settings, listing deletion and team management are owner-only; every team action is audit-logged",
+    "ur": "اسٹور سیٹنگز، اشتہار حذف اور ٹیم انتظام صرف مالک کے لیے؛ ہر ٹیم عمل آڈٹ میں درج ہے",
+    "hi": "स्टोर सेटिंग, विज्ञापन हटाना और टीम प्रबंधन केवल मालिक के लिए; हर टीम कार्रवाई ऑडिट में दर्ज है",
+    "bn": "স্টোর সেটিংস, বিজ্ঞাপন মুছে ফেলা ও টিম ব্যবস্থাপনা শুধু মালিকের; প্রতিটি টিম কাজ অডিটে রেকর্ড হয়",
+    "fr": "Les réglages de la boutique, la suppression d'annonces et la gestion d'équipe sont réservés au propriétaire ; chaque action est journalisée"
   },
-  "استعادة الإعلان": {
-    "en": "Restore ad",
-    "ur": "اشتہار بحال کریں",
-    "hi": "विज्ञापन बहाल करें",
-    "bn": "বিজ্ঞাপন পুনরুদ্ধার করুন",
-    "fr": "Restaurer l'annonce"
+  "رابط المتجر ورمز QR": {
+    "en": "Store link and QR code",
+    "ur": "اسٹور لنک اور QR کوڈ",
+    "hi": "स्टोर लिंक और QR कोड",
+    "bn": "স্টোর লিংক ও QR কোড",
+    "fr": "Lien de la boutique et code QR"
   },
-  "أرشفة": {
+  "نُسخ رابط المتجر": {
+    "en": "Store link copied",
+    "ur": "اسٹور لنک نقل ہو گیا",
+    "hi": "स्टोर लिंक कॉपी हुआ",
+    "bn": "স্টোর লিংক কপি হয়েছে",
+    "fr": "Lien de la boutique copié"
+  },
+  "نسخ الرابط": {
+    "en": "Copy link",
+    "ur": "لنک نقل کریں",
+    "hi": "लिंक कॉपी करें",
+    "bn": "লিংক কপি করুন",
+    "fr": "Copier le lien"
+  },
+  "الملف أكبر من الحد — قسّمه إلى 200 صف في المرة": {
+    "en": "File is over the limit — split it into 200 rows at a time",
+    "ur": "فائل حد سے بڑی ہے — اسے 200 قطاروں میں تقسیم کریں",
+    "hi": "फ़ाइल सीमा से बड़ी है — इसे 200 पंक्तियों में बाँटें",
+    "bn": "ফাইল সীমার বেশি — 200 সারিতে ভাগ করুন",
+    "fr": "Fichier trop grand — divisez-le en lots de 200 lignes"
+  },
+  "رفع ملف CSV": {
+    "en": "Upload CSV file",
+    "ur": "CSV فائل اپ لوڈ کریں",
+    "hi": "CSV फ़ाइल अपलोड करें",
+    "bn": "CSV ফাইল আপলোড করুন",
+    "fr": "Téléverser un fichier CSV"
+  },
+  "تنزيل قالب CSV": {
+    "en": "Download CSV template",
+    "ur": "CSV ٹیمپلیٹ ڈاؤن لوڈ کریں",
+    "hi": "CSV टेम्पलेट डाउनलोड करें",
+    "bn": "CSV টেমপ্লেট ডাউনলোড করুন",
+    "fr": "Télécharger le modèle CSV"
+  },
+  "تنزيل تقرير الأخطاء": {
+    "en": "Download error report",
+    "ur": "غلطی رپورٹ ڈاؤن لوڈ کریں",
+    "hi": "त्रुटि रिपोर्ट डाउनलोड करें",
+    "bn": "ত্রুটি রিপোর্ট ডাউনলোড করুন",
+    "fr": "Télécharger le rapport d'erreurs"
+  },
+  "حتى 200 صف في المرة؛ صور الاستيراد روابط HTTPS وتظهر بعد إشراف الإعلان": {
+    "en": "Up to 200 rows at a time; import images are HTTPS links shown after listing moderation",
+    "ur": "ایک بار میں 200 قطاریں؛ درآمدی تصاویر HTTPS لنک ہیں اور اشتہار کی منظوری کے بعد نظر آتی ہیں",
+    "hi": "एक बार में 200 पंक्तियाँ; आयात छवियाँ HTTPS लिंक हैं और विज्ञापन अनुमोदन के बाद दिखती हैं",
+    "bn": "একবারে 200 সারি; আমদানি ছবি HTTPS লিংক এবং বিজ্ঞাপন অনুমোদনের পর দেখায়",
+    "fr": "Jusqu'à 200 lignes à la fois ; les images importées sont des liens HTTPS affichés après modération"
+  },
+  "شارك المتجر": {
+    "en": "Share the store",
+    "ur": "اسٹور شیئر کریں",
+    "hi": "स्टोर साझा करें",
+    "bn": "স্টোর শেয়ার করুন",
+    "fr": "Partager la boutique"
+  },
+  "مشاركة / نسخ الرابط": {
+    "en": "Share / copy link",
+    "ur": "شیئر / لنک نقل کریں",
+    "hi": "साझा / लिंक कॉपी करें",
+    "bn": "শেয়ার / লিংক কপি করুন",
+    "fr": "Partager / copier le lien"
+  },
+  "كشف تواصل": {
+    "en": "Contact reveal",
+    "ur": "رابطہ ظاہر",
+    "hi": "संपर्क प्रकटीकरण",
+    "bn": "যোগাযোগ প্রকাশ",
+    "fr": "Révélation de contact"
+  },
+  "استبدال": {
+    "en": "Trade-in",
+    "ur": "تبادلہ",
+    "hi": "ट्रेड-इन",
+    "bn": "ট্রেড-ইন",
+    "fr": "Reprise"
+  },
+  "تم التواصل": {
+    "en": "Contacted",
+    "ur": "رابطہ ہو گیا",
+    "hi": "संपर्क किया गया",
+    "bn": "যোগাযোগ হয়েছে",
+    "fr": "Contacté"
+  },
+  "جاد": {
+    "en": "Qualified",
+    "ur": "سنجیدہ",
+    "hi": "योग्य",
+    "bn": "যোগ্য",
+    "fr": "Qualifié"
+  },
+  "مزعج": {
+    "en": "Spam",
+    "ur": "اسپام",
+    "hi": "स्पैम",
+    "bn": "স্প্যাম",
+    "fr": "Spam"
+  },
+  "عروض": {
+    "en": "Offers",
+    "ur": "پیشکشیں",
+    "hi": "प्रस्ताव",
+    "bn": "অফার",
+    "fr": "Offres"
+  },
+  "صفقات مؤكدة": {
+    "en": "Confirmed deals",
+    "ur": "تصدیق شدہ سودے",
+    "hi": "पुष्ट सौदे",
+    "bn": "নিশ্চিত লেনদেন",
+    "fr": "Transactions confirmées"
+  },
+  "تم التجديد الجماعي المجاني للمستحق": {
+    "en": "Due listings bulk-renewed for free",
+    "ur": "واجب الادا اشتہارات مفت بلک تجدید ہو گئے",
+    "hi": "देय विज्ञापन मुफ़्त बल्क रिन्यू हुए",
+    "bn": "যোগ্য বিজ্ঞাপন ফ্রি বাল্ক রিনিউ হয়েছে",
+    "fr": "Annonces dues renouvelées gratuitement en groupe"
+  },
+  "جُدول التجديد": {
+    "en": "Renew scheduled",
+    "ur": "تجدید شیڈول ہو گئی",
+    "hi": "रिन्यू शेड्यूल हुआ",
+    "bn": "রিনিউ নির্ধারিত হয়েছে",
+    "fr": "Renouvellement programmé"
+  },
+  "اسم الشركة": {
+    "en": "Company name",
+    "fr": "Nom de l'entreprise",
+    "ur": "کمپنی کا نام",
+    "hi": "कंपनी का नाम",
+    "bn": "কোম্পানির নাম"
+  },
+  "القطاع": {
+    "en": "Sector",
+    "fr": "Secteur",
+    "ur": "شعبہ",
+    "hi": "क्षेत्र",
+    "bn": "খাত"
+  },
+  "نوع جهة التوظيف": {
+    "en": "Employer type",
+    "fr": "Type d'employeur",
+    "ur": "آجر کی قسم",
+    "hi": "नियोक्ता का प्रकार",
+    "bn": "নিয়োগকর্তার ধরন"
+  },
+  "الأرشيف": {
     "en": "Archive",
-    "ur": "آرکائیو کریں",
-    "hi": "अभिलेखित करें",
-    "bn": "আর্কাইভ করুন",
-    "fr": "Archiver"
+    "fr": "Archives",
+    "ur": "آرکائیو",
+    "hi": "अभिलेखागार",
+    "bn": "আর্কাইভ"
   },
-  "نسخ الإعلان": {
-    "en": "Duplicate ad",
-    "ur": "اشتہار کی نقل بنائیں",
-    "hi": "विज्ञापन की प्रति बनाएँ",
-    "bn": "বিজ্ঞাপনের অনুলিপি তৈরি করুন",
-    "fr": "Dupliquer l'annonce"
-  },
-  "قابل للاستعادة حتى": {
-    "en": "Restorable until",
-    "ur": "بحالی ممکن ہے، آخری تاریخ",
-    "hi": "बहाल किया जा सकता है, अंतिम तिथि",
-    "bn": "পুনরুদ্ধারযোগ্য, শেষ তারিখ",
-    "fr": "Restaurable jusqu'au"
-  },
-  "ماذا تريد أن تفعل بهذا الإعلان؟ الحذف قابل للاستعادة خلال 30 يوماً من إعلاناتي.": {
-    "en": "What do you want to do with this ad? Deletion can be undone within 30 days from My Ads.",
-    "ur": "اس اشتہار کے ساتھ کیا کرنا چاہتے ہیں؟ حذف میرے اشتہارات سے 30 دن کے اندر واپس ہو سکتا ہے۔",
-    "hi": "इस विज्ञापन के साथ क्या करना चाहते हैं? हटाना मेरे विज्ञापनों से 30 दिनों के भीतर वापस हो सकता है।",
-    "bn": "এই বিজ্ঞাপনটি দিয়ে কী করতে চান? আমার বিজ্ঞাপন থেকে 30 দিনের মধ্যে মোছা ফেরানো যায়।",
-    "fr": "Que voulez-vous faire de cette annonce ? La suppression peut être annulée sous 30 jours depuis Mes annonces."
-  },
-  "استعادة الإعلان من الأرشيف؟ قد يعود للمراجعة قبل الظهور.": {
-    "en": "Restore the ad from the archive? It may go back to review before appearing.",
-    "ur": "اشتہار آرکائیو سے بحال کریں؟ ظاہر ہونے سے پہلے دوبارہ جائزے میں جا سکتا ہے۔",
-    "hi": "विज्ञापन अभिलेखागार से बहाल करें? दिखने से पहले फिर समीक्षा में जा सकता है।",
-    "bn": "বিজ্ঞাপনটি আর্কাইভ থেকে পুনরুদ্ধার করবেন? দেখানোর আগে আবার পর্যালোচনায় যেতে পারে।",
-    "fr": "Restaurer l'annonce depuis les archives ? Elle peut repasser en révision avant d'apparaître."
-  },
-  "أرشفة الإعلان؟ سيختفي من القوائم ويمكنك استعادته أي وقت.": {
-    "en": "Archive the ad? It will disappear from listings and you can restore it anytime.",
-    "ur": "اشتہار آرکائیو کریں؟ فہرستوں سے غائب ہو جائے گا اور آپ کسی وقت بحال کر سکتے ہیں۔",
-    "hi": "विज्ञापन अभिलेखित करें? यह सूचियों से गायब हो जाएगा और आप कभी भी बहाल कर सकते हैं।",
-    "bn": "বিজ্ঞাপনটি আর্কাইভ করবেন? তালিকা থেকে অদৃশ্য হবে এবং যেকোনো সময় পুনরুদ্ধার করতে পারবেন।",
-    "fr": "Archiver l'annonce ? Elle disparaîtra des listes et vous pourrez la restaurer à tout moment."
-  },
-  "تمت استعادة الإعلان": {
-    "en": "Ad restored",
-    "ur": "اشتہار بحال ہو گیا",
-    "hi": "विज्ञापन बहाल हो गया",
-    "bn": "বিজ্ঞাপন পুনরুদ্ধার হয়েছে",
-    "fr": "Annonce restaurée"
-  },
-  "تمت أرشفة الإعلان": {
-    "en": "Ad archived",
-    "ur": "اشتہار آرکائیو ہو گیا",
-    "hi": "विज्ञापन अभिलेखित हो गया",
-    "bn": "বিজ্ঞাপন আর্কাইভ হয়েছে",
-    "fr": "Annonce archivée"
-  },
-  "نسخ الإعلان كإعلان جديد؟ سيمر النسخ بالمراجعة قبل النشر.": {
-    "en": "Duplicate the ad as a new ad? The copy will go through review before publishing.",
-    "ur": "اشتہار کی نقل نئے اشتہار کے طور پر بنائیں؟ نقل اشاعت سے پہلے جائزے سے گزرے گی۔",
-    "hi": "विज्ञापन की प्रति नए विज्ञापन के रूप में बनाएँ? प्रति प्रकाशन से पहले समीक्षा से गुज़रेगी।",
-    "bn": "বিজ্ঞাপনটি নতুন বিজ্ঞাপন হিসেবে অনুলিপি করবেন? অনুলিপিটি প্রকাশের আগে পর্যালোচনার মধ্য দিয়ে যাবে।",
-    "fr": "Dupliquer l'annonce comme nouvelle annonce ? La copie passera en révision avant publication."
-  },
-  "تم نسخ الإعلان وهو قيد المراجعة": {
-    "en": "Ad duplicated and under review",
-    "ur": "اشتہار کی نقل بن گئی اور جائزے میں ہے",
-    "hi": "विज्ञापन की प्रति बन गई है और समीक्षा में है",
-    "bn": "বিজ্ঞাপনের অনুলিপি তৈরি হয়েছে এবং পর্যালোচনায় আছে",
-    "fr": "Annonce dupliquée, en cours de révision"
-  },
-  "تعذر نسخ الإعلان": {
-    "en": "Could not duplicate the ad",
-    "ur": "اشتہار کی نقل نہیں بن سکی",
-    "hi": "विज्ञापन की प्रति नहीं बन सकी",
-    "bn": "বিজ্ঞাপনের অনুলিপি তৈরি করা যায়নি",
-    "fr": "Impossible de dupliquer l'annonce"
-  },
-  "تعليق سابق": {
-    "en": "Previous comment",
-    "ur": "پچھلا تبصرہ",
-    "hi": "पिछली टिप्पणी",
-    "bn": "আগের মন্তব্য",
-    "fr": "Commentaire précédent"
-  },
-  "تحميل المزيد من التعليقات": {
-    "en": "Load more comments",
-    "ur": "مزید تبصرے لوڈ کریں",
-    "hi": "और टिप्पणियाँ लोड करें",
-    "bn": "আরও মন্তব্য লোড করুন",
-    "fr": "Charger plus de commentaires"
-  },
-  "وصلت للحد الأقصى: 30 صورة للإعلان": {
-    "en": "Maximum reached: 30 photos per ad",
-    "ur": "حد پوری ہو گئی: فی اشتہار 30 تصاویر",
-    "hi": "अधिकतम पहुँच गया: प्रति विज्ञापन 30 फ़ोटो",
-    "bn": "সর্বোচ্চ সীমা পৌঁছেছে: প্রতি বিজ্ঞাপনে 30টি ছবি",
-    "fr": "Maximum atteint : 30 photos par annonce"
-  },
-  "وصلت للحد الأقصى: 5 فيديوهات للإعلان": {
-    "en": "Maximum reached: 5 videos per ad",
-    "ur": "حد پوری ہو گئی: فی اشتہار 5 ویڈیوز",
-    "hi": "अधिकतम पहुँच गया: प्रति विज्ञापन 5 वीडियो",
-    "bn": "সর্বোচ্চ সীমা পৌঁছেছে: প্রতি বিজ্ঞাপনে 5টি ভিডিও",
-    "fr": "Maximum atteint : 5 vidéos par annonce"
-  },
-  "الحد الأقصى 30 صورة — سيتم رفع ما يكفي فقط": {
-    "en": "Maximum 30 photos — only as many as fit will be uploaded",
-    "ur": "زیادہ سے زیادہ 30 تصاویر — صرف اتنی ہی اپ لوڈ ہوں گی جتنی ممکن ہوں",
-    "hi": "अधिकतम 30 फ़ोटो — केवल उतनी ही अपलोड होंगी जितनी संभव हों",
-    "bn": "সর্বোচ্চ 30টি ছবি — যতগুলো সম্ভব ততগুলোই আপলোড হবে",
-    "fr": "Maximum 30 photos — seules celles qui tiennent seront envoyées"
+  "المحذوفة": {
+    "en": "Deleted",
+    "fr": "Supprimées",
+    "ur": "حذف شدہ",
+    "hi": "हटाए गए",
+    "bn": "মুছে ফেলা"
   }
 }

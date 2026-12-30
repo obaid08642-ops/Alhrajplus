@@ -106,11 +106,15 @@ S18 therefore takes `0063_s18_offers_complete.sql`
 (renumbered from 0064 in merge order after S17).
 S19 therefore takes `0064_s19_reels_map.sql`
 (renumbered from 0065 in merge order after S18).
-The next free number is `0065`; claim it only after checking
+S20 therefore takes `0065_s20_seller_dashboard.sql`
+(renumbered from 0066 in merge order after S19 merged as #715).
+The next free number is `0066`; claim it only after checking
 open PR file lists. Apply 0051, then 0052, then 0053, then
 0054, then 0055, then 0056, then 0057, then 0058, then 0059,
-then 0060, then 0061, then 0062, then 0063, then 0064 in
-lexical order before deploying code that reads them.
+then 0060, then 0061, then 0062, then 0063, then 0064, then
+0065 in lexical order before deploying code that reads them;
+pre-migration S20 code paths fail soft or answer
+`s20_migration_required`, never fabricate analytics.
 
 **Warning -- 0062 is not idempotent:** its KW/BH/OM minor-unit
 x10 scaling must run exactly once, in a single maintenance step

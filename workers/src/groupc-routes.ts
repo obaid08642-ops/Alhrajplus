@@ -69,7 +69,6 @@ import {
   phoneModels,
   phoneVariants,
   priceBadge,
-  qualityScore,
   renderAutoReply,
   responseTimeSummary,
   suggestCategory,
@@ -83,6 +82,7 @@ import {
   type BulkRow,
   type LocationRow,
 } from './groupc.mjs';
+import { listingQuality, QUALITY_TIP_AR } from './s20-seller.mjs';
 
 interface UserRow {
   id: string; country_code: string; display_name: string;
@@ -660,6 +660,29 @@ async function prepareBulkRows(
   return { rows, preview };
 }
 
+// S20: persist every import run with its per-row error report so
+// web/mobile can re-download it (GET /api/seller/import-runs/{id}/
+// report). Fail-soft pre-0065: the import itself never breaks.
+async function persistImportRun(
+  actor: Actor, mode: 'preview' | 'commit',
+  report: Record<string, unknown>[],
+  counts: { total: number; valid: number; invalid: number;
+    created: number; updated: number; deleted: number; rejected: number },
+): Promise<string | null> {
+  try {
+    const id = crypto.randomUUID();
+    const inserted = await actor.db.prepare(
+      'INSERT INTO seller_import_runs (id, country_code, seller_id, mode, ' +
+      'total, valid, invalid, created_n, updated_n, deleted_n, rejected_n, ' +
+      'report_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).bind(id, actor.user.country_code, actor.user.id, mode,
+      counts.total, counts.valid, counts.invalid, counts.created,
+      counts.updated, counts.deleted, counts.rejected,
+      JSON.stringify(report).slice(0, 500000), Date.now()).run();
+    return metaChanges(inserted) === 1 ? id : null;
+  } catch { return null; }
+}
+
 async function bulkImportPreview(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(
     request, env, 'publish', '/api/seller/bulk-import/preview',
@@ -672,8 +695,21 @@ async function bulkImportPreview(request: Request, env: Env): Promise<Response> 
   const prepared = await prepareBulkRows(env, actor, body);
   if ('error' in prepared) return prepared.error;
   const rows = prepared.rows;
+  const reportRows = rows.map((r) => ({
+      index: r.index, external_id: r.external_id, action: r.action,
+      errors: r.errors, valid: r.valid, planned: r.planned,
+      images: r.images.length,
+    }));
+  const runId = await persistImportRun(actor, 'preview', reportRows, {
+    total: rows.length,
+    valid: rows.filter((r) => r.valid).length,
+    invalid: rows.filter((r) => !r.valid).length,
+    created: 0, updated: 0, deleted: 0, rejected: 0,
+  });
   return jsonNoStore({
     country_code: actor.user.country_code,
+    run_id: runId,
+    report_path: runId ? `/api/seller/import-runs/${runId}/report` : null,
     rows: rows.map((r) => ({
       index: r.index, external_id: r.external_id, action: r.action,
       title: r.title, description: r.description, price: r.price,
@@ -891,13 +927,24 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
     } catch { /* never fails the import itself */ }
   }
   const count = (status: string) => results.filter((r) => r.status === status).length;
+  const runId = await persistImportRun(actor, 'commit', results, {
+    total: results.length,
+    valid: results.filter((r) => r.status !== 'invalid').length,
+    invalid: count('invalid'),
+    created: count('created'), updated: count('updated'),
+    deleted: count('deleted'),
+    rejected: count('rejected') + count('invalid'),
+  });
   return jsonNoStore({
     country_code: country,
+    run_id: runId,
+    report_path: runId ? `/api/seller/import-runs/${runId}/report` : null,
     results,
     created: count('created'),
     updated: count('updated'),
     deleted: count('deleted'),
     rejected: count('rejected') + count('invalid'),
+    images_note_ar: 'صور الاستيراد روابط HTTPS محفوظة مع الإعلان وتظهر بعد إشرافه؛ لا تُنشر قبل الاعتماد',
   });
 }
 
@@ -971,7 +1018,17 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
       !cleanInt(r.media_count, 0, 1000000))) {
     return internalError();
   }
-  const scores = qualityRows.map((r) => qualityScore(r));
+  const qualityDetails = qualityRows.map((r) => listingQuality(r));
+  const scores = qualityDetails.map((q) => q.score);
+  const tipCounts = new Map<string, number>();
+  for (const q of qualityDetails) {
+    for (const tip of q.tips) tipCounts.set(tip, (tipCounts.get(tip) ?? 0) + 1);
+  }
+  const topTips = [...tipCounts.entries()]
+    .sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([tip, listings]) => ({
+      tip, listings, tip_ar: QUALITY_TIP_AR[tip] ?? tip,
+    }));
 
   const expiring = rowsOf<{ id: string; title: string; expires_at: number }>(
     await actor.db.prepare(
@@ -1164,6 +1221,7 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
         scored: scores.length,
         unscored: 0,
         basis: 'listing_completeness',
+        top_tips: topTips,
       },
       featured_active: num(agg?.featured_active),
       expiring_soon_count: num(agg?.expiring_soon),
@@ -1276,7 +1334,24 @@ async function sellerAnalytics(request: Request, env: Env, url: URL): Promise<Re
       !contactEvents || contactEvents.some((e) => !isRow(e) || !epochMs(e.created_at))) {
     return internalError();
   }
+  // S20: real impressions from browse serving (deduped viewer/
+  // listing/day). Pre-0065 the table is absent and impressions stay
+  // the legacy seller_events sum only -- never estimated.
+  let impressionEvents: { created_at: number }[] | null = [];
+  try {
+    impressionEvents = rowsOf<{ created_at: number }>(
+      await actor.db.prepare(
+        'SELECT created_at FROM listing_impressions ' +
+        'WHERE seller_id = ? AND country_code = ? AND created_at >= ? ' +
+        'ORDER BY created_at ASC LIMIT 50000',
+      ).bind(actor.user.id, country, since).all());
+  } catch { impressionEvents = []; }
   events.push(...sellerEvents);
+  for (const e of impressionEvents ?? []) {
+    if (isRow(e) && epochMs(e.created_at)) {
+      events.push({ kind: 'impressions', count: 1, created_at: e.created_at });
+    }
+  }
   for (const e of viewEvents) events.push({ kind: 'views', count: 1, created_at: e.created_at });
   for (const e of contactEvents) {
     events.push({ kind: 'contacts', count: 1, created_at: e.created_at });
@@ -1302,6 +1377,7 @@ async function sellerAnalytics(request: Request, env: Env, url: URL): Promise<Re
     series,
     totals,
     active_listings: active?.n ?? 0,
+    impressions_definition_ar: 'ظهور الإعلان في نتائج التصفح مرة واحدة لكل مشاهد وإعلان في اليوم، دون إعلاناتك أنت',
     note: 'الانطباعات تُسجّل من تاريخ إطلاق الميزة — لا بيانات مُقدّرة بأثر رجعي',
   });
 }

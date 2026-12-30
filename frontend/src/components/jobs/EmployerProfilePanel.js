@@ -9,11 +9,11 @@ import { confirmDialog } from "@/lib/appDialog";
 // employer's own declared company card -- saving it never creates a
 // "verified company" badge.
 const FIELDS = [
-    ["company_name", "اسم الشركة", 120, true],
-    ["sector", "القطاع", 80, false],
-    ["employer_type", "نوع جهة التوظيف", 40, false],
-    ["company_size", "حجم الشركة", 40, false],
-    ["logo_url", "رابط الشعار", 2048, false],
+    ["company_name", "اسم الشركة", 120, true], // i18n-data: label key, translated at render via tr()/t()
+    ["sector", "القطاع", 80, false], // i18n-data: label key, translated at render via tr()/t()
+    ["employer_type", "نوع جهة التوظيف", 40, false], // i18n-data: label key, translated at render via tr()/t()
+    ["company_size", "حجم الشركة", 40, false], // i18n-data: label key, translated at render via tr()/t()
+    ["logo_url", "رابط الشعار", 2048, false], // i18n-data: label key, translated at render via tr()/t()
 ];
 
 export default function EmployerProfilePanel() {

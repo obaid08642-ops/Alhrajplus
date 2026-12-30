@@ -3,7 +3,7 @@
  * Tapped from the seller card on any listing detail.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, TextInput, Modal, KeyboardAvoidingView, Platform, Image } from "react-native";
+import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, TextInput, Modal, KeyboardAvoidingView, Platform, Image, Share } from "react-native";
 import api from "../api";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -45,7 +45,17 @@ export default function SellerProfileScreen(props) {
   const t=safeT(tryCall(()=>useI18n(),null));
   const themeCtx=asObj(tryCall(()=>useThemeMode(),null));
   const palette=asObj(safeGet(themeCtx,"palette"))||{};
-  const sellerId=idVal(safeGet(asObj(safeGet(route,"params")),"sellerId"));
+  const storeSlug=str(safeGet(asObj(safeGet(route,"params")),"storeSlug"),120);
+  const [resolvedIdRaw,setResolvedId]=useState(null);
+  const sellerId=idVal(safeGet(asObj(safeGet(route,"params")),"sellerId")) ?? idVal(resolvedIdRaw);
+  useEffect(()=>{
+    if(!storeSlug||sellerId!==null)return undefined;
+    let active=true;
+    callApi(()=>api.get(`/stores/${encodeURIComponent(storeSlug)}`))
+      .then((res)=>{const id=idVal(safeGet(safeGet(res,"data"),"seller_id"));if(active&&id!==null)setResolvedId(id);})
+      .catch(()=>{if(active){setLoadState("not_found");setLoading(false);}});
+    return ()=>{active=false;};
+  },[storeSlug]);
   const authCtx=asObj(tryCall(()=>useAuth(),null));
   const user=asObj(safeGet(authCtx,"user"));
   const [sellerRaw,setSeller]=useState(null);
@@ -260,6 +270,16 @@ export default function SellerProfileScreen(props) {
                     </View>}
             </View>
 
+            <View style={s.actionRow}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مشاركة / نسخ الرابط")} testID="store-share-btn"
+                            onPress={()=>{
+                              const slug=seller.store_slug;
+                              const url=slug?`https://shaary.net/store/${encodeURIComponent(slug)}`:`https://shaary.net/seller/${sellerId}`;
+                              tryCall(()=>Share.share({message:url,url}),undefined);
+                            }} style={s.actionBtn}>
+                            <Text style={s.actionText}>{t("مشاركة / نسخ الرابط")}</Text>
+                        </TouchableOpacity>
+                    </View>
             {seller.verification.levels.length > 0 && (
               <View>
                 <Text style={s.sectionTitle}>{t("مستويات توثيق البائع")}</Text>

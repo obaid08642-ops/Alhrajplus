@@ -52,6 +52,7 @@ import {
 } from './listings-routes.ts';
 import { handleEngagementRoute } from './engagement-routes.ts';
 import { handleS15Route, sweepS15AlertQueue } from './s15-engagement.ts';
+import { handleS20Route } from './s20-seller-routes.ts';
 import { handleDiscoveryRoute } from './discovery-routes.ts';
 import { handleSocialRoute } from './social-routes.ts';
 import { handleJobsRoute } from './jobs-routes.ts';
@@ -1154,7 +1155,7 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const phase6 = await dispatch(() => handlePhase6Route(request, env, url));
   if (phase6 !== null) return phase6;
 
-  // Phase 7 SEO/snapshots/cache (74 plan routes; 68 owned here, the 6
+  // Phase 7 SEO/snapshots/cache (76 routes; 70 owned here, the 6
   // Phase-2-owned return null). After Phase 6, before listings so the
   // HTML /listing/{ref} page cannot be swallowed by API listing routes.
   const phase7 = await dispatch(() => handlePhase7Route(request, env, url));
@@ -1208,6 +1209,10 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
 
   const groupCResponse = await dispatch(() => handleGroupCRoute(request, env, url));
   if (groupCResponse !== null) return groupCResponse;
+
+  // S20 seller leads/conversion/quality/team/bulk-renew/store slug.
+  const s20Response = await dispatch(() => handleS20Route(request, env, url));
+  if (s20Response !== null) return s20Response;
 
   // Guest-first gate: protected actions without a session get a machine-
   // readable 401 the client turns into a sign-in sheet + return-to-action.
@@ -1380,6 +1385,7 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     ['DELETE FROM listing_contact_reveals WHERE id IN (SELECT id FROM listing_contact_reveals WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM share_opens WHERE id IN (SELECT id FROM share_opens WHERE opened_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM seller_events WHERE id IN (SELECT id FROM seller_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM listing_impressions WHERE id IN (SELECT id FROM listing_impressions WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM ai_usage_events WHERE id IN (SELECT id FROM ai_usage_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM translation_cache WHERE cache_key IN (SELECT cache_key FROM translation_cache WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM haggle_events WHERE id IN (SELECT id FROM haggle_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],

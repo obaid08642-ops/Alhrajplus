@@ -11,11 +11,11 @@ import { colors as palette } from "../theme";
 // /users/me/employer. Declared company card only -- saving never
 // creates a "verified company" badge.
 const FIELDS = [
-  ["company_name", "اسم الشركة", 120],
-  ["sector", "القطاع", 80],
-  ["employer_type", "نوع جهة التوظيف", 40],
-  ["company_size", "حجم الشركة", 40],
-  ["logo_url", "رابط الشعار", 2048],
+  ["company_name", "اسم الشركة", 120], // i18n-data: label key, translated at render via tr()/t()
+  ["sector", "القطاع", 80], // i18n-data: label key, translated at render via tr()/t()
+  ["employer_type", "نوع جهة التوظيف", 40], // i18n-data: label key, translated at render via tr()/t()
+  ["company_size", "حجم الشركة", 40], // i18n-data: label key, translated at render via tr()/t()
+  ["logo_url", "رابط الشعار", 2048], // i18n-data: label key, translated at render via tr()/t()
 ];
 const EMPTY = {
   company_name: "", about: "", employer_type: "", company_size: "",

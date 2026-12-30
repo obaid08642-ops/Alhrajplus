@@ -71,6 +71,7 @@ import {
   mediaPublicUrl, parseMediaKey, publicBaseUrl,
 } from './media.mjs';
 import { firstResponseMinutes, responseTimeSummary } from './groupc.mjs';
+import { listingQuality, QUALITY_TIP_AR } from './s20-seller.mjs';
 import {
   NEAR_DUPLICATE_MAX_DISTANCE, anyNearDuplicate, hammingHex,
   hashBands, validDhash,
@@ -1338,6 +1339,28 @@ async function browseListings(
     pageRows = ranked.slice(skip, skip + limit);
   }
   await stampDemoFlags(db, pageRows, country);
+  // S20 real impressions: served in browse results, deduped per
+  // viewer/listing/UTC-day, own listings excluded. Fail-soft
+  // (pre-0065 table absent) and never blocks the page.
+  try {
+    const viewerSeed = hideForViewer
+      ? `user:${hideForViewer}`
+      : `anon:${request.headers.get('cf-connecting-ip') ?? ''}|${(request.headers.get('user-agent') ?? '').slice(0, 200)}`;
+    const digest = await crypto.subtle.digest(
+      'SHA-256', new TextEncoder().encode(viewerSeed));
+    const viewerKey = [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, '0')).join('');
+    const day = new Date(now).toISOString().slice(0, 10);
+    for (const row of pageRows.slice(0, 60)) {
+      if (hideForViewer !== null && row.seller_id === hideForViewer) continue;
+      await db.prepare(
+        'INSERT OR IGNORE INTO listing_impressions (id, country_code, ' +
+        'listing_id, seller_id, viewer_key, day, created_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).bind(crypto.randomUUID(), country, row.id, row.seller_id,
+        viewerKey, day, now).run();
+    }
+  } catch { /* impressions are analytics, never a browse failure */ }
   const last = pageRows[pageRows.length - 1];
   const nextCursor =
     !fastest && !offsetMode && scoped.length > limit && last
@@ -4998,6 +5021,23 @@ async function myListings(request: Request, env: Env, url: URL): Promise<Respons
       }
     } catch { /* pre-0051: moderation_reason fallback only */ }
   }
+  // S20 unified quality per listing (same formula as dashboard).
+  const mediaCountByListing = new Map<string, number>();
+  if (page.length > 0) {
+    try {
+      const marks = page.map(() => '?').join(',');
+      const { results: mediaRows } = await actor.db.prepare(
+        'SELECT listing_id, COUNT(*) AS n FROM media_assets ' +
+        `WHERE country_code = ? AND status = 'ready' AND deleted_at IS NULL ` +
+        `AND listing_id IN (${marks}) GROUP BY listing_id`,
+      ).bind(country, ...page.map((r) => r.id))
+        .all<{ listing_id: string; n: number }>();
+      for (const m of mediaRows ?? []) {
+        if (m && typeof m.listing_id === 'string' &&
+            typeof m.n === 'number') mediaCountByListing.set(m.listing_id, m.n);
+      }
+    } catch { /* quality degrades to no-media tips, never breaks mine */ }
+  }
   return jsonNoStore({
     items: page.flatMap((row) => {
       try {
@@ -5018,6 +5058,19 @@ async function myListings(request: Request, env: Env, url: URL): Promise<Respons
           }),
           rejected_at: rejected ? isoOrNull(
             typeof row.moderated_at === 'number' ? row.moderated_at : null) : null,
+          ...(() => {
+            const q = listingQuality({
+              title: row.title, description: row.description,
+              price_minor: row.price_minor, attrs_json: row.attrs_json,
+              lat: row.lat, lng: row.lng,
+              media_count: mediaCountByListing.get(row.id) ?? 0,
+            });
+            return {
+              quality_score: q.score,
+              quality_grade: q.grade,
+              quality_tips: q.tips.map((tip) => QUALITY_TIP_AR[tip] ?? tip),
+            };
+          })(),
           appeal_status: appeal?.status ?? null,
           appeal_decided_at: isoOrNull(appeal?.decided_at ?? null),
           // S17 retention: deleted rows carry their restore deadline

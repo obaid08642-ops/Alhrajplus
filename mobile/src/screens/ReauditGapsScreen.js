@@ -14,6 +14,7 @@ import { useCountry } from "../CountryContext";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import MyListingPickerMobile from "../components/MyListingPickerMobile";
+import * as DocumentPicker from "expo-document-picker";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -175,13 +176,13 @@ export function ReauditGapsScreen() {
     const fail = (e) => { if (aliveRef.current) setError(errorTextOf(e, t("تعذر تنفيذ الإجراء"))); };
     const bulkPreview = async () => {
         setError(""); setNotice("");
-        try { const r = await api.post("/seller/bulk-import/preview", { csv_text: textOf(csv, 50000), country_code: country }); if (aliveRef.current) setPreview(plainCopyOf(field(plainCopyOf(r), "data"))); }
+        try { const r = await api.post("/seller/bulk-import/preview", { csv_text: textOf(csv, 500000), country_code: country }); if (aliveRef.current) setPreview(plainCopyOf(field(plainCopyOf(r), "data"))); }
         catch (e) { fail(e); }
     };
     const bulkCommit = async () => {
         setError("");
         try {
-            const r = await api.post("/seller/bulk-import/commit", { csv_text: textOf(csv, 50000), country_code: country });
+            const r = await api.post("/seller/bulk-import/commit", { csv_text: textOf(csv, 500000), country_code: country });
             const result = plainCopyOf(field(plainCopyOf(r), "data"));
             if (aliveRef.current) {
                 setNotice(`${t("تم الاستيراد")}: ${numberTextOf(field(result, "created"))} / ${numberTextOf(field(result, "updated"))} / ${numberTextOf(field(result, "deleted"))}`);
@@ -290,9 +291,35 @@ export function ReauditGapsScreen() {
                 <View style={[s.section, shadowCard]} testID="bulk-import">
                     <Text style={s.title}>{t("استيراد إعلانات جماعي للمعارض")}</Text>
                     <Text style={s.muted}>{t("الصق CSV بعناوين: external_id,title,description,price,category,city — المعاينة قبل النشر، وكل صف يمر ببوابات الإشراف")}</Text>
-                    <TextInput accessibilityLabel={t("استيراد إعلانات جماعي للمعارض")} style={s.input} multiline value={csv} onChangeText={(v) => setCsv(textOf(v, 50000))} />
+                    <TextInput accessibilityLabel={t("استيراد إعلانات جماعي للمعارض")} style={s.input} multiline value={csv} onChangeText={(v) => { if (typeof v === "string" && v.length > 500000) setError(t("الملف أكبر من الحد — قسّمه إلى 200 صف في المرة")); setCsv(textOf(v, 500000)); }} />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("رفع ملف CSV")} style={s.btn} testID="bulk-import-file"
+                        onPress={async () => {
+                            try {
+                                const picked = await DocumentPicker.getDocumentAsync({
+                                    type: ["text/csv", "text/comma-separated-values", "text/plain"],
+                                    copyToCacheDirectory: true,
+                                });
+                                const asset = picked && !picked.canceled && picked.assets && picked.assets[0];
+                                if (!asset) return;
+                                if (asset.size && asset.size > 500000) {
+                                    setError(t("الملف أكبر من الحد — قسّمه إلى 200 صف في المرة")); return;
+                                }
+                                const text = await (await fetch(asset.uri)).text();
+                                if (text.length > 500000) {
+                                    setError(t("الملف أكبر من الحد — قسّمه إلى 200 صف في المرة")); return;
+                                }
+                                setCsv(text);
+                            } catch (_) { setError(t("تعذر تنفيذ الإجراء")); }
+                        }}><Text style={s.btnText}>{t("رفع ملف CSV")}</Text></TouchableOpacity>
+                    <Text style={s.muted}>{t("حتى 200 صف في المرة؛ صور الاستيراد روابط HTTPS وتظهر بعد إشراف الإعلان")}</Text>
+                    <Text style={s.muted} selectable>{"external_id,title,description,price,category,subcategory,city,district,images"}</Text>
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("bulkPreview", bulkPreview)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تنفيذ الاستيراد")} style={[s.btn, !preview && s.disabled]} disabled={!preview} onPress={() => once("bulkCommit", bulkCommit)}><Text style={s.btnText}>{t("تنفيذ الاستيراد")}</Text></TouchableOpacity>
+                    {(Array.isArray(field(plainCopyOf(preview), "rows")) ? field(plainCopyOf(preview), "rows") : [])
+                        .filter((r) => r && Array.isArray(r.errors) && r.errors.length).slice(0, 20)
+                        .map((r, i) => (
+                            <Text key={i} style={s.error}>{textOf(r.external_id, 80)}: {r.errors.join(", ")}</Text>
+                        ))}
                     {preview ? <Text style={s.body}>{t("صفوف صالحة")}: {numberTextOf(field(plainCopyOf(preview), "valid"))} / {numberTextOf(field(plainCopyOf(preview), "total"))}{finiteOf(field(plainCopyOf(preview), "invalid"), 0) ? ` — ${t("غير صالحة")}: ${numberTextOf(field(plainCopyOf(preview), "invalid"))}` : ""}</Text> : null}
                 </View>
             ) : null}

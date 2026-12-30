@@ -199,16 +199,29 @@ export default function ReauditGapsPage() {
         if (!begin("bulkPreview")) return;
         setError(""); setNotice("");
         try {
-            const r = await api.post("/seller/bulk-import/preview", { csv_text: safeStr(csv, 500000), country_code: cc });
+            if (typeof csv === "string" && csv.length > 500000) {
+                setError(tr("الملف أكبر من الحد — قسّمه إلى 200 صف في المرة")); return;
+            }
+            const r = await api.post("/seller/bulk-import/preview", { csv_text: csv, country_code: cc });
             setPreview(isObj(r?.data) ? { valid: safeNum(r.data.valid, 1e9),
-                total: safeNum(r.data.total, 1e9), invalid: safeNum(r.data.invalid, 1e9) } : null);
+                total: safeNum(r.data.total, 1e9), invalid: safeNum(r.data.invalid, 1e9),
+                report_path: safeStr(r.data.report_path, 300),
+                rows: Array.isArray(r.data.rows) ? r.data.rows.slice(0, 200) : [] } : null);
         } catch (e) { fail(e); } finally { end("bulkPreview"); }
     };
     const bulkCommit = async () => {
         if (!preview || !begin("bulkCommit")) return;
         setError("");
         try {
-            const r = await api.post("/seller/bulk-import/commit", { csv_text: safeStr(csv, 500000), country_code: cc });
+            if (typeof csv === "string" && csv.length > 500000) {
+                setError(tr("الملف أكبر من الحد — قسّمه إلى 200 صف في المرة")); return;
+            }
+            const r = await api.post("/seller/bulk-import/commit", { csv_text: csv, country_code: cc });
+            if (r?.data?.report_path) {
+                setPreview((prev) => ({ ...(prev || {}),
+                    report_path: safeStr(r.data.report_path, 300),
+                    rows: Array.isArray(r.data.results) ? r.data.results.slice(0, 200) : [] }));
+            }
             setNotice(`${tr("تم الاستيراد")}: ${safeNum(r?.data?.created, 1e9)} / ${safeNum(r?.data?.updated, 1e9)} / ${safeNum(r?.data?.deleted, 1e9)}`);
             setPreview(null);
         } catch (e) { fail(e); } finally { end("bulkCommit"); }
@@ -267,6 +280,44 @@ export default function ReauditGapsPage() {
                 <Section title={tr("استيراد إعلانات جماعي للمعارض")} testId="bulk-import">
                     <p className="text-xs text-[var(--text-muted)]">{tr("الصق CSV بعناوين: external_id,title,description,price,category,city — المعاينة قبل النشر، وكل صف يمر ببوابات الإشراف")}</p>
                     <textarea aria-label={tr("استيراد إعلانات جماعي للمعارض")} className={inputCls} rows={6} value={csv} onChange={(e) => setCsv(e.target.value)} dir="ltr" />
+                    <div className="flex flex-wrap gap-2 items-center">
+                        <label className={btnCls}>
+                            {tr("رفع ملف CSV")}
+                            <input type="file" accept=".csv,text/csv" className="hidden" data-testid="bulk-import-file"
+                                onChange={(e) => {
+                                    const f = e.target.files && e.target.files[0];
+                                    if (!f) return;
+                                    if (f.size > 500000) { setError(tr("الملف أكبر من الحد — قسّمه إلى 200 صف في المرة")); return; }
+                                    f.text().then((text) => setCsv(text)).catch(() => setError(tr("تعذر تنفيذ الإجراء")));
+                                }} />
+                        </label>
+                        <button type="button" className={btnCls} data-testid="bulk-import-template"
+                            onClick={() => {
+                                const tpl = "external_id,title,description,price,category,subcategory,city,district,images\nSKU-1,عنوان الإعلان,وصف تفصيلي,1000,cars,,cairo,,\"https://example.com/1.jpg|https://example.com/2.jpg\"\n";
+                                const a = document.createElement("a");
+                                a.href = URL.createObjectURL(new Blob([tpl], { type: "text/csv" }));
+                                a.download = "shaary-import-template.csv"; a.click();
+                                URL.revokeObjectURL(a.href);
+                            }}>{tr("تنزيل قالب CSV")}</button>
+                        {preview?.report_path ? (
+                            <button type="button" className={btnCls} data-testid="bulk-import-report"
+                                onClick={async () => {
+                                    try {
+                                        const r = await api.get(preview.report_path.replace(/^\/api/, ""));
+                                        const a = document.createElement("a");
+                                        a.href = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" }));
+                                        a.download = "shaary-import-report.json"; a.click();
+                                        URL.revokeObjectURL(a.href);
+                                    } catch (_) { setError(tr("تعذر تنفيذ الإجراء")); }
+                                }}>{tr("تنزيل تقرير الأخطاء")}</button>
+                        ) : null}
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)]">{tr("حتى 200 صف في المرة؛ صور الاستيراد روابط HTTPS وتظهر بعد إشراف الإعلان")}</p>
+                    {preview?.rows?.filter((r) => r && Array.isArray(r.errors) && r.errors.length).slice(0, 20).map((r, i) => (
+                        <p key={i} className="text-xs text-red-600" dir="ltr">
+                            {safeStr(r.external_id, 80)}: {r.errors.map((e) => safeStr(e, 80)).join(", ")}
+                        </p>
+                    ))}
                     <div className="flex gap-2">
                         <button type="button" className={btnCls} onClick={bulkPreview}>{tr("معاينة")}</button>
                         <button type="button" className={btnCls} disabled={!preview} onClick={bulkCommit}>{tr("تنفيذ الاستيراد")}</button>

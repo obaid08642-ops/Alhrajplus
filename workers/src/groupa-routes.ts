@@ -2146,7 +2146,17 @@ async function updateStorefront(
         'AND store_slug = ? AND user_id <> ?',
       ).bind(country, storeSlug, actor.user.id).first<{ user_id: string }>();
       if (clash && cleanId(clash.user_id) === null) return internalError();
-      if (!clash) break;
+      // S20: a slug another seller once used in this country is
+      // never re-issued (old printed QR/links must not hijack).
+      let historyClash: { user_id: string } | null = null;
+      try {
+        historyClash = await actor.db.prepare(
+          'SELECT user_id FROM store_slug_history WHERE country_code = ? ' +
+          'AND slug = ? AND user_id <> ?',
+        ).bind(country, storeSlug, actor.user.id)
+          .first<{ user_id: string }>();
+      } catch { historyClash = null; }
+      if (!clash && !historyClash) break;
       storeSlug = attempt === 0
         ? `${(base as string).slice(0, 71)}-${actor.user.id.slice(0, 8)}`
         : `${(base as string).slice(0, 66)}-${actor.user.id.slice(0, 8)}-${attempt}`;
@@ -2181,6 +2191,18 @@ async function updateStorefront(
   ).bind(row.user_id, row.country_code, row.store_name, row.store_slug,
     row.store_description, row.store_logo, row.store_cover,
     row.business_hours_json, row.created_at, row.updated_at).run();
+  // S20: remember every slug this store ever had so old links/QR
+  // keep resolving to the current slug. Fail-soft pre-0065.
+  try {
+    for (const slug of [existing?.store_slug, row.store_slug]) {
+      if (slug && /^[\p{L}\p{N}][\p{L}\p{N}_-]{1,119}$/u.test(slug)) {
+        await actor.db.prepare(
+          'INSERT OR IGNORE INTO store_slug_history (country_code, slug, ' +
+          'user_id, created_at) VALUES (?, ?, ?, ?)',
+        ).bind(country, slug, actor.user.id, now).run();
+      }
+    }
+  } catch { /* pre-0065 */ }
   return jsonNoStore({ success: true, ...storefrontView(row) });
 }
 

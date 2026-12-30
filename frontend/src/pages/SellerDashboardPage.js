@@ -13,6 +13,7 @@ import {
 } from "@/components/seller/SellerOpsBits";
 import { DASHBOARD_BUCKET_LABELS, labelKey } from "@/lib/sellerOps";
 import SellerFeaturePanels from "@/components/SellerFeaturePanels";
+import SellerS20Panels from "@/components/SellerS20Panels";
 
 // Batch 3 slice B: seller dashboard (GET /seller/dashboard) — stats,
 // quality average and the three action lists (expiring, reconfirm-due,
@@ -354,6 +355,7 @@ export default function SellerDashboardPage() {
                         </Section>
                     )}
 
+                    <SellerS20Panels />
                     <SellerFeaturePanels country={cc} userId={safeId(field(user, "id"))} />
 
                     {due.length === 0 && !(lists.expiring_soon || []).length

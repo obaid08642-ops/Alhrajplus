@@ -239,9 +239,9 @@ export default function OffersScreen() {
       const confirmed = await new Promise((resolve) => {
         try {
           Alert.alert(t("عرض مضاد"),
-            t(warning === "above"
-              ? "عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟"
-              : "عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"),
+            warning === "above"
+              ? t("عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟")
+              : t("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"),
             [{ text: t("إلغاء"), style: "cancel", onPress: () => resolve(false) },
              { text: t("إرسال"), onPress: () => resolve(true) }],
             { cancelable: true, onDismiss: () => resolve(false) });

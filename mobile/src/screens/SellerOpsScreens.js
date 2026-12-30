@@ -25,6 +25,7 @@ import {
     useDateFmtMobile,
 } from "../components/SellerOpsBitsMobile";
 import SellerFeaturePanelsMobile from "../components/SellerFeaturePanelsMobile";
+import SellerS20PanelsMobile from "../components/SellerS20PanelsMobile";
 import {
     DASHBOARD_BUCKET_LABELS, REPORT_CATEGORY_LABELS,
     REPORT_SEVERITY_LABELS, labelKey,
@@ -475,6 +476,7 @@ export function SellerDashboardScreen(props) {
                         </Section>
                     )}
 
+                    <SellerS20PanelsMobile />
                     <SellerFeaturePanelsMobile country={country}
                         userId={userId || undefined} navigation={navigation} />
 
