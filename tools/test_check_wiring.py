@@ -90,20 +90,58 @@ class BrokenCallTest(unittest.TestCase):
         self.assertWired(("GET", "/api/users/me/verification"))
 
 
+class HelperShapeTest(unittest.TestCase):
+    # final-routes: real helper shapes dispatching through api.*
+    def test_helper_call_regexes(self):
+        self.assertEqual(
+            cw.HELPER_CALL_RE.findall('reqOf("post", `/voice/calls/${id}/signal`)'),
+            [("post", "/voice/calls/${id}/signal", "")])
+        self.assertEqual(
+            cw.HELPER_CALL_RE.findall('apiCall("delete", "/x")'),
+            [("delete", "", "/x")])
+        self.assertEqual(
+            cw.GET_HELPER_RE.findall('apiGet("/users/me/price-drop-schedules")'),
+            [("", "/users/me/price-drop-schedules")])
+        self.assertEqual(
+            cw.DESCRIPTOR_RE.findall('{method: "post", path: `/chat/x`}'),
+            [("post", "/chat/x", "")])
+        self.assertEqual(
+            cw.ENDPOINT_PROP_RE.findall(
+                '<DiscoverySection endpoint="/discovery/listings" />'),
+            ["/discovery/listings"])
+
+
 class CensusTest(unittest.TestCase):
     def test_real_census_workers_only_known_broken(self):
         # S24/U-065: census is Workers (production), not Python.
         paths, calls, broken, unwired = cw.census()
         self.assertGreater(len(paths), 500)
         self.assertGreater(len(calls), 400)
-        # Only the two tracked U-022 OAuth callback POSTs are broken;
-        # anything else breaking must fail here and in the guard.
-        self.assertEqual(
-            broken,
-            [("POST", "/api/auth/snapchat/callback"),
-             ("POST", "/api/auth/x/callback")])
+        # Zero broken client calls: the snapchat/x callback POSTs are
+        # served by social-auth.mjs (in the census since the .mjs
+        # dispatch fix); anything breaking must fail here and in the
+        # guard.
+        self.assertEqual(broken, [])
         self.assertNotIn("/api/debug/db-check", paths)  # S24 removed
         self.assertNotIn("/api/debug/listings-raw", paths)
+        # final-routes: census must not invent gate/prefix/actor-label
+        # or generic-action routes; literal siblings stay.
+        for phantom in ("/api/chat", "/api/auctions", "/api/voice",
+                        "/api/admin/controls", "/api/admin/kyc",
+                        "/api/admin/listing-questions", "/api/ws",
+                        "/api/ws/auctions", "/api/barter/{}",
+                        "/api/chat/messages",
+                        "/api/auctions/{}/room/{}",
+                        "/api/voice/calls/{}/{}"):
+            self.assertNotIn(phantom, paths, phantom)
+        for real in ("/api/ws/chat", "/api/ws/auctions/{}",
+                     "/api/admin/controls/{}",
+                     "/api/admin/banned-words",
+                     "/api/admin/banned-words/{}",
+                     "/api/discovery/listings"):
+            self.assertIn(real, paths, real)
+        # Every unwired route is allowlisted with a non-generic reason.
+        self.assertEqual(len(unwired), 65)
 
 
 if __name__ == "__main__":

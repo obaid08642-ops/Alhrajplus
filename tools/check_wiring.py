@@ -86,7 +86,24 @@ ROUTE_RE = re.compile(
     r"@(\w+)\.(get|post|put|patch|delete|websocket)\(\s*[\"']([^\"']+)[\"']")
 CALL_RE = re.compile(
     r"(?:api|axios)\.(get|post|put|patch|delete)\(\s*(?:`([^`]+)`|[\"']([^\"']+)[\"'])")
+# Real client helper shapes that dispatch through api.<method>:
+# reqOf/apiCall("post", path), apiGet/sfGet/safeApiGet(path) (GET), and
+# REST descriptors {method: "post", path: `...`} executed by the socket
+# queue. Missing these made wired routes (voice signal/end, price-drop
+# schedules, possession-adjacent helpers) look unwired.
+HELPER_CALL_RE = re.compile(
+    r"\b(?:reqOf|apiCall)\(\s*[\"'](get|post|put|patch|delete)[\"']\s*,"
+    r"\s*(?:`([^`]+)`|[\"']([^\"']+)[\"'])")
+GET_HELPER_RE = re.compile(
+    r"\b(?:apiGet|sfGet|safeApiGet)\(\s*(?:`([^`]+)`|[\"']([^\"']+)[\"'])")
+DESCRIPTOR_RE = re.compile(
+    r"method\s*:\s*[\"'](get|post|put|patch|delete)[\"']\s*,\s*path\s*:\s*"
+    r"(?:`([^`]+)`|[\"']([^\"']+)[\"'])")
 FETCH_RE = re.compile(r"fetch\(\s*[`\"'](/api/[^`\"']+)[`\"']")
+# DiscoverySection endpoint="/..." prop: the section component GETs
+# exactly that path (HomeDiscovery.js), so the prop is a real call.
+ENDPOINT_PROP_RE = re.compile(
+    r"\bendpoint\s*=\s*[\"'](/[^\"']+)[\"']")
 # Any string/template literal that looks like an API path (variable-url
 # calls like `const url = cond ? `/x/pause` : `/x/resume`; api.post(url)`).
 LITERAL_PATH_RE = re.compile(r"[`\"'](/[a-z][a-z0-9_-]*(?:/[^`\"']*)?)[`\"']")
@@ -94,7 +111,9 @@ TERNARY_RE = re.compile(r"\$\{[^}]*?(?<!\?)\?(?!\?)\s*[\"']([^\"']+)[\"']\s*:\s*
 # Call contexts that give a nearby literal a method.
 CALL_CONTEXT_RE = re.compile(
     r"(?:api|axios)\.(get|post|put|patch|delete)\s*\("
-    r"|method\s*:\s*[\"'](GET|POST|PUT|PATCH|DELETE)[\"']")
+    r"|\b(?:reqOf|apiCall)\(\s*[\"'](get|post|put|patch|delete)[\"']"
+    r"|\b(?:apiGet|sfGet|safeApiGet)\s*\("
+    r"|method\s*:\s*[\"'](GET|POST|PUT|PATCH|DELETE|get|post|put|patch|delete)[\"']")
 UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
     r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -210,6 +229,25 @@ def client_calls() -> set[tuple[str, str]]:
                     calls.add((method.upper(), normalize(
                         "/api" + expanded if expanded.startswith("/")
                         else "/api/" + expanded)))
+            for regex in (HELPER_CALL_RE, DESCRIPTOR_RE):
+                for method, tpl, quoted in regex.findall(text):
+                    raw = tpl or quoted
+                    if raw.startswith("http") or raw.startswith("${"):
+                        continue
+                    for expanded in _expand_ternary(raw):
+                        calls.add((method.upper(), normalize(
+                            "/api" + expanded if expanded.startswith("/")
+                            else "/api/" + expanded)))
+            for raw in ENDPOINT_PROP_RE.findall(text):
+                calls.add(("GET", normalize("/api" + raw)))
+            for tpl, quoted in GET_HELPER_RE.findall(text):
+                raw = tpl or quoted
+                if raw.startswith("http") or raw.startswith("${"):
+                    continue
+                for expanded in _expand_ternary(raw):
+                    calls.add(("GET", normalize(
+                        "/api" + expanded if expanded.startswith("/")
+                        else "/api/" + expanded)))
             for match in FETCH_RE.finditer(text):
                 window = text[match.end():match.end() + 300]
                 method_match = re.search(
@@ -241,8 +279,11 @@ def client_literal_calls() -> set[tuple[str, str]]:
                     continue  # truncated template literal, not a route
                 window = text[max(0, match.start() - 400):
                               match.end() + 400]
-                methods = {(a or b).upper()
-                           for a, b in CALL_CONTEXT_RE.findall(window)}
+                methods = {g.upper() for groups in
+                           CALL_CONTEXT_RE.findall(window)
+                           for g in groups if g}
+                if re.search(r"\b(?:apiGet|sfGet|safeApiGet)\s*\(", window):
+                    methods.add("GET")
                 if not methods:
                     continue
                 for expanded in _expand_ternary(raw):
