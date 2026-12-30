@@ -52,6 +52,8 @@ function makeDb() {
     '0007_phase2_social.sql', '0008_phase2_jobs.sql',
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
     '0011_phase2_groupc.sql', '0012_gap_review.sql',
+    // CAR_COLUMNS selects share_expires_at (Phase3 review, U-099).
+    '0070_phase3_review_car_share_expiry.sql',
   ]) db.exec(readFileSync(
     new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   const now = Date.now();

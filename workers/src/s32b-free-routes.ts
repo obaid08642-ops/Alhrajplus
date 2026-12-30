@@ -26,7 +26,7 @@
 //                                                notifies everyone)
 //   GET    /api/listings/{id}/meetup-checklist
 //   GET    /api/viewings/meeting-points
-// Storage is migrations 0068 + 0069 (cancelled status, claimed_by/at
+// Storage is migrations 0067 + 0068 (cancelled status, claimed_by/at
 // stamps). Rules mirror the slice: country isolation on every
 // query, completely free (no plan/subscription/fee/coin fields
 // exist), caps (3 entities/user/country, 50 members, 3 accepted
@@ -1507,8 +1507,8 @@ export async function handleS32bRoute(
   try {
     return await dispatch(request, env, url);
   } catch (err) {
-    // Pre-0068/0069 D1: honest migration-required, never a fake
-    // success. The 'cancelled' status CHECK only exists from 0069.
+    // Pre-0067/0068 D1: honest migration-required, never a fake
+    // success. The 'cancelled' status CHECK only exists from 0068.
     if (isMissingSchema(err)) return s32bMigrationRequired();
     if (/check constraint/i.test(
       String((err as Error)?.message ?? err ?? ''))) {

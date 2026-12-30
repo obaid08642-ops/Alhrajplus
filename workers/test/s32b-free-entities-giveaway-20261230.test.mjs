@@ -1,5 +1,5 @@
 // S32b contract tests (U-082/U-083): the 11 client contracts that
-// existed only in Python now run on Workers/D1 (migration 0068) —
+// existed only in Python now run on Workers/D1 (migration 0067) —
 // free entities (directory/mine/page/members/attach), free/giveaway
 // section + claim pledge, meetup checklist — plus the giveaway
 // create gate on both listing-create paths. Real SQLite + every
@@ -535,7 +535,7 @@ test('giveaway create gate: direct create + draft publish + relist block + edit 
   assert.equal(res.status, 422);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM listings').get().n, 0);
 
-  // Valid giveaway create: intentional zero + 0068 columns stored.
+  // Valid giveaway create: intentional zero + 0067 columns stored.
   res = await send(env, '/api/listings', 'giver-eg', 'EG', {
     ...base, price_type: 'fixed', price_minor: 5000,
     giveaway: {
@@ -900,4 +900,22 @@ test('meeting-points: auth, 8 suggested types, disclaimer, isolation', async () 
     'owner-sa', 'SA');
   assert.equal(res.status, 200);
   assert.equal((await jsonOf(res)).country_code, 'SA');
+});
+
+test('migration numbers in S32b surfaces match merged 0067/0068', () => {
+  // Renumbered from 0068/0069 at the big-PR3 merge; the owner-facing
+  // 503 note must never again name a migration that does not exist.
+  const gate = readFileSync(
+    new URL('../src/s32b-giveaway-gate.ts', import.meta.url), 'utf8');
+  assert.ok(gate.includes('هجرتي 0067 و0068'));
+  for (const rel of [
+    '../src/s32b-giveaway-gate.ts', '../src/s32b-free-routes.ts',
+    '../src/s32b-free.mjs',
+    '../migrations/0067_s32b_free_entities_giveaway.sql',
+    '../migrations/0068_s32b_giveaway_claim_decide.sql',
+  ]) {
+    const text = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert.ok(!/0068 و0069|0068 \+ 0069|0068\/0069|exists from 0069|pre-0068|migration 0068\n/.test(text),
+      `${rel} still names pre-renumber migrations`);
+  }
 });

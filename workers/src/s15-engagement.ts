@@ -97,49 +97,60 @@ export async function attachFullCards(
   const marks = ids.map(() => '?').join(',');
   const images = new Map<string, string[]>();
   const taxonomy = new Map<string, Row>();
-  try {
-    const media = await db.prepare(
-      'SELECT listing_id, r2_key FROM media_assets ' +
-      `WHERE country_code = ? AND listing_id IN (${marks}) ` +
-      "AND kind = 'image' AND status = 'ready' AND deleted_at IS NULL " +
-      'ORDER BY listing_id, sort_order ASC, created_at ASC',
-    ).bind(country, ...ids).all<Row>();
-    for (const m of safeRows<Row>(media?.results, 2000)) {
-      if (!isPlainObj(m) || cleanId(m.listing_id) === null) continue;
-      const url = mediaPublicUrl(
-        env as unknown as Record<string, unknown>,
-        typeof m.r2_key === 'string' ? m.r2_key : '', country);
-      if (typeof url !== 'string' || !url) continue;
-      const list = images.get(m.listing_id as string) ?? [];
-      if (list.length < 20) list.push(url);
-      images.set(m.listing_id as string, list);
-    }
-  } catch { /* pre-media D1: honest empty images */ }
-  try {
-    const rows = await db.prepare(
-      'SELECT l.id, c.slug AS category_slug, c.name_ar AS category_name, ' +
-      'pc.slug AS parent_slug, pc.name_ar AS parent_name, ' +
-      'city.name_ar AS city_name, reg.name_ar AS region_name, ' +
-      'dist.name_ar AS district_name ' +
-      'FROM listings l ' +
-      'LEFT JOIN categories c ON c.id = l.category_id ' +
-      'AND c.country_code = l.country_code ' +
-      'LEFT JOIN categories pc ON pc.id = c.parent_id ' +
-      'AND pc.country_code = l.country_code ' +
-      'LEFT JOIN locations city ON city.id = l.city_id ' +
-      'AND city.country_code = l.country_code ' +
-      'LEFT JOIN locations reg ON reg.id = l.region_id ' +
-      'AND reg.country_code = l.country_code ' +
-      'LEFT JOIN locations dist ON dist.id = l.district_id ' +
-      'AND dist.country_code = l.country_code ' +
-      `WHERE l.country_code = ? AND l.id IN (${marks})`,
-    ).bind(country, ...ids).all<Row>();
-    for (const r of safeRows<Row>(rows?.results)) {
-      if (isPlainObj(r) && cleanId(r.id) !== null) {
-        taxonomy.set(r.id as string, r);
-      }
-    }
-  } catch { /* taxonomy names stay null, never fabricated */ }
+  // Media + taxonomy are independent: run both batched queries in
+  // parallel (browse now pays this on every page; sequential awaits
+  // doubled the added latency). Each side stays fail-soft alone.
+  // LIMIT bounds DB->Worker transfer to the 20-images-per-card cap
+  // the loop below already enforces (ids <= 100).
+  await Promise.all([
+    (async () => {
+      try {
+        const media = await db.prepare(
+          'SELECT listing_id, r2_key FROM media_assets ' +
+          `WHERE country_code = ? AND listing_id IN (${marks}) ` +
+          "AND kind = 'image' AND status = 'ready' AND deleted_at IS NULL " +
+          'ORDER BY listing_id, sort_order ASC, created_at ASC LIMIT 2000',
+        ).bind(country, ...ids).all<Row>();
+        for (const m of safeRows<Row>(media?.results, 2000)) {
+          if (!isPlainObj(m) || cleanId(m.listing_id) === null) continue;
+          const url = mediaPublicUrl(
+            env as unknown as Record<string, unknown>,
+            typeof m.r2_key === 'string' ? m.r2_key : '', country);
+          if (typeof url !== 'string' || !url) continue;
+          const list = images.get(m.listing_id as string) ?? [];
+          if (list.length < 20) list.push(url);
+          images.set(m.listing_id as string, list);
+        }
+      } catch { /* pre-media D1: honest empty images */ }
+    })(),
+    (async () => {
+      try {
+        const rows = await db.prepare(
+          'SELECT l.id, c.slug AS category_slug, c.name_ar AS category_name, ' +
+          'pc.slug AS parent_slug, pc.name_ar AS parent_name, ' +
+          'city.name_ar AS city_name, reg.name_ar AS region_name, ' +
+          'dist.name_ar AS district_name ' +
+          'FROM listings l ' +
+          'LEFT JOIN categories c ON c.id = l.category_id ' +
+          'AND c.country_code = l.country_code ' +
+          'LEFT JOIN categories pc ON pc.id = c.parent_id ' +
+          'AND pc.country_code = l.country_code ' +
+          'LEFT JOIN locations city ON city.id = l.city_id ' +
+          'AND city.country_code = l.country_code ' +
+          'LEFT JOIN locations reg ON reg.id = l.region_id ' +
+          'AND reg.country_code = l.country_code ' +
+          'LEFT JOIN locations dist ON dist.id = l.district_id ' +
+          'AND dist.country_code = l.country_code ' +
+          `WHERE l.country_code = ? AND l.id IN (${marks})`,
+        ).bind(country, ...ids).all<Row>();
+        for (const r of safeRows<Row>(rows?.results)) {
+          if (isPlainObj(r) && cleanId(r.id) !== null) {
+            taxonomy.set(r.id as string, r);
+          }
+        }
+      } catch { /* taxonomy names stay null, never fabricated */ }
+    })(),
+  ]);
   for (const card of cards) {
     const id = cleanId(card.id);
     if (id === null) continue;

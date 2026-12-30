@@ -64,6 +64,9 @@ import {
   storyAttrs,
   validateCommentEditInput,
 } from './social.mjs';
+import {
+  buildAffinityProfile, diversify, scoreRecommended,
+} from './recommendations.mjs';
 
 interface SellerRow {
   id: string; country_code: string; display_name: string;
@@ -777,25 +780,225 @@ async function feedQuery(
   return filterCountryRows<ListingDbRow>(safeRows(results), ctx.country);
 }
 
-function feedResponse(ctx: FeedContext, items: Record<string, unknown>[]): Response {
+function feedResponse(
+  ctx: FeedContext, items: Record<string, unknown>[],
+  extra: Record<string, unknown> = {},
+): Response {
   const headers = ctx.viewerId !== null
     ? { 'cache-control': 'private, no-cache', 'x-country-code': ctx.country }
     : publicCacheHeaders(ctx.country, ctx.explicit);
   return json(
-    { items, total: items.length, country_code: ctx.country, country: ctx.country },
+    { items, total: items.length, country_code: ctx.country,
+      country: ctx.country, ...extra },
     200, headers,
   );
 }
+
+// --- Personalized recommended (free signals only) ---------------------
+// The legacy feed knew only an explicit category or raw view counts.
+// A signed-in viewer now gets a rail ranked from their OWN favorites,
+// recently viewed, saved searches and category/seller/location follows
+// (plus profile city), blended with recency/quality/trust and
+// diversified per seller/category; each item carries explainable
+// reason codes. No signal table is required: every read is fail-soft
+// so a pre-migration database degrades to the legacy trending feed,
+// and guests / explicit-category requests keep the legacy contract.
+
+async function signalRows(
+  ctx: FeedContext, sql: string, binds: unknown[],
+): Promise<Record<string, unknown>[]> {
+  try {
+    const { results } = await ctx.db.prepare(sql).bind(...binds)
+      .all<Record<string, unknown>>();
+    return safeRows<Record<string, unknown>>(results)
+      .filter((r) => isPlainObj(r)).slice(0, 200);
+  } catch { return []; }
+}
+
+function attrsBrandModel(row: Record<string, unknown>): {
+  brand: string; model: string;
+} {
+  let attrs: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(
+      typeof row.attrs_json === 'string' ? row.attrs_json : '{}');
+    if (isPlainObj(parsed)) attrs = parsed;
+  } catch { attrs = {}; }
+  const pick = (keys: string[]): string => {
+    for (const key of keys) {
+      const v = attrs[key];
+      if (typeof v === 'string' && v.trim()) {
+        return String(normalizeArabic(v.trim()) ?? '').toLowerCase();
+      }
+      if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+    }
+    return '';
+  };
+  return {
+    brand: pick(['brand', 'make', 'manufacturer']),
+    model: pick(['model']),
+  };
+}
+
+async function personalizedRecommended(
+  ctx: FeedContext, url: URL,
+): Promise<Record<string, unknown>[] | null> {
+  const now = Date.now();
+  const viewerId = ctx.viewerId;
+  // Explicit browse city (validated in-country) lets even a guest get
+  // a nearby-first rail; an unknown/foreign city is ignored, never
+  // widened into another market.
+  let explicitCity: string | null = null;
+  const rawCity = cleanId(url.searchParams.get('city_id'));
+  if (rawCity !== null) {
+    const rows = await signalRows(ctx,
+      'SELECT id FROM locations WHERE id = ? AND country_code = ?',
+      [rawCity, ctx.country]);
+    if (rows[0]?.id === rawCity) explicitCity = rawCity;
+  }
+  if (viewerId === null && explicitCity === null) return null;
+
+  const listingSignal = (table: string, tsCol: string) => signalRows(ctx,
+    `SELECT l.id AS listing_id, l.category_id, l.city_id, l.region_id, ` +
+    `l.seller_id, l.attrs_json, s.${tsCol} AS ts FROM ${table} s ` +
+    'JOIN listings l ON l.id = s.listing_id ' +
+    'WHERE s.user_id = ? AND s.country_code = ? AND l.country_code = ? ' +
+    `ORDER BY s.${tsCol} DESC LIMIT 50`,
+    [viewerId, ctx.country, ctx.country]);
+  const [favorites = [], recent = [], savedSearches = [], follows = [],
+    locationFollows = [], profileRows = []] = viewerId === null
+    ? [[], [], [], [], [], []] as Record<string, unknown>[][]
+    : await Promise.all([
+      listingSignal('favorites', 'created_at'),
+      listingSignal('recent_views', 'viewed_at'),
+      signalRows(ctx,
+        'SELECT category_id, city_id, min_price_minor, max_price_minor, ' +
+        'q_norm, updated_at AS ts FROM saved_searches ' +
+        'WHERE user_id = ? AND country_code = ? ' +
+        'ORDER BY updated_at DESC LIMIT 20',
+        [viewerId, ctx.country]),
+      signalRows(ctx,
+        'SELECT target_type, target_id FROM follows ' +
+        'WHERE follower_id = ? AND country_code = ? LIMIT 200',
+        [viewerId, ctx.country]),
+      signalRows(ctx,
+        'SELECT location_id AS id FROM location_follows ' +
+        'WHERE follower_id = ? AND country_code = ? LIMIT 50',
+        [viewerId, ctx.country]),
+      signalRows(ctx,
+        'SELECT profile_json FROM users WHERE id = ? AND country_code = ?',
+        [viewerId, ctx.country]),
+    ]);
+  let homeCityId = explicitCity;
+  if (homeCityId === null && typeof profileRows[0]?.profile_json === 'string') {
+    try {
+      const profile: unknown = JSON.parse(profileRows[0].profile_json);
+      if (isPlainObj(profile)) homeCityId = cleanId(profile.city_id);
+    } catch { homeCityId = null; }
+  }
+  const stamp = (rows: Record<string, unknown>[]) => rows.map((row) => ({
+    ...row, ...attrsBrandModel(row),
+  }));
+  const profile = buildAffinityProfile({
+    favorites: stamp(favorites),
+    recent: stamp(recent),
+    savedSearches,
+    categoryFollows: follows
+      .filter((r) => r.target_type === 'category')
+      .map((r) => r.target_id),
+    sellerFollows: follows
+      .filter((r) => r.target_type === 'seller')
+      .map((r) => r.target_id),
+    locationFollows: locationFollows.map((r) => r.id),
+    homeCityId,
+  }, now);
+  if (profile.signalCount === 0 && explicitCity === null) return null;
+
+  const topIds = (map: Map<string, number>, cap: number): string[] =>
+    [...map.entries()].sort((a, b) => b[1] - a[1])
+      .map(([id]) => id).filter((id) => cleanId(id) !== null).slice(0, cap);
+  const inClause = (column: string, ids: string[]) =>
+    ` AND ${column} IN (${ids.map(() => '?').join(',')})`;
+  const ownExclusion = viewerId !== null ? ' AND l.seller_id <> ?' : '';
+  const ownBinds = viewerId !== null ? [viewerId] : [];
+  const pools: Array<Promise<ListingDbRow[]>> = [];
+  const categories = topIds(profile.categories, 8);
+  if (categories.length) {
+    pools.push(feedQuery(ctx,
+      inClause('l.category_id', categories) + ownExclusion,
+      [...categories, ...ownBinds], 'l.sort_at DESC, l.id DESC', 120));
+  }
+  const sellers = [...profile.followedSellers]
+    .filter((id) => cleanId(id) !== null).slice(0, 20);
+  if (sellers.length) {
+    pools.push(feedQuery(ctx,
+      inClause('l.seller_id', sellers) + ownExclusion,
+      [...sellers, ...ownBinds], 'l.sort_at DESC, l.id DESC', 40));
+  }
+  const cities = topIds(profile.cities, 5);
+  if (cities.length) {
+    pools.push(feedQuery(ctx,
+      inClause('l.city_id', cities) + ownExclusion,
+      [...cities, ...ownBinds], 'l.sort_at DESC, l.id DESC', 60));
+  }
+  pools.push(feedQuery(ctx,
+    ' AND l.created_at >= ?' + ownExclusion,
+    [now - RECOMMENDED_TRENDING_WINDOW_MS, ...ownBinds],
+    'l.view_count DESC, l.created_at DESC, l.id DESC', 60));
+
+  const byId = new Map<string, ListingDbRow>();
+  for (const rows of await Promise.all(pools)) {
+    for (const row of rows) {
+      if (cleanId(row.id) !== null && !byId.has(row.id)) byId.set(row.id, row);
+    }
+  }
+  const ranked = [...byId.values()]
+    // Never recommend what the viewer already saved or just viewed.
+    .filter((row) => !profile.seenListingIds.has(row.id))
+    .map((row) => {
+      const rec = row as unknown as Record<string, unknown>;
+      const { score, reasons } = scoreRecommended({
+        ...rec, ...attrsBrandModel(rec),
+        title_norm: typeof rec.title === 'string'
+          ? String(normalizeArabic(rec.title) ?? '').toLowerCase() : '',
+      }, profile, now);
+      return { row, score, reasons };
+    })
+    .sort((a, b) => b.score - a.score ||
+      (b.row.sort_at ?? 0) - (a.row.sort_at ?? 0) ||
+      String(b.row.id).localeCompare(String(a.row.id)));
+  if (ranked.length === 0) return null;
+  return diversify(ranked, ctx.limit).flatMap(({ row, reasons }) => {
+    try {
+      return [{
+        ...publicListing(row),
+        recommended_reason: reasons[0] ?? 'trending',
+        recommended_reasons: reasons,
+      }];
+    } catch { return []; }
+  });
+}
+
 
 async function recommendedListings(
   request: Request, env: Env, url: URL,
 ): Promise<Response> {
   const ctx = await feedContext(request, env, url);
   if ('error' in ctx) return ctx.error;
-  const rawCategory = url.searchParams.get('category_id') ?? url.searchParams.get('category');
+  // U-109: personalization is opt-out-able; personalize=0 yields a
+  // plain trending feed (no category slice), same for everyone.
+  const personalize = url.searchParams.get('personalize') !== '0';
+  const rawCategory = personalize
+    ? (url.searchParams.get('category_id') ?? url.searchParams.get('category')) : null;
   const hasCategory = rawCategory !== null && rawCategory.trim() !== '';
   const categoryId = hasCategory
     ? await resolveFeedCategory(ctx.db, url, ctx.country) : null;
+  if (!hasCategory) {
+    const personalized = await personalizedRecommended(ctx, url);
+    if (personalized !== null) {
+      return feedResponse(ctx, personalized, { personalized: true });
+    }
+  }
   const split = recommendedSplit(ctx.limit, hasCategory);
   const items: Record<string, unknown>[] = [];
   const seen = new Set<string>();
@@ -807,7 +1010,7 @@ async function recommendedListings(
     for (const row of rows) {
       if (cleanId(row.id) === null) continue;
       try {
-        items.push({ ...publicListing(row), recommended_reason: 'category' });
+        items.push({ ...publicListing(row), recommended_reason: 'category', recommended_reasons: ['category'] });
         seen.add(row.id);
       } catch { /* one malformed row never kills the feed */ }
     }
@@ -822,12 +1025,12 @@ async function recommendedListings(
       if (items.length >= ctx.limit) break;
       if (cleanId(row.id) === null || seen.has(row.id)) continue;
       try {
-        items.push({ ...publicListing(row), recommended_reason: 'trending' });
+        items.push({ ...publicListing(row), recommended_reason: 'trending', recommended_reasons: ['trending'] });
         seen.add(row.id);
       } catch { /* one malformed row never kills the feed */ }
     }
   }
-  return feedResponse(ctx, items.slice(0, ctx.limit));
+  return feedResponse(ctx, items.slice(0, ctx.limit), { personalized: false });
 }
 
 async function storyFeed(
@@ -968,8 +1171,10 @@ async function createStory(request: Request, env: Env): Promise<Response> {
       'region_id, district_id, slug, ' +
       'title, description, title_norm, desc_norm, price_minor, currency_code, ' +
       'price_type, condition, status, attrs_json, lat, lng, contact_hidden, ' +
-      'show_phone, sort_at, created_at, updated_at, client_id) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'show_phone, sort_at, created_at, updated_at, client_id, expires_at) ' +
+      // U-122: a story is ephemeral by definition -- 24h from creation,
+      // never a permanent listing. Feed/view already filter expires_at.
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .bind(
       id, country, actor.user.id, value.category_id, value.city_id,
@@ -980,7 +1185,7 @@ async function createStory(request: Request, env: Env): Promise<Response> {
       value.price_type ?? 'fixed', value.condition ?? null, status,
       JSON.stringify(storyAttrs(value.attrs ?? {})), value.lat ?? null,
       value.lng ?? null, value.contact_hidden ?? 0, value.show_phone ?? 1,
-      now, now, now, value.client_id ?? null,
+      now, now, now, value.client_id ?? null, now + 24 * 60 * 60 * 1000,
     )
     .run();
   await persistContentFlags(actor.db, {

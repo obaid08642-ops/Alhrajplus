@@ -108,7 +108,7 @@ function makeDb() {
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
     '0018_phase5_coins.sql', '0031_boost_rank_scale.sql',
     '0051_referral_coins.sql', '0015_phase4_offers_viewings_deals.sql',
-    '0064_s19_reels_map.sql',
+    '0064_s19_reels_map.sql', '0070_phase3_review_car_share_expiry.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -615,8 +615,8 @@ test('unit-groups, car report token gate, short-videos cursor, delete answer', a
   const token = 'share-token-secret-1';
   const tokenHash = createHash('sha256').update(token).digest('hex');
   db.prepare(
-    'INSERT INTO user_cars (id,user_id,country_code,brand,model,year,mileage_km,share_enabled,share_token_hash,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-  ).run('car-1', 'seller-eg', 'EG', 'Toyota', 'Camry', 2022, 81000, 1, tokenHash, now, now);
+    'INSERT INTO user_cars (id,user_id,country_code,brand,model,year,mileage_km,share_enabled,share_token_hash,share_expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+  ).run('car-1', 'seller-eg', 'EG', 'Toyota', 'Camry', 2022, 81000, 1, tokenHash, now + 86400000, now, now);
   db.prepare(
     'INSERT INTO user_car_records (id,car_id,country_code,user_id,kind,title,record_date,mileage_km,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
   ).run('rec-1', 'car-1', 'EG', 'seller-eg', 'service', 'تغيير زيت', '2026-12-01', 81000, now);
@@ -628,6 +628,10 @@ test('unit-groups, car report token gate, short-videos cursor, delete answer', a
   res = await call(db, '/api/cars/car-1/report?token=wrong&country_code=EG');
   assert.equal(res.status, 404);
   res = await call(db, `/api/cars/car-1/report?token=${token}&country_code=SA`);
+  assert.equal(res.status, 404);
+  // U-099: expired share link is a dead link even with the right token.
+  db.prepare('UPDATE user_cars SET share_expires_at = ? WHERE id = ?').run(now - 1000, 'car-1');
+  res = await call(db, `/api/cars/car-1/report?token=${token}&country_code=EG`);
   assert.equal(res.status, 404);
 
   seedListing(db, {

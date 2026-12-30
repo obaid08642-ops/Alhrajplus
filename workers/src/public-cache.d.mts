@@ -16,3 +16,6 @@ export declare function purgeTagsForMutation(
   known?: { country?: string | null; id?: string | null } | null,
 ): string[];
 export declare function localInvalidationKeys(origin: string, listingId: string): string[];
+export declare function etagMatches(
+  ifNoneMatch: string | null | undefined, etag: string,
+): boolean;

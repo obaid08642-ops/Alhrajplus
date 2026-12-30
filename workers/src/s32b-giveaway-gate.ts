@@ -4,8 +4,8 @@
 // cannot drift between them: giver no-resale pledge, blocked
 // categories, money-demand rejection, active cap, intentional
 // labelled zero, and the 90-day same-title relist block for claim
-// recipients re-listing for money. Storage is migration 0068
-// (listings.giveaway_* + giveaway_claims); a pre-0068 D1 fails a
+// recipients re-listing for money. Storage is migration 0067
+// (listings.giveaway_* + giveaway_claims); a pre-0067 D1 fails a
 // giveaway create closed (503) while ordinary priced creates keep
 // working (no claims can exist before the table does).
 import { errorJson } from './http.ts';
@@ -21,7 +21,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const s32bMigrationRequired = (): Response =>
   errorJson(503, 's32b_migration_required', 's32b_migration_required', {
-    note_ar: 'يلزم تطبيق هجرتي 0068 و0069 قبل استخدام الكيانات المجانية وقسم العطاء وحسم طلباته',
+    note_ar: 'يلزم تطبيق هجرتي 0067 و0068 قبل استخدام الكيانات المجانية وقسم العطاء وحسم طلباته',
   });
 
 const GIVEAWAY_ERROR_AR: Record<string, string> = {
@@ -88,7 +88,7 @@ export async function giveawayCreateGate(
               'giveaway_relist_blocked'),
           };
         }
-      } catch { /* pre-0068: no claims table, hence no recipients */ }
+      } catch { /* pre-0067: no claims table, hence no recipients */ }
     }
     return { giveaway: null };
   }
@@ -146,9 +146,9 @@ export async function giveawayCreateGate(
   return { giveaway: validated.fields };
 }
 
-/** Persist the 0068 giveaway columns + intentional zero on a just-
+/** Persist the 0067 giveaway columns + intentional zero on a just-
  *  inserted listing. Throws when the row did not land (caller maps
- *  to its own failure shape); the 0068 triggers re-check the zero. */
+ *  to its own failure shape); the 0067 triggers re-check the zero. */
 export async function applyGiveawayColumns(
   db: D1Database, listingId: string, country: string,
   fields: GiveawayFields,
@@ -166,8 +166,8 @@ export async function applyGiveawayColumns(
 }
 
 /** Edit guard: a stored giveaway listing keeps its intentional zero
- *  (the 0068 update trigger would abort otherwise — answer a clean
- *  422 instead of a 500). Pre-0068 D1 has no giveaway rows. */
+ *  (the 0067 update trigger would abort otherwise — answer a clean
+ *  422 instead of a 500). Pre-0067 D1 has no giveaway rows. */
 export async function giveawayEditGuard(
   db: D1Database, country: string, listingId: string,
   priceMinor: number | null, priceType: string,
@@ -184,6 +184,6 @@ export async function giveawayEditGuard(
         'إعلان العطاء بسعر صفر مقصود ولا يمكن تسعيره',
         'giveaway_price_locked');
     }
-  } catch { /* pre-0068: nothing to lock */ }
+  } catch { /* pre-0067: nothing to lock */ }
   return null;
 }
