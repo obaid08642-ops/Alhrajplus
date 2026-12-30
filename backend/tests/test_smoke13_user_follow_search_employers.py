@@ -330,10 +330,15 @@ async def _none():
 
 
 def test_account_deletion_duplicate_idempotent(monkeypatch):
-    db = SimpleNamespace(account_deletion_requests=_Coll([
-        {"id": "d1", "user_id": "u1", "status": "pending"}]))
+    db = SimpleNamespace(
+        account_deletion_requests=_Coll([
+            {"id": "d1", "user_id": "u1", "status": "pending"}]),
+        users=_Coll([{"id": "u1", "email": "a@b.c",
+                      "password_hash": server.hash_password("Passw0rd1"),
+                      "password_set": True}]))
     monkeypatch.setattr(server, "db", db)
     out = run(server.request_account_deletion(
+        server.DeleteAccountIn(confirm=True, current_password="Passw0rd1"),
         user={"id": "u1", "country_code": "SA", "email": "a@b.c"}))
     assert out["duplicate"] is True
     assert len(db.account_deletion_requests.rows) == 1

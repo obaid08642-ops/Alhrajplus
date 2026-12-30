@@ -297,10 +297,15 @@ def test_resend_verification_placeholder_email_not_mailed(fake_db):
 
 def test_account_deletion_stamps_country(fake_db):
     user = {"id": "u1", "email": "a@example.com", "country_code": "EG"}
-    out = run(server.request_account_deletion(user=user))
+    fake_db.users.docs.append(
+        {**user, "password_hash": server.hash_password("Passw0rd1"),
+         "password_set": True})
+    # S10 deletion re-auth: confirm + current password proof.
+    body = server.DeleteAccountIn(confirm=True, current_password="Passw0rd1")
+    out = run(server.request_account_deletion(body=body, user=user))
     assert out["success"] is True
     assert fake_db.account_deletion_requests.docs[0]["country_code"] == "EG"
     # duplicate stays a duplicate
-    out2 = run(server.request_account_deletion(user=user))
+    out2 = run(server.request_account_deletion(body=body, user=user))
     assert out2.get("duplicate") is True
     assert len(fake_db.account_deletion_requests.docs) == 1

@@ -10,6 +10,8 @@ import { trackEvent, trackSessionHeartbeat } from "@/lib/analytics";
 import { registerPublicWebMcp } from "@/lib/webMcp";
 import { adminMfaEnrollmentRequired, canAccessAdminConsole } from "@/lib/accessControl";
 import { CountryProvider, useCountry } from "@/contexts/CountryContext";
+import { sanitizeReturnTo } from "@/lib/guestGate";
+import SessionUnknownCard from "@/components/account/SessionUnknownCard";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
 import SplashScreen from "@/components/SplashScreen";
@@ -54,6 +56,7 @@ const AuctionsPage = lazy(() => import("@/pages/AuctionsPage"));
 const DealsPage = lazy(() => import("@/pages/DealsPage"));
 const AIAssistantWidget = lazy(() => import("@/components/AIAssistantWidget"));
 const VerifyEmailPage = lazy(() => import("@/pages/VerifyEmailPage"));
+const CancelDeletionPage = lazy(() => import("@/pages/CancelDeletionPage"));
 const NotificationsPage = lazy(() => import("@/pages/NotificationsPage"));
 const CoinsPage = lazy(() => import("@/pages/CoinsPage"));
 const AuthCallback = lazy(() => import("@/components/AuthCallback"));
@@ -183,6 +186,25 @@ function AdminRoute({ children }) {
     return children;
 }
 
+// S10: a signed-in user never sees login/register again (returning
+// to the gated action instead), and an unverifiable session shows
+// the honest unknown state rather than a sign-in form that could
+// create a second account over a live session.
+function AuthRoute({ children }) {
+    const { user, loading, sessionState } = useAuth();
+    const location = useLocation();
+    if (loading && sessionState === "checking") return <PageFallback />;
+    if (user && sessionState !== "unknown") {
+        const params = new URLSearchParams(location.search || "");
+        const dest = sanitizeReturnTo(params.get("returnTo")) || "/profile";
+        return <Navigate to={dest} replace />;
+    }
+    if (sessionState === "unknown" && !user) {
+        return <Layout><SessionUnknownCard /></Layout>;
+    }
+    return children;
+}
+
 function Layout({ children, hideNav = false }) {
     const { isRTL } = useI18n();
     // Same platforms SmartAppBanner itself shows on; desktop/unknown never
@@ -267,11 +289,13 @@ function AppRouter() {
             <Suspense fallback={null}><CountryPicker /></Suspense>
         )}
         <Routes>
-            <Route path="/login" element={<><NoIndexSEO /><LoginPage /></>} />
-            <Route path="/register" element={<><NoIndexSEO /><RegisterPage /></>} />
+            <Route path="/login" element={<><NoIndexSEO /><AuthRoute><LoginPage /></AuthRoute></>} />
+            <Route path="/register" element={<><NoIndexSEO /><AuthRoute><RegisterPage /></AuthRoute></>} />
             <Route path="/forgot-password" element={<><NoIndexSEO /><ForgotPasswordPage /></>} />
             <Route path="/reset-password" element={<><NoIndexSEO /><ResetPasswordPage /></>} />
             <Route path="/verify-email" element={<><NoIndexSEO /><VerifyEmailPage /></>} />
+            <Route path="/cancel-deletion" element={<><NoIndexSEO /><CancelDeletionPage mode="cancel" /></>} />
+            <Route path="/delete-account" element={<><NoIndexSEO /><CancelDeletionPage mode="confirm-delete" /></>} />
             <Route path="/download" element={<DownloadPage />} />
             <Route path="/auth/callback" element={<><NoIndexSEO /><AuthCallback /></>} />
             <Route path="/auth/google/callback" element={<><NoIndexSEO /><AuthCallback /></>} />
@@ -285,10 +309,25 @@ function AppRouter() {
                 <Route key={`${cc}-deals`} path={`/${cc}/deals`} element={<Layout><DealsPage /></Layout>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-register`} path={`/${cc}/register`} element={<><NoIndexSEO /><RegisterPage /></>} />
+                <Route key={`${cc}-register`} path={`/${cc}/register`} element={<><NoIndexSEO /><AuthRoute><RegisterPage /></AuthRoute></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-login`} path={`/${cc}/login`} element={<><NoIndexSEO /><LoginPage /></>} />
+                <Route key={`${cc}-login`} path={`/${cc}/login`} element={<><NoIndexSEO /><AuthRoute><LoginPage /></AuthRoute></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-profile`} path={`/${cc}/profile`} element={<><NoIndexSEO /><Layout><ProfilePage /></Layout></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-settings`} path={`/${cc}/settings`} element={<><NoIndexSEO /><Layout><SettingsPage /></Layout></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-forgot`} path={`/${cc}/forgot-password`} element={<><NoIndexSEO /><ForgotPasswordPage /></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-reset`} path={`/${cc}/reset-password`} element={<><NoIndexSEO /><ResetPasswordPage /></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-verify`} path={`/${cc}/verify-email`} element={<><NoIndexSEO /><VerifyEmailPage /></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
                 <Route key={`${cc}-post`} path={`/${cc}/post`} element={<><NoIndexSEO /><Layout><PostListing /></Layout></>} />
