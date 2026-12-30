@@ -1,3 +1,5 @@
+# RETIRED (S24/U-064): legacy Python/Mongo Cloud Run path, do not deploy.
+# Workers/D1 only; see docs/backend-truth/SOURCE-OF-TRUTH.md.
 # WebSocket gateway service (scale foundation, growth tier+).
 #
 # Same image as the API service, SERVICE_ROLE=ws admission: sockets

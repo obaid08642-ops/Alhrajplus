@@ -20,7 +20,9 @@
   ولا إصلاح سلوك فيه؛ أي فجوة تُبنى في Workers ببندها.
 - مسارات النشر المتنافسة معطلة/مؤرشفة في الإعدادات:
   - Render: `render.yaml` بـ`autoDeploy: false` وموسوم RETIRED.
-  - Cloud Run: ملفات `cloudbuild*.yaml` مؤرشفة في `docs/legacy/`.
+  - Cloud Run: ملفات `cloudbuild*.yaml` في الجذر موسومة RETIRED في رأسها
+    (أعيد فحصها 2026-12-30 على main بعد #719؛ إطفاء أي trigger
+    حي في حساب المالك خطوة مالك).
   - Firebase: rewrites الـ`/api/**` والـSEO تشير إلى
     `api.shaary.net` (Workers) لا إلى Cloud Run.
   - Vercel: `deploymentEnabled: false` أصلًا في `vercel.json`.

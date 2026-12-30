@@ -130,3 +130,31 @@ describe("seller dashboard awaiting-reply slice i18n", () => {
         }
     });
 });
+
+describe("duplicate/profile/attention labels (imp-trust)", () => {
+    const {
+        DUPLICATE_REASON_LABELS, PROFILE_ITEM_LABELS,
+        ATTENTION_REASON_LABELS,
+    } = require("../lib/sellerOps");
+    test("closed code sets mirror backend seller_ops", () => {
+        expect(Object.keys(DUPLICATE_REASON_LABELS)).toEqual([
+            "same_title", "similar_title", "same_category",
+            "close_price", "same_city"]);
+        expect(Object.keys(PROFILE_ITEM_LABELS)).toEqual([
+            "avatar", "display_name", "city", "phone_verified",
+            "bio", "email_verified"]);
+        expect(Object.keys(ATTENTION_REASON_LABELS)).toEqual([
+            "stale_low_views", "low_quality", "few_photos"]);
+    });
+    test("every label exists in canonical i18n table x5", () => {
+        const labels = [...Object.values(DUPLICATE_REASON_LABELS),
+            ...Object.values(PROFILE_ITEM_LABELS),
+            ...Object.values(ATTENTION_REASON_LABELS)];
+        for (const label of labels) {
+            for (const lang of ["en", "ur", "hi", "bn", "fr"]) {
+                expect(translations[label]?.[lang]).toBeTruthy();
+            }
+        }
+        expect(labelKey(DUPLICATE_REASON_LABELS, "bogus")).toBeNull();
+    });
+});

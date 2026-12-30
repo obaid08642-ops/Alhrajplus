@@ -153,3 +153,19 @@ describe("MFA enrollment password re-proof (S07 integration)", () => {
         expect(src).toContain("secureTextEntry");
     });
 });
+
+describe("DataIntegrity Workers contract (U-123 re-audit)", () => {
+    const src = panel("DataIntegrityPanel");
+    test("preview/apply/rollback use dry_run+confirm+run_id, not apply/batch_id", () => {
+        expect(src).toContain('{ dry_run: true }');
+        expect(src).toContain('{ dry_run: false, confirm: true }');
+        expect(src).toContain("run_id: batch");
+        expect(src).not.toContain("batch_id");
+        expect(src).not.toContain("apply: false");
+        expect(src).not.toContain("apply: true");
+    });
+    test("apply locked until fresh preview; rollback target from server ledger", () => {
+        expect(src).toContain("disabled={busy || !previewed}");
+        expect(src).toContain("recent_runs");
+    });
+});

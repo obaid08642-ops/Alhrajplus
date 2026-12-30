@@ -1,3 +1,5 @@
+# RETIRED (S24/U-064): legacy Python/Mongo Cloud Run path, do not deploy.
+# Workers/D1 only; see docs/backend-truth/SOURCE-OF-TRUTH.md.
 # Queue worker service (scale foundation).
 #
 # Same image, SERVICE_ROLE=worker: HTTP admission is health-only;
