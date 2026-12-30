@@ -6,7 +6,8 @@ import api from "@/lib/api";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { Shield, Users, FileText, Flag, Palette, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, Search as SearchIcon, Monitor, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight, HelpCircle, Star, Clock, Command } from "lucide-react";
 import { tr as rawTr } from "@/contexts/I18nContext";
-import { canAccessAdmin as rawCanAccessAdmin } from "@/lib/accessControl";
+import { canAccessAdminConsole as rawCanAccessAdminConsole, adminConsoleRole as rawAdminConsoleRole, adminMfaEnrollmentRequired as rawAdminMfaEnrollmentRequired } from "@/lib/accessControl";
+import { ADMIN_TAB_KEYS, tabKeysForRole, isTabAllowedForRole, resolveAdminTab, countrySelectorApplies } from "@/lib/adminTabs";
 const AnalyticsPanel = lazy(() => import("@/components/admin/AnalyticsPanel"));
 const ModerationPanel = lazy(() => import("@/components/admin/ModerationPanel"));
 const ListingsPanel = lazy(() => import("@/components/admin/ListingsPanel"));
@@ -45,7 +46,6 @@ const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
 function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
 function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
-const ADMIN_TAB_KEYS = ["overview","stats","analytics","visitors","moderation","appeals","licences","kyc","seriousness","questions","banned_words","listings","lifecycle","data_integrity","users","team","controls","reports","insights","reports_center","seo","monitoring","notifications","fraud","geo","logs","theme","buy_requests","support","ai","ops","coins_referrals"];
 const ADMIN_COUNTRY_CODES = ["ALL","SA","AE","KW","QA","BH","OM","EG"];
 function safeTabKey(v) { try { return typeof v === "string" && ADMIN_TAB_KEYS.includes(v) ? v : ""; } catch (_) { return ""; } }
 function safeAdminCountryScope(v) { try { const r = rawSafeCountryScope(v); if (typeof r === "string" && ADMIN_COUNTRY_CODES.includes(r)) return r; } catch (_) {} try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return ADMIN_COUNTRY_CODES.includes(s) ? s : "ALL"; } catch (_) { return "ALL"; } }
@@ -55,7 +55,10 @@ function writeKeyList(storage, key, list) { try { rawWriteKeyList(storage, key, 
 function pushRecent(prev, key) { const base = sanitizeKeyList(prev, 6); const k = safeTabKey(key); if (!k) return base; try { const r = sanitizeKeyList(rawPushRecent(base, k), 6); if (r.length) return r; } catch (_) {} return [k, ...base.filter((x) => x !== k)].slice(0, 6); }
 function toggleFavorite(prev, key) { const base = sanitizeKeyList(prev); const k = safeTabKey(key); if (!k) return base; try { return sanitizeKeyList(rawToggleFavorite(base, k)); } catch (_) { return base.includes(k) ? base.filter((x) => x !== k) : [...base, k]; } }
 function filterAdminTabs(tabs, q) { let raw = []; try { raw = rawFilterAdminTabs(Array.isArray(tabs) ? tabs : [], safeStr(q, 60)); } catch (_) { raw = []; } const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const t of arr.slice(0, 100)) { try { if (!isObj(t)) continue; const k = safeTabKey(t.key); if (!k || seen.has(k)) continue; seen.add(k); out.push({ key: k, label: safeStr(t.label, 200), icon: t.icon }); } catch (_) {} } return out; }
-function canAccessAdmin(user) { try { return !!rawCanAccessAdmin(user); } catch (_) { return false; } }
+function canAccessAdmin(user) { try { return !!rawCanAccessAdminConsole(user); } catch (_) { return false; } }
+function consoleRole(user) { try { const r = rawAdminConsoleRole(user); return r === "admin" || r === "moderator" ? r : null; } catch (_) { return null; } }
+function mfaEnrollmentRequired(user) { try { return !!rawAdminMfaEnrollmentRequired(user); } catch (_) { return false; } }
+function safeUserCountry(user) { try { const c = isObj(user) && typeof user.country_code === "string" ? user.country_code.trim().toUpperCase() : ""; return /^[A-Z]{2}$/.test(c) ? c : ""; } catch (_) { return ""; } }
 function safeAuth() { try { const r = rawUseAuth(); if (!isObj(r)) return { user: null, loading: false }; let user = null, loading = false; try { user = r.user ?? null; } catch (_) {} try { loading = r.loading === true; } catch (_) {} return { user, loading }; } catch (_) { return { user: null, loading: false }; } }
 function safeLocation() { try { const r = rawUseLocation(); if (!isObj(r)) return { search: "", pathname: "" }; let search = "", pathname = ""; try { search = safeStr(r.search, 500); } catch (_) {} try { pathname = safeStr(r.pathname, 200); } catch (_) {} return { search, pathname }; } catch (_) { return { search: "", pathname: "" }; } }
 function safeUserLabel(user) { try { if (!isObj(user)) return ""; return safeStr(user.name, 200) || safeStr(user.email, 200); } catch (_) { return ""; } }
@@ -64,7 +67,7 @@ function safeStorage() { try { return typeof localStorage !== "undefined" ? loca
 export default function AdminPage() {
     const { user, loading } = safeAuth();
     const rawNav = (() => { try { return rawUseNavigate(); } catch (_) { return null; } })();
-    const nav = (to) => { if (to !== "/") return; try { if (typeof rawNav === "function") rawNav("/"); } catch (_) {} };
+    const nav = (to) => { if (!["/", "/settings?security=mfa"].includes(to)) return; try { if (typeof rawNav === "function") rawNav(to); } catch (_) {} };
     const location = safeLocation();
     const [tab, setTab] = useState(() => {
         // Batch 3: appeal notifications deep-link to /admin/appeals.
@@ -84,9 +87,10 @@ export default function AdminPage() {
     const [favorites, setFavorites] = useState(() => readKeyList(safeStorage(), "hp_admin_favorites"));
     const [recents, setRecents] = useState(() => readKeyList(safeStorage(), "hp_admin_recents", 6));
     const paletteInputRef = useRef(null);
+    const role = consoleRole(user);
     const openTab = useCallback((key) => {
         const safeKey = safeTabKey(key);
-        if (!safeKey) return;
+        if (!safeKey || !isTabAllowedForRole(role, safeKey)) return;
         setTab(safeKey); setNavOpen(false); setPaletteOpen(false); setPaletteQ("");
         setRecents((prev) => { const next = pushRecent(prev, safeKey); writeKeyList(safeStorage(), "hp_admin_recents", next); return next; });
         try {
@@ -94,7 +98,7 @@ export default function AdminPage() {
             url.searchParams.set("tab", safeKey);
             window.history.replaceState(null, "", url);
         } catch { /* deep-link sync is best-effort */ }
-    }, []);
+    }, [role]);
     const toggleFav = (key) => { if (!safeTabKey(key)) return; setFavorites((prev) => { const next = toggleFavorite(prev, key); writeKeyList(safeStorage(), "hp_admin_favorites", next); return next; }); };
     useEffect(() => {
         const onKey = (e) => {
@@ -110,13 +114,19 @@ export default function AdminPage() {
     useEffect(() => { if (paletteOpen === true) { try { paletteInputRef.current?.focus?.(); } catch (_) {} } }, [paletteOpen]);
 
     useEffect(() => {
-        if (!loading && !canAccessAdmin(user)) nav("/");
+        if (loading || canAccessAdmin(user)) return;
+        // Staff who still owe MFA enrollment go to MFA setup with a
+        // destination, never a silent bounce home (audit 12c H2).
+        nav(mfaEnrollmentRequired(user) ? "/settings?security=mfa" : "/");
     }, [user, loading, nav]);
 
-    const safeTab = safeTabKey(tab) || "overview";
-    const safeAdminCountry = safeAdminCountryScope(adminCountry);
-    const safeFavorites = sanitizeKeyList(favorites);
-    const safeRecents = sanitizeKeyList(recents, 6);
+    const safeTab = resolveAdminTab(role, safeTabKey(tab)) || "overview";
+    const ownCountry = safeUserCountry(user);
+    const safeAdminCountry = role === "moderator"
+        ? (ownCountry || "ALL")
+        : safeAdminCountryScope(adminCountry);
+    const safeFavorites = sanitizeKeyList(favorites).filter((k) => isTabAllowedForRole(role, k));
+    const safeRecents = sanitizeKeyList(recents, 6).filter((k) => isTabAllowedForRole(role, k));
     const safePaletteQ = safeStr(paletteQ, 60);
     const safeNavQ = safeStr(navQ, 60);
     const safeNavOpen = navOpen === true;
@@ -125,7 +135,7 @@ export default function AdminPage() {
     if (loading || !user) return <div className="p-10 text-center font-arabic">{tr("جاري التحميل...")}</div>;
     if (!canAccessAdmin(user)) return null;
 
-    const tabs = [
+    const allTabs = [
         { key: "overview", label: tr("نظرة عامة"), icon: BarChart3 },
         { key: "stats", label: tr("الإحصائيات"), icon: BarChart3 },
         { key: "analytics", label: tr("تحليلات CRM"), icon: BarChart3 },
@@ -160,6 +170,8 @@ export default function AdminPage() {
         { key: "coins_referrals", label: tr("مراجعة الإحالات والعملات المكتسبة"), icon: Sparkles },
     ];
 
+    const allowedKeys = new Set(tabKeysForRole(role));
+    const tabs = allTabs.filter((t) => allowedKeys.has(t.key));
     const paletteResults = filterAdminTabs(tabs, safePaletteQ).slice(0, 12);
     const navMatches = new Set(filterAdminTabs(tabs, safeNavQ).map((t) => t.key));
     const groups = [
@@ -179,10 +191,21 @@ export default function AdminPage() {
         { code: "OM", label: tr("عُمان") },
         { code: "EG", label: tr("مصر") },
     ];
-    const countrySelect = (
+    // The selector renders only where the panel actually forwards the
+    // scope to the API; elsewhere an honest note replaces it, and a
+    // moderator (pinned server-side to their own country) never sees
+    // a selector that could name another country.
+    const showCountrySelect = role === "admin" && countrySelectorApplies(safeTab);
+    const countrySelect = showCountrySelect ? (
         <select aria-label={tr("الدولة")} value={safeAdminCountry} onChange={(e) => pickCountry(e.target.value)} data-testid="admin-country-select" className="bg-[var(--brand-navy)] text-white border border-white/20 rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none">
             {ADMIN_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
         </select>
+    ) : (
+        <span data-testid="admin-country-scope-note" className="text-[11px] font-arabic-body opacity-70">
+            {role === "moderator"
+                ? `${tr("نطاق الإشراف")}: ${ownCountry || tr("دولتك")}`
+                : tr("منتقي الدولة لا ينطبق على هذا القسم")}
+        </span>
     );
 
     const current = byKey[safeTab];
@@ -208,7 +231,7 @@ export default function AdminPage() {
                     <span className="w-9 h-9 rounded-xl bg-[var(--brand-gold)]/15 flex items-center justify-center"><Shield className="w-5 h-5 text-[var(--brand-gold)]" /></span>
                     <div className="min-w-0">
                         <div className="font-arabic font-black leading-tight">{tr("لوحة التحكم")}</div>
-                        <div className="text-[11px] text-white/50 font-arabic-body truncate">{tr("إدارة كاملة لمنصة شاري")}</div>
+                        <div className="text-[11px] text-white/50 font-arabic-body truncate">{role === "moderator" ? tr("إشراف على المحتوى والبلاغات في دولتك") : tr("إدارة كاملة لمنصة شاري")}</div>
                     </div>
                     <button onClick={() => setNavOpen(false)} aria-label={tr("إغلاق")} className="lg:hidden ms-auto p-2.5 rounded-lg hover:bg-white/10"><X className="w-4 h-4" /></button>
                 </div>
@@ -236,7 +259,7 @@ export default function AdminPage() {
                             ))}</div>
                         </div>
                     )}
-                    {groups.map((g) => (
+                    {groups.filter((g) => g.keys.some((k) => byKey[k] && navMatches.has(k))).map((g) => (
                         <div key={g.title}>
                             <div className="px-2 mb-1.5 text-[10px] font-arabic font-bold tracking-wide text-white/40 uppercase">{g.title}</div>
                             <div className="space-y-0.5">
@@ -263,7 +286,7 @@ export default function AdminPage() {
                 <div className="hidden lg:flex items-center gap-3 px-8 py-5">
                     <LayoutDashboard className="w-5 h-5 text-[var(--accent)]" />
                     <h1 className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</h1>
-                    <span className="text-xs font-arabic-body text-[var(--text-muted)]">{safeAdminCountry === "ALL" ? tr("النطاق: كل الدول") : `${tr("النطاق")}: ${safeAdminCountry}`}</span>
+                    {showCountrySelect && <span className="text-xs font-arabic-body text-[var(--text-muted)]">{safeAdminCountry === "ALL" ? tr("النطاق: كل الدول") : `${tr("النطاق")}: ${safeAdminCountry}`}</span>}
                     <button type="button" data-testid="admin-palette-open-desktop" onClick={() => setPaletteOpen(true)} className="ms-auto flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text-muted)]"><SearchIcon className="w-4 h-4" />{tr("بحث سريع")}<span className="text-[10px] font-latin bg-[var(--surface-elevated)] rounded px-1.5 py-0.5">Ctrl+K</span></button>
                     <span>{countrySelect}</span>
                 </div>
@@ -273,18 +296,18 @@ export default function AdminPage() {
                 {safeTab === "stats" && <StatsPanel />}
                 {safeTab === "analytics" && <AnalyticsPanel country={safeAdminCountry} />}
                 {safeTab === "visitors" && <VisitorsPanel />}
-                {safeTab === "moderation" && <ModerationPanel />}
+                {safeTab === "moderation" && <ModerationPanel country={safeAdminCountry} />}
                 {safeTab === "appeals" && <AppealsPanel country={safeAdminCountry} />}
                 {safeTab === "licences" && <LicenceReviewPanel country={safeAdminCountry} />}
                 {safeTab === "kyc" && <KycReviewPanel country={safeAdminCountry} />}
                 {safeTab === "seriousness" && <SeriousnessAppealsPanel country={safeAdminCountry} />}
                 {safeTab === "questions" && <AdminQuestionsPanel country={safeAdminCountry} />}
                 {safeTab === "banned_words" && <BannedWordsPanel />}
-                {safeTab === "listings" && <ListingsPanel />}
-                {safeTab === "lifecycle" && <ListingLifecyclePanel />}
+                {safeTab === "listings" && <ListingsPanel country={safeAdminCountry} />}
+                {safeTab === "lifecycle" && <ListingLifecyclePanel country={safeAdminCountry} />}
                 {safeTab === "data_integrity" && <DataIntegrityPanel />}
                 {safeTab === "users" && <UsersPanel country={safeAdminCountry} />}
-                {safeTab === "team" && <TeamPanel />}
+                {safeTab === "team" && <TeamPanel country={safeAdminCountry} />}
                 {safeTab === "controls" && <ControlsPanel />}
                 {safeTab === "reports" && <ReportsPanel country={safeAdminCountry} />}
                 {safeTab === "insights" && <InsightsPanel country={safeAdminCountry} />}
