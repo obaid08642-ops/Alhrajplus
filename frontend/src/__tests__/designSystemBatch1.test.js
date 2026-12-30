@@ -17,9 +17,8 @@ describe("shaary identity batch 1", () => {
         const css = read("frontend/src/index.css");
         for (const v of ["#F5F5F7", "#0F0F10", "#FF6A00", "#FF7A1A",
                          "#FFB88A", "#7A3D12", "#C6F432", "#F4544A",
-                         "#C24E00", "Readex Pro", "IBM Plex Sans Arabic",
-                         "Noto Nastaliq Urdu", "Noto Sans Devanagari",
-                         "Noto Sans Bengali"]) {
+                         "#C24E00", "-apple-system", "system-ui",
+                         "Segoe UI", "Roboto"]) {
             expect(css).toContain(v);
         }
         for (const legacy of ["#89CFF0", "#0A1128", "#D4AF37", "#4FB6E6",
