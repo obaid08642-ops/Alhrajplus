@@ -40,8 +40,8 @@ import {
   computeRisk, disclosureRequired, pricePercentileBlock,
 } from './listings.mjs';
 import { publicBaseUrl } from './media.mjs';
-import { computeTrust, grantIsValid } from './trust-truth.ts';
 import { scanListingContent } from './content-flags.mjs';
+import { computeTrust, grantIsValid } from './trust-truth.ts';
 
 export const GAP_ROUTES = [
   'PUT /api/users/me',

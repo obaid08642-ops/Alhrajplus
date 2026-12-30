@@ -3,7 +3,7 @@
 // queued events expire: call_* after 45s, read receipts after 5min.
 export const REPLAYABLE_SOCKET_EVENTS = new Set([
   "read", "call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup",
-  "call_mute", "call_video_toggle", "call_renegotiate",
+  "call_mute", "call_video_toggle", "call_renegotiate", "call_accept",
 ]);
 // Private copy for the policy below: mutating the exported set must
 // never make a non-replayable event (e.g. a message body) replayable.
@@ -140,6 +140,7 @@ export function translateServerCallEvent(event) {
     if (!callId) return null;
     const base = { from: cleanCallId(call.caller_id), call_id: callId,
       convo_id: cleanCallId(call.conversation_id), data: {} };
+    if (call.state === "accepted") return { ...base, type: "call_accept" };
     if (call.state === "rejected") return { ...base, type: "call_reject" };
     if (["cancelled", "ended", "failed", "missed"].includes(call.state)) {
       return { ...base, type: "call_hangup" };
@@ -162,6 +163,13 @@ export function callSignalRestRequest(event, clientSignalId) {
     return { method: "post", path: `/voice/calls/${callId}/signal`,
       body: { type: signalTypes[event.type],
         client_signal_id: clientSignalId, payload: { data } } };
+  }
+  if (event.type === "call_accept") {
+    // S12: without this the server kept every answered call in
+    // "ringing", swept it to missed at 45s mid-conversation, and
+    // the callee could never end it server-side.
+    return { method: "post", path: `/voice/calls/${callId}/respond`,
+      body: { action: "accept" } };
   }
   if (event.type === "call_reject") {
     return { method: "post", path: `/voice/calls/${callId}/respond`,

@@ -1319,6 +1319,13 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     ['DELETE FROM auth_tokens WHERE id IN (SELECT id FROM auth_tokens WHERE expires_at < ? OR (consumed_at IS NOT NULL AND consumed_at < ?) LIMIT 500)', [now - 30 * day, now - 30 * day]],
     ['DELETE FROM push_subscriptions WHERE id IN (SELECT id FROM push_subscriptions WHERE revoked_at IS NOT NULL AND revoked_at < ? LIMIT 500)', [now - 90 * day]],
     ['DELETE FROM notification_deliveries WHERE id IN (SELECT id FROM notification_deliveries WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    // S12 call-signal privacy: SDP/ICE payloads carry IP addresses
+    // and are only needed while a call can still be recovered.
+    // Delete signals of terminal calls 1h after they ended, and any
+    // signal older than 24h regardless (ringing rows sweep to missed
+    // at 45s; accepted rows stale-end at 12h, so 24h never cuts a
+    // live call's recovery window). Bounded batches like the rest.
+    ['DELETE FROM call_signals WHERE id IN (SELECT cs.id FROM call_signals cs JOIN calls c ON c.id = cs.call_id WHERE (c.state IN (\'rejected\', \'missed\', \'cancelled\', \'ended\', \'failed\') AND COALESCE(c.ended_at, cs.created_at) < ?) OR cs.created_at < ? LIMIT 1000)', [now - 3600_000, now - day]],
     ['DELETE FROM telegram_login_nonces WHERE id IN (SELECT id FROM telegram_login_nonces WHERE expires_at < ? LIMIT 500)', [now - day]],
     ['DELETE FROM native_token_replays WHERE token_hash IN (SELECT token_hash FROM native_token_replays WHERE expires_at < ? LIMIT 500)', [now]],
     ['DELETE FROM apple_native_replays WHERE token_hash IN (SELECT token_hash FROM apple_native_replays WHERE expires_at < ? LIMIT 500)', [now]],

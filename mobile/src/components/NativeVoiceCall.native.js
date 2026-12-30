@@ -171,7 +171,7 @@ export default function NativeVoiceCall({
   const [speakerEnabled, setSpeakerEnabled] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [relayConfigured, setRelayConfigured] = useState(null);
-  const [quality, setQuality] = useState("good");
+  const [quality, setQuality] = useState(null); // unknown until measured
   const [cameraOn, setCameraOn] = useState(true);
   const [peerMuted, setPeerMuted] = useState(false);
   const [peerCameraOn, setPeerCameraOn] = useState(true);
@@ -181,6 +181,10 @@ export default function NativeVoiceCall({
   const [iceResponse, setIceResponse] = useState(null);
   const [minimized, setMinimized] = useState(false);
   const iceRestartsRef = useRef(0);
+  // S12 direct-first: TURN fetched/applied only after direct fails.
+  const relayActiveRef = useRef(false);
+  const disconnectTimerRef = useRef(null);
+  const escalateRef = useRef(null);
   const isIncomingPending = role === "receiver" && !incomingAccepted;
   const nativeCallLabels = useMemo(() => ({
     appName: "Shaary",
@@ -195,7 +199,8 @@ export default function NativeVoiceCall({
   const emit = useCallback((type, data = {}) => {
     if (!to || !convoId || !callId) return;
     if (!["call_invite", "call_offer", "call_answer", "call_ice",
-      "call_hangup", "call_reject", "call_mute", "call_video_toggle",
+      "call_hangup", "call_reject", "call_accept", "call_mute",
+      "call_video_toggle",
       "call_renegotiate"].includes(type)) return; // signal whitelist
     onSignal(signalPayload(type, to, convoId, callId, recOf(data)));
   }, [callId, convoId, onSignal, to]);
@@ -239,6 +244,30 @@ export default function NativeVoiceCall({
     }
   }, []);
 
+  const applyRelayConfig = useCallback(async (peer) => {
+    if (relayActiveRef.current || !peer) return false;
+    try {
+      const { data } = await api.get("/voice/ice-servers",
+        { params: { mode: "relay" } });
+      const servers = arrOf(recOf(data).ice_servers)
+        .filter((r) => r && typeof r === "object" && !Array.isArray(r))
+        .map((r) => ({ ...r, urls: stringsOf(
+          Array.isArray(r.urls) ? r.urls : [r.urls], 512)
+          .filter((u) => /^(stun|turn|turns):/i.test(u)) }))
+        .filter((r) => r.urls.length).slice(0, 10);
+      const hasTurn = servers.some((srv) => srv.urls
+        .some((u) => /^turns?:/i.test(u)));
+      if (hasTurn && typeof peer.setConfiguration === "function") {
+        peer.setConfiguration({ iceServers: servers });
+        relayActiveRef.current = true;
+        setRelayConfigured(true);
+        setIceResponse(recOf(data));
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }, []);
+
   const acceptOffer = useCallback(async (offer, renegotiate = false) => {
     const peer = peerRef.current;
     offer = recOf(offer);
@@ -251,6 +280,10 @@ export default function NativeVoiceCall({
     if (peer.remoteDescription && peer.signalingState === "stable"
         && peer.remoteDescription.sdp === offer.sdp) return;
     try {
+      // Restart offer (remoteDescription already set) means direct
+      // failed on the caller side: apply TURN before answering so
+      // our candidates can relay too.
+      if (peer.remoteDescription) await applyRelayConfig(peer);
       await peer.setRemoteDescription(new RTCSessionDescription(offer));
       await flushPendingIce();
       const answer = await peer.createAnswer();
@@ -260,7 +293,7 @@ export default function NativeVoiceCall({
     } catch (_) {
       setState("failed");
     }
-  }, [emit, flushPendingIce, role]);
+  }, [applyRelayConfig, emit, flushPendingIce, role]);
 
   const consumeSignal = useCallback(async (event) => {
     event = recOf(event);
@@ -279,6 +312,10 @@ export default function NativeVoiceCall({
     const peer = peerRef.current;
     if (!peer) return false;
     if (event.type === "call_offer" || event.type === "call_renegotiate") {
+      if (recOf(event.data).reason === "ice_restart_request") {
+        if (role === "caller") escalateRef.current?.();
+        return true;
+      }
       await acceptOffer(event.data, event.type === "call_renegotiate");
       return true;
     }
@@ -365,9 +402,12 @@ export default function NativeVoiceCall({
         const { data: stateData } = await api.get(
           `/voice/calls/${encId(callId)}`);
         const state = recOf(stateData).call?.state;
-        if (state === "rejected"
-            || (["cancelled", "ended", "failed", "missed"].includes(state)
-              && role === "receiver")) {
+        if (state === "accepted" && role === "caller") {
+          setState((prev) => (prev === "ringing" ? "connecting" : prev));
+        } else if (state === "rejected"
+            || ["cancelled", "ended", "failed", "missed"].includes(state)) {
+          // Both roles: unanswered outgoing ends missed at ring
+          // timeout instead of ringing forever on the caller.
           closeLocal(false);
         }
       } catch (_) { /* next tick retries */ }
@@ -389,21 +429,31 @@ export default function NativeVoiceCall({
     setElapsedSeconds(0);
     setState("preparing");
     setPeerReady(false);
+    relayActiveRef.current = false;
+    iceRestartsRef.current = 0;
     processedSignalsRef.current = new Set();
 
     let active = true;
     (async () => {
       try {
-        const { data } = await api.get("/voice/ice-servers");
-        const iceServers = arrOf(recOf(data).ice_servers)
-          .filter((r) => r && typeof r === "object" && !Array.isArray(r))
-          .map((r) => ({ ...r, urls: stringsOf(Array.isArray(r.urls) ? r.urls : [r.urls], 512)
-            .filter((u) => /^(stun|turn|turns):/i.test(u)) }))
-          .filter((r) => r.urls.length).slice(0, 10);
-        const safeIceServers = iceServers.length ? iceServers : DEFAULT_ICE_SERVERS;
+        // Direct first (S12): STUN-only; TURN only after direct ICE
+        // fails. An ICE-config fetch failure must not kill the call:
+        // fall back to the built-in STUN server (web parity).
+        let safeIceServers = DEFAULT_ICE_SERVERS;
+        try {
+          const { data } = await api.get("/voice/ice-servers",
+            { params: { mode: "direct" } });
+          const iceServers = arrOf(recOf(data).ice_servers)
+            .filter((r) => r && typeof r === "object" && !Array.isArray(r))
+            .map((r) => ({ ...r, urls: stringsOf(Array.isArray(r.urls) ? r.urls : [r.urls], 512)
+              .filter((u) => /^stun:/i.test(u)) }))
+            .filter((r) => r.urls.length).slice(0, 10);
+          if (iceServers.length) safeIceServers = iceServers;
+          if (!active) return;
+          setRelayConfigured(false);
+          setIceResponse(recOf(data));
+        } catch (_) { /* direct STUN fallback stays */ }
         if (!active) return;
-        setRelayConfigured(recOf(data).relay_configured === true);
-        setIceResponse(recOf(data));
         await setAudioModeAsync({
           allowsRecording: true,
           playsInSilentMode: true,
@@ -411,7 +461,9 @@ export default function NativeVoiceCall({
         });
         const peer = new RTCPeerConnection({ iceServers: safeIceServers });
         peerRef.current = peer;
-        setPeerReady(true);
+        // peerReady is set only after local tracks are added below:
+        // announcing ready first let a queued offer be answered
+        // with no tracks (one-way/silent media).
         peer.ontrack = (event) => {
           const [remote] = arrOf(recOf(event).streams);
           if (remote?.toURL) setRemoteStreamUrl(remote.toURL());
@@ -420,25 +472,53 @@ export default function NativeVoiceCall({
           if (!candidate) return;
           emit("call_ice", typeof candidate.toJSON === "function" ? candidate.toJSON() : candidate);
         };
-        peer.onconnectionstatechange = async () => {
+        // Direct-failure escalation: apply TURN, then caller
+        // re-offers (audio+video); receiver requests restart.
+        const escalate = async () => {
+          if (!active || peerRef.current !== peer) return;
+          if (iceRestartsRef.current >= 3) { setState("failed"); return; }
+          iceRestartsRef.current += 1;
+          setState("reconnecting");
+          try {
+            await applyRelayConfig(peer);
+            if (!active || peerRef.current !== peer) return;
+            if (role === "caller") {
+              peer.restartIce?.();
+              const offer = await peer.createOffer({
+                iceRestart: true, offerToReceiveAudio: true,
+                offerToReceiveVideo: Boolean(video) });
+              await peer.setLocalDescription(offer);
+              emit("call_offer", peer.localDescription);
+            } else {
+              emit("call_renegotiate", { reason: "ice_restart_request" });
+            }
+          } catch (_) {
+            if (peer.connectionState === "failed") setState("failed");
+          }
+        };
+        escalateRef.current = escalate;
+        peer.onconnectionstatechange = () => {
           if (!active || !peerRef.current || peerRef.current !== peer) return;
           if (peer.connectionState === "connected") {
             markNativeCallConnected(callId);
             iceRestartsRef.current = 0;
+            if (disconnectTimerRef.current) {
+              clearTimeout(disconnectTimerRef.current);
+              disconnectTimerRef.current = null;
+            }
             setState("connected");
-          }
-          else if (peer.connectionState === "disconnected" || peer.connectionState === "failed") {
-            if (role === "caller" && iceRestartsRef.current < 3) {
-              iceRestartsRef.current += 1;
-              setState("reconnecting");
-              try {
-                peer.restartIce?.();
-                const offer = await peer.createOffer({ iceRestart: true, offerToReceiveAudio: true });
-                await peer.setLocalDescription(offer);
-                emit("call_offer", peer.localDescription);
-              } catch (_) { if (peer.connectionState === "failed") setState("failed"); }
-            } else if (peer.connectionState === "failed") setState("failed");
-            else setState("reconnecting");
+          } else if (peer.connectionState === "failed") {
+            escalate();
+          } else if (peer.connectionState === "disconnected") {
+            // Grace: transient blip must not spend TURN.
+            setState("reconnecting");
+            if (!disconnectTimerRef.current) {
+              disconnectTimerRef.current = setTimeout(() => {
+                disconnectTimerRef.current = null;
+                if (active && peerRef.current === peer
+                    && peer.connectionState !== "connected") escalate();
+              }, 5000);
+            }
           }
         };
         const stream = await mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: "user" } : false });
@@ -452,9 +532,10 @@ export default function NativeVoiceCall({
         arrOf(stream?.getAudioTracks?.()).forEach(track => { track.enabled = !mutedRef.current; });
         if (video && stream.toURL) setLocalStreamUrl(stream.toURL());
         arrOf(stream?.getTracks?.()).slice(0, 8).forEach(track => peer.addTrack(track, stream));
+        setPeerReady(true);
 
         if (role === "caller") {
-          showOutgoingNativeCall({ callId, calleeName: name, handle: "Shaary", labels: nativeCallLabels }).catch(() => {});
+          showOutgoingNativeCall({ callId, calleeName: name, handle: "Shaary", hasVideo: Boolean(video), labels: nativeCallLabels }).catch(() => {});
           emit("call_invite", { caller_name: name || "Shaary", video: Boolean(video) });
           const offer = await peer.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: Boolean(video) });
           await peer.setLocalDescription(offer);
@@ -464,7 +545,13 @@ export default function NativeVoiceCall({
           setState("connecting");
         }
       } catch (_) {
-        if (active) setState("failed");
+        if (active) {
+          // Media/permission/ICE failure after the server call
+          // exists (ringing or accepted): end it server-side so
+          // the peer stops ringing and neither side stays busy.
+          emit("call_hangup");
+          setState("failed");
+        }
       }
     })();
 
@@ -475,7 +562,7 @@ export default function NativeVoiceCall({
         resetAudioMode();
       }
     };
-  }, [callId, emit, isIncomingPending, name, nativeCallLabels, resetAudioMode, role, stopMedia, visible, video]);
+  }, [applyRelayConfig, callId, emit, isIncomingPending, name, nativeCallLabels, resetAudioMode, role, stopMedia, visible, video]);
 
   useEffect(() => {
     if (state !== "connected" && state !== "reconnecting") return undefined;

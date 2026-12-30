@@ -8,7 +8,7 @@
 
 const REPLAYABLE_TYPES = [
     "read", "call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup",
-    "call_mute", "call_video_toggle", "call_renegotiate",
+    "call_mute", "call_video_toggle", "call_renegotiate", "call_accept",
 ];
 
 export const REPLAYABLE_SOCKET_EVENTS = new Set(REPLAYABLE_TYPES);
@@ -240,6 +240,7 @@ export function translateServerCallEvent(event) {
         if (!callId) return null;
         const base = { from: cleanCallId(call.caller_id), call_id: callId,
             convo_id: cleanCallId(call.conversation_id), data: {} };
+        if (call.state === "accepted") return { ...base, type: "call_accept" };
         if (call.state === "rejected") return { ...base, type: "call_reject" };
         if (["cancelled", "ended", "failed", "missed"].includes(call.state)) {
             return { ...base, type: "call_hangup" };
@@ -267,6 +268,13 @@ export function callSignalRestRequest(event, clientSignalId) {
         return { method: "post", path: `/voice/calls/${callId}/signal`,
             body: { type: signalTypes[event.type],
                 client_signal_id: clientSignalId, payload: { data } } };
+    }
+    if (event.type === "call_accept") {
+        // S12: without this the server kept every answered call in
+        // "ringing", swept it to missed at 45s mid-conversation, and
+        // the callee could never end it server-side.
+        return { method: "post", path: `/voice/calls/${callId}/respond`,
+            body: { action: "accept" } };
     }
     if (event.type === "call_reject") {
         return { method: "post", path: `/voice/calls/${callId}/respond`,

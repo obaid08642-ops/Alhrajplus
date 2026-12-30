@@ -2713,9 +2713,30 @@ async function handleAuctionAction(
 }
 
 // --- Voice / calls ---------------------------------------------------------------
-async function handleIceServers(request: Request, env: Env): Promise<Response> {
+async function handleIceServers(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/voice/ice-servers');
   if (!isActor(actor)) return actor.error;
+  // S12 TURN-on-direct-failure-only: ?mode=direct (the default) never
+  // mints/hands out TURN credentials -- clients start peer-to-peer
+  // with STUN and only ask ?mode=relay after direct ICE fails, so
+  // relay egress (and the 995GB cap) is spent only when needed.
+  const mode = singleParam(url, 'mode', 'ice_mode_invalid') ?? 'direct';
+  if (mode !== 'direct' && mode !== 'relay') {
+    return errorJson(400, 'ice_mode_invalid', 'ice_mode_invalid');
+  }
+  if (mode === 'direct') {
+    const stun = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+    return jsonNoStore({
+      iceServers: stun, ice_servers: stun,
+      relay_configured: false, turn_configured: false,
+      turn_config_error: null, turn_usage_bytes: null,
+      turn_limit_bytes: null, turn_source: 'direct',
+      expires_at: null, ttl_seconds: null, mode,
+      note: 'direct_first_relay_on_failure',
+    });
+  }
   // Dynamic first: mint short-lived Cloudflare TURN credentials
   // (ttl 3600s, cached briefly per isolate in turn.mjs); static
   // TURN_ICE_SERVERS_JSON is legacy fallback, then honest STUN-only.
@@ -2745,6 +2766,7 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
     // Honest limit: without TURN, calls on strict-NAT networks may fail
     // to connect media even though signaling works. The guard's own
     // note (limit reached / meter unavailable) wins when present.
+    mode,
     note: typeof parsed.note === 'string' ? parsed.note
       : (parsed.turn_configured ? null : 'stun_only_turn_unproven'),
   });
@@ -2854,10 +2876,17 @@ async function handleVoice(
   if (callId === null && method === 'GET') {
     const guard = countryGuard(actor, undefined, url);
     if (guard) return guard;
+    const limit = intQuery(url, 'limit', 50, 1, 100, 'limit_invalid');
     const results = rowsOf(await actor.db.prepare(
-      'SELECT * FROM calls WHERE country_code = ? AND (caller_id = ? OR callee_id = ?) ' +
-      'ORDER BY created_at DESC LIMIT 100',
-    ).bind(actor.user.country_code, actor.user.id, actor.user.id).all(), 100)
+      'SELECT calls.*, peer.display_name AS peer_name FROM calls ' +
+      'LEFT JOIN users peer ON peer.id = CASE WHEN calls.caller_id = ? ' +
+      'THEN calls.callee_id ELSE calls.caller_id END ' +
+      'AND peer.country_code = calls.country_code ' +
+      'WHERE calls.country_code = ? ' +
+      'AND (calls.caller_id = ? OR calls.callee_id = ?) ' +
+      'ORDER BY calls.created_at DESC LIMIT ?',
+    ).bind(actor.user.id, actor.user.country_code, actor.user.id,
+      actor.user.id, limit).all(), 100)
       .filter((r) => callRowOk(r, actor.user.country_code) &&
         (r.caller_id === actor.user.id || r.callee_id === actor.user.id));
     const now = Date.now();
@@ -2867,7 +2896,10 @@ async function handleVoice(
         actor.db, call as unknown as CallRow, now, env);
       if (!isRow(out) || out.id !== call.id ||
           !callRowOk(out, actor.user.country_code)) fail(500, 'internal_error');
-      swept.push(out as unknown as CallRow);
+      // sweepCall re-reads the bare calls row; keep the joined name.
+      swept.push({ ...(out as Record<string, unknown>),
+        peer_name: (call as Record<string, unknown>).peer_name ?? null,
+      } as unknown as CallRow);
     }
     return jsonNoStore({
       country_code: actor.user.country_code,
@@ -3307,7 +3339,7 @@ async function handlePhase4RouteInner(
   // /api/voice/*
   if (parts[0] === 'api' && parts[1] === 'voice') {
     if (parts.length === 3 && parts[2] === 'ice-servers') {
-      return method === 'GET' ? handleIceServers(request, env) : methodNotAllowed(['GET']);
+      return method === 'GET' ? handleIceServers(request, env, url) : methodNotAllowed(['GET']);
     }
     if (parts.length === 3 && parts[2] === 'calls') {
       return handleVoice(request, env, url, method, null, null);

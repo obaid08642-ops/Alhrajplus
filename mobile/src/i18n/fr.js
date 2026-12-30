@@ -2451,6 +2451,7 @@ module.exports = {
     "تعذر إرسال طلب المراجعة": "Impossible d'envoyer la demande de révision",
     "تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم أعد المحاولة.": "Impossible de joindre le service. Vérifiez votre connexion Internet puis réessayez.",
     "تعذر بدء المكالمة": "Impossible de démarrer l'appel",
+    "تعذر قبول المكالمة": "Impossible d'accepter l'appel",
     "هذا المستخدم في مكالمة أخرى الآن. حاول مرة أخرى بعد قليل.": "Cet utilisateur est déjà en appel. Réessayez dans un moment.",
     "أنت في مكالمة أخرى الآن. أنهِها أولًا ثم حاول مرة أخرى.": "Vous êtes déjà en appel. Terminez-le d'abord, puis réessayez.",
     "توجد مكالمة جارية بالفعل في هذه المحادثة.": "Un appel est déjà en cours dans cette conversation.",

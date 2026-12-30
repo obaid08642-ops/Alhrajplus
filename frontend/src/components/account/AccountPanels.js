@@ -70,15 +70,28 @@ const normSessions=(data)=>{
         if(out.length>=100)break;
     }
     return out;};
+// Workers contract (S12): GET /voice/calls -> {calls:[{state,
+// direction, kind, peer_id, peer_name, answered_at, ended_at,
+// duration_ms, created_at(epoch ms)}], missed_count}. The old
+// array/status shape never matched, so history always rendered empty.
 const normCalls=(data)=>{
-    if(!Array.isArray(data))return[];
+    const rows=isRecord(data)&&Array.isArray(data.calls)?data.calls
+        :Array.isArray(data)?data:[];
     const out=[];const seen=new Set();
-    for(const c of data.slice(0,200)){
+    for(const c of rows.slice(0,200)){
         if(!isRecord(c))continue;
         const id=safeId(c.id);if(!id||seen.has(id))continue;
         seen.add(id);
-        out.push({id,status:safeText(c.status,32),
+        const dur=typeof c.duration_ms==="number"&&Number.isFinite(c.duration_ms)
+            &&c.duration_ms>=0?Math.min(c.duration_ms,86400000):null;
+        out.push({id,
+            status:safeText(c.state||c.status,32),
+            direction:c.direction==="outgoing"?"outgoing":"incoming",
+            kind:c.kind==="video"?"video":"audio",
+            peer_id:safeId(c.peer_id),
+            peer_name:safeText(c.peer_name,120),
             caller_id:safeId(c.caller_id),
+            duration_ms:dur,
             created_at:safeDate(c.created_at)});
         if(out.length>=100)break;
     }
@@ -252,10 +265,13 @@ export function VoiceCallHistoryPanel() {
         catch (e) { if (seqRef.current === seq) { setRows(null); setError(errText(e, tr("تعذر تحميل سجل المكالمات"))); } }
     }, []);
     useEffect(() => { load(); }, [load]);
-    const label = (c) => c.status === "missed" ? tr("مكالمة فائتة")
+    const label = (c) => c.status === "missed"
+            ? (c.direction === "outgoing" ? tr("لم يتم الرد") : tr("مكالمة فائتة"))
         : c.status === "rejected" ? tr("تم رفض المكالمة")
-        : c.status === "connected" || c.status === "ringing" ? tr("مكالمة جارية")
-        : c.caller_id && c.caller_id === safeId(user?.id) ? tr("مكالمة صادرة") : tr("مكالمة واردة");
+        : c.status === "accepted" || c.status === "ringing" ? tr("مكالمة جارية")
+        : c.direction === "outgoing" ? tr("مكالمة صادرة") : tr("مكالمة واردة");
+    const durLabel = (c) => c.duration_ms === null ? ""
+        : `${String(Math.floor(c.duration_ms / 60000)).padStart(2, "0")}:${String(Math.floor(c.duration_ms / 1000) % 60).padStart(2, "0")}`;
     return (
         <section className={card} data-testid="voice-call-history">
             <div className={head}><Phone className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("سجل المكالمات")}</h3></div>
@@ -265,8 +281,8 @@ export function VoiceCallHistoryPanel() {
                     <div key={c.id} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] p-3" data-testid={`call-${c.id}`}>
                         <Phone className={`w-4 h-4 ${c.status === "missed" || c.status === "rejected" ? "text-red-500" : "text-[var(--primary)]"}`} />
                         <div className="flex-1 min-w-0">
-                            <p className="font-arabic font-bold text-sm text-[var(--text)]">{label(c)}</p>
-                            <p className={muted}>{c.created_at}</p>
+                            <p className="font-arabic font-bold text-sm text-[var(--text)]">{c.peer_name || label(c)}</p>
+                            <p className={muted}>{label(c)}{durLabel(c) ? ` · ${durLabel(c)}` : ""}{c.created_at ? ` · ${c.created_at}` : ""}</p>
                         </div>
                         <Link to="/chat" className={ghost}>{tr("المحادثات")}</Link>
                     </div>

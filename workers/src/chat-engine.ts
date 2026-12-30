@@ -716,6 +716,10 @@ export function callView(row: CallRow, viewerId: string): Record<string, unknown
     callee_id: idOrEmpty(r.callee_id),
     direction: viewer !== null && r.caller_id === viewer
       ? 'outgoing' : 'incoming',
+    peer_id: viewer !== null && r.caller_id === viewer
+      ? idOrEmpty(r.callee_id) : idOrEmpty(r.caller_id),
+    peer_name: boundedStr(r.peer_name, 200)
+      ? stripText(r.peer_name) : null,
     kind: r.kind === 'video' ? 'video' : 'audio',
     state: typeof r.state === 'string' && CALL_STATES.has(r.state)
       ? r.state : 'failed',
@@ -2092,6 +2096,15 @@ async function signalCallImpl(
   }
   if (!['ringing', 'accepted'].includes(call.state)) {
     return err(409, 'call_not_active', { state: call.state });
+  }
+  // S12 direction guard: only the caller offers (incl. ICE-restart
+  // offers), only the callee answers. A reversed SDP used to be
+  // stored/broadcast and wedged both peers' signaling state.
+  if (signal.type === 'offer' && ctx.actorId !== call.caller_id) {
+    return err(409, 'call_signal_direction', { state: call.state });
+  }
+  if (signal.type === 'answer' && ctx.actorId !== call.callee_id) {
+    return err(409, 'call_signal_direction', { state: call.state });
   }
   const seq = call.last_signal_seq + 1;
   const id = crypto.randomUUID();

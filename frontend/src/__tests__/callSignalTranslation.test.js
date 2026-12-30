@@ -41,7 +41,7 @@ describe("translateServerCallEvent", () => {
     expect(translateServerCallEvent({
       type: "call_state",
       call: { id: "call-1", caller_id: "u1", state: "accepted" },
-    })).toBeNull();
+    }).type).toBe("call_accept");
   });
 
   test("malformed events are dropped", () => {
@@ -64,6 +64,15 @@ describe("callSignalRestRequest", () => {
       method: "post", path: "/voice/calls/call-1/signal",
       body: { type: "offer", client_signal_id: "sig-1",
         payload: { data: { type: "offer", sdp: "v=0" } } },
+    });
+  });
+
+  test("accept becomes respond accept (S12 server lifecycle)", () => {
+    expect(callSignalRestRequest(
+      { type: "call_accept", call_id: "call-1" }, "sig-1",
+    )).toEqual({
+      method: "post", path: "/voice/calls/call-1/respond",
+      body: { action: "accept" },
     });
   });
 

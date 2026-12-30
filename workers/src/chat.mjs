@@ -687,17 +687,30 @@ function validateSignalInner(body) {
     || serialized.length > SIGNAL_PAYLOAD_MAX) {
     return { error: 'signal_payload_too_large' };
   }
+  // S12: real clients wrap the signal body as payload:{data:{...}}
+  // (chatSocketQueue/socketQueue callSignalRestRequest) while older
+  // callers sent payload:{sdp}/{candidate} directly. Accept both and
+  // canonicalize to {data} so stored/broadcast signals have ONE shape
+  // every client unwraps. Before this, every real offer/answer/ice
+  // was rejected (sdp_required/candidate_invalid) and no call could
+  // ever signal media.
+  const data = isRecord(payload.data) ? payload.data : payload;
   if ((type === 'offer' || type === 'answer')
-    && (typeof payload.sdp !== 'string' || !payload.sdp.trim())) {
+    && (typeof data.sdp !== 'string' || !data.sdp.trim()
+      || data.sdp.length > SIGNAL_PAYLOAD_MAX)) {
     return { error: 'sdp_required' };
   }
-  if (type === 'ice' && payload.candidate !== null
-    && (!isRecord(payload.candidate)
-      || typeof payload.candidate.candidate !== 'string'
-      || payload.candidate.candidate.length > 4096)) {
-    return { error: 'candidate_invalid' };
+  if (type === 'ice') {
+    // data is the RTCIceCandidateInit itself ({candidate, sdpMid,...})
+    // or the legacy {candidate:{candidate}} wrapper.
+    const cand = isRecord(data.candidate) ? data.candidate : data;
+    if (typeof cand.candidate !== 'string' || !cand.candidate
+      || cand.candidate.length > 4096) {
+      return { error: 'candidate_invalid' };
+    }
   }
-  return { value: { type, client_signal_id: clientSignalId, payload } };
+  return { value: { type, client_signal_id: clientSignalId,
+    payload: { data } } };
 }
 
 const ICE_URL_RE = /^(stun|turn|turns):(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*)(?::(\d{1,5}))?(?:\?transport=(udp|tcp))?$/;

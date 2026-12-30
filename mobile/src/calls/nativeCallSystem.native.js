@@ -148,9 +148,10 @@ export async function showIncomingNativeCall(args) {
   const handle = textOf(fieldOf(source, "handle"), "Shaary");
   const rawPayload = fieldOf(source, "payload");
   const payload = isRecord(rawPayload) ? rawPayload : {};
-  rememberCall(callId, { direction: "incoming", callerName, handle, payload });
+  const hasVideo = fieldOf(source, "hasVideo") === true;
+  rememberCall(callId, { direction: "incoming", callerName, handle, payload, hasVideo });
   try {
-    RNCallKeep.displayIncomingCall(callId, handle, callerName, "generic", false, { payload });
+    RNCallKeep.displayIncomingCall(callId, handle, callerName, "generic", hasVideo, { payload });
     return true;
   } catch (_) {
     knownCalls.delete(callId);
@@ -165,9 +166,10 @@ export async function showOutgoingNativeCall(args) {
   if (fieldOf(knownCalls.get(callId), "direction") === "outgoing") return true;
   const handle = textOf(fieldOf(source, "handle"), "Shaary");
   const calleeName = textOf(fieldOf(source, "calleeName"), handle);
-  rememberCall(callId, { direction: "outgoing", callerName: calleeName, handle });
+  const hasVideo = fieldOf(source, "hasVideo") === true;
+  rememberCall(callId, { direction: "outgoing", callerName: calleeName, handle, hasVideo });
   try {
-    RNCallKeep.startCall(callId, handle, calleeName, "generic", false);
+    RNCallKeep.startCall(callId, handle, calleeName, "generic", hasVideo);
     if (platformOf() === "ios") RNCallKeep.reportConnectingOutgoingCallWithUUID(callId);
     return true;
   } catch (_) {
