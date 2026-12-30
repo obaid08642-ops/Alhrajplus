@@ -3,10 +3,12 @@ import { BadgeCheck, ShieldCheck } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { kycLockState, KYC_LOCKED_TITLE_KEY, KYC_LOCKED_REASON_KEY, IDENTITY_BLOCKED_MEANING_KEY } from "@/lib/trust";
 
 // KYC identity-document badge (Task D). The backend feature flag is OFF
-// by default pending owner legal sign-off: while disabled (and no prior
-// submission exists) this panel renders nothing at all. The badge claim
+// by default pending owner legal sign-off: while locked (S09) the panel
+// stays visible, explains the legal closure honestly, and offers NO
+// document/selfie upload at all. The badge claim
 // is deliberately narrow — a document was reviewed; it is NOT a
 // platform guarantee of the seller or any deal.
 
@@ -105,13 +107,13 @@ export default function KycPanel() {
     useEffect(() => { load(); }, [load]);
 
     if (!status) return null;
-    if (!status.enabled && status.status === "none" && !status.badge_active) {
-        return null; // flag off: feature is invisible, not a teaser
-    }
+    const lock = kycLockState(status);
 
     const submit = async (e) => {
         e.preventDefault();
-        if (busyRef.current) return;
+        // S09 hard guard: never upload a document/selfie while locked,
+        // even if a stale form is somehow on screen.
+        if (busyRef.current || !kycLockState(status).canUpload) return;
         const failMsg = tr("تعذر إرسال طلب التوثيق");
         if (!DOC_KINDS.includes(docType) || !validDocFile(front)
             || (back && !validDocFile(back)) || consent !== true) {
@@ -152,8 +154,7 @@ export default function KycPanel() {
         } finally { busyRef.current = false; setBusy(false); }
     };
 
-    const canSubmit = status.enabled && !status.badge_active
-        && status.status !== "pending";
+    const canSubmit = lock.canUpload;
     const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm min-h-12";
 
     return (
@@ -173,6 +174,13 @@ export default function KycPanel() {
             <p className="text-xs leading-6 text-[var(--text-muted)] font-arabic-body mb-3">
                 {tr("الشارة الخضراء تعني أن فريق المنصة راجع مستند هوية يطابق اسم الحساب وقت المراجعة فقط، وليست ضمانًا للبائع أو لأي تعامل. تُحذف صور المستند بعد ٣٠ يومًا من القرار، ولا يُحفظ رقم المستند كاملًا.")}
             </p>
+            {lock.locked && (
+                <div data-testid="kyc-locked" role="note" className="mb-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3">
+                    <p className="text-sm font-arabic font-black text-[var(--text)]">{tr(KYC_LOCKED_TITLE_KEY)}</p>
+                    <p className="text-xs leading-6 font-arabic-body text-[var(--text-muted)] mt-1">{tr(KYC_LOCKED_REASON_KEY)}</p>
+                    <p className="text-xs leading-6 font-arabic-body text-[var(--text-muted)] mt-1">{tr(IDENTITY_BLOCKED_MEANING_KEY)}</p>
+                </div>
+            )}
             {STATUS_LABELS[status.status] && (
                 <p data-testid="kyc-status" className="text-sm font-arabic font-bold text-[var(--text)] mb-3">
                     {tr(STATUS_LABELS[status.status])}

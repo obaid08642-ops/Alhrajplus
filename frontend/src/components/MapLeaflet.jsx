@@ -126,7 +126,7 @@ function ClusterLayer(props) {
                             <div className="font-bold text-sm">{it.title}</div>
                             {it.price > 0 && <div className="text-[var(--primary)] font-bold">{it.price.toLocaleString()} {it.currency}</div>}
                             <div className="text-xs text-[var(--text-muted)]">{[it.city, it.district].filter(Boolean).join(" - ")}</div>
-                            {isObj(it.seller_trust) && it.seller_trust.badge && <div className="mt-1"><TrustBadge trust={it.seller_trust} /></div>}
+                            {isObj(it.seller_trust) && it.seller_trust.badge === true && <div className="mt-1"><TrustBadge trust={it.seller_trust} /></div>}
                             <Link to={`/listing/${it.id}`} className="text-xs text-[var(--primary)] underline">{tr("عرض الإعلان")}</Link>
                         </div>
                     </Popup>
