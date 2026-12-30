@@ -73,8 +73,11 @@ function normMatches(data) {
             || safeText(raw.listing_title, 200);
         if (!id || !title || seen.has(id)) continue;
         seen.add(id);
+        const images = Array.isArray(listing.images) ? listing.images : [];
         out.push({
             id, listingId, title,
+            image: typeof images[0] === "string" ? images[0].slice(0, 2000) : "",
+            city: safeText(listing.city, 100),
             price: safeAmount(listing.price),
             currency: /^[A-Za-z]{3}$/.test(safeText(listing.currency, 3))
                 ? safeText(listing.currency, 3).toUpperCase() : "",
@@ -229,6 +232,7 @@ export function PriceDropPanel({ listing }) {
 
 export function WantedMatches({ request, onChanged }) {
     const [items, setItems] = useState(null);
+    const [responses, setResponses] = useState(null);
     const [busy, setBusy] = useState(false);
     const busyRef = useRef(false);
     const seqRef = useRef(0);
@@ -246,6 +250,22 @@ export function WantedMatches({ request, onChanged }) {
             })
             .catch(() => {
                 if (seq === seqRef.current) setItems([]);
+            });
+        api.get(`/buy-requests/${eid}/responses`)
+            .then(({ data }) => {
+                if (seq !== seqRef.current) return;
+                const rows = Array.isArray(data?.items) ? data.items : [];
+                setResponses(rows.slice(0, 50).map((r) => ({
+                    id: safeId(r?.id),
+                    name: safeText(r?.responder_name, 120),
+                    message: safeText(r?.message, 2000),
+                    listingId: safeId(r?.listing_id),
+                    listingTitle: safeText(r?.listing?.title, 200),
+                    chatPath: safeText(r?.chat_path, 300),
+                })).filter((r) => r.id));
+            })
+            .catch(() => {
+                if (seq === seqRef.current) setResponses([]);
             });
     }, [requestId, eid]);
     useEffect(() => {
@@ -266,6 +286,7 @@ export function WantedMatches({ request, onChanged }) {
         });
         toast.success(tr("تم حفظ إعداد التنبيهات"));
         load();
+        if (typeof onChanged === "function") onChanged();
     });
     const remove = () => guard(async () => {
         if (!await confirmDialog(tr("حذف الطلب"))) return;
@@ -277,6 +298,7 @@ export function WantedMatches({ request, onChanged }) {
         await api.post(`/buy-requests/${eid}/close`);
         toast.success(tr("تم إغلاق طلب الشراء"));
         load();
+        if (typeof onChanged === "function") onChanged();
     });
     if (!requestId) return null;
     return (
@@ -294,7 +316,11 @@ export function WantedMatches({ request, onChanged }) {
             )}
             <ul className="space-y-1">
                 {(items || []).map((m) => (
-                    <li key={m.id} className="text-sm font-arabic-body">
+                    <li key={m.id} className="text-sm font-arabic-body flex items-center gap-2">
+                        {m.image && (
+                            <img src={m.image} alt="" loading="lazy"
+                                className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                        )}
                         {m.listingId ? (
                             <Link
                                 to={`/listing/${encodeURIComponent(m.listingId)}`}
@@ -311,6 +337,47 @@ export function WantedMatches({ request, onChanged }) {
                                 {" · "}{m.price}{" "}{m.currency}
                             </span>
                         )}
+                        {m.city && (
+                            <span className="text-[var(--text-muted)]">
+                                {" · "}{m.city}
+                            </span>
+                        )}
+                    </li>
+                ))}
+            </ul>
+            <p className="font-arabic font-bold text-sm text-[var(--text)] pt-2">
+                {tr("ردود البائعين")}
+                {responses !== null && <> ({responses.length})</>}
+            </p>
+            {responses?.length === 0 && (
+                <p className="text-xs font-arabic-body text-[var(--text-muted)]">
+                    {tr("لا ردود بعد؛ سيصلك إشعار عند رد بائع")}
+                </p>
+            )}
+            <ul className="space-y-2">
+                {(responses || []).map((r) => (
+                    <li key={r.id} data-testid={`buy-response-${r.id}`}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                        <p className="text-sm font-arabic font-bold text-[var(--text)]">
+                            {r.name || tr("بائع")}
+                        </p>
+                        <p className="text-sm font-arabic-body text-[var(--text-muted)] mt-1">
+                            {r.message}
+                        </p>
+                        <div className="flex flex-wrap gap-2 mt-2">
+                            {r.listingId && (
+                                <Link to={`/listing/${encodeURIComponent(r.listingId)}`}
+                                    className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                                    {r.listingTitle || tr("عرض إعلان البائع")}
+                                </Link>
+                            )}
+                            {r.chatPath.startsWith("/chat") && (
+                                <Link to={r.chatPath}
+                                    className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                                    {tr("محادثة البائع")}
+                                </Link>
+                            )}
+                        </div>
                     </li>
                 ))}
             </ul>

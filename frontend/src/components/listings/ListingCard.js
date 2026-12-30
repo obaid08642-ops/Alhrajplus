@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Heart, MapPin, TrendingUp, Star, Camera, Sparkles } from "lucide-react";
+import { Heart, MapPin, TrendingUp, Star, Camera, Sparkles, Scale } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -19,6 +19,8 @@ import { ModeBadge } from "@/components/listings/ModeBadge";
 import { PossessionBadge } from "@/components/listings/PossessionBadge";
 import HighlightedText from "@/lib/highlight";
 import { featuredState, fill } from "@/lib/earnedCoins";
+import { checkFavoriteBatched, setFavoriteCached } from "@/lib/favoriteBatcher";
+import { compareIds, onCompareChange, toggleCompareId } from "@/lib/compareStore";
 
 
 // Malformed-payload guards: listing rows from grids/search are not
@@ -68,6 +70,13 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
     const { user } = useAuth();
     const { lang } = useI18n();
     const [fav, setFav] = useState(false);
+    const [inCompare, setInCompare] = useState(() => compareIds().includes(listing.id));
+    useEffect(() => onCompareChange((ids) => setInCompare(ids.includes(listing.id))), [listing.id]);
+    const toggleCompare = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const result = toggleCompareId(listing.id);
+        setInCompare(result.ids.includes(listing.id));
+    };
     const [hidden, setHidden] = useState(false);
     const favBusyRef = useRef(false);
     const images = listing.images;
@@ -81,8 +90,8 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
             setFav(false);
             return undefined;
         }
-        api.get(`/favorites/${encodeURIComponent(listing.id)}/check`).then(({ data }) => {
-            if (!cancelled) setFav(!!data?.favorited);
+        checkFavoriteBatched(listing.id).then((value) => {
+            if (!cancelled) setFav(Boolean(value));
         }).catch(() => { if (!cancelled) setFav(false); });
         return () => { cancelled = true; };
     }, [user, listing.id]);
@@ -96,8 +105,9 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
         favBusyRef.current = true;
         try {
             const { data } = await api.post(
-                `/favorites/${encodeURIComponent(listing.id)}`);
+                `/favorites/${encodeURIComponent(listing.id)}/toggle`);
             setFav(Boolean(data?.favorited));
+            setFavoriteCached(listing.id, Boolean(data?.favorited));
         } catch (_) {} finally { favBusyRef.current = false; }
     };
 
@@ -164,6 +174,9 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 )}
                 {showPriceAlert && <PriceAlertCardButton listing={listing} />}
                 {showHide && <HideListingButton listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />}
+                <button type="button" onClick={toggleCompare} data-testid={`compare-btn-${listing.id}`} aria-pressed={inCompare} aria-label={tr("أضف للمقارنة")} className={`absolute top-2 end-16 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center shadow-md backdrop-blur ${inCompare ? "bg-[var(--primary)] text-white" : "bg-white/85 hover:bg-white text-[var(--secondary)]"}`}>
+                    <Scale className="w-3.5 h-3.5" />
+                </button>
                 <button type="button" onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur">
                     <Heart className={`w-3.5 h-3.5 ${fav ? "fill-red-500 text-red-500" : "text-[var(--secondary)]"}`} />
                 </button>
