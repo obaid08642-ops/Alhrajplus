@@ -66,7 +66,8 @@ function makeDb() {
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql', '0013_phase3_media.sql',
     '0014_phase4_chat_auctions_calls.sql',
     '0015_phase4_offers_viewings_deals.sql', '0016_phase4_trade.sql',
-    '0017_phase4_assist.sql',
+    '0017_phase4_assist.sql', '0020_phase5_admin.sql',
+    '0061_ai_usage_quota_idempotency.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -246,7 +247,7 @@ test('AI assistant: Gemini wired when key configured, turn persisted owner-scope
     // Client-invented session id with no rows is replaced server-side.
     const guest = await bodyOf(await call(env, '/api/ai/assistant',
       jsonInit({ 'content-type': 'application/json' },
-        { message: 'عايز عربية', lang: 'ar', session_id: 'invented-id' })));
+        { message: 'مرحبا', lang: 'ar', session_id: 'invented-id' })));
     assert.equal(guest.status, 200);
     assert.equal(guest.body.reply, 'أهلًا بك، كيف أساعدك؟');
     assert.match(guest.body.session_id, /^srv-/);
@@ -256,7 +257,7 @@ test('AI assistant: Gemini wired when key configured, turn persisted owner-scope
     // Same session continues; history is readable via the issued id.
     const again = await bodyOf(await call(env, '/api/ai/assistant',
       jsonInit({ 'content-type': 'application/json' },
-        { message: 'بكام؟', session_id: guest.body.session_id })));
+        { message: 'شكرا لك', session_id: guest.body.session_id })));
     assert.equal(again.status, 200);
     assert.equal(again.body.session_id, guest.body.session_id);
     const hist = await bodyOf(await call(env,
@@ -272,7 +273,7 @@ test('AI assistant: Gemini wired when key configured, turn persisted owner-scope
     globalThis.fetch = async () => new Response('nope', { status: 500 });
     const before = count(db, 'SELECT COUNT(*) n FROM ai_assistant_messages');
     const failed = await bodyOf(await call(env, '/api/ai/assistant',
-      jsonInit({ 'content-type': 'application/json' }, { message: 'تاني' })));
+      jsonInit({ 'content-type': 'application/json' }, { message: 'مرحبا مجددا' })));
     assert.equal(failed.status, 502);
     assert.equal(count(db, 'SELECT COUNT(*) n FROM ai_assistant_messages'), before);
   } finally {

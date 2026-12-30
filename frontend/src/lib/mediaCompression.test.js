@@ -1,5 +1,5 @@
 import {
-    dhashFromGray, fitDimensions, pickFormat, planImage,
+    assessImageQuality, dhashFromGray, fitDimensions, pickFormat, planImage,
     validateVideo,
     MAX_IMAGE_BYTES, MAX_VIDEO_BYTES,
 } from "./mediaCompression";
@@ -88,4 +88,18 @@ test("dhashFromGray mirrors backend/workers dHash law", () => {
     expect(dhashFromGray([1, 2, 3])).toBeNull();
     expect(dhashFromGray(null)).toBeNull();
     expect(dhashFromGray(new Array(72).fill("x"))).toBeNull();
+});
+
+
+test("assessImageQuality flags blurry/dark and passes sharp", () => {
+    const flat = new Array(64 * 64).fill(20);
+    const dark = assessImageQuality(flat, 64, 64);
+    expect(dark.warnings).toContain("too_dark");
+    expect(dark.warnings).toContain("blurry");
+    const checker = Array.from({ length: 64 * 64 },
+        (_, i) => ((Math.floor(i / 64) + i) % 2 ? 255 : 0));
+    const sharp = assessImageQuality(checker, 64, 64);
+    expect(sharp.warnings).toEqual([]);
+    expect(sharp.blur_score).toBeGreaterThan(60);
+    expect(assessImageQuality([1, 2], 64, 64).brightness).toBeNull();
 });

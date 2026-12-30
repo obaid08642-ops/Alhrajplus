@@ -218,3 +218,75 @@ export function validateAsset(asset, kind) {
         ? { ok: false, reason: plan.reason }
         : { ok: true, reason: null };
 }
+
+/** S16 unified AI image contract (mirrors workers ai-listing.mjs). */
+export const AI_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+export const AI_IMAGE_MAX_DIM = 1600;
+
+/** dHash from 72 grayscale samples (9x8) — same law as web/workers. */
+export function dhashFromGray(gray) {
+    if (!gray || typeof gray.length !== "number" || gray.length !== 72) return null;
+    let bits = 0n;
+    for (let row = 0; row < 8; row += 1) {
+        const base = row * 9;
+        for (let col = 0; col < 8; col += 1) {
+            const left = gray[base + col], right = gray[base + col + 1];
+            if (typeof left !== "number" || typeof right !== "number" ||
+                !Number.isFinite(left) || !Number.isFinite(right)) return null;
+            bits = (bits << 1n) | (left > right ? 1n : 0n);
+        }
+    }
+    let ones = 0;
+    for (let v = bits; v !== 0n; v &= v - 1n) ones += 1;
+    if (ones <= 3 || ones >= 61) return null;
+    return bits.toString(16).padStart(16, "0");
+}
+
+/** Downsample a gray grid to 9x8 (box average) for dHash. */
+export function grayTo9x8(gray, width, height) {
+    if (!gray || gray.length !== width * height || width < 9 || height < 8) return null;
+    const out = new Array(72);
+    for (let y = 0; y < 8; y += 1) {
+        for (let x = 0; x < 9; x += 1) {
+            const x0 = Math.floor(x * width / 9), x1 = Math.max(x0 + 1, Math.floor((x + 1) * width / 9));
+            const y0 = Math.floor(y * height / 8), y1 = Math.max(y0 + 1, Math.floor((y + 1) * height / 8));
+            let sum = 0, n = 0;
+            for (let yy = y0; yy < y1; yy += 1) {
+                for (let xx = x0; xx < x1; xx += 1) { sum += gray[yy * width + xx]; n += 1; }
+            }
+            out[y * 9 + x] = n ? sum / n : 0;
+        }
+    }
+    return out;
+}
+
+/** Blur (Laplacian variance) + brightness from a gray grid. Mirror of web. */
+export function assessImageQuality(gray, width, height) {
+    const empty = { brightness: null, blur_score: null, warnings: [] };
+    if (!gray || typeof gray.length !== "number" ||
+        !Number.isInteger(width) || !Number.isInteger(height) ||
+        width < 3 || height < 3 || gray.length !== width * height) return empty;
+    let sum = 0;
+    for (let i = 0; i < gray.length; i += 1) {
+        const v = gray[i];
+        if (typeof v !== "number" || !Number.isFinite(v)) return empty;
+        sum += v;
+    }
+    const brightness = Math.round((sum / gray.length) * 10) / 10;
+    let lapSum = 0, lapSq = 0, n = 0;
+    for (let y = 1; y < height - 1; y += 1) {
+        for (let x = 1; x < width - 1; x += 1) {
+            const i = y * width + x;
+            const lap = 4 * gray[i] - gray[i - 1] - gray[i + 1]
+                - gray[i - width] - gray[i + width];
+            lapSum += lap; lapSq += lap * lap; n += 1;
+        }
+    }
+    const mean = n ? lapSum / n : 0;
+    const blurScore = n ? Math.round((lapSq / n - mean * mean) * 10) / 10 : null;
+    const warnings = [];
+    if (brightness < 45) warnings.push("too_dark");
+    if (brightness > 235) warnings.push("too_bright");
+    if (blurScore !== null && blurScore < 60) warnings.push("blurry");
+    return { brightness, blur_score: blurScore, warnings };
+}

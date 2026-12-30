@@ -69,6 +69,7 @@ function makeDb() {
   for (const file of [
     '0001_core.sql', '0002_country_isolation.sql', '0002_mfa.sql',
     '0004_phase2_listings.sql', '0005_phase2_engagement.sql', '0006_phase2_discovery.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
+    '0020_phase5_admin.sql', '0061_ai_usage_quota_idempotency.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -82,8 +83,12 @@ function makeDb() {
     ['cat-eg-home', 'EG', 'home', 'منزل'],
     ['cat-sa-home', 'SA', 'home', 'منزل'],
   ]) {
-    ins('INSERT INTO categories (id,country_code,parent_id,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?)',
-      id, cc, slug, name, now, now);
+    ins('INSERT INTO categories (id,country_code,parent_id,slug,name_ar,attrs_schema_json,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?)',
+      id, cc, slug, name,
+      slug === 'bicycles' ? JSON.stringify({ fields: [
+        { key: 'condition', type: 'select', options: [{ key: 'new' }, { key: 'used' }] },
+        { key: 'brand', type: 'text' },
+      ] }) : '{}', now, now);
   }
   for (const [id, cc, slug, name] of [
     ['city-cairo', 'EG', 'cairo', 'القاهرة'],
@@ -241,7 +246,7 @@ test('autofill: Gemini answer validated in-country, price from comparables', asy
     }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   try {
-    const tinyPng = 'data:image/png;base64,iVBORw0KGgo=';
+    const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=';
     const res = await post(env, '/api/ai/listing-autofill',
       { country_code: 'EG', image_base64: tinyPng }, headers);
     assert.equal(res.status, 200);

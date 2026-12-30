@@ -156,7 +156,7 @@ const API_BASE = safeUrl(RAW_API_BASE) || "";
 const tokenStore = { getAccess: () => { try { const v = rawTokenStore && typeof rawTokenStore.getAccess === "function" ? rawTokenStore.getAccess() : ""; return typeof v === "string" && v.length <= 4096 && !/\s/.test(v) ? v : ""; } catch (_) { return ""; } } };
 function formatApiError(detail) { try { const v = rawFormatApiError(typeof detail === "string" ? safeStr(detail, 500) : detail); return typeof v === "string" ? safeStr(v, 500) : ""; } catch (_) { return typeof detail === "string" ? safeStr(detail, 500) : ""; } }
 function trackEvent(event, props) { try { rawTrackEvent(safeKey(event), safePrimitives(props, 200)); } catch (_) {} }
-async function compressImageFile(file) { try { const r = await rawCompressImageFile(file); if (!isObj(r)) return { file: null, thumbFile: null, error: "bad" }; return { file: r.file && typeof r.file === "object" ? r.file : null, thumbFile: r.thumbFile && typeof r.thumbFile === "object" ? r.thumbFile : null, width: safeInt(r.width, 12000) || null, height: safeInt(r.height, 12000) || null, dhash: typeof r.dhash === "string" && /^[0-9a-f]{16}$/.test(r.dhash) ? r.dhash : null, error: safeStr(r.error, 200) }; } catch (_) { return { file: null, thumbFile: null, error: "bad" }; } }
+async function compressImageFile(file) { try { const r = await rawCompressImageFile(file); if (!isObj(r)) return { file: null, thumbFile: null, error: "bad" }; return { file: r.file && typeof r.file === "object" ? r.file : null, thumbFile: r.thumbFile && typeof r.thumbFile === "object" ? r.thumbFile : null, width: safeInt(r.width, 12000) || null, height: safeInt(r.height, 12000) || null, dhash: typeof r.dhash === "string" && /^[0-9a-f]{16}$/.test(r.dhash) ? r.dhash : null, quality: isObj(r.quality) ? r.quality : null, error: safeStr(r.error, 200) }; } catch (_) { return { file: null, thumbFile: null, error: "bad" }; } }
 async function captureVideoPoster(file) { try { const r = await rawCaptureVideoPoster(file); if (!isObj(r)) return { posterFile: null, duration: null }; return { posterFile: r.posterFile && typeof r.posterFile === "object" ? r.posterFile : null, duration: safeNum(r.duration, 86400), width: safeInt(r.width, 12000) || null, height: safeInt(r.height, 12000) || null }; } catch (_) { return { posterFile: null, duration: null }; } }
 function validateVideo(v) { try { const r = rawValidateVideo({ size: safeInt(isObj(v) ? v.size : 0, 200000000), duration: safeNum(isObj(v) ? v.duration : null, 86400) }); return { ok: isObj(r) && r.ok === true }; } catch (_) { return { ok: false }; } }
 function cleanFieldDefs(raw) { const out = []; let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const f of arr.slice(0, 100)) { if (!isObj(f)) continue; const key = safeKey(f.key); if (!key) continue; const o = safeDeep(f) || {}; o.key = key; o.required = f.required === true; out.push(o); } return out; }
@@ -1448,12 +1448,14 @@ export default function PostListing() {
                 api.post("/valuation", {
                     category: form.category,
                     subcategory: form.subcategory || undefined,
+                    custom_fields: cleanCfForm(form.custom_fields, true),
                     country_code: activeCountryCode || undefined,
                     city: form.city || undefined,
                 }),
             ]);
             setPriceHint(hintResult.status === "fulfilled" ? cleanPriceHint(hintResult.value.data) : null);
-            const days = valuationResult.status === "fulfilled" && isObj(valuationResult.value.data) ? safeInt(valuationResult.value.data.expected_days_to_sell, 3650) : null;
+            const daysRaw = valuationResult.status === "fulfilled" && isObj(valuationResult.value.data) ? valuationResult.value.data.expected_days_to_sell : null;
+            const days = isObj(daysRaw) ? safeInt(daysRaw.median_days, 3650) : safeInt(daysRaw, 3650);
             setValuationDays(days || null);
         } catch (_) { setPriceHint(null); setValuationDays(null); }
         finally { setPriceHintBusy(false); releaseAction("price-hint"); }
@@ -1551,32 +1553,70 @@ export default function PostListing() {
         );
     };
 
+    // S16: privacy disclosure is shown under the AI buttons; the
+    // compressed EXIF-stripped copy (never the original) is what
+    // reaches the provider, under the unified 1600px/2MiB contract.
+    // No provider / quota exhausted / provider failure keeps the
+    // photo attached and the manual flow complete and free.
+    const aiManualNotice = (data) => {
+        const reason = isObj(data) ? safeStr(data.reason, 80) : "";
+        return reason === "quota_exceeded"
+            ? tr("انتهت حصة الذكاء الاصطناعي اليوم — أكمل النشر يدويًا مجانًا")
+            : tr("الذكاء الاصطناعي غير متاح حاليًا — أكمل النشر يدويًا مجانًا");
+    };
     const sellWithAI = async (file) => {
         if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0)) return;
         if (typeof file.type === "string" && file.type && !file.type.startsWith("image/")) { toast.error(tr("فشل تحليل الصورة بالذكاء الاصطناعي")); return; }
-        if (file.size > 8 * 1024 * 1024) { toast.error(tr("حجم الصورة كبير جداً (الحد الأقصى 8MB)")); return; }
+        if (file.size > 15 * 1024 * 1024) { toast.error(tr("الصورة أكبر من 15 ميجابايت")); return; }
         if (!claimAction("ai-image")) return;
         setAiBusy(true); setErr("");
         try {
-            // Upload image to cloudinary first
-            const imageUrl = await uploadImage(file);
-            // Convert to base64 for AI
-            const reader = new FileReader();
+            const { file: compressed, thumbFile, width, height, dhash, quality } =
+                await compressImageFile(file);
+            if (!compressed) throw new Error(tr("تعذر قراءة الصورة، جرّب صورة أخرى"));
+            if (compressed.size > 2 * 1024 * 1024) {
+                toast.error(tr("حجم الصورة كبير جداً (الحد الأقصى 8MB)"));
+                return;
+            }
+            const out = await signedUpload({
+                file: compressed, kind: "image", scope: "listing",
+                thumbFile, width, height, dhash,
+            });
             const dataUrl = await new Promise((resolve, reject) => {
-                reader.onload = () => { const v = reader.result; if (typeof v === "string" && v.startsWith("data:image/") && v.length <= 12000000) resolve(v); else reject(new Error("bad image")); };
+                const reader = new FileReader();
+                reader.onload = () => { const v = reader.result; if (typeof v === "string" && v.startsWith("data:image/")) resolve(v); else reject(new Error("bad image")); };
                 reader.onerror = reject;
-                reader.readAsDataURL(file);
+                reader.readAsDataURL(compressed);
             });
-            const { data } = await api.post("/ai/listing-autofill", {
-                image_base64: dataUrl,
-                category_key: form.category || undefined,
-                subcategory_key: form.subcategory || undefined,
-            });
-            const safeImageUrl = safeUrl(imageUrl);
-            setForm((f) => ({
-                ...f,
-                images: safeImageUrl ? cleanMedia([safeImageUrl, ...f.images]) : f.images,
-            }));
+            let data = null;
+            try {
+                ({ data } = await api.post("/ai/listing-autofill", {
+                    image_base64: dataUrl,
+                    image_quality: quality ? { ...quality, dhash } : { dhash },
+                    idempotency_key: makeClientId("ai"),
+                    lang: safeLang(lang) || undefined,
+                    category_key: form.category || undefined,
+                    subcategory_key: form.subcategory || undefined,
+                }));
+            } catch (e) {
+                // 429 quota / 502 provider: photo stays, manual flow.
+                setForm((f) => ({ ...f, images: cleanMedia([out.url, ...f.images]) }));
+                setStep(2);
+                toast.error(aiManualNotice(e && e.response && e.response.data));
+                return;
+            }
+            setForm((f) => ({ ...f, images: cleanMedia([out.url, ...f.images]) }));
+            if (!isObj(data) || data.configured !== true) {
+                setAiReview(null);
+                setStep(2);
+                toast.error(aiManualNotice(data));
+                return;
+            }
+            const warnings = isObj(data.image_quality) && Array.isArray(data.image_quality.warnings)
+                ? data.image_quality.warnings : [];
+            if (warnings.length) {
+                toast.error(tr("الصورة ضبابية أو مظلمة — جرّب صورة أوضح"));
+            }
             setAiReview(cleanAiReview(data));
             setStep(2);
             toast.success(tr("اقتراحات الذكاء الاصطناعي"));
@@ -1633,16 +1673,23 @@ export default function PostListing() {
         try {
             const frames = await extractVideoFrames(file);
             if (!frames.length) throw new Error("no frames");
-            let data = null, usedFrame = null, lastErr = null;
-            for (const frame of [frames[1], frames[0], frames[2]].filter(Boolean)) {
-                try { ({ data } = await api.post("/ai/listing-autofill", { image_base64: frame })); usedFrame = frame; break; }
-                catch (e) { lastErr = e; }
-            }
-            if (!isObj(data)) throw lastErr || new Error("autofill failed");
+            // One frame, one provider call: pick the middle frame
+            // (most representative); retries never multiply cost.
+            const frame = frames[1] || frames[0];
+            let data = null;
+            try {
+                ({ data } = await api.post("/ai/listing-autofill", {
+                    image_base64: frame,
+                    idempotency_key: makeClientId("ai"),
+                    lang: safeLang(lang) || undefined,
+                    category_key: form.category || undefined,
+                    subcategory_key: form.subcategory || undefined,
+                }));
+            } catch (_) { data = null; }
             const videoUrl = await uploadVideo(file, () => {});
             let coverUrl = null;
             try {
-                const blob = await (await fetch(usedFrame)).blob();
+                const blob = await (await fetch(frame)).blob();
                 coverUrl = await uploadImage(new File([blob], "video-cover.jpg", { type: "image/jpeg" }));
             } catch (_) { /* cover is best-effort */ }
             setForm((f) => ({
@@ -1650,6 +1697,12 @@ export default function PostListing() {
                 videos: safeUrl(videoUrl) ? cleanMedia([safeUrl(videoUrl), ...f.videos]) : f.videos,
                 images: safeUrl(coverUrl) ? cleanMedia([safeUrl(coverUrl), ...f.images]) : f.images,
             }));
+            if (!isObj(data) || data.configured !== true) {
+                setAiReview(null);
+                setStep(2);
+                toast.error(aiManualNotice(data));
+                return;
+            }
             setAiReview(cleanAiReview(data));
             setStep(2);
             toast.success(tr("اقتراحات الذكاء الاصطناعي"));
@@ -2245,6 +2298,9 @@ export default function PostListing() {
                             </label>
                         </div>
                     </div>
+                    <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mb-3" data-testid="ai-privacy-disclosure">
+                        {tr("عند استخدام التعبئة الذكية تُرسل نسخة مضغوطة منزوعة بيانات الموقع من الصورة إلى مزود ذكاء اصطناعي خارجي لتحليلها. تجنب الوجوه والوثائق ولوحات الأرقام. النشر اليدوي متاح دائمًا ومجاني.")}
+                    </p>
 
                     {/* Format/intent shortcuts as one chip row under the
                         grid (they are modifiers, not peer categories). */}

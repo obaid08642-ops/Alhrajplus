@@ -2968,4 +2968,10 @@ module.exports = {
     "مشاركة المقارنة": "Share comparison",
     "مقارنة إعلانات": "Compare listings",
     "يمكنك مقارنة 4 إعلانات كحد أقصى": "You can compare up to 4 listings",
+    "انتهت حصة الذكاء الاصطناعي اليوم — أكمل النشر يدويًا مجانًا": "Today's AI quota is used up — continue posting manually for free",
+    "الذكاء الاصطناعي غير متاح حاليًا — أكمل النشر يدويًا مجانًا": "AI is currently unavailable — continue posting manually for free",
+    "الصورة ضبابية أو مظلمة — جرّب صورة أوضح": "The photo looks blurry or dark — try a clearer photo",
+    "عند استخدام التعبئة الذكية تُرسل نسخة مضغوطة منزوعة بيانات الموقع من الصورة إلى مزود ذكاء اصطناعي خارجي لتحليلها. تجنب الوجوه والوثائق ولوحات الأرقام. النشر اليدوي متاح دائمًا ومجاني.": "With smart fill, a compressed copy of the photo with location data removed is sent to an external AI provider for analysis. Avoid faces, documents and number plates. Manual posting is always available and free.",
+    "تعذر تجهيز الصورة على هذا الجهاز — يمكنك الإكمال يدويًا مجانًا": "Could not prepare the photo on this device — you can continue manually for free",
+    "جودة الصورة": "Photo quality",
 };

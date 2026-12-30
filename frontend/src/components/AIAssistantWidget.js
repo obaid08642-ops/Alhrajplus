@@ -249,8 +249,14 @@ export default function AIAssistantWidget() {
             if (sid) { try { localStorage.setItem(SESSION_KEY, sid); } catch { /* reply still shows */ } }
             if (alive()) {
                 const reply = safeText(payload.reply).trim();
+                const sources = Array.isArray(payload.sources)
+                    ? payload.sources.slice(0, 5).filter((x) => x && typeof x === "object")
+                        .map((x) => `${safeText(x.title).slice(0, 120)} (${safeText(x.url).slice(0, 200)})`)
+                        .filter((x) => x.length > 3) : [];
+                const full = reply && sources.length
+                    ? `${reply}\n${tr("المصادر")}: ${sources.join(" · ")}` : reply;
                 setMessages((prev) => [...prev.slice(-(MAX_HISTORY - 1)),
-                    { role: "assistant", text: reply || fallbackText }]);
+                    { role: "assistant", text: full || fallbackText }]);
             }
         } catch (e) {
             let errText = "";

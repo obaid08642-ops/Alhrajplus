@@ -283,6 +283,7 @@ export async function compressImageFile(file) {
             ? await _encode(bitmap, plan.thumb, IMAGE_QUALITY)
             : null;
         const dhash = dhashFromBitmap(bitmap);
+        const quality = qualityFromBitmap(bitmap);
         _closeQuietly(bitmap);
         if (!mainBlob || mainBlob.size > MAX_IMAGE_BYTES) {
             return { ...fallback, width, height };
@@ -299,7 +300,7 @@ export async function compressImageFile(file) {
                     `${_field(file, "name") || "image"}-thumb`)
                 : null,
             compressed: true,
-            dhash,
+            dhash, quality,
             width: plan.main.width,
             height: plan.main.height,
             error: null,
@@ -357,5 +358,69 @@ export async function captureVideoPoster(file) {
         return empty;
     } finally {
         URL.revokeObjectURL(url);
+    }
+}
+
+/** S16 unified AI image contract (mirrors workers ai-listing.mjs):
+ * one re-encoded EXIF-stripped image, <=1600px, <=2MiB decoded. */
+export const AI_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+export const AI_IMAGE_MAX_DIM = 1600;
+
+/**
+ * Image quality from a grayscale sample grid (row-major, w*h).
+ * blur_score = Laplacian variance (low = blurry), brightness = mean.
+ * Warnings are advisory retake hints, never a publish block.
+ * Pure; mirrored in mobile/src/mediaCompression.js.
+ */
+export function assessImageQuality(gray, width, height) {
+    const empty = { brightness: null, blur_score: null, warnings: [] };
+    if (!gray || typeof gray.length !== "number" ||
+        !Number.isInteger(width) || !Number.isInteger(height) ||
+        width < 3 || height < 3 || gray.length !== width * height) {
+        return empty;
+    }
+    let sum = 0;
+    for (let i = 0; i < gray.length; i += 1) {
+        const v = gray[i];
+        if (typeof v !== "number" || !Number.isFinite(v)) return empty;
+        sum += v;
+    }
+    const brightness = Math.round((sum / gray.length) * 10) / 10;
+    let lapSum = 0, lapSq = 0, n = 0;
+    for (let y = 1; y < height - 1; y += 1) {
+        for (let x = 1; x < width - 1; x += 1) {
+            const i = y * width + x;
+            const lap = 4 * gray[i] - gray[i - 1] - gray[i + 1]
+                - gray[i - width] - gray[i + width];
+            lapSum += lap; lapSq += lap * lap; n += 1;
+        }
+    }
+    const mean = n ? lapSum / n : 0;
+    const blurScore = n ? Math.round((lapSq / n - mean * mean) * 10) / 10 : null;
+    const warnings = [];
+    if (brightness < 45) warnings.push("too_dark");
+    if (brightness > 235) warnings.push("too_bright");
+    if (blurScore !== null && blurScore < 60) warnings.push("blurry");
+    return { brightness, blur_score: blurScore, warnings };
+}
+
+/** Quality + dHash of a decoded bitmap via a 64x64 canvas. */
+export function qualityFromBitmap(bitmap) {
+    try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 64; canvas.height = 64;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return { brightness: null, blur_score: null, warnings: [], dhash: null };
+        ctx.drawImage(bitmap, 0, 0, 64, 64);
+        const { data } = ctx.getImageData(0, 0, 64, 64);
+        const gray = new Array(64 * 64);
+        for (let i = 0; i < gray.length; i += 1) {
+            gray[i] = (data[i * 4] * 299 + data[i * 4 + 1] * 587
+                + data[i * 4 + 2] * 114) / 1000;
+        }
+        return { ...assessImageQuality(gray, 64, 64),
+            dhash: dhashFromBitmap(bitmap) };
+    } catch (_) {
+        return { brightness: null, blur_score: null, warnings: [], dhash: null };
     }
 }

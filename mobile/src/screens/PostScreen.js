@@ -39,7 +39,7 @@ import {
 } from "../trust";
 import { trackEvent } from "../analytics";
 import { validateAsset } from "../mediaCompression";
-import { resizeImageAsset } from "../mediaResize";
+import { resizeImageAsset, aiImageAsset } from "../mediaResize";
 import { uploadSignedUri } from "../signedUpload";
 import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
@@ -627,11 +627,10 @@ export default function PostScreen({
       }
       const res = await ImagePicker.launchCameraAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.6,
-        base64: true,
+        quality: 0.8,
         allowsEditing: false,
       });
-      if (res.canceled || !res.assets?.[0]?.base64) return null;
+      if (res.canceled || !res.assets?.[0]?.uri) return null;
       return res.assets[0];
     }
     // gallery
@@ -642,35 +641,63 @@ export default function PostScreen({
     }
     const res2 = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.6,
-      base64: true,
+      quality: 0.8,
     });
-    if (res2.canceled || !res2.assets?.[0]?.base64) return null;
+    if (res2.canceled || !res2.assets?.[0]?.uri) return null;
     return res2.assets[0];
   };
 
+  const aiManualNotice = (data) => {
+    const reason = data && typeof data === "object" ? data.reason : "";
+    return reason === "quota_exceeded"
+      ? t("انتهت حصة الذكاء الاصطناعي اليوم — أكمل النشر يدويًا مجانًا")
+      : t("الذكاء الاصطناعي غير متاح حاليًا — أكمل النشر يدويًا مجانًا");
+  };
   const aiAutofill = async () => {
     try {
       const asset = await _captureForAI();
       if (!asset) return;
       setAiBusy(true);
-      const { data } = await api.post("/ai/listing-autofill", {
-        image_base64: asset.base64,
-        category_key: formRef.current?.category || undefined,
-        subcategory_key: formRef.current?.subcategory || undefined,
-      });
-      const gotTitle = (data?.title || "").trim();
-      const gotDesc = (data?.description || "").trim();
-      if (!gotTitle && !gotDesc && !data?.category_key
-          && !(data?.field_suggestions || []).length) {
-        Alert.alert(t("لم يتمكن المساعد من قراءة الصورة"), t("جرّب صورة أوضح للمنتج"));
+      // S16 unified contract: re-encoded EXIF-stripped <=1600px
+      // copy only; the picker original/base64 is never sent.
+      const ai = await aiImageAsset(asset);
+      if (!ai.ok || !ai.imageBase64) {
+        Alert.alert(t("التعبئة بالذكاء الاصطناعي"),
+          t("تعذر تجهيز الصورة على هذا الجهاز — يمكنك الإكمال يدويًا مجانًا"));
+        if (asset.uri) uploadAssets([asset]);
+        setStep(2);
         return;
       }
-      // 3F: suggestions only — the review panel applies on tap and
-      // never overwrites typed values silently.
-      setAiReview(data);
+      let data = null;
+      try {
+        ({ data } = await api.post("/ai/listing-autofill", {
+          image_base64: ai.imageBase64,
+          image_quality: ai.quality || undefined,
+          idempotency_key: makeClientId("ai"),
+          lang: ["ar", "en", "ur", "hi", "bn", "fr"].includes(lang) ? lang : "ar",
+          category_key: formRef.current?.category || undefined,
+          subcategory_key: formRef.current?.subcategory || undefined,
+        }));
+      } catch (e) {
+        if (asset.uri) uploadAssets([asset]);
+        setStep(2);
+        Alert.alert(t("التعبئة بالذكاء الاصطناعي"),
+          aiManualNotice(e && e.response && e.response.data));
+        return;
+      }
       if (asset.uri) uploadAssets([asset]);
       setStep(2);
+      if (!data || data.configured !== true) {
+        Alert.alert(t("التعبئة بالذكاء الاصطناعي"), aiManualNotice(data));
+        return;
+      }
+      const warnings = data.image_quality && Array.isArray(data.image_quality.warnings)
+        ? data.image_quality.warnings : [];
+      if (warnings.length) {
+        Alert.alert(t("جودة الصورة"),
+          t("الصورة ضبابية أو مظلمة — جرّب صورة أوضح"));
+      }
+      setAiReview(data);
     } catch (e) {
       Alert.alert(t("خطأ"), formatApiError(e) || t("تعذر التعبئة"));
     } finally {
@@ -693,36 +720,52 @@ export default function PostScreen({
       const asset = result.assets[0];
       setAiBusy(true);
       uploadVideoAsset(asset);
-      let frameBase64 = null;
+      // One representative frame, through the same S16 image
+      // contract as photos: re-encoded <=1600px, EXIF-free,
+      // <=2MiB, with on-device quality/dHash. One provider call.
+      let frame = null;
       try {
         const { createVideoPlayer } = require("expo-video");
         const player = createVideoPlayer(asset.uri);
-        const thumbs = await player.generateThumbnailsAsync([1, 3, 5]);
-        const thumb = (thumbs || [])[1] || (thumbs || [])[0];
+        const thumbs = await player.generateThumbnailsAsync([2]);
+        const thumb = (thumbs || [])[0];
         if (thumb?.uri) {
-          const blob = await (await fetch(thumb.uri)).blob();
-          frameBase64 = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result).split(",")[1]);
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
+          frame = await aiImageAsset({
+            uri: thumb.uri,
+            width: thumb.width || asset.width,
+            height: thumb.height || asset.height,
           });
         }
         if (player.release) player.release();
-      } catch (_) { frameBase64 = null; }
-      if (!frameBase64) {
+      } catch (_) { frame = null; }
+      if (!frame || !frame.base64) {
         Alert.alert(t("التعبئة بالذكاء الاصطناعي"),
           t("تعذر استخراج إطارات من الفيديو على هذا الجهاز — أُرفق الفيديو ويمكنك الإكمال يدويًا"));
         setStep(2);
         return;
       }
-      const { data } = await api.post("/ai/listing-autofill", {
-        image_base64: frameBase64,
-        category_key: formRef.current?.category || undefined,
-        subcategory_key: formRef.current?.subcategory || undefined,
-      });
-      setAiReview(data);
+      let data = null;
+      try {
+        ({ data } = await api.post("/ai/listing-autofill", {
+          image_base64: frame.base64,
+          image_quality: frame.quality || undefined,
+          idempotency_key: makeClientId("ai"),
+          lang: ["ar", "en", "ur", "hi", "bn", "fr"].includes(lang) ? lang : "ar",
+          category_key: formRef.current?.category || undefined,
+          subcategory_key: formRef.current?.subcategory || undefined,
+        }));
+      } catch (e) {
+        setStep(2);
+        Alert.alert(t("التعبئة بالذكاء الاصطناعي"),
+          aiManualNotice(e && e.response && e.response.data));
+        return;
+      }
       setStep(2);
+      if (!data || data.configured !== true) {
+        Alert.alert(t("التعبئة بالذكاء الاصطناعي"), aiManualNotice(data));
+        return;
+      }
+      setAiReview(data);
     } catch (e) {
       Alert.alert(t("خطأ"), formatApiError(e) || t("تعذر التعبئة"));
     } finally {
@@ -764,8 +807,15 @@ export default function PostScreen({
       }
       // Signed direct-to-R2 upload (intent -> presigned PUT ->
       // complete); the Workers API refuses multipart bytes.
+      let dhash = null;
+      if (!isVideo) {
+        try {
+          const ai = await aiImageAsset(job.asset);
+          dhash = ai && ai.quality ? ai.quality.dhash : null;
+        } catch (_) { dhash = null; }
+      }
       const out = await uploadSignedUri({
-        api, uri: uploadUri,
+        api, uri: uploadUri, dhash,
         kind: isVideo ? "video" : "image", scope: "listing",
         mimeType: isVideo
           ? (ext === "mov" ? "video/quicktime"
@@ -1460,6 +1510,9 @@ function Step1({
                     <Text style={s.subChipText}>{t("تعبئة ذكية من فيديو")}</Text>
                 </TouchableOpacity>
             </View>
+            <Text style={s.aiPrivacy} testID="post-ai-privacy-disclosure">
+              {t("عند استخدام التعبئة الذكية تُرسل نسخة مضغوطة منزوعة بيانات الموقع من الصورة إلى مزود ذكاء اصطناعي خارجي لتحليلها. تجنب الوجوه والوثائق ولوحات الأرقام. النشر اليدوي متاح دائمًا ومجاني.")}
+            </Text>
             <View style={s.mediaEntryRow}>
                 <TouchableOpacity onPress={onTakePhoto} style={s.imgBtn} testID="post-stage1-camera" accessibilityRole="button">
                     <Camera size={22} color={safeColors.primary} />
@@ -2479,9 +2532,7 @@ function MarketPriceHint({ form, country, onPick }) {
   return <View style={s.mpBox} testID="market-price-hint">
             <View style={s.mpHeaderRow}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><TrendingUp size={15} color={safeColors.primary} /><Text style={s.mpTitle}>{t("متوسط السوق")}</Text></View>
-                <Text style={[s.mpConf, data.confidence === "high" ? s.mpConfHigh : data.confidence === "medium" ? s.mpConfMid : s.mpConfLow]}>
-                    {data.confidence === "high" ? t("ثقة عالية") : data.confidence === "medium" ? t("ثقة متوسطة") : data.confidence === "low" ? t("ثقة منخفضة") : t("عينة قليلة")}
-                </Text>
+                <Text style={[s.mpConf, s.mpConfMid]}>{confLabel}</Text>
             </View>
             <View style={s.mpRangeRow}>
                 <View style={s.mpCell}><Text style={s.mpCellLabel}>{t("منخفض")}</Text><Text style={s.mpCellVal}>{fmt(data.p25)}</Text></View>
@@ -2491,7 +2542,7 @@ function MarketPriceHint({ form, country, onPick }) {
                 </TouchableOpacity>
                 <View style={s.mpCell}><Text style={s.mpCellLabel}>{t("مرتفع")}</Text><Text style={s.mpCellVal}>{fmt(data.p75)}</Text></View>
             </View>
-            <Text style={s.mpFooter}>{`${t("بناءً على")} ${data.sample_size || 0} ${t("إعلانًا مشابهًا")} · ${data.currency || ""} — ${t("لن يتغير سعرك إلا إذا ضغطت الوسيط")}`}</Text>
+            <Text style={s.mpFooter}>{`${t("بناءً على")} ${data.sample_size || 0} ${t("إعلانًا مشابهًا")} · ${data.currency_code || data.currency || ""} — ${t("لن يتغير سعرك إلا إذا ضغطت الوسيط")}`}</Text>
         </View>;
 }
 
@@ -3354,6 +3405,7 @@ const s = StyleSheet.create({
   formatHint: { fontSize: 11, color: safeColors.textMuted, marginTop: 8, lineHeight: 16 },
   catCardActive: { borderColor: safeColors.primary, borderWidth: 1.6 },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  aiPrivacy: { fontSize: 11, lineHeight: 16, color: safeColors.textMuted, marginTop: 6, marginBottom: 4 },
   subChip: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
   subChipActive: { backgroundColor: safeColors.primary, borderColor: safeColors.primary },
   subChipText: { fontSize: 12, fontWeight: "700", color: safeColors.text },

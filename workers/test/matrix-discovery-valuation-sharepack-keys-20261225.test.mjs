@@ -193,12 +193,13 @@ test('listing valuation: real estimate/days/position + sample keys', async () =>
   assert.deepEqual(body.estimate, {
     median: 5000, p25: 3000, p75: 7000, samples: 9,
     scope: 'city_subcategory', confidence: 'low',
+    filters_applied: [], price_basis: 'asking_prices',
   });
   assert.equal(body.estimate_reason, null);
   assert.equal(body.estimate_samples, 9);
   assert.deepEqual(body.expected_days_to_sell, {
     median_days: 50, p25_days: 30, p75_days: 60, samples: 8,
-    scope: 'city_subcategory', band: 'slow',
+    scope: 'city_subcategory', band: 'slow', filters_applied: [],
   });
   assert.equal(body.expected_days_reason, null);
   assert.equal(body.expected_days_samples, 8);
