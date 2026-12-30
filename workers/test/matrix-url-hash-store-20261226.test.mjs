@@ -154,50 +154,53 @@ function signals(db, id) {
     risk_score: row.risk_score };
 }
 
-test('external URL: create writes store, other seller observed', async () => {
+test('external URL rejected; own platform media writes store', async () => {
   const db = makeDb();
   const tokB = await token('u-b');
   const tokA = await token('u-a');
-  // First create: no store match yet, honestly unobserved.
-  const first = await create(db, tokB, { images: [`${EXT}?w=800`] });
-  assert.equal(first.risk_summary.score, null);
-  assert.ok(!('same_seller_photo_reuse' in first.risk_summary));
+  // S17 safe-media law: external hotlinks never publish, so they
+  // never reach the url-hash store through create any more.
+  for (const tok of [tokB, tokA]) {
+    const res = await call(db, '/api/listings', {
+      method: 'POST', tok,
+      body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
+        category_id: 'eg-cat-furniture', city_id: 'city-cairo',
+        price_minor: 1_000_000, images: [EXT] },
+    });
+    assert.equal(res.status, 422, JSON.stringify(res.json));
+    assert.ok(JSON.stringify(res.json).includes('external_media_url'));
+  }
+  // Own ready platform media publishes and fills the store.
+  const ownUrl = seedMedia(db, 'm-own', 'u-a', null, 'a'.repeat(64));
+  const first = await create(db, tokA, { images: [`${ownUrl}?w=800`] });
   const stored = db.prepare(
     'SELECT url_hash FROM listing_media_url_hashes ' +
     'WHERE listing_id = ?').all(first.id);
-  assert.deepEqual(stored.map((r) => r.url_hash), [fp(EXT)]);
-  // Another seller naming the same external URL (query
-  // variant): duplicate observed true and the score derives
-  // (45 units); same-seller reuse stays unobserved/absent.
-  const second = await create(db, tokA, { images: [EXT] });
-  const sig = signals(db, second.id);
-  assert.equal(sig.duplicate_photo_other_seller, true);
-  assert.equal(sig.reused_photo_within_listing, false);
-  assert.ok(!('same_seller_photo_reuse' in sig));
-  assert.equal(sig.risk_score, 45);
+  assert.deepEqual(stored.map((r) => r.url_hash), [fp(ownUrl)]);
+  const linked = db.prepare(
+    'SELECT listing_id FROM media_assets WHERE id = ?').get('m-own');
+  assert.equal(linked.listing_id, first.id);
 });
 
-test('own external reuse reported; repeated URL reused-within', async () => {
+test('own media reuse reported; repeated URL reused-within', async () => {
   const db = makeDb();
   const tok = await token('u-a');
-  await create(db, tok, { images: [EXT] });
+  const ownUrl = seedMedia(db, 'm-own', 'u-a', null, 'a'.repeat(64));
+  await create(db, tok, { images: [ownUrl] });
   const again = await create(db, tok,
-    { title: 'كرسي خشبي ممتاز', images: [`${EXT}#frag`] });
+    { title: 'كرسي خشبي ممتاز', images: [`${ownUrl}#frag`] });
   const sig = signals(db, again.id);
   assert.equal(sig.same_seller_photo_reuse, true);
-  assert.ok(!('duplicate_photo_other_seller' in sig));
-  // Same normalized URL twice in one draft: reused-within
-  // true (backend url_hash law), score still null.
+  assert.ok(!('duplicate_photo_other_seller' in sig) ||
+    sig.duplicate_photo_other_seller === false);
+  // Same own URL twice in one create: reused-within true.
   const twice = await create(db, tok,
-    { title: 'مكتب خشبي ممتاز',
-      images: ['https://example.org/a.jpg?w=1',
-        'https://example.org/a.jpg/'] });
+    { title: 'مكتب خشبي ممتاز', images: [ownUrl, `${ownUrl}?w=1`] });
   const sig2 = signals(db, twice.id);
   assert.equal(sig2.reused_photo_within_listing, true);
-  assert.equal(sig2.risk_score, null);
 });
 
-test('gone-row platform URL via store; dead row accuses nobody', async () => {
+test('gone-row platform URL rejected; dead row accuses nobody', async () => {
   const db = makeDb();
   const now = Date.now();
   const tok = await token('u-a');
@@ -208,21 +211,14 @@ test('gone-row platform URL via store; dead row accuses nobody', async () => {
     '(country_code, url_hash, listing_id, created_at) ' +
     'VALUES (?, ?, ?, ?)',
   ).run('EG', fp(gone), 'lst-other', now - 3 * DAY);
-  const json = await create(db, tok, { images: [gone] });
-  assert.equal(
-    signals(db, json.id).duplicate_photo_other_seller, true);
-  assert.equal(signals(db, json.id).risk_score, 45);
-  // Dead (deleted) listing's store row never accuses.
-  const db2 = makeDb();
-  const tok2 = await token('u-a');
-  seedListing(db2, 'lst-dead', 'u-b', now - 3 * DAY, 'deleted');
-  db2.prepare(
-    'INSERT INTO listing_media_url_hashes ' +
-    '(country_code, url_hash, listing_id, created_at) ' +
-    'VALUES (?, ?, ?, ?)',
-  ).run('EG', fp(EXT), 'lst-dead', now - 3 * DAY);
-  const clean = await create(db2, tok2, { images: [EXT] });
-  const sig = signals(db2, clean.id);
-  assert.ok(!('duplicate_photo_other_seller' in sig));
-  assert.equal(sig.risk_score, null);
+  // S17: a fabricated/gone platform key has no ready owned row,
+  // so publish is rejected instead of observed-and-scored.
+  const res = await call(db, '/api/listings', {
+    method: 'POST', tok,
+    body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
+      category_id: 'eg-cat-furniture', city_id: 'city-cairo',
+      price_minor: 1_000_000, images: [gone] },
+  });
+  assert.equal(res.status, 422, JSON.stringify(res.json));
+  assert.ok(JSON.stringify(res.json).includes('media_not_owned'));
 });

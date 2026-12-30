@@ -148,24 +148,26 @@ test('create observes supplied draft photos like preview', async () => {
   // stored on the row, reuse honestly false.
   seedListing(db, 'lst-other', 'u-b', now - 3 * DAY);
   seedMedia(db, 'm-other', 'u-b', 'lst-other', 'b'.repeat(64));
-  let json = await create(db, tok, {
-    images: [`${BASE}/eg/media/listing/u-b/m-other-main.jpg?w=800`] });
-  assert.equal(json.risk_summary.score, 45);
-  assert.deepEqual(json.risk_summary.reasons.map((r) => r.code),
-    ['duplicate_photo_other_seller']);
-  assert.equal(json.risk_summary.same_seller_photo_reuse, false);
-  const stored = db.prepare(
-    'SELECT risk_score FROM listings WHERE id = ?').get(json.id);
-  assert.equal(stored.risk_score, 45);
+  // S17 safe-media law supersedes observe-and-score for foreign
+  // media: another seller's photo can no longer publish at all.
+  const foreign = await call(db, '/api/listings', {
+    method: 'POST', tok,
+    body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
+      category_id: 'eg-cat-furniture', city_id: 'city-cairo',
+      price_minor: 1_000_000,
+      images: [`${BASE}/eg/media/listing/u-b/m-other-main.jpg?w=800`] },
+  });
+  assert.equal(foreign.status, 422, JSON.stringify(foreign.json));
+  assert.ok(JSON.stringify(foreign.json).includes('media_not_owned'));
   // Own photo reuse at create: reported, never penalized.
   seedListing(db, 'lst-own', 'u-a', now - 3 * DAY);
   const ownUrl = seedMedia(db, 'm-own', 'u-a', 'lst-own', 'a'.repeat(64));
-  json = await create(db, tok, { images: [ownUrl] });
+  const json = await create(db, tok, { images: [ownUrl] });
   assert.equal(json.risk_summary.score, 0);
   assert.equal(json.risk_summary.same_seller_photo_reuse, true);
 });
 
-test('create honesty: absent derives, external stays null', async () => {
+test('create honesty: absent derives, external rejected', async () => {
   const db = makeDb();
   const tok = await token('u-a');
   // Absent and empty images: backend fingerprints [].
@@ -174,9 +176,14 @@ test('create honesty: absent derives, external stays null', async () => {
     assert.equal(json.risk_summary.score, 0, JSON.stringify(json));
     assert.equal(json.risk_summary.same_seller_photo_reuse, false);
   }
-  // External URL: no workers url_hash store, unobserved.
-  const json = await create(db, tok, {
-    images: ['https://res.cloudinary.com/demo/image/upload/x.jpg'] });
-  assert.equal(json.risk_summary.score, null);
-  assert.ok(!('same_seller_photo_reuse' in json.risk_summary));
+  // S17: external hotlinks are rejected, never stored unobserved.
+  const ext = await call(db, '/api/listings', {
+    method: 'POST', tok,
+    body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
+      category_id: 'eg-cat-furniture', city_id: 'city-cairo',
+      price_minor: 1_000_000,
+      images: ['https://res.cloudinary.com/demo/image/upload/x.jpg'] },
+  });
+  assert.equal(ext.status, 422, JSON.stringify(ext.json));
+  assert.ok(JSON.stringify(ext.json).includes('external_media_url'));
 });

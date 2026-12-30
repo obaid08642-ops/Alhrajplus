@@ -133,11 +133,16 @@ async function editSignals(db, user, listingId) {
   ).get(listingId).s);
 }
 
-test('complete writes SHA-256 of landed bytes, fail-open on read error', async () => {
+test('complete writes SHA-256 of landed bytes, fail-closed on read error', async () => {
   const db = makeDb();
   const now = Date.now();
   seedListing(db, 'lst-a', 'u-a', now - DAY);
-  const bytes = new TextEncoder().encode('fake-jpeg-bytes');
+  // S17 magic-byte law: completion sniffs landed bytes, so the
+  // fixture carries a real JPEG SOI/APP0 header, not text.
+  const bytes = new Uint8Array([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46,
+    0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
+    0x00, 0x01, 0x00, 0x00, 0xff, 0xd9]);
   const key = 'eg/media/listing/u-a/m-1-main.jpg';
   db.prepare(
     'INSERT INTO media_assets (id,country_code,owner_id,listing_id,kind,scope,' +
@@ -169,7 +174,9 @@ test('complete writes SHA-256 of landed bytes, fail-open on read error', async (
   assert.equal(row.status, 'ready');
   assert.equal(row.content_sha256, expected);
   assert.ok(!JSON.stringify(done.json).includes(expected));
-  // Fail-open: get throws -> upload still completes, hash null.
+  // S17 fail-closed: get throws -> bytes unverifiable (magic/EXIF
+  // cannot be proven), completion is a retryable 409 and the row
+  // stays uploading, never ready with uninspected bytes.
   db.prepare(
     'INSERT INTO media_assets (id,country_code,owner_id,listing_id,kind,scope,' +
     'r2_key,mime_type,size_bytes,sort_order,status,created_at,intent_expires_at) ' +
@@ -180,11 +187,11 @@ test('complete writes SHA-256 of landed bytes, fail-open on read error', async (
   bucket.get = async () => { throw new Error('r2 down'); };
   const done2 = await call(db, '/api/media/upload/complete',
     { method: 'POST', tok, body: { media_id: 'm-2' } });
-  assert.equal(done2.status, 200, JSON.stringify(done2.json));
+  assert.equal(done2.status, 409, JSON.stringify(done2.json));
   const row2 = db.prepare(
     'SELECT status, content_sha256 FROM media_assets WHERE id = ?',
   ).get('m-2');
-  assert.equal(row2.status, 'ready');
+  assert.equal(row2.status, 'uploading');
   assert.equal(row2.content_sha256, null);
 });
 

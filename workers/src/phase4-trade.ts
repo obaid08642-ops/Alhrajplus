@@ -57,6 +57,9 @@
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import {
+  majorToMinor as isoMajorToMinor, minorToMajor,
+} from './currency.mjs';
+import {
   dbNotConfigured, isActor, optionalActor, readBody, requireActor,
   resolveRequestCountry, type Actor,
 } from './listings-routes.ts';
@@ -103,8 +106,9 @@ const DAY_MS = 24 * HOUR_MS;
 const iso = (ms: number): string => new Date(ms).toISOString();
 const isoOrNull = (ms: number | null): string | null =>
   ms === null ? null : iso(ms);
-const major = (minor: number | null): number | null =>
-  minor === null ? null : minor / 100;
+const major = (minor: number | null, currency?: string | null):
+  number | null => minor === null
+    ? null : minorToMajor(minor, currency ?? 'SAR');
 
 const validationError = (errors: string[]): Response =>
   errorJson(422, 'validation_error', 'validation_error', { errors });
@@ -631,7 +635,7 @@ function listingCard(row: ListingRow): Record<string, unknown> {
   return {
     id: row.id, country_code: row.country_code, seller_id: row.seller_id,
     title: stripInvisible(row.title), price_minor: row.price_minor,
-    price: major(row.price_minor), currency_code: row.currency_code,
+    price: major(row.price_minor, row.currency_code), currency_code: row.currency_code,
     category, subcategory, city_id: row.city_id,
     city: row.city_name ?? row.city_slug, condition: row.condition,
     listing_mode: listingMode(row),
@@ -1205,8 +1209,8 @@ function buyRequestView(
     description: maskSafe(row.description),
     budget_min_minor: row.budget_min_minor,
     budget_max_minor: row.budget_max_minor,
-    budget_min: major(row.budget_min_minor),
-    budget_max: major(row.budget_max_minor),
+    budget_min: major(row.budget_min_minor, row.currency_code),
+    budget_max: major(row.budget_max_minor, row.currency_code),
     currency_code: row.currency_code,
     city: maskSafe(row.city_name),
     region_id: row.region_id, city_id: row.city_id,
@@ -1225,6 +1229,7 @@ function buyRequestView(
 /** Money input: *_minor integer wins, else legacy major number. */
 function moneyMinor(
   body: Record<string, unknown>, minorField: string, majorField: string,
+  currency?: string,
 ): number | null | 'invalid' {
   const minorRaw = body[minorField];
   if (minorRaw !== undefined && minorRaw !== null) {
@@ -1233,9 +1238,9 @@ function moneyMinor(
   }
   const majorRaw = body[majorField];
   if (majorRaw === undefined || majorRaw === null) return null;
-  return typeof majorRaw === 'number' && Number.isFinite(majorRaw) &&
-    majorRaw >= 0 && majorRaw <= 1e12
-    ? Math.round(majorRaw * 100) : 'invalid';
+  if (typeof majorRaw !== 'number' || !Number.isFinite(majorRaw) ||
+      majorRaw < 0 || majorRaw > 1e12) return 'invalid';
+  return isoMajorToMinor(majorRaw, currency ?? 'SAR') ?? 'invalid';
 }
 
 /** Score a listing against a wanted post; null = no match. Hard
@@ -1362,8 +1367,10 @@ async function createBuyRequestRoute(
   }
   const description = maskedText(body.description, 4000) ?? null;
   if (description === null) return validationError(['description']);
-  const budgetMin = moneyMinor(body, 'budget_min_minor', 'budget_min');
-  const budgetMax = moneyMinor(body, 'budget_max_minor', 'budget_max');
+  const budgetMin = moneyMinor(body, 'budget_min_minor', 'budget_min',
+    actor.user.country_code);
+  const budgetMax = moneyMinor(body, 'budget_max_minor', 'budget_max',
+    actor.user.country_code);
   if (budgetMin === 'invalid' || budgetMax === 'invalid') {
     return validationError(['budget']);
   }
@@ -1737,7 +1744,7 @@ async function buyRequestMatchesRoute(
     items.push({
       id: row.id, request_id: id, listing_id: row.listing_id,
       listing_title: stripInvisible(row.listing_title as string),
-      price_minor: row.price_minor, price: major(row.price_minor as number | null),
+      price_minor: row.price_minor, price: major(row.price_minor as number | null, listing.currency_code),
       score: row.score,
       keyword_hits: jsonArray(row.keyword_hits_json as string)
         .filter((k): k is string => typeof k === 'string' && k.length <= 60)
@@ -2101,17 +2108,17 @@ function bundleView(row: BundleRow, viewerId: string): Record<string, unknown> {
         moneyOk(i.price_minor))
       .slice(0, 10).map((i) => ({
         id: i.id, title: stripInvisible(i.title as string),
-        price_minor: i.price_minor, price: major(i.price_minor as number),
+        price_minor: i.price_minor, price: major(i.price_minor as number, row.currency_code),
       })),
     currency_code: row.currency_code,
-    subtotal_minor: row.subtotal_minor, subtotal: major(row.subtotal_minor),
+    subtotal_minor: row.subtotal_minor, subtotal: major(row.subtotal_minor, row.currency_code),
     discount_percent: row.discount_percent,
     counter_discount_percent: row.counter_discount_percent,
     discount_amount_minor: row.discount_amount_minor,
-    discount_amount: major(row.discount_amount_minor),
-    total_minor: row.total_minor, total: major(row.total_minor),
+    discount_amount: major(row.discount_amount_minor, row.currency_code),
+    total_minor: row.total_minor, total: major(row.total_minor, row.currency_code),
     agreed_total_minor: row.agreed_total_minor,
-    agreed_total: major(row.agreed_total_minor),
+    agreed_total: major(row.agreed_total_minor, row.currency_code),
     message: stripInvisible(row.message), status: row.status,
     expires_at: iso(row.expires_at), accepted_at: isoOrNull(row.accepted_at),
     history: historyOf(row.history_json),
@@ -2447,9 +2454,9 @@ function sellerOfferView(row: SellerOfferRow, viewerId: string): Record<string, 
     seller_id: row.seller_id,
     buyer_id: row.buyer_id,
     role: row.seller_id === viewerId ? 'seller' : 'buyer',
-    amount_minor: row.amount_minor, amount: major(row.amount_minor),
+    amount_minor: row.amount_minor, amount: major(row.amount_minor, row.currency_code),
     asking_price_minor: row.asking_price_minor,
-    asking_price: major(row.asking_price_minor),
+    asking_price: major(row.asking_price_minor, row.currency_code),
     discount_percent: row.discount_percent,
     currency_code: row.currency_code,
     message: stripInvisible(row.message),
@@ -2716,12 +2723,12 @@ function rentalView(row: RentalRow, viewerId: string): Record<string, unknown> {
     role: row.owner_id === viewerId ? 'owner' : 'renter',
     start_date: row.start_date, end_date: row.end_date, days: row.days,
     price_per_day_minor: row.price_per_day_minor,
-    price_per_day: major(row.price_per_day_minor),
+    price_per_day: major(row.price_per_day_minor, row.currency_code),
     total_estimate_minor: row.total_estimate_minor,
-    total_estimate: major(row.total_estimate_minor),
+    total_estimate: major(row.total_estimate_minor, row.currency_code),
     currency_code: row.currency_code,
     deposit_amount_declared_minor: row.deposit_amount_declared_minor,
-    deposit_amount_declared: major(row.deposit_amount_declared_minor),
+    deposit_amount_declared: major(row.deposit_amount_declared_minor, row.currency_code),
     deposit_held_by_platform: false,
     terms: (() => {
       const terms = jsonObject(row.terms_json);
@@ -2854,7 +2861,7 @@ async function createRentalRoute(
       : typeof terms.price_per_day === 'number' &&
           Number.isFinite(terms.price_per_day) &&
           terms.price_per_day > 0 && terms.price_per_day <= 1e12
-        ? Math.round(terms.price_per_day * 100)
+        ? isoMajorToMinor(terms.price_per_day, listing.currency_code)
         : listing.price_minor;
   if (!pricePerDayMinor || pricePerDayMinor <= 0 ||
       !Number.isFinite(pricePerDayMinor * days) ||
@@ -2867,7 +2874,7 @@ async function createRentalRoute(
       : typeof terms.deposit_amount === 'number' &&
           Number.isFinite(terms.deposit_amount) &&
           terms.deposit_amount >= 0 && terms.deposit_amount <= 1e12
-        ? Math.round(terms.deposit_amount * 100) : null;
+        ? isoMajorToMinor(terms.deposit_amount, listing.currency_code) : null;
   const overlap = await actor.db.prepare(
     'SELECT 1 AS x FROM rental_requests WHERE listing_id = ? ' +
     `AND country_code = ? AND status IN ${RENTAL_BLOCKING} ` +

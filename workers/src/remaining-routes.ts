@@ -45,6 +45,7 @@
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import { formatMinor } from './currency.mjs';
 import { authenticateRequest } from './auth-routes.ts';
 import {
   authRequiredBody, dbForCountry, isSupportedCountry, SUPPORTED_COUNTRIES,
@@ -665,7 +666,7 @@ async function dealPost(
     ? `${base}/listing/${encodeURIComponent(slug)}?utm_source=deal_post&utm_medium=${channelRaw}`
     : `/listing/${encodeURIComponent(slug)}`;
   const priceText = typeof listing.price_minor === 'number'
-    ? ` — ${Math.round(listing.price_minor / 100)} ${String(listing.currency_code ?? '')}`
+    ? ` — ${formatMinor(listing.price_minor, String(listing.currency_code ?? ''))} ${String(listing.currency_code ?? '')}`
     : '';
   const text = langRaw === 'ar'
     ? `🔥 ${listing.title}${priceText}\n${listingUrl}`

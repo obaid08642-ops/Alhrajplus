@@ -53,6 +53,8 @@ function d1Shim(db) {
 }
 const envWith = (db) => ({
   DB: d1Shim(db), SESSION_SIGNING_KEY: KEY, DEFAULT_COUNTRY: 'EG',
+  // S17: listing media must be platform media under this base.
+  R2_PUBLIC_BASE_URL: 'https://media.example.invalid',
 });
 // Real sessions only (#337): phase-2 routes require a sid claim backed
 // by a live, unrevoked sessions row — sid-less tokens are rejected.
@@ -126,6 +128,10 @@ function makeDb() {
     ins('INSERT INTO users (id,country_code,display_name,email,phone_e164,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
       id, cc, name, `${id}@example.invalid`, `+20100000010${i}`, now, now);
   });
+  ins('INSERT INTO media_assets (id,country_code,owner_id,kind,r2_key,mime_type,size_bytes,status,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    'media-eg-1', 'EG', 'user-eg', 'image',
+    'eg/media/listing/user-eg/media-eg-1-main.jpg',
+    'image/jpeg', 1234, 'ready', now);
   currentDb = db;
   return db;
 }
@@ -388,7 +394,9 @@ test('drafts: create/autosave/conflict/publish idempotent + isolation', async ()
     title: 'كيا سيراتو ٢٠١٩', description: 'فابريكا بالكامل',
     category: 'cars_used', city_id: 'city-cairo', price: 650000,
     currency: 'EGP', custom_fields: { brand: 'كيا', vin: 'FULLVIN999' },
-    images: ['https://cdn.example.invalid/a.jpg'],
+    // S17 safe-media law: external hotlinks are rejected at publish;
+    // the draft carries the seller's own ready platform media.
+    images: ['https://media.example.invalid/eg/media/listing/user-eg/media-eg-1-main.jpg'],
   };
   const create = await call(db, '/api/users/me/listing-drafts', {
     method: 'POST', headers: eg,
