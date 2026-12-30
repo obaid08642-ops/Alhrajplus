@@ -58,11 +58,11 @@ const tOf = (fn) => (typeof fn === "function"
 const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
 const knownLabelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
   (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
-const paletteOf = (p) => ({ bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
-  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
-  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
-  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
-  success: "#059669", ...recOf(p) });
+const paletteOf = (p) => ({ bg: colors.surface, background: colors.surface, surface: colors.surface,
+  surfaceCard: colors.surface, surfaceElevated: colors.surfaceSunken, border: colors.border,
+  text: colors.brandBlack, textMuted: colors.textMuted, primary: colors.success, primaryHover: colors.success,
+  primaryFg: colors.surface, accent: colors.warning, secondary: colors.brandBlack, danger: colors.danger,
+  success: colors.success, ...recOf(p) });
 const insetsOf = (v) => { const r = recOf(v); return {
   top: clampOf(r.top, 0, 200), bottom: clampOf(r.bottom, 0, 200),
   left: clampOf(r.left, 0, 200), right: clampOf(r.right, 0, 200) }; };
@@ -99,11 +99,11 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
 };
 
 const NAV_ROUTES = [];
-const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
-  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
-  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryDeep: "#0F766E",
-  primaryHover: "#0F766E", primaryFg: "#FFFFFF", accent: "#F59E0B",
-  secondary: "#111827", danger: "#DC2626", success: "#059669",
+const safeColors = { bg: colors.surface, background: colors.surface, surface: colors.surface,
+  surfaceCard: colors.surface, surfaceElevated: colors.surfaceSunken, border: colors.border,
+  text: colors.brandBlack, textMuted: colors.textMuted, primary: colors.success, primaryDeep: colors.success,
+  primaryHover: colors.success, primaryFg: colors.surface, accent: colors.warning,
+  secondary: colors.brandBlack, danger: colors.danger, success: colors.success,
   ...recOf(colors) };
 const safeRadius = { sm: 6, md: 10, lg: 14, xl: 20, full: 999, ...recOf(radius) };
 
@@ -111,19 +111,20 @@ import {
     VERIFICATION_LEVEL_LABELS, VERIFICATION_STATUS_LABELS,
     labelOf, possessionFresh,
 } from "../trustSweep";
+import { useThemeMode } from "../ThemeContext";
 
-export function PossessionBadgeMobile({ listing }) {
+export function PossessionBadgeMobile({ listing }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = tOf(recOf(useI18n()).t);
     if (!possessionFresh(recOf(listing))) return null;
     return (
         <View style={s.badge}>
-            <BadgeCheck size={11} color={safeColors.primaryFg} />
+            <BadgeCheck size={11} color={palette.primaryFg} />
             <Text style={s.badgeText}>{t("صورة حيازة حديثة")}</Text>
         </View>
     );
 }
 
-export function TrustDetailBlocksMobile({ listing }) {
+export function TrustDetailBlocksMobile({ listing }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = tOf(recOf(useI18n()).t);
     const listingRec = recOf(listing);
     if (!listing) return null;
@@ -139,7 +140,7 @@ export function TrustDetailBlocksMobile({ listing }) {
             {possession && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <Camera size={16} color={safeColors.primary} />
+                        <Camera size={16} color={palette.primary} />
                         <Text style={s.title}>
                             {t("صورة حيازة حديثة بتحدي رمز")}</Text>
                     </View>
@@ -157,7 +158,7 @@ export function TrustDetailBlocksMobile({ listing }) {
             {minOffer && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <Tag size={16} color={safeColors.primary} />
+                        <Tag size={16} color={palette.primary} />
                         <Text style={s.title}>
                             {t("الحد الأدنى للعروض")}</Text>
                     </View>
@@ -172,7 +173,7 @@ export function TrustDetailBlocksMobile({ listing }) {
             {verification && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <ShieldCheck size={16} color={safeColors.primary} />
+                        <ShieldCheck size={16} color={palette.primary} />
                         <Text style={s.title}>
                             {t("مستويات توثيق البائع")}</Text>
                     </View>
@@ -195,7 +196,7 @@ export function TrustDetailBlocksMobile({ listing }) {
 }
 
 function ActionModal({ visible, title, onClose, children, onSubmit,
-                       submitLabel, busy }) {
+                       submitLabel, busy }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const close = fnOf(onClose);
     const submit = typeof onSubmit === "function"
         ? () => { if (!busy && tapGuard("trust-modal-submit")) onSubmit(); }
@@ -209,7 +210,7 @@ function ActionModal({ visible, title, onClose, children, onSubmit,
                         <Text style={[s.title, { flex: 1 }]}>{textOf(title, 200)}</Text>
                         <TouchableOpacity onPress={close}
                             accessibilityLabel="close" accessibilityRole="button">
-                            <X size={20} color={safeColors.text} />
+                            <X size={20} color={palette.text} />
                         </TouchableOpacity>
                     </View>
                     <ScrollView>{children}</ScrollView>
@@ -218,7 +219,7 @@ function ActionModal({ visible, title, onClose, children, onSubmit,
                             disabled={busy === true} onPress={submit} accessibilityRole="button">
                             {busy
                                 ? <ActivityIndicator
-                                    color={safeColors.primaryFg} />
+                                    color={palette.primaryFg} />
                                 : <Text style={s.primaryBtnText}>
                                     {textOf(submitLabel, 200)}</Text>}
                         </TouchableOpacity>
@@ -229,7 +230,7 @@ function ActionModal({ visible, title, onClose, children, onSubmit,
     );
 }
 
-export function PossessionActionMobile({ listing }) {
+export function PossessionActionMobile({ listing }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = tOf(recOf(useI18n()).t);
     const [open, setOpen] = useState(false);
     const [challenge, setChallenge] = useState(null);
@@ -272,7 +273,7 @@ export function PossessionActionMobile({ listing }) {
         <>
             <TouchableOpacity style={s.smallBtn}
                 onPress={() => setOpen(true)} accessibilityRole="button">
-                <Camera size={13} color={safeColors.primary} />
+                <Camera size={13} color={palette.primary} />
                 <Text style={s.smallBtnText}>
                     {t("تحدي الحيازة بالصورة")}</Text>
             </TouchableOpacity>
@@ -306,7 +307,7 @@ export function PossessionActionMobile({ listing }) {
     );
 }
 
-export function OfferToInterestedActionMobile({ listing }) {
+export function OfferToInterestedActionMobile({ listing }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = tOf(recOf(useI18n()).t);
     const [open, setOpen] = useState(false);
     const [percent, setPercent] = useState("10");
@@ -338,7 +339,7 @@ export function OfferToInterestedActionMobile({ listing }) {
         <>
             <TouchableOpacity style={s.smallBtn}
                 onPress={() => setOpen(true)} accessibilityRole="button">
-                <Tag size={13} color={safeColors.primary} />
+                <Tag size={13} color={palette.primary} />
                 <Text style={s.smallBtnText}>
                     {t("عرض خاص للمهتمين")}</Text>
             </TouchableOpacity>
@@ -363,7 +364,7 @@ export function OfferToInterestedActionMobile({ listing }) {
     );
 }
 
-export function MinOfferFieldMobile({ form, setForm }) {
+export function MinOfferFieldMobile({ form, setForm }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = tOf(recOf(useI18n()).t);
     const formRec = recOf(form);
     const updateForm = fnOf(setForm);
@@ -401,79 +402,79 @@ export function MinOfferFieldMobile({ form, setForm }) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     badge: {
         flexDirection: "row", alignItems: "center", gap: 4,
-        backgroundColor: safeColors.primary, borderRadius: safeRadius.full,
+        backgroundColor: palette.primary, borderRadius: safeRadius.full,
         paddingHorizontal: 8, paddingVertical: 3,
     },
     badgeText: {
-        color: safeColors.primaryFg, fontSize: 11, fontWeight: "800",
+        color: palette.primaryFg, fontSize: 11, fontWeight: "800",
     },
     card: {
-        backgroundColor: safeColors.surface, borderWidth: 1,
-        borderColor: safeColors.border, borderRadius: safeRadius.lg,
+        backgroundColor: palette.surface, borderWidth: 1,
+        borderColor: palette.border, borderRadius: safeRadius.lg,
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    title: { fontSize: 15, fontWeight: "900", color: safeColors.text },
-    body: { fontSize: 13, color: safeColors.textMuted, marginTop: 4 },
+    title: { fontSize: 15, fontWeight: "900", color: palette.text },
+    body: { fontSize: 13, color: palette.textMuted, marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "800", color: safeColors.text,
+        fontSize: 13, fontWeight: "800", color: palette.text,
         marginTop: 10, marginBottom: 4,
     },
     input: {
-        backgroundColor: safeColors.surfaceElevated, borderWidth: 1,
-        borderColor: safeColors.border, borderRadius: safeRadius.md,
+        backgroundColor: palette.surfaceElevated, borderWidth: 1,
+        borderColor: palette.border, borderRadius: safeRadius.md,
         paddingHorizontal: 12, paddingVertical: 10,
-        color: safeColors.text, marginTop: 6,
+        color: palette.text, marginTop: 6,
     },
     photo: {
         width: "100%", height: 200, borderRadius: safeRadius.md,
         marginTop: 8,
     },
     code: {
-        fontSize: 32, fontWeight: "900", color: safeColors.text,
+        fontSize: 32, fontWeight: "900", color: palette.text,
         textAlign: "center", letterSpacing: 6, marginVertical: 12,
     },
     overlay: {
-        flex: 1, backgroundColor: "rgba(0,0,0,0.45)",
+        flex: 1, backgroundColor: palette.mediaOverlay,
         justifyContent: "flex-end",
     },
     sheet: {
-        backgroundColor: safeColors.surface, borderTopLeftRadius: 20,
+        backgroundColor: palette.surface, borderTopLeftRadius: 20,
         borderTopRightRadius: 20, padding: 16, maxHeight: "88%",
     },
     primaryBtn: {
-        backgroundColor: safeColors.primary, borderRadius: safeRadius.md,
+        backgroundColor: palette.primary, borderRadius: safeRadius.md,
         paddingVertical: 13, alignItems: "center", marginTop: 12,
         minHeight: 48,
     },
     primaryBtnText: {
-        color: safeColors.primaryFg, fontSize: 15, fontWeight: "900",
+        color: palette.primaryFg, fontSize: 15, fontWeight: "900",
     },
     smallBtn: {
         flexDirection: "row", alignItems: "center", gap: 4,
-        borderWidth: 1, borderColor: safeColors.border,
+        borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 12,
         paddingVertical: 8, minHeight: 44,
     },
     smallBtnText: {
-        fontSize: 12, fontWeight: "800", color: safeColors.text,
+        fontSize: 12, fontWeight: "800", color: palette.text,
     },
     chipsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
         paddingVertical: 8,
     },
     chip: {
-        borderWidth: 1, borderColor: safeColors.border,
+        borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 12,
         paddingVertical: 8, minHeight: 44, justifyContent: "center",
     },
     chipActive: {
-        backgroundColor: safeColors.primary,
-        borderColor: safeColors.primary,
+        backgroundColor: palette.primary,
+        borderColor: palette.primary,
     },
-    chipText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
-    chipTextActive: { color: safeColors.primaryFg },
+    chipText: { fontSize: 13, fontWeight: "800", color: palette.text },
+    chipTextActive: { color: palette.primaryFg },
 });

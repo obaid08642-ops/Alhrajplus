@@ -5,6 +5,7 @@ import {
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { colors, shadow } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
 // S20 mobile mirror: unified leads, conversion, quality, bulk renew,
 // free store team, store share link. All free.
@@ -23,7 +24,7 @@ const KIND_AR = {
     contact_reveal: "كشف تواصل", trade_in: "استبدال",
 };
 
-export default function SellerS20PanelsMobile() {
+export default function SellerS20PanelsMobile() { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const { t } = useI18n();
     const [leads, setLeads] = useState(null);
     const [conv, setConv] = useState(null);
@@ -201,33 +202,33 @@ export default function SellerS20PanelsMobile() {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     section: {
-        borderRadius: 20, borderWidth: 1, borderColor: colors.border,
-        backgroundColor: colors.surface, padding: 16, gap: 8,
+        borderRadius: 20, borderWidth: 1, borderColor: palette.border,
+        backgroundColor: palette.surface, padding: 16, gap: 8,
     },
-    title: { fontSize: 16, fontWeight: "900", color: colors.text },
-    body: { fontSize: 14, color: colors.text },
-    muted: { fontSize: 12, color: colors.textMuted },
-    row: { gap: 4, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8 },
+    title: { fontSize: 16, fontWeight: "900", color: palette.text },
+    body: { fontSize: 14, color: palette.text },
+    muted: { fontSize: 12, color: palette.textMuted },
+    row: { gap: 4, borderBottomWidth: 1, borderBottomColor: palette.border, paddingBottom: 8 },
     btnRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
     btn: {
         minHeight: 44, paddingHorizontal: 16, borderRadius: 12,
-        backgroundColor: colors.primary, alignItems: "center", justifyContent: "center",
+        backgroundColor: palette.primary, alignItems: "center", justifyContent: "center",
     },
-    btnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+    btnText: { color: palette.onMedia, fontWeight: "800", fontSize: 14 },
     btnAlt: {
         minHeight: 44, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1,
-        borderColor: colors.border, alignItems: "center", justifyContent: "center",
+        borderColor: palette.border, alignItems: "center", justifyContent: "center",
     },
-    btnAltText: { color: colors.text, fontWeight: "800", fontSize: 14 },
+    btnAltText: { color: palette.text, fontWeight: "800", fontSize: 14 },
     chip: {
-        minHeight: 40, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1,
-        borderColor: colors.border, alignItems: "center", justifyContent: "center",
+        minHeight: 44, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1,
+        borderColor: palette.border, alignItems: "center", justifyContent: "center",
     },
-    chipText: { color: colors.text, fontWeight: "700", fontSize: 12 },
+    chipText: { color: palette.text, fontWeight: "700", fontSize: 12 },
     input: {
         minHeight: 48, borderRadius: 12, borderWidth: 1,
-        borderColor: colors.border, paddingHorizontal: 12, color: colors.text,
+        borderColor: palette.border, paddingHorizontal: 12, color: palette.text,
     },
 });

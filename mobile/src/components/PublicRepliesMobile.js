@@ -6,6 +6,8 @@ import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import ReportDialogMobile from "./ReportDialogMobile";
+import { colors } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
 // Public Replies — moderated public Q&A (mobile parity with web
 // PublicReplies): question to the seller, one seller answer, pending
@@ -68,7 +70,7 @@ export function replyErrorOf(e, fallback) {
 }
 // __HELPERS_END__
 
-export default function PublicRepliesMobile(props) {
+export default function PublicRepliesMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const listing = replyRecordOf(props?.listing);
     const navigation = props?.navigation;
     const onLayout = typeof props?.onLayout === "function" ? props.onLayout : undefined;
@@ -222,7 +224,7 @@ export default function PublicRepliesMobile(props) {
                 <View style={styles.composer}>
                     <TextInput value={questionText} onChangeText={(v) => setQuestionText(replyTextOf(v, 500))} maxLength={500} accessibilityLabel={t("اسأل البائع سؤالًا عامًا...")}
                         placeholder={t("اسأل البائع سؤالًا عامًا...")}
-                        placeholderTextColor={theme.colors.textMuted}
+                        placeholderTextColor={palette.textMuted}
                         style={styles.input} multiline testID="mobile-question-input" />
                     <TouchableOpacity onPress={submitQuestion} accessibilityRole="button" accessibilityLabel={t("إرسال السؤال")} accessibilityState={{ disabled: busy || !questionText.trim(), busy }} disabled={busy || !questionText.trim()}
                         style={[styles.submit, (busy || !questionText.trim()) && { opacity: 0.5 }]}
@@ -293,12 +295,12 @@ export default function PublicRepliesMobile(props) {
                             )}
                             {isSeller && q.answer ? (
                                 <TouchableOpacity onPress={() => removeAnswer(q)} accessibilityRole="button" accessibilityLabel={t("حذف")} style={styles.action}>
-                                    <Trash2 size={14} color="#DC2626" /><Text style={[styles.actionText, { color: "#DC2626" }]}>{t("حذف")}</Text>
+                                    <Trash2 size={14} color={colors.danger} /><Text style={[styles.actionText, { color: colors.danger }]}>{t("حذف")}</Text>
                                 </TouchableOpacity>
                             ) : null}
                             {replyIdOf(user.id) !== null && replyIdOf(user.id) === q.asker_id && (
                                 <TouchableOpacity onPress={() => remove(q)} accessibilityRole="button" accessibilityLabel={t("حذف السؤال")} style={styles.action}>
-                                    <Trash2 size={14} color="#DC2626" /><Text style={[styles.actionText, { color: "#DC2626" }]}>{t("حذف السؤال")}</Text>
+                                    <Trash2 size={14} color={colors.danger} /><Text style={[styles.actionText, { color: colors.danger }]}>{t("حذف السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
                             {replyIdOf(user.id) !== q.asker_id && q.status === "approved" && (
@@ -328,29 +330,29 @@ export default function PublicRepliesMobile(props) {
     );
 }
 
-const styles = StyleSheet.create({
-    sectionTitle: { marginTop: 18, marginBottom: 8, color: theme.colors.text, fontWeight: "900", fontSize: 16 },
+const makeStyles_styles = (palette) => StyleSheet.create({
+    sectionTitle: { marginTop: 18, marginBottom: 8, color: palette.text, fontWeight: "900", fontSize: 16 },
     composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginBottom: 12 },
-    input: { flex: 1, minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.colors.surfaceElevated, color: theme.colors.text, textAlign: "right" },
-    answerInput: { backgroundColor: theme.colors.surface },
-    submit: { backgroundColor: theme.colors.primary, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
-    submitText: { color: theme.colors.primaryFg, fontWeight: "900", fontSize: 12 },
-    login: { borderRadius: 14, paddingVertical: 12, marginBottom: 12, backgroundColor: theme.colors.surfaceElevated, alignItems: "center" },
-    loginText: { color: theme.colors.primary, fontWeight: "900", fontSize: 13 },
+    input: { flex: 1, minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
+    answerInput: { backgroundColor: palette.surface },
+    submit: { backgroundColor: palette.primary, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+    submitText: { color: palette.primaryFg, fontWeight: "900", fontSize: 12 },
+    login: { borderRadius: 14, paddingVertical: 12, marginBottom: 12, backgroundColor: palette.surfaceElevated, alignItems: "center" },
+    loginText: { color: palette.primary, fontWeight: "900", fontSize: 13 },
     errorRow: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginBottom: 8 },
-    errorText: { color: "#DC2626", fontSize: 12, flex: 1 },
-    retry: { color: theme.colors.primary, fontWeight: "900", fontSize: 12 },
-    empty: { color: theme.colors.textMuted, fontSize: 13, marginBottom: 8 },
-    card: { backgroundColor: theme.colors.surfaceElevated, borderRadius: 14, padding: 12, marginBottom: 8 },
-    focused: { borderWidth: 2, borderColor: theme.colors.primary },
+    errorText: { color: palette.danger, fontSize: 12, flex: 1 },
+    retry: { color: palette.primary, fontWeight: "900", fontSize: 12 },
+    empty: { color: palette.textMuted, fontSize: 13, marginBottom: 8 },
+    card: { backgroundColor: palette.surfaceElevated, borderRadius: 14, padding: 12, marginBottom: 8 },
+    focused: { borderWidth: 2, borderColor: palette.primary },
     meta: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 5, flexWrap: "wrap" },
-    author: { color: theme.colors.text, fontWeight: "900", fontSize: 12 },
-    badge: { color: theme.colors.warning, fontWeight: "900", fontSize: 10 },
-    body: { color: theme.colors.text, fontSize: 13, lineHeight: 19 },
-    answer: { marginTop: 8, marginStart: 12, borderStartWidth: 2, borderStartColor: theme.colors.primary, paddingStart: 10 },
-    answerLabel: { color: theme.colors.primary, fontWeight: "900", fontSize: 12 },
-    waiting: { color: theme.colors.textMuted, fontSize: 12, marginTop: 4 },
+    author: { color: palette.text, fontWeight: "900", fontSize: 12 },
+    badge: { color: palette.warning, fontWeight: "900", fontSize: 11 },
+    body: { color: palette.text, fontSize: 13, lineHeight: 19 },
+    answer: { marginTop: 8, marginStart: 12, borderStartWidth: 2, borderStartColor: palette.primary, paddingStart: 10 },
+    answerLabel: { color: palette.primary, fontWeight: "900", fontSize: 12 },
+    waiting: { color: palette.textMuted, fontSize: 12, marginTop: 4 },
     actions: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 8 },
     action: { flexDirection: "row", alignItems: "center", gap: 4 },
-    actionText: { color: theme.colors.textMuted, fontWeight: "700", fontSize: 12 },
+    actionText: { color: palette.textMuted, fontWeight: "700", fontSize: 12 },
 });

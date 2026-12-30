@@ -23,6 +23,7 @@ import {
     gradeForScore, isAppealable, isRejectedListing, labelKey,
     reportSlaState,
 } from "../sellerOps";
+import { useThemeMode } from "../ThemeContext";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -63,8 +64,8 @@ const tOf = (fn) => (typeof fn === "function"
 const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
 const labelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
   (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
-const paletteOf = (p) => ({ bg: "#FFFFFF", surface: "#FFFFFF", text: "#111827",
-  textMuted: "#6B7280", border: "#E5E7EB", ...recOf(p) });
+const paletteOf = (p) => ({ bg: colors.surface, surface: colors.surface, text: colors.brandBlack,
+  textMuted: colors.textMuted, border: colors.border, ...recOf(p) });
 // double-tap / in-flight action guard, keyed per action
 const inflightKeys = new Set();
 const onceAsync = async (key, fn) => {
@@ -83,11 +84,11 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
 
 const NAV_ROUTES = [];
 
-const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
-  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
-  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
-  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
-  success: "#059669", ...recOf(colors) };
+const safeColors = { bg: colors.surface, background: colors.surface, surface: colors.surface,
+  surfaceCard: colors.surface, surfaceElevated: colors.surfaceSunken, border: colors.border,
+  text: colors.brandBlack, textMuted: colors.textMuted, primary: colors.success, primaryHover: colors.success,
+  primaryFg: colors.surface, accent: colors.warning, secondary: colors.brandBlack, danger: colors.danger,
+  success: colors.success, ...recOf(colors) };
 
 const safeRadius = { lg: 16, ...recOf(radius) };
 
@@ -108,13 +109,13 @@ export function useDateFmtMobile() {
 }
 
 const toneFor = (score) => (score >= 70
-    ? { bg: "rgba(16,185,129,0.15)", fg: "#047857" }
+    ? { bg: colors.successBg, fg: colors.success }
     : score >= 50
-        ? { bg: "rgba(245,158,11,0.15)", fg: "#B45309" }
-        : { bg: "rgba(239,68,68,0.12)", fg: "#B91C1C" });
+        ? { bg: colors.warningBg, fg: colors.warning }
+        : { bg: colors.dangerBg, fg: colors.danger });
 
 /** Compact quality chip + tip list for owner surfaces. */
-export function QualitySummaryMobile(props) { const safeProps = recOf(props); const score = safeProps.score; const grade = textOf(safeProps.grade, 40); const tips = arrOf(safeProps.tips);
+export function QualitySummaryMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);  const safeProps = recOf(props); const score = safeProps.score; const grade = textOf(safeProps.grade, 40); const tips = arrOf(safeProps.tips);
     const t = tOf(recOf(useI18n()).t);
     if (typeof score !== "number" || !Number.isFinite(score)) return null;
     const gradeKey = labelKey(QUALITY_GRADE_LABELS, grade || gradeForScore(score));
@@ -138,16 +139,16 @@ export function QualitySummaryMobile(props) { const safeProps = recOf(props); co
 /** Buyer-facing freshness badge; renders only with a fresh stamp.
  *  Pass the whole listing (server confirmed_available_at wins, owner
  *  payloads fall back to the same 14-day rule) or an explicit `at`. */
-export function ConfirmedAvailableBadgeMobile(props) { const safeProps = recOf(props); const listing = recOf(safeProps.listing); const at = safeProps.at; const compact = !!safeProps.compact;
+export function ConfirmedAvailableBadgeMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);  const safeProps = recOf(props); const listing = recOf(safeProps.listing); const at = safeProps.at; const compact = !!safeProps.compact;
     const t = tOf(recOf(useI18n()).t);
     const fmt = useDateFmtMobile();
     const stamp = at || (() => { try { return confirmedAvailableAt(listing); } catch { return null; } })();
     if (!stamp || !dateTextOf(stamp)) return null; // invalid date: no display
     return (
         <View testID="confirmed-available-badge"
-            style={[s.chip, { backgroundColor: "rgba(16,185,129,0.15)", alignSelf: "flex-start", marginTop: compact ? 3 : 6 }]}>
-            <CheckCircle2 size={compact ? 10 : 12} color="#047857" />
-            <Text style={[s.chipText, { color: "#047857", fontSize: compact ? 9 : 11 }]}>
+            style={[s.chip, { backgroundColor: palette.successBg, alignSelf: "flex-start", marginTop: compact ? 3 : 6 }]}>
+            <CheckCircle2 size={compact ? 10 : 12} color={palette.success} />
+            <Text style={[s.chipText, { color: palette.success, fontSize: compact ? 9 : 11 }]}>
                 {t("أكّد البائع التوفر")}{compact ? "" : ` · ${fmt(stamp)}`}
             </Text>
         </View>
@@ -156,7 +157,7 @@ export function ConfirmedAvailableBadgeMobile(props) { const safeProps = recOf(p
 
 /** Live pre-publish quality score (POST /listings/quality-score).
  *  Debounced, stale responses dropped, failure never blocks posting. */
-export function QualityScorePanelMobile(props) { const safeProps = recOf(props); const draft = recOf(safeProps.draft); const countryCode = idOf(safeProps.countryCode);
+export function QualityScorePanelMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);  const safeProps = recOf(props); const draft = recOf(safeProps.draft); const countryCode = idOf(safeProps.countryCode);
     const t = tOf(recOf(useI18n()).t);
     const [result, setResult] = useState(null);
     const [failed, setFailed] = useState(false);
@@ -198,7 +199,7 @@ export function QualityScorePanelMobile(props) { const safeProps = recOf(props);
     return (
         <View testID="quality-score-panel" style={s.panel} accessibilityLiveRegion="polite">
             <View style={s.rowWrap}>
-                <Gauge size={16} color={safeColors.primaryHover} />
+                <Gauge size={16} color={palette.primaryHover} />
                 <Text style={s.panelTitle}>{t("جودة الإعلان")}</Text>
                 <Text testID="quality-score-value" style={s.scoreValue}>{score}/100</Text>
                 {!!gradeKey && <Text style={s.gradeText}>{t(gradeKey)}</Text>}
@@ -235,7 +236,7 @@ export function QualityScorePanelMobile(props) { const safeProps = recOf(props);
 }
 
 /** Rejection reason + appeal state/form for one own listing. */
-export function AppealBlockMobile(props) { const safeProps = recOf(props); const listing = recOf(safeProps.listing); const onDone = fnOf(safeProps.onDone);
+export function AppealBlockMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);  const safeProps = recOf(props); const listing = recOf(safeProps.listing); const onDone = fnOf(safeProps.onDone);
     const t = tOf(recOf(useI18n()).t);
     const fmt = useDateFmtMobile();
     const [open, setOpen] = useState(false);
@@ -265,9 +266,9 @@ export function AppealBlockMobile(props) { const safeProps = recOf(props); const
     return (
         <View testID={`appeal-block-${idOf(listing.id)}`} style={s.dangerPanel}>
             <View style={s.rowWrap}>
-                <View style={[s.chip, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
-                    <TriangleAlert size={12} color="#B91C1C" />
-                    <Text style={[s.chipText, { color: "#B91C1C" }]}>{t("مرفوض")}</Text>
+                <View style={[s.chip, { backgroundColor: palette.dangerBg }]}>
+                    <TriangleAlert size={12} color={palette.danger} />
+                    <Text style={[s.chipText, { color: palette.danger }]}>{t("مرفوض")}</Text>
                 </View>
                 {!!reasonKey && (
                     <Text style={s.strongText}>{t("سبب الرفض")}: {t(reasonKey)}</Text>
@@ -303,7 +304,7 @@ export function AppealBlockMobile(props) { const safeProps = recOf(props); const
                             onPress={submit}
                             style={[s.primaryBtn, (busy || message.trim().length < 10) && s.btnDisabled]}>
                             {busy
-                                ? <ActivityIndicator size="small" color="#fff" />
+                                ? <ActivityIndicator size="small" color={palette.onMedia} />
                                 : <Text style={s.primaryBtnText}>{t("إرسال الاستئناف")}</Text>}
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => setOpen(false)} style={s.ghostBtn}>
@@ -322,7 +323,7 @@ export function AppealBlockMobile(props) { const safeProps = recOf(props); const
 }
 
 /** Still-available prompt for one due listing (dashboard/my-listings). */
-export function ReconfirmPromptMobile(props) { const safeProps = recOf(props); const item = recOf(safeProps.item); const onDone = fnOf(safeProps.onDone);
+export function ReconfirmPromptMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);  const safeProps = recOf(props); const item = recOf(safeProps.item); const onDone = fnOf(safeProps.onDone);
     const t = tOf(recOf(useI18n()).t);
     const fmt = useDateFmtMobile();
     const [busy, setBusy] = useState("");
@@ -356,7 +357,7 @@ export function ReconfirmPromptMobile(props) { const safeProps = recOf(props); c
     return (
         <View testID={`reconfirm-prompt-${idOf(item.id)}`} style={s.warnPanel}>
             <View style={s.rowWrap}>
-                <Clock size={14} color="#B45309" />
+                <Clock size={14} color={palette.warning} />
                 <Text style={s.strongText}>
                     {t("هل ما زال هذا الإعلان متاحًا؟")}
                     {reasonKey ? <Text style={s.mutedInline}> ({t(reasonKey)})</Text> : null}
@@ -374,7 +375,7 @@ export function ReconfirmPromptMobile(props) { const safeProps = recOf(props); c
                     disabled={!!busy} onPress={() => act("still_available")}
                     style={[s.successBtn, !!busy && s.btnDisabled]}>
                     {busy === "still_available"
-                        ? <ActivityIndicator size="small" color="#fff" />
+                        ? <ActivityIndicator size="small" color={palette.onMedia} />
                         : <Text style={s.primaryBtnText}>{t("ما زال متاحًا")}</Text>}
                 </TouchableOpacity>
                 <TouchableOpacity testID={`reconfirm-sold-${idOf(item.id)}`}
@@ -389,20 +390,20 @@ export function ReconfirmPromptMobile(props) { const safeProps = recOf(props); c
 }
 
 /** Reporter-facing status timeline + SLA line. */
-export function ReportTimelineMobile(props) { const report = recOf(recOf(props).report);
+export function ReportTimelineMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);  const report = recOf(recOf(props).report);
     const t = tOf(recOf(useI18n()).t);
     const fmt = useDateFmtMobile();
     const sla = recOf((() => { try { return reportSlaState(report); } catch { return {}; } })());
     const entries = rowsOf(report.timeline, "status");
     return (
         <View testID={`report-timeline-${idOf(report.id)}`} style={{ gap: 6 }}>
-            {entries.map((e, i) => {
+            {entries.map((e, i) => { const { palette } = useThemeMode();
                 const k = labelKey(REPORT_STATUS_LABELS, textOf(e.status, 40));
                 return (
                     <View key={`${idOf(e.status)}-${i}`} style={s.timelineRow}>
                         <View style={[s.timelineDot, {
                             backgroundColor: i === entries.length - 1
-                                ? safeColors.primaryHover : safeColors.border,
+                                ? palette.primaryHover : palette.border,
                         }]} />
                         <Text style={s.strongText}>{k ? t(k) : t("حالة البلاغ")}</Text>
                         <Text style={s.mutedInline}>{fmt(e.at, true)}</Text>
@@ -411,7 +412,7 @@ export function ReportTimelineMobile(props) { const report = recOf(recOf(props).
             })}
             {sla && (sla.targetHours != null || sla.dueAt) && (
                 <View style={s.rowWrap}>
-                    <Clock size={12} color={safeColors.textMuted} />
+                    <Clock size={12} color={palette.textMuted} />
                     <Text style={s.mutedNote}>
                         {sla.targetHours != null
                             ? `${t("الهدف الزمني للمراجعة")}: ${countOf(sla.targetHours)} ${t("ساعة")}` : ""}
@@ -419,8 +420,8 @@ export function ReportTimelineMobile(props) { const report = recOf(recOf(props).
                     </Text>
                     {sla.overdue && (
                         <View testID={`report-overdue-${idOf(report.id)}`}
-                            style={[s.chip, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
-                            <Text style={[s.chipText, { color: "#B91C1C" }]}>
+                            style={[s.chip, { backgroundColor: palette.dangerBg }]}>
+                            <Text style={[s.chipText, { color: palette.danger }]}>
                                 {t("تجاوز الموعد المستهدف")}
                             </Text>
                         </View>
@@ -431,34 +432,34 @@ export function ReportTimelineMobile(props) { const report = recOf(recOf(props).
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     chip: {
         flexDirection: "row", alignItems: "center", gap: 4,
         borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3,
     },
     chipText: { fontSize: 11, fontWeight: "800" },
-    tipText: { fontSize: 11, color: safeColors.textMuted, marginTop: 4 },
+    tipText: { fontSize: 11, color: palette.textMuted, marginTop: 4 },
     panel: {
-        marginTop: 12, borderWidth: 1, borderColor: safeColors.border,
-        backgroundColor: safeColors.surface, borderRadius: safeRadius.lg || 16,
+        marginTop: 12, borderWidth: 1, borderColor: palette.border,
+        backgroundColor: palette.surface, borderRadius: safeRadius.lg || 16,
         padding: 12, gap: 8,
     },
     dangerPanel: {
-        borderWidth: 1, borderColor: "rgba(239,68,68,0.4)",
-        backgroundColor: "rgba(239,68,68,0.05)", borderRadius: 16,
+        borderWidth: 1, borderColor: palette.dangerBg,
+        backgroundColor: palette.dangerBg, borderRadius: 16,
         padding: 12, gap: 8,
     },
     warnPanel: {
-        borderWidth: 1, borderColor: "rgba(245,158,11,0.5)",
-        backgroundColor: "rgba(245,158,11,0.05)", borderRadius: 16,
+        borderWidth: 1, borderColor: palette.warningBg,
+        backgroundColor: palette.warningBg, borderRadius: 16,
         padding: 12, gap: 8,
     },
     rowWrap: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
-    panelTitle: { fontSize: 14, fontWeight: "800", color: safeColors.text },
-    scoreValue: { fontSize: 18, fontWeight: "900", color: safeColors.text },
-    gradeText: { fontSize: 12, fontWeight: "800", color: safeColors.primaryHover },
+    panelTitle: { fontSize: 14, fontWeight: "800", color: palette.text },
+    scoreValue: { fontSize: 18, fontWeight: "900", color: palette.text },
+    gradeText: { fontSize: 12, fontWeight: "800", color: palette.primaryHover },
     barTrack: {
-        height: 8, borderRadius: 999, backgroundColor: safeColors.surfaceElevated,
+        height: 8, borderRadius: 999, backgroundColor: palette.surfaceElevated,
         overflow: "hidden", flexDirection: "row",
     },
     barFill: { height: "100%", borderRadius: 999 },
@@ -466,35 +467,35 @@ const s = StyleSheet.create({
         flexDirection: "row", justifyContent: "space-between",
         alignItems: "baseline", gap: 8,
     },
-    breakdownLabel: { flex: 1, fontSize: 11, color: safeColors.text },
-    breakdownPoints: { fontSize: 11, color: safeColors.textMuted },
-    mutedNote: { fontSize: 11, color: safeColors.textMuted, lineHeight: 16 },
-    mutedInline: { fontSize: 11, color: safeColors.textMuted },
-    finePrint: { fontSize: 10, color: safeColors.textMuted, lineHeight: 14 },
-    strongText: { fontSize: 12, fontWeight: "800", color: safeColors.text },
-    bodyText: { fontSize: 12, color: safeColors.text, lineHeight: 17 },
-    appealStatus: { fontSize: 12, fontWeight: "800", color: safeColors.primaryHover },
-    errorText: { fontSize: 12, color: "#B91C1C" },
-    doneText: { fontSize: 12, fontWeight: "800", color: "#047857" },
+    breakdownLabel: { flex: 1, fontSize: 11, color: palette.text },
+    breakdownPoints: { fontSize: 11, color: palette.textMuted },
+    mutedNote: { fontSize: 11, color: palette.textMuted, lineHeight: 16 },
+    mutedInline: { fontSize: 11, color: palette.textMuted },
+    finePrint: { fontSize: 11, color: palette.textMuted, lineHeight: 14 },
+    strongText: { fontSize: 12, fontWeight: "800", color: palette.text },
+    bodyText: { fontSize: 12, color: palette.text, lineHeight: 17 },
+    appealStatus: { fontSize: 12, fontWeight: "800", color: palette.primaryHover },
+    errorText: { fontSize: 12, color: palette.danger },
+    doneText: { fontSize: 12, fontWeight: "800", color: palette.success },
     primaryBtn: {
-        backgroundColor: safeColors.primaryHover, borderRadius: 12,
+        backgroundColor: palette.primaryHover, borderRadius: 12,
         paddingHorizontal: 12, paddingVertical: 8, alignSelf: "flex-start",
     },
     successBtn: {
-        backgroundColor: "#059669", borderRadius: 12,
+        backgroundColor: palette.success, borderRadius: 12,
         paddingHorizontal: 12, paddingVertical: 8,
     },
-    primaryBtnText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+    primaryBtnText: { color: palette.onMedia, fontSize: 12, fontWeight: "800" },
     ghostBtn: {
-        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
+        borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
     },
-    ghostBtnText: { color: safeColors.text, fontSize: 12, fontWeight: "800" },
+    ghostBtnText: { color: palette.text, fontSize: 12, fontWeight: "800" },
     btnDisabled: { opacity: 0.5 },
     textArea: {
-        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
+        borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
-        fontSize: 14, color: safeColors.text, minHeight: 76, textAlignVertical: "top",
+        fontSize: 14, color: palette.text, minHeight: 76, textAlignVertical: "top",
     },
     timelineRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     timelineDot: { width: 8, height: 8, borderRadius: 999 },

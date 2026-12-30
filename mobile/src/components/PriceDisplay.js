@@ -16,7 +16,8 @@
 // never to a fabricated amount and never to the sale label.
 import { Text, StyleSheet } from "react-native";
 import { useI18n } from "../I18nContext";
-import { colors } from "../theme";
+import { colors, font } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
 const isRecord = v => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 // Only a real number or a plain decimal string is an amount.
@@ -193,6 +194,8 @@ export default function PriceDisplay(props = {}) {
   const rawTestID = field(props, "testID");
   const testID = typeof rawTestID === "string" && rawTestID && rawTestID.length <= 128 ? rawTestID : null;
   const t = safeT(useI18n, 500);
+  let palette = colors; try { palette = { ...colors, ...(useThemeMode()?.palette || {}) }; } catch (_) {}
+  const styles = makeStyles(palette);
   const info = priceInfo(listing);
   const label = priceLabel(listing, t);
   const muted = !info.hasPrice && info.kind !== "free";
@@ -213,10 +216,10 @@ export default function PriceDisplay(props = {}) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { fontSize: 15, fontWeight: "900", color: colors.primary },
-  detail: { fontSize: 24, fontWeight: "900", color: colors.primary },
-  muted: { fontWeight: "700", color: colors.textMuted },
-  mutedCard: { fontSize: 12 },
-  free: { color: "#059669" },
+const makeStyles = (palette) => StyleSheet.create({
+  card: { fontSize: 19, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
+  detail: { fontSize: 24, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
+  muted: { fontWeight: "700", color: palette.textMuted },
+  mutedCard: { fontSize: 13 },
+  free: { color: palette.success },
 });

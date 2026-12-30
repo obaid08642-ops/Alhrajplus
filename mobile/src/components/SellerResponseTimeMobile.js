@@ -13,6 +13,7 @@ import { MessageCircle } from "lucide-react-native";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useMoneyFormatter } from "./DecisionNumbersMobile";
+import { useThemeMode } from "../ThemeContext";
 
 export const RESPONSE_BUCKET_LABELS = Object.freeze({
     within_hour: "يرد عادة خلال ساعة", // i18n-data: t() key
@@ -65,7 +66,7 @@ export function responseTimeView(data) {
     };
 }
 
-export function SellerResponseTimeLineMobile({ data } = {}) {
+export function SellerResponseTimeLineMobile({ data } = {}) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     // A missing/throwing i18n or formatter context (provider not yet
     // mounted, malformed value) degrades to the source label / plain
     // number, never a crash of the host listing screen. t/fmt returning
@@ -100,7 +101,7 @@ export function SellerResponseTimeLineMobile({ data } = {}) {
     return (
         <View testID="seller-response-time" style={s.row} accessible
             accessibilityLabel={samplesLabel ? `${label} ${samplesLabel}` : label}>
-            <MessageCircle size={14} color={colorOf("primaryHover", "#0A84FF")} />
+            <MessageCircle size={14} color={colorOf("primaryHover", palette.primary)} />
             <Text style={s.label}>{label}</Text>
             {samples !== null && (
                 <Text style={s.samples}>{samplesLabel}</Text>
@@ -109,8 +110,8 @@ export function SellerResponseTimeLineMobile({ data } = {}) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     row: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-    label: { fontSize: 12, fontWeight: "800", color: colorOf("text", "#111111"), flexShrink: 1 },
-    samples: { fontSize: 12, color: colorOf("textMuted", "#666666") },
+    label: { fontSize: 12, fontWeight: "800", color: colorOf("text", palette.text), flexShrink: 1 },
+    samples: { fontSize: 12, color: colorOf("textMuted", palette.textMuted) },
 });

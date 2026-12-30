@@ -1,15 +1,20 @@
 import { useEffect, useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
-import { WifiOff } from "lucide-react-native";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { WifiOff, RefreshCw, AlertTriangle } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
-import { subscribeConnectivity, fetchConnectivity } from "../connectivity";
+import {
+  subscribeSync, flushSyncNow, listDeadSyncTasks,
+  retryDeadSyncTask, discardDeadSyncTask,
+} from "../syncWiring";
+import { useThemeMode } from "../ThemeContext";
 
-// Shows only on a *known* offline state; unknown (no NetInfo in the
-// binary yet) renders nothing rather than a false alarm.
+// S21 global sync banner (mobile twin of web OfflineBanner):
+// offline / weak / syncing / pending / dead-letter / storage-error
+// from the sync coordinator, with retry/discard for dead letters.
 const safeGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } };
 const CTRL_TEST = /[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069\uFEFF]/;
 
-export default function OfflineBanner() {
+export default function OfflineBanner() { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   let rawT;
   try { rawT = safeGet(useI18n(), "t"); } catch (_) { rawT = undefined; }
   const t = (key) => {
@@ -18,48 +23,67 @@ export default function OfflineBanner() {
       return typeof value === "string" && value && !CTRL_TEST.test(value.slice(0, 300)) ? value.slice(0, 300) : key;
     } catch (_) { return key; }
   };
-  const [online, setOnline] = useState(null);
-
+  const [snap, setSnap] = useState(null);
+  const [dead, setDead] = useState([]);
+  useEffect(() => subscribeSync(setSnap), []);
   useEffect(() => {
-    let alive = true;
-    let sawEvent = false;
-    const apply = (s, fromEvent) => {
-      const onlineValue = safeGet(s, "online");
-      if (!alive || typeof onlineValue !== "boolean") return;
-      if (fromEvent) sawEvent = true;
-      else if (sawEvent) return; // stale initial fetch never overwrites a live event
-      setOnline(onlineValue);
-    };
-    try {
-      const pending = fetchConnectivity();
-      const thenFn = safeGet(pending, "then");
-      if (typeof thenFn === "function") {
-        const chained = thenFn.call(pending, (s) => apply(s, false), () => {});
-        const catchFn = safeGet(chained, "catch");
-        if (typeof catchFn === "function") catchFn.call(chained, () => {});
-      }
-    } catch (_) {}
-    let unsub = null;
-    try { unsub = subscribeConnectivity((s) => apply(s, true)); } catch (_) { unsub = null; }
-    return () => { alive = false; if (typeof unsub === "function") { try { unsub(); } catch (_) {} } };
-  }, []);
+    if (snap?.state === "dead_letter") {
+      listDeadSyncTasks().then(setDead).catch(() => setDead([]));
+    } else setDead([]);
+  }, [snap?.state, snap?.dead]);
 
-  if (online !== false) return null;
-  const label = t("لا يوجد اتصال بالإنترنت — ستُستأنف المزامنة عند عودة الاتصال");
+  if (!snap || snap.state === "online") return null;
+  const n = snap.pending || 0;
+  const labels = {
+    offline: t("لا يوجد اتصال بالإنترنت — ستُستأنف المزامنة عند عودة الاتصال"),
+    weak: t("اتصال ضعيف — فعّلنا توفير البيانات وتأجيل الرفع الثقيل"),
+    syncing: t("جارٍ مزامنة {n} عنصر…").replace("{n}", String(n)),
+    pending: t("بانتظار المزامنة: {n} عنصر").replace("{n}", String(n)),
+    dead_letter: t("تعذّر إرسال {n} عنصر — راجعه وأعد المحاولة أو احذفه").replace("{n}", String(snap.dead || 0)),
+    storage_error: t("مساحة التخزين ممتلئة — لم يُحفظ آخر عنصر على الجهاز"),
+  };
+  const label = labels[snap.state] || labels.offline;
+  const Icon = snap.state === "dead_letter" || snap.state === "storage_error"
+    ? AlertTriangle : snap.state === "syncing" ? RefreshCw : WifiOff;
   return (
-    <View testID="offline-banner" accessibilityRole="alert" accessibilityLabel={label} style={styles.bar}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><WifiOff size={16} color="#fff" /></View>
-      <Text style={styles.text}>
-        {label}
-      </Text>
+    <View testID="offline-banner" accessibilityRole="alert" accessibilityLabel={label}
+      accessibilityLiveRegion="polite" style={styles.bar}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Icon size={16} color={palette.onWarning} />
+      </View>
+      <Text style={styles.text}>{label}</Text>
+      {(snap.state === "pending" || snap.state === "weak") && (
+        <TouchableOpacity onPress={() => flushSyncNow().catch(() => {})}
+          accessibilityRole="button" accessibilityLabel={t("مزامنة الآن")} style={styles.btn}>
+          <Text style={styles.btnText}>{t("مزامنة الآن")}</Text>
+        </TouchableOpacity>
+      )}
+      {snap.state === "dead_letter" && dead.slice(0, 2).map((task) => (
+        <View key={task.id} style={styles.row}>
+          <TouchableOpacity onPress={() => retryDeadSyncTask(task.id).catch(() => {})}
+            accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} style={styles.btn}>
+            <Text style={styles.btnText}>{t("إعادة المحاولة")}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => discardDeadSyncTask(task.id).catch(() => {})}
+            accessibilityRole="button" accessibilityLabel={t("حذف")} style={styles.btn}>
+            <Text style={styles.btnText}>{t("حذف")}</Text>
+          </TouchableOpacity>
+        </View>
+      ))}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   bar: {
-    flexDirection: "row", alignItems: "center", gap: 8,
-    backgroundColor: "#B45309", paddingHorizontal: 14, paddingVertical: 10,
+    flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap",
+    backgroundColor: palette.warning, paddingHorizontal: 14, paddingVertical: 10,
   },
-  text: { flex: 1, color: "#fff", fontSize: 12, fontWeight: "700" },
+  text: { flex: 1, color: palette.onWarning, fontSize: 12, fontWeight: "700" },
+  row: { flexDirection: "row", gap: 6 },
+  btn: {
+    minHeight: 44, justifyContent: "center", paddingHorizontal: 10,
+    borderRadius: 6, backgroundColor: palette.onMediaSoft,
+  },
+  btnText: { color: palette.onWarning, fontSize: 12, fontWeight: "700" },
 });

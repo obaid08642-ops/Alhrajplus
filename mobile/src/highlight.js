@@ -1,5 +1,6 @@
 import React from "react";
 import { Text } from "react-native";
+import { colors } from "./theme";
 
 /**
  * Safe matched-term highlighting (mobile mirror of web lib/highlight).
@@ -112,7 +113,7 @@ export default function HighlightedText(props) {
     <Text style={style}>
       {parts.map((part, i) => (
         <Text key={i} testID={part.match ? "search-highlight" : undefined}
-          style={part.match ? [{ backgroundColor: "rgba(245,158,11,0.35)", fontWeight: "900" }, highlightStyle] : undefined}>
+          style={part.match ? [{ backgroundColor: colors.warningBg, fontWeight: "900" }, highlightStyle] : undefined}>
           {part.text}
         </Text>
       ))}

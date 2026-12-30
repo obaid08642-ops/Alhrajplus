@@ -4,9 +4,15 @@ import { useEffect, useRef } from "react";
 import { Animated, View, StyleSheet, useWindowDimensions, Easing } from "react-native";
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { colors, radius } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
 const surfaceElevated = typeof colors?.surfaceElevated === "string"
-  && colors.surfaceElevated ? colors.surfaceElevated : "#E5E7EB";
+  && colors.surfaceElevated ? colors.surfaceElevated : colors.surfaceSunken;
+const useSkeletonStyles = () => {
+  let palette = colors;
+  try { palette = { ...colors, ...(useThemeMode()?.palette || {}) }; } catch (_) {}
+  return makeStyles(palette);
+};
 const radiusMd = typeof radius?.md === "number" && Number.isFinite(radius.md)
   && radius.md >= 0 && radius.md <= 100 ? radius.md : 12;
 
@@ -77,6 +83,7 @@ function usePulse() {
 
 export function SkeletonCard(props) {
     const { width, height, style } = skeletonPropsOf(props);
+    const styles = useSkeletonStyles();
     const op = usePulse();
     return <Animated.View accessible={false}
         importantForAccessibility="no-hide-descendants"
@@ -88,6 +95,7 @@ export function SkeletonCard(props) {
 
 export function SkeletonLine(props) {
     const { width, height, style } = skeletonPropsOf(props);
+    const styles = useSkeletonStyles();
     const op = usePulse();
     return <Animated.View accessible={false}
         importantForAccessibility="no-hide-descendants"
@@ -99,6 +107,7 @@ export function SkeletonLine(props) {
 
 // Listing card placeholder (matches ListingCard footprint roughly)
 export function SkeletonListingCard() {
+    const styles = useSkeletonStyles();
     const cardW = useSkeletonCardWidth(); // matches responsive HomeScreen grid
     return (
         <View style={[styles.cardWrap, { width: cardW }]} testID="skeleton-listing-card"
@@ -112,6 +121,7 @@ export function SkeletonListingCard() {
 
 // Grid of N listing skeletons — drop-in replacement for ActivityIndicator during feed load
 export function SkeletonListingGrid(props) {
+    const styles = useSkeletonStyles();
     const count = skeletonCountOf(skeletonPropsOf(props).count, 6);
     return (
         <View style={styles.grid} testID="skeleton-grid"
@@ -123,6 +133,7 @@ export function SkeletonListingGrid(props) {
 
 // Category tile skeleton
 export function SkeletonCategoryGrid(props) {
+    const styles = useSkeletonStyles();
     const count = skeletonCountOf(skeletonPropsOf(props).count, 8);
     const cardW = useSkeletonCardWidth();
     return (
@@ -135,9 +146,9 @@ export function SkeletonCategoryGrid(props) {
     );
 }
 
-const styles = StyleSheet.create({
-    box: { backgroundColor: surfaceElevated, borderRadius: radiusMd },
-    line: { backgroundColor: surfaceElevated, borderRadius: 4 },
+const makeStyles = (palette) => StyleSheet.create({
+    box: { backgroundColor: palette.surfaceSunken || surfaceElevated, borderRadius: 20 },
+    line: { backgroundColor: palette.surfaceSunken || surfaceElevated, borderRadius: 999 },
     cardWrap: { padding: 6 },
     grid: { flexDirection: "row", flexWrap: "wrap", padding: 6, justifyContent: "space-between" },
 });

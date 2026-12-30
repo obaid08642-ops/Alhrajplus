@@ -12,6 +12,7 @@ import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
 import { ChevronUp, ChevronDown } from "lucide-react-native";
+import { useThemeMode } from "../ThemeContext";
 // FlatList perf defaults — defined once at module scope.
 const FLAT_PERF = {
   initialNumToRender: 8,
@@ -54,9 +55,9 @@ const errorTextOf = (e, fallback) => {
   try { const m = String(e); if (typeof m === "string" && m.trim()) return textOf(m, 300); } catch {}
   return fallback;
 };
-const safeColors = { background: "#FFFFFF", surface: "#FFFFFF", surfaceElevated: "#F3F4F6",
-  border: "#E5E7EB", text: "#111827", textMuted: "#6B7280", primary: "#0F766E",
-  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
+const safeColors = { background: colors.surface, surface: colors.surface, surfaceElevated: colors.surfaceSunken,
+  border: colors.border, text: colors.brandBlack, textMuted: colors.textMuted, primary: colors.success,
+  primaryFg: colors.surface, accent: colors.warning, secondary: colors.brandBlack, danger: colors.danger,
   ...(colors && typeof colors === "object" ? colors : {}) };
 
 const safeOnChangeOf = (fn) => (patch) => {
@@ -265,7 +266,7 @@ function fetchCatalog(name, lang, countryCode) {
   return catalogCache.get(cacheKey);
 }
 
-export default function TaxonomyFieldsMobile(props) {
+export default function TaxonomyFieldsMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
   const safeProps = recOf(props);
   const category = recOrNull(safeProps.category);
   const subcategory = idOf(safeProps.subcategory);
@@ -465,7 +466,7 @@ export default function TaxonomyFieldsMobile(props) {
     return optionsOf(field.options_detail);
   };
 
-  const renderField = (rawField) => {
+  const renderField = (rawField) => { const { palette } = useThemeMode();
     const field = recOf(rawField);
     if (!idOf(field.key)) return null;
     const raw = fieldValue(cf, field.key);
@@ -480,11 +481,11 @@ export default function TaxonomyFieldsMobile(props) {
           <View style={s.row}>
             <TextInput accessibilityLabel={t("الراتب")} value={isEmpty(cf.salary_min) ? "" : String(cf.salary_min)}
               onChangeText={v => onChange({ salary_min: numericTextOf(v) })} maxLength={24}
-              keyboardType="numeric" placeholder={t("من")} placeholderTextColor={safeColors.textMuted}
+              keyboardType="numeric" placeholder={t("من")} placeholderTextColor={palette.textMuted}
               style={[s.input, { flex: 1 }]} testID="post-field-salary_min" />
             <TextInput accessibilityLabel={t("الراتب")} value={isEmpty(cf.salary_max) ? "" : String(cf.salary_max)}
               onChangeText={v => onChange({ salary_max: numericTextOf(v) })} maxLength={24}
-              keyboardType="numeric" placeholder={t("إلى")} placeholderTextColor={safeColors.textMuted}
+              keyboardType="numeric" placeholder={t("إلى")} placeholderTextColor={palette.textMuted}
               style={[s.input, { flex: 1 }]} testID="post-field-salary_max" />
             <View style={{ flex: 1 }}>
               <PickerCell value={periodHit ? periodHit.label : ""}
@@ -511,7 +512,7 @@ export default function TaxonomyFieldsMobile(props) {
             </View>
             <TextInput accessibilityLabel={t("الأجر")} value={isEmpty(cf.rate) ? "" : String(cf.rate)}
               onChangeText={v => onChange({ rate: numericTextOf(v) })} maxLength={24}
-              keyboardType="numeric" placeholder={t("الأجر")} placeholderTextColor={safeColors.textMuted}
+              keyboardType="numeric" placeholder={t("الأجر")} placeholderTextColor={palette.textMuted}
               style={[s.input, { flex: 1 }]} testID="post-field-rate" />
           </View>
           <TouchableOpacity accessibilityRole="button"
@@ -595,7 +596,7 @@ export default function TaxonomyFieldsMobile(props) {
           onChangeText={v => setField(field, type === "number" ? numericTextOf(v) : textOf(v, multiline ? 1000 : type === "url" ? 2048 : 500))}
           keyboardType={type === "number" ? "numeric" : type === "url" ? "url" : "default"}
           placeholder={type === "date" ? "YYYY-MM-DD" : type === "datetime" ? "YYYY-MM-DD HH:mm" : textOf(field.placeholder, 160)}
-          placeholderTextColor={safeColors.textMuted}
+          placeholderTextColor={palette.textMuted}
           style={[s.input, multiline && { height: 80, textAlignVertical: "top" }]}
           multiline={multiline}
           testID={`post-field-${idOf(field.key)}`}
@@ -662,7 +663,7 @@ export default function TaxonomyFieldsMobile(props) {
             onPress={() => { if (!showMore && onMoreToggle) { try { onMoreToggle(); } catch {} } setMoreOpen(v => !v); }}
           >
             <Text style={s.moreTxt}>{`${t("مزيد من التفاصيل")} (${more.length})`}</Text>
-            {showMore ? <ChevronUp size={16} color={safeColors.text} /> : <ChevronDown size={16} color={safeColors.text} />}
+            {showMore ? <ChevronUp size={16} color={palette.text} /> : <ChevronDown size={16} color={palette.text} />}
           </TouchableOpacity>
           {showMore && renderRows(toRows(more))}
         </>
@@ -672,7 +673,7 @@ export default function TaxonomyFieldsMobile(props) {
   );
 }
 
-function Cell(props) {
+function Cell(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
   const safeProps = recOf(props);
   return (
     <View style={safeProps.full ? s.fullCell : s.cell}>
@@ -682,7 +683,7 @@ function Cell(props) {
   );
 }
 
-function PickerCell(props) {
+function PickerCell(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
   const safeProps = recOf(props);
   const value = textOf(safeProps.value, 160);
   const selectedKey = safeProps.selectedKey;
@@ -705,7 +706,7 @@ function PickerCell(props) {
             <FlatList
               data={options}
               keyExtractor={(o, i) => `${textOf(recOf(o).key, 128)}-${i}`}
-              renderItem={({ item }) => {
+              renderItem={({ item }) => { const { palette } = useThemeMode();
                 const safeItem = recOf(item);
                 return (
                 <TouchableOpacity accessibilityRole="button"
@@ -720,7 +721,7 @@ function PickerCell(props) {
                   }}
                   style={s.item}
                 >
-                  <Text style={[s.itemTxt, safeItem.key === selectedKey && { color: safeColors.primary, fontWeight: "800" }]}>
+                  <Text style={[s.itemTxt, safeItem.key === selectedKey && { color: palette.primary, fontWeight: "800" }]}>
                     {textOf(safeItem.label, 160)}
                   </Text>
                 </TouchableOpacity>
@@ -735,62 +736,62 @@ function PickerCell(props) {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
   box: {
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
-    borderColor: safeColors.border,
+    borderColor: palette.border,
     marginBottom: 14,
   },
-  title: { fontSize: 12.5, fontWeight: "900", color: safeColors.text, marginBottom: 10 },
+  title: { fontSize: 12.5, fontWeight: "900", color: palette.text, marginBottom: 10 },
   moreBtn: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    backgroundColor: safeColors.surfaceElevated, borderWidth: 1,
-    borderColor: safeColors.border, borderRadius: 16,
+    backgroundColor: palette.surfaceElevated, borderWidth: 1,
+    borderColor: palette.border, borderRadius: 16,
     paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8,
   },
-  moreTxt: { color: safeColors.text, fontSize: 12, fontWeight: "800" },
+  moreTxt: { color: palette.text, fontSize: 12, fontWeight: "800" },
   row: { flexDirection: "row", gap: 8, marginBottom: 8 },
   cell: { flex: 1 },
   fullCell: { flex: 1 },
-  label: { fontSize: 10, color: safeColors.textMuted, marginBottom: 4, fontWeight: "700" },
+  label: { fontSize: 11, color: palette.textMuted, marginBottom: 4, fontWeight: "700" },
   input: {
-    backgroundColor: safeColors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderWidth: 1,
-    borderColor: safeColors.border,
+    borderColor: palette.border,
     borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 10,
     minHeight: 44,
     justifyContent: "center",
-    color: safeColors.text,
+    color: palette.text,
     fontSize: 13,
   },
-  txt: { color: safeColors.text, fontSize: 13 },
-  ph: { color: safeColors.textMuted, fontSize: 13 },
+  txt: { color: palette.text, fontSize: 13 },
+  ph: { color: palette.textMuted, fontSize: 13 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
     borderWidth: 1,
-    borderColor: safeColors.border,
+    borderColor: palette.border,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: safeColors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
   },
-  chipActive: { backgroundColor: safeColors.primary, borderColor: safeColors.primary },
-  chipText: { color: safeColors.text, fontSize: 11.5, fontWeight: "700" },
-  chipTextActive: { color: "#fff" },
+  chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
+  chipText: { color: palette.text, fontSize: 11.5, fontWeight: "700" },
+  chipTextActive: { color: palette.onMedia },
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: palette.mediaOverlay,
     justifyContent: "center",
     alignItems: "stretch",
     paddingHorizontal: 20,
   },
   sheet: {
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 18,
     maxHeight: "70%",
     paddingVertical: 8,
@@ -799,8 +800,8 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: safeColors.border,
+    borderBottomColor: palette.border,
   },
-  itemTxt: { color: safeColors.text, fontSize: 14 },
-  errorText: { color: safeColors.danger || "#DC2626", fontSize: 11, marginTop: 4 },
+  itemTxt: { color: palette.text, fontSize: 14 },
+  errorText: { color: palette.danger || palette.danger, fontSize: 11, marginTop: 4 },
 });

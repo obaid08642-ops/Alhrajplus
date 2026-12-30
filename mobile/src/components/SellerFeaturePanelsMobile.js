@@ -4,6 +4,7 @@ import api from "../api";
 import { colors, shadow } from "../theme";
 import { useI18n, tr as globalTr } from "../I18nContext";
 import MyListingPickerMobile from "./MyListingPickerMobile";
+import { useThemeMode } from "../ThemeContext";
 
 // Phase1 feature audit (mobile mirror of web SellerFeaturePanels):
 // price-drop schedule list, per-listing offers, discovery profile and
@@ -124,7 +125,7 @@ export function sfNavigateOf(navigation, id) {
   } catch { return false; }
 }
 
-export default function SellerFeaturePanelsMobile(props) {
+export default function SellerFeaturePanelsMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const rec = sfRecordOf(props);
     const country = safeGet(rec, "country");
     const userId = safeGet(rec, "userId");
@@ -286,7 +287,7 @@ export default function SellerFeaturePanelsMobile(props) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     section: {
         backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
         borderColor: safeGet(colors, "border"), borderRadius: 20, padding: 16, gap: 8,
@@ -296,8 +297,8 @@ const s = StyleSheet.create({
     muted: { color: safeGet(colors, "textMuted"), fontSize: 13 },
     row: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
     stopBtn: {
-        borderWidth: 1, borderColor: "#FCA5A5", borderRadius: 12,
+        borderWidth: 1, borderColor: palette.dangerBg, borderRadius: 12,
         paddingHorizontal: 12, minHeight: 44, justifyContent: "center",
     },
-    stopText: { color: "#DC2626", fontWeight: "800", fontSize: 12 },
+    stopText: { color: palette.danger, fontWeight: "800", fontSize: 12 },
 });

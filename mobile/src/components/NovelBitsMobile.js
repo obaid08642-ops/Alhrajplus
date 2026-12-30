@@ -8,6 +8,7 @@ import {
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
+import { useThemeMode } from "../ThemeContext";
 // --- watch-0512 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -52,11 +53,11 @@ const tOf = (fn) => (typeof fn === "function"
 const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
 const knownLabelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
   (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
-const paletteOf = (p) => ({ bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
-  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
-  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
-  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
-  success: "#059669", ...recOf(p) });
+const paletteOf = (p) => ({ bg: colors.surface, background: colors.surface, surface: colors.surface,
+  surfaceCard: colors.surface, surfaceElevated: colors.surfaceSunken, border: colors.border,
+  text: colors.brandBlack, textMuted: colors.textMuted, primary: colors.success, primaryHover: colors.success,
+  primaryFg: colors.surface, accent: colors.warning, secondary: colors.brandBlack, danger: colors.danger,
+  success: colors.success, ...recOf(p) });
 const insetsOf = (v) => { const r = recOf(v); return {
   top: clampOf(r.top, 0, 200), bottom: clampOf(r.bottom, 0, 200),
   left: clampOf(r.left, 0, 200), right: clampOf(r.right, 0, 200) }; };
@@ -93,16 +94,16 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
 };
 
 const NAV_ROUTES = ["ListingDetail", "Chat"];
-const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
-  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
-  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryDeep: "#0F766E",
-  primaryHover: "#0F766E", primaryFg: "#FFFFFF", accent: "#F59E0B",
-  secondary: "#111827", danger: "#DC2626", success: "#059669",
+const safeColors = { bg: colors.surface, background: colors.surface, surface: colors.surface,
+  surfaceCard: colors.surface, surfaceElevated: colors.surfaceSunken, border: colors.border,
+  text: colors.brandBlack, textMuted: colors.textMuted, primary: colors.success, primaryDeep: colors.success,
+  primaryHover: colors.success, primaryFg: colors.surface, accent: colors.warning,
+  secondary: colors.brandBlack, danger: colors.danger, success: colors.success,
   ...recOf(colors) };
 const safeRadius = { sm: 6, md: 10, lg: 14, xl: 20, full: 999, ...recOf(radius) };
 
 
-export function PriceDropLabelMobile({ listing }) {
+export function PriceDropLabelMobile({ listing }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = tOf(recOf(useI18n()).t);
     const label = recOf(recOf(listing).auto_price_drop);
     if (!label.active) return null;
@@ -117,7 +118,7 @@ export function PriceDropLabelMobile({ listing }) {
     );
 }
 
-export function PriceDropPanelMobile({ listing }) {
+export function PriceDropPanelMobile({ listing }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const listingId = idOf(recOf(listing).id); // missing-id: no action
     const t = tOf(recOf(useI18n()).t);
     const [schedule, setSchedule] = useState(null);
@@ -207,7 +208,7 @@ export function PriceDropPanelMobile({ listing }) {
     );
 }
 
-export function WantedMatchesMobile({ request, navigation, onChanged }) {
+export function WantedMatchesMobile({ request, navigation, onChanged }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const requestRec = recOf(request);
     const requestId = idOf(requestRec.id); // missing-id: no action
     const t = tOf(recOf(useI18n()).t);
@@ -332,39 +333,39 @@ export function WantedMatchesMobile({ request, navigation, onChanged }) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     box: {
-        borderWidth: 1, borderColor: safeColors.border,
+        borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.lg, padding: 10, gap: 6,
-        backgroundColor: safeColors.surfaceElevated,
+        backgroundColor: palette.surfaceElevated,
     },
-    title: { fontSize: 13, fontWeight: "900", color: safeColors.text },
-    hint: { fontSize: 12, color: safeColors.textMuted, lineHeight: 17 },
-    body: { fontSize: 12, color: safeColors.text, lineHeight: 17 },
+    title: { fontSize: 13, fontWeight: "900", color: palette.text },
+    hint: { fontSize: 12, color: palette.textMuted, lineHeight: 17 },
+    body: { fontSize: 12, color: palette.text, lineHeight: 17 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 6,
            alignItems: "center" },
     btn: {
         paddingHorizontal: 12, paddingVertical: 7,
         borderRadius: safeRadius.full, borderWidth: 1,
-        borderColor: safeColors.border,
-        backgroundColor: safeColors.surface,
+        borderColor: palette.border,
+        backgroundColor: palette.surface,
     },
     btnPrimary: {
-        backgroundColor: safeColors.primary, borderColor: safeColors.primary,
+        backgroundColor: palette.primary, borderColor: palette.primary,
     },
-    btnText: { fontSize: 12, fontWeight: "800", color: safeColors.text },
+    btnText: { fontSize: 12, fontWeight: "800", color: palette.text },
     btnPrimaryText: {
-        fontSize: 12, fontWeight: "800", color: safeColors.primaryFg,
+        fontSize: 12, fontWeight: "800", color: palette.primaryFg,
     },
     input: {
-        borderWidth: 1, borderColor: safeColors.border,
+        borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 12,
-        paddingVertical: 7, fontSize: 12, color: safeColors.text,
-        backgroundColor: safeColors.surface, minWidth: 140,
+        paddingVertical: 7, fontSize: 12, color: palette.text,
+        backgroundColor: palette.surface, minWidth: 140,
     },
     numWrap: { flex: 1, gap: 4, minWidth: 90 },
     thumb: { width: 44, height: 44, borderRadius: 8 },
     dropLabel: {
-        fontSize: 12, fontWeight: "800", color: safeColors.primary,
+        fontSize: 12, fontWeight: "800", color: palette.primary,
     },
 });
