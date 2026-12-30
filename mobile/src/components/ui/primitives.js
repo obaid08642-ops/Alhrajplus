@@ -53,7 +53,7 @@ export function useOptimisticToggle(initial, commit, onError) {
 }
 
 export function Button({ variant = "primary", loading, disabled, icon,
-                         children, onPress, style, accessibilityLabel }) {
+                         children, onPress, style, accessibilityLabel, testID }) {
     const { palette } = useThemeMode();
     const variants = {
         primary: { bg: palette.primary, fg: palette.onPrimary, border: "transparent" },
@@ -65,7 +65,7 @@ export function Button({ variant = "primary", loading, disabled, icon,
     const v = variants[variant] || variants.primary;
     const isDisabled = disabled || loading;
     return (
-        <Pressable accessibilityRole="button"
+        <Pressable testID={testID} accessibilityRole="button"
                    accessibilityLabel={accessibilityLabel || (typeof children === "string" ? children : undefined)}
                    accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
                    disabled={isDisabled}
@@ -148,11 +148,11 @@ export function Input({ label, error, hint, style, ...rest }) {
 /** Select as a pressable field; options open in a BottomSheet
  *  supplied by the caller (onPress) to keep one sheet pattern. */
 export function Select({ label, error, hint, valueLabel, placeholder,
-                         onPress, style }) {
+                         onPress, style, testID }) {
     const { palette } = useThemeMode();
     return (
         <FieldShell label={label} error={error} hint={hint}>
-            <Pressable accessibilityRole="button" accessibilityLabel={label}
+            <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
                        onPress={() => { hapticTap(); onPress?.(); }}
                        style={{
                            minHeight: 52, borderRadius: 999,
@@ -190,10 +190,10 @@ export function NotifyBadge({ count, style }) {
     );
 }
 
-export function Chip({ selected, count, children, onPress, style }) {
+export function Chip({ selected, count, children, onPress, style, testID }) {
     const { palette } = useThemeMode();
     return (
-        <Pressable accessibilityRole="button"
+        <Pressable testID={testID} accessibilityRole="button"
                    accessibilityState={{ selected: !!selected }}
                    onPress={() => { hapticSelection(); onPress?.(); }}
                    style={{
@@ -269,7 +269,7 @@ export function ShaaryMark({ size = 36, white = false }) {
     );
 }
 
-export function Header({ title = "شاري", actions, onLogoPress, style }) { // i18n-data: brand name, not translatable copy
+export function Header({ title = "شاري", actions, onLogoPress, style, testID }) { // i18n-data: brand name, not translatable copy
     const { palette } = useThemeMode();
     const insets = useSafeAreaInsets();
     return (
@@ -279,7 +279,7 @@ export function Header({ title = "شاري", actions, onLogoPress, style }) { //
             flexDirection: "row", alignItems: "center",
             justifyContent: "space-between", gap: 12, ...style,
         }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={title}
+            <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title}
                        onPress={onLogoPress}
                        style={{
                            flexDirection: "row", alignItems: "center", gap: 8,

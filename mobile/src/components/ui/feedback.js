@@ -4,8 +4,8 @@
 // skeletons, haptics on dismiss/undo.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    Animated, Dimensions, Modal, PanResponder, Pressable,
-    ScrollView, Text, View,
+    Animated, Modal, PanResponder, Pressable,
+    ScrollView, Text, View, useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeMode } from "../../ThemeContext";
@@ -21,9 +21,11 @@ export function BottomSheet({ open, onClose, title, children,
     const { palette } = useThemeMode();
     const insets = useSafeAreaInsets();
     const reduced = useReducedMotion();
-    const vh = Dimensions.get("window").height;
+    const { height: vh } = useWindowDimensions();
     const height = useRef(new Animated.Value(snapPoints[initialSnap] * vh)).current;
     const snapRef = useRef(initialSnap);
+    const vhRef = useRef(vh);
+    vhRef.current = vh;
     const startH = useRef(snapPoints[initialSnap] * vh);
 
     const settle = useCallback((fraction) => {
@@ -41,11 +43,11 @@ export function BottomSheet({ open, onClose, title, children,
             height.stopAnimation((v) => { startH.current = v; });
         },
         onPanResponderMove: (_, g) => {
-            const next = Math.max(80, Math.min(vh * 0.96, startH.current - g.dy));
+            const next = Math.max(80, Math.min(vhRef.current * 0.96, startH.current - g.dy));
             height.setValue(next);
         },
         onPanResponderRelease: (_, g) => {
-            const current = (startH.current - g.dy) / vh;
+            const current = (startH.current - g.dy) / vhRef.current;
             if (current < snapPoints[0] * 0.62 || g.vy > 1.2) {
                 hapticSelection();
                 onClose?.();
@@ -326,13 +328,13 @@ export function EmptyState({ icon = "inbox", title, message, actionLabel, onActi
     );
 }
 
-export function ErrorState({ title, message, retryLabel, onRetry }) {
+export function ErrorState({ title, message, retryLabel, onRetry, testID }) {
     const { palette } = useThemeMode();
     return (
         <StateShell icon="alert" iconColor={palette.danger}
                     title={title} message={message}
                     action={retryLabel
-                        ? <Button variant="secondary" icon="refresh" onPress={onRetry}>{retryLabel}</Button>
+                        ? <Button variant="secondary" icon="refresh" onPress={onRetry} testID={testID}>{retryLabel}</Button>
                         : null} />
     );
 }

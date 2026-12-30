@@ -58,7 +58,7 @@ const safeTOf = (ctx) => {
         } catch { return String(key).slice(0, 500); }
     };
 };
-const i18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
+const useI18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
 const fmtOf = () => {
     let raw = null;
     try { raw = useMoneyFormatter(); } catch { raw = null; }
@@ -132,7 +132,7 @@ export function allValuationLabelKeys() {
 
 /** Expected-days line. Renders nothing without data. */
 export function ExpectedDaysLineMobile(props) {
-    const t = safeTOf(i18nOf());
+    const t = safeTOf(useI18nOf());
     const fmt = fmtOf();
     const view = valuationView({ expected_days_to_sell: safeGet(props, "days") }).days;
     if (!view) return null;
@@ -151,7 +151,7 @@ export function ExpectedDaysLineMobile(props) {
 }
 
 export default function ValuationPanelMobile(props) {
-    const ctx = i18nOf();
+    const ctx = useI18nOf();
     const t = safeTOf(ctx);
     const langRaw = safeGet(ctx, "lang");
     const lang = enumOf(langRaw).slice(0, 16);

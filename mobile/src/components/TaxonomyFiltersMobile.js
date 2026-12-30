@@ -55,7 +55,7 @@ const safeTOf = (ctx) => {
     } catch { return String(key).slice(0, 500); }
   };
 };
-const i18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
+const useI18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
 const countryCodeOf = () => {
   try {
     const c = useCountry();
@@ -186,7 +186,7 @@ export default function TaxonomyFiltersMobile(props) {
   const value = safeGet(props, "value");
   const onChange = safeGet(props, "onChange");
   const excludeRaw = safeGet(props, "excludeKeys");
-  const ctx = i18nOf();
+  const ctx = useI18nOf();
   const t = safeTOf(ctx);
   const lang = textOf(safeGet(ctx, "lang"), 16);
   const countryCode = countryCodeOf();
