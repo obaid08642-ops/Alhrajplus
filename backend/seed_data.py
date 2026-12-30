@@ -181,15 +181,19 @@ CATEGORIES = _build_legacy_categories()
 # ============================================================
 # Default Theme Settings (changeable from Admin)
 # ============================================================
+# Shaary identity defaults (batch 1; mirrors workers THEME_DEFAULTS).
+# Legacy sky/navy/gold values stored by old deployments are rejected
+# by the workers validator and both clients, never re-served over
+# the identity.
 DEFAULT_THEME = {
-    "primary_color": "#89CFF0",
-    "primary_hover": "#6DAEE0",
-    "secondary_color": "#0A1128",
-    "accent_color": "#D4AF37",
-    "font_arabic_heading": "Alexandria",
-    "font_arabic_body": "Tajawal",
-    "font_latin_heading": "Outfit",
-    "font_latin_body": "Plus Jakarta Sans",
+    "primary_color": "#FF6A00",
+    "primary_hover": "#E65F00",
+    "secondary_color": "#161616",
+    "accent_color": "#C6F432",
+    "font_arabic_heading": "Readex Pro",
+    "font_arabic_body": "IBM Plex Sans Arabic",
+    "font_latin_heading": "Readex Pro",
+    "font_latin_body": "IBM Plex Sans Arabic",
     "logo_text": "شاري",
     "logo_suffix": ".net",
     "site_name": "شاري",

@@ -10,6 +10,7 @@ import { trackEvent, trackSessionHeartbeat } from "@/lib/analytics";
 import { registerPublicWebMcp } from "@/lib/webMcp";
 import { adminMfaEnrollmentRequired, canAccessAdminConsole } from "@/lib/accessControl";
 import { CountryProvider, useCountry } from "@/contexts/CountryContext";
+import { startSyncCoordinator, stopSyncCoordinator } from "@/lib/syncWiring";
 import { sanitizeReturnTo } from "@/lib/guestGate";
 import SessionUnknownCard from "@/components/account/SessionUnknownCard";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
@@ -57,6 +58,8 @@ const DealsPage = lazy(() => import("@/pages/DealsPage"));
 const AIAssistantWidget = lazy(() => import("@/components/AIAssistantWidget"));
 const VerifyEmailPage = lazy(() => import("@/pages/VerifyEmailPage"));
 const CancelDeletionPage = lazy(() => import("@/pages/CancelDeletionPage"));
+// Internal identity preview (batch 1): registered only in preview builds.
+const DesignPreviewPage = lazy(() => import("@/pages/DesignPreviewPage"));
 const NotificationsPage = lazy(() => import("@/pages/NotificationsPage"));
 const CoinsPage = lazy(() => import("@/pages/CoinsPage"));
 const AuthCallback = lazy(() => import("@/components/AuthCallback"));
@@ -207,6 +210,20 @@ function AuthRoute({ children }) {
     return children;
 }
 
+// S21: global sync coordinator follows the signed-in account +
+// browsing country (the same scope chat queues are keyed by).
+function SyncBridge() {
+    const { user } = useAuth();
+    const { country } = useCountry();
+    const userId = user && typeof user === "object" ? user.id : null;
+    const cc = (typeof country === "string" ? country : country && country.code) || (user && user.country_code) || null;
+    useEffect(() => {
+        if (userId && cc) startSyncCoordinator({ userId, countryCode: cc });
+        else stopSyncCoordinator();
+    }, [userId, cc]);
+    return null;
+}
+
 function Layout({ children, hideNav = false }) {
     const { isRTL } = useI18n();
     // Same platforms SmartAppBanner itself shows on; desktop/unknown never
@@ -226,8 +243,19 @@ function Layout({ children, hideNav = false }) {
         mq.addEventListener("change", onChange);
         return () => mq.removeEventListener("change", onChange);
     }, []);
+    // Identity brief: delay the app-download banner — it must not greet
+    // the visitor above the header. Mount it only after 20s on the page
+    // or once the visitor has actually scrolled into the content.
+    const [appBannerReady, setAppBannerReady] = useState(false);
+    useEffect(() => {
+        if (appBannerReady) return undefined;
+        const timer = setTimeout(() => setAppBannerReady(true), 20000);
+        const onScroll = () => { if (window.scrollY > 600) setAppBannerReady(true); };
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return () => { clearTimeout(timer); window.removeEventListener("scroll", onScroll); };
+    }, [appBannerReady]);
     return (
-        <div className="min-h-screen bg-[var(--bg)] pb-24 lg:pb-0" dir={isRTL ? "rtl" : "ltr"}>
+        <div className="min-h-screen bg-[var(--bg)] pb-[124px] lg:pb-0" dir={isRTL ? "rtl" : "ltr"}>
             <a href="#main-content" data-testid="skip-link"
                 className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[100] focus:bg-[var(--primary)] focus:text-[var(--primary-fg)] focus:px-4 focus:py-2 focus:rounded-xl focus:font-bold">
                 {tr("تخطَّ إلى المحتوى")}
@@ -236,7 +264,7 @@ function Layout({ children, hideNav = false }) {
             {!hideNav && (
                 <Suspense fallback={null}><SiteBanner /></Suspense>
             )}
-            {!hideNav && ["ios", "android", "huawei"].includes(appBannerPlatform) && (
+            {!hideNav && appBannerReady && ["ios", "android", "huawei"].includes(appBannerPlatform) && (
                 <Suspense fallback={null}><SmartAppBanner /></Suspense>
             )}
             {!hideNav && <TopBar />}
@@ -292,6 +320,9 @@ function AppRouter() {
             <Suspense fallback={null}><CountryPicker /></Suspense>
         )}
         <Routes>
+            {process.env.REACT_APP_DESIGN_PREVIEW === "1" && (
+                <Route path="/__design-preview" element={<><NoIndexSEO /><DesignPreviewPage /></>} />
+            )}
             <Route path="/login" element={<><NoIndexSEO /><AuthRoute><LoginPage /></AuthRoute></>} />
             <Route path="/register" element={<><NoIndexSEO /><AuthRoute><RegisterPage /></AuthRoute></>} />
             <Route path="/forgot-password" element={<><NoIndexSEO /><ForgotPasswordPage /></>} />
@@ -453,6 +484,7 @@ function App() {
                 <ThemeProvider>
                     <AuthProvider>
                         <CountryProvider>
+                            <SyncBridge />
                             <FeatureFlagsProvider>
                                 {showSplash && <SplashScreen />}
                                 <BrowserRouter>

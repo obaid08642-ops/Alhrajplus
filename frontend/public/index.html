@@ -3,7 +3,8 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#4FB6E6" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F5F7" />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0F0F10" />
         <link rel="manifest" href="%PUBLIC_URL%/manifest.webmanifest" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -24,7 +25,7 @@
         <link rel="icon" type="image/x-icon" href="%PUBLIC_URL%/favicon.ico" />
         <link rel="icon" type="image/png" sizes="32x32" href="%PUBLIC_URL%/favicon-32.png" />
         <link rel="icon" type="image/png" sizes="192x192" href="%PUBLIC_URL%/favicon-192.png" />
-        <link rel="apple-touch-icon" sizes="512x512" href="%PUBLIC_URL%/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/apple-touch-icon.png" />
 
         <!-- Open Graph / Facebook -->
         <meta property="og:type" content="website" />
@@ -32,8 +33,8 @@
         <meta property="og:title" content="شاري | بيع، اشترِ، استأجر، وظّف" />
         <meta property="og:description" content="سوق رقمي للإعلانات المبوبة - سيارات، عقارات، إلكترونيات، وظائف وخدمات." />
         <meta property="og:image" content="https://www.shaary.net/og-image.png" />
-        <meta property="og:image:width" content="512" />
-        <meta property="og:image:height" content="512" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
         <meta property="og:locale" content="ar_SA" />
         <meta property="og:site_name" content="شاري" />
 
@@ -83,13 +84,14 @@
         <!-- Sitemap reference -->
         <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
 
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link rel="preconnect" href="https://api.shaary.net" crossorigin />
         <link rel="preconnect" href="https://media.shaary.net" crossorigin />
         <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
-        <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+        <!-- Identity fonts are self-hosted (public/fonts/, @font-face in src/index.css); no external font loading. -->
+        <link rel="stylesheet" href="%PUBLIC_URL%/fonts/fonts.css" />
+        <link rel="preload" href="%PUBLIC_URL%/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href="%PUBLIC_URL%/fonts/readex-pro-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin />
         <!--
         manifest.json provides metadata used when your web app is installed on a
         user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/

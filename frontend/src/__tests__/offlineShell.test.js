@@ -162,3 +162,25 @@ test("cross-origin and non-GET requests are left untouched", async () => {
 test("index.html preconnects the API origin the first data call needs", () => {
     expect(INDEX).toContain('<link rel="preconnect" href="https://api.shaary.net" crossorigin />');
 });
+
+// S21: public read cache, image cap, purge, offline retry button.
+test("S21 offline page has a retry button in all six languages", async () => {
+    const { handlers } = loadWorker(async () => { throw new Error("offline"); });
+    for (const [lang, label] of [["ar", "إعادة المحاولة"], ["en", "Retry"],
+        ["ur", "دوبارہ کوشش کریں"], ["hi", "फिर कोशिश करें"],
+        ["bn", "আবার চেষ্টা করুন"], ["fr", "Réessayer"]]) {
+        const res = await dispatchFetch(handlers, navWith({ "accept-language": lang }));
+        const text = await res.text();
+        expect(text).toContain(label);
+        expect(text).toContain("location.reload()");
+    }
+});
+
+test("S21 SW declares capped public read + image caches and purge", () => {
+    expect(SW).toContain("shaary-read-v1");
+    expect(SW).toContain("shaary-images-v1");
+    expect(SW).toContain("IMAGE_CACHE_MAX = 120");
+    expect(SW).toContain("x-shaary-cached-at");
+    expect(SW).toContain("shaary:purge-private");
+    expect(SW).toContain("authorization");
+});

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /*
- * Generate logo-haraj-72/320/512.png from logo-haraj.png (850 KB, 1254px).
+ * Generate logo-shaary-72/320/512.png from logo-shaary.png (Shaary mark, batch 1 brand asset).
  * Variants are palette-quantized (octree, <=256 colours) with
  * per-row PNG filters: the flat-colour logo drops from ~68 KB (320px
  * truecolour, filter-none) to single-digit KB with no visible loss.
  * The 512px variant serves og:image / JSON-LD logo so crawlers and
  * social scrapers never pull the 850 KB original.
  *
- * Why this exists: TopBar/Footer/HomePage/SplashScreen/StaticPages reference
+ * Why this exists: SplashScreen/StaticPages reference
  * the 72px and 320px variants, but only the 1254px original ever reached
  * main (binary uploads cannot go through the text-only PR route), so the
  * variants 404 in production. Generating them at build time from the
@@ -27,7 +27,7 @@ const path = require('path');
 const zlib = require('zlib');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
-const SOURCE = path.join(PUBLIC_DIR, 'logo-haraj.png');
+const SOURCE = path.join(PUBLIC_DIR, 'logo-shaary.png');
 const VARIANTS = [72, 320, 512];
 
 // --- CRC32 (PNG chunk checksums) -------------------------------------------
@@ -301,7 +301,7 @@ function main() {
   }
   const img = decodePng(fs.readFileSync(SOURCE));
   for (const size of VARIANTS) {
-    const outPath = path.join(PUBLIC_DIR, `logo-haraj-${size}.png`);
+    const outPath = path.join(PUBLIC_DIR, `logo-shaary-${size}.png`);
     const pixels = downscale(img, size);
     const png = encodePng(size, size, img.channels, img.colorType, pixels);
     fs.writeFileSync(outPath, png);

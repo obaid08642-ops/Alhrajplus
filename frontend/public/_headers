@@ -51,13 +51,13 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /apple-touch-icon.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-/logo-haraj.png
+/logo-shaary.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-/logo-haraj-72.png
+/logo-shaary-72.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-/logo-haraj-320.png
+/logo-shaary-320.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-/logo-haraj-512.png
+/logo-shaary-512.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /manifest.webmanifest
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
