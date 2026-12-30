@@ -129,16 +129,19 @@ function seedMedia(db, id, owner, listingId, hash) {
 
 
 let draftSeq = 0;
-async function publishDraft(db, tok, payload, extra = {}) {
+async function publishDraftRaw(db, tok, payload, extra = {}) {
   const draft = await call(db, '/api/users/me/listing-drafts', {
     method: 'POST', tok,
     body: { client_draft_id: `draft-photo-${draftSeq++}`,
       payload, ...extra },
   });
   assert.equal(draft.status, 201, JSON.stringify(draft.json));
-  const res = await call(db,
+  return call(db,
     `/api/users/me/listing-drafts/${draft.json.id}/publish`,
     { method: 'POST', tok, body: {} });
+}
+async function publishDraft(db, tok, payload, extra = {}) {
+  const res = await publishDraftRaw(db, tok, payload, extra);
   assert.equal(res.status, 200, JSON.stringify(res.json));
   return res.json;
 }
@@ -163,25 +166,30 @@ function storeHashes(db, id) {
     .map((r) => r.url_hash);
 }
 
-test('draft-publish create fills store; later copy observed', async () => {
+test('draft-publish create fills store; external copy rejected', async () => {
   const db = makeDb();
   const tokB = await token('u-b');
   const tokA = await token('u-a');
-  const json = await publishDraft(db, tokB,
+  // S17: external draft media is rejected at publish.
+  const ext = await publishDraftRaw(db, tokB,
     { ...PAYLOAD, images: [`${EXT}?w=800`] });
-  assert.deepEqual(storeHashes(db, json.listing_id), [fp(EXT)]);
-  // Another seller direct-creating with the same external
-  // URL now observes duplicate true via the filled store.
+  assert.equal(ext.status, 422, JSON.stringify(ext.json));
+  // Own platform media publishes, links, and fills the store.
+  const ownUrl = seedMedia(db, 'm-own-b', 'u-b', null, 'b'.repeat(64));
+  const json = await publishDraft(db, tokB,
+    { ...PAYLOAD, images: [`${ownUrl}?w=800`] });
+  assert.deepEqual(storeHashes(db, json.listing_id), [fp(ownUrl)]);
+  assert.equal(db.prepare(
+    'SELECT listing_id FROM media_assets WHERE id = ?')
+    .get('m-own-b').listing_id, json.listing_id);
+  // Another seller naming that media is rejected, not scored.
   const res = await call(db, '/api/listings', {
     method: 'POST', tok: tokA,
     body: { ...PAYLOAD, title: 'كرسي خشبي ممتاز',
-      images: [EXT] },
+      images: [ownUrl] },
   });
-  assert.equal(res.status, 201, JSON.stringify(res.json));
-  assert.equal(res.json.risk_summary.score, 45);
-  assert.deepEqual(
-    res.json.risk_summary.reasons.map((r) => r.code),
-    ['duplicate_photo_other_seller']);
+  assert.equal(res.status, 422, JSON.stringify(res.json));
+  assert.ok(JSON.stringify(res.json).includes('media_not_owned'));
 });
 
 test('draft-publish edit replaces; absent images keep set', async () => {
@@ -194,16 +202,18 @@ test('draft-publish edit replaces; absent images keep set', async () => {
     '(country_code, url_hash, listing_id, created_at) ' +
     'VALUES (?, ?, ?, ?)',
   ).run('EG', fp(EXT), 'lst-mine', now - 3 * DAY);
+  const ownUrl2 = seedMedia(db, 'm-own-2', 'u-a', null, 'c'.repeat(64));
   await publishDraft(db,
-    tok, { title: 'كنبة مجددة للبيع', images: [EXT2] },
+    tok, { title: 'كنبة مجددة للبيع', images: [ownUrl2] },
     { kind: 'edit', listing_id: 'lst-mine' });
   // Removed photo no longer stored/accusing.
-  assert.deepEqual(storeHashes(db, 'lst-mine'), [fp(EXT2)]);
+  assert.deepEqual(storeHashes(db, 'lst-mine'), [fp(ownUrl2)]);
   // Title-only edit draft keeps the stored set.
   await publishDraft(db,
     tok, { title: 'كنبة مجددة أكثر للبيع' },
     { kind: 'edit', listing_id: 'lst-mine' });
-  assert.deepEqual(storeHashes(db, 'lst-mine'), [fp(EXT2)]);
+  assert.deepEqual(storeHashes(db, 'lst-mine'),
+    [fp(`${BASE}/eg/media/listing/u-a/m-own-2-main.jpg`)]);
 });
 
 test('direct edit replaces store from body.images', async () => {
@@ -216,16 +226,18 @@ test('direct edit replaces store from body.images', async () => {
     '(country_code, url_hash, listing_id, created_at) ' +
     'VALUES (?, ?, ?, ?)',
   ).run('EG', fp(EXT), 'lst-mine', now - 3 * DAY);
+  const ownUrl2 = seedMedia(db, 'm-own-2', 'u-a', null, 'c'.repeat(64));
   const res = await call(db, '/api/listings/lst-mine', {
     method: 'PUT', tok,
-    body: { title: 'كنبة مجددة للبيع', images: [EXT2] },
+    body: { title: 'كنبة مجددة للبيع', images: [ownUrl2] },
   });
   assert.equal(res.status, 200, JSON.stringify(res.json));
-  assert.deepEqual(storeHashes(db, 'lst-mine'), [fp(EXT2)]);
+  assert.deepEqual(storeHashes(db, 'lst-mine'), [fp(ownUrl2)]);
   // Absent images keep the set.
   const res2 = await call(db, '/api/listings/lst-mine', {
     method: 'PUT', tok, body: { title: 'كنبة للبيع مجددا' },
   });
   assert.equal(res2.status, 200, JSON.stringify(res2.json));
-  assert.deepEqual(storeHashes(db, 'lst-mine'), [fp(EXT2)]);
+  assert.deepEqual(storeHashes(db, 'lst-mine'),
+    [fp(`${BASE}/eg/media/listing/u-a/m-own-2-main.jpg`)]);
 });

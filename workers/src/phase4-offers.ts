@@ -39,6 +39,9 @@ import {
 } from './logic.mjs';
 import { maskContact } from './groupa.mjs';
 import { economyGate } from './no-payments.ts';
+import {
+  exponentFor, majorToMinor as isoMajorToMinor, minorToMajor,
+} from './currency.mjs';
 
 interface UserRow {
   id: string; country_code: string; display_name: string;
@@ -517,24 +520,28 @@ function clientId(body: Body, name: string): string | null | 'invalid' {
 }
 /** Major amount (legacy float) or *_minor int -> minor units. */
 function moneyMinor(body: Body, majorName: string, minorName: string,
-  opts: { maxMajor: number; minMajorExclusive?: number }): number | null {
+  opts: { maxMajor: number; minMajorExclusive?: number },
+  currency?: string): number | null {
+  const scale = 10 ** (exponentFor(currency ?? 'SAR') ?? 2);
   const minor = body[minorName];
   if (minor !== undefined && minor !== null) {
     if (typeof minor !== 'number' || !Number.isInteger(minor) || minor <= 0
-      || minor > opts.maxMajor * 100) return null;
+      || minor > opts.maxMajor * scale) return null;
     if (opts.minMajorExclusive !== undefined
-      && minor <= opts.minMajorExclusive * 100) return null;
+      && minor <= opts.minMajorExclusive * scale) return null;
     return minor;
   }
   const major = body[majorName];
   if (typeof major !== 'number' || !Number.isFinite(major) || major <= 0
     || major > opts.maxMajor) return null;
   if (opts.minMajorExclusive !== undefined && major <= opts.minMajorExclusive) return null;
-  const rounded = Math.round(major * 100);
-  return rounded > 0 && rounded <= opts.maxMajor * 100 ? rounded : null;
+  const rounded = isoMajorToMinor(major, currency ?? 'SAR');
+  return rounded !== null && rounded > 0 &&
+    rounded <= opts.maxMajor * scale ? rounded : null;
 }
-const major = (minor: number | null): number | null =>
-  minor === null ? null : minor / 100;
+const major = (minor: number | null, currency?: string | null):
+  number | null => minor === null
+    ? null : minorToMajor(minor, currency ?? 'SAR');
 function intIn(v: unknown, lo: number, hi: number, fallback: number): number | null {
   if (v === undefined || v === null) return fallback;
   return typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null;
@@ -672,12 +679,12 @@ function offerView(row: OfferRow): Body {
   return {
     id: row.id, country_code: row.country_code, listing_id: row.listing_id,
     seller_id: row.seller_id, buyer_id: row.buyer_id,
-    amount: major(row.amount_minor), amount_minor: row.amount_minor,
-    original_amount: major(row.original_amount_minor),
+    amount: major(row.amount_minor, row.currency_code), amount_minor: row.amount_minor,
+    original_amount: major(row.original_amount_minor, row.currency_code),
     original_amount_minor: row.original_amount_minor,
-    counter_amount: major(row.counter_amount_minor),
+    counter_amount: major(row.counter_amount_minor, row.currency_code),
     counter_amount_minor: row.counter_amount_minor,
-    accepted_amount: major(row.accepted_amount_minor),
+    accepted_amount: major(row.accepted_amount_minor, row.currency_code),
     accepted_amount_minor: row.accepted_amount_minor,
     currency: row.currency_code, currency_code: row.currency_code,
     message: row.message, status: row.status,
@@ -728,13 +735,14 @@ function haggleView(rule: HaggleRuleRow | null, listing: ListingRow, owner: bool
   return {
     listing_id: listing.id, enabled: true, mode: rule.mode,
     max_discount_pct: rule.max_discount_pct,
-    floor_price: major(floor), floor_price_minor: floor,
+    floor_price: major(floor, listing.currency_code), floor_price_minor: floor,
     auto_counter: rule.auto_counter === 1, updated_at: rule.updated_at,
   };
 }
 
 async function createOffer(actor: Actor, listingId: string, body: Body): Promise<Response> {
-  const amountMinor = moneyMinor(body, 'amount', 'amount_minor', { maxMajor: 1_000_000_000 });
+  const amountMinor = moneyMinor(body, 'amount', 'amount_minor',
+    { maxMajor: 1_000_000_000 }, actor.country);
   const message = cleanText(body.message);
   const expiresHours = intIn(body.expires_in_hours, 1, 720, 72);
   const cid = clientId(body, 'client_offer_id');
@@ -805,7 +813,7 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
   const minOfferMinor = typeof attrs.min_offer_amount === 'number'
     && Number.isFinite(attrs.min_offer_amount) && attrs.min_offer_amount > 0
     && attrs.min_offer_amount <= 1_000_000_000
-    ? Math.round(attrs.min_offer_amount * 100) : null;
+    ? isoMajorToMinor(attrs.min_offer_amount, listing.currency_code) : null;
   let floor = ruleOk ? haggleFloorMinor(ruleOk, listing.price_minor) : null;
   if (floor !== null && minOfferMinor !== null) floor = Math.max(floor, minOfferMinor);
   const haggleIntervenes = floor !== null && amountMinor < floor;
@@ -880,7 +888,7 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
     const view: Body = { ...offerView(row as OfferRow) };
     if (haggleIntervenes) view.haggle = { outcome };
     if (belowMin && attrs.min_offer_visibility === 'public' && minOfferMinor !== null) {
-      view.min_offer = { amount: major(minOfferMinor), amount_minor: minOfferMinor,
+      view.min_offer = { amount: major(minOfferMinor, listing.currency_code), amount_minor: minOfferMinor,
         currency_code: listing.currency_code };
     }
     return jsonNoStore(view);
@@ -970,7 +978,7 @@ async function myOffers(actor: Actor, url: URL): Promise<Response> {
     items.push({
       ...offerView(row), is_seller: row.seller_id === actor.user.id,
       listing: {
-        id: listing.id, title: listing.title, price: major(listing.price_minor),
+        id: listing.id, title: listing.title, price: major(listing.price_minor, listing.currency_code),
         price_minor: listing.price_minor, currency: listing.currency_code,
         currency_code: listing.currency_code, status: listing.status,
       },
@@ -987,7 +995,8 @@ async function decideOffer(actor: Actor, offerId: string, body: Body): Promise<R
   const cid = clientId(body, 'client_action_id');
   if (cid === 'invalid') return invalid('client_action_id_invalid');
   const counterMinor = action === 'counter'
-    ? moneyMinor(body, 'counter_amount', 'counter_amount_minor', { maxMajor: 1_000_000_000 })
+    ? moneyMinor(body, 'counter_amount', 'counter_amount_minor',
+      { maxMajor: 1_000_000_000 }, actor.country)
     : null;
   if (action === 'counter' && counterMinor === null) return invalid('counter_amount_required');
   const found = await actor.db.prepare(
@@ -1057,7 +1066,8 @@ async function setHaggleRule(actor: Actor, listingId: string, body: Body): Promi
   if (!['active', 'paused'].includes(listing.status)) return err(409, 'listing_not_active');
   const pctRaw = body.max_discount_pct;
   const floorMinor = body.floor_price === undefined && body.floor_price_minor === undefined
-    ? null : moneyMinor(body, 'floor_price', 'floor_price_minor', { maxMajor: 1e12 });
+    ? null : moneyMinor(body, 'floor_price', 'floor_price_minor',
+      { maxMajor: 1e12 }, actor.country);
   const hasPct = pctRaw !== undefined && pctRaw !== null;
   const hasFloor = body.floor_price !== undefined && body.floor_price !== null
     || body.floor_price_minor !== undefined && body.floor_price_minor !== null;
@@ -1135,7 +1145,8 @@ async function offerToInterested(actor: Actor, listingId: string, body: Body): P
     return invalid('price_required');
   }
   const amountMinor = body.amount === undefined && body.amount_minor === undefined
-    ? null : moneyMinor(body, 'amount', 'amount_minor', { maxMajor: 1_000_000_000 });
+    ? null : moneyMinor(body, 'amount', 'amount_minor',
+    { maxMajor: 1_000_000_000 }, actor.country);
   const pctRaw = body.discount_percent;
   const hasAmount = body.amount !== undefined && body.amount !== null
     || body.amount_minor !== undefined && body.amount_minor !== null;
@@ -1212,8 +1223,8 @@ async function offerToInterested(actor: Actor, listingId: string, body: Body): P
   }
   if (sent === 0) return err(409, 'no_interested_users');
   return jsonNoStore({
-    listing_id: listingId, amount: major(finalMinor), amount_minor: finalMinor,
-    asking_price: major(listing.price_minor), asking_price_minor: listing.price_minor,
+    listing_id: listingId, amount: major(finalMinor, listing.currency_code), amount_minor: finalMinor,
+    asking_price: major(listing.price_minor, listing.currency_code), asking_price_minor: listing.price_minor,
     discount_percent: pct, currency_code: listing.currency_code,
     message, status: 'pending', expires_at: expiresAt, recipients: sent,
     payment: 'offline_between_parties',
@@ -1731,9 +1742,9 @@ function dealView(row: DealRow, viewerId: string): Body {
     city: row.city_id, seller_id: row.seller_id, buyer_id: row.buyer_id,
     initiator_id: row.initiator_id,
     role: row.seller_id === viewerId ? 'seller' : 'buyer',
-    asking_price: major(row.asking_price_minor),
+    asking_price: major(row.asking_price_minor, row.currency_code),
     asking_price_minor: row.asking_price_minor,
-    final_price: major(row.final_price_minor),
+    final_price: major(row.final_price_minor, row.currency_code),
     final_price_minor: row.final_price_minor,
     currency_code: row.currency_code, status: row.status,
     consent_public: consent,
@@ -1791,7 +1802,7 @@ async function createDealConfirmation(actor: Actor, listingId: string,
   body: Body): Promise<Response> {
   const counterpartyId = str(body.counterparty_id);
   const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor',
-    { maxMajor: 1e12, minMajorExclusive: 1 });
+    { maxMajor: 1e12, minMajorExclusive: 1 }, actor.country);
   const cid = clientId(body, 'client_deal_id');
   if (cleanId(counterpartyId, 120) === null) return invalid('counterparty_invalid');
   if (finalMinor === null) return invalid('final_price_invalid');
@@ -1880,7 +1891,7 @@ async function respondDeal(actor: Actor, dealId: string, body: Body): Promise<Re
   let status = 'cancelled';
   if (action === 'confirm') {
     const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor',
-      { maxMajor: 1e12, minMajorExclusive: 1 });
+      { maxMajor: 1e12, minMajorExclusive: 1 }, actor.country);
     if (finalMinor === null || Math.abs(finalMinor - row.final_price_minor) > 1) {
       return invalid('final_price_mismatch');
     }
@@ -2157,9 +2168,9 @@ function receiptView(row: ReceiptRow, viewerId: string): Body {
     seller_id: row.seller_id, buyer_id: row.buyer_id,
     initiator_id: row.initiator_id,
     role: row.seller_id === viewerId ? 'seller' : 'buyer',
-    asking_price: major(row.asking_price_minor),
+    asking_price: major(row.asking_price_minor, row.currency_code),
     asking_price_minor: row.asking_price_minor,
-    final_price: major(row.final_price_minor),
+    final_price: major(row.final_price_minor, row.currency_code),
     final_price_minor: row.final_price_minor,
     condition: row.condition, currency_code: row.currency_code,
     status: row.status, confirmed_by: Object.keys(confirmations).sort(),
@@ -2196,7 +2207,8 @@ async function loadReceipt(actor: Actor, receiptId: string): Promise<ReceiptRow 
 
 async function createReceipt(actor: Actor, listingId: string, body: Body): Promise<Response> {
   const counterpartyId = str(body.counterparty_id);
-  const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor', { maxMajor: 1e12 });
+  const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor',
+    { maxMajor: 1e12 }, actor.country);
   const condition = str(body.condition).toLowerCase();
   const cid = clientId(body, 'client_receipt_id');
   if (cleanId(counterpartyId, 120) === null) return invalid('counterparty_invalid');
@@ -2283,7 +2295,8 @@ async function myReceipts(actor: Actor, url: URL): Promise<Response> {
 }
 
 async function confirmReceipt(actor: Actor, receiptId: string, body: Body): Promise<Response> {
-  const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor', { maxMajor: 1e12 });
+  const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor',
+    { maxMajor: 1e12 }, actor.country);
   const condition = str(body.condition).toLowerCase();
   const code = str(body.code);
   if (code.length > 32 || CTRL_RE.test(code)) return invalid('code_invalid');
@@ -2457,9 +2470,9 @@ function storyView(row: StoryRow): Body {
   // Anonymised: no user ids, no names, no exact address.
   return {
     id: row.id, country_code: row.country_code, category: row.category_id,
-    city: row.city_id, final_price: major(row.final_price_minor),
+    city: row.city_id, final_price: major(row.final_price_minor, row.currency_code),
     final_price_minor: row.final_price_minor,
-    asking_price: major(row.asking_price_minor),
+    asking_price: major(row.asking_price_minor, row.currency_code),
     asking_price_minor: row.asking_price_minor,
     currency_code: row.currency_code, days_to_sell: row.days_to_sell,
     note: row.note, source: 'both_parties_confirmed', anonymised: true,
@@ -2655,13 +2668,16 @@ async function dealsToday(
     return [{
       id: it.id, country_code: it.country_code, seller_id: it.seller_id,
       category_id: it.category_id, city_id: it.city_id, slug: it.slug,
-      title: it.title, price: it.price_minor / 100,
+      title: it.title,
+      price: minorToMajor(it.price_minor, it.currency_code),
       price_minor: it.price_minor, currency_code: it.currency_code,
       price_type: it.price_type, condition: it.condition,
       created_at: it.created_at, published_at: it.published_at,
-      market_median: Math.trunc(median / 100),
+      market_median: Math.trunc(
+        minorToMajor(median, it.currency_code) ?? 0),
       market_median_minor: median,
-      savings: Math.trunc(savingsMinor / 100),
+      savings: Math.trunc(
+        minorToMajor(savingsMinor, it.currency_code) ?? 0),
       savings_minor: savingsMinor,
       discount_pct: Math.trunc((1 - it.price_minor / median) * 100),
     }];

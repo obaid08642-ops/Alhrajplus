@@ -1,7 +1,7 @@
 // Type declarations for the Phase 2 group B logic module (src/groupb.mjs).
 export declare function iso(ms: number | null | undefined): string | null;
 export declare function majorFromMinor(
-  minor: number | null | undefined,
+  minor: number | null | undefined, currency?: string | null,
 ): number | null;
 
 export interface QualityComponent {
@@ -117,7 +117,7 @@ export interface MovingRow {
 export declare function movingLabel(
   row: MovingRow | null,
   priceMinor: number | null | undefined,
-  nowMs: number,
+  nowMs: number, currency?: string | null,
 ): {
   mode: string; deadline: string | null; current_discount_pct: number;
   max_discount_pct: number; effective_price?: number;
@@ -148,6 +148,7 @@ export declare function validatePossessionCompleteInput(body: unknown): {
 
 export declare function validatePriceDropInput(
   body: unknown, currentPriceMinor: number | null | undefined,
+  currency?: string | null,
 ): {
   ok: boolean; errors: string[];
   value: { pct: number | null; interval_days: number | null;
@@ -206,14 +207,15 @@ export declare function validateReserveInput(body: unknown): {
   value: { hold_hours: number | null; message: string;
     country_code?: string | null };
 };
-export declare function validateTradeInInput(body: unknown): {
+export declare function validateTradeInInput(
+  body: unknown, currency?: string | null): {
   ok: boolean; errors: string[];
   value: { trade_in_value_minor: number | null; trade_in_title: string;
     message: string; country_code?: string | null };
 };
 export declare function tradeInDifference(
   listingPriceMinor: number | null | undefined,
-  tradeInValueMinor: number,
+  tradeInValueMinor: number, currency?: string | null,
 ): {
   listing_price: number | null; trade_in_value_declared: number | null;
   estimated_difference: number | null; label: string;

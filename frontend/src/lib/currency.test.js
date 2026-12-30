@@ -1,4 +1,7 @@
-import { currencyCodeFor, currencyForCountry, currencyLabelFor } from "./currency";
+import {
+    currencyCodeFor, currencyExponent, currencyForCountry,
+    currencyLabelFor, formatMajor, majorToMinor, minorToMajor,
+} from "./currency";
 
 describe("currency isolation", () => {
     test("explicit label/code wins", () => {
@@ -23,5 +26,25 @@ describe("currency isolation", () => {
         expect(currencyLabelFor({ currency: 123, country_code: ["EG"] })).toBe("");
         expect(currencyLabelFor(null)).toBe("");
         expect(currencyCodeFor("EG")).toBeNull();
+    });
+});
+
+describe("S17 ISO minor-unit exponents", () => {
+    test("KWD/BHD/OMR are three-digit, SAR two-digit", () => {
+        expect(currencyExponent("KWD")).toBe(3);
+        expect(currencyExponent("KW")).toBe(3);
+        expect(currencyExponent("BHD")).toBe(3);
+        expect(currencyExponent("OMR")).toBe(3);
+        expect(currencyExponent("SAR")).toBe(2);
+        expect(currencyExponent("SA")).toBe(2);
+        expect(currencyExponent("XX")).toBeNull();
+    });
+    test("conversions exact at each scale", () => {
+        expect(majorToMinor(1.234, "KWD")).toBe(1234);
+        expect(majorToMinor(1.23, "SAR")).toBe(123);
+        expect(minorToMajor(1234, "KW")).toBe(1.234);
+        expect(minorToMajor(123, "SA")).toBe(1.23);
+        expect(formatMajor(1.234, "KWD")).toBe("1.234");
+        expect(formatMajor(1.2, "KWD")).toBe("1.2");
     });
 });

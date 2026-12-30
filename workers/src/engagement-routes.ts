@@ -12,6 +12,7 @@
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { clampLimit, dbForCountry, filterCountryRows } from './logic.mjs';
+import { minorToMajor } from './currency.mjs';
 import {
   isOptionLabelKey, legacyValueAliasTarget, publicListing,
   savedSearchMatches, sellerTypeBasis, type ListingDbRow,
@@ -723,9 +724,15 @@ function publicComment(row: CommentRow) {
     country_code: row.country_code,
     parent_id: row.parent_id,
     body: row.body,
+    // S17 client aliases: web/mobile render comment.text and
+    // comment.author.name; canonical body/display_name stay.
+    text: row.body,
     status: row.status,
     moderation_state: row.moderation_state,
-    author: { id: row.author_id, display_name: row.author_name },
+    author: {
+      id: row.author_id, display_name: row.author_name,
+      name: row.author_name,
+    },
     is_seller: row.author_id === row.seller_id,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -1669,10 +1676,8 @@ function publicSavedSearch(row: SavedSearchRow) {
     subcategory: row.subcategory_name ?? row.subcategory_slug ?? null,
     subcategory_slug: row.subcategory_slug ?? null,
     city: row.city_name ?? null,
-    min_price: row.min_price_minor === null
-      ? null : row.min_price_minor / 100,
-    max_price: row.max_price_minor === null
-      ? null : row.max_price_minor / 100,
+    min_price: minorToMajor(row.min_price_minor, row.country_code),
+    max_price: minorToMajor(row.max_price_minor, row.country_code),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -1812,7 +1817,7 @@ async function createSavedSearch(
       'alerts_enabled_invalid');
   }
   const alertsEnabled = body.alerts_enabled !== false;
-  const { ok, errors, value } = validateSavedSearchInput(body);
+  const { ok, errors, value } = validateSavedSearchInput(body, actor.user.country_code);
   if (!ok || !value || !cleanText(value.name, 80) || !cleanText(value.q, 200) ||
       !cleanText(value.q_norm, 200) ||
       !(value.category_id === null || cleanId(value.category_id)) ||

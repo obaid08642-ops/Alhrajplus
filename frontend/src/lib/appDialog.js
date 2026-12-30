@@ -49,7 +49,7 @@ function buildDialog(args) {
     });
 }
 
-function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cancelLabel }, resolve) {
+function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cancelLabel, choices }, resolve) {
     {
         const safeMessage = cleanText(message, 1000);
         const safeDefault = cleanText(defaultValue, 1000);
@@ -91,7 +91,25 @@ function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cance
         }
 
         const row = document.createElement("div");
-        row.style.cssText = "display:flex;gap:10px;justify-content:flex-end";
+        row.style.cssText = "display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap";
+        const choiceBtns = [];
+        if (Array.isArray(choices)) {
+            for (const choice of choices) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.textContent = cleanLabel(choice?.label);
+                btn.setAttribute("data-testid",
+                    `app-dialog-choice-${cleanLabel(choice?.value)}`);
+                btn.style.cssText = choice?.danger
+                    ? "padding:10px 18px;border-radius:10px;border:0;background:#c0392b;color:#fff;font-weight:700;cursor:pointer;min-height:44px"
+                    : choice?.primary
+                      ? "padding:10px 18px;border-radius:10px;border:0;background:var(--primary,#0a7);color:var(--primary-fg,#fff);font-weight:700;cursor:pointer;min-height:44px"
+                      : "padding:10px 18px;border-radius:10px;border:1px solid var(--border,#ccc);background:transparent;color:var(--text,#111);font-weight:700;cursor:pointer;min-height:44px";
+                choiceBtns.push({ btn, value: choice?.value });
+                row.appendChild(btn);
+            }
+            box.appendChild(row);
+        }
         const cancelBtn = document.createElement("button");
         cancelBtn.type = "button";
         cancelBtn.textContent = safeCancelLabel || "إلغاء"; // i18n-data: canonical copy, caller may override translated
@@ -102,8 +120,10 @@ function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cance
         confirmBtn.textContent = safeConfirmLabel || "تأكيد"; // i18n-data: canonical copy, caller may override translated
         confirmBtn.setAttribute("data-testid", "app-dialog-confirm");
         confirmBtn.style.cssText = "padding:10px 18px;border-radius:10px;border:0;background:var(--primary,#0a7);color:var(--primary-fg,#fff);font-weight:700;cursor:pointer;min-height:44px";
-        row.append(cancelBtn, confirmBtn);
-        box.appendChild(row);
+        if (!Array.isArray(choices)) {
+            row.append(cancelBtn, confirmBtn);
+            box.appendChild(row);
+        }
         overlay.appendChild(box);
 
         let settled = false;
@@ -117,12 +137,21 @@ function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cance
             resolve(value);
         };
         const confirmValue = () => (isPrompt ? input.value : true);
-        const cancelValue = () => (isPrompt ? null : false);
+        // S17: a choice dialog's cancel value is null -- Escape,
+        // outside click, supersede and the explicit cancel choice
+        // are all distinguishable from every destructive choice, so
+        // cancelling can never trigger an action (the old listing
+        // delete mapped Cancel -> delete).
+        const cancelValue = () => (isPrompt || Array.isArray(choices)
+            ? null : false);
         // Cancelling a superseded dialog uses ITS OWN cancel value
         // (prompt -> null, confirm -> false), not the new dialog's type.
         openDialog = { finish, cancel: () => finish(cancelValue()) };
         confirmBtn.addEventListener("click", () => finish(confirmValue()));
         cancelBtn.addEventListener("click", () => finish(cancelValue()));
+        for (const { btn, value } of choiceBtns) {
+            btn.addEventListener("click", () => finish(value));
+        }
         overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) finish(cancelValue()); });
         const onKey = (e) => {
             const key = (() => { try { return e?.key; } catch (_) { return ""; } })();
@@ -131,7 +160,9 @@ function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cance
                 e.preventDefault(); finish(confirmValue());
             } else if (key === "Tab") {
                 // Keep focus inside the modal.
-                const focusables = [input, cancelBtn, confirmBtn].filter(Boolean);
+                const focusables = Array.isArray(choices)
+                    ? choiceBtns.map(({ btn }) => btn)
+                    : [input, cancelBtn, confirmBtn].filter(Boolean);
                 const idx = focusables.indexOf(document.activeElement);
                 e.preventDefault();
                 const next = e.shiftKey
@@ -142,7 +173,11 @@ function buildDialogInner({ message, defaultValue, isPrompt, confirmLabel, cance
         };
         document.addEventListener("keydown", onKey, true);
         document.body.appendChild(overlay);
-        try { (input || cancelBtn).focus(); } catch (_) {}
+        try {
+            (input || (Array.isArray(choices)
+                ? choiceBtns[choiceBtns.length - 1]?.btn
+                : cancelBtn))?.focus();
+        } catch (_) {}
         if (input) { try { input.select(); } catch (_) {} }
     }
 }
@@ -153,4 +188,16 @@ export function confirmDialog(message, opts = {}) {
 
 export function promptDialog(message, defaultValue = "", opts = {}) {
     return buildDialog({ message, defaultValue, isPrompt: true, ...pickLabels(opts) });
+}
+
+// S17 safe multi-choice dialog: resolves the chosen value, or null
+// on Escape / outside click / supersede / no DOM. Callers treat
+// null as "do nothing" -- never as a destructive default.
+export function choiceDialog(message, choices) {
+    const safe = Array.isArray(choices)
+        ? choices.filter((c) => c && typeof c.value === "string" && c.value)
+            .slice(0, 4)
+        : [];
+    if (!safe.length) return Promise.resolve(null);
+    return buildDialog({ message, isPrompt: false, choices: safe });
 }

@@ -13,6 +13,7 @@ import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { aiProviderStatus, resolveAiProviderKey } from './ai-provider.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import { minorToMajor } from './currency.mjs';
 import { authenticateRequest } from './auth-routes.ts';
 import {
   authRequiredBody,
@@ -1618,7 +1619,8 @@ async function valuationBody(
         }
       }
       const prices = capPerSeller(rows)
-        .map((row) => (row.price_minor as number) / 100)
+        .map((row) => minorToMajor(row.price_minor as number,
+          currency) ?? 0)
         .sort((a, b) => a - b);
       if (!scope.narrowed) {
         estimateSamples = Math.max(estimateSamples, prices.length);
@@ -2308,7 +2310,7 @@ async function listingValuation(request: Request, env: Env, url: URL, id: string
   const subjectPrice = cleanInt(row.price_minor, 101, 100000000000000) &&
       row.currency_code === currency &&
       (row.price_type === 'fixed' || row.price_type === 'negotiable')
-    ? (row.price_minor as number) / 100 : null;
+    ? minorToMajor(row.price_minor as number, currency) : null;
   return jsonNoStore(await valuationBody(db, country, currency ?? row.currency_code, id, {
     categoryId,
     subcategoryId,

@@ -94,3 +94,47 @@ export function currencyLabelFor(record) {
         && Object.prototype.hasOwnProperty.call(CODE_TO_SYMBOL, code)
         && CODE_TO_SYMBOL[code]) || "";
 }
+
+// S17 ISO 4217 minor-unit exponents. KWD/BHD/OMR have THREE decimal
+// places (1 dinar = 1000 fils); the rest of the supported set has
+// two. Every major<->minor conversion must go through these -- a
+// hardcoded x100 misprices Kuwait/Bahrain/Oman by 10x.
+const THREE_DIGIT = new Set(["KWD", "BHD", "OMR", "JOD", "IQD", "LYD", "TND"]);
+const ZERO_DIGIT = new Set([
+    "JPY", "KRW", "VND", "CLP", "ISK", "UGX", "XAF", "XOF", "XPF",
+]);
+
+export function currencyExponent(codeOrCountry) {
+    const raw = cleanString(codeOrCountry).toUpperCase();
+    const code = /^[A-Z]{3}$/.test(raw)
+        ? raw : currencyForCountry(raw)?.code;
+    if (!code) return null;
+    if (THREE_DIGIT.has(code)) return 3;
+    if (ZERO_DIGIT.has(code)) return 0;
+    return 2;
+}
+
+export function majorToMinor(major, codeOrCountry) {
+    const exp = currencyExponent(codeOrCountry);
+    const n = typeof major === "number" ? major : Number(major);
+    if (exp === null || !Number.isFinite(n)) return null;
+    return Math.round(n * 10 ** exp);
+}
+
+export function minorToMajor(minor, codeOrCountry) {
+    const exp = currencyExponent(codeOrCountry);
+    if (exp === null || typeof minor !== "number"
+        || !Number.isFinite(minor)) return null;
+    return minor / 10 ** exp;
+}
+
+// Format a major amount with the currency's own decimal places
+// (trailing zeros trimmed, grouping kept).
+export function formatMajor(major, codeOrCountry) {
+    const exp = currencyExponent(codeOrCountry) ?? 2;
+    const n = typeof major === "number" ? major : Number(major);
+    if (!Number.isFinite(n)) return "";
+    return n.toLocaleString("en-US", {
+        minimumFractionDigits: 0, maximumFractionDigits: exp,
+    });
+}

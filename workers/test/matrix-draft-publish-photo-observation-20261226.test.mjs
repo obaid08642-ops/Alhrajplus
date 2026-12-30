@@ -132,16 +132,19 @@ function seedMedia(db, id, owner, listingId, hash) {
 
 
 let draftSeq = 0;
-async function publishDraft(db, tok, payload, extra = {}) {
+async function publishDraftRaw(db, tok, payload, extra = {}) {
   const draft = await call(db, '/api/users/me/listing-drafts', {
     method: 'POST', tok,
     body: { client_draft_id: `draft-photo-${draftSeq++}`,
       payload, ...extra },
   });
   assert.equal(draft.status, 201, JSON.stringify(draft.json));
-  const res = await call(db,
+  return call(db,
     `/api/users/me/listing-drafts/${draft.json.id}/publish`,
     { method: 'POST', tok, body: {} });
+}
+async function publishDraft(db, tok, payload, extra = {}) {
+  const res = await publishDraftRaw(db, tok, payload, extra);
   assert.equal(res.status, 200, JSON.stringify(res.json));
   return res.json;
 }
@@ -157,32 +160,33 @@ test('draft-publish create observes payload photos', async () => {
   const tok = await token('u-a');
   seedListing(db, 'lst-other', 'u-b', now - 3 * DAY);
   seedMedia(db, 'm-other', 'u-b', 'lst-other', 'b'.repeat(64));
-  const json = await publishDraft(db, tok, { ...PAYLOAD,
+  // S17: foreign media cannot publish through a draft either.
+  const foreign = await publishDraftRaw(db, tok, { ...PAYLOAD,
     images: [`${BASE}/eg/media/listing/u-b/m-other-main.jpg?w=800`] });
-  assert.equal(json.listing.risk_summary.score, 45);
-  assert.deepEqual(
-    json.listing.risk_summary.reasons.map((r) => r.code),
-    ['duplicate_photo_other_seller']);
-  assert.equal(json.listing.risk_summary.same_seller_photo_reuse,
-    false);
-  const stored = db.prepare(
-    'SELECT risk_score FROM listings WHERE id = ?')
-    .get(json.listing_id);
-  assert.equal(stored.risk_score, 45);
+  assert.equal(foreign.status, 422, JSON.stringify(foreign.json));
+  assert.ok(JSON.stringify(foreign.json).includes('media_not_owned'));
+  // Own platform photo still publishes and is observed.
+  seedListing(db, 'lst-own', 'u-a', now - 3 * DAY);
+  const ownUrl = seedMedia(db, 'm-own', 'u-a', 'lst-own', 'a'.repeat(64));
+  const json = await publishDraft(db, tok, { ...PAYLOAD,
+    images: [ownUrl] });
+  assert.equal(json.listing.risk_summary.score, 0);
+  assert.equal(json.listing.risk_summary.same_seller_photo_reuse, true);
 });
 
-test('draft-publish honesty: absent derives, external null', async () => {
+test('draft-publish honesty: absent derives, external rejected', async () => {
   const db = makeDb();
   const tok = await token('u-a');
   const clean = await publishDraft(db, tok, { ...PAYLOAD });
   assert.equal(clean.listing.risk_summary.score, 0);
   assert.equal(clean.listing.risk_summary.same_seller_photo_reuse,
     false);
-  const ext = await publishDraft(db, tok, { ...PAYLOAD,
+  // S17: external hotlink in a draft is rejected at publish.
+  const ext = await publishDraftRaw(db, tok, { ...PAYLOAD,
     title: 'كرسي خشبي ممتاز',
     images: ['https://res.cloudinary.com/demo/image/upload/x.jpg'] });
-  assert.equal(ext.listing.risk_summary.score, null);
-  assert.ok(!('same_seller_photo_reuse' in ext.listing.risk_summary));
+  assert.equal(ext.status, 422, JSON.stringify(ext.json));
+  assert.ok(JSON.stringify(ext.json).includes('external_media_url'));
 });
 
 test('draft-publish edit observes payload photos', async () => {
@@ -194,12 +198,12 @@ test('draft-publish edit observes payload photos', async () => {
   // (equal created_at never accuses on edit).
   seedListing(db, 'lst-other', 'u-b', now - 4 * DAY);
   seedMedia(db, 'm-other', 'u-b', 'lst-other', 'b'.repeat(64));
-  const json = await publishDraft(db, tok,
+  // S17: an edit draft carrying another seller's photo is
+  // rejected; the listing keeps its prior state.
+  const foreign = await publishDraftRaw(db, tok,
     { title: 'كنبة مجددة للبيع',
       images: [`${BASE}/eg/media/listing/u-b/m-other-main.jpg`] },
     { kind: 'edit', listing_id: 'lst-mine' });
-  assert.equal(json.listing_id, 'lst-mine');
-  assert.equal(json.listing.risk_summary.score, 45);
-  assert.equal(json.listing.risk_summary.same_seller_photo_reuse,
-    false);
+  assert.equal(foreign.status, 422, JSON.stringify(foreign.json));
+  assert.ok(JSON.stringify(foreign.json).includes('media_not_owned'));
 });

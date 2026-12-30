@@ -25,7 +25,6 @@ import {
   pricePercentileJsonForPublish,
   maybeEvaluateFraudAfterCreate,
   moderationFlagsForListing,
-  notifyAdminsModerationFlagged,
   riskHoldDecision,
   riskSignalsJsonForPublish,
   riskStorageFieldsForPublish,
@@ -33,12 +32,18 @@ import {
   storeListingUrlHashesForPublish,
   storedIdentifiersForPublish,
   requireActor,
+  collectListingMediaRefs,
+  linkListingMedia,
+  runPublishPipeline,
+  validateCategoryAttrs,
+  validateListingMediaRefs,
   auctionInsertStatement,
   auctionStateForListing,
   type Actor,
 } from './listings-routes.ts';
 import { parseAuctionTerms } from './auction-terms.mjs';
 import { publicBaseUrl } from './media.mjs';
+import { majorToMinor } from './currency.mjs';
 import {
   filterCountryRows,
   normalizeArabic,
@@ -1305,7 +1310,7 @@ async function publishDraft(
   const priceMinor = typeof payload.price_minor === 'number'
     ? payload.price_minor
     : typeof payload.price === 'number'
-      ? Math.round(payload.price * 100) : null;
+      ? majorToMinor(payload.price, countryRow.currency_code) : null;
   // Only fields the draft actually carries: an edit draft that only
   // changed the title must not re-validate (or clear) price/contact.
   const input: Record<string, unknown> = { attrs };
@@ -1374,7 +1379,7 @@ async function publishDraft(
   // fail the publish instead of silently downgrading to fixed price.
   const auctionParsed = parseAuctionTerms(
     { ...payload, auction: body.auction ?? payload.auction },
-    attrs, now, priceMinor);
+    attrs, now, priceMinor, countryRow.currency_code);
   if (auctionParsed && 'error' in auctionParsed) {
     return fail(errorJson(422, 'auction_terms_invalid',
       'auction_terms_invalid'), 'auction_terms_invalid');
@@ -1429,9 +1434,34 @@ async function publishDraft(
     }
   }
 
+  // S17: same attrs contract + platform-media-only law as direct
+  // create/edit, checked before any row is written. Edit drafts
+  // that touch neither category nor attrs keep the direct-edit
+  // exemption for attrs; media refs actually carried are always
+  // validated (external hotlinks never publish).
+  const mediaRefs = collectListingMediaRefs(attrs,
+    { images: payload.images, videos: payload.videos });
+  if (mediaRefs.length > 0) {
+    const mediaError = await validateListingMediaRefs(env, actor.db, {
+      country, sellerId: actor.user.id, refs: mediaRefs });
+    if (mediaError) return fail(mediaError, 'external_media_url');
+  }
+  if (!isEdit || value.category_id) {
+    const attrsError = await validateCategoryAttrs(
+      actor.db, country,
+      (value.category_id ?? categoryId)!, attrs);
+    if (attrsError) return fail(attrsError, 'attrs_invalid');
+  }
+
   let listingId: string;
+  let publishStatus = 'pending_review';
+  let publishTitle = '';
+  let publishDescription = '';
+  let publishFlagsJson: string | null = null;
+  let publishPriorFlagsJson: string | null = null;
   let publishRiskFields: { score: number | null;
-    level: string | null; reasonsJson: string | null } =
+    level: string | null; reasonsJson: string | null;
+    contentChecked?: boolean } =
     { score: null, level: null, reasonsJson: null };
   let publishRiskSignalsJson: string | null = null;
   if (isEdit) {
@@ -1615,13 +1645,11 @@ async function publishDraft(
     // 0043 replace from payload.images (absent keeps set).
     await storeListingUrlHashesForPublish(
       actor.db, country, existing.id, payload.images, now);
-    if (editDecision.status === 'pending_review') {
-      await notifyAdminsModerationFlagged(env, actor.db, {
-        country, listingId: existing.id, title,
-        flagsJson: editDecision.flagsJson,
-        priorFlagsJson,
-      });
-    }
+    publishStatus = editDecision.status;
+    publishTitle = title;
+    publishDescription = description;
+    publishFlagsJson = editDecision.flagsJson;
+    publishPriorFlagsJson = priorFlagsJson;
     listingId = existing.id;
   } else {
     listingId = crypto.randomUUID();
@@ -1687,7 +1715,7 @@ async function publishDraft(
       'risk_reasons_json, risk_computed_at, ' +
       'moderation_flags_json) ' +
       'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' +
-      "?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ).bind(
       listingId, country, actor.user.id, value.category_id, value.city_id,
       regionId, value.district_id ?? null,
@@ -1696,7 +1724,7 @@ async function publishDraft(
       value.price_minor ?? auctionTerms?.start_price_minor ?? null,
       countryRow.currency_code,
       auctionTerms ? 'auction' : (value.price_type ?? 'fixed'),
-      value.condition ?? null,
+      value.condition ?? null, createDecision.status,
       JSON.stringify(attrs), value.lat ?? null, value.lng ?? null,
       value.contact_hidden ?? 0, value.show_phone ?? 1, now, now, now,
       now,
@@ -1723,10 +1751,11 @@ async function publishDraft(
     // create body.images (#573).
     await storeListingUrlHashesForPublish(
       actor.db, country, listingId, payload.images, now);
-    await notifyAdminsModerationFlagged(env, actor.db, {
-      country, listingId, title: value.title!,
-      flagsJson: createDecision.flagsJson, priorFlagsJson: null,
-    });
+    publishStatus = createDecision.status;
+    publishTitle = value.title ?? '';
+    publishDescription = value.description ?? '';
+    publishFlagsJson = createDecision.flagsJson;
+    publishPriorFlagsJson = null;
   }
 
   await actor.db.prepare(
@@ -1746,6 +1775,19 @@ async function publishDraft(
     await maybeEvaluateFraudAfterCreate(
       actor.db, country, actor.user.id, now);
   }
+  // S17 unified pipeline: draft publish now runs the exact
+  // moderation notice / AI / auto-approve / IndexNow / alert
+  // dispatch sequence as direct create/edit.
+  await linkListingMedia(env, actor.db, {
+    listingId, country, sellerId: actor.user.id, refs: mediaRefs });
+  await runPublishPipeline(env, actor.db, {
+    id: listingId, country, sellerId: actor.user.id,
+    title: publishTitle, description: publishDescription,
+    status: publishStatus, riskLevel: publishRiskFields.level,
+    flagsJson: publishFlagsJson,
+    contentChecked: publishRiskFields.contentChecked,
+    priorFlagsJson: publishPriorFlagsJson,
+  });
   const listing = await loadListingCountry(actor, listingId);
   const publicView: unknown = listing ? publicListing(listing) : null;
   return jsonNoStore({

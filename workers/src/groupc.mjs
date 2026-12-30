@@ -11,6 +11,7 @@
 // invented entries. Everything derived here is computed from real rows
 // passed in; thin samples answer null, never a fabricated number.
 import { normalizeArabic, tokenize } from './logic.mjs';
+import { minorToMajor } from './currency.mjs';
 import { SYNONYM_GROUPS } from './listings.mjs';
 
 export const AUTO_REPLY_MAX = 500;
@@ -645,7 +646,7 @@ export function responseTimeSummary(samples) {
 }
 
 // --- Price badge (deterministic distribution, sample-gated) ------------
-export function priceBadge(priceMinor, sampleMinor) {
+export function priceBadge(priceMinor, sampleMinor, currency) {
   // price_minor is integer minor units; anything past 1e15 minor
   // (1e13 major) is junk and would overflow the average into
   // an "Infinity" label.
@@ -664,9 +665,9 @@ export function priceBadge(priceMinor, sampleMinor) {
   }
   const p25 = prices[Math.floor(prices.length / 4)];
   const p75 = prices[Math.floor((3 * prices.length) / 4)];
-  const avgMajor = Math.round(
-    prices.reduce((sum, p) => sum + p, 0) / prices.length / 100,
-  );
+  const avgMajor = Math.round(minorToMajor(
+    prices.reduce((sum, p) => sum + p, 0) / prices.length,
+    currency ?? 'SAR') ?? 0);
   const avgText = avgMajor.toLocaleString('en-US');
   if (priceMinor < p25) {
     return {

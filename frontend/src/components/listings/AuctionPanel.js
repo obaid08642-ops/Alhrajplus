@@ -1,4 +1,4 @@
-import { currencyLabelFor } from "../../lib/currency";
+import { currencyLabelFor, majorToMinor, minorToMajor } from "../../lib/currency";
 import { useEffect, useState } from "react";
 import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, Wifi, WifiOff, BadgeCheck, Flag, Ban, RotateCcw } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
@@ -7,14 +7,15 @@ import { useAuctionLive } from "@/hooks/useAuctionLive";
 import { confirmDialog } from "@/lib/appDialog";
 import { REPORT_REASONS, REPORT_REASON_LABELS, normalizeReportReason } from "@/lib/reportReasons";
 
-// New server contract prices in minor units (*_minor, x100) with major
-// aliases (starting_bid/current_bid/min_increment/buy_now_price); the UI
-// works in major units. Alias wins, else minor / 100.
-const majorOf = (alias, minor) => {
+// Server prices in true ISO minor units (*_minor; x1000 for
+// KWD/BHD/OMR) with major aliases; the UI works in major units.
+// Alias wins, else minor converted at the listing currency scale.
+const majorOf = (alias, minor, currency) => {
     const a = Number(alias);
     if (Number.isFinite(a) && a > 0) return a;
     const m = Number(minor);
-    return Number.isFinite(m) && m > 0 ? m / 100 : 0;
+    return Number.isFinite(m) && m > 0
+        ? (minorToMajor(m, currency) ?? m / 100) : 0;
 };
 // Unique per attempt: a retry after an error is a new attempt with a
 // fresh id (the server dedupes bids/buy-now on this id).
@@ -53,16 +54,16 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     const [reportDetails, setReportDetails] = useState("");
 
     const currency = currencyLabelFor(listing);
-    const starting = majorOf(state.starting_bid, state.start_price_minor)
+    const starting = majorOf(state.starting_bid, state.start_price_minor, listing.currency_code || listing.country_code)
         || Number(listing.price) || 0;
-    const stateCurrent = majorOf(state.current_bid, state.current_price_minor);
+    const stateCurrent = majorOf(state.current_bid, state.current_price_minor, listing.currency_code || listing.country_code);
     const topAmount = Number(live.topBid?.amount) || Number(bids[0]?.amount)
         || ((state.bid_count || bids.length) > 0 ? stateCurrent : 0) || 0;
     const current = topAmount || starting;
     const bidCount = live.bidCount || state.bid_count || bids.length;
-    const minIncrement = majorOf(state.min_increment, state.min_increment_minor) || 1;
+    const minIncrement = majorOf(state.min_increment, state.min_increment_minor, listing.currency_code || listing.country_code) || 1;
     const minRequired = current + minIncrement;
-    const buyNow = majorOf(state.buy_now_price, state.buy_now_price_minor);
+    const buyNow = majorOf(state.buy_now_price, state.buy_now_price_minor, listing.currency_code || listing.country_code);
     const endAt = relistedEndAt || live.auctionEndAt || state.auction_end_at
         || (Number(state.ends_at) > 0 ? new Date(Number(state.ends_at)).toISOString() : null)
         || listing.auction_end_at || listing.custom_fields?.end_time;
@@ -99,7 +100,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
         }
         setErr(""); setNotice(""); setBusy(true);
         try {
-            await api.post(`/auctions/${listing.id}/bid`, { amount_minor: Math.round(val * 100), client_bid_id: newClientBidId() });
+            await api.post(`/auctions/${listing.id}/bid`, { amount_minor: majorToMinor(val, listing.currency_code || listing.country_code), client_bid_id: newClientBidId() });
             setAmount("");
             setNotice(tr("تم إيداع مزايدتك — أنت الأعلى الآن"));
         } catch (e2) {
@@ -139,9 +140,9 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
         if (!await confirmDialog(tr("سيتم إعادة نشر الإعلان في أعلى القائمة. متابعة؟"))) return;
         const endsAt = Date.now() + 7 * 24 * 3600 * 1000;
         const terms = {
-            start_price_minor: Math.round(starting * 100),
-            min_increment_minor: Math.round(minIncrement * 100),
-            ...(buyNow > 0 ? { buy_now_price_minor: Math.round(buyNow * 100) } : {}),
+            start_price_minor: majorToMinor(starting, listing.currency_code || listing.country_code),
+            min_increment_minor: majorToMinor(minIncrement, listing.currency_code || listing.country_code),
+            ...(buyNow > 0 ? { buy_now_price_minor: majorToMinor(buyNow, listing.currency_code || listing.country_code) } : {}),
             ends_at: endsAt,
         };
         setErr(""); setNotice(""); setBusy(true);

@@ -291,3 +291,9 @@ export declare function hasRiskHoldFlag(
   flagsJson: unknown): boolean;
 export declare function statusAfterRiskHold(
   status: string, held: boolean): string;
+export declare const SYSTEM_ATTRS_KEYS: ReadonlySet<string>;
+export declare function validateAttrsAgainstSchema(
+  fields: unknown, attrs: unknown, subcategory: unknown,
+): { ok: boolean; errors: string[] };
+export declare function schemaFieldsOf(
+  attrsSchemaJson: unknown): Array<Record<string, unknown>>;

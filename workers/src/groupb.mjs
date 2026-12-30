@@ -11,6 +11,8 @@
 // - S06: no boost/featured state exists; visibility is relevance/
 //   recency only and boost routes answer 410 (no-payments.ts).
 
+import { majorToMinor, minorToMajor } from './currency.mjs';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Malformed-input hardening (2026-12-22 watch slice): strict types only.
@@ -51,9 +53,15 @@ export const iso = (ms) => {
   const t = ts(ms);
   return t === null ? null : new Date(t).toISOString();
 };
-export const majorFromMinor = (minor) =>
+// ISO scale (S17): currency/country decides 2 vs 3 digits.
+// Callers in routes always pass it; the bare default exists only
+// for legacy unit callers and assumes a two-digit currency.
+export const majorFromMinor = (minor, currency) =>
   typeof minor === 'number' && Number.isFinite(minor)
-    ? Math.round(minor) / 100 : null;
+    ? minorToMajor(Math.round(minor), currency ?? 'SAR') : null;
+const minorFromMajor = (major, currency) =>
+  typeof major === 'number' && Number.isFinite(major)
+    ? majorToMinor(major, currency ?? 'SAR') : null;
 // Strict Y-M-D calendar check: Date.parse rolls 2024-02-30 into March.
 const realDatePart = (text) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
@@ -562,7 +570,7 @@ function validateMovingInputImpl(body, nowMs) {
   };
 }
 
-function movingLabelImpl(row, priceMinor, nowMs) {
+function movingLabelImpl(row, priceMinor, nowMs, currency) {
   if (!isObj(row)) return null;
   const start = ts(row.started_at); const deadline = ts(row.deadline);
   const now = ts(nowMs);
@@ -584,8 +592,8 @@ function movingLabelImpl(row, priceMinor, nowMs) {
   };
   if (typeof priceMinor === 'number' && Number.isFinite(priceMinor) &&
       priceMinor > 0) {
-    label.effective_price =
-      Math.round(majorFromMinor(priceMinor) * (1 - pct / 100) * 100) / 100;
+    const eff = majorFromMinor(priceMinor, currency) * (1 - pct / 100);
+    label.effective_price = Math.round(eff * 1000) / 1000;
   }
   return label;
 }
@@ -667,7 +675,7 @@ function validatePossessionCompleteInputImpl(body) {
 // Price-drop schedule (legacy novel_features: pct 1..30 int, interval
 // 1..30d, floor below current price; floor is owner-only).
 // ---------------------------------------------------------------------------
-function validatePriceDropInputImpl(body, currentPriceMinor) {
+function validatePriceDropInputImpl(body, currentPriceMinor, currency) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const pct = body.pct;
@@ -678,7 +686,7 @@ function validatePriceDropInputImpl(body, currentPriceMinor) {
       interval < 1 || interval > 30) errors.push('interval_days');
   const floor = body.floor_price;
   if (typeof floor !== 'number' || !Number.isFinite(floor) || floor <= 0 ||
-      floor > 1e12 || Math.round(floor * 100) < 1) {
+      floor > 1e12 || (minorFromMajor(floor, currency) ?? 0) < 1) {
     errors.push('floor_price');
   }
   if (errors.length === 0) {
@@ -686,7 +694,7 @@ function validatePriceDropInputImpl(body, currentPriceMinor) {
         !Number.isFinite(currentPriceMinor) || currentPriceMinor <= 0) {
       return { ok: false, errors: ['price_drop_no_price'], value: {} };
     }
-    if (Math.round(floor * 100) >= currentPriceMinor) {
+    if ((minorFromMajor(floor, currency) ?? 0) >= currentPriceMinor) {
       return { ok: false, errors: ['price_drop_floor_range'], value: {} };
     }
   }
@@ -695,8 +703,7 @@ function validatePriceDropInputImpl(body, currentPriceMinor) {
     value: {
       pct: Number.isInteger(pct) ? pct : null,
       interval_days: Number.isInteger(interval) ? interval : null,
-      floor_price_minor: typeof floor === 'number'
-        ? Math.round(floor * 100) : null,
+      floor_price_minor: minorFromMajor(floor, currency),
       country_code: country(body.country_code),
     },
   };
@@ -882,7 +889,7 @@ function validateReserveInputImpl(body) {
   };
 }
 
-function validateTradeInInputImpl(body) {
+function validateTradeInInputImpl(body, currency) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const value = body.trade_in_value;
@@ -901,8 +908,7 @@ function validateTradeInInputImpl(body) {
   return {
     ok: errors.length === 0, errors,
     value: {
-      trade_in_value_minor: typeof value === 'number'
-        ? Math.round(value * 100) : null,
+      trade_in_value_minor: minorFromMajor(value, currency),
       trade_in_title: title,
       message: typeof message === 'string' ? message : '',
       country_code: country(body.country_code),
@@ -911,7 +917,7 @@ function validateTradeInInputImpl(body) {
 }
 
 /** Estimated difference from declared numbers only (legacy label). */
-function tradeInDifferenceImpl(listingPriceMinor, tradeInValueMinor) {
+function tradeInDifferenceImpl(listingPriceMinor, tradeInValueMinor, currency) {
   if (typeof listingPriceMinor !== 'number' ||
       !Number.isFinite(listingPriceMinor) || listingPriceMinor <= 0 ||
       typeof tradeInValueMinor !== 'number' ||
@@ -919,10 +925,10 @@ function tradeInDifferenceImpl(listingPriceMinor, tradeInValueMinor) {
     return null;
   }
   return {
-    listing_price: majorFromMinor(listingPriceMinor),
-    trade_in_value_declared: majorFromMinor(tradeInValueMinor),
+    listing_price: majorFromMinor(listingPriceMinor, currency),
+    trade_in_value_declared: majorFromMinor(tradeInValueMinor, currency),
     estimated_difference:
-      majorFromMinor(listingPriceMinor - tradeInValueMinor),
+      majorFromMinor(listingPriceMinor - tradeInValueMinor, currency),
     label: 'فرق تقديري: قيمة الاستبدال كما صرّحت بها، ' +
       'والتقييم النهائي عند المعرض بعد المعاينة',
   };

@@ -731,7 +731,7 @@ async function reconfirmDueRoute(
       prompted_at: iso(row.reconfirm_prompted_at),
       grace_ends_at: row.reconfirm_prompted_at === null ? null
         : iso(row.reconfirm_prompted_at + RECONFIRM_GRACE_DAYS * DAY_MS),
-      price: majorFromMinor(row.price_minor),
+      price: majorFromMinor(row.price_minor, row.currency_code),
       currency_code: row.currency_code, category: row.category_slug,
     }];
   });
@@ -971,9 +971,15 @@ async function createShareRoute(
     }
     return internalError();
   }
+  const shareRow = await loadListing(
+    actor.db, actor.user.country_code, id);
+  const cc = actor.user.country_code.toLowerCase();
+  const key = shareRow?.slug ?? id;
   return jsonNoStore({
     share: publicShare(share),
-    url: `/listing/${id}?share=${share.id}`,
+    url: `/${cc}/listings/${encodeURIComponent(key)}` +
+      `?share=${share.id}`,
+    canonical_url: `/${cc}/listings/${encodeURIComponent(key)}`,
   });
 }
 
@@ -1134,7 +1140,8 @@ async function carTimelineGetRoute(
         return {
           listing_id: sibling.id,
           created_at: iso(sibling.created_at),
-          price: majorFromMinor(sibling.price_minor),
+          price: majorFromMinor(sibling.price_minor,
+            sibling.currency_code),
           odometer_km: typeof km === 'number' ? km : null,
           status: sibling.status,
         };
@@ -1200,7 +1207,7 @@ async function movingModePutRoute(
     label: movingLabel(
       { started_at: now, deadline: value.deadline,
         max_discount_pct: value.max_discount_pct },
-      row.price_minor, now),
+      row.price_minor, now, row.currency_code),
   });
 }
 
@@ -1228,7 +1235,8 @@ async function movingModeGetRoute(
     ? { started_at: startedAt, deadline, max_discount_pct: pct } : null;
   return jsonNoStore({
     listing_id: id,
-    label: mode ? movingLabel(mode, row.price_minor, now) : null,
+    label: mode ? movingLabel(mode, row.price_minor, now,
+        row.currency_code) : null,
   });
 }
 
@@ -1526,7 +1534,8 @@ async function priceDropPutRoute(
     return errorJson(409, 'price_drop_not_applicable',
       'price_drop_not_applicable');
   }
-  const { ok, errors, value } = validatePriceDropInput(body, row.price_minor);
+  const { ok, errors, value } = validatePriceDropInput(
+    body, row.price_minor, row.currency_code);
   if (!ok || value.pct === null || value.interval_days === null ||
       value.floor_price_minor === null || value.floor_price_minor < 1) {
     return validationError(errors.length ? errors : ['floor_price']);
@@ -2001,7 +2010,12 @@ async function tradeInRoute(
   if ('error' in actor) return actor.error;
   const body = await requiredBody(request, actor);
   if (body instanceof Response) return body;
-  const { ok, errors, value } = validateTradeInInput(body);
+  const country = actor.user.country_code;
+  const now = Date.now();
+  const row = await loadListing(actor.db, country, id);
+  if (!row || !isPublic(row, now)) return listingNotFound();
+  const { ok, errors, value } = validateTradeInInput(
+    body, row.currency_code);
   if (!ok || value.trade_in_value_minor === null) {
     return validationError(errors.length ? errors : ['trade_in']);
   }
@@ -2015,17 +2029,14 @@ async function tradeInRoute(
       body.trade_in_value > 0 && value.trade_in_value_minor === 0) {
     return validationError(['trade_in_value']);
   }
-  const country = actor.user.country_code;
-  const now = Date.now();
-  const row = await loadListing(actor.db, country, id);
-  if (!row || !isPublic(row, now)) return listingNotFound();
   if (row.seller_id === actor.user.id) {
     return errorJson(400, 'trade_in_own_listing', 'trade_in_own_listing');
   }
   if (await blockedBetween(actor.db, actor.user.id, row.seller_id, country)) {
     return errorJson(403, 'interaction_blocked', 'interaction_blocked');
   }
-  const diff = tradeInDifference(row.price_minor, value.trade_in_value_minor);
+  const diff = tradeInDifference(row.price_minor,
+    value.trade_in_value_minor, row.currency_code);
   if (!diff || row.price_minor === null) {
     return validationError(['listing_price']);
   }

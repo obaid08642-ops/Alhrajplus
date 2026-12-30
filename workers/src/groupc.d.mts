@@ -92,7 +92,7 @@ export declare function responseTimeSummary(samples: number[]): {
 
 export declare function priceBadge(
   priceMinor: number | null,
-  sampleMinor: number[],
+  sampleMinor: number[], currency?: string | null,
 ): Record<string, unknown>;
 
 export declare const TRANSLATE_LANGS: readonly string[];

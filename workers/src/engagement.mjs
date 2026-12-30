@@ -5,6 +5,7 @@
 // key, stamped from the account row / resolved browse country, never
 // trusted from the client body.
 import { normalizeArabic } from './logic.mjs';
+import { majorToMinor } from './currency.mjs';
 import { detectContentFlags } from './content-flags.mjs';
 
 export const COMMENT_MAX_LENGTH = 2000;
@@ -177,12 +178,21 @@ function validateTextBody(body, field, maxLength) {
 
 export function validateCommentInput(body) {
   try {
-    const text = validateTextBody(body, 'body', COMMENT_MAX_LENGTH);
+    // S17 contract repair: web/mobile send {text, client_comment_id};
+    // the canonical names are {body, client_id}. Accept both, with
+    // the canonical name winning when both are present.
+    const aliased = isPlainObject(body)
+      ? { ...body,
+          body: own(body, 'body') ?? own(body, 'text'),
+          client_id: own(body, 'client_id') ??
+            own(body, 'client_comment_id') }
+      : body;
+    const text = validateTextBody(aliased, 'body', COMMENT_MAX_LENGTH);
     if (!text.ok) return text;
-    const clientId = parseClientId(own(body, 'client_id'));
+    const clientId = parseClientId(own(aliased, 'client_id'));
     if (clientId === null) return { ok: false, errors: ['client_id_invalid'] };
     let parentId = null;
-    const rawParent = own(body, 'parent_id');
+    const rawParent = own(aliased, 'parent_id');
     if (rawParent !== undefined && rawParent !== null && rawParent !== '') {
       if (!isValidId(rawParent)) {
         return { ok: false, errors: ['parent_id_invalid'] };
@@ -485,16 +495,16 @@ export function savedFiltersSignature(filters) {
     return '|f:' + encodeURIComponent(JSON.stringify(canonical));
   } catch { return ''; }
 }
-function legacyMajorPrice(raw, field, errors) {
+function legacyMajorPrice(raw, field, errors, country) {
   if (raw === undefined || raw === null || raw === '') return null;
   const n = typeof raw === 'number' ? raw
-    : typeof raw === 'string' && /^\d{1,12}(\.\d{1,2})?$/.test(raw.trim())
+    : typeof raw === 'string' && /^\d{1,12}(\.\d{1,3})?$/.test(raw.trim())
       ? Number(raw) : NaN;
   if (!Number.isFinite(n) || n < 0 || n > 1e10) {
     errors.push(`${field}_invalid`);
     return null;
   }
-  return Math.round(n * 100);
+  return majorToMinor(n, country ?? 'SAR');
 }
 function legacySlug(raw, field, errors) {
   if (raw === undefined || raw === null || raw === '') return null;
@@ -513,7 +523,7 @@ function legacySlug(raw, field, errors) {
  *  category / city / price bound must be present (an empty saved search
  *  is a whole-country firehose, not a search). An invisible-only or
  *  punctuation-only q is not a search. */
-export function validateSavedSearchInput(body) {
+export function validateSavedSearchInput(body, country) {
   try {
     if (!isPlainObject(body)) return { ok: false, errors: ['body_invalid'] };
     const errors = [];
@@ -580,8 +590,8 @@ export function validateSavedSearchInput(body) {
     }
     let minPrice = optionalPrice(own(body, 'min_price_minor'), 'min_price_minor', errors);
     let maxPrice = optionalPrice(own(body, 'max_price_minor'), 'max_price_minor', errors);
-    const legacyMin = legacyMajorPrice(own(body, 'min_price'), 'min_price', errors);
-    const legacyMax = legacyMajorPrice(own(body, 'max_price'), 'max_price', errors);
+    const legacyMin = legacyMajorPrice(own(body, 'min_price'), 'min_price', errors, country);
+    const legacyMax = legacyMajorPrice(own(body, 'max_price'), 'max_price', errors, country);
     if (legacyMin !== null) {
       if (minPrice !== null && minPrice !== legacyMin) {
         errors.push('min_price_conflict');

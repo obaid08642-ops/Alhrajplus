@@ -35,6 +35,11 @@ import {
   tokenize,
 } from './logic.mjs';
 import { publicListing, statusAfterEdit, type ListingDbRow } from './listings.mjs';
+import {
+  linkListingMedia, platformMediaKey, runPublishPipeline,
+  validateListingMediaRefs,
+} from './listings-routes.ts';
+import { majorToMinor, minorToMajor } from './currency.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import { economyGate } from './no-payments.ts';
 import {
@@ -533,7 +538,7 @@ async function previewAutoReply(request: Request, env: Env): Promise<Response> {
     }
     sample = {
       title: row.title,
-      price: row.price_minor === null ? null : row.price_minor / 100,
+      price: minorToMajor(row.price_minor, actor.user.country_code),
       city: row.city_name ?? '',
     };
   }
@@ -552,7 +557,7 @@ interface ResolvedBulkRow extends BulkRow {
 }
 
 async function prepareBulkRows(
-  actor: Actor, body: Record<string, unknown>,
+  env: Env, actor: Actor, body: Record<string, unknown>,
 ): Promise<{ rows: ResolvedBulkRow[]; preview: ReturnType<typeof bulkPreview> } | { error: Response }> {
   const feed = parseBulkFeed(body);
   if ('error' in feed) return { error: errorJson(400, feed.error, feed.error) };
@@ -631,6 +636,12 @@ async function prepareBulkRows(
         if (!cityId) errors.push('city_not_in_country');
       }
     }
+    // S17: bulk images are platform media only, flagged in
+    // preview exactly as commit will enforce.
+    if (row.action === 'upsert' && row.images.some(
+        (u) => platformMediaKey(env, u, country) === null)) {
+      errors.push('external_media_url');
+    }
     const existing = existingByExternal.get(row.external_id) ?? null;
     return {
       ...row,
@@ -657,7 +668,7 @@ async function bulkImportPreview(request: Request, env: Env): Promise<Response> 
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
   const guard = countryGuardBody(actor, body);
   if (guard) return guard;
-  const prepared = await prepareBulkRows(actor, body);
+  const prepared = await prepareBulkRows(env, actor, body);
   if ('error' in prepared) return prepared.error;
   const rows = prepared.rows;
   return jsonNoStore({
@@ -687,7 +698,7 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
   const guard = countryGuardBody(actor, body);
   if (guard) return guard;
-  const prepared = await prepareBulkRows(actor, body);
+  const prepared = await prepareBulkRows(env, actor, body);
   if ('error' in prepared) return prepared.error;
   const country = actor.user.country_code;
   const currencyRow = await actor.db.prepare(
@@ -718,6 +729,17 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
     }
     const now = Date.now();
     try {
+      if (row.action === 'upsert' && row.images.length > 0) {
+        const mediaError = await validateListingMediaRefs(
+          env, actor.db, { country, sellerId: actor.user.id,
+            refs: row.images.map((url) => ({ url, kind: 'image' })) });
+        if (mediaError) {
+          entry.status = 'invalid';
+          entry.errors = ['external_media_url'];
+          results.push(entry);
+          continue;
+        }
+      }
       if (row.action === 'delete') {
         if (!row.existing_listing_id) {
           entry.status = 'not_found';
@@ -762,7 +784,7 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
         ).bind(
           row.title, row.description,
           normalizeArabic(row.title), normalizeArabic(row.description),
-          row.price === null ? null : Math.round(row.price * 100),
+          majorToMinor(row.price, currencyRow.currency_code),
           row.price === null ? 'on_request' : 'fixed',
           row.category_id, row.city_id, row.region_id, JSON.stringify(attrs),
           nextStatus, now, row.existing_listing_id, actor.user.id, country,
@@ -775,6 +797,20 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
         entry.status = 'updated';
         entry.listing_id = row.existing_listing_id;
         entry.moderation = nextStatus;
+        await linkListingMedia(env, actor.db, {
+          listingId: row.existing_listing_id, country,
+          sellerId: actor.user.id,
+          refs: row.images.map((url) => ({ url, kind: 'image' })) });
+        if (nextStatus === 'pending_review') {
+          const piped = await runPublishPipeline(env, actor.db, {
+            id: row.existing_listing_id, country,
+            sellerId: actor.user.id, title: row.title,
+            description: row.description, status: nextStatus,
+            riskLevel: null, flagsJson: null,
+            contentChecked: contentWords.checked,
+            priorFlagsJson: null });
+          entry.moderation = piped.status;
+        }
         // A live listing edited back into moderation leaves public
         // view; ping its canonical URL like the single-edit route.
         if (row.existing_status === 'active' && nextStatus !== 'active') {
@@ -799,7 +835,7 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
           id, country, actor.user.id, row.category_id, row.city_id, row.region_id, slug,
           row.title, row.description,
           normalizeArabic(row.title), normalizeArabic(row.description),
-          row.price === null ? null : Math.round(row.price * 100),
+          majorToMinor(row.price, currencyRow.currency_code),
           currencyRow.currency_code,
           row.price === null ? 'on_request' : 'fixed',
           'pending_review', JSON.stringify(attrs), now,
@@ -814,6 +850,17 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
         entry.status = 'created';
         entry.listing_id = id;
         entry.moderation = 'pending_review';
+        // S17 unified pipeline for bulk-created rows too.
+        await linkListingMedia(env, actor.db, {
+          listingId: id, country, sellerId: actor.user.id,
+          refs: row.images.map((url) => ({ url, kind: 'image' })) });
+        const piped = await runPublishPipeline(env, actor.db, {
+          id, country, sellerId: actor.user.id, title: row.title,
+          description: row.description, status: 'pending_review',
+          riskLevel: null, flagsJson: null,
+          contentChecked: contentWords.checked,
+          priorFlagsJson: null });
+        entry.moderation = piped.status;
       }
     } catch {
       entry.status = 'rejected';
@@ -1567,7 +1614,8 @@ async function aiPriceBadge(
     return internalError();
   }
   return json(
-    priceBadge(subject.price_minor, results.map((r) => r.price_minor)),
+    priceBadge(subject.price_minor,
+      results.map((r) => r.price_minor), marketCurrency),
     200, headers,
   );
 }

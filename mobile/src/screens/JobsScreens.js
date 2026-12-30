@@ -7,6 +7,7 @@ import { useCountry } from "../CountryContext";
 import { useAuth } from "../AuthContext";
 import { APPLICATION_STATUS } from "../components/JobSectionsMobile";
 import PriceDisplay from "../components/PriceDisplay";
+import EmployerProfilePanelMobile from "../components/EmployerProfilePanelMobile";
 import { thumbUrl } from "../imageUrl";
 import { applicationPageParams, applicationPageState, appendUniqueById } from "../cursorPaging";
 function field(obj, key) {
@@ -240,6 +241,7 @@ export function MyApplicationsScreen(props) {
                     ? t("راجع الطلبات وحدّث حالتها — يصل المتقدم إشعار بكل تغيير")
                     : t("تابع حالة طلباتك خطوة بخطوة")}
             </Text>
+            {tab === "inbox" && <EmployerProfilePanelMobile />}
             {!!error && <Text accessibilityLiveRegion="polite" style={styles.errorText}>{textOf(error, 500)}</Text>}
             {!loading && rows.length === 0 && (
                 <Text style={styles.empty}>

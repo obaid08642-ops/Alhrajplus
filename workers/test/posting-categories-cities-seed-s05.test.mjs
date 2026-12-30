@@ -189,7 +189,13 @@ test('publish with subcategory + required fields succeeds in EG and SA', async (
       body: JSON.stringify({
         title: 'سيارة للبيع بحالة ممتازة', description: 'وصف كامل للسيارة',
         category_id: sub.id, city_id: city.id, price_minor: 50000000,
-        attrs: { brand: 'toyota', year: 2022 },
+        // S17: server enforces every required schema field, so the
+        // fixture carries the full required set, not brand/year only.
+        attrs: {
+          brand: 'toyota', model: 'camry', year: 2022,
+          transmission: 'automatic', fuel_type: 'petrol',
+          condition: 'good', seller_type: 'individual',
+        },
       }),
     }), env);
     assert.equal(res.status, 201, `${cc} publish`);

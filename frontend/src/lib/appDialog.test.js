@@ -1,4 +1,4 @@
-import { confirmDialog, promptDialog } from "./appDialog";
+import { choiceDialog, confirmDialog, promptDialog } from "./appDialog";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -46,5 +46,40 @@ describe("appDialog (window.confirm/prompt replacement)", () => {
       .toContain("<img src=x onerror=alert(1)>");
     document.querySelector('[data-testid="app-dialog-cancel"]').click();
     await expect(p).resolves.toBe(false);
+  });
+
+  test("S17 choiceDialog: named choices only; cancel/Escape/outside = null", async () => {
+    const choices = [
+      { value: "sold", label: "Sold", primary: true },
+      { value: "delete", label: "Delete", danger: true },
+      { value: "cancel", label: "Cancel" },
+    ];
+    let p = choiceDialog("What do you want to do?", choices);
+    await tick();
+    document.querySelector('[data-testid="app-dialog-choice-sold"]').click();
+    await expect(p).resolves.toBe("sold");
+
+    p = choiceDialog("What do you want to do?", choices);
+    await tick();
+    document.querySelector('[data-testid="app-dialog-choice-delete"]').click();
+    await expect(p).resolves.toBe("delete");
+
+    // The explicit cancel choice resolves its own value; callers
+    // treat it (and null) as "send nothing".
+    p = choiceDialog("What do you want to do?", choices);
+    await tick();
+    document.querySelector('[data-testid="app-dialog-choice-cancel"]').click();
+    await expect(p).resolves.toBe("cancel");
+
+    p = choiceDialog("What do you want to do?", choices);
+    await tick();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await expect(p).resolves.toBeNull();
+
+    p = choiceDialog("What do you want to do?", choices);
+    await tick();
+    const overlay = document.querySelector('[data-testid="app-dialog-overlay"]');
+    overlay.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    await expect(p).resolves.toBeNull();
   });
 });

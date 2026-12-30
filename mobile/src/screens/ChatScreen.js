@@ -1414,13 +1414,16 @@ function ChatThread({
     if (!asset) return;
     setPendingImage(null);
     try {
-      // Media compression wiring: 1600px WebP + thumb via
-      // expo-image-manipulator when installed; honest degraded
-      // fallback to the picker-quality asset until that dependency
-      // lands (never claims compression happened).
+      // S17 EXIF fail-closed (same law as listing photos): if the
+      // on-device re-encode is unavailable/fails, block the send
+      // instead of uploading the original with EXIF/GPS intact.
       const resized = await resizeImageAsset(asset);
-      const uploadUri = resized.ok && resized.main?.uri ? resized.main.uri : asset.uri;
-      const isWebp = resized.ok && resized.main?.uri;
+      if (!resized.ok || !resized.main?.uri) {
+        Alert.alert(t("خطأ"), t("تعذرت معالجة الصورة على الجهاز لحذف بيانات الموقع منها، فتم إيقاف الإرسال حمايةً لخصوصيتك. حدّث التطبيق وحاول مجدداً."));
+        return;
+      }
+      const uploadUri = resized.main.uri;
+      const isWebp = true;
       setUploading(true);
       const out = await uploadSignedUri({
         api, uri: uploadUri, kind: "image", scope: "chat",

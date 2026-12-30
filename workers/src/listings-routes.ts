@@ -59,6 +59,8 @@ import {
   sellerVerificationBlock,
   statusAfterEdit,
   suggestFtsQuery,
+  schemaFieldsOf,
+  validateAttrsAgainstSchema,
   validateListingInput,
   type ListingDbRow,
 } from './listings.mjs';
@@ -82,6 +84,7 @@ import {
 } from './ai-moderation.mjs';
 import { resolveAiProviderKey } from './ai-provider.mjs';
 import { notifyPriceDrop } from './price-drop-sweep.mjs';
+import { minorToMajor } from './currency.mjs';
 import { autoApproveDecision } from './auto-approve.mjs';
 import {
   isDeterministicContentFlag, mergeStoredFlags,
@@ -1854,11 +1857,13 @@ async function computePricePercentileJson(
         const seen = perSeller.get(row.seller_id) ?? 0;
         if (seen >= 3) continue;
         perSeller.set(row.seller_id, seen + 1);
-        prices.push(row.price_minor / 100);
+        prices.push(minorToMajor(row.price_minor,
+          input.currencyCode) ?? 0);
       }
       if (prices.length >= 8) {
         const block = pricePercentileBlock(
-          input.priceMinor / 100, prices, scope,
+          minorToMajor(input.priceMinor, input.currencyCode) ?? 0,
+          prices, scope,
           new Date(input.now).toISOString());
         return block ? JSON.stringify(block) : null;
       }
@@ -2374,7 +2379,7 @@ async function computeRiskSignalsJson(
         }
         draftKeys.push(key);
         const rowDhash = validDhash(
-          (row as Record<string, unknown>).dhash);
+          (row as unknown as Record<string, unknown>).dhash);
         if (rowDhash !== null) subjectDhashes.push(rowDhash);
         // Hashless ready row: key identity observed, bytes
         // unobserved (null entry, partial gate below).
@@ -3428,7 +3433,7 @@ export async function maybeAutoApprove(
   input: { id: string; country: string; sellerId: string;
     status: string; riskLevel: string | null;
     flagsJson: string | null;
-    contentChecked?: boolean;
+    contentChecked?: boolean | undefined;
     ai: { status: string; score: number | null } },
 ): Promise<boolean> {
   try {
@@ -3475,6 +3480,241 @@ export async function maybeAutoApprove(
     }
     return true;
   } catch { return false; }
+}
+
+
+// ---------------------------------------------------------------------------
+// S17 unified publish pipeline: EVERY path that puts a listing in
+// front of moderation -- direct create, direct edit, draft publish
+// (create + edit), owner publish/republish, archive restore, copy --
+// runs the same sequence: admin moderation notice (when held),
+// AI moderation, auto-approve, then IndexNow + saved-search/buy/
+// follow dispatch when the listing ends active. Before S17 the
+// draft path (the one web/mobile actually use) skipped AI and
+// auto-approve entirely, so identical payloads landed differently.
+// ---------------------------------------------------------------------------
+export interface PublishPipelineInput {
+  id: string; country: string; sellerId: string;
+  title: string; description: string;
+  status: string;
+  riskLevel: string | null;
+  flagsJson: string | null;
+  contentChecked?: boolean | undefined;
+  priorFlagsJson?: string | null;
+  notifyAdmins?: boolean;
+}
+export async function runPublishPipeline(
+  env: Env, db: D1Database, input: PublishPipelineInput,
+): Promise<{ status: string; autoApproved: boolean }> {
+  if (input.status === 'pending_review' && input.notifyAdmins !== false) {
+    await notifyAdminsModerationFlagged(env, db, {
+      country: input.country, listingId: input.id, title: input.title,
+      flagsJson: input.flagsJson,
+      priorFlagsJson: input.priorFlagsJson ?? null,
+    });
+  }
+  const ai = await aiModerateListing(env, db, {
+    country: input.country, listingId: input.id,
+    title: input.title, description: input.description,
+  });
+  const autoApproved = await maybeAutoApprove(env, db, {
+    id: input.id, country: input.country, sellerId: input.sellerId,
+    status: input.status, riskLevel: input.riskLevel,
+    flagsJson: input.flagsJson,
+    contentChecked: input.contentChecked, ai,
+  });
+  // Lightweight core-column read (not loadListing's full join):
+  // the pipeline must also run on draft-publish databases that
+  // predate later listing columns.
+  const row = await db.prepare(
+    'SELECT id, country_code, seller_id, category_id, city_id, ' +
+    'title, price_minor, status, slug FROM listings ' +
+    'WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
+  ).bind(input.id, input.country).first<{
+    id: string; country_code: string; seller_id: string;
+    category_id: string; city_id: string; title: string;
+    price_minor: number | null; status: string; slug: string }>()
+    .catch(() => null);
+  const status = row?.status ?? input.status;
+  if (row && status === 'active' && !autoApproved) {
+    // Became/stayed public without auto-approve dispatching:
+    // IndexNow + alert dispatch (stamp-guarded, so a listing that
+    // was already dispatched is a no-op).
+    await indexNowHook(env, db, input.country, row);
+    await dispatchIfActive(env, db, row);
+  } else if (row && input.status === 'pending_review' &&
+      status === 'pending_review') {
+    // Held for review: make sure a previously indexed URL is
+    // recrawled and dropped from the index.
+    await indexNowHook(env, db, input.country, row);
+  }
+  return { status, autoApproved };
+}
+
+/** Server-side category attrs contract (S17): merge parent +
+ *  subcategory schema fields and validate the listing attrs.
+ *  Returns an error Response (422 with field names) or null.
+ *  A category with no schema imposes nothing; a schema that fails
+ *  to load fails closed only when the category row itself is gone
+ *  (validateCategoryCity already proved it exists). */
+export async function validateCategoryAttrs(
+  db: D1Database, country: string, categoryId: string,
+  attrs: Record<string, unknown>,
+): Promise<Response | null> {
+  const cat = await db.prepare(
+    'SELECT id, parent_id, slug, attrs_schema_json FROM categories ' +
+    'WHERE id = ? AND country_code = ? AND is_active = 1',
+  ).bind(categoryId, country).first<{
+    id: string; parent_id: string | null; slug: string;
+    attrs_schema_json: string | null }>();
+  if (!cat || cat.id !== categoryId) {
+    return errorJson(422, 'category_not_in_country',
+      'category_not_in_country', { country });
+  }
+  let fields = schemaFieldsOf(cat.attrs_schema_json);
+  let subcategory: string | null = null;
+  if (cat.parent_id) {
+    subcategory = typeof cat.slug === 'string' ? cat.slug : null;
+    const parent = await db.prepare(
+      'SELECT attrs_schema_json FROM categories ' +
+      'WHERE id = ? AND country_code = ? AND is_active = 1',
+    ).bind(cat.parent_id, country)
+      .first<{ attrs_schema_json: string | null }>();
+    if (parent) {
+      fields = [...schemaFieldsOf(parent.attrs_schema_json), ...fields];
+    }
+  }
+  if (fields.length === 0) return null;
+  const verdict = validateAttrsAgainstSchema(fields, attrs, subcategory);
+  if (verdict.ok) return null;
+  return errorJson(422, 'attrs_invalid', 'attrs_invalid',
+    { errors: verdict.errors });
+}
+
+// ---------------------------------------------------------------------------
+// S17 safe media: listing media must be platform media. A URL is
+// platform media only when it sits under the configured R2 public
+// base AND its key parses as this country's listing-scope key AND
+// a ready media_assets row owned by the seller backs it. Anything
+// else (external hotlink, another seller's media, fabricated key)
+// is rejected at publish/create/edit -- never stored, never
+// hotlinked, never outside moderation/EXIF control. Accepted media
+// is linked (media_assets.listing_id) so delete/archive/retention
+// can account for its bytes.
+// ---------------------------------------------------------------------------
+export interface ListingMediaRef { url: string; kind: string }
+export function collectListingMediaRefs(
+  attrs: Record<string, unknown>,
+  extra?: { images?: unknown; videos?: unknown },
+): ListingMediaRef[] {
+  const refs: ListingMediaRef[] = [];
+  const push = (raw: unknown, kind: string) => {
+    if (Array.isArray(raw)) {
+      for (const u of raw.slice(0, 40)) {
+        if (typeof u === 'string' && u.trim()) {
+          refs.push({ url: u.trim(), kind });
+        }
+      }
+    } else if (typeof raw === 'string' && raw.trim()) {
+      refs.push({ url: raw.trim(), kind });
+    }
+  };
+  push(extra?.images ?? attrs.images, 'image');
+  push(extra?.videos ?? attrs.videos, 'video');
+  push(attrs.model_3d_url, 'document');
+  return refs;
+}
+
+export function platformMediaKey(
+  env: Env, url: string, country: string,
+): string | null {
+  const base = publicBaseUrl(env as unknown as Record<string, unknown>);
+  if (!base || typeof url !== 'string') return null;
+  const clean = url.split(/[?#]/)[0]!;
+  if (!clean.startsWith(base + '/')) return null;
+  let key: string;
+  try {
+    key = clean.slice(base.length + 1).split('/')
+      .map((seg) => decodeURIComponent(seg)).join('/');
+  } catch { return null; }
+  const parsed = parseMediaKey(key, country);
+  if (!parsed || parsed.scope !== 'listing' || parsed.role !== 'main') {
+    return null;
+  }
+  return key;
+}
+
+/** Validate refs and link their media rows to the listing.
+ *  Returns an error Response or null. Linking is idempotent and
+ *  never steals media already linked to another listing of the
+ *  same seller (copy shares rows by reference; retention purge
+ *  reference-counts keys before deleting bytes). */
+export async function linkListingMedia(
+  env: Env, db: D1Database,
+  input: { listingId: string; country: string; sellerId: string;
+    refs: ListingMediaRef[] },
+): Promise<Response | null> {
+  const seen = new Set<string>();
+  for (const ref of input.refs) {
+    if (seen.has(ref.url)) continue;
+    seen.add(ref.url);
+    const key = platformMediaKey(env, ref.url, input.country);
+    if (key === null) {
+      return errorJson(422, 'external_media_url', 'external_media_url',
+        { errors: ['external_media_url'] });
+    }
+    const row = await db.prepare(
+      'SELECT id, owner_id, listing_id, kind, status FROM media_assets ' +
+      'WHERE r2_key = ? AND country_code = ? AND deleted_at IS NULL',
+    ).bind(key, input.country).first<{
+      id: string; owner_id: string; listing_id: string | null;
+      kind: string; status: string }>();
+    if (!row || row.owner_id !== input.sellerId ||
+        row.status !== 'ready' || row.kind !== ref.kind) {
+      return errorJson(422, 'media_not_owned', 'media_not_owned',
+        { errors: ['media_not_owned'] });
+    }
+    if (row.listing_id === null) {
+      await db.prepare(
+        'UPDATE media_assets SET listing_id = ? WHERE id = ? ' +
+        'AND country_code = ? AND listing_id IS NULL',
+      ).bind(input.listingId, row.id, input.country).run();
+    }
+  }
+  return null;
+}
+
+/** Pre-insert variant: validate refs without linking yet (the
+ *  listing row does not exist). Same rejection law. */
+export async function validateListingMediaRefs(
+  env: Env, db: D1Database,
+  input: { country: string; sellerId: string;
+    refs: ListingMediaRef[] },
+): Promise<Response | null> {
+  // listingId placeholder never binds: link only updates rows with
+  // listing_id IS NULL to that id, so validate against a sentinel
+  // would steal the link. Validate read-only instead.
+  const seen = new Set<string>();
+  for (const ref of input.refs) {
+    if (seen.has(ref.url)) continue;
+    seen.add(ref.url);
+    const key = platformMediaKey(env, ref.url, input.country);
+    if (key === null) {
+      return errorJson(422, 'external_media_url', 'external_media_url',
+        { errors: ['external_media_url'] });
+    }
+    const row = await db.prepare(
+      'SELECT id, owner_id, kind, status FROM media_assets ' +
+      'WHERE r2_key = ? AND country_code = ? AND deleted_at IS NULL',
+    ).bind(key, input.country).first<{
+      id: string; owner_id: string; kind: string; status: string }>();
+    if (!row || row.owner_id !== input.sellerId ||
+        row.status !== 'ready' || row.kind !== ref.kind) {
+      return errorJson(422, 'media_not_owned', 'media_not_owned',
+        { errors: ['media_not_owned'] });
+    }
+  }
+  return null;
 }
 
 /** Proactive fraud evaluation on high publish velocity
@@ -3564,12 +3804,23 @@ async function createListing(request: Request, env: Env): Promise<Response> {
   const identifiers = await extractIdentifiers(
     body, isPlainObj(value.attrs) ? value.attrs : {}, {}, false);
   if (identifiers.error) return identifiers.error;
+  // S17: category attrs contract + platform-media-only, enforced
+  // server-side before anything is stored.
+  const attrsError = await validateCategoryAttrs(
+    actor.db, country, value.category_id!, identifiers.attrs);
+  if (attrsError) return attrsError;
+  const mediaRefs = collectListingMediaRefs(identifiers.attrs,
+    { images: body.images, videos: body.videos });
+  const mediaError = await validateListingMediaRefs(env, actor.db, {
+    country, sellerId: actor.user.id, refs: mediaRefs });
+  if (mediaError) return mediaError;
   const now = Date.now();
   // S04: an auction payload must carry valid terms and lands with
   // its auction row in the same batch; malformed terms are a 400,
   // never a silent fixed-price listing.
   const auctionParsed = parseAuctionTerms(
-    body, identifiers.attrs, now, value.price_minor ?? null);
+    body, identifiers.attrs, now, value.price_minor ?? null,
+    countryRow.currency_code);
   if (auctionParsed && 'error' in auctionParsed) {
     return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
   }
@@ -3687,21 +3938,14 @@ async function createListing(request: Request, env: Env): Promise<Response> {
   // an exact-URL duplicate/reuse (backend media_hashes).
   await storeListingUrlHashes(
     actor.db, country, id, body.images, now);
-  if (status === 'pending_review') {
-    await notifyAdminsModerationFlagged(env, actor.db, {
-      country, listingId: id, title: value.title!,
-      flagsJson: createDecision.flagsJson, priorFlagsJson: null,
-    });
-  }
-  const aiCreate = await aiModerateListing(env, actor.db, {
-    country, listingId: id, title: value.title ?? '',
-    description: value.description ?? '',
-  });
-  await maybeAutoApprove(env, actor.db, {
-    id, country, sellerId: actor.user.id, status,
-    riskLevel: riskFields.level,
+  await linkListingMedia(env, actor.db, {
+    listingId: id, country, sellerId: actor.user.id, refs: mediaRefs });
+  await runPublishPipeline(env, actor.db, {
+    id, country, sellerId: actor.user.id,
+    title: value.title ?? '', description: value.description ?? '',
+    status, riskLevel: riskFields.level,
     flagsJson: createDecision.flagsJson,
-    contentChecked: riskFields.contentChecked, ai: aiCreate,
+    contentChecked: riskFields.contentChecked, priorFlagsJson: null,
   });
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
@@ -3824,6 +4068,24 @@ async function editListing(
     await storedIdentifiers(actor.db, id, existing.country_code),
     true);
   if (identifiers.error) return identifiers.error;
+  // S17: attrs contract re-checked when the edit touches attrs or
+  // category (a title-only edit of a legacy listing is not held
+  // hostage to a schema that gained required fields since).
+  if (value.attrs !== undefined || value.category_id !== undefined) {
+    const attrsError = await validateCategoryAttrs(
+      actor.db, existing.country_code, categoryId, identifiers.attrs);
+    if (attrsError) return attrsError;
+  }
+  const mediaRefs = collectListingMediaRefs(identifiers.attrs,
+    { images: body.images, videos: body.videos });
+  const mediaSupplied = Array.isArray(body.images) ||
+    Array.isArray(body.videos) || value.attrs !== undefined;
+  if (mediaSupplied) {
+    const mediaError = await validateListingMediaRefs(env, actor.db, {
+      country: existing.country_code, sellerId: actor.user.id,
+      refs: mediaRefs });
+    if (mediaError) return mediaError;
+  }
   const statusRaw: unknown =
     existing.status === 'draft'
       ? value.draft === false
@@ -3908,41 +4170,28 @@ async function editListing(
       actor.db, existing.country_code, id, body.images, now,
       true);
   }
-  if (status === 'pending_review') {
-    await notifyAdminsModerationFlagged(env, actor.db, {
-      country: existing.country_code, listingId: id, title,
-      flagsJson: editDecision.flagsJson,
-      priorFlagsJson,
-    });
+  if (mediaSupplied) {
+    await linkListingMedia(env, actor.db, {
+      listingId: id, country: existing.country_code,
+      sellerId: actor.user.id, refs: mediaRefs });
   }
-  const aiEdit = await aiModerateListing(env, actor.db, {
-    country: existing.country_code, listingId: id, title,
-    description,
-  });
-  const autoApproved = !['rejected', 'hidden']
-    .includes(existing.status) && await maybeAutoApprove(
-    env, actor.db, {
-      id, country: existing.country_code,
-      sellerId: actor.user.id, status,
-      riskLevel: riskFields.level,
-      flagsJson: editDecision.flagsJson,
-      contentChecked: riskFields.contentChecked, ai: aiEdit,
-    });
+  const pipeline = ['rejected', 'hidden'].includes(existing.status)
+    ? { status, autoApproved: false }
+    : await runPublishPipeline(env, actor.db, {
+        id, country: existing.country_code,
+        sellerId: actor.user.id, title, description, status,
+        riskLevel: riskFields.level,
+        flagsJson: editDecision.flagsJson,
+        contentChecked: riskFields.contentChecked, priorFlagsJson,
+      });
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
-  if (autoApproved || status === 'active' ||
-      existing.status === 'active') {
-    // Became/stayed public, OR was public and this edit held it for
-    // re-moderation: either way the canonical URL changed visibility
-    // and IndexNow must recrawl it (stale-index removal).
+  if (existing.status === 'active' && row.status !== 'active') {
+    // Was public, this edit held it for re-moderation: recrawl so
+    // the stale indexed URL is dropped.
     await indexNowHook(env, actor.db, existing.country_code, row);
   }
-  if (status === 'active' && !autoApproved) {
-    // Edit-reactivation / stayed-active with no stamp yet: the
-    // stamp guard makes this a no-op once dispatched.
-    // (Auto-approve already dispatched inside maybeAutoApprove.)
-    await dispatchIfActive(env, actor.db, row);
-  }
+  void pipeline;
   // Manual price drop (2026-12-29 lane B): favoriters who asked for
   // price alerts were never told -- the template/pref/digest existed
   // with no producer. Only a real >=1% drop on a listing that ends
@@ -3988,7 +4237,310 @@ async function deleteListing(request: Request, env: Env, id: string): Promise<Re
     .run();
   if (changesOf(deleted) === 0) return listingNotFound();
   await indexNowHook(env, actor.db, existing.country_code, existing);
-  return jsonNoStore({ success: true, id, status: 'deleted' });
+  // S17 safe delete: soft delete with a 30-day restore window;
+  // media bytes survive until the retention purge so restore is
+  // whole. The client dialog (sold / delete / cancel) decides
+  // before this is ever called; cancel sends nothing.
+  return jsonNoStore({ success: true, id, status: 'deleted',
+    restore_until: now + LISTING_RESTORE_WINDOW_MS });
+}
+
+// --- S17 archive / restore / copy / retention -------------------------
+export const LISTING_RESTORE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+export const LISTING_EXPIRED_ARCHIVE_MS = 90 * 24 * 60 * 60 * 1000;
+
+const migrationPending = (): Response =>
+  errorJson(503, 'migration_pending', 'migration_pending');
+
+async function archiveListing(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish',
+    `/api/listings/${id}/archive`);
+  if (!isActor(actor)) return actor.error;
+  const existing = await loadOwnedListing(actor, id);
+  if ('error' in existing) return existing.error;
+  const now = Date.now();
+  const effective = existing.status === 'active' &&
+      existing.expires_at !== null && existing.expires_at <= now
+    ? 'expired' : existing.status;
+  let updated: unknown;
+  try {
+    updated = await actor.db.prepare(
+      "UPDATE listings SET status = 'paused', archived_at = ?, " +
+      'archived_from_status = ?, version = version + 1, ' +
+      'updated_at = ? WHERE id = ? AND seller_id = ? ' +
+      'AND deleted_at IS NULL AND archived_at IS NULL',
+    ).bind(now, effective, now, id, actor.user.id).run();
+  } catch { return migrationPending(); }
+  if (changesOf(updated) === 0) {
+    return errorJson(409, 'already_archived', 'already_archived');
+  }
+  if (effective === 'active') {
+    await indexNowHook(env, actor.db, existing.country_code, existing);
+  }
+  const row = await loadListing(actor.db, id);
+  if (!row) return internalError();
+  return jsonNoStore({ ...publicListing(row), status: 'archived',
+    is_archived: true, archived_at: now,
+    archived_from_status: effective });
+}
+
+async function restoreListing(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish',
+    `/api/listings/${id}/restore`);
+  if (!isActor(actor)) return actor.error;
+  const now = Date.now();
+  let raw: Record<string, unknown> | null = null;
+  try {
+    raw = await actor.db.prepare(
+      'SELECT id, country_code, seller_id, title, description, status, ' +
+      'archived_at, archived_from_status, deleted_at, purged_at, ' +
+      'risk_level, moderation_flags_json FROM listings ' +
+      'WHERE id = ? AND seller_id = ? AND country_code = ?',
+    ).bind(id, actor.user.id, actor.user.country_code)
+      .first<Record<string, unknown>>();
+  } catch { return migrationPending(); }
+  if (!raw || raw.id !== id) return listingNotFound();
+  const archivedAt = finiteNum(raw.archived_at);
+  const deletedAt = finiteNum(raw.deleted_at);
+  const from = typeof raw.archived_from_status === 'string'
+    ? raw.archived_from_status : null;
+  let to: string;
+  let pipeline = false;
+  if (deletedAt !== null) {
+    if (raw.purged_at !== null && raw.purged_at !== undefined) {
+      return errorJson(410, 'listing_purged', 'listing_purged');
+    }
+    if (now - deletedAt > LISTING_RESTORE_WINDOW_MS) {
+      return errorJson(410, 'restore_window_expired',
+        'restore_window_expired');
+    }
+    to = 'pending_review';
+    pipeline = true;
+  } else if (archivedAt !== null) {
+    // Sold/paused/rejected/draft restore to exactly that state;
+    // anything that was (or would be) public re-enters moderation
+    // through the unified pipeline instead of silently relisting.
+    if (from !== null &&
+        ['sold', 'paused', 'rejected', 'draft'].includes(from)) {
+      to = from;
+    } else {
+      to = 'pending_review';
+      pipeline = true;
+    }
+  } else {
+    return errorJson(409, 'not_archived', 'not_archived');
+  }
+  const updated = await actor.db.prepare(
+    'UPDATE listings SET status = ?, archived_at = NULL, ' +
+    'archived_from_status = NULL, deleted_at = NULL, ' +
+    'version = version + 1, updated_at = ? WHERE id = ? ' +
+    'AND seller_id = ? AND country_code = ?',
+  ).bind(to, now, id, actor.user.id, actor.user.country_code).run();
+  if (changesOf(updated) === 0) return listingNotFound();
+  if (pipeline) {
+    await runPublishPipeline(env, actor.db, {
+      id, country: actor.user.country_code, sellerId: actor.user.id,
+      title: typeof raw.title === 'string' ? raw.title : '',
+      description: typeof raw.description === 'string'
+        ? raw.description : '',
+      status: 'pending_review',
+      riskLevel: typeof raw.risk_level === 'string'
+        ? raw.risk_level : null,
+      flagsJson: typeof raw.moderation_flags_json === 'string'
+        ? raw.moderation_flags_json : null,
+      contentChecked: true, priorFlagsJson: null,
+    });
+  }
+  const row = await loadListing(actor.db, id);
+  if (!row) return internalError();
+  return jsonNoStore(publicListing(row));
+}
+
+async function copyListing(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish',
+    `/api/listings/${id}/copy`);
+  if (!isActor(actor)) return actor.error;
+  const existing = await loadOwnedListing(actor, id);
+  if ('error' in existing) return existing.error;
+  const now = Date.now();
+  const newId = crypto.randomUUID();
+  const slug = `${(existing.slug ?? 'listing').slice(0, 50)}-` +
+    newId.slice(0, 8);
+  // Copy content, never counters/auction/risk provenance: the copy
+  // is a new listing that re-enters moderation via the pipeline.
+  // Media URLs are shared by reference (r2_key is unique per media
+  // row); retention purge reference-counts keys across listings
+  // before deleting bytes, so purging the original cannot break
+  // the copy.
+  const inserted = await actor.db.prepare(
+    'INSERT INTO listings (id, country_code, seller_id, category_id, ' +
+    'city_id, region_id, district_id, slug, title, description, ' +
+    'title_norm, desc_norm, price_minor, currency_code, price_type, ' +
+    'condition, status, attrs_json, lat, lng, contact_hidden, ' +
+    'show_phone, sort_at, created_at, updated_at, price_updated_at) ' +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, " +
+    "'pending_review', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  ).bind(
+    newId, existing.country_code, actor.user.id, existing.category_id,
+    existing.city_id, existing.region_id ?? null,
+    existing.district_id ?? null, slug, existing.title,
+    existing.description, normalizeArabic(existing.title),
+    normalizeArabic(existing.description), existing.price_minor,
+    existing.currency_code, existing.price_type,
+    existing.condition ?? null, existing.attrs_json,
+    existing.lat ?? null, existing.lng ?? null,
+    existing.contact_hidden ?? 0, existing.show_phone ?? 1,
+    now, now, now, now,
+  ).run();
+  if (changesOf(inserted) === 0) return internalError();
+  await runPublishPipeline(env, actor.db, {
+    id: newId, country: existing.country_code,
+    sellerId: actor.user.id, title: existing.title,
+    description: existing.description, status: 'pending_review',
+    riskLevel: null, flagsJson: null, contentChecked: false,
+    priorFlagsJson: null,
+  });
+  const row = await loadListing(actor.db, newId);
+  if (!row) return internalError();
+  return jsonNoStore({ ...publicListing(row), copied_from: id }, 201);
+}
+
+/** Retention sweep (S17), cron-driven, bounded per call:
+ *  - expired listings archive after 90 days (owner can restore/
+ *    copy; media kept);
+ *  - deleted listings purge after the 30-day restore window:
+ *    linked media bytes are deleted from R2 (reference-counted
+ *    across listings sharing a key via copy), media rows are
+ *    tombstoned, and listing content is cleared. Without an R2
+ *    binding, listings with media are NOT stamped purged -- bytes
+ *    remaining is reported, never faked as deleted. */
+export async function sweepListingRetention(
+  env: Env, db: D1Database, now = Date.now(),
+): Promise<{ archived: number; purged: number;
+  mediaBytesDeleted: number; blockedNoR2: number }> {
+  const counts = { archived: 0, purged: 0, mediaBytesDeleted: 0,
+    blockedNoR2: 0 };
+  try {
+    const archived = await db.prepare(
+      "UPDATE listings SET status = 'paused', archived_at = ?, " +
+      "archived_from_status = 'expired', updated_at = ? " +
+      'WHERE id IN (SELECT id FROM listings ' +
+      "WHERE status = 'expired' AND archived_at IS NULL " +
+      'AND deleted_at IS NULL AND expires_at IS NOT NULL ' +
+      'AND expires_at < ? ORDER BY expires_at ASC LIMIT 200)',
+    ).bind(now, now, now - LISTING_EXPIRED_ARCHIVE_MS).run();
+    counts.archived = changesOf(archived);
+  } catch { return counts; }
+  let doomed: Array<{ id: string; country_code: string }> = [];
+  try {
+    const found = await db.prepare(
+      'SELECT id, country_code FROM listings ' +
+      "WHERE status = 'deleted' AND purged_at IS NULL " +
+      'AND deleted_at IS NOT NULL AND deleted_at < ? ' +
+      'ORDER BY deleted_at ASC LIMIT 100',
+    ).bind(now - LISTING_RESTORE_WINDOW_MS)
+      .all<{ id: string; country_code: string }>();
+    doomed = safeRows<{ id: string; country_code: string }>(found?.results)
+      .filter((r) => isPlainObj(r) && cleanId(r.id) !== null &&
+        typeof r.country_code === 'string' &&
+        COUNTRY_RE.test(r.country_code));
+  } catch { return counts; }
+  const bucket = (env as unknown as Record<string, unknown>).MEDIA as
+    { delete?: (keys: string[]) => Promise<unknown> } | undefined;
+  for (const listing of doomed) {
+    // Media for this listing = rows linked to it PLUS rows whose
+    // key its attrs reference (a copy shares rows by reference and
+    // may hold no listing_id link of its own).
+    const listingRow = await db.prepare(
+      'SELECT attrs_json FROM listings WHERE id = ? AND country_code = ?',
+    ).bind(listing.id, listing.country_code)
+      .first<{ attrs_json: string }>();
+    let attrs: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(listingRow?.attrs_json ?? '{}');
+      if (isPlainObj(parsed)) attrs = parsed;
+    } catch { attrs = {}; }
+    const refKeys = new Set<string>();
+    for (const ref of collectListingMediaRefs(attrs)) {
+      const key = platformMediaKey(env, ref.url, listing.country_code);
+      if (key) refKeys.add(key);
+    }
+    const refKeyList = [...refKeys].slice(0, 64);
+    const media = await db.prepare(
+      'SELECT id, r2_key, thumb_r2_key, listing_id FROM media_assets ' +
+      'WHERE country_code = ? AND deleted_at IS NULL ' +
+      'AND (listing_id = ?' +
+      (refKeyList.length
+        ? ` OR r2_key IN (${refKeyList.map(() => '?').join(',')})`
+        : '') +
+      ')',
+    ).bind(listing.country_code, listing.id, ...refKeyList)
+      .all<{ id: string; r2_key: string;
+        thumb_r2_key: string | null; listing_id: string | null }>();
+    const mine = safeRows<{ id: string; r2_key: string; thumb_r2_key: string | null; listing_id: string | null }>(media?.results)
+      .filter((r) => isPlainObj(r) && typeof r.r2_key === 'string')
+      .filter((r) => r.listing_id === listing.id ||
+        refKeys.has(r.r2_key as string));
+    const keysToDelete: string[] = [];
+    const sharedRowIds: string[] = [];
+    const deadRowIds: string[] = [];
+    for (const row of mine) {
+      // Reference count: another live listing (a copy) still
+      // referencing this key in attrs keeps the bytes alive.
+      const refs = await db.prepare(
+        'SELECT COUNT(*) AS n FROM listings WHERE id <> ? ' +
+        'AND country_code = ? AND deleted_at IS NULL ' +
+        'AND attrs_json LIKE ?',
+      ).bind(listing.id, listing.country_code,
+        `%${row.r2_key}%`).first<{ n: number }>();
+      if ((refs?.n ?? 0) === 0) {
+        keysToDelete.push(row.r2_key);
+        if (typeof row.thumb_r2_key === 'string' &&
+            row.thumb_r2_key) keysToDelete.push(row.thumb_r2_key);
+        deadRowIds.push(row.id);
+      } else {
+        sharedRowIds.push(row.id);
+      }
+    }
+    if (keysToDelete.length > 0) {
+      if (!bucket || typeof bucket.delete !== 'function') {
+        counts.blockedNoR2 += 1;
+        continue;
+      }
+      await bucket.delete(keysToDelete);
+      counts.mediaBytesDeleted += keysToDelete.length;
+    }
+    // Tombstone only rows whose bytes actually died. A shared row
+    // stays ready (unlinked) so the surviving copy keeps its media
+    // and its own later purge can still delete the bytes.
+    for (const mediaId of deadRowIds) {
+      await db.prepare(
+        "UPDATE media_assets SET status = 'deleted', deleted_at = ?, " +
+        'listing_id = NULL WHERE id = ? AND country_code = ?',
+      ).bind(now, mediaId, listing.country_code).run();
+    }
+    for (const mediaId of sharedRowIds) {
+      await db.prepare(
+        'UPDATE media_assets SET listing_id = NULL ' +
+        'WHERE id = ? AND country_code = ? AND listing_id = ?',
+      ).bind(mediaId, listing.country_code, listing.id).run();
+    }
+    const purged = await db.prepare(
+      "UPDATE listings SET title = 'deleted-listing', " +
+      "description = '', title_norm = '', desc_norm = '', " +
+      "attrs_json = '{}', price_minor = NULL, lat = NULL, " +
+      'lng = NULL, slug = NULL, purged_at = ?, updated_at = ? ' +
+      'WHERE id = ? AND country_code = ? AND purged_at IS NULL',
+    ).bind(now, now, listing.id, listing.country_code).run();
+    counts.purged += changesOf(purged);
+  }
+  return counts;
 }
 
 // Publish-time IndexNow hook (dynamic import avoids the listings<->
@@ -4096,11 +4648,30 @@ async function ownerAction(
     }
     return errorJson(409, 'version_conflict', 'version_conflict');
   }
-  const row = await loadListing(actor.db, id);
+  let row = await loadListing(actor.db, id);
   if (!row) return internalError();
-  if (to === 'active' && (action === 'publish' || action === 'republish')) {
-    await indexNowHook(env, actor.db, existing.country_code, row);
-    await dispatchIfActive(env, actor.db, row);
+  if (to === 'pending_review' &&
+      (action === 'publish' || action === 'republish' || riskHeld)) {
+    // S17: owner publish/republish enters the same moderation/AI/
+    // auto-approve/index/alert pipeline as create and draft
+    // publish (this branch was dead before: `to` is never 'active'
+    // for publish/republish).
+    const stored = await actor.db.prepare(
+      'SELECT risk_level, moderation_flags_json FROM listings ' +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(id, existing.country_code).first<{
+      risk_level: string | null;
+      moderation_flags_json: string | null }>();
+    await runPublishPipeline(env, actor.db, {
+      id, country: existing.country_code, sellerId: actor.user.id,
+      title: existing.title, description: existing.description,
+      status: 'pending_review',
+      riskLevel: stored?.risk_level ?? null,
+      flagsJson: stored?.moderation_flags_json ?? null,
+      contentChecked: true, priorFlagsJson: null,
+    });
+    row = await loadListing(actor.db, id);
+    if (!row) return internalError();
     return jsonNoStore(publicListing(row));
   }
   // Renew/resume back to active and sold/paused removals also move the
@@ -4324,19 +4895,54 @@ async function myListings(request: Request, env: Env, url: URL): Promise<Respons
   if (cursorRaw !== null && cursor === null) {
     return errorJson(400, 'invalid_cursor', 'invalid_cursor');
   }
-  const binds: unknown[] = [actor.user.id, country];
-  let sql =
-    `SELECT ${LISTING_COLUMNS}, l.moderation_reason, l.moderated_at ` +
-    'FROM listings l JOIN users u ON u.id = l.seller_id ' +
-    'WHERE l.seller_id = ? AND l.country_code = ? AND l.deleted_at IS NULL';
-  if (status) { sql += ' AND l.status = ?'; binds.push(status); }
-  if (cursor !== null) {
-    sql += ' AND (l.sort_at < ? OR (l.sort_at = ? AND l.id < ?))';
-    binds.push(cursor.key, cursor.key, cursor.id);
+  // S17 archive: status=archived lists the archive; every other
+  // view excludes archived listings. Pre-0062 DBs have no
+  // archived_at column: fall back to the unfiltered query rather
+  // than breaking my-listings (archive itself 503s there).
+  const buildMine = (withArchive: boolean) => {
+    const binds: unknown[] = [actor.user.id, country];
+    let sql =
+      `SELECT ${LISTING_COLUMNS}` +
+      (withArchive ? ', l.archived_at, l.deleted_at, l.purged_at' : '') +
+      ', l.moderation_reason, l.moderated_at ' +
+      'FROM listings l JOIN users u ON u.id = l.seller_id ' +
+      'WHERE l.seller_id = ? AND l.country_code = ?';
+    // S17 retention views: status=deleted lists soft-deleted rows
+    // still inside (or past) the restore window so the owner can
+    // restore them; every other view excludes deleted rows.
+    // status=archived lists the archive; other views exclude it.
+    if (status === 'deleted') {
+      sql += ' AND l.deleted_at IS NOT NULL';
+      if (withArchive) sql += ' AND l.purged_at IS NULL';
+    } else {
+      sql += ' AND l.deleted_at IS NULL';
+      if (withArchive) {
+        sql += status === 'archived'
+          ? ' AND l.archived_at IS NOT NULL'
+          : ' AND l.archived_at IS NULL';
+      }
+    }
+    if (status && status !== 'archived' && status !== 'deleted') {
+      sql += ' AND l.status = ?'; binds.push(status);
+    }
+    if (cursor !== null) {
+      sql += ' AND (l.sort_at < ? OR (l.sort_at = ? AND l.id < ?))';
+      binds.push(cursor.key, cursor.key, cursor.id);
+    }
+    sql += ' ORDER BY l.sort_at DESC, l.id DESC LIMIT ?';
+    binds.push(limit + 1);
+    return { sql, binds };
+  };
+  let results: ListingJoinRow[] | undefined;
+  try {
+    const q = buildMine(true);
+    results = (await actor.db.prepare(q.sql).bind(...q.binds)
+      .all<ListingJoinRow>()).results;
+  } catch {
+    const q = buildMine(false);
+    results = (await actor.db.prepare(q.sql).bind(...q.binds)
+      .all<ListingJoinRow>()).results;
   }
-  sql += ' ORDER BY l.sort_at DESC, l.id DESC LIMIT ?';
-  binds.push(limit + 1);
-  const { results } = await actor.db.prepare(sql).bind(...binds).all<ListingJoinRow>();
   const scoped = safeRows<ListingJoinRow>(
     filterCountryRows<ListingJoinRow>(safeRows(results), country))
     .filter((row) => listingRowSane(row) && row.country_code === country);
@@ -4414,6 +5020,16 @@ async function myListings(request: Request, env: Env, url: URL): Promise<Respons
             typeof row.moderated_at === 'number' ? row.moderated_at : null) : null,
           appeal_status: appeal?.status ?? null,
           appeal_decided_at: isoOrNull(appeal?.decided_at ?? null),
+          // S17 retention: deleted rows carry their restore deadline
+          // so clients show the real window, not a guessed one.
+          deleted_at: typeof (row as unknown as Record<string, unknown>).deleted_at ===
+              'number'
+            ? (row as unknown as Record<string, unknown>).deleted_at : null,
+          restore_until: typeof (row as unknown as Record<string, unknown>)
+              .deleted_at === 'number'
+            ? ((row as unknown as Record<string, unknown>).deleted_at as number) +
+              LISTING_RESTORE_WINDOW_MS
+            : null,
         }];
       } catch { return []; }
     }),
@@ -4997,7 +5613,7 @@ async function dispatchListingsRoute(
     return listingDetail(request, env, url, slug, true);
   }
   const action = pathname.match(
-    /^\/api\/listings\/([^/]+)\/(pause|resume|renew|mark-sold|republish|publish|moderate|reveal-contact|contact|similar)$/,
+    /^\/api\/listings\/([^/]+)\/(pause|resume|renew|mark-sold|republish|publish|archive|restore|copy|moderate|reveal-contact|contact|similar)$/,
   );
   if (action) {
     const id = safeDecode(action[1]!);
@@ -5012,6 +5628,9 @@ async function dispatchListingsRoute(
       return revealContact(request, env, url, id);
     }
     if (method !== 'POST') return methodNotAllowed(['POST']);
+    if (name === 'archive') return archiveListing(request, env, id);
+    if (name === 'restore') return restoreListing(request, env, id);
+    if (name === 'copy') return copyListing(request, env, id);
     if (name === 'moderate') return moderateListing(request, env, id);
     if (name === 'reveal-contact') return revealContact(request, env, url, id);
     if (OWNER_ACTIONS.includes(name)) return ownerAction(request, env, id, name);

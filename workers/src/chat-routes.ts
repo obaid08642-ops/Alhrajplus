@@ -17,6 +17,7 @@
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import { minorToMajor } from './currency.mjs';
 import { authenticateRequest } from './auth-routes.ts';
 import {
   authRequiredBody,
@@ -2196,7 +2197,7 @@ async function handleAuctionsActive(
         slug: typeof r.listing_slug === 'string' ? r.listing_slug : null,
         city: typeof r.city_name === 'string' ? r.city_name : null,
         images: imageUrl ? [imageUrl] : [],
-        price: currentMinor / 100,
+        price: minorToMajor(currentMinor, state.currency_code),
         currency_code: state.currency_code,
         currency: state.currency_code,
         country_code: resolved.country,
@@ -2280,7 +2281,7 @@ async function handleAuctionRead(
         .map((r) => ({
           id: r.id, seq: r.seq,
           amount_minor: r.amount_minor,
-          amount: (r.amount_minor as number) / 100,
+          amount: minorToMajor(r.amount_minor as number, country),
           // Masked label only: the raw bidder id never leaves.
           bidder_name: maskedBidderName(r.bidder_name),
           verified: cleanTs(r.phone_verified_at)
@@ -2364,7 +2365,8 @@ async function handleCreateAuction(
   }
   const now = Date.now();
   const parsed = parseAuctionTerms(
-    { ...body, auction: body }, {}, now, null);
+    { ...body, auction: body }, {}, now, null,
+    actor.user.country_code);
   if (!parsed || 'error' in parsed) {
     return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
   }
@@ -2556,7 +2558,9 @@ async function handleAuctionLifecycle(
     return notFound('listing');
   }
   const parsed = parseAuctionTerms(
-    { auction: body }, {}, now, auction.start_price_minor);
+    { auction: body }, {}, now, auction.start_price_minor,
+    typeof listing.currency_code === 'string'
+      ? listing.currency_code : country);
   if (!parsed || 'error' in parsed) {
     return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
   }

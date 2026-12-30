@@ -9,6 +9,7 @@
 // configured:false, never fake submitted), no invented stats/guides.
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import { formatMinor, minorToMajor } from './currency.mjs';
 import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, dbNotConfigured } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry, SUPPORTED_COUNTRIES, normalizeArabic } from './logic.mjs';
 import { extractKeywords, cleanAttrs } from './seo-keywords.mjs';
@@ -185,7 +186,7 @@ function priceText(r: Row): string {
   if (minor === null) return 'السعر عند التواصل';
   const cur = typeof r.currency_code === 'string' && /^[A-Z]{3}$/.test(r.currency_code)
     ? r.currency_code : '';
-  return `${(minor / 100).toLocaleString('ar-EG')} ${cur}`.trim();
+  return `${formatMinor(minor, cur || r.country_code)} ${cur}`.trim();
 }
 // A DB row is untrusted input: foreign/inactive/garbage rows are dropped,
 // every echoed field is type-checked and bounded (BigInt-safe for JSON).
@@ -1101,7 +1102,8 @@ async function htmlListing(request: Request, c: Ctx, ref: string, env: Env): Pro
       offers: safeInt(r.price_minor, 0, 1000000000000) !== null && typeof r.currency_code === 'string' &&
           (r.price_type === 'fixed' || r.price_type === 'free')
         ? { '@type': 'Offer', url: canon(c, path), priceCurrency: r.currency_code,
-            price: (r.price_minor as number) / 100, availability: 'https://schema.org/InStock',
+            price: minorToMajor(r.price_minor as number,
+              r.currency_code as string), availability: 'https://schema.org/InStock',
             areaServed: c.country,
             validFrom: safeDate(r.published_at) ? new Date(safeDate(r.published_at) as number).toISOString() : undefined,
             validThrough: safeDate(r.expires_at) ? new Date(safeDate(r.expires_at) as number).toISOString() : undefined }
@@ -2249,7 +2251,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!slugOk(m[0]) || !slugOk(m[1]) || !slugOk(m[2])) return notFoundPage();
     const agg = await aggregates(c.db, c, m[2]);
     const inner = `<h1>${esc(m[1])}</h1><p>إعلانات نشطة: ${esc(agg.listings)}، بائعون: ${esc(agg.sellers)}` +
-      (agg.avg_price_minor !== null ? `، متوسط السعر: ${esc(Number(agg.avg_price_minor) / 100)}` : '') + '</p>';
+      (agg.avg_price_minor !== null ? `، متوسط السعر: ${esc(formatMinor(Math.round(Number(agg.avg_price_minor)), c.country))}` : '') + '</p>';
     return htmlResponse(request, c, page(c, m[1], 'إجابة من بيانات السوق الفعلية',
       `/answer/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}`, inner));
   }
@@ -2352,7 +2354,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       category: boundedStr(r.category_slug, 120) ?? '',
       city: boundedStr(r.city_name, 200) ?? '',
       district: boundedStr(attrs.district, 120) ?? '',
-      price: minor === null ? null : minor / 100,
+      price: minorToMajor(minor, c.country),
       fields: attrs,
       hasImage: isRow(media) &&
         (safeInt(media.n, 0, 1000000) ?? 0) > 0,
@@ -2521,8 +2523,9 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       const seriesRows = priced.flatMap((r) => {
         const minor = safeInt(r.price_minor, 1, 1000000000000);
         const created = safeDate(r.created_at);
-        return minor !== null && created !== null
-          ? [{ price: minor / 100,
+        const major = minor === null ? null : minorToMajor(minor, c.country);
+        return major !== null && created !== null
+          ? [{ price: major,
               seller: typeof r.seller_id === 'string' && r.seller_id ? r.seller_id : null,
               created_at: created }] : [];
       });

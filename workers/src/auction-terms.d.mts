@@ -11,6 +11,6 @@ export declare function isAuctionPayload(
   body: unknown, attrs: unknown): boolean;
 export declare function parseAuctionTerms(
   body: unknown, attrs: unknown, now: number,
-  priceMinor: unknown,
+  priceMinor: unknown, currency?: string | null,
 ): { terms: AuctionTerms } | { error: string } | null;
 export declare function maskedBidderName(name: unknown): string;

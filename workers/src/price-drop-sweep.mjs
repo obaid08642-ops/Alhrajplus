@@ -22,6 +22,7 @@
 // hidden-listing and seller recipients are excluded, and
 // notifyUser still applies prefs/mutes/caps. Direct classifieds
 // only: information + link, no payment/escrow/shipping/guarantee.
+import { minorToMajor } from './currency.mjs';
 export const PRICE_DROP_SWEEP_LIMIT = 200;
 export const PRICE_DROP_NOTIFY_LIMIT = 500;
 export const PRICE_DROP_DEFER_MS = 6 * 3_600_000;
@@ -140,8 +141,8 @@ export async function notifyPriceDrop(db, notify, input) {
           seller_id: sellerId,
           title,
           pct,
-          old_price: input.oldMinor / 100,
-          new_price: input.newMinor / 100,
+          old_price: minorToMajor(input.oldMinor, currency ?? country),
+          new_price: minorToMajor(input.newMinor, currency ?? country),
           ...(currency ? { currency_code: currency } : {}),
         },
         deepLink: `/listing/${listingId}`,
@@ -232,9 +233,9 @@ async function notifyTargetPriceAlerts(db, notify, input, out) {
           seller_id: sellerId,
           title,
           pct: Math.max(1, Math.round((1 - newMinor / oldMinor) * 100)),
-          old_price: oldMinor / 100,
-          new_price: newMinor / 100,
-          target_price: target / 100,
+          old_price: minorToMajor(oldMinor, currency ?? country),
+          new_price: minorToMajor(newMinor, currency ?? country),
+          target_price: minorToMajor(target, currency ?? country),
           ...(currency ? { currency_code: currency } : {}),
         },
         deepLink: `/listing/${listingId}`,

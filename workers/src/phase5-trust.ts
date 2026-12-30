@@ -23,6 +23,7 @@
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import { majorToMinor, minorToMajor } from './currency.mjs';
 import { authenticateRequest } from './auth-routes.ts';
 import { verifySessionJwt, bearerToken } from './auth.mjs';
 import {
@@ -2508,7 +2509,7 @@ const waitlistView = (r: WaitlistRow): Record<string, unknown> => {
     id: r.id, country_code: r.country_code, user_id: r.user_id,
     category: stripInvisible(r.category), city: stripInvisible(r.city),
     keywords: cleanKeywords,
-    max_price: r.max_price_minor === null ? null : r.max_price_minor / 100,
+    max_price: minorToMajor(r.max_price_minor, r.country_code),
     max_price_minor: r.max_price_minor,
     status: r.status, created_at: iso(r.created_at),
   };
@@ -2568,7 +2569,7 @@ async function handleCreateWaitlist(request: Request, env: Env, url: URL): Promi
   } else if (body.max_price !== undefined && body.max_price !== null) {
     if (typeof body.max_price !== 'number' || !Number.isFinite(body.max_price) ||
         body.max_price < 0 || body.max_price > 1_000_000_000) return invalid('max_price');
-    maxPriceMinor = Math.round(body.max_price * 100);
+    maxPriceMinor = majorToMinor(body.max_price, country);
   }
   let emailHash: string | null = null;
   if (body.email !== undefined && body.email !== null) {
@@ -2717,7 +2718,9 @@ async function handleWaitlistDemand(request: Request, env: Env, url: URL): Promi
         Number.isInteger(p) && p >= 0 && p <= 1_000_000_000_00)
       .sort((a, b) => a - b);
     if (prices.length >= 5) {
-      median = (prices[Math.floor(prices.length / 2)] as number) / 100;
+      median = minorToMajor(
+        prices[Math.floor(prices.length / 2)] as number,
+        resolved.country);
     }
   }
   const band = n < 5 ? '0-4' : n < 10 ? '5-9' : n < 25 ? '10-24'

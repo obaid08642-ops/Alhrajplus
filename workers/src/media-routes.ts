@@ -47,6 +47,7 @@ import {
   presignR2Put,
   publicBaseUrl,
   r2PresignConfig,
+  sniffMediaBytes,
   validateUploadIntent,
   verifyLandedObject,
   type MediaRowLike,
@@ -581,9 +582,11 @@ async function createIntent(request: Request, env: Env, pathname: string): Promi
 }
 
 // --- Completion: verify landed objects before ready -----------------------------
-function headShape(head: unknown): boolean {
+function headShape(head: unknown, kind?: string): boolean {
   if (head === null || head === undefined) return true;
-  if (!isPlain(head) || !isInt(head.size, 0, MEDIA_CAPS.videoMaxBytes)) return false;
+  const cap = kind === 'document' ? MEDIA_CAPS.documentMaxBytes
+    : MEDIA_CAPS.videoMaxBytes;
+  if (!isPlain(head) || !isInt(head.size, 0, cap)) return false;
   if (!(head.etag === undefined || head.etag === null || cleanText(head.etag, 512))) return false;
   if (head.httpMetadata !== undefined && head.httpMetadata !== null) {
     if (!isPlain(head.httpMetadata)) return false;
@@ -632,7 +635,7 @@ async function completeUpload(request: Request, env: Env): Promise<Response> {
   const bucket = mediaBinding(env, ['head', 'delete']);
   if (!bucket) return mediaNotConfigured(['MEDIA_binding']);
   const head: unknown = await bucket.head(row.r2_key);
-  if (!headShape(head)) return internalError();
+  if (!headShape(head, row.kind)) return internalError();
   const main = verifyLandedObject(
     { size_bytes: row.size_bytes, mime_type: row.mime_type },
     head as Parameters<typeof verifyLandedObject>[1]);
@@ -646,7 +649,39 @@ async function completeUpload(request: Request, env: Env): Promise<Response> {
       thumbHead as Parameters<typeof verifyLandedObject>[1]);
     if (thumbVerdict.ok) thumbEtag = thumbVerdict.etag;
   }
-  const verdict = !main.ok ? main : thumbVerdict;
+  // S17 magic-byte + EXIF verification on the landed bytes (head
+  // window). A binding with no get cannot verify: that shape only
+  // exists in legacy fakes, real R2 bindings always expose get --
+  // but a get that throws/returns nothing fails CLOSED retryable,
+  // never marks unverified bytes ready.
+  let sniffVerdict: { ok: boolean; code: string | null } =
+    { ok: true, code: null };
+  const bucketGet = (bucket as unknown as Record<string, unknown>).get;
+  if (main.ok && typeof bucketGet === 'function') {
+    let headBytes: Uint8Array | null = null;
+    try {
+      const obj: unknown = await (bucketGet as (
+        key: string, opts?: unknown) => Promise<unknown>)
+        .call(bucket, row.r2_key,
+          { range: { offset: 0, length: 65536 } });
+      if (isPlain(obj) && typeof obj.arrayBuffer === 'function') {
+        const buf: unknown =
+          await (obj.arrayBuffer as () => Promise<unknown>)();
+        if (buf instanceof ArrayBuffer) {
+          headBytes = new Uint8Array(buf).slice(0, 65536);
+        }
+      }
+    } catch { headBytes = null; }
+    if (headBytes === null || headBytes.length === 0) {
+      return errorJson(409, 'upload_unverifiable',
+        'upload_unverifiable');
+    }
+    sniffVerdict = sniffMediaBytes(headBytes, row.mime_type);
+  }
+  const verdict = !main.ok ? main
+    : !sniffVerdict.ok
+      ? { ok: false as const, code: sniffVerdict.code ?? 'media_magic_mismatch' }
+      : thumbVerdict;
   if (!verdict.ok) {
     if (verdict.code === 'upload_not_found') {
       // Retryable: device PUT has not landed (or failed); intent stays open
@@ -1057,7 +1092,7 @@ async function cleanupPlan(env: Env, db: D1Database, country: string, limit: num
   const sizeByKey = new Map<string, number>();
   for (const obj of listed.objects) {
     if (!isPlain(obj) || typeof obj.key !== 'string' ||
-        !isInt(obj.size, 0, MEDIA_CAPS.videoMaxBytes) ||
+        !isInt(obj.size, 0, MEDIA_CAPS.documentMaxBytes) ||
         !obj.key.startsWith(prefix) || !parseMediaKey(obj.key, country) ||
         sizeByKey.has(obj.key)) {
       throw new Error('unexpected listed object');
