@@ -1,6 +1,7 @@
 // CountrySwitcher — pill button + bottom-sheet modal to change the current
 // country. Mirrors web `CountrySwitcher` + `CountryPicker`. Country selection
-// is persisted via CountryContext.setCountry(), which also updates the user
+// is persisted via CountryContext.setCountry() as BROWSE country only
+// (S10: it never writes the account country/city server-side)
 // profile so refresh keeps the choice (matches the audit fix from Phase 0).
 import { useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Modal, FlatList, StyleSheet } from "react-native";

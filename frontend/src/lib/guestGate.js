@@ -54,13 +54,51 @@ export function isAuthenticated(user) {
 
 // Only same-app absolute paths may be return targets: no protocol-
 // relative "//host", no backslash tricks, no scheme, bounded length.
+// %-encoded slash/backslash/control and dot segments are rejected
+// (a later router could decode them into "//host" or a traversal),
+// and auth pages are never return targets (sign-in loop). Sensitive
+// query params (token/code/...) are stripped, never carried across
+// the sign-in boundary.
+const SENSITIVE_PARAMS = new Set([
+    "token", "access_token", "refresh_token", "password", "secret",
+    "otp", "code", "challenge_id",
+]);
 export function sanitizeReturnTo(value) {
     if (typeof value !== "string") return null;
     const path = value.trim();
     if (!path || path.length > 512) return null;
     if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return null;
-    if (/[\s<>"']/.test(path)) return null;
-    return path;
+    if (/[\s<>"'\u0000-\u001f\u007f]/.test(path)) return null;
+    if (/%(?:2f|5c|00|01|02|03|04|05|06|07|08|09|0a|0b|0c|0d|0e|0f|10|11|12|13|14|15|16|17|18|19|1a|1b|1c|1d|1e|1f|7f)/i.test(path)) return null;
+    const pathname = path.split(/[?#]/, 1)[0];
+    if (/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(pathname)) return null;
+    const lower = pathname.toLowerCase();
+    if (lower === "/login" || lower === "/register"
+        || lower === "/forgot-password" || lower === "/reset-password"
+        || lower === "/verify-email"
+        || /^\/(?:sa|ae|kw|qa|bh|om|eg)\/(?:login|register|forgot-password|reset-password|verify-email)$/.test(lower)
+        || lower === "/auth" || lower.startsWith("/auth/")) return null;
+    const q = path.indexOf("?");
+    if (q < 0) return path;
+    const hashAt = path.indexOf("#", q);
+    const query = hashAt >= 0 ? path.slice(q + 1, hashAt) : path.slice(q + 1);
+    const hash = hashAt >= 0 ? path.slice(hashAt) : "";
+    const kept = query.split("&").filter((pair) => {
+        if (!pair) return false;
+        const key = pair.split("=")[0].toLowerCase();
+        return !SENSITIVE_PARAMS.has(key);
+    });
+    return path.slice(0, q) + (kept.length ? `?${kept.join("&")}` : "") + hash;
+}
+
+// Login URL carrying a sanitized return target (or plain /login when
+// there is nowhere meaningful to return to). Every guest gate uses
+// this instead of a bare "/login" that loses the user's place.
+export function loginUrlFor(returnTo) {
+    const safe = sanitizeReturnTo(returnTo);
+    return safe && safe !== "/"
+        ? `/login?returnTo=${encodeURIComponent(safe)}`
+        : "/login";
 }
 
 function cleanContextId(value) {

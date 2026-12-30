@@ -8,6 +8,11 @@ import rawApi from "@/lib/api";
 import { APEX_HOST as rawApexHost, CONTACT_EMAIL as rawContactEmail, SUPPORT_EMAIL as rawSupportEmail } from "@/lib/siteConfig";
 import NotificationsPanel from "@/components/NotificationsPanel";
 import { SessionsPanel, ResendVerificationButton } from "@/components/account/AccountPanels";
+import { AccountSettingsPanels } from "@/components/account/AccountSettingsPanels";
+import SessionUnknownCard from "@/components/account/SessionUnknownCard";
+import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
+import { formatAuthError } from "@/lib/authErrors";
+import { QRCodeSVG } from "qrcode.react";
 import { toast as rawToast } from "sonner";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 import { PageSEO } from "@/components/SEO";
@@ -52,17 +57,19 @@ const SUPPORT_EMAIL = safeEmail(rawSupportEmail);
 const APEX_HOST = (() => { const h = safeStr(rawApexHost, 253).trim().toLowerCase(); return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h) ? h : ""; })();
 const LANGS = ["auto", "ar", "en", "ur", "hi", "bn", "fr"];
 function useI18n() { let r = {}; try { r = rawUseI18n(); } catch (_) { r = {}; } if (!isObj(r)) r = {}; let available = []; try { available = Array.isArray(r.available) ? [...new Set(r.available.filter((l) => LANGS.includes(l)))] : []; } catch (_) { available = []; } if (!available.length) available = LANGS.slice(); return { t: (k) => { try { const v = typeof r.t === "function" ? r.t(safeKey(k)) : ""; return typeof v === "string" ? safeStr(v, 500) : safeKey(k); } catch (_) { return safeKey(k); } }, tr, lang: LANGS.includes(getF(r, "lang")) ? r.lang : "ar", available, isAutoLanguage: getF(r, "isAutoLanguage") === true, setLang: (l) => { try { if (LANGS.includes(l) && typeof r.setLang === "function") r.setLang(l); } catch (_) {} } }; }
-function useAuth() { let r = {}; try { r = rawUseAuth(); } catch (_) { r = {}; } if (!isObj(r)) r = {}; const u = getF(r, "user"); return { user: isObj(u) ? safePrimitives(u) : null, logout: () => { try { if (typeof r.logout === "function") return r.logout(); } catch (_) {} return undefined; } }; }
+function useAuth() { let r = {}; try { r = rawUseAuth(); } catch (_) { r = {}; } if (!isObj(r)) r = {}; const u = getF(r, "user"); const st = getF(r, "sessionState"); return { user: isObj(u) ? safePrimitives(u) : null, sessionState: ["checking","authenticated","guest","unknown"].includes(st) ? st : (isObj(u) ? "authenticated" : "guest"), loading: getF(r, "loading") === true, logout: () => { try { if (typeof r.logout === "function") return r.logout(); } catch (_) {} return undefined; } }; }
+function useCountry() { let r = {}; try { r = rawUseCountry(); } catch (_) { r = {}; } if (!isObj(r)) r = {}; return { country: safeCountry(getF(r, "country")), setCountry: (c) => { try { if (typeof r.setCountry === "function") r.setCountry(safeCountry(c)); } catch (_) {} } }; }
 function useTheme() { let r = {}; try { r = rawUseTheme(); } catch (_) { r = {}; } if (!isObj(r)) r = {}; return { themeMode: ["system", "light", "dark"].includes(getF(r, "themeMode")) ? r.themeMode : "system", isDark: getF(r, "isDark") === true, setThemeMode: (m) => { try { if (["system", "light", "dark"].includes(m) && typeof r.setThemeMode === "function") r.setThemeMode(m); } catch (_) {} } }; }
 function cleanMfaStatus(data) { if (!isObj(data)) return null; const rem = getF(data, "recovery_codes_remaining"); return { enabled: getF(data, "enabled") === true, recovery_codes_remaining: rem == null ? null : safeInt(rem, 1000) }; }
 function cleanRecoveryCodes(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const c of arr.slice(0, 20)) { const code = safeStr(c, 64).trim(); if (/^[A-Za-z0-9-]{4,64}$/.test(code) && !seen.has(code)) { seen.add(code); out.push(code); } } return out; }
-function cleanMfaSetup(data) { if (!isObj(data)) return null; const secret = safeStr(getF(data, "secret"), 128).trim(); const codes = cleanRecoveryCodes(getF(data, "recovery_codes")); return { secret: /^[A-Za-z2-7= -]{8,128}$/.test(secret) ? secret : "", recovery_codes: codes.length ? codes : undefined, done: getF(data, "done") === true }; }
-function mfaError(e, fallback) { return errorDetail(e) || fallback; }
+function cleanMfaSetup(data) { if (!isObj(data)) return null; const secret = safeStr(getF(data, "secret"), 128).trim(); const codes = cleanRecoveryCodes(getF(data, "recovery_codes")); const otp = safeStr(getF(data, "otpauth_url") || getF(data, "otpauth_uri"), 512).trim(); return { secret: /^[A-Za-z2-7= -]{8,128}$/.test(secret) ? secret : "", otpauth_url: otp.startsWith("otpauth://totp/") ? otp : "", recovery_codes: codes.length ? codes : undefined, done: getF(data, "done") === true }; }
+function mfaError(e, fallback) { return formatAuthError(e, tr, fallback); }
 function cleanSections(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const sec of arr.slice(0, 50)) { try { if (!Array.isArray(sec)) continue; const heading = safeStr(sec[0], 300); const body = safeStr(sec[1], 4000); if (heading && body && !seen.has(heading)) { seen.add(heading); out.push([heading, body]); } } catch (_) {} } return out; }
 
 function MfaSecurityPanel() {
     const { tr } = useI18n();
-    const [status, setStatus] = useState(null);
+    const { user } = useAuth();
+    const [status, setStatus] = useState(undefined); // undefined=loading, null=error
     const [setup, setSetup] = useState(null);
     const [code, setCode] = useState("");
     const [currentPassword, setCurrentPassword] = useState("");
@@ -74,20 +81,169 @@ function MfaSecurityPanel() {
     const safeCode = safeStr(code, 64);
     const safeNotice = safeError(notice);
     const safeBusy = busy === true;
-    const refresh = async () => { try { const { data } = await api.get("/auth/mfa/status"); setStatus(cleanMfaStatus(data)); } catch { setStatus(null); } };
-    useEffect(() => { let cancelled = false; api.get("/auth/mfa/status").then(({ data }) => { if (!cancelled) setStatus(cleanMfaStatus(data)); }).catch(() => { if (!cancelled) setStatus(null); }); return () => { cancelled = true; }; }, []);
+    const refresh = async () => {
+        try { const { data } = await api.get("/auth/mfa/status"); setStatus(cleanMfaStatus(data) || null); }
+        catch { setStatus(null); }
+    };
+    useEffect(() => { refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
     const guard = async (fn) => { if (busyRef.current) return; busyRef.current = true; setBusy(true); setNotice(""); try { await fn(); } finally { busyRef.current = false; setBusy(false); } };
-    const enroll = () => guard(async () => { try { const { data } = await api.post("/auth/mfa/enroll", safeStr(currentPassword, 256) ? { current_password: safeStr(currentPassword, 256) } : {}); setCurrentPassword(""); const clean = cleanMfaSetup(data); if (clean && clean.secret) setSetup(clean); else setNotice(tr("تعذر بدء التحقق الثنائي")); } catch (e) { setNotice(mfaError(e, tr("تعذر بدء التحقق الثنائي"))); } });
-    const verify = () => guard(async () => { try { const { data } = await api.post("/auth/mfa/enroll/verify", { code: safeCode.trim() }); setSetup(cleanMfaSetup({ recovery_codes: getF(data, "recovery_codes"), done: true })); setCode(""); await refresh(); } catch (e) { setNotice(mfaError(e, tr("رمز التحقق غير صحيح"))); } });
-    const regenerate = () => guard(async () => { try { const { data } = await api.post("/auth/mfa/recovery-codes", { code: safeCode.trim() }); setSetup(cleanMfaSetup({ recovery_codes: getF(data, "recovery_codes"), done: true })); setCode(""); await refresh(); setNotice(tr("تم إنشاء رموز استرداد جديدة")); } catch (e) { setNotice(mfaError(e, tr("أدخل رمز التحقق الحالي"))); } });
-    const disable = () => guard(async () => { try { await api.post("/auth/mfa/disable", { code: safeCode.trim() }); setCode(""); setSetup(null); await refresh(); setNotice(tr("تم تعطيل التحقق الثنائي. سجّل الدخول مرة أخرى.")); } catch (e) { setNotice(mfaError(e, tr("رمز التحقق غير صحيح"))); } });
-    return <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-3" data-testid="mfa-security-panel"><div className="flex items-center gap-3 mb-2"><Shield className="w-5 h-5 text-[var(--primary)]" /><div><h2 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق بخطوتين")}</h2><p className="text-xs text-[var(--text-muted)] font-arabic-body">{safeStatus?.enabled ? tr("مفعّل لحماية تسجيل الدخول") : tr("أضف تطبيق مصادقة لحماية حسابك")}</p></div></div>{safeNotice && <p className="text-xs text-[var(--danger)] mb-2">{safeNotice}</p>}{safeSetup?.recovery_codes ? <div className="rounded-xl bg-[var(--warning)]/10 p-3 text-xs text-[var(--text)]"><b>{tr("احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.")}</b><p className="mt-2 break-all font-mono">{safeSetup.recovery_codes.join(" · ")}</p></div> : safeSetup ? <div className="space-y-2"><p className="text-xs text-[var(--text-muted)]">{tr("أضف هذا المفتاح في تطبيق المصادقة ثم أدخل الرمز:")}</p><code className="block break-all rounded-lg bg-[var(--surface-elevated)] p-2 text-xs">{safeSetup.secret}</code><input aria-label={tr("رمز من 6 أرقام")} value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 64))} name="one-time-code" autoComplete="one-time-code" inputMode="numeric" maxLength={64} placeholder={tr("رمز من 6 أرقام")} className="w-full rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm" /><button disabled={safeBusy} onClick={verify} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold">{tr("تأكيد وتفعيل")}</button></div> : safeStatus?.enabled ? <><div className="flex gap-2"><input aria-label={tr("رمز للتحكم بالحماية")} value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 64))} name="one-time-code" autoComplete="one-time-code" inputMode="numeric" maxLength={64} placeholder={tr("رمز للتحكم بالحماية")} className="flex-1 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm" /><button disabled={safeBusy} onClick={regenerate} className="border border-[var(--border)] px-3 rounded-xl text-xs font-bold text-[var(--text)]" data-testid="mfa-regenerate-recovery">{tr("إنشاء رموز جديدة")}</button><button disabled={safeBusy} onClick={disable} className="text-red-600 border border-red-500/40 px-3 rounded-xl text-xs font-bold">{tr("تعطيل")}</button></div><p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-2" data-testid="mfa-recovery-remaining">{tr("رموز الاسترداد المتبقية")}: {safeStatus.recovery_codes_remaining ?? "—"}</p></> : <div className="space-y-2"><p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("أدخل كلمة المرور الحالية لتأكيد هويتك قبل تفعيل التحقق بخطوتين")}</p><input aria-label={tr("كلمة المرور الحالية")} type="password" value={safeStr(currentPassword, 256)} onChange={(e) => setCurrentPassword(safeStr(e.target.value, 256))} name="current-password" autoComplete="current-password" maxLength={256} placeholder={tr("كلمة المرور الحالية")} className="w-full rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm" data-testid="mfa-current-password" /><button disabled={safeBusy} onClick={enroll} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold">{tr("تفعيل التحقق بخطوتين")}</button></div>}</section>;
+    const enroll = () => guard(async () => {
+        try {
+            const body = safeStr(currentPassword, 256) ? { current_password: safeStr(currentPassword, 256) } : {};
+            const { data } = await api.post("/auth/mfa/enroll", body);
+            setCurrentPassword("");
+            const clean = cleanMfaSetup(data);
+            if (clean && clean.secret) setSetup(clean);
+            else setNotice(tr("تعذر بدء التحقق الثنائي"));
+        } catch (e) { setNotice(mfaError(e, tr("تعذر بدء التحقق الثنائي"))); }
+    });
+    const verify = () => guard(async () => {
+        try {
+            const { data } = await api.post("/auth/mfa/enroll/verify", { code: safeCode.trim() });
+            setSetup(cleanMfaSetup({ recovery_codes: getF(data, "recovery_codes"), done: true }));
+            setCode("");
+            await refresh();
+        } catch (e) { setNotice(mfaError(e, tr("رمز التحقق غير صحيح"))); }
+    });
+    const regenerate = () => guard(async () => {
+        let confirmed = false;
+        try { confirmed = await confirmDialog(tr("إنشاء رموز استرداد جديدة سيُبطل الرموز القديمة فوراً. متابعة؟")); } catch (_) { confirmed = false; }
+        if (!confirmed) return;
+        try {
+            const { data } = await api.post("/auth/mfa/recovery-codes", { code: safeCode.trim() });
+            setSetup(cleanMfaSetup({ recovery_codes: getF(data, "recovery_codes"), done: true }));
+            setCode("");
+            await refresh();
+            setNotice(tr("تم إنشاء رموز استرداد جديدة"));
+        } catch (e) { setNotice(mfaError(e, tr("أدخل رمز التحقق الحالي"))); }
+    });
+    const disable = () => guard(async () => {
+        let confirmed = false;
+        try { confirmed = await confirmDialog(tr("تعطيل التحقق بخطوتين يقلل حماية حسابك. متابعة؟")); } catch (_) { confirmed = false; }
+        if (!confirmed) return;
+        try {
+            await api.post("/auth/mfa/disable", { code: safeCode.trim() });
+            setCode(""); setSetup(null);
+            await refresh();
+            setNotice(tr("تم تعطيل التحقق الثنائي. سجّل الدخول مرة أخرى."));
+        } catch (e) { setNotice(mfaError(e, tr("رمز التحقق غير صحيح"))); }
+    });
+    const copyText = async (text, doneMsg) => {
+        try { await navigator.clipboard.writeText(text); toast.success(doneMsg); }
+        catch (_) { setNotice(tr("تعذر النسخ؛ انسخ النص يدوياً.")); }
+    };
+    const downloadCodes = (codes) => {
+        try {
+            const blob = new Blob([codes.join("\n") + "\n"], { type: "text/plain" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url; a.download = "shaary-recovery-codes.txt";
+            document.body.appendChild(a); a.click(); a.remove();
+            URL.revokeObjectURL(url);
+        } catch (_) { setNotice(tr("تعذر تنزيل الرموز؛ انسخها يدوياً.")); }
+    };
+    const accountLabel = safeStr(user && user.email, 120) || "account";
+    const otpauth = safeSetup && (safeSetup.otpauth_url
+        || (safeSetup.secret
+            ? `otpauth://totp/Shaary:${encodeURIComponent(accountLabel)}?secret=${safeSetup.secret.replace(/\s/g, "")}&issuer=Shaary`
+            : ""));
+    return (
+        <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-3" data-testid="mfa-security-panel" id="mfa">
+            <div className="flex items-center gap-3 mb-2">
+                <Shield className="w-5 h-5 text-[var(--primary)]" />
+                <div>
+                    <h2 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق بخطوتين")}</h2>
+                    <p className="text-xs text-[var(--text-muted)] font-arabic-body">
+                        {status === undefined ? tr("جاري التحميل...")
+                            : status === null ? tr("تعذر التحقق من حالة التحقق بخطوتين.")
+                            : safeStatus?.enabled ? tr("مفعّل لحماية تسجيل الدخول")
+                            : tr("أضف تطبيق مصادقة لحماية حسابك")}
+                    </p>
+                </div>
+            </div>
+            {safeNotice && <p role="status" className="text-xs text-[var(--danger)] mb-2 font-arabic-body">{safeNotice}</p>}
+            {status === null && !safeSetup ? (
+                <button type="button" data-testid="mfa-status-retry" onClick={refresh}
+                    className="border border-[var(--border)] px-3 rounded-xl text-xs font-bold text-[var(--text)] min-h-12">
+                    {tr("إعادة المحاولة")}
+                </button>
+            ) : safeSetup?.recovery_codes ? (
+                <div className="rounded-xl bg-[var(--warning)]/10 p-3 text-xs text-[var(--text)]">
+                    <b>{tr("احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.")}</b>
+                    <p className="mt-2 break-all font-mono" data-testid="mfa-recovery-codes">{safeSetup.recovery_codes.join(" · ")}</p>
+                    <div className="flex gap-2 mt-3">
+                        <button type="button" data-testid="mfa-codes-copy"
+                            onClick={() => copyText(safeSetup.recovery_codes.join("\n"), tr("تم نسخ رموز الاسترداد"))}
+                            className="border border-[var(--border)] px-3 rounded-xl text-xs font-bold text-[var(--text)] min-h-12">{tr("نسخ الرموز")}</button>
+                        <button type="button" data-testid="mfa-codes-download"
+                            onClick={() => downloadCodes(safeSetup.recovery_codes)}
+                            className="border border-[var(--border)] px-3 rounded-xl text-xs font-bold text-[var(--text)] min-h-12">{tr("تنزيل الرموز")}</button>
+                    </div>
+                </div>
+            ) : safeSetup ? (
+                <div className="space-y-2">
+                    <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("امسح رمز QR بتطبيق المصادقة، أو أضف المفتاح يدوياً، ثم أدخل الرمز:")}</p>
+                    {otpauth && (
+                        <div className="bg-white p-3 rounded-xl w-fit" data-testid="mfa-qr">
+                            <QRCodeSVG value={otpauth} size={160} />
+                        </div>
+                    )}
+                    <div className="flex items-center gap-2">
+                        <code className="flex-1 break-all rounded-lg bg-[var(--surface-elevated)] p-2 text-xs" data-testid="mfa-secret">{safeSetup.secret}</code>
+                        <button type="button" data-testid="mfa-secret-copy"
+                            onClick={() => copyText(safeSetup.secret, tr("تم نسخ المفتاح"))}
+                            className="border border-[var(--border)] px-3 rounded-xl text-xs font-bold text-[var(--text)] min-h-12">{tr("نسخ")}</button>
+                    </div>
+                    <input aria-label={tr("رمز من 6 أرقام")} value={safeCode}
+                        onChange={(e) => setCode(safeStr(e.target.value, 64))}
+                        name="one-time-code" autoComplete="one-time-code" inputMode="numeric"
+                        maxLength={64} placeholder={tr("رمز من 6 أرقام")}
+                        className="w-full rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm min-h-12" />
+                    <button disabled={safeBusy} onClick={verify}
+                        className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold min-h-12">{tr("تأكيد وتفعيل")}</button>
+                </div>
+            ) : status === undefined ? null : safeStatus?.enabled ? (
+                <>
+                    <div className="flex flex-wrap gap-2">
+                        <input aria-label={tr("رمز للتحكم بالحماية")} value={safeCode}
+                            onChange={(e) => setCode(safeStr(e.target.value, 64))}
+                            name="one-time-code" autoComplete="one-time-code" inputMode="numeric"
+                            maxLength={64} placeholder={tr("رمز للتحكم بالحماية")}
+                            className="flex-1 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm min-h-12" />
+                        <button disabled={safeBusy} onClick={regenerate}
+                            className="border border-[var(--border)] px-3 rounded-xl text-xs font-bold text-[var(--text)] min-h-12"
+                            data-testid="mfa-regenerate-recovery">{tr("إنشاء رموز جديدة")}</button>
+                        <button disabled={safeBusy} onClick={disable}
+                            data-testid="mfa-disable"
+                            className="text-red-600 border border-red-500/40 px-3 rounded-xl text-xs font-bold min-h-12">{tr("تعطيل")}</button>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-2" data-testid="mfa-recovery-remaining">
+                        {tr("رموز الاسترداد المتبقية")}: {safeStatus.recovery_codes_remaining ?? "—"}
+                    </p>
+                </>
+            ) : (
+                <div className="space-y-2">
+                    <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("أدخل كلمة المرور الحالية لتأكيد هويتك قبل تفعيل التحقق بخطوتين")}</p>
+                    <input aria-label={tr("كلمة المرور الحالية")} type="password"
+                        value={safeStr(currentPassword, 256)}
+                        onChange={(e) => setCurrentPassword(safeStr(e.target.value, 256))}
+                        name="current-password" autoComplete="current-password" maxLength={256}
+                        placeholder={tr("كلمة المرور الحالية")}
+                        className="w-full rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm min-h-12"
+                        data-testid="mfa-current-password" />
+                    <button disabled={safeBusy} onClick={enroll}
+                        className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold min-h-12">{tr("تفعيل التحقق بخطوتين")}</button>
+                </div>
+            )}
+        </section>
+    );
 }
 
 export function SettingsPage() {
-    const { user, logout } = useAuth();
-    const { themeMode, setThemeMode, isDark } = useTheme();
+    const { user, logout, sessionState, loading } = useAuth();
+    const { themeMode, setThemeMode } = useTheme();
     const { t, lang, setLang, available, tr, isAutoLanguage } = useI18n();
+    const { country: browseCountry, setCountry } = useCountry();
     const nav = useNavigate();
 
     const languageLabel = (code) => ({
@@ -96,12 +252,13 @@ export function SettingsPage() {
         en: "English",
         ur: "اردو",
         hi: "हिन्दी",
-        bn: "বাংলা",
+        bn: "বাংলا", // i18n-data: Arabic source key, translated via t()/tr() at render
         fr: "Français",
     })[LANGS.includes(code) ? code : ""] || safeStr(code, 20);
 
+    // Legal/support only: account controls live in the panels below,
+    // exactly once (no duplicate profile/settings menu items).
     const items = [
-        { icon: Lock, label: tr("الأمان والخصوصية"), to: "/settings?security=mfa", desc: tr("كلمة المرور، حذف الحساب، البيانات") },
         { icon: HelpCircle, label: tr("المساعدة والدعم"), to: "/contact", desc: tr("تواصل معنا، الأسئلة الشائعة") },
         { icon: FileText, label: tr("الشروط والأحكام"), to: "/terms" },
         { icon: Shield, label: tr("سياسة الخصوصية"), to: "/privacy" },
@@ -110,24 +267,17 @@ export function SettingsPage() {
         { icon: Info, label: tr("عن التطبيق"), to: "/about" },
     ];
 
-    const deleteRef = useRef(false);
-    const deleteAccount = async () => {
-        if (deleteRef.current || !user) return;
-        if (!await confirmDialog(tr("سيتم تعطيل حسابك. هل أنت متأكد؟"))) return;
-        if (deleteRef.current) return;
-        deleteRef.current = true;
-        try {
-            // Backend contract requires explicit { confirm: true }
-            // (400 confirmation_required otherwise -- the confirm
-            // dialog above is that confirmation). The account is
-            // soft-deleted and every session revoked server-side
-            // immediately; final erasure follows within the 48h
-            // admin-review window. Clear the local session too.
-            await api.post("/auth/request-account-deletion", { confirm: true });
-            toast.success(tr("تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة."));
-            await logout();
-        } catch (_) { toast.error(tr("تعذر إرسال الطلب")); } finally { deleteRef.current = false; }
-    };
+    if (loading && sessionState === "checking") {
+        return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
+    }
+    // Offline/5xx is not "guest": no account panels, no sign-in
+    // invitation pretending the session ended.
+    if (sessionState === "unknown" && !user) return <SessionUnknownCard />;
+
+    const browseOptions = [
+        ["SA", "السعودية"], ["AE", "الإمارات"], ["KW", "الكويت"], // i18n-data: Arabic source key, translated via t()/tr() at render
+        ["QA", "قطر"], ["BH", "البحرين"], ["OM", "عُمان"], ["EG", "مصر"], // i18n-data: Arabic source key, translated via t()/tr() at render
+    ];
 
     return (
         <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-24">
@@ -136,14 +286,33 @@ export function SettingsPage() {
                 <h1 className="font-arabic font-black text-2xl text-[var(--text)]">{tr("الإعدادات")}</h1>
             </div>
 
-            {/* Theme + Lang quick toggles */}
+            {sessionState === "unknown" && user && (
+                <div data-testid="settings-session-unknown" className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300/40 p-3 text-xs text-[var(--text)] font-arabic-body mb-3">
+                    {tr("تعذر التحقق من جلستك حالياً؛ قد لا تُحفظ التغييرات حتى يعود الاتصال.")}
+                </div>
+            )}
+
+            {!user && (
+                <div data-testid="settings-guest" className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] mb-3 text-center">
+                    <p className="text-sm text-[var(--text-muted)] font-arabic-body mb-3">
+                        {tr("سجّل دخولك لإدارة حسابك وأمانه وخصوصيتك.")}
+                    </p>
+                    <Link to={`/login?returnTo=${encodeURIComponent("/settings")}`}
+                        data-testid="settings-guest-login"
+                        className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">
+                        {tr("تسجيل الدخول")}
+                    </Link>
+                </div>
+            )}
+
+            {/* Theme + language + browsing country: available to guests too */}
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] mb-3">
                 <div className="flex items-center justify-between py-2">
                     <div className="flex items-center gap-3">
                         <Moon className="w-5 h-5 text-[var(--primary)]" />
                         <span className="font-arabic font-bold text-sm text-[var(--text)]">{tr("الوضع الداكن")}</span>
                     </div>
-                    <select aria-label={tr("الوضع الداكن")} value={themeMode} onChange={(e) => setThemeMode(e.target.value)} data-testid="settings-theme-select" className="bg-[var(--surface-elevated)] rounded-xl px-3 py-1.5 text-xs border border-[var(--border)] text-[var(--text)] outline-none font-arabic-body">
+                    <select aria-label={tr("الوضع الداكن")} value={themeMode} onChange={(e) => setThemeMode(e.target.value)} data-testid="settings-theme-select" className="bg-[var(--surface-elevated)] rounded-xl px-3 py-1.5 text-xs border border-[var(--border)] text-[var(--text)] outline-none font-arabic-body min-h-12">
                         <option value="system">{tr("تلقائي حسب إعدادات الجهاز")}</option>
                         <option value="light">{tr("فاتح")}</option>
                         <option value="dark">{tr("داكن")}</option>
@@ -154,19 +323,37 @@ export function SettingsPage() {
                         <Globe className="w-5 h-5 text-[var(--primary)]" />
                         <span className="font-arabic font-bold text-sm text-[var(--text)]">{tr("اللغة")}</span>
                     </div>
-                    <select aria-label={tr("اللغة")} value={isAutoLanguage ? "auto" : lang} onChange={(e) => setLang(e.target.value)} data-testid="settings-lang-select" className="bg-[var(--surface-elevated)] rounded-xl px-3 py-1.5 text-xs border border-[var(--border)] text-[var(--text)] outline-none font-arabic-body">
+                    <select aria-label={tr("اللغة")} value={isAutoLanguage ? "auto" : lang} onChange={(e) => setLang(e.target.value)} data-testid="settings-lang-select" className="bg-[var(--surface-elevated)] rounded-xl px-3 py-1.5 text-xs border border-[var(--border)] text-[var(--text)] outline-none font-arabic-body min-h-12">
                         {available.map((l) => <option key={l} value={l}>{languageLabel(l)}</option>)}
                     </select>
                 </div>
+                {!user && (
+                    <div className="flex items-center justify-between py-2 border-t border-[var(--border)]">
+                        <div className="flex items-center gap-3">
+                            <Globe className="w-5 h-5 text-[var(--primary)]" />
+                            <span className="font-arabic font-bold text-sm text-[var(--text)]">{tr("دولة التصفح")}</span>
+                        </div>
+                        <select aria-label={tr("دولة التصفح")} value={browseCountry || "SA"}
+                            onChange={(e) => setCountry(e.target.value)}
+                            data-testid="settings-browse-country"
+                            className="bg-[var(--surface-elevated)] rounded-xl px-3 py-1.5 text-xs border border-[var(--border)] text-[var(--text)] outline-none font-arabic-body min-h-12">
+                            {browseOptions.map(([code, name]) => (
+                                <option key={code} value={code}>{tr(name)}</option>
+                            ))}
+                        </select>
+                    </div>
+                )}
             </div>
 
+            {user && <AccountSettingsPanels onDeleted={async () => { await logout(); nav("/"); }} />}
             {user && <MfaSecurityPanel />}
             {user && <SessionsPanel />}
             {user && <ResendVerificationButton />}
+            {user && <NotificationsPanel />}
 
             <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] divide-y divide-[var(--border)] mb-3 overflow-hidden">
                 {items.map((it) => (
-                    <Link key={it.label} to={it.to} data-testid={`settings-${it.label}`} className="flex items-center gap-3 p-4 hover:bg-[var(--surface-elevated)]">
+                    <Link key={it.to} to={it.to} data-testid={`settings-link-${it.to.slice(1)}`} className="flex items-center gap-3 p-4 hover:bg-[var(--surface-elevated)] min-h-12">
                         <it.icon className="w-5 h-5 text-[var(--primary)] shrink-0" />
                         <div className="flex-1">
                             <div className="font-arabic font-bold text-sm text-[var(--text)]">{it.label}</div>
@@ -177,11 +364,13 @@ export function SettingsPage() {
                 ))}
             </div>
 
-            {user && <NotificationsPanel />}
-
-            {user && <button data-testid="delete-account-btn" onClick={deleteAccount} className="w-full bg-red-50 dark:bg-red-900/20 text-red-600 rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2">
-                <Trash2 className="w-4 h-4" /> {tr("طلب حذف الحساب")}
-            </button>}
+            {user && (
+                <button type="button" data-testid="settings-logout"
+                    onClick={async () => { await logout(); nav("/"); }}
+                    className="w-full bg-red-50 dark:bg-red-900/20 text-red-600 rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2 min-h-12">
+                    {t("logout")}
+                </button>
+            )}
         </div>
     );
 }

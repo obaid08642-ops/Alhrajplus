@@ -1,4 +1,5 @@
 import axios from "axios";
+import { AUTH_ERROR_KEYS } from "./authErrors";
 
 // Backend URL resolution order:
 //   1. Runtime override (window.__APP_CONFIG__.BACKEND_URL) — set by
@@ -504,8 +505,15 @@ function normalizeApiDetail(value, depth = 0, seen = new Set()) {
     return "";
 }
 export const formatApiError = (detail) => {
-    const text = normalizeApiDetail(detail);
-    return text.trim() ? text : DEFAULT_API_ERROR;
+    const text = normalizeApiDetail(detail).trim();
+    if (!text) return DEFAULT_API_ERROR;
+    // S10: a bare snake_case server code is never user copy. Known
+    // codes become their Arabic message; unknown codes fail closed
+    // to the generic message instead of leaking raw English.
+    if (/^[a-z][a-z0-9_]{0,63}$/.test(text)) {
+        return AUTH_ERROR_KEYS[text] || DEFAULT_API_ERROR;
+    }
+    return text;
 };
 
 export default api;

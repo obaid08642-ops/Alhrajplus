@@ -59,6 +59,7 @@ const getCategoriesScreen = () => require("./src/screens/MoreScreens").Categorie
 const getCategoryListingsScreen = () => require("./src/screens/MoreScreens").CategoryListingsScreen;
 const getNotificationsScreen = () => require("./src/screens/MoreScreens").NotificationsScreen;
 const getSettingsScreen = () => require("./src/screens/MoreScreens").SettingsScreen;
+const getAccountSettingsScreen = () => require("./src/screens/AccountSettingsScreen").default;
 const getStaticPageScreen = () => require("./src/screens/MoreScreens").StaticPageScreen;
 const getNotifSettingsScreen = () => require("./src/screens/MoreScreens").NotifSettingsScreen;
 const getSavedSearchesScreen = () => require("./src/screens/MoreScreens").SavedSearchesScreen;
@@ -149,7 +150,7 @@ function TabsNavigator() {
 }
 
 function Navigation() {
-    const { user, loading } = useAuth();
+    const { user, loading, sessionState, refresh } = useAuth();
     const { t } = useI18n();
     // Container-level ref — works OUTSIDE any navigator (unlike useNavigation).
     // Passed down to the global floating FAB so it can navigate without hooks.
@@ -274,6 +275,7 @@ function Navigation() {
                 Post: "post",
                 AIAssistant: "ai",
                 Settings: "settings",
+                AccountSettings: "settings/account",
                 MfaSecurity: "settings/mfa",
                 Sessions: "settings/sessions",
                 PriceAlerts: "price-alerts",
@@ -349,6 +351,7 @@ function Navigation() {
                 <Stack.Screen name="SavedSearchResults" getComponent={getSavedSearchResultsScreen} options={({ route }) => ({ title: route.params?.title || t("نتائج البحث") })} />
                 <Stack.Screen name="Following" getComponent={getFollowingScreen} options={{ title: t("متابعاتي") }} />
                 <Stack.Screen name="Settings" getComponent={getSettingsScreen} options={{ title: t("الإعدادات") }} />
+                <Stack.Screen name="AccountSettings" getComponent={getAccountSettingsScreen} options={{ title: t("إعدادات الحساب") }} />
                 <Stack.Screen name="MfaSecurity" getComponent={getMfaSecurityScreen} options={{ title: t("التحقق بخطوتين") }} />
                 <Stack.Screen name="StaticPage" getComponent={getStaticPageScreen} options={{ title: "" }} />
                 <Stack.Screen name="SellerProfile" getComponent={getSellerProfileScreen} options={{ title: t("الملف الشخصي للبائع") }} />
@@ -390,6 +393,21 @@ function Navigation() {
                 Receives the container ref so it can navigate without using
                 useNavigation (which would crash since it's outside any navigator). */}
             <AIAssistantFab navRef={navRef} />
+            {sessionState === "unverified" && (
+                <View testID="session-unverified-banner" style={{ position: "absolute", bottom: 84, left: 16, right: 16, backgroundColor: "#FEF3C7", borderRadius: 14, padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: "#92400E", textAlign: "right" }}>
+                        {t("تعذر التحقق من جلستك بسبب الاتصال. حسابك ما زال مسجلًا على هذا الجهاز.")}
+                    </Text>
+                    <Text
+                        testID="session-unverified-retry"
+                        accessibilityRole="button"
+                        onPress={() => { try { refresh(); } catch (_) {} }}
+                        style={{ fontSize: 13, fontWeight: "900", color: "#92400E" }}
+                    >
+                        {t("إعادة المحاولة")}
+                    </Text>
+                </View>
+            )}
         </NavigationContainer>
     );
 }

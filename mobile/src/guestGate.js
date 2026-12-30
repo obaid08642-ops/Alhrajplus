@@ -28,7 +28,9 @@ const ACTION_ALIASES = Object.freeze({
     post_listing: "publish",
     create_listing: "publish",
     chat: "contact",
+    message: "contact",
     message_seller: "contact",
+    send_message: "contact",
     call: "reveal_number",
     show_phone: "reveal_number",
     add_comment: "comment",
@@ -189,6 +191,7 @@ export function createPendingAction(action, context = {}, now = Date.now()) {
         action: normalized,
         returnTo: buildReturnTo(normalized, ctx),
         listingId: cleanContextId(field(ctx, "listingId") ?? field(ctx, "listing_id")),
+        sellerId: cleanContextId(field(ctx, "sellerId") ?? field(ctx, "seller_id")),
         created_at: saneNow(now),
     };
 }
@@ -210,6 +213,7 @@ export function resolvePendingAction(pending, user, now = Date.now()) {
         returnTo: sanitizeReturnTo(field(pending, "returnTo"))
             || buildReturnTo(normalized, pending),
         listingId: cleanContextId(field(pending, "listingId") ?? field(pending, "listing_id")),
+        sellerId: cleanContextId(field(pending, "sellerId") ?? field(pending, "seller_id")),
     };
 }
 
@@ -255,8 +259,25 @@ export function pendingActionRoute(pending, user, now = Date.now()) {
     const resolved = resolvePendingAction(pending, user, now);
     if (!resolved) return null;
     if (resolved.action === "publish") return { name: "Post", params: {} };
+    // Resume the same ACTION, not just the same screen (S10): contact
+    // with a known seller lands in that chat thread; comment/reveal
+    // carry resume= so ListingDetail reopens the comment box / shows
+    // the number exactly once after sign-in.
+    if (resolved.action === "contact" && resolved.sellerId) {
+        return {
+            name: "Chat",
+            params: {
+                to: resolved.sellerId,
+                seller_id: resolved.sellerId,
+                ...(resolved.listingId ? { listing_id: resolved.listingId } : {}),
+            },
+        };
+    }
     if (resolved.listingId) {
-        return { name: "ListingDetail", params: { id: resolved.listingId } };
+        return {
+            name: "ListingDetail",
+            params: { id: resolved.listingId, resume: resolved.action },
+        };
     }
     if (resolved.action === "contact") return { name: "Main", params: { screen: "ChatTab" } };
     return null;

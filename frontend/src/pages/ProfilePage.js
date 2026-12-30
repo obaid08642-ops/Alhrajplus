@@ -21,7 +21,9 @@ const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgr
 import { featuredState } from "@/lib/earnedCoins";
 import { phoneChannelRefusal, PHONE_PROOF_KEY, PHONE_TELEGRAM_UNAVAILABLE_KEY, PHONE_NO_CHANNEL_REFUSAL_KEY, PHONE_TELEGRAM_PENDING_KEY, PHONE_MEANING_KEY } from "@/lib/trust";
 const MyTrustDataPanel = lazy(() => import("@/components/account/MyTrustDataPanel"));
-import { PriceAlertsPanel, VoiceCallHistoryPanel, StorefrontSettingsForm, ResendVerificationButton, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
+import { VoiceCallHistoryPanel, StorefrontSettingsForm, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
+import SessionUnknownCard from "@/components/account/SessionUnknownCard";
+import { formatAuthError } from "@/lib/authErrors";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -53,7 +55,9 @@ function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v ==
 function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
 function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 20)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 10) break; } } return out; }
 function cleanSeller(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { out.has_phone = raw.has_phone === true; } catch (_) { out.has_phone = false; } try { out.phone_reveal_available = raw.phone_reveal_available === true; } catch (_) { out.phone_reveal_available = false; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
-function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
+function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; }
+    try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; }
+    try { out.email_verified = raw.email_verified === true; } catch (_) { out.email_verified = false; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
 function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
 function itemsOf(data) { try { if (Array.isArray(data)) return data; if (isObj(data) && Array.isArray(data.items)) return data.items; return []; } catch (_) { return []; } }
 function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} return out; }
@@ -62,9 +66,10 @@ function cleanCategories(raw) { return cleanList(raw, cleanCategory, 200); }
 function safeCfObject(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean") out[key] = v; else if (Array.isArray(v)) { const arr = []; for (const it of v.slice(0, 20)) { if (typeof it === "string") { const s = safeStr(it, 200); if (s && !arr.includes(s)) arr.push(s); } else if (typeof it === "number" && Number.isFinite(it) && !arr.includes(it)) arr.push(it); } if (arr.length) out[key] = arr; } } catch (_) {} } } catch (_) {} return out; }
 function cleanSelection(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 20)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (!isObj(v)) continue; const id = safeId(v.id); if (!id) continue; const node = safeDeep(v) || {}; node.id = id; node.name = safeStr(v.name, 200); if ("name_ar" in node) node.name_ar = safeStr(v.name_ar, 200); if ("name_en" in node) node.name_en = safeStr(v.name_en, 200); out[key] = node; } catch (_) {} } } catch (_) {} return out; }
 function cleanUser(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.email = safeStr(raw.email, 320); } catch (_) { out.email = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.role = safeKey(raw.role); } catch (_) { out.role = ""; } try { out.phone = safePhone(raw.phone); } catch (_) { out.phone = ""; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.phone_verified = raw.phone_verified === true; } catch (_) { out.phone_verified = false; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { if ("show_phone" in raw) out.show_phone = raw.show_phone === true; } catch (_) { delete out.show_phone; } try { out.location_id = safeId(raw.location_id); } catch (_) { out.location_id = null; } try { out.city_id = safeId(raw.city_id); } catch (_) { out.city_id = null; } try { if (isObj(raw.seller_trust)) { out.seller_trust = safeDeep(raw.seller_trust) || {}; out.seller_trust.score = safeNum(raw.seller_trust.score, 10000); } } catch (_) {} return out; }
-function errorDetail(e, fallback) { try { const d = e && e.response && e.response.data && e.response.data.detail; return typeof d === "string" && d.trim() ? safeStr(d, 500) : fallback; } catch (_) { return fallback; } }
+function errorDetail(e, fallback) { return formatAuthError(e, tr, fallback); }
 function useI18n() { let r = {}; try { const v = rawUseI18n(); if (isObj(v)) r = v; } catch (_) {} let lang = ""; try { lang = safeLang(r.lang); } catch (_) {} const t = (v) => { try { const x = typeof r.t === "function" ? r.t(v) : ""; return typeof x === "string" ? safeStr(x, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } }; const pickName = (o) => { try { const x = typeof r.pickName === "function" ? r.pickName(o) : ""; return safeStr(x, 300); } catch (_) { return ""; } }; const pickLabel = (o) => { try { const x = typeof r.pickLabel === "function" ? r.pickLabel(o) : ""; return safeStr(x, 300); } catch (_) { return ""; } }; return { t, tr, lang, pickName, pickLabel }; }
-function useAuth() { let r = {}; try { const v = rawUseAuth(); if (isObj(v)) r = v; } catch (_) {} let user = null, loading = false; try { user = cleanUser(r.user); } catch (_) {} try { loading = r.loading === true; } catch (_) {} const logout = async (...a) => { try { if (typeof r.logout === "function") return await r.logout(...a); } catch (_) {} return undefined; }; const updateUser = (patch) => { try { if (typeof r.updateUser === "function") return r.updateUser(isObj(patch) ? (safeDeep(patch) || {}) : patch); } catch (_) {} return undefined; }; return { user, loading, logout, updateUser }; }
+function useAuth() { let r = {}; try { const v = rawUseAuth(); if (isObj(v)) r = v; } catch (_) {} let user = null, loading = false; try { user = cleanUser(r.user); } catch (_) {} try { loading = r.loading === true; } catch (_) {}
+    let sessionState = "guest"; try { sessionState = ["checking","authenticated","guest","unknown"].includes(r.sessionState) ? r.sessionState : (user ? "authenticated" : "guest"); } catch (_) {} const logout = async (...a) => { try { if (typeof r.logout === "function") return await r.logout(...a); } catch (_) {} return undefined; }; const updateUser = (patch) => { try { if (typeof r.updateUser === "function") return r.updateUser(isObj(patch) ? (safeDeep(patch) || {}) : patch); } catch (_) {} return undefined; }; return { user, loading, sessionState, logout, updateUser }; }
 function useCountry() { let r = {}; try { const v = rawUseCountry(); if (isObj(v)) r = v; } catch (_) {} let country = ""; try { country = safeCountry(r.country); } catch (_) {} const setCountry = (v) => { const c = safeCountry(v); if (!c) return; try { if (typeof r.setCountry === "function") r.setCountry(c); } catch (_) {} }; const openPicker = (...a) => { try { if (typeof r.openPicker === "function") return r.openPicker(...a); } catch (_) {} return undefined; }; return { country, setCountry, openPicker }; }
 
 function useFeatureFlag(name) { try { return rawUseFeatureFlag(safeKey(name)) === true; } catch (_) { return false; } }
@@ -107,9 +112,9 @@ function CountryCard() {
                 <div className="w-12 h-12 rounded-2xl bg-white/80 dark:bg-black/30 flex items-center justify-center text-2xl shadow-sm">{current.flag}</div>
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-black text-base text-[var(--text)] flex items-center gap-1.5">
-                        <Globe className="w-4 h-4 text-emerald-600" /> {tr("الدولة الحالية")}
+                        <Globe className="w-4 h-4 text-emerald-600" /> {tr("دولة التصفح")}
                     </div>
-                    <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{tr("كل الإعلانات والستوريز والمزادات ستظهر لهذه الدولة فقط")}</div>
+                    <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{tr("تغيّر الإعلانات المعروضة فقط، ولا تغيّر دولة حسابك أو مدينتك.")}</div>
                 </div>
                 <button data-testid="profile-change-country-btn" onClick={() => setOpen((o) => o !== true)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-full font-arabic font-black text-sm">
                     {current.name_ar}
@@ -212,7 +217,7 @@ function ProfileLocationCard() {
 }
 
 export default function ProfilePage() {
-    const { user, loading, logout, updateUser } = useAuth();
+    const { user, loading, sessionState, updateUser } = useAuth();
     const { t, tr } = useI18n();
     const nav = useNavigate();
     const [tab, setTab] = useState("listings");
@@ -235,6 +240,19 @@ export default function ProfilePage() {
     const claimAction = (key) => { if (actionBusyRef.current.has(key)) return false; actionBusyRef.current.add(key); return true; };
     const releaseAction = (key) => { actionBusyRef.current.delete(key); };
 
+    const mergedMeRef = useRef(null);
+    useEffect(() => {
+        if (!user || mergedMeRef.current === user.id) return;
+        mergedMeRef.current = user.id;
+        // /auth/me lacks show_phone/city ids/avatar; /users/me owns
+        // them, so the saved phone visibility and city survive reload.
+        api.get("/users/me").then(({ data }) => {
+            const clean = cleanUser(data);
+            if (clean) updateUser(clean);
+        }).catch(() => {});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.id]);
+
     useEffect(() => {
         if (!user) return;
         api.get("/listings/me/mine").then(({ data }) => setMyListings(cleanListings(itemsOf(data)))).catch(() => setMyListings([]));
@@ -243,16 +261,6 @@ export default function ProfilePage() {
         api.get("/users/me/verification").then(({ data }) => setVerification(cleanVerification(data))).catch(() => setVerification(null));
         api.get("/offers/mine").then(({ data }) => setOffers(cleanOffers(itemsOf(data)))).catch(() => setOffers([]));
     }, [user]);
-
-    const togglePhoneVisibility = async () => {
-        if (!user || !claimAction("phone-visibility")) return;
-        try {
-            const next = !(user.show_phone ?? true);
-            await api.put("/auth/me", { show_phone: next });
-            updateUser({ show_phone: next });
-        } catch (_) {}
-        finally { releaseAction("phone-visibility"); }
-    };
 
     const decideOffer = async (offer, action) => {
         const clean = cleanOffer(offer);
@@ -283,7 +291,9 @@ export default function ProfilePage() {
         finally { releaseAction(`remove:${listingId}`); }
     };
 
-    if (loading === true) return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
+    if (loading === true && sessionState === "checking") return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
+    // Offline/5xx with no cached account is NOT a guest profile.
+    if (!user && sessionState === "unknown") return <SessionUnknownCard />;
 
     // Guest profile = mobile ProfileScreen guest view (parity decision):
     // welcome + login/register instead of redirecting to /login.
@@ -294,10 +304,16 @@ export default function ProfilePage() {
                     <User className="w-8 h-8 sm:w-9 sm:h-9" />
                 </div>
                 <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] mt-4">{tr("مرحباً بك في شاري")}</h1>
-                <p className="text-sm text-[var(--text-muted)] font-arabic-body mt-2">{tr("سجّل دخولك لإدارة إعلاناتك ومحفظتك")}</p>
+                <p className="text-sm text-[var(--text-muted)] font-arabic-body mt-2">{tr("تصفح بحرية، وسجّل دخولك فقط عند النشر أو التواصل أو التعليق أو إظهار رقم.")}</p>
                 <div className="flex items-center justify-center gap-2.5 mt-4">
                     <Link to={`/login?returnTo=${encodeURIComponent("/profile")}`} data-testid="profile-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
                     <Link to={`/register?returnTo=${encodeURIComponent("/profile")}`} data-testid="profile-guest-register-btn" className="inline-block border border-[var(--border)] text-[var(--text)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("حساب جديد")}</Link>
+                </div>
+                <div className="flex items-center justify-center gap-4 mt-5 text-xs font-arabic-body">
+                    <Link to="/settings" data-testid="profile-guest-settings" className="text-[var(--primary)] font-bold">{tr("الإعدادات واللغة والدولة")}</Link>
+                    <Link to="/terms" className="text-[var(--text-muted)]">{tr("الشروط والأحكام")}</Link>
+                    <Link to="/privacy" className="text-[var(--text-muted)]">{tr("سياسة الخصوصية")}</Link>
+                    <Link to="/contact" className="text-[var(--text-muted)]">{tr("تواصل معنا")}</Link>
                 </div>
             </div>
         </div>
@@ -307,9 +323,13 @@ export default function ProfilePage() {
         <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 pb-24">
             <div className="bg-[var(--surface)] rounded-3xl p-5 sm:p-8 border border-[var(--border)] mb-6">
                 <div className="flex items-center gap-4">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-black text-2xl sm:text-3xl font-arabic">
-                        {safeStr(user.name, 200)[0] || ""}
-                    </div>
+                    {user.avatar_url ? (
+                        <img src={user.avatar_url} alt="" data-testid="profile-avatar" className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover" />
+                    ) : (
+                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-black text-2xl sm:text-3xl font-arabic">
+                            {safeStr(user.name, 200)[0] || ""}
+                        </div>
+                    )}
                     <div className="flex-1">
                         <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] flex items-center gap-2">
                             {user.name}
@@ -327,13 +347,7 @@ export default function ProfilePage() {
                                 )}
                             </div>
                         )}
-                        <button onClick={togglePhoneVisibility} className="mt-2 text-[11px] font-arabic-body text-[var(--primary)] hover:underline" data-testid="toggle-phone-visibility">
-                            <span className="inline-flex items-center gap-1">{user.show_phone === false ? <><PhoneOff className="w-3.5 h-3.5" /> {tr("الجوال مخفي - إظهار")}</> : <><Smartphone className="w-3.5 h-3.5" /> {tr("الجوال ظاهر - إخفاء")}</>}</span>
-                        </button>
                     </div>
-                    <button data-testid="profile-logout" onClick={async () => { if (!claimAction("logout")) return; try { await logout(); nav("/"); } finally { releaseAction("logout"); } }} className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-full bg-red-50 dark:bg-red-900/20 text-red-600 font-bold text-sm font-arabic">
-                        <LogOut className="w-4 h-4" /> {t("logout")}
-                    </button>
                 </div>
                 <div className="mt-5 grid grid-cols-3 gap-3 text-center">
                     <Stat label={tr("إعلاناتي")} value={safeMyListings.length} />
@@ -390,7 +404,6 @@ export default function ProfilePage() {
                 <Link to="/guides" data-testid="menu-guides" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Info className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("أدلة الشراء الآمن")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/verify-seller" data-testid="menu-verify-seller" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Shield className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق من البائع")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/compare" data-testid="menu-compare" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Info className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مقارنة منصات الإعلانات المبوبة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/support" data-testid="menu-support" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Mail className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الدعم والمساعدة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/notifications" data-testid="menu-notifications" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
                     <Bell className="w-5 h-5 text-[var(--primary)]" />
                     <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الإشعارات")}</span>
@@ -415,39 +428,8 @@ export default function ProfilePage() {
                         <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
                     </Link>
                 )}
-                <Link to="/about" data-testid="menu-about" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
-                    <Info className="w-5 h-5 text-[var(--primary)]" />
-                    <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("عن التطبيق")}</span>
-                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
-                </Link>
-                <Link to="/safety" data-testid="menu-safety" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
-                    <Shield className="w-5 h-5 text-[var(--primary)]" />
-                    <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مركز السلامة")}</span>
-                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
-                </Link>
-                <Link to="/terms" data-testid="menu-terms" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
-                    <FileText className="w-5 h-5 text-[var(--primary)]" />
-                    <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الشروط والأحكام")}</span>
-                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
-                </Link>
-                <Link to="/privacy" data-testid="menu-privacy" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
-                    <Shield className="w-5 h-5 text-[var(--primary)]" />
-                    <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("سياسة الخصوصية")}</span>
-                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
-                </Link>
-                <Link to="/contact" data-testid="menu-contact" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
-                    <Mail className="w-5 h-5 text-[var(--primary)]" />
-                    <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("تواصل معنا")}</span>
-                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
-                </Link>
-                <button data-testid="menu-logout" onClick={async () => { if (!claimAction("logout")) return; try { await logout(); nav("/"); } finally { releaseAction("logout"); } }} className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-red-600">
-                    <LogOut className="w-5 h-5" />
-                    <span className="flex-1 font-arabic font-bold text-sm text-start">{tr("تسجيل الخروج")}</span>
-                </button>
             </div>
 
-            <ResendVerificationButton />
-            <PriceAlertsPanel />
             <VoiceCallHistoryPanel />
             <StorefrontSettingsForm />
             <AiAssistantHistoryPanel />
@@ -564,6 +546,13 @@ function PhoneEditor(props) {
     const [channel, setChannel] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const [channelInfo, setChannelInfo] = useState(null);
+    const [cooldown, setCooldown] = useState(0);
+    useEffect(() => {
+        if (!cooldown) return undefined;
+        const t = setInterval(() => setCooldown((v) => Math.max(0, v - 1)), 1000);
+        return () => clearInterval(t);
+    }, [cooldown > 0]); // eslint-disable-line react-hooks/exhaustive-deps
     const safePhoneValue = safeStr(phone, 20).replace(/[^\d+]/g, "");
     const safeCode = safeStr(code, 10).replace(/\D/g, "");
     const safeStage = stage === "confirm" ? "confirm" : "entry";
@@ -572,15 +561,21 @@ function PhoneEditor(props) {
     const display = safePhone(user.phone_full) || safePhone(user.phone);
     const verified = user.phone_verified === true;
 
+    const expectedChannel = tr(PHONE_PROOF_KEY);
     const start = async () => {
-        if (safeBusy) return;
+        if (safeBusy || cooldown > 0) return;
         const clean = safePhone(safePhoneValue);
         if (!clean) return setError(tr("أدخل رقم هاتف صالحًا"));
         setBusy(true); setError("");
         try {
             const { data } = await api.post("/auth/phone-verification/start", { phone: clean, country_code: safeCountry(user.country_code) || undefined });
             setChannel(isObj(data) && data.channel === "telegram_contact" ? "telegram_contact" : "sms_otp");
+            setChannelInfo(isObj(data) ? {
+                channel: safeStr(data.channel, 20),
+                masked: safeStr(data.destination_masked, 80),
+            } : null);
             setStage("confirm");
+            setCooldown(60);
         } catch (e) { setError(phoneChannelRefusal(e) ? tr(PHONE_NO_CHANNEL_REFUSAL_KEY) : errorDetail(e, tr("تعذر إرسال رمز التحقق"))); }
         finally { setBusy(false); }
     };
@@ -600,6 +595,11 @@ function PhoneEditor(props) {
     if (editing === true) return (
         <div className="mt-2 max-w-sm space-y-2">
             <p data-testid="phone-proof-note" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_PROOF_KEY)} {tr(PHONE_TELEGRAM_UNAVAILABLE_KEY)} {tr(PHONE_MEANING_KEY)}</p>
+            <p data-testid="profile-phone-channel" className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+                {safeStage === "confirm" && channelInfo
+                    ? `${tr("أُرسل الرمز عبر")} ${channelInfo.channel === "telegram_contact" || channelInfo.channel === "telegram" ? "Telegram" : "SMS"}${channelInfo.masked ? ` · ${channelInfo.masked}` : ""}`
+                    : expectedChannel}
+            </p>
             <div className="flex items-center gap-2">
                 <span className="text-sm font-bold font-latin shrink-0 text-[var(--text-muted)]">{user.country_code === "EG" ? "+20" : user.country_code === "AE" ? "+971" : user.country_code === "KW" ? "+965" : user.country_code === "QA" ? "+974" : user.country_code === "BH" ? "+973" : user.country_code === "OM" ? "+968" : user.country_code === "SA" ? "+966" : ""}</span>
                 <input aria-label={tr("رقم الجوال")} data-testid="profile-phone-input" type="tel" inputMode="numeric" value={safePhoneValue} onChange={(e) => setPhone(safeStr(e.target.value, 20).replace(/[^\d+]/g, ""))} placeholder="5xxxxxxxx" disabled={safeStage === "confirm" || safeBusy} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider disabled:opacity-60" autoFocus />
@@ -608,7 +608,8 @@ function PhoneEditor(props) {
             {safeStage === "confirm" && channel === "telegram_contact" && <p data-testid="phone-telegram-pending" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_TELEGRAM_PENDING_KEY)}</p>}
             {safeStage === "confirm" && <div className="flex items-center gap-2">{channel !== "telegram_contact" && <input aria-label={tr("رمز التحقق")} data-testid="profile-phone-code" type="text" inputMode="numeric" value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 10).replace(/\D/g, ""))} placeholder={tr("رمز التحقق")} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider" />}<button data-testid="profile-phone-confirm" onClick={confirm} disabled={safeBusy} className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("تأكيد")}</button></div>}
             {safeError && <p className="text-[11px] font-arabic-body text-red-600">{safeError}</p>}
-            <button onClick={() => { setEditing(false); setPhone(user.phone || ""); setStage("entry"); setCode(""); setError(""); }} className="text-[var(--text-muted)] text-xs font-arabic">{tr("إلغاء")}</button>
+            {safeStage === "confirm" && <button data-testid="profile-phone-resend" onClick={start} disabled={safeBusy || cooldown > 0} className="text-[var(--primary)] text-xs font-arabic font-bold disabled:opacity-50">{cooldown > 0 ? `${tr("إعادة إرسال الرمز")} (${cooldown})` : tr("إعادة إرسال الرمز")}</button>}
+            <button onClick={() => { setEditing(false); setPhone(user.phone || ""); setStage("entry"); setCode(""); setError(""); setChannelInfo(null); }} className="text-[var(--text-muted)] text-xs font-arabic">{tr("إلغاء")}</button>
         </div>
     );
     return <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1 flex items-center gap-2 flex-wrap">

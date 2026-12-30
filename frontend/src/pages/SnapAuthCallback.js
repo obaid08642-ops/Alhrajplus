@@ -4,6 +4,7 @@ import api, { tokenStore } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { consumeOAuthBinder, consumeOAuthPendingDestination } from "@/lib/oauthPending";
+import { loginUrlFor } from "@/lib/guestGate";
 
 
 // Hostile-input guards: OAuth params / backend fields are untrusted.
@@ -61,7 +62,9 @@ export default function SnapAuthCallback() {
                         return;
                     }
                     startMfaChallenge(challengeId);
-                    nav("/login", { replace: true });
+                    let mfaDest = "/";
+                    try { mfaDest = cleanDestination(consumeOAuthPendingDestination("snapchat")); } catch { mfaDest = "/"; }
+                    nav(loginUrlFor(mfaDest), { replace: true });
                     return;
                 }
                 // Presented-binder completion returns body tokens
