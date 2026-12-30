@@ -155,3 +155,13 @@ read/write paths fail open on a pre-0071 D1.
 renumbered from a duplicate 0071 claimed by both branches). Next free
 number is `0073`. Apply 0071 then 0072 in lexical order before
 deploying code that reads them.
+
+## Update 2026-12-31 (fraud account-linkage review queue)
+`0073_fraud_link_reviews.sql` adds `fraud_link_reviews`: one
+human-review row per unordered account pair per country for the
+Workers fraud-linkage port (shared phone/canonical e-mail hash,
+listing fingerprint, shared photos; kinds/points/counts/ids only,
+never raw contact values or hash values, never an auto-ban).
+Next free number is `0074`. Apply 0073 before deploying code that
+reads it; the three admin link-review routes answer
+`503 fraud_link_reviews_not_migrated` on a pre-0073 D1.

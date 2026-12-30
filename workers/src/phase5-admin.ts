@@ -34,6 +34,9 @@ import {
   loadCoinsConfig, validateCoinsConfigPatch, qualifyReferrals,
   expireReferralCoins, coinsBalance,
 } from './phase5-coins.ts';
+import {
+  linkAccounts, enqueueLinkReviews, listLinkReviews, decideLinkReview,
+} from './fraud-linkage.mjs';
 
 // Already owned: listings-routes (countries, categories), groupc-routes
 // (car-models, car-trims, phone-models, phone-variants, lifecycle,
@@ -3735,11 +3738,128 @@ async function chatAppealDecide(
   });
 }
 
+// --- Fraud account linkage -> human review (0073) ---------------------
+// Workers port of backend fraud_linkage routes the panel calls:
+// POST fraud/users/{uid}/links/enqueue, GET fraud/link-reviews,
+// POST fraud/link-reviews/{id}/decide. Law (Python parity): a
+// written reason (5-500) on every access, audit FIRST and
+// fail-closed -- if the audit insert fails the route answers 503
+// and nothing is read, queued or decided. Linkage/decide never
+// ban, restrict or hide any account; confirming a link is
+// evidence for a separate, existing admin action only.
+function fraudReason(raw: unknown): string | null {
+  const reason = str(raw, 500);
+  return reason && reason.length >= 5 ? reason : null;
+}
+async function auditFailClosed(
+  ctx: Ctx, action: string, targetType: string,
+  targetId: string | null, reason: string, details: Row = {},
+): Promise<Response | null> {
+  try {
+    await audit(ctx, action, targetType, targetId, reason, details);
+    return null;
+  } catch {
+    return errorJson(503, 'audit_unavailable', 'audit_unavailable');
+  }
+}
+const linkReviewsNotMigrated = (): Response =>
+  errorJson(503, 'fraud_link_reviews_not_migrated',
+    'fraud_link_reviews_not_migrated');
+
+async function fraudLinksEnqueue(
+  ctx: Ctx, request: Request, url: URL, uid: string,
+): Promise<Response> {
+  if (cleanId(uid) === null) return bad('user_id_invalid');
+  const body = await readBody(request);
+  if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
+  const reason = fraudReason(body.reason);
+  if (!reason) return bad('access_reason_required');
+  const auditError = await auditFailClosed(ctx,
+    'admin.fraud.links_enqueue', 'user', uid, reason);
+  if (auditError) return auditError;
+  const linkage = await linkAccounts(ctx.db, {
+    country: ctx.country, userId: uid,
+    hashKey: ctx.env.FRAUD_LINKAGE_HASH_KEY ?? null,
+  });
+  if (!linkage) return notFoundRow('user_not_found');
+  try {
+    const result = await enqueueLinkReviews(ctx.db, linkage, {
+      country: ctx.country, createdBy: ctx.actor.user.id,
+    });
+    return jsonNoStore({
+      ...result, linked_total: linkage.total,
+      country_code: ctx.country,
+    });
+  } catch {
+    return linkReviewsNotMigrated();
+  }
+}
+
+async function fraudLinkReviewsList(
+  ctx: Ctx, url: URL,
+): Promise<Response> {
+  const reason = fraudReason(
+    url.searchParams.get('reason') ??
+    url.searchParams.get('access_reason'));
+  if (!reason) return bad('access_reason_required');
+  const status = url.searchParams.get('status') ?? 'open';
+  if (!['open', 'needs_more_info', 'confirmed_link', 'dismissed', 'all']
+    .includes(status)) return bad('status_invalid');
+  const page = paging(url);
+  if ('error' in page) return page.error;
+  const auditError = await auditFailClosed(ctx,
+    'admin.fraud.link_reviews_view', 'fraud_link_review', status, reason);
+  if (auditError) return auditError;
+  try {
+    return jsonNoStore(await listLinkReviews(ctx.db, {
+      country: ctx.country, status, limit: page.limit,
+    }));
+  } catch {
+    return linkReviewsNotMigrated();
+  }
+}
+
+async function fraudLinkReviewDecide(
+  ctx: Ctx, request: Request, url: URL, reviewId: string,
+): Promise<Response> {
+  if (cleanId(reviewId) === null) return bad('review_id_invalid');
+  const body = await readBody(request);
+  if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
+  const decision = typeof body.decision === 'string' ? body.decision : '';
+  if (!['confirmed_link', 'dismissed', 'needs_more_info']
+    .includes(decision)) return bad('decision_invalid');
+  const reason = fraudReason(body.reason);
+  if (!reason) return bad('access_reason_required');
+  const auditError = await auditFailClosed(ctx,
+    'admin.fraud.link_review_decide', 'fraud_link_review', reviewId,
+    reason, { decision });
+  if (auditError) return auditError;
+  try {
+    const decided = await decideLinkReview(ctx.db, reviewId, {
+      country: ctx.country, decision, reason,
+      adminId: ctx.actor.user.id,
+    });
+    if (!decided) return notFoundRow('link_review_not_found');
+    return jsonNoStore(decided);
+  } catch {
+    return linkReviewsNotMigrated();
+  }
+}
+
 async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
-  const accessReason = str(url.searchParams.get('access_reason') ?? url.searchParams.get('reason'), 500);
+  const accessReason = fraudReason(url.searchParams.get('access_reason') ?? url.searchParams.get('reason'));
   if (!accessReason) return bad('access_reason_required');
   const user = await loadScopedUser(ctx, uid);
   if (!user) return notFoundRow('user_not_found');
+  // Audit before any trace data is gathered, fail-closed: a failed
+  // audit insert answers 503 with no trace payload at all.
+  const auditError = await auditFailClosed(ctx,
+    'admin.fraud.trace', 'user', uid, accessReason);
+  if (auditError) return auditError;
   // Metadata only: no email/phone, no message bodies, no bulk export.
   const [listings, reportsBy, reportsAgainst, blocksBy, blocksAgainst, sessions, alerts] =
     await Promise.all([
@@ -3815,7 +3935,19 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
   const fraudAppeals = safeRows(fraudAppealRows).map((r) => ({
     id: r.id, status: 'open', codes: [], kind: 'fraud',
   }));
-  await audit(ctx, 'admin.fraud.trace', 'user', uid, accessReason);
+  // Linked accounts (fraud-linkage.mjs): the panel's enqueue button
+  // renders only when this is non-empty, so trace is the read
+  // surface for linkage. A linkage failure is named, never a
+  // fabricated empty result presented as "no links".
+  let linkedAccounts: Row;
+  try {
+    linkedAccounts = await linkAccounts(ctx.db, {
+      country: ctx.country, userId: uid,
+      hashKey: ctx.env.FRAUD_LINKAGE_HASH_KEY ?? null,
+    }) ?? { items: [], total: 0, unavailable: true };
+  } catch {
+    linkedAccounts = { items: [], total: 0, unavailable: true };
+  }
   return jsonNoStore({
     user_id: uid, country: ctx.country, role: user.role, status: user.status,
     created_at: user.created_at, last_seen_at: user.last_seen_at,
@@ -3832,6 +3964,7 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
     block_events: blockList,
     chat_metadata: [],
     appeals: [...chatAppeals, ...fraudAppeals],
+    linked_accounts: linkedAccounts,
     listings_detail: safeRows(listingRows).map((r) => ({
       id: r.id, title: r.title, status: r.status,
       moderation: r.status === 'pending_review' ? 'pending'
@@ -3861,7 +3994,7 @@ async function integrityFindings(db: D1Database, country: string, now: number): 
   };
 }
 
-async function integrityRoute(ctx: Ctx, request: Request, url: URL, kind: 'fix' | 'repair' | 'rollback' | null): Promise<Response> {
+async function integrityRoute(ctx: Ctx, request: Request, url: URL, kind: 'repair' | 'rollback' | null): Promise<Response> {
   const now = Date.now();
   if (kind === null) {
     // Backend admin_data_integrity parity (server.py 29990,
@@ -4983,8 +5116,8 @@ async function handlePhase5AdminRouteInner(
     return adminCoinsUser(ctx, url, coinsUser[1]!);
   }
   if (get && p === 'data-integrity') return integrityRoute(ctx, request, url, null);
-  if (method === 'POST' && ['data-integrity/fix', 'data-integrity/repair', 'data-integrity/rollback'].includes(p)) {
-    return integrityRoute(ctx, request, url, parts[1] as 'fix' | 'repair' | 'rollback');
+  if (method === 'POST' && ['data-integrity/repair', 'data-integrity/rollback'].includes(p)) {
+    return integrityRoute(ctx, request, url, parts[1] as 'repair' | 'rollback');
   }
   if (method === 'DELETE' && p === 'demo-listings') return demoListingsDelete(ctx, request, url);
   if (method === 'POST' && p === 'theme') {
@@ -5043,9 +5176,8 @@ async function handlePhase5AdminRouteInner(
     return appealDecide(ctx, request, url, safeDecode(seriousnessPut[1]!) ?? '', 'seriousness');
   }
   if (get && p === 'chat-appeals') return chatAppealsList(ctx, url);
-  // decide + resolve alias: same handler, same contract.
   const chatAppealDecideMatch =
-    p.match(/^chat-appeals\/([^/]+)\/(?:decide|resolve)$/);
+    p.match(/^chat-appeals\/([^/]+)\/decide$/);
   if (method === 'POST' && chatAppealDecideMatch) {
     const body = await readBody(request);
     if (!body) return bad('body_invalid');
@@ -5065,6 +5197,22 @@ async function handlePhase5AdminRouteInner(
   }
   const trace = p.match(/^fraud\/users\/([^/]+)\/trace$/);
   if (get && trace) return fraudTrace(ctx, url, safeDecode(trace[1]!) ?? '');
+  const linksEnqueue = p.match(/^fraud\/users\/([^/]+)\/links\/enqueue$/);
+  if (linksEnqueue) {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return fraudLinksEnqueue(ctx, request, url,
+      safeDecode(linksEnqueue[1]!) ?? '');
+  }
+  if (p === 'fraud/link-reviews') {
+    if (!get) return methodNotAllowed(['GET']);
+    return fraudLinkReviewsList(ctx, url);
+  }
+  const linkDecide = p.match(/^fraud\/link-reviews\/([^/]+)\/decide$/);
+  if (linkDecide) {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return fraudLinkReviewDecide(ctx, request, url,
+      safeDecode(linkDecide[1]!) ?? '');
+  }
 
   // Listing questions (moderator subset).
   if (get && p === 'listing-questions/pending') return questionsRoute(ctx, request, url, null, null);
@@ -5092,9 +5240,9 @@ async function handlePhase5AdminRouteInner(
   if (get && p === 'reports') return reportsRoute(ctx, request, url, null, null, null);
   const reportSub = p.match(/^reports\/(center|funnel|keyword-evidence|listing-quality|search)$/);
   if (get && reportSub) return reportsRoute(ctx, request, url, reportSub[1]!, null, null);
-  const reportAction = p.match(/^reports\/([^/]+)\/(close|status)$/);
+  const reportAction = p.match(/^reports\/([^/]+)\/status$/);
   if (method === 'POST' && reportAction) {
-    return reportsRoute(ctx, request, url, null, safeDecode(reportAction[1]!) ?? '', reportAction[2]!);
+    return reportsRoute(ctx, request, url, null, safeDecode(reportAction[1]!) ?? '', 'status');
   }
 
   // Team + users.

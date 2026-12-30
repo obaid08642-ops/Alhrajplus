@@ -128,7 +128,7 @@ export function cacheTagsFor(pathname, country) {
   if (typeof pathname !== 'string') return [];
   const cc = typeof country === 'string' && COUNTRY_RE.test(country)
     ? country : null;
-  if (pathname === '/api/meta/countries' || pathname === '/api/locations/countries') {
+  if (pathname === '/api/meta/countries') {
     return ['taxonomy-all'];
   }
   if (pathname === '/api/meta/categories' || pathname === '/api/locations/children') {

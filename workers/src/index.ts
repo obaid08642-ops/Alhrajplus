@@ -577,8 +577,7 @@ async function handleRequestChecked(
     // Country-independent public meta (handler takes no country input)
     // is shareable without a country param; every other route still
     // requires one explicit country so variants never cross countries.
-    const countryIndependent = url0.pathname === '/api/meta/countries'
-      || url0.pathname === '/api/locations/countries';
+    const countryIndependent = url0.pathname === '/api/meta/countries';
     cacheable = method === 'GET' && rawUrl.length <= 4096
       && !isPrivateCachePath(url0.pathname)
       && (countryIndependent || country !== null)
@@ -826,7 +825,6 @@ async function withSessionCookies(
   const method = request.method.toUpperCase();
   if (method === 'POST' && res.status >= 200 && res.status < 300
       && (url.pathname === '/api/auth/logout'
-        || url.pathname === '/api/auth/logout-all'
         || url.pathname === '/api/auth/sessions/logout-all')) {
     const headers = copyHeaders(res.headers, DROP_RESPONSE_HEADERS);
     for (const cookie of clearSessionCookies(request.url, origin)) {

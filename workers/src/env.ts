@@ -142,6 +142,7 @@ export interface Env {
   TURN_BILLING_CYCLE_START_DAY?: string; // plain var 1-28, default '1'
   // Phase 5 trust/admin/ops (S06: no coin economy env).
   CRON_SECRET?: string; // secret
+  FRAUD_LINKAGE_HASH_KEY?: string; // secret; absent = ephemeral per-isolate HMAC key (hashes never stored/returned)
   AI_USAGE_PRICES_JSON?: string;
   MONITORING_ALERT_EMAIL?: string;
   SENTRY_DSN?: string;

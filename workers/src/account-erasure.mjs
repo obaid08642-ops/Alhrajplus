@@ -166,6 +166,7 @@ const DELETE_STATEMENTS = [
   'DELETE FROM contact_messages WHERE user_id = ?',
   'DELETE FROM waitlist_entries WHERE user_id = ?',
   'DELETE FROM fraud_alerts WHERE user_id = ?',
+  'DELETE FROM fraud_link_reviews WHERE user_id = ? OR linked_user_id = ?',
   'DELETE FROM seriousness_appeals WHERE user_id = ?',
   'DELETE FROM listing_appeals WHERE user_id = ?',
   'DELETE FROM admin_appeals WHERE user_id = ?',

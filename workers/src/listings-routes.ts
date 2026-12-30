@@ -5931,6 +5931,89 @@ async function locationChildren(
   );
 }
 
+// Pre-publish duplicate warning: draft vs the seller's OWN live
+// listings only (advisory, never blocks, never reads other sellers).
+// Port of backend/seller_ops.duplicate_candidates; the route was
+// missing in Workers so both clients silently got 405.
+const DUP_STOP = new Set(['للبيع', 'للايجار', 'للإيجار', 'بيع', 'جديد',
+  'مستعمل', 'for', 'sale', 'the', 'a', 'an']);
+function dupTokens(text: unknown): Set<string> {
+  if (typeof text !== 'string') return new Set();
+  const folded = text.slice(0, 300).normalize('NFKD').toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[إأآ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+    .replace(/ـ/g, '');
+  return new Set((folded.match(/[0-9a-z\u0600-\u06ff]+/g) ?? [])
+    .filter((t) => t.length > 1 && !DUP_STOP.has(t)));
+}
+async function duplicateCheck(request: Request, env: Env): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'publish', '/api/listings/duplicate-check');
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const country = actor.user.country_code;
+  const mismatch = clientCountryMismatch(body, country);
+  if (mismatch) return mismatch;
+  const tokens = dupTokens(body.title);
+  if (tokens.size < 2) return jsonNoStore({ matches: [], country_code: country });
+  const category = typeof body.category === 'string'
+    ? body.category.trim().toLowerCase().slice(0, 80) : '';
+  const city = typeof body.city === 'string'
+    ? body.city.trim().toLowerCase().slice(0, 120) : '';
+  const price = finiteNum(body.price);
+  const exclude = typeof body.listing_id === 'string' ? body.listing_id : '';
+  const { results } = await actor.db.prepare(
+    'SELECT l.id, l.title, l.price_minor, l.currency_code, l.status, ' +
+    'c.slug AS category_slug, loc.slug AS city_slug, loc.name_ar AS city_name ' +
+    'FROM listings l ' +
+    'LEFT JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
+    'LEFT JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ' +
+    "WHERE l.seller_id = ? AND l.country_code = ? AND l.deleted_at IS NULL " +
+    "AND l.status IN ('active', 'pending') " +
+    'ORDER BY l.created_at DESC, l.id DESC LIMIT 200',
+  ).bind(actor.user.id, country).all<Record<string, unknown>>();
+  const matches: Array<Record<string, unknown>> = [];
+  for (const row of safeRows(results)) {
+    if (!isPlainObj(row) || cleanId(row.id) === null || row.id === exclude) continue;
+    const rowCat = typeof row.category_slug === 'string'
+      ? row.category_slug.toLowerCase() : '';
+    if (category && rowCat && category !== rowCat) continue;
+    const other = dupTokens(row.title);
+    if (other.size < 2) continue;
+    let inter = 0;
+    for (const t of tokens) if (other.has(t)) inter += 1;
+    const sim = inter / (tokens.size + other.size - inter);
+    if (sim < 0.45) continue;
+    const minor = finiteNum(row.price_minor);
+    const divisor = ['KWD', 'BHD', 'OMR'].includes(String(row.currency_code)) ? 1000 : 100;
+    const rowPrice = minor !== null && minor > 0 ? minor / divisor : null;
+    const closePrice = price !== null && price > 0 && rowPrice !== null &&
+      Math.abs(price - rowPrice) <= 0.10 * Math.max(price, rowPrice);
+    const sameCity = city !== '' && (city === String(row.city_slug ?? '').toLowerCase() ||
+      city === String(row.city_name ?? '').trim().toLowerCase());
+    if (sim < 0.6 && !closePrice && !sameCity) continue;
+    const reasons = [sim >= 0.999 ? 'same_title' : 'similar_title'];
+    if (category && rowCat) reasons.push('same_category');
+    if (closePrice) reasons.push('close_price');
+    if (sameCity) reasons.push('same_city');
+    matches.push({
+      id: row.id,
+      title: typeof row.title === 'string' ? row.title.slice(0, 200) : '',
+      similarity: Math.round(sim * 100),
+      reasons,
+      status: typeof row.status === 'string' ? row.status : 'active',
+    });
+  }
+  matches.sort((a, b) =>
+    (b.similarity as number) - (a.similarity as number) ||
+    String(a.id).localeCompare(String(b.id)));
+  return jsonNoStore({ matches: matches.slice(0, 5), country_code: country });
+}
+
 const OWNER_ACTIONS = ['pause', 'resume', 'renew', 'mark-sold', 'republish', 'publish'];
 // Legacy Phase 2 sub-resources not built in this slice: never swallow them
 // as listing ids (they must 404 as unbuilt routes, not listing_not_found).
@@ -5975,6 +6058,10 @@ async function dispatchListingsRoute(
     if (method === 'POST') return createListing(request, env);
     return methodNotAllowed(['GET', 'POST']);
   }
+  if (pathname === '/api/listings/duplicate-check') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return duplicateCheck(request, env);
+  }
   if (pathname === '/api/listings/me/mine') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     return myListings(request, env, url);
@@ -5983,7 +6070,7 @@ async function dispatchListingsRoute(
     if (method !== 'GET') return methodNotAllowed(['GET']);
     return suggest(request, env, url);
   }
-  if (pathname === '/api/meta/countries' || pathname === '/api/locations/countries') {
+  if (pathname === '/api/meta/countries') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     return metaCountries(env);
   }

@@ -187,9 +187,7 @@ export function abuseRateLimitFor(
   }
   if (m === 'POST' && (
     pathname === '/api/media/upload/intent'
-    || pathname === '/api/media/upload'
     || pathname === '/api/media/upload/complete'
-    || pathname === '/api/cloudinary/signature'
   )) return { scope: 'media-upload', limit: 60, windowMs: 60_000 };
   // Guest-writable ledger surfaces (2026-12-29 lane B audit): each POST
   // inserts D1 rows (analytics batch of up to 20, guest search events)

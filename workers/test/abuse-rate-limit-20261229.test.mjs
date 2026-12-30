@@ -41,8 +41,10 @@ test('AI and media-upload POSTs are capped', () => {
     assert.deepEqual(abuseRateLimitFor('POST', p),
       { scope: 'ai-write', limit: 30, windowMs: 60000 }, p);
   }
-  for (const p of ['/api/media/upload/intent', '/api/media/upload',
-    '/api/media/upload/complete', '/api/cloudinary/signature']) {
+  // final-routes: legacy /api/media/upload + cloudinary signature
+  // routes deleted; only the signed R2 intent/complete pair is capped.
+  for (const p of ['/api/media/upload/intent',
+    '/api/media/upload/complete']) {
     assert.deepEqual(abuseRateLimitFor('POST', p),
       { scope: 'media-upload', limit: 60, windowMs: 60000 }, p);
   }
