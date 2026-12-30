@@ -3935,8 +3935,28 @@ async function integrityRoute(ctx: Ctx, request: Request, url: URL, kind: 'fix' 
       count(ctx.db, "SELECT COUNT(*) n FROM users WHERE country_code IS NULL OR trim(country_code) = ''"),
     ]);
     const scanned = aggInt(agg.scanned);
+    // Recent runs from the SERVER ledger, so rollback stays possible
+    // after a page reload (the panel previously kept the batch id
+    // only in component state and lost it on refresh).
+    let recentRuns: Row[] = [];
+    try {
+      const { results } = await ctx.db.prepare(
+        'SELECT id, kind, dry_run, rollback_of, created_at ' +
+        'FROM data_integrity_runs WHERE country_code = ? ' +
+        'ORDER BY created_at DESC, id DESC LIMIT 10',
+      ).bind(ctx.country).all<Row>();
+      recentRuns = safeRows(results)
+        .filter((r) => cleanId(r.id) !== null)
+        .map((r) => ({
+          id: r.id, kind: boundedStr(r.kind, 32) ? r.kind : null,
+          dry_run: r.dry_run === 1 || r.dry_run === true,
+          rollback_of: cleanId(r.rollback_of),
+          created_at: typeof r.created_at === 'number' ? r.created_at : null,
+        }));
+    } catch { recentRuns = []; }
     return jsonNoStore({
       country: ctx.country,
+      recent_runs: recentRuns,
       findings: await integrityFindings(ctx.db, ctx.country, now),
       checked_at: now,
       listings_without_country: listingsNoCountry,

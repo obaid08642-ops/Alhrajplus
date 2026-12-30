@@ -635,6 +635,42 @@ export function publicListing(row) {
   };
 }
 
+/**
+ * Card view (`?view=card` on browse/search, perf audit 2026-12-30):
+ * the same publicListing object minus the bytes a grid card never
+ * renders. Measured on a representative row: the full projection is
+ * ~3.9KB/item (94KB per 24-item page) because `attrs` and
+ * `custom_fields` serialize the identical object twice, the full
+ * description (cards clamp to 2 lines) rides every row, and the
+ * image URL list repeats inside custom_fields. Card view keeps
+ * every scalar/alias key clients read, keeps custom_fields (minus
+ * its media arrays), caps description at an excerpt, and keeps only
+ * the cover image while preserving image_count. Opt-in only: the
+ * default browse contract is byte-identical to before.
+ */
+export function slimCardListing(item) {
+  if (!isPlainObject(item)) return item;
+  const out = { ...item };
+  delete out.attrs;
+  if (typeof out.description === 'string' && out.description.length > 280) {
+    out.description = out.description.slice(0, 280);
+    out.description_truncated = true;
+  }
+  if (Array.isArray(out.images)) {
+    if (typeof out.image_count !== 'number') {
+      out.image_count = out.images.length;
+    }
+    out.images = out.images.slice(0, 1);
+  }
+  if (isPlainObject(out.custom_fields)) {
+    const cf = { ...out.custom_fields };
+    delete cf.images;
+    delete cf.videos;
+    out.custom_fields = cf;
+  }
+  return out;
+}
+
 // Listing-detail legacy keys derivable from the stored row + attrs
 // alone (matrix 2026-12-25: detail/by-slug still missed 24 snapshot
 // keys/route after the 21 aliases above). Every value is traced to

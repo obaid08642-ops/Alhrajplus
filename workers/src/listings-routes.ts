@@ -53,6 +53,7 @@ import {
   pricePercentileBlock,
   publicIdentifiers,
   publicListing,
+  slimCardListing,
   savedSearchMatches,
   sellerTypeBasis,
   sellerVacationBlock,
@@ -68,10 +69,16 @@ import {
   expandedFtsQuery, fuzzyCandidates, loadSynonymMap,
 } from './search-expand.mjs';
 import {
+  modelFamilyTier, relaxedModelQueries,
+} from './search-rank.mjs';
+import {
   mediaPublicUrl, parseMediaKey, publicBaseUrl,
 } from './media.mjs';
 import { firstResponseMinutes, responseTimeSummary } from './groupc.mjs';
 import { listingQuality, QUALITY_TIP_AR } from './s20-seller.mjs';
+import {
+  diversify, haversineKm, scoreSimilarWithinTier, similarReasons,
+} from './recommendations.mjs';
 import {
   NEAR_DUPLICATE_MAX_DISTANCE, anyNearDuplicate, hammingHex,
   hashBands, validDhash,
@@ -970,6 +977,7 @@ async function browseListings(
   }
   let fts = ftsRaw as string | null;
   let fuzzyQuery: string | null = null;
+  let relaxedQuery: string | null = null;
   const sort: BrowseSort | 'relevance' =
     explicitSort ?? (fts === null ? 'newest' : 'relevance');
   if (q.trim() !== '' && fts === null) {
@@ -1331,6 +1339,36 @@ async function browseListings(
     filterCountryRows<ListingJoinRow>(safeRows(rows), country))
     .filter((row) => listingRowSane(row) && row.country_code === country);
   let scoped = scopeRows(results);
+  // Model-family relaxation: zero results for "iphone 15 pro max"
+  // retries "iphone 15 pro", then "iphone 15" (same country-fenced
+  // query, labelled relaxed_query, cursor pages the relaxed set via
+  // fq). Exact results always win; relaxation never widens a
+  // non-empty page and never invents terms.
+  if (fts !== null && fuzzyQuery === null && cursor === null &&
+      skip === 0 && scoped.length === 0 && q.trim() !== '') {
+    try {
+      for (const relaxed of relaxedModelQueries(q)) {
+        const relaxedFts: unknown = expandedFtsQuery(relaxed,
+          { country, synonyms: synonymMap ?? undefined });
+        if (typeof relaxedFts !== 'string' ||
+            relaxedFts.length > 8192) continue;
+        const ftsBindIndex = primaryBinds.length + 4;
+        if (binds[ftsBindIndex] !== fts) break;
+        const retryBinds = [...binds];
+        retryBinds[ftsBindIndex] = relaxedFts;
+        const retry = await db.prepare(sql).bind(...retryBinds)
+          .all<ListingJoinRow>();
+        const retryScoped = scopeRows(retry?.results);
+        if (retryScoped.length > 0) {
+          results = retry.results;
+          scoped = retryScoped;
+          relaxedQuery = relaxed;
+          fuzzyQuery = relaxed;
+          break;
+        }
+      }
+    } catch { /* relaxation is best-effort; empty stays honest */ }
+  }
   // Fuzzy / did-you-mean (S14): only on a zero-result first page.
   // Candidates come from the FTS vocabulary prefix range + country
   // synonym keys, ranked by edit distance, and a correction is used
@@ -1453,15 +1491,29 @@ async function browseListings(
           ...(fuzzyQuery ? { fq: fuzzyQuery } : {}),
         })
       : null;
+  const items = pageRows.flatMap((row) => {
+    try {
+      // publicListing stamps is_boosted/badge from the live
+      // earned upgrade (boost_kind + boosted_until > now).
+      return [publicListing(row) as unknown as Record<string, unknown>];
+    } catch { return []; }
+  });
+  // Full cards (perf/UX audit 2026-12-30): browse/search previously
+  // shipped publicListing alone -- no images, category or city names
+  // -- so web/mobile grids rendered text covers while similar/
+  // favorites (attachFullCards) showed photos. Two batched queries
+  // for the whole page, same helper, fail-soft to the projection.
+  try {
+    const { attachFullCards } = await import('./s15-engagement.ts');
+    await attachFullCards(env, db, country, items);
+  } catch { /* cards still carry the public projection */ }
+  // Opt-in slim card payload (?view=card): grids drop the duplicated
+  // attrs object, full description and non-cover image URLs.
+  const viewItems = url.searchParams.get('view') === 'card'
+    ? items.map((item) => slimCardListing(item)) : items;
   return json(
     {
-      items: pageRows.flatMap((row) => {
-        try {
-          // publicListing stamps is_boosted/badge from the live
-          // earned upgrade (boost_kind + boosted_until > now).
-          return [publicListing(row)];
-        } catch { return []; }
-      }),
+      items: viewItems,
       country,
       country_code: country,
       limit,
@@ -1472,8 +1524,9 @@ async function browseListings(
       // null total = approximate/unknown, and FTS expansion here is
       // never the legacy fuzzy fallback, so fuzzy stays honestly false.
       total_approx: poolTotal === null,
-      fuzzy: fuzzyQuery !== null,
-      did_you_mean: fuzzyQuery,
+      fuzzy: fuzzyQuery !== null && relaxedQuery === null,
+      did_you_mean: relaxedQuery === null ? fuzzyQuery : null,
+      relaxed_query: relaxedQuery,
       page: offsetMode ? page : 1,
       next_cursor: nextCursor,
       sort,
@@ -5365,7 +5418,7 @@ async function similarListings(
   const base: unknown = await db
     .prepare(
       'SELECT l.id, l.category_id, l.city_id, l.region_id, ' +
-        'l.district_id, l.price_minor, l.attrs_json, l.title_norm, ' +
+        'l.district_id, l.price_minor, l.attrs_json, l.title_norm, l.lat, l.lng, ' +
         'c.parent_id AS category_parent_id FROM listings l ' +
         'LEFT JOIN categories c ON c.id = l.category_id ' +
         'AND c.country_code = l.country_code ' +
@@ -5418,6 +5471,21 @@ async function similarListings(
       .bind(...poolBinds).all<ListingJoinRow>();
     pool = safeRows<ListingJoinRow>(found?.results).slice(0, 300);
   }
+  // Quality pool: the newest-300 window alone can bury an exact-model
+  // listing that is older but heavily favorited; merge the most
+  // favorited/viewed family members too (bounded, best-effort).
+  try {
+    const qualitySql = poolSql(true).replace(
+      'ORDER BY l.sort_at DESC, l.id DESC LIMIT 300',
+      'ORDER BY l.favorite_count DESC, l.view_count DESC, ' +
+      'l.sort_at DESC, l.id DESC LIMIT 100');
+    const found = await db.prepare(qualitySql)
+      .bind(...poolBinds).all<ListingJoinRow>();
+    const seenIds = new Set(pool.map((r) => r.id));
+    for (const row of safeRows<ListingJoinRow>(found?.results).slice(0, 100)) {
+      if (!seenIds.has(row.id)) pool.push(row);
+    }
+  } catch { /* quality pool is best-effort */ }
   // Fallback tier: title-token overlap anywhere in the country so
   // a lonely category still yields honest alternatives.
   if (pool.length < limit) {
@@ -5480,31 +5548,57 @@ async function similarListings(
       const sameCategory = row.category_id === base.category_id;
       const sameParent = parentId !== null &&
         (row as unknown as Record<string, unknown>).category_parent_id === parentId;
-      // Tier ladder (lower = closer): model+year, model+year±1,
-      // model+year±2, model, brand, subcategory, parent, token.
-      let tier = 7;
-      if (baseModel && model === baseModel) {
-        if (baseYear && year === baseYear) tier = 0;
-        else if (baseYear && year && Math.abs(year - baseYear) === 1) tier = 1;
-        else if (baseYear && year && Math.abs(year - baseYear) === 2) tier = 2;
-        else tier = 3;
-      } else if (baseBrand && brand === baseBrand) tier = 4;
-      else if (sameCategory) tier = 5;
-      else if (sameParent) tier = 6;
+      // Tier ladder (lower = closer): exact model+year, exact model,
+      // one trim dropped (15 Pro Max -> 15 Pro), base family (15),
+      // adjacent generation (14/16), brand, subcategory, parent,
+      // token. Model family beats brand/category so alternatives
+      // stay the same product line before widening.
+      let tier = 8;
+      const family = baseModel && model
+        ? modelFamilyTier(baseModel, model) : null;
+      if (family === 0) {
+        tier = baseYear && year && Math.abs(year - baseYear) <= 2 ? 0 : 1;
+      } else if (family === 1) tier = 2;
+      else if (family === 2) tier = 3;
+      else if (family === 3) tier = 4;
+      else if (baseBrand && brand === baseBrand) tier = 5;
+      else if (sameCategory) tier = 6;
+      else if (sameParent) tier = 7;
       const geo = base.district_id && row.district_id === base.district_id
         ? 0 : row.city_id === base.city_id ? 1
         : base.region_id && row.region_id === base.region_id ? 2 : 3;
       const priceGap = basePrice !== null && basePrice > 0 &&
           typeof row.price_minor === 'number'
         ? Math.abs(row.price_minor - basePrice) / basePrice : 9;
-      return { row, tier, geo, priceGap };
+      const distanceKm = haversineKm(
+        base.lat, base.lng, row.lat, row.lng);
+      // Tier ladder stays primary; inside a tier a blend of real
+      // distance (or district/city/region), price closeness, recency,
+      // quality and trust orders candidates -- a stale far listing no
+      // longer beats a fresh nearby one on one lexicographic key.
+      const blend = scoreSimilarWithinTier(
+        { row, geo, priceGap, distanceKm }, now);
+      const reasons = similarReasons({
+        sameModel: Boolean(baseModel && model === baseModel),
+        sameBrand: Boolean(baseBrand && brand === baseBrand),
+        sameCategory, sameParent, distanceKm, priceGap,
+        sameCity: row.city_id === base.city_id,
+        sameRegion: Boolean(base.region_id &&
+          row.region_id === base.region_id),
+        trustedSeller: Boolean(
+          (row as unknown as Record<string, unknown>).seller_has_phone),
+      });
+      return { row, tier, geo, priceGap, distanceKm, blend, reasons };
     })
-    .sort((a, b) => a.tier - b.tier || a.geo - b.geo ||
-      a.priceGap - b.priceGap ||
+    .sort((a, b) => a.tier - b.tier || b.blend - a.blend ||
       (b.row.sort_at ?? 0) - (a.row.sort_at ?? 0) ||
-      String(b.row.id).localeCompare(String(a.row.id)))
-    .slice(0, limit);
-  const rows = scored.map((entry) => entry.row);
+      String(b.row.id).localeCompare(String(a.row.id)));
+  // One dealer must not flood the alternatives rail; backfill keeps
+  // the rail full when the market is genuinely thin.
+  const picked = diversify(scored, limit, {
+    maxPerSeller: 2, maxPerCategory: Number.MAX_SAFE_INTEGER,
+  });
+  const rows = picked.map((entry) => entry.row);
   await stampDemoFlags(db, rows, country);
   const items = publicRows(rows, country);
   // Full cards: images + category/city names (06c P1).
@@ -5513,7 +5607,11 @@ async function similarListings(
     await attachFullCards(env, db, country, items);
   } catch { /* cards still carry the public projection */ }
   items.forEach((item, index) => {
-    item.similar_tier = scored[index]?.tier ?? null;
+    item.similar_tier = picked[index]?.tier ?? null;
+    item.similar_reasons = picked[index]?.reasons ?? [];
+    const km = picked[index]?.distanceKm;
+    item.distance_km = typeof km === 'number'
+      ? Math.round(km * 10) / 10 : null;
   });
   return json({ items, country, limit }, 200,
     hideForViewer !== null

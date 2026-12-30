@@ -36,7 +36,12 @@
 //    Suspicious patterns flag the event for HUMAN review
 //    (review_status='flagged'): no credit, no auto-ban, admin
 //    approve/reject in phase5-admin. Self/duplicate/foreign-country
-//    referrals are rejected outright.
+//    referrals are rejected outright. Risk signals also cover
+//    shared session IP hash, an invitee IP cluster under one
+//    referrer, email-alias duplicates (+tag / Gmail dots) and
+//    disposable invitee domains; both accounts must be at
+//    least qualify_days old, and a lifetime earn cap bounds
+//    a slow-drip farm that stays under every monthly cap.
 //  * Coin lots expire after coins_expiry_days: the sweep (cron +
 //    lazy on balance reads) debits only each lot's unspent FIFO
 //    remainder and notifies; expiring-soon is reported + notified
@@ -91,6 +96,7 @@ export interface CoinsConfig {
   referral_monthly_cap: number;
   referral_monthly_qualified_cap: number;
   monthly_earn_cap: number;
+  referral_lifetime_cap: number;
   coins_expiry_days: number;
   coins_expiry_warning_days: number;
   referral_enabled: boolean;
@@ -106,6 +112,7 @@ const DEFAULT_CONFIG: CoinsConfig = {
   referral_monthly_cap: 200,
   referral_monthly_qualified_cap: 10,
   monthly_earn_cap: 600,
+  referral_lifetime_cap: 600,
   coins_expiry_days: 180,
   coins_expiry_warning_days: 14,
   referral_enabled: true,
@@ -124,6 +131,7 @@ const INT_CONFIG_RANGES: Record<string, [number, number]> = {
   referral_monthly_cap: [0, 1000000],
   referral_monthly_qualified_cap: [0, 100000],
   monthly_earn_cap: [1, 1000000],
+  referral_lifetime_cap: [0, 1000000],
   coins_expiry_days: [1, 3650],
   coins_expiry_warning_days: [0, 90],
   concurrent_featured_limit: [1, 50],
@@ -765,15 +773,51 @@ async function countOf(
   }
 }
 
+/** Disposable-mail domains: an invitee verified only through one
+ *  of these is not proof of a distinct human. Flag for review,
+ *  never reject outright (lists are never complete/perfect). */
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  '10minutemail.com', 'guerrillamail.com', 'mailinator.com',
+  'tempmail.com', 'temp-mail.org', 'throwawaymail.com',
+  'yopmail.com', 'sharklasers.com', 'getnada.com', 'dispostable.com',
+  'fakeinbox.com', 'maildrop.cc', 'trashmail.com', 'mintemail.com',
+  'mohmal.com', 'emailondeck.com', 'tempinbox.com', 'burnermail.io',
+]);
+
+/** Canonical mailbox identity for alias-duplicate detection:
+ *  plus-tags are stripped everywhere; dots are stripped for
+ *  Gmail/Googlemail (where they are insignificant). Returns null
+ *  for anything that is not a plain address. */
+export function canonicalEmail(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const email = raw.trim().toLowerCase();
+  const at = email.lastIndexOf('@');
+  if (at < 1 || at === email.length - 1 || email.length > 254) return null;
+  let local = email.slice(0, at);
+  let domain = email.slice(at + 1);
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local) ||
+      !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) return null;
+  local = local.split('+')[0] ?? '';
+  if (!local) return null;
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    local = local.replace(/\./g, '');
+    domain = 'gmail.com';
+  }
+  return `${local}@${domain}`;
+}
+
 /** Suspicion signals for one pending event. A flag only routes the
  *  event to human review: it never credits, never bans, and an
- *  admin approval clears it permanently for that event. */
+ *  admin approval clears it permanently for that event. Shared-IP
+ *  signals use the peppered session ip_hash only (no raw IP is
+ *  stored); carrier CGNAT households can share one, which is
+ *  exactly why this flags for a human instead of rejecting. */
 async function riskSignals(
   db: D1Database, country: string, event: PendingReferral, now: number,
 ): Promise<string[]> {
   const reasons: string[] = [];
-  const [burst, reciprocal, sameFingerprint, sharedPhone] =
-    await Promise.all([
+  const [burst, reciprocal, sameFingerprint, sharedPhone,
+    sharedIp, inviteeIpCluster, parties] = await Promise.all([
       countOf(db,
         'SELECT COUNT(*) AS n FROM referral_events ' +
         'WHERE country_code = ? AND referrer_id = ? AND created_at >= ?',
@@ -795,11 +839,52 @@ async function riskSignals(
         'ON a.phone_e164 IS NOT NULL AND a.phone_e164 = b.phone_e164 ' +
         'WHERE a.id = ? AND b.id = ?',
         [event.referrer_id, event.invitee_id]),
+      // Same network identity on both accounts (any session).
+      countOf(db,
+        'SELECT COUNT(*) AS n FROM sessions a JOIN sessions b ' +
+        'ON a.ip_hash IS NOT NULL AND a.ip_hash = b.ip_hash ' +
+        'WHERE a.user_id = ? AND b.user_id = ?',
+        [event.referrer_id, event.invitee_id]),
+      // Farm cluster: this invitee shares a session IP with other
+      // invitees of the same referrer, even if the referrer itself
+      // sits behind a different (e.g. VPN) address.
+      countOf(db,
+        'SELECT COUNT(DISTINCT e.invitee_id) AS n ' +
+        'FROM referral_events e ' +
+        'JOIN sessions mine ON mine.user_id = ? ' +
+        'AND mine.ip_hash IS NOT NULL ' +
+        'JOIN sessions theirs ON theirs.user_id = e.invitee_id ' +
+        'AND theirs.ip_hash = mine.ip_hash ' +
+        'WHERE e.country_code = ? AND e.referrer_id = ? ' +
+        'AND e.invitee_id <> ?',
+        [event.invitee_id, country, event.referrer_id, event.invitee_id]),
+      (async () => {
+        try {
+          const out = await db.prepare(
+            'SELECT id, email FROM users WHERE id IN (?, ?)',
+          ).bind(event.referrer_id, event.invitee_id)
+            .all<{ id: string; email: string | null }>();
+          return Array.isArray(out.results) ? out.results : [];
+        } catch { return []; }
+      })(),
     ]);
   if (burst > 5) reasons.push('invite_burst_24h');
   if (reciprocal > 0) reasons.push('reciprocal_referral');
   if (sameFingerprint > 0) reasons.push('identical_listing_fingerprint');
   if (sharedPhone > 0) reasons.push('shared_phone');
+  if (sharedIp > 0) reasons.push('shared_ip');
+  if (inviteeIpCluster > 0) reasons.push('invitee_ip_cluster');
+  const refEmail = canonicalEmail(
+    parties.find((r) => r.id === event.referrer_id)?.email);
+  const invEmail = canonicalEmail(
+    parties.find((r) => r.id === event.invitee_id)?.email);
+  if (refEmail && invEmail && refEmail === invEmail) {
+    reasons.push('email_alias_duplicate');
+  }
+  if (invEmail &&
+      DISPOSABLE_EMAIL_DOMAINS.has(invEmail.split('@')[1] ?? '')) {
+    reasons.push('disposable_invitee_email');
+  }
   return reasons;
 }
 
@@ -839,7 +924,7 @@ export async function qualifyReferrals(
       (phoneProof
         ? "OR (ref.phone_verified_at IS NOT NULL AND ref.phone_proof_method IN ('telegram_contact','sms_otp'))) "
         : ') ') +
-      'AND inv.created_at <= ? ' +
+      'AND inv.created_at <= ? AND ref.created_at <= ? ' +
       // Linked at signup, not farmed from old accounts later
       // (admin-approved events bypass the window: a human decided).
       "AND (e.review_status = 'approved' " +
@@ -852,6 +937,7 @@ export async function qualifyReferrals(
       'ORDER BY e.created_at ASC LIMIT 50',
     ).bind(
       country, now - cfg.referral_qualify_days * DAY_MS,
+      now - cfg.referral_qualify_days * DAY_MS,
       cfg.referral_link_window_days * DAY_MS,
     ).all<PendingReferral>();
   try {
@@ -917,6 +1003,12 @@ export async function qualifyReferrals(
           'AND (SELECT COUNT(*) FROM referral_events ' +
           "WHERE country_code = ? AND referrer_id = ? " +
           "AND status = 'qualified' AND qualified_at >= ?) < ? " +
+          // Lifetime earn cap (0 = admin-disabled): bounds a
+          // slow-drip farm that never trips a monthly cap.
+          'AND (? <= 0 OR (SELECT COALESCE(SUM(delta), 0) ' +
+          'FROM coins_ledger WHERE user_id = ? AND country_code = ? ' +
+          "AND reason = 'referral' AND delta > 0 " +
+          'AND created_at >= ?) + ? <= ?) ' +
           'AND NOT EXISTS (SELECT 1 FROM coins_ledger ' +
           'WHERE idempotency_key = ?)',
         ).bind(
@@ -928,6 +1020,9 @@ export async function qualifyReferrals(
           cfg.referral_coins, coinCap,
           country, event.referrer_id, monthStart,
           cfg.referral_monthly_qualified_cap,
+          cfg.referral_lifetime_cap,
+          event.referrer_id, country, cfg.epoch_ms,
+          cfg.referral_coins, cfg.referral_lifetime_cap,
           key,
         ),
         db.prepare(
@@ -1082,6 +1177,10 @@ async function coinsMe(actor: Actor): Promise<Response> {
     monthly_earn_cap: coinCap,
     monthly_earned: monthlyEarned,
     monthly_earn_remaining: Math.max(0, coinCap - monthlyEarned),
+    referral_lifetime_cap: cfg.referral_lifetime_cap,
+    lifetime_earn_remaining: cfg.referral_lifetime_cap > 0
+      ? Math.max(0, cfg.referral_lifetime_cap - safeCount(agg?.earned))
+      : null,
     expiry_days: cfg.coins_expiry_days,
     expiring_soon_amount: lots.expiringSoon,
     expiring_soon_earliest_at: lots.expiringSoonEarliest
@@ -1184,6 +1283,7 @@ async function economyConfigRoute(
     referral_monthly_cap: cfg.referral_monthly_cap,
     referral_monthly_qualified_cap: cfg.referral_monthly_qualified_cap,
     monthly_earn_cap: cfg.monthly_earn_cap,
+    referral_lifetime_cap: cfg.referral_lifetime_cap,
     coins_expiry_days: cfg.coins_expiry_days,
     coins_expiry_warning_days: cfg.coins_expiry_warning_days,
     concurrent_featured_limit: cfg.concurrent_featured_limit,
@@ -1628,6 +1728,7 @@ async function referralMe(actor: Actor): Promise<Response> {
     referral_link_window_days: cfg.referral_link_window_days,
     referral_monthly_cap: cfg.referral_monthly_cap,
     referral_monthly_qualified_cap: cfg.referral_monthly_qualified_cap,
+    referral_lifetime_cap: cfg.referral_lifetime_cap,
     referral_enabled: cfg.referral_enabled,
     badge: qualified >= 25
       ? 'referrer_gold'
