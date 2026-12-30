@@ -8,6 +8,7 @@ import {
     serializeSocketEvent,
     translateServerCallEvent,
 } from "./chatSocketQueue";
+import { translateServerChatEvent, receiptsSocketFrame } from "./chatContract";
 
 function websocketOriginFromApiBase() {
     const pageOrigin = typeof window !== "undefined" ? window.location.origin : "";
@@ -49,7 +50,8 @@ export function useChatSocket(conversationId) {
 
     const dispatch = useCallback((event) => {
         if (!isSocketEvent(event)) return;
-        const translated = translateServerCallEvent(event);
+        const translated = translateServerCallEvent(event)
+            || translateServerChatEvent(event);
         if (translated) event = translated;
         const set = handlersRef.current.get(event.type);
         if (set) set.forEach((h) => { try { h(event); } catch (_) {} });
@@ -98,7 +100,10 @@ export function useChatSocket(conversationId) {
             reconnectAttempt.current = 0;
             const queued = outboundQueue.current.splice(0, outboundQueue.current.length);
             queued.forEach((event) => {
-                const payload = serializeSocketEvent(event);
+                const wire = event && event.type === "read"
+                    ? receiptsSocketFrame(event.seq) : event;
+                if (!wire) return;
+                const payload = serializeSocketEvent(wire);
                 if (payload === null) return;
                 try { if (ws.readyState === WebSocket.OPEN) ws.send(payload); } catch (_) {}
             });
@@ -178,10 +183,24 @@ export function useChatSocket(conversationId) {
             if (ws && ws.readyState === WebSocket.OPEN) {
                 try {
                     ws.send(JSON.stringify({ op: "typing",
-                        typing: obj.is_typing !== false }));
+                        typing: obj.is_typing !== false,
+                        kind: obj.kind === "recording" ? "recording" : "typing" }));
                     return true;
                 } catch (_) {}
             }
+            return false;
+        }
+        // S11: read receipts ride the DO receipts op with the seq
+        // watermark; the legacy {type:"read"} frame was rejected as
+        // op_invalid, so ticks/unread never advanced.
+        if (obj && typeof obj === "object" && obj.type === "read") {
+            const frame = receiptsSocketFrame(obj.seq);
+            if (!frame) return false;
+            const ws = wsRef.current;
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                try { ws.send(JSON.stringify(frame)); return true; } catch (_) {}
+            }
+            outboundQueue.current = enqueueReplayable(outboundQueue.current, obj);
             return false;
         }
         const payload = serializeSocketEvent(obj);

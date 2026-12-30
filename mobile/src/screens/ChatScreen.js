@@ -31,7 +31,12 @@ import AudioModuleDefault from "expo-audio/build/AudioModule";
 import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from "expo-audio";
 const AudioRecorder = AudioModuleDefault?.AudioRecorder;
 import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, Video, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag, Star, Pencil, Pin, BellOff, Archive, FileText } from "lucide-react-native";
-import api, { formatApiError } from "../api";
+import api, { formatApiError, BACKEND_URL } from "../api";
+import {
+  CHAT_TEXT_MAX, normalizeConversations, openConversationBody,
+  parseOpenConversation, maxSeq, receiptsBody, applyReceipts,
+  liveLocationBody, parseLiveShareCreated, parseLiveShare,
+} from "../chatContract";
 import { SITE_URL } from "../siteConfig";
 import { useAuth } from "../AuthContext";
 import { useChatSocket } from "../useChatSocket";
@@ -99,7 +104,10 @@ const normalizeMsg = (raw) => {
   if (!idOf(m.id)) return null;
   const media = recOf(m.media);
   const mediaKind = ["image", "video", "audio", "document"].includes(media.kind) ? media.kind : "";
-  const mediaUrl = mediaKind ? urlOf(media.url) : "";
+  const rawMediaUrl = mediaKind && typeof media.url === "string" ? media.url : "";
+  const mediaUrl = rawMediaUrl.startsWith("/api/chat/media/")
+    ? `${String(BACKEND_URL || "").replace(/\/$/, "")}${rawMediaUrl}`
+    : urlOf(rawMediaUrl);
   const payload = recOf(m.payload);
   const quote = recOf(payload.reply_quote);
   const epochIso = typeof m.created_at === "number" && m.created_at > 0
@@ -300,9 +308,9 @@ export default function ChatScreen() {
       avatar: initialSellerAvatar,
     } : null
   );
-  const [activeConvoId, setActiveConvoId] = useState(() =>
-    initialTo && user?.id ? [user.id, initialTo].sort().join("_") : null
-  );
+  // S11: real cv_ id arrives from POST /chat/conversations below;
+  // never invent a userA_userB id (history/WS 404'd on it).
+  const [activeConvoId, setActiveConvoId] = useState(null);
   const [activeListing, setActiveListing] = useState(initialListing || null);
   const [loadingConvos, setLoadingConvos] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -352,7 +360,7 @@ export default function ChatScreen() {
         data
       } = await api.get("/chat/conversations", { params: showArchived ? { archived: 1 } : {} });
       const list = Array.isArray(data) ? data : (Array.isArray(data?.conversations) ? data.conversations : (Array.isArray(data?.items) ? data.items : []));
-      const rows = rowsOf(list);
+      const rows = rowsOf(normalizeConversations(list));
       setConvos(rows);
       // Notification deep link carries only the conversation id
       // (no peer id): open that exact thread once the list lands.
@@ -434,8 +442,25 @@ export default function ChatScreen() {
       avatar: initialSellerAvatar,
     };
     setActiveOther(prev => (prev && prev.id === initialTo ? prev : seed));
-    setActiveConvoId([user.id, initialTo].sort().join("_"));
     if (initialListing) setActiveListing(initialListing);
+    (async () => {
+      try {
+        const { data } = await api.post("/chat/conversations",
+          openConversationBody({
+            receiverId: initialTo,
+            listingId: initialListing?.id || recOf(recOf(route).params).listing_id,
+          }));
+        const opened = parseOpenConversation(data);
+        if (opened) {
+          setActiveConvoId(opened.conversation_id);
+          if (opened.other_name) {
+            setActiveOther(prev => prev && prev.id === initialTo
+              ? { ...prev, name: prev.name && prev.name !== t("مستخدم") ? prev.name : opened.other_name, avatar: prev.avatar || opened.other_avatar_url }
+              : prev);
+          }
+        }
+      } catch (_) {}
+    })();
     // 2) Enrich profile in the background. If it fails, the seed values stay.
     (async () => {
       try {
@@ -452,11 +477,19 @@ export default function ChatScreen() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTo, user, initialListing]);
-  const openThread = other => {
-    if (!user) return;
+  const openThread = (other, knownConvoId) => {
+    if (!user || !other?.id) return;
     setActiveOther(other);
-    const convoId = [user.id, other.id].sort().join("_");
-    setActiveConvoId(convoId);
+    if (knownConvoId) { setActiveConvoId(knownConvoId); return; }
+    setActiveConvoId(null);
+    (async () => {
+      try {
+        const { data } = await api.post("/chat/conversations",
+          openConversationBody({ receiverId: other.id }));
+        const opened = parseOpenConversation(data);
+        if (opened) setActiveConvoId(opened.conversation_id);
+      } catch (_) {}
+    })();
   };
   const closeThread = () => {
     setActiveOther(null);
@@ -512,7 +545,7 @@ export default function ChatScreen() {
                     <TextInput value={search} onChangeText={(v) => setSearch(textOf(v, 2000))} placeholder={t("ابحث عن محادثة...")} placeholderTextColor={safeColors.textMuted} style={s.searchInput} maxLength={2000} />
                 </TouchableOpacity>
             </View>
-            {globalSearch && search.trim().length >= 2 ? <FlatList data={globalSearch.results} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-global-search-results" contentContainerStyle={{ paddingBottom: 130 }} ListHeaderComponent={<Text style={{ padding: 14, fontWeight: "800", color: safeColors.textMuted, fontSize: 12 }}>{t("نتائج البحث")}</Text>} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: safeColors.textMuted }}>{t("لا نتائج")}</Text>} ListFooterComponent={globalSearch.nextCursor ? <TouchableOpacity testID="chat-global-search-more" onPress={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)} style={{ padding: 14, minHeight: 44, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: safeColors.primary, fontWeight: "800" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({ item: m }) => { const c = convos.find(x => x.id === (m.conversation_id || m.convo_id)); const otherId = c ? c.other_id : idOf(m.other_id); const otherName = c ? c.other_name : textOf(m.other_name, 120); return <TouchableOpacity disabled={!otherId} testID={`global-search-msg-${m.id}`} onPress={() => otherId && openThread({ id: otherId, name: otherName, avatar: c ? c.other_avatar : null, verified: c ? c.other_verified : false })} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: safeColors.border, opacity: otherId ? 1 : 0.6 }} accessibilityRole="button"><Search size={16} color={safeColors.textMuted} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: safeColors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: safeColors.textMuted, fontSize: 11 }}>{otherName || ""}</Text></View></TouchableOpacity>; }} /> : starred !== null ? <FlatList data={starred} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: safeColors.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified })} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: safeColors.border, opacity: c ? 1 : 0.6 }} accessibilityRole="button"><Star size={16} color="#F59E0B" fill="#F59E0B" /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: safeColors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: safeColors.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos ? <ActivityIndicator color={safeColors.primary} style={{
+            {globalSearch && search.trim().length >= 2 ? <FlatList data={globalSearch.results} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-global-search-results" contentContainerStyle={{ paddingBottom: 130 }} ListHeaderComponent={<Text style={{ padding: 14, fontWeight: "800", color: safeColors.textMuted, fontSize: 12 }}>{t("نتائج البحث")}</Text>} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: safeColors.textMuted }}>{t("لا نتائج")}</Text>} ListFooterComponent={globalSearch.nextCursor ? <TouchableOpacity testID="chat-global-search-more" onPress={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)} style={{ padding: 14, minHeight: 44, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: safeColors.primary, fontWeight: "800" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({ item: m }) => { const c = convos.find(x => x.id === (m.conversation_id || m.convo_id)); const otherId = c ? c.other_id : idOf(m.other_id); const otherName = c ? c.other_name : textOf(m.other_name, 120); return <TouchableOpacity disabled={!otherId} testID={`global-search-msg-${m.id}`} onPress={() => otherId && openThread({ id: otherId, name: otherName, avatar: c ? c.other_avatar : null, verified: c ? c.other_verified : false }, c ? c.id : (m.conversation_id || m.convo_id))} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: safeColors.border, opacity: otherId ? 1 : 0.6 }} accessibilityRole="button"><Search size={16} color={safeColors.textMuted} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: safeColors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: safeColors.textMuted, fontSize: 11 }}>{otherName || ""}</Text></View></TouchableOpacity>; }} /> : starred !== null ? <FlatList data={starred} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: safeColors.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified }, c.id)} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: safeColors.border, opacity: c ? 1 : 0.6 }} accessibilityRole="button"><Star size={16} color="#F59E0B" fill="#F59E0B" /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: safeColors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: safeColors.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos ? <ActivityIndicator color={safeColors.primary} style={{
       marginTop: 30
     }} /> : filtered.length === 0 ? <View style={s.empty}>
                     <View style={s.emptyIcon}><Send size={32} color={safeColors.primary} /></View>
@@ -530,7 +563,7 @@ export default function ChatScreen() {
       name: item.other_name,
       avatar: item.other_avatar,
       verified: item.other_verified
-    })} />} ItemSeparatorComponent={() => <View style={s.sep} />} />}
+    }, item.id)} />} ItemSeparatorComponent={() => <View style={s.sep} />} />}
         </View>;
 }
 
@@ -605,6 +638,8 @@ function ChatThread({
   const threadSocket = useChatSocket(convoId);
   const socketRec = recOf(threadSocket); const wsSend = fnOf(socketRec.send); const subscribe = fnOf(socketRec.subscribe); const connected = socketRec.connected === true;
   const [messages, setMessages] = useState([]);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   // Web parity: in-thread search + per-message translation.
   const [threadSearch, setThreadSearch] = useState({ q: "", results: null });
   const [translations, setTranslations] = useState({});
@@ -796,21 +831,49 @@ function ChatThread({
 
   // Load history
   const loadHistory = useCallback(async () => {
+    if (!convoId) { setLoading(false); return; }
     try {
       const {
         data
       } = await api.get(`/chat/messages/${encId(convoId)}`);
       const list = Array.isArray(data) ? data : (Array.isArray(data?.messages) ? data.messages : (Array.isArray(data?.items) ? data.items : []));
-      setMessages(normalizeMsgs(list));
-      // Mark conversation as read
-      wsSend({
-        type: "read",
-        convo_id: convoId
+      const normalized = normalizeMsgs(list);
+      setMessages(prev => {
+        const pending = prev.filter(m => m.pending || String(m.id).startsWith("tmp_"));
+        const merged = new Map(normalized.map(m => [m.id, m]));
+        pending.forEach(m => merged.set(m.id, m));
+        return Array.from(merged.values()).sort((a, b) => (a.seq || 0) - (b.seq || 0));
       });
+      setHasMoreOlder(data?.has_more === true);
+      const seq = Math.max(maxSeq(normalized),
+        Number.isSafeInteger(data?.last_seq) ? data.last_seq : 0);
+      if (seq > 0) {
+        wsSend({ type: "read", convo_id: convoId, seq });
+        const body = receiptsBody(seq);
+        if (body) api.put(`/chat/conversations/${encId(convoId)}/state`, body).catch(() => {});
+      }
     } catch (_) {} finally {
       setLoading(false);
     }
   }, [convoId, wsSend]);
+  const loadOlder = useCallback(async () => {
+    if (!convoId || loadingOlder || !hasMoreOlder) return;
+    const oldestSeq = messages.find(m => m.seq > 0)?.seq;
+    if (!oldestSeq) { setHasMoreOlder(false); return; }
+    setLoadingOlder(true);
+    try {
+      const { data } = await api.get(`/chat/messages/${encId(convoId)}`,
+        { params: { before_seq: oldestSeq, limit: 50 } });
+      const older = normalizeMsgs(data?.messages);
+      if (!older.length) setHasMoreOlder(false);
+      else setMessages(prev => {
+        const merged = new Map([...older, ...prev].map(m => [m.id, m]));
+        return Array.from(merged.values()).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+      });
+      setHasMoreOlder(data?.has_more === true);
+    } catch (_) { setHasMoreOlder(false); }
+    finally { setLoadingOlder(false); }
+  }, [convoId, loadingOlder, hasMoreOlder, messages]);
 
   // Load presence
   const loadPresence = useCallback(async () => {
@@ -825,6 +888,12 @@ function ChatThread({
     } catch (_) {}
   }, [other.id]);
     useEffect(() => { loadHistory(); loadPresence(); }, [loadHistory, loadPresence]);
+  useEffect(() => {
+    const beat = () => { api.post("/chat/presence", {}).catch(() => {}); };
+    beat();
+    const timer = setInterval(beat, 30000);
+    return () => clearInterval(timer);
+  }, []);
   // Block status for this participant (GET /blocks/{id}/status) so the
   // thread can show the blocked state and offer unblock instead of only
   // ever offering "block".
@@ -1029,10 +1098,11 @@ function ChatThread({
         return [...prev, m];
       });
       // Auto-mark as read since we're viewing
-      wsSend({
-        type: "read",
-        convo_id: convoId
-      });
+      if (m.seq > 0) {
+        wsSend({ type: "read", convo_id: convoId, seq: m.seq });
+        const body = receiptsBody(m.seq);
+        if (body) api.put(`/chat/conversations/${encId(convoId)}/state`, body).catch(() => {});
+      }
     });
     const unsubTyping = subscribe("typing", ev => {
       if (ev.from !== other.id || (ev.convo_id && ev.convo_id !== convoId)) return;
@@ -1043,22 +1113,11 @@ function ChatThread({
         typingTimerRef.current = setTimeout(() => setOtherTyping(false), 4000);
       }
     });
-    const unsubRead = subscribe("read", ev => {
-      if (ev.convo_id !== convoId || ev.by !== other.id) return;
-      setMessages(prev => prev.map(m => m.sender_id === user.id ? {
-        ...m,
-        read: true,
-        read_at: ev.ts
-      } : m));
+    const unsubRead = subscribe("receipts", ev => {
+      if (ev.convo_id !== convoId) return;
+      setMessages(prev => applyReceipts(prev, ev, user.id));
     });
-    const unsubDelivered = subscribe("delivered", ev => {
-      if (ev.convo_id && ev.convo_id !== convoId) return;
-      setMessages(prev => prev.map(m => m.id === ev.message_id ? {
-        ...m,
-        delivered: true,
-        delivered_at: ev.ts || new Date().toISOString()
-      } : m));
-    });
+    const unsubDelivered = () => {};
     const unsubPresence = subscribe("presence", ev => {
       if (ev.user_id === other.id) setPresence({
         online: !!ev.online,
@@ -1076,7 +1135,9 @@ function ChatThread({
     });
     const unsubDeleted = subscribe("message_deleted", ev => {
       if (ev.convo_id !== convoId || !ev.message_id) return;
-      setMessages(prev => prev.filter(m => m.id !== ev.message_id));
+      setMessages(prev => prev.map(m => m.id === ev.message_id
+        ? { ...m, deleted: true, text: null, image: null, voice: null, video: null, document: null, media: null, location: null, reply_to: null, reactions: {} }
+        : m));
       setReplyTo(prev => prev?.id === ev.message_id ? null : prev);
     });
     return () => {
@@ -1101,38 +1162,23 @@ function ChatThread({
     return () => clearTimeout(timer);
   }, [messages.length, otherTyping]);
 
-  // Auto-send listing context on first open via "Contact Seller" CTA.
-  // Guarded by:
-  //  • a ref so we only fire ONCE per mount of this thread
-  //  • a scan of loaded history — if the same listing id was already
-  //    referenced by the current user, skip (idempotent across reopens).
-  const autoSentRef = useRef(false);
+  // S11: opening a listing chat NEVER sends in the user's name.
+  // Prefill a suggested draft once; zero messages until they send.
+  const suggestedDraftRef = useRef(false);
   useEffect(() => {
-    if (autoSentRef.current) return;
+    if (suggestedDraftRef.current) return;
     if (!listing || !listing.id || !listing.title) return;
-    if (loading) return; // wait until history loaded so the dedupe check is meaningful
+    if (loading) return;
     const alreadyMentioned = (messages || []).some(
       m => m.sender_id === user.id && (m.listing_id === listing.id || (m.text && m.text.includes(String(listing.id))))
     );
-    if (alreadyMentioned) { autoSentRef.current = true; return; }
-    autoSentRef.current = true;
+    suggestedDraftRef.current = true;
+    if (alreadyMentioned) return;
     const url = `${SITE_URL}/listing/${listing.slug || listing.id}`;
     const priceLine = ` (${priceLabel(listing, t)})`;
     const text = `${t("مرحباً، أنا مهتم بإعلانك")}: ${listing.title}${priceLine}\n${url}`;
-    (async () => {
-      try {
-        const { data } = await api.post("/chat/send", {
-          receiver_id: other.id,
-          listing_id: listing.id,
-          client_message_id: `${user.id}_intro_${listing.id}`,
-          kind: "text",
-          text,
-        });
-        const sent = sentMsgOf(data);
-        if (sent) setMessages(m => [...m, sent]);
-      } catch (_) {}
-    })();
-  }, [listing, loading, messages, user.id, other.id, t]);
+    setInput(prev => (prev ? prev : text.slice(0, CHAT_TEXT_MAX)));
+  }, [listing, loading, messages, user.id, t]);
   const sendTyping = is => {
     const now = Date.now();
     if (is && now - lastTypingSentRef.current < 1500) return;
@@ -1171,7 +1217,7 @@ function ChatThread({
       setEditing(null);
       try {
         const { data } = await api.patch(`/chat/messages/${encId(target.id)}`, { text });
-        setMessages(prev => prev.map(m => m.id === target.id ? { ...m, text: data.text, edited_at: data.edited_at } : m));
+        setMessages(prev => prev.map(m => m.id === target.id ? { ...m, text: data?.message?.text ?? data?.text ?? text, edited_at: data?.message?.edited_at ?? data?.edited_at } : m));
       } catch (e) {
         const blocked = parseChatBlocked(e);
         if (blocked) {
@@ -1393,22 +1439,27 @@ function ChatThread({
       const loc = await Location.getCurrentPositionAsync({});
       const coords = { lat: loc.coords.latitude, lng: loc.coords.longitude };
       if (live) {
-        const { data: share } = await api.post("/chat/location-share", {
-          receiver_id: other.id,
-          ...coords,
-          duration_minutes: 15,
+        const body = liveLocationBody({
+          receiverId: other.id, listingId: listing?.id,
+          lat: coords.lat, lng: coords.lng,
+          clientMsgId: `live_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
         });
-        // The backend persists the share message but does not fan it out
-        // over the socket, so append it locally, then reconcile with history.
-        setMessages(m => [...m, {
-          id: `live-${share.id}`,
+        if (!body) throw new Error("bad coords");
+        const { data } = await api.post("/chat/location-share", body);
+        const created = parseLiveShareCreated(data);
+        if (!created) throw new Error("bad share");
+        const serverMsg = normalizeMsg(created.message);
+        setMessages(m => [...m, serverMsg && serverMsg.location ? serverMsg : {
+          id: serverMsg?.id || `live-${created.share_id}`,
+          convo_id: created.conversation_id || convoId,
           sender_id: user.id,
           receiver_id: other.id,
+          kind: "location",
+          seq: serverMsg?.seq || 0,
           text: null,
-          location: { ...coords, live_share_id: share.id, expires_at: share.expires_at },
-          ts: share.created_at || new Date().toISOString(),
+          location: { ...coords, live_share_id: created.share_id, expires_at: created.expires_at },
+          ts: new Date().toISOString(),
         }]);
-        loadHistory();
       } else {
         const {
           data
@@ -1740,7 +1791,7 @@ function ChatThread({
                   }} scrollEventThrottle={100} contentContainerStyle={{
                     padding: 12,
                     paddingBottom: 16
-                  }} renderItem={({
+                  }} ListHeaderComponent={hasMoreOlder ? <TouchableOpacity testID="chat-load-older" onPress={loadOlder} disabled={loadingOlder} style={{ padding: 12, minHeight: 44, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: safeColors.primary, fontWeight: "800" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({
                     item,
                     index
                   }) => {
@@ -1842,7 +1893,7 @@ function ChatThread({
             }]
           }} />
                 </TouchableOpacity>
-                <TextInput value={input} onChangeText={handleInputChange} placeholder={t("رسالة...")} placeholderTextColor={safeColors.textMuted} style={s.composerInput} multiline maxLength={2000} onBlur={() => sendTyping(false)} />
+                <TextInput value={input} onChangeText={handleInputChange} placeholder={t("رسالة...")} placeholderTextColor={safeColors.textMuted} style={s.composerInput} multiline maxLength={4000} onBlur={() => sendTyping(false)} />
                 {input.trim() ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={() => sendText()} style={s.sendBtn} testID="chat-send-btn">
                         <Send size={18} color="#fff" />
                     </TouchableOpacity> : <TouchableOpacity accessibilityRole="button" accessibilityLabel={recording ? t("إيقاف التسجيل") : t("تسجيل صوتي")} onPress={toggleRecording} style={[s.sendBtn, recording && {
@@ -1950,7 +2001,7 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
             try {
                 const { data } = await api.get("/chat/conversations");
                 const list = Array.isArray(data) ? data : (Array.isArray(data?.conversations) ? data.conversations : (Array.isArray(data?.items) ? data.items : []));
-                setList(list);
+                setList(normalizeConversations(list));
             } catch (_) {} finally { setLoading(false); }
         })();
     }, []);
@@ -2040,8 +2091,9 @@ function MessageBubble({
         } else {
           const { data } = await api.get(`/chat/location-share/${encId(liveShareId)}`);
           if (cancelled) return;
-          if (!data?.active || data.lat == null || data.lng == null) { stop(); return; }
-          setLiveCoords({ lat: data.lat, lng: data.lng });
+          const share = parseLiveShare(data);
+          if (!share?.active || share.lat == null || share.lng == null) { stop(); return; }
+          setLiveCoords({ lat: share.lat, lng: share.lng });
         }
       } catch (e) {
         const status = statusOf(e);

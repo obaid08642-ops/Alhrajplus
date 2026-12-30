@@ -12,6 +12,7 @@ import api, { BACKEND_URL } from "./api";
 
 const TOKEN_KEY = "hp_access_token";
 import { enqueueSocketEvent, drainFreshSocketEvents, translateServerCallEvent, callSignalRestRequest } from "./socketQueue";
+import { translateServerChatEvent, receiptsSocketFrame } from "./chatContract";
 
 async function readToken() {
     try {
@@ -51,7 +52,8 @@ export function useChatSocket(conversationId) {
         // handler set so subscribe/unsubscribe during dispatch is safe.
         if (!event || typeof event !== "object" || Array.isArray(event)) return;
         if (typeof event.type !== "string" || !event.type || event.type.length > 128) return;
-        const translated = translateServerCallEvent(event);
+        const translated = translateServerCallEvent(event)
+            || translateServerChatEvent(event);
         if (translated) event = translated;
         const set = handlersRef.current.get(event.type);
         if (set) [...set].forEach((h) => { try { h(event); } catch (_) {} });
@@ -88,7 +90,10 @@ export function useChatSocket(conversationId) {
             // client_message_id and are not sent through this queue.
             const queued = drainFreshSocketEvents(outboundQueue.current.splice(0, outboundQueue.current.length));
             queued.forEach(item => {
-                try { if (ws.readyState === 1) ws.send(JSON.stringify(item)); } catch (_) {}
+                const wire = item && item.type === "read"
+                    ? receiptsSocketFrame(item.seq) : item;
+                if (!wire) return;
+                try { if (ws.readyState === 1) ws.send(JSON.stringify(wire)); } catch (_) {}
             });
             if (pingTimer.current) clearInterval(pingTimer.current);
             pingTimer.current = setInterval(() => {
@@ -150,10 +155,23 @@ export function useChatSocket(conversationId) {
             if (ws && ws.readyState === 1) {
                 try {
                     ws.send(JSON.stringify({ op: "typing",
-                        typing: obj.is_typing !== false }));
+                        typing: obj.is_typing !== false,
+                        kind: obj.kind === "recording" ? "recording" : "typing" }));
                     return true;
                 } catch (_) {}
             }
+            return false;
+        }
+        // S11: receipts op with seq watermark (legacy {type:"read"}
+        // was op_invalid on the DO; ticks never advanced).
+        if (obj && typeof obj === "object" && obj.type === "read") {
+            const frame = receiptsSocketFrame(obj.seq);
+            if (!frame) return false;
+            const ws = wsRef.current;
+            if (ws && ws.readyState === 1) {
+                try { ws.send(JSON.stringify(frame)); return true; } catch (_) {}
+            }
+            outboundQueue.current = enqueueSocketEvent(outboundQueue.current, obj);
             return false;
         }
         // Only bounded, serializable control objects may be sent or

@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useSearchParams as rawUseSearchParams, Link } from "react-router-dom";
-import api from "@/lib/api";
+import api, { API_BASE } from "@/lib/api";
 import {
     Send, ChevronRight, MessageCircle, Image as ImageIcon, Mic, X, Square,
     MapPin, Languages, Check, CheckCheck, ChevronDown, Radio, Reply, Phone, Trash2, CalendarClock,
@@ -10,12 +10,17 @@ import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import ImageViewer from "@/components/ImageViewer";
 import VoiceCallModal from "@/components/VoiceCallModal";
-import { BlockStatusBanner, ReportUserButton } from "@/components/account/AccountPanels";
+import { BlockStatusBanner, BlockToggleButton, ReportUserButton } from "@/components/account/AccountPanels";
 import ReportDialog from "@/components/ReportDialog";
 import ChatSafetyBanner, { ChatBlockedNotice, parseChatBlocked as rawParseChatBlocked } from "@/components/ChatSafetyBanner";
 import SafetyNotice from "@/components/SafetyNotice";
 import { ViewingProposeDialog } from "@/components/listings/TrustBits";
 import { useChatSocket as rawUseChatSocket } from "@/lib/useChatSocket";
+import {
+    CHAT_TEXT_MAX, normalizeConversation, openConversationBody,
+    parseOpenConversation, maxSeq, receiptsBody, applyReceipts,
+    liveLocationBody, parseLiveShareCreated, parseLiveShare,
+} from "@/lib/chatContract";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { createScreenQueue as rawCreateScreenQueue } from "@/lib/chatQueueWiring";
 import { guestGate as rawGuestGate, createPendingAction as rawCreatePendingAction } from "@/lib/guestGate";
@@ -86,13 +91,14 @@ function cleanLocation(raw) { if (!isObj(raw)) return null; const lat = safeLat(
 function cleanReactions(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 20)) { const key = safeStr(k, 16); if (!key || key === "__proto__") continue; const users = Array.isArray(raw[k]) ? raw[k].slice(0, 100).map(safeId).filter(Boolean) : []; out[key] = [...new Set(users)]; } } catch (_) {} return out; }
 function cleanReply(raw) { if (!isObj(raw)) return null; const id = safeMsgId(raw.id); return { id, text: safeStr(raw.text, 2000), image: safeUrl(raw.image), voice: safeUrl(raw.voice), video: safeUrl(raw.video), document: safeUrl(raw.document), kind: ["text","image","video","audio","document","location"].includes(raw.kind) ? raw.kind : "", location: cleanLocation(raw.location), sender_name: safeStr(raw.sender_name, 200), sender_id: safeId(raw.sender_id) }; }
 function epochIso(v) { try { const n = typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null; if (!n) return null; const d = new Date(n); return Number.isNaN(d.getTime()) ? null : d.toISOString(); } catch (_) { return null; } }
-function cleanChatMedia(raw) { if (!isObj(raw)) return null; const kind = ["image","video","audio","document"].includes(raw.kind) ? raw.kind : ""; const url = safeUrl(raw.url); if (!kind || !url) return null; return { id: safeId(raw.id), kind, url, thumb_url: safeUrl(raw.thumb_url) || null, mime_type: safeStr(raw.mime_type, 128), size_bytes: safeInt(raw.size_bytes, 1073741824) || null, duration_ms: safeInt(raw.duration_ms, 3600000) || null }; }
+function resolveChatMediaUrl(v) { const u = safeUrl(v); if (!u) return ""; if (u.startsWith("/api/chat/media/") && /^https?:\/\//.test(API_BASE)) { try { return new URL(u, API_BASE).href; } catch (_) { return u; } } return u; }
+function cleanChatMedia(raw) { if (!isObj(raw)) return null; const kind = ["image","video","audio","document"].includes(raw.kind) ? raw.kind : ""; const url = resolveChatMediaUrl(raw.url); if (!kind || !url) return null; return { id: safeId(raw.id), kind, url, thumb_url: resolveChatMediaUrl(raw.thumb_url) || null, mime_type: safeStr(raw.mime_type, 128), size_bytes: safeInt(raw.size_bytes, 1073741824) || null, duration_ms: safeInt(raw.duration_ms, 3600000) || null }; }
 function cleanMessage(raw) { if (!isObj(raw)) return null; const id = safeMsgId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id;
   try { out.sender_id = safeId(raw.sender_id); } catch (_) { out.sender_id = null; }
   try { out.receiver_id = safeId(raw.receiver_id); } catch (_) { out.receiver_id = null; }
   try { out.convo_id = safeConvoId(raw.convo_id) || safeConvoId(raw.conversation_id); } catch (_) { out.convo_id = null; }
   try { out.listing_id = safeId(raw.listing_id) || safeId(isObj(raw.listing) ? raw.listing.id : null); } catch (_) { out.listing_id = null; }
-  try { out.text = typeof raw.text === "string" ? safeStr(raw.text, 10000) : null; } catch (_) { out.text = null; }
+  try { out.text = typeof raw.text === "string" ? safeStr(raw.text, CHAT_TEXT_MAX) : null; } catch (_) { out.text = null; }
   try { out.kind = ["text","image","video","audio","document","location","system"].includes(raw.kind) ? raw.kind : "text"; } catch (_) { out.kind = "text"; }
   try { out.media = cleanChatMedia(raw.media); } catch (_) { out.media = null; }
   try { out.media_id = safeId(raw.media_id) || (out.media ? out.media.id : null); } catch (_) { out.media_id = null; }
@@ -114,17 +120,18 @@ function cleanMessage(raw) { if (!isObj(raw)) return null; const id = safeMsgId(
   try { if (raw.deleted_for_all === true) out.deleted = true; if (raw.status === "delivered" || raw.status === "seen") out.delivered = true; if (raw.status === "seen") out.read = true; } catch (_) {}
   try { out.system_type = safeKey(raw.system_type); } catch (_) { out.system_type = ""; }
   try { out.call = isObj(raw.call) ? { id: safeMsgId(raw.call.id), status: ["missed","rejected","connected","ended","ringing"].includes(raw.call.status) ? raw.call.status : "", duration_seconds: safeInt(raw.call.duration_seconds, 86400) } : null; } catch (_) { out.call = null; }
+  try { out.seq = Number.isSafeInteger(raw.seq) && raw.seq >= 0 ? raw.seq : 0; } catch (_) { out.seq = 0; }
   try { out.client_message_id = safeStr(raw.client_message_id, 128) || safeStr(raw.client_msg_id, 128); } catch (_) { out.client_message_id = ""; }
   try { out.voice_duration_ms = safeInt(raw.voice_duration_ms, 3600000) || (out.media && out.media.kind === "audio" ? out.media.duration_ms : null) || null; } catch (_) { out.voice_duration_ms = null; }
   return out; }
 function cleanMessages(raw) { return cleanList(raw, cleanMessage, 1000); }
 function cleanOther(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; return { id, name: safeStr(raw.name, 200), avatar_url: safeUrl(raw.avatar_url), verified: raw.verified === true }; }
-function cleanConvo(raw) { if (!isObj(raw)) return null; const id = safeConvoId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id;
-  try { out.other = cleanOther(raw.other); } catch (_) { out.other = null; }
-  try { out.last_message = safeStr(raw.last_message, 500); } catch (_) { out.last_message = ""; }
-  try { out.last_ts = safeDateTime(raw.last_ts); } catch (_) { out.last_ts = null; }
-  try { out.unread = safeInt(raw.unread, 100000); } catch (_) { out.unread = 0; }
-  for (const k of ["pinned","archived","muted"]) { try { out[k] = raw[k] === true; } catch (_) { out[k] = false; } }
+function cleanConvo(raw) { const norm = normalizeConversation(raw); if (!norm) return null; const id = safeConvoId(norm.id); if (!id) return null;
+  const out = { ...norm, id };
+  try { out.other = cleanOther(norm.other); } catch (_) { out.other = null; }
+  out.last_message = safeStr(norm.last_message, 500);
+  out.last_ts = safeDateTime(norm.last_ts);
+  out.unread = safeInt(norm.unread, 100000);
   return out; }
 function cleanConvos(raw) { return cleanList(raw, cleanConvo, 500); }
 function cleanPresence(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 200)) { const id = safeId(k); if (!id) continue; const v = raw[k]; out[id] = { online: isObj(v) && v.online === true, last_seen: safeDateTime(isObj(v) ? v.last_seen : null) }; } } catch (_) {} return out; }
@@ -135,7 +142,7 @@ function cleanThreadSearch(raw) { if (!isObj(raw)) return null; return { q: safe
 function cleanSearchCursor(raw) { if (!isObj(raw)) return null; const at = safeInt(raw.before_at, 4102444800000); const id = safeMsgId(raw.before_id); return at > 0 && id ? { before_at: at, before_id: id } : null; }
 function cleanGlobalSearch(raw) { if (!isObj(raw)) return null; return { q: safeStr(raw.q, 200), results: Array.isArray(raw.results) ? cleanMessages(raw.results).slice(0, 500) : null, nextCursor: cleanSearchCursor(raw.nextCursor) }; }
 function useChatSocket(convoId) { let r = {}; try { const v = rawUseChatSocket(convoId); if (isObj(v)) r = v; } catch (_) {}
-  const send = (msg) => { try { if (typeof r.send !== "function" || !isObj(msg)) return; const type = safeKey(msg.type); if (!["read","typing","call_invite","call_offer","call_answer","call_ice","call_reject","call_hangup"].includes(type)) return; const out = { type }; if (safeConvoId(msg.convo_id)) out.convo_id = safeConvoId(msg.convo_id); if (safeId(msg.to)) out.to = safeId(msg.to); if ("is_typing" in msg) out.is_typing = msg.is_typing === true; if (msg.kind === "recording" || msg.kind === "typing") out.kind = msg.kind; if (typeof msg.call_id === "string") out.call_id = msg.call_id.slice(0,256); if (msg.data && typeof msg.data === "object") out.data = msg.data; r.send(out); } catch (_) {} };
+  const send = (msg) => { try { if (typeof r.send !== "function" || !isObj(msg)) return; const type = safeKey(msg.type); if (!["read","typing","call_invite","call_offer","call_answer","call_ice","call_reject","call_hangup"].includes(type)) return; const out = { type }; if (safeConvoId(msg.convo_id)) out.convo_id = safeConvoId(msg.convo_id); if (safeId(msg.to)) out.to = safeId(msg.to); if ("is_typing" in msg) out.is_typing = msg.is_typing === true; if (Number.isSafeInteger(msg.seq) && msg.seq > 0) out.seq = msg.seq; if (msg.kind === "recording" || msg.kind === "typing") out.kind = msg.kind; if (typeof msg.call_id === "string") out.call_id = msg.call_id.slice(0,256); if (msg.data && typeof msg.data === "object") out.data = msg.data; r.send(out); } catch (_) {} };
   const subscribe = (event, handler) => { try { if (typeof r.subscribe !== "function" || typeof handler !== "function") return () => {}; const off = r.subscribe(safeKey(event), (ev) => { try { handler(isObj(ev) ? ev : {}); } catch (_) {} }); return typeof off === "function" ? off : () => {}; } catch (_) { return () => {}; } };
   let connected = false; try { connected = r.connected === true; } catch (_) {}
   return { send, connected, subscribe }; }
@@ -603,7 +610,7 @@ export default function ChatPage() {
     const forwardSrc = cleanMessage(rawForwardSrc);
     const presence = cleanPresence(rawPresence);
     const listingCtx = cleanListing(rawListingCtx);
-    const safeInput = safeStr(input, 10000);
+    const safeInput = safeStr(input, CHAT_TEXT_MAX);
     const safeImgPreview = safeUrl(imgPreview);
     const actionBusyRef = useRef(new Set());
     const claimAction = (key) => { if (actionBusyRef.current.has(key)) return false; actionBusyRef.current.add(key); return true; };
@@ -627,34 +634,24 @@ export default function ChatPage() {
         api.get(`/listings/${lid}`).then(({ data }) => setListingCtx(cleanListing(data))).catch(() => {});
     }, [activeConvoId, messages, initialListing, listingCtx]);
 
-    // ----------- Auto-send "listing card" first message -----------
-    // When the user opens the chat from a listing detail page (?to=<seller>&listing=<id>)
-    // and the conversation has NO prior message referencing this listing,
-    // send a templated intro message so both buyer and seller have a clear
-    // anchor of which ad is being discussed. Runs exactly once per (convo,listing).
-    const autoSentRef = useRef(new Set());
+    // S11: opening a listing chat NEVER sends a message in the user's
+    // name. The listing context card shows what is being discussed and
+    // a suggested draft is prefilled for the user to edit/send (or
+    // discard) — zero messages/notifications until they press send.
+    const suggestedDraftRef = useRef(new Set());
     useEffect(() => {
         if (!user || !activeConvoId || !activeOther?.id) return;
         if (!initialListing || !listingCtx) return;
         const key = `${activeConvoId}::${initialListing}`;
-        if (autoSentRef.current.has(key)) return;
-        // If any existing message already references this listing, skip — we
-        // don't want to spam on every page reload.
+        if (suggestedDraftRef.current.has(key)) return;
         const alreadyRefs = (messages || []).some((m) => m.listing_id === initialListing);
-        if (alreadyRefs) { autoSentRef.current.add(key); return; }
-        // Only auto-send for buyers (current user is NOT the listing owner).
-        if (listingCtx.user_id && listingCtx.user_id === user.id) { autoSentRef.current.add(key); return; }
-        autoSentRef.current.add(key);
+        if (alreadyRefs) { suggestedDraftRef.current.add(key); return; }
+        if (listingCtx.user_id && listingCtx.user_id === user.id) { suggestedDraftRef.current.add(key); return; }
+        suggestedDraftRef.current.add(key);
         const origin = typeof window !== "undefined" && window.location ? safeUrl(window.location.origin) : "";
         if (!origin) return;
         const text = `${tr("استفسار عن")}: ${listingCtx.title}\n${origin}/listing/${listingCtx.id}`;
-        api.post("/chat/send", {
-            receiver_id: activeOther.id,
-            listing_id: initialListing,
-            client_message_id: `${user.id}_intro_${initialListing}`,
-            kind: "text",
-            text,
-        }).catch(() => { /* WS broadcast or next reload will reconcile */ });
+        setInput((prev) => (prev ? prev : text.slice(0, CHAT_TEXT_MAX)));
     }, [user, activeConvoId, activeOther?.id, initialListing, listingCtx, messages, tr]);
 
     const scrollRef = useRef(null);
@@ -687,7 +684,7 @@ export default function ChatPage() {
             send: async (payload) => {
                 if (!isObj(payload)) return false;
                 const receiverId = safeId(payload.receiver_id);
-                const text = safeStr(payload.text, 10000);
+                const text = safeStr(payload.text, CHAT_TEXT_MAX);
                 if (!receiverId || !text) return false;
                 const clientId = safeStr(payload.client_message_id, 128);
                 const { data } = await api.post("/chat/send", {
@@ -712,10 +709,10 @@ export default function ChatPage() {
             setMessages((prev) => {
                 const base = cleanMessages(prev);
                 const known = new Set(base.map((x) => x.client_message_id).filter(Boolean));
-                const restored = items.filter((i) => isObj(i) && safeStr(i.client_msg_id, 128) && !known.has(safeStr(i.client_msg_id, 128)) && safeId(i.receiver_id) && safeStr(i.text, 10000)).map((i) => cleanMessage({
+                const restored = items.filter((i) => isObj(i) && safeStr(i.client_msg_id, 128) && !known.has(safeStr(i.client_msg_id, 128)) && safeId(i.receiver_id) && safeStr(i.text, CHAT_TEXT_MAX)).map((i) => cleanMessage({
                     id: `tmp_${safeStr(i.client_msg_id, 64).replace(/[^A-Za-z0-9_-]/g, "")}`, client_message_id: safeStr(i.client_msg_id, 128),
                     sender_id: user.id, receiver_id: safeId(i.receiver_id), listing_id: safeId(i.listing_id),
-                    text: safeStr(i.text, 10000), reply_to: safeMsgId(i.reply_to) ? { id: safeMsgId(i.reply_to) } : null,
+                    text: safeStr(i.text, CHAT_TEXT_MAX), reply_to: safeMsgId(i.reply_to) ? { id: safeMsgId(i.reply_to) } : null,
                     ts: safeDateTime(i.created_at) || new Date().toISOString(),
                     pending: true, queued: true,
                 })).filter(Boolean);
@@ -796,6 +793,15 @@ export default function ChatPage() {
     // Signature Shaary sound — see /lib/notificationSound.js
     const playPing = () => { playNotificationSound(); };
 
+    // Presence heartbeat: online window is 60s server-side.
+    useEffect(() => {
+        if (!user) return undefined;
+        const beat = () => { api.post("/chat/presence", {}).catch(() => {}); };
+        beat();
+        const timer = setInterval(beat, 30000);
+        return () => clearInterval(timer);
+    }, [user]);
+
     // ----------- Load conversations -----------
     useEffect(() => {
         if (!user) return;
@@ -814,12 +820,20 @@ export default function ChatPage() {
                     }
                 }
                 if (initialTo && user.id && initialTo !== user.id) {
-                    const cid = safeConvoId([user.id, initialTo].sort().join("_"));
-                    if (cid) {
-                        setActiveConvoId(cid);
-                        const found = list.find((c) => c.id === cid);
-                        if (found && found.other) setActiveOther(found.other);
-                        else setActiveOther({ id: initialTo, name: tr("البائع") });
+                    // S11: the real cv_ id comes from the server; the
+                    // invented userA_userB id 404'd history/WS/search.
+                    try {
+                        const { data } = await api.post("/chat/conversations",
+                            openConversationBody({ receiverId: initialTo, listingId: initialListing }));
+                        const opened = parseOpenConversation(data);
+                        if (opened) {
+                            setActiveConvoId(opened.conversation_id);
+                            const found = list.find((c) => c.id === opened.conversation_id);
+                            if (found && found.other) setActiveOther(found.other);
+                            else setActiveOther({ id: initialTo, name: opened.other_name || tr("البائع"), avatar_url: opened.other_avatar_url || "" });
+                        }
+                    } catch (_) {
+                        setActiveOther({ id: initialTo, name: tr("البائع") });
                     }
                 }
             } catch (_) { /* WS events remain authoritative when available */ }
@@ -829,7 +843,7 @@ export default function ChatPage() {
         // Redis fan-out or when a browser/network blocks WebSocket upgrades.
         const timer = setInterval(() => { if (!connected) loadConversations(); }, 8000);
         return () => clearInterval(timer);
-    }, [user, initialTo, initialConvo, tr, connected, showArchived]);
+    }, [user, initialTo, initialConvo, initialListing, tr, connected, showArchived]);
 
     // ----------- Load messages once when convo opens -----------
     const [loadingOlder, setLoadingOlder] = useState(false);
@@ -849,7 +863,7 @@ export default function ChatPage() {
                 const pending = cleanMessages(current).filter((m) => m.pending || String(m.id).startsWith("tmp_"));
                 const merged = new Map(list.map((m) => [m.id, m]));
                 pending.forEach((m) => merged.set(m.id, m));
-                return Array.from(merged.values()).sort((a, b) => new Date(a.ts || 0).getTime() - new Date(b.ts || 0).getTime());
+                return Array.from(merged.values()).sort((a, b) => ((a.seq || 0) - (b.seq || 0)) || (new Date(a.ts || 0).getTime() - new Date(b.ts || 0).getTime()));
             });
         };
         api.get(`/chat/messages/${activeConvoId}`).then(({ data }) => {
@@ -863,7 +877,13 @@ export default function ChatPage() {
                 initialLoadRef.current = false;
             });
             setTimeout(() => inputRef.current?.focus(), 80);
-            wsSend({ type: "read", convo_id: activeConvoId });
+            const seq = Math.max(maxSeq(cleanMessages(isObj(data) ? data.messages : [])), Number.isSafeInteger(data?.last_seq) ? data.last_seq : 0);
+            if (seq > 0) {
+                wsSend({ type: "read", convo_id: activeConvoId, seq });
+                const body = receiptsBody(seq);
+                if (body) api.put(`/chat/conversations/${activeConvoId}/state`, body).catch(() => {});
+                setConvos((cs) => cleanConvos(cs).map((c) => c.id === activeConvoId ? { ...c, unread: 0, unread_count: 0 } : c));
+            }
         }).catch(() => {});
         // If WebSocket upgrades are blocked, reconcile recent messages without
         // reloading the page. The merge above preserves optimistic outbox rows.
@@ -876,14 +896,14 @@ export default function ChatPage() {
     // Load older messages (cursor pagination) when user scrolls to the top
     const loadOlderMessages = useCallback(async () => {
         if (!activeConvoId || loadingOlder === true || hasMoreMessages !== true || messages.length === 0) return;
-        const oldest = messages[0]?.ts;
-        if (!oldest) return;
+        const oldestSeq = messages.find((m) => m.seq > 0)?.seq;
+        if (!oldestSeq) { setHasMoreMessages(false); return; }
         setLoadingOlder(true);
         try {
-            const { data } = await api.get(`/chat/messages/${activeConvoId}`, { params: { before: safeDateTime(oldest) || oldest, limit: 50 } });
+            const { data } = await api.get(`/chat/messages/${activeConvoId}`, { params: { before_seq: oldestSeq, limit: 50 } });
             const older = cleanMessages(Array.isArray(data) ? data : (isObj(data) && Array.isArray(data.messages) ? data.messages : itemsOf(data)));
             if (older.length === 0) setHasMoreMessages(false);
-            else setMessages((prev) => cleanMessages([...older, ...cleanMessages(prev)]));
+            else setMessages((prev) => { const merged = new Map([...older, ...cleanMessages(prev)].map((m) => [m.id, m])); return cleanMessages(Array.from(merged.values()).sort((a, b) => (a.seq || 0) - (b.seq || 0))); });
             if (!(isObj(data) && data.has_more === true)) setHasMoreMessages(false);
         } catch (_) { setHasMoreMessages(false); }
         finally { setLoadingOlder(false); }
@@ -922,7 +942,11 @@ export default function ChatPage() {
                 if (m.sender_id !== user.id) {
                     playPing();
                     // Immediately mark conversation as read since we're viewing it
-                    wsSend({ type: "read", convo_id: activeConvoId });
+                    if (m.seq > 0) {
+                        wsSend({ type: "read", convo_id: activeConvoId, seq: m.seq });
+                        const body = receiptsBody(m.seq);
+                        if (body) api.put(`/chat/conversations/${activeConvoId}/state`, body).catch(() => {});
+                    }
                 }
                 // Only auto-scroll when the USER sent the message. Never force-
                 // scroll for incoming messages — let the user read in peace.
@@ -955,17 +979,9 @@ export default function ChatPage() {
             setPresence((p) => ({ ...cleanPresence(p), [uid]: { online: ev.online === true, last_seen: safeDateTime(ev.last_seen) } }));
         }));
 
-        offs.push(subscribe("delivered", (ev) => {
-            const mid = safeMsgId(ev.message_id);
-            if (!mid) return;
-            setMessages((prev) => cleanMessages(prev).map((m) => m.id === mid ? { ...m, delivered: true } : m));
-        }));
-
-        offs.push(subscribe("read", (ev) => {
-            if (safeConvoId(ev.convo_id) === activeConvoId) {
-                const readAt = safeDateTime(ev.ts) || new Date().toISOString();
-                setMessages((prev) => cleanMessages(prev).map((m) => m.sender_id === user.id ? { ...m, read_at: readAt } : m));
-            }
+        offs.push(subscribe("receipts", (ev) => {
+            if (safeConvoId(ev.convo_id) !== activeConvoId) return;
+            setMessages((prev) => cleanMessages(applyReceipts(cleanMessages(prev), ev, user.id)));
         }));
 
         // Reactions WS — peer reacted on a message in our convo.
@@ -979,7 +995,7 @@ export default function ChatPage() {
         offs.push(subscribe("message_edited", (ev) => {
             const mid = safeMsgId(ev.message_id);
             if (!mid) return;
-            setMessages((prev) => cleanMessages(prev).map((m) => m.id === mid && !m.deleted ? { ...m, text: safeStr(ev.text, 10000), edited_at: safeDateTime(ev.edited_at) } : m));
+            setMessages((prev) => cleanMessages(prev).map((m) => m.id === mid && !m.deleted ? { ...m, text: safeStr(ev.text, CHAT_TEXT_MAX), edited_at: safeDateTime(ev.edited_at) } : m));
         }));
 
         offs.push(subscribe("message_deleted", (ev) => {
@@ -1000,7 +1016,7 @@ export default function ChatPage() {
     const send = async (extraArg = {}) => {
         const extra = isObj(extraArg) ? extraArg : {};
         if (!activeOther || !user || peerBlocked === true) return;
-        const text = safeStr(extra.text !== undefined && extra.text !== null ? extra.text : safeInput, 10000).trim();
+        const text = safeStr(extra.text !== undefined && extra.text !== null ? extra.text : safeInput, CHAT_TEXT_MAX).trim();
         const extraImage = safeUrl(extra.image) || null;
         const extraVoice = safeUrl(extra.voice) || null;
         const extraMedia = cleanChatMedia(extra.media);
@@ -1012,7 +1028,7 @@ export default function ChatPage() {
             setEditing(null); setInput("");
             try {
                 const { data } = await api.patch(`/chat/messages/${target.id}`, { text });
-                setMessages((prev) => cleanMessages(prev).map((x) => x.id === target.id ? { ...x, text: safeStr(isObj(data) ? data.text : text, 10000), edited_at: safeDateTime(isObj(data) ? data.edited_at : null) } : x));
+                setMessages((prev) => cleanMessages(prev).map((x) => x.id === target.id ? { ...x, text: safeStr(isObj(data) && isObj(data.message) ? data.message.text : isObj(data) ? data.text : text, CHAT_TEXT_MAX), edited_at: safeDateTime(isObj(data) && isObj(data.message) ? data.message.edited_at : isObj(data) ? data.edited_at : null) } : x));
             } catch (e) {
                 const blocked = parseChatBlocked(e);
                 if (blocked) {
@@ -1174,7 +1190,7 @@ export default function ChatPage() {
     }, [activeConvoId, activeOther, wsSend]);
 
     const onInputChange = (e) => {
-        const value = safeStr(e && e.target ? e.target.value : "", 10000);
+        const value = safeStr(e && e.target ? e.target.value : "", CHAT_TEXT_MAX);
         setInput(value);
         try {
             e.target.style.height = "auto";
@@ -1207,7 +1223,7 @@ export default function ChatPage() {
             el.src = url;
         } catch (_) { resolve(null); }
     });
-    const uploadAndSend = async (file, type) => {
+    const uploadAndSend = async (file, type, knownDurationMs) => {
         const cap = CHAT_MEDIA_CAPS[type];
         if (!file || !cap || peerBlocked === true) return;
         const mime = typeof file.type === "string" ? file.type.split(";")[0].trim().toLowerCase() : "";
@@ -1224,7 +1240,8 @@ export default function ChatPage() {
                 if (!compressed || !compressed.file) { toast.error(tr("فشل الرفع")); return; }
                 uploadFile = compressed.file;
             }
-            let durationMs = null;
+            let durationMs = Number.isFinite(knownDurationMs) && knownDurationMs > 0
+                ? Math.round(knownDurationMs) : null;
             if (type === "video") {
                 durationMs = await probeVideoDurationMs(file);
                 if (!durationMs || durationMs > 60000) { toast.error(tr("فشل الرفع")); return; }
@@ -1252,17 +1269,25 @@ export default function ChatPage() {
                 try {
                     const lat = safeLat(pos && pos.coords && pos.coords.latitude), lng = safeLng(pos && pos.coords && pos.coords.longitude);
                     if (lat == null || lng == null) throw new Error("bad coords");
-                    const { data } = await api.post("/chat/location-share", {
-                        receiver_id: activeOther.id,
-                        lat, lng, duration_minutes: 15,
+                    const body = liveLocationBody({
+                        receiverId: activeOther.id, listingId: initialListing,
+                        lat, lng,
+                        clientMsgId: `live_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
                     });
-                    const shareId = safeId(isObj(data) ? data.id : null);
-                    if (!shareId) throw new Error("bad share");
-                    const msg = cleanMessage({
-                        id: `live_${shareId}`, convo_id: activeConvoId, sender_id: user.id,
-                        receiver_id: activeOther.id, text: null,
-                        location: { lat: safeLat(data.lat) != null ? safeLat(data.lat) : lat, lng: safeLng(data.lng) != null ? safeLng(data.lng) : lng, live_share_id: shareId, expires_at: safeDateTime(data.expires_at) },
-                        ts: safeDateTime(data.created_at) || new Date().toISOString(), read: false,
+                    if (!body) throw new Error("bad coords");
+                    const { data } = await api.post("/chat/location-share", body);
+                    const created = parseLiveShareCreated(data);
+                    if (!created) throw new Error("bad share");
+                    const shareId = created.share_id;
+                    if (created.conversation_id) setActiveConvoId(created.conversation_id);
+                    const serverMsg = cleanMessage(created.message);
+                    const msg = serverMsg && serverMsg.location ? serverMsg : cleanMessage({
+                        id: serverMsg ? serverMsg.id : `live_${shareId}`,
+                        convo_id: created.conversation_id || activeConvoId, sender_id: user.id,
+                        receiver_id: activeOther.id, text: null, kind: "location",
+                        seq: serverMsg ? serverMsg.seq : 0,
+                        location: { lat: created.lat != null ? created.lat : lat, lng: created.lng != null ? created.lng : lng, live_share_id: shareId, expires_at: created.expires_at },
+                        ts: new Date().toISOString(), read: false,
                     });
                     if (msg) setMessages((prev) => cleanMessages([...cleanMessages(prev), msg]));
                     toast.success(tr("تمت مشاركة موقعك الحي"));
@@ -1315,10 +1340,11 @@ export default function ChatPage() {
                 const poll = () => {
                     api.get(`/chat/location-share/${shareId}`).then(({ data }) => {
                         if (cancelled) return;
-                        const lat = safeLat(isObj(data) ? data.lat : null), lng = safeLng(isObj(data) ? data.lng : null);
-                        if (!isObj(data) || data.active !== true || lat == null || lng == null) { markEnded(shareId); return; }
+                        const share = parseLiveShare(data);
+                        const lat = share ? safeLat(share.lat) : null, lng = share ? safeLng(share.lng) : null;
+                        if (!share || share.active !== true || lat == null || lng == null) { markEnded(shareId); return; }
                         setMessages((prev) => cleanMessages(prev).map((x) => x.location && x.location.live_share_id === shareId
-                            ? { ...x, location: { ...x.location, lat, lng, expires_at: safeDateTime(data.expires_at) || x.location.expires_at } } : x));
+                            ? { ...x, location: { ...x.location, lat, lng, expires_at: share.expires_at || x.location.expires_at } } : x));
                     }).catch((e) => { if (!cancelled && e && e.response && e.response.status === 404) markEnded(shareId); });
                 };
                 poll();
@@ -1358,11 +1384,20 @@ export default function ChatPage() {
             if (typeof navigator === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") throw new Error("unsupported");
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             const mr = new MediaRecorder(stream); const chunks = [];
+            const startedAt = Date.now();
             mr.ondataavailable = (e) => { try { if (e && e.data && e.data.size) chunks.push(e.data); } catch (_) {} };
             mr.onstop = async () => {
-                const blob = new Blob(chunks, { type: "audio/webm" });
-                const file = new File([blob], `voice_${Date.now()}.webm`, { type: "audio/webm" });
-                await uploadAndSend(file, "voice");
+                // S11: honour the recorder's real mime (Safari = mp4,
+                // Chrome = webm) instead of mislabelling everything
+                // webm, and send the measured duration.
+                const rawMime = typeof mr.mimeType === "string"
+                    ? mr.mimeType.split(";")[0].trim().toLowerCase() : "";
+                const mime = ["audio/mp4", "audio/webm", "audio/mpeg"].includes(rawMime)
+                    ? rawMime : "audio/webm";
+                const ext = mime === "audio/mp4" ? "m4a" : mime === "audio/mpeg" ? "mp3" : "webm";
+                const blob = new Blob(chunks, { type: mime });
+                const file = new File([blob], `voice_${Date.now()}.${ext}`, { type: mime });
+                await uploadAndSend(file, "voice", Date.now() - startedAt);
                 try { stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} }); } catch (_) {}
             };
             mr.start(); recorderRef.current = mr; setRecording(true);
@@ -1701,7 +1736,7 @@ export default function ChatPage() {
                                     ))}
                                 </div>
                             )}
-                            <div className="px-3 pt-3 space-y-2"><BlockStatusBanner userId={activeOther.id} onStatus={(v) => setPeerBlocked(v === true)} /><ReportUserButton userId={activeOther.id} /></div>
+                            <div className="px-3 pt-3 space-y-2"><BlockStatusBanner userId={activeOther.id} onStatus={(v) => setPeerBlocked(v === true)} /><div className="flex flex-wrap gap-2"><BlockToggleButton userId={activeOther.id} /><ReportUserButton userId={activeOther.id} /></div></div>
                             <ChatSafetyBanner messages={messages} currentUserId={user.id} />
                             <ChatBlockedNotice blocked={chatBlocked ? chatBlocked.verdict : null} draftText={chatBlocked ? chatBlocked.draft : ""} receiverId={activeOther.id} onDismiss={() => setChatBlocked(null)} />
                             {guardian && (
@@ -1835,7 +1870,7 @@ export default function ChatPage() {
                                             notifyTyping(false);
                                         }
                                     }}
-                                    rows={1} disabled={peerBlocked === true} placeholder={peerBlocked === true ? tr("هذا المستخدم محظور") : tr("اكتب رسالتك...")}
+                                    rows={1} maxLength={CHAT_TEXT_MAX} disabled={peerBlocked === true} placeholder={peerBlocked === true ? tr("هذا المستخدم محظور") : tr("اكتب رسالتك...")}
                                 />
                                 <button data-testid="chat-send" disabled={peerBlocked === true} onClick={() => { send(); notifyTyping(false); }} className="w-10 h-10 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center hover:bg-[var(--primary-hover)] shrink-0 active:scale-95 transition-transform">
                                     <Send className="w-4 h-4" />
