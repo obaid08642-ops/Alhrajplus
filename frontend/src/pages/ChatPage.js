@@ -602,6 +602,7 @@ export default function ChatPage() {
     const convos = cleanConvos(rawConvos);
     const activeConvoId = safeConvoId(rawActiveConvoId);
     const activeOther = cleanOther(rawActiveOther);
+    const activeOtherId = activeOther ? activeOther.id : null;
     const messages = cleanMessages(rawMessages);
     const translations = (() => { const out = {}; try { if (isObj(rawTranslations)) for (const k of Object.keys(rawTranslations).slice(0, 200)) { const id = safeMsgId(k); if (id) out[id] = safeStr(rawTranslations[k], 10000); } } catch (_) {} return out; })();
     const replyTo = cleanMessage(rawReplyTo);
@@ -617,6 +618,24 @@ export default function ChatPage() {
     const presence = cleanPresence(rawPresence);
     const listingCtx = cleanListing(rawListingCtx);
     const safeInput = safeStr(input, CHAT_TEXT_MAX);
+    // U-121: per-conversation draft survives navigation/reload.
+    const draftKey = user && activeOther ? `hp_chat_draft_${user.id}_${activeOther.id}` : null;
+    const draftRestoredRef = useRef(new Set());
+    useEffect(() => {
+        if (!draftKey || draftRestoredRef.current.has(draftKey)) return;
+        draftRestoredRef.current.add(draftKey);
+        try {
+            const saved = safeStr(localStorage.getItem(draftKey) || "", CHAT_TEXT_MAX);
+            if (saved) setInput((prev) => (prev ? prev : saved));
+        } catch (_) {}
+    }, [draftKey]);
+    const persistDraft = (value) => {
+        if (!draftKey) return;
+        try {
+            if (value) localStorage.setItem(draftKey, safeStr(value, CHAT_TEXT_MAX));
+            else localStorage.removeItem(draftKey);
+        } catch (_) {}
+    };
     const safeImgPreview = safeUrl(imgPreview);
     const actionBusyRef = useRef(new Set());
     const claimAction = (key) => { if (actionBusyRef.current.has(key)) return false; actionBusyRef.current.add(key); return true; };
@@ -679,7 +698,7 @@ export default function ChatPage() {
     // blocked messages are never enqueued (see send()).
     useEffect(() => {
         const queueConvoId = activeConvoId
-            || (activeOther ? `new_${activeOther.id}_${initialListing || "direct"}` : null);
+            || (activeOtherId ? `new_${activeOtherId}_${initialListing || "direct"}` : null);
         if (!user || !queueConvoId || typeof window === "undefined") return undefined;
         const screenQueue = createScreenQueue({
             storage: window.localStorage,
@@ -728,7 +747,7 @@ export default function ChatPage() {
         screenQueue.flush().catch(() => {});
         const unbind = typeof window !== "undefined" ? screenQueue.bindOnline(window) : () => {};
         return () => { unbind(); if (screenQueueRef.current === screenQueue) screenQueueRef.current = null; };
-    }, [user, activeConvoId, activeOther?.id, initialListing, country]);
+    }, [user, activeConvoId, activeOtherId, initialListing, country]);
 
     // ----------- Scrolling helpers -----------
     const handleScroll = () => {
@@ -930,12 +949,12 @@ export default function ChatPage() {
 
     // ----------- Fetch presence of active peer -----------
     useEffect(() => {
-        if (!activeOther) return;
-        const peerId = activeOther.id;
+        if (!activeOtherId) return;
+        const peerId = activeOtherId;
         api.get(`/chat/presence/${peerId}`).then(({ data }) => {
             setPresence((p) => ({ ...cleanPresence(p), [peerId]: { online: isObj(data) && data.online === true, last_seen: safeDateTime(isObj(data) ? data.last_seen : null) } }));
         }).catch(() => {});
-    }, [activeOther?.id]);
+    }, [activeOtherId]);
 
     // ----------- WS event subscriptions -----------
     useEffect(() => {
@@ -1084,7 +1103,7 @@ export default function ChatPage() {
                 }
             } catch (_) { /* guardian is advisory; never trap send */ }
         }
-        if (!extra.image && !extra.voice && !extra.media && !extra.location) setInput("");
+        if (!extra.image && !extra.voice && !extra.media && !extra.location) { setInput(""); persistDraft(""); }
         if (inputRef.current) inputRef.current.style.height = "auto";
 
         const replySnapshot = replyTo && !replyTo.deleted ? {
@@ -1232,6 +1251,7 @@ export default function ChatPage() {
     const onInputChange = (e) => {
         const value = safeStr(e && e.target ? e.target.value : "", CHAT_TEXT_MAX);
         setInput(value);
+        persistDraft(value);
         try {
             e.target.style.height = "auto";
             const h = Number.isFinite(e.target.scrollHeight) ? Math.min(e.target.scrollHeight, 120) : 120;
@@ -1805,7 +1825,7 @@ export default function ChatPage() {
                                             {threadSearch.results.length === 0
                                                 ? <div className="text-xs text-[var(--text-muted)] px-2 py-1">{tr("لا نتائج مطابقة")}</div>
                                                 : threadSearch.results.map((r) => (
-                                                    <button key={r.id} data-testid={`search-hit-${r.id}`} onClick={() => { try { const el = document.querySelector(`[data-testid="msg-${r.id}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} setThreadSearch(null); }} className="w-full text-start text-sm px-3 py-2 rounded-xl hover:bg-[var(--surface-elevated)] truncate">{r.text}</button>
+                                                    <button key={r.id} data-testid={`search-hit-${r.id}`} onClick={() => { try { const el = document.querySelector(`[data-testid="msg-${r.id}"]`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.style.outline = "2px solid var(--primary)"; el.setAttribute("data-highlighted", "true"); setTimeout(() => { el.style.outline = ""; el.removeAttribute("data-highlighted"); }, 3000); } } catch (_) {} setThreadSearch(null); }} className="w-full text-start text-sm px-3 py-2 rounded-xl hover:bg-[var(--surface-elevated)] truncate">{r.text}</button>
                                                 ))}
                                         </div>
                                     )}
@@ -1927,6 +1947,25 @@ export default function ChatPage() {
                                 </div>
                             )}
 
+                            {/* U-121 quick replies: insert into the composer,
+                                editable before send — never auto-sent. */}
+                            {peerBlocked !== true && !editing && (
+                                <div className="flex gap-2 overflow-x-auto px-3 pt-2" data-testid="chat-quick-replies">
+                                    {[tr("هل ما زال هذا الإعلان متاحًا؟"), tr("شكراً لك!")].map((q) => (
+                                        <button key={q} type="button" data-testid="chat-quick-reply"
+                                            onClick={() => { setInput(q); persistDraft(q); if (inputRef.current) inputRef.current.focus(); }}
+                                            className="shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-bold text-[var(--text)] min-h-9">
+                                            {q}
+                                        </button>
+                                    ))}
+                                    {safeInput.length > CHAT_TEXT_MAX - 500 && (
+                                        <span data-testid="chat-char-counter" aria-live="polite"
+                                            className="ms-auto shrink-0 self-center text-xs font-bold text-[var(--text-muted)]">
+                                            {CHAT_TEXT_MAX - safeInput.length} / {CHAT_TEXT_MAX}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                             {/* Input bar — flex-0 inside shell so it ALWAYS sits at the bottom */}
                             <div className="hp-chat-input-bar">
                                 <label data-testid="chat-image-btn" aria-label={tr("صورة")} className="cursor-pointer w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">

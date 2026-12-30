@@ -1,6 +1,6 @@
 import { currencyLabelFor as rawCurrencyLabelFor, majorToMinor as rawMajorToMinor } from "../lib/currency";
 import { cleanMapPins, countryCenter, isTimeoutError, mapParams } from "@/lib/reelsMap";
-import { useEffect, useRef, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Link, useSearchParams as rawUseSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
@@ -181,10 +181,10 @@ export function SearchPage() {
     const safeSellerType = ["individual","trader"].includes(sellerType) ? sellerType : "";
     const safeMinTrust = ["contact_verified","established","trusted"].includes(minTrust) ? minTrust : "";
     const safeMinRating = ["3","3.5","4","4.5"].includes(minRating) ? minRating : "";
-    const safeCfFilters = safeCfObject(cfFilters);
-    const safeLocationFilter = cleanSelection(locationFilter);
+    const safeCfFilters = useMemo(() => safeCfObject(cfFilters), [cfFilters]);
+    const safeLocationFilter = useMemo(() => cleanSelection(locationFilter), [locationFilter]);
     const safeRecentSearches = cleanRecent(recentSearches);
-    const safeUserLoc = isObj(userLoc) && safeLat(userLoc.lat) != null && safeLng(userLoc.lng) != null ? { lat: safeLat(userLoc.lat), lng: safeLng(userLoc.lng) } : null;
+    const safeUserLoc = useMemo(() => (isObj(userLoc) && safeLat(userLoc.lat) != null && safeLng(userLoc.lng) != null ? { lat: safeLat(userLoc.lat), lng: safeLng(userLoc.lng) } : null), [userLoc]);
     const safePage = Math.min(safeInt(page, 10000) || 1, 10000);
     const safeNextCursor = safeCursor(nextCursor);
     const safeHasMore = hasMore === true;
@@ -196,14 +196,14 @@ export function SearchPage() {
         try { setRecentSearches(normalizeRecentSearches(window.localStorage.getItem(recentKey))); }
         catch (_) { setRecentSearches([]); }
     }, [recentKey]);
-    const rememberSearch = (value) => {
+    const rememberSearch = useCallback((value) => {
         if (!safeStr(value, 200).trim()) return;
         setRecentSearches((prev) => {
             const next = pushRecentSearch(prev, value);
             try { window.localStorage.setItem(recentKey, JSON.stringify(next)); } catch (_) { /* private mode */ }
             return next;
         });
-    };
+    }, [recentKey]);
     const clearAllFilters = () => {
         setDays(""); setMinPrice(""); setMaxPrice(""); setCategoryKey("");
         setSubcategoryKey(""); setCfFilters({}); setSellerType("");
@@ -252,7 +252,7 @@ export function SearchPage() {
                 { timeout: 4000 }
             );
         }
-    }, [sortBy]);
+    }, [safeSortBy]);
 
     useEffect(() => {
         // Debounce search input by 300ms and cancel any previous in-flight request.
@@ -263,7 +263,7 @@ export function SearchPage() {
             try {
                 // Backend caps /listings at 20/page; asking for the cap
                 // makes a full page recognisable for load-more.
-                const params = { q: safeQ.trim() || undefined, country_code: safeCountry(country) || undefined, limit: LISTINGS_PAGE_LIMIT, sort: safeSortBy };
+                const params = { q: safeQ.trim() || undefined, country_code: safeCountry(country) || undefined, limit: LISTINGS_PAGE_LIMIT, sort: safeSortBy, view: "card" };
                 if (safeDaysValue) params.days = safeDaysValue;
                 if (safeCategoryKey) params.category = safeCategoryKey;
                 if (safeCategoryKey && safeSubcategoryKey) params.subcategory = safeSubcategoryKey;
@@ -326,13 +326,13 @@ export function SearchPage() {
             } finally { if (seq === searchSeqRef.current) setLoading(false); }
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, phoneVerifiedOnly, confirmedDealsOnly, minTrust, hasRealPrice, photoOnly, hasVideo, minRating, retryNonce]);
+    }, [safeQ, user, safeSortBy, safeDaysValue, safeMinPrice, safeMaxPrice, safeUserLoc, country, safeLocationFilter, safeCategoryKey, safeSubcategoryKey, safeCfFilters, safeSellerType, verifiedOnly, phoneVerifiedOnly, confirmedDealsOnly, safeMinTrust, hasRealPrice, photoOnly, hasVideo, safeMinRating, retryNonce, rememberSearch, tr]);
 
     const loadMoreResults = async () => {
         if (safeLoading || safeLoadingMore || !safeHasMore || loadMoreInflightRef.current) return;
         const rawBase = lastSearchParamsRef.current;
         if (!isObj(rawBase)) return;
-        const base = { q: safeStr(rawBase.q, 200).trim() || undefined, country_code: safeCountry(rawBase.country_code) || undefined, limit: LISTINGS_PAGE_LIMIT, sort: safeSort(rawBase.sort) };
+        const base = { q: safeStr(rawBase.q, 200).trim() || undefined, country_code: safeCountry(rawBase.country_code) || undefined, limit: LISTINGS_PAGE_LIMIT, sort: safeSort(rawBase.sort), view: "card" };
         if (safeDays(rawBase.days)) base.days = safeDays(rawBase.days);
         if (safeKey(rawBase.category)) base.category = safeKey(rawBase.category);
         if (base.category && safeKey(rawBase.subcategory)) base.subcategory = safeKey(rawBase.subcategory);

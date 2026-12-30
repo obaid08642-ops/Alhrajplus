@@ -10,10 +10,11 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator, Image, ScrollView, StyleSheet, Text,
+  ActivityIndicator, Image, Modal, ScrollView, StyleSheet, Text,
   TouchableOpacity, View,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Clock, Film, Flame, Sparkles } from "lucide-react-native";
 import api from "../api";
 import { useAuth } from "../AuthContext";
@@ -23,6 +24,7 @@ import { useThemeMode } from "../ThemeContext";
 import { colors } from "../theme";
 import ListingCard from "./ListingCard";
 import { thumbUrl } from "../imageUrl";
+import { firstReasonLabel } from "../recommendationReasons";
 
 
 // Discovery payloads arrive from the API: only plain listing records
@@ -198,13 +200,19 @@ function SectionShell(props) {
 
 function ListingRail(props) {
   const items = discoveryItemsOf(safeGet(discoveryRecordOf(props), "items"));
+  const t = safeGet(useI18n(), "t");
+  const tr = (key) => discoveryTextOf(t, key);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>
-      {items.slice(0, 10).map((item) => (
-        <View key={discoveryIdOf(safeGet(item, "id"))} style={s.railCard}>
-          <ListingCard listing={item} />
-        </View>
-      ))}
+      {items.slice(0, 10).map((item) => {
+        const reason = firstReasonLabel(item, tr);
+        return (
+          <View key={discoveryIdOf(safeGet(item, "id"))} style={s.railCard}>
+            <ListingCard listing={item} />
+            {reason ? <Text testID="rec-reason" style={s.reasonText}>{reason}</Text> : null}
+          </View>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -219,17 +227,29 @@ export default function HomeDiscovery() {
   const nav = useNavigation();
   const primary = discoveryColorOf(safeGet(colors, "primary"));
   const storiesTitle = tr("قصص حية");
-  const fetchData = async (path, limit) => {
+  const fetchData = async (path, limit, extra) => {
     const get = safeGet(api, "get");
     if (typeof get !== "function") throw new Error("api");
-    const res = await get.call(api, path, { params: { limit } });
+    const res = await get.call(api, path, { params: { limit, ...(extra || {}) } });
     return safeGet(res, "data");
   };
 
   const stories = useSection(() => fetchData("/listings/stories", 20), [dataVersion]);
   const trending = useSection(() => fetchData("/listings/trending", 10), [dataVersion]);
-  const recommended = useSection(() => fetchData("/listings/recommended", 10), [dataVersion]);
+  const [personalize, setPersonalize] = useState(true);
+  useEffect(() => {
+    AsyncStorage.getItem("hp_personalize").then((v) => { if (v === "0") setPersonalize(false); }).catch(() => {});
+  }, []);
+  const recommended = useSection(
+    () => fetchData("/listings/recommended", 10, personalize ? {} : { personalize: "0" }),
+    [dataVersion, personalize]);
   const [recentCleared, setRecentCleared] = useState(false);
+  const [storyViewer, setStoryViewer] = useState(null);
+  const openStory = (item) => {
+    setStoryViewer(item);
+    const id = discoveryIdOf(safeGet(item, "id"));
+    if (id) api.post(`/listings/stories/${encodeURIComponent(id)}/view`).catch(() => {});
+  };
   const recent = useSection(async () => {
     if (!signedIn) return [];
     return fetchData("/listings/recent", 10);
@@ -239,7 +259,7 @@ export default function HomeDiscovery() {
     <View testID="home-discovery">
       <SectionShell title={storiesTitle} Icon={Film} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={stories} testID="home-stories">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>
-          {discoveryItemsOf(safeGet(stories, "items")).slice(0, 12).map((item) => {
+          {discoveryItemsOf(safeGet(stories, "items")).filter((item) => discoveryCoverUriOf(item)).slice(0, 12).map((item) => {
             const coverUri = discoveryCoverUriOf(item);
             const storyId = discoveryIdOf(safeGet(item, "id"));
             const storyTitle = discoveryTitleOf(safeGet(item, "title"));
@@ -249,7 +269,7 @@ export default function HomeDiscovery() {
                 key={storyId}
                 style={s.storyItem}
                 activeOpacity={0.85}
-                onPress={() => discoveryNavigateOf(nav)}
+                onPress={() => openStory(item)}
                 accessibilityRole="button" accessibilityLabel={storyLabel}
                 testID={`home-story-${storyId}`}
               >
@@ -268,6 +288,32 @@ export default function HomeDiscovery() {
           })}
         </ScrollView>
       </SectionShell>
+      {storyViewer && (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setStoryViewer(null)}>
+          <View testID="story-viewer" style={{ flex: 1, backgroundColor: colors.mediaOverlay, justifyContent: "center", padding: 16 }}>
+            {!!discoveryCoverUriOf(storyViewer) && (
+              <Image source={{ uri: discoveryCoverUriOf(storyViewer) }} accessibilityRole="image"
+                accessibilityLabel={discoveryTitleOf(safeGet(storyViewer, "title"))}
+                style={{ width: "100%", aspectRatio: 3 / 4, borderRadius: 24 }} />
+            )}
+            <Text style={{ color: colors.onMedia, fontWeight: "800", fontSize: 16, marginTop: 12 }} numberOfLines={2}>
+              {discoveryTitleOf(safeGet(storyViewer, "title"))}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 12, marginTop: 12 }}>
+              <TouchableOpacity testID="story-viewer-listing" accessibilityRole="button" accessibilityLabel={tr("عرض الإعلان")}
+                onPress={() => { const id = discoveryIdOf(safeGet(storyViewer, "id")); setStoryViewer(null); if (id) { try { nav.navigate("ListingDetail", { id }); } catch (_) {} } }}
+                style={{ minHeight: 48, paddingHorizontal: 16, borderRadius: 999, justifyContent: "center", backgroundColor: discoveryColorOf(safeGet(palette, "primary")) }}>
+                <Text style={{ color: colors.onMedia, fontWeight: "800" }}>{tr("عرض الإعلان")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity testID="story-viewer-close" accessibilityRole="button" accessibilityLabel={tr("إغلاق")}
+                onPress={() => setStoryViewer(null)}
+                style={{ minHeight: 48, paddingHorizontal: 16, borderRadius: 999, justifyContent: "center", borderWidth: 1, borderColor: colors.onMedia }}>
+                <Text style={{ color: colors.onMedia, fontWeight: "800" }}>{tr("إغلاق")}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      )}
 
       <SectionShell title={tr("الأكثر رواجًا")} Icon={Flame} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={trending} testID="home-trending">
         <ListingRail items={safeGet(trending, "items")} />
@@ -275,6 +321,14 @@ export default function HomeDiscovery() {
 
       <SectionShell title={tr("مقترح لك")} Icon={Sparkles} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={recommended} testID="home-recommended">
         <ListingRail items={safeGet(recommended, "items")} />
+        <TouchableOpacity accessibilityRole="button" testID="recommended-personalize-toggle"
+          accessibilityLabel={personalize ? tr("تعطيل") : tr("تفعيل")}
+          onPress={() => { const next = !personalize; setPersonalize(next); AsyncStorage.setItem("hp_personalize", next ? "1" : "0").catch(() => {}); }}
+          style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 14 }}>
+          <Text style={{ color: discoveryColorOf(safeGet(palette, "textMuted")), fontWeight: "700", fontSize: 12 }}>
+            {personalize ? tr("تعطيل") : tr("تفعيل")}
+          </Text>
+        </TouchableOpacity>
       </SectionShell>
 
       {signedIn && !recentCleared && (
@@ -298,6 +352,7 @@ export default function HomeDiscovery() {
 
 const s = StyleSheet.create({
   section: { marginTop: 18 },
+  reasonText: { fontSize: 11, opacity: 0.65, marginTop: 4 },
   head: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, marginBottom: 9 },
   title: { fontSize: 19, fontWeight: "700" },
   rail: { paddingHorizontal: 14, gap: 10, paddingBottom: 4 },

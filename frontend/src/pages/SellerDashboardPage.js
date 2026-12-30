@@ -11,7 +11,10 @@ import { tr } from "@/contexts/I18nContext";
 import {
     AppealBlock, ReconfirmPrompt, useDateFmt,
 } from "@/components/seller/SellerOpsBits";
-import { DASHBOARD_BUCKET_LABELS, labelKey } from "@/lib/sellerOps";
+import {
+    ATTENTION_REASON_LABELS, DASHBOARD_BUCKET_LABELS,
+    PROFILE_ITEM_LABELS, labelKey,
+} from "@/lib/sellerOps";
 import SellerFeaturePanels from "@/components/SellerFeaturePanels";
 import SellerS20Panels from "@/components/SellerS20Panels";
 
@@ -157,6 +160,12 @@ const cleanDashboard = (d) => {
                         && n >= 1 && n <= 5 ? Math.round(n * 10) / 10 : null,
                      count: strictCount(field(r, "count")) }; })(),
         followers: strictCount(field(d, "followers")),
+        profile_completeness: (() => { const pc = field(d, "profile_completeness");
+            const score = field(pc, "score");
+            return { score: typeof score === "number" && Number.isFinite(score)
+                        && score >= 0 && score <= 100 ? Math.round(score) : null,
+                missing: (Array.isArray(field(pc, "missing")) ? field(pc, "missing") : [])
+                    .filter((k) => labelKey(PROFILE_ITEM_LABELS, k)).slice(0, 10) }; })(),
         action_lists: {
             expiring_soon: cleanRows(field(listsRaw, "expiring_soon"), cleanListingRow, 50),
             awaiting_reply: cleanRows(field(listsRaw, "awaiting_reply"), (r) => {
@@ -169,6 +178,13 @@ const cleanDashboard = (d) => {
                 return { id, listing_id: listingId, kind,
                     title: cleanText(field(r, "title"), 300),
                     body: cleanText(field(r, "body"), 500) };
+            }, 50),
+            needs_attention: cleanRows(field(listsRaw, "needs_attention"), (r) => {
+                if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+                const id = safeId(field(r, "id")); if (id == null) return null;
+                return { id, title: cleanText(field(r, "title"), 300),
+                    reasons: (Array.isArray(field(r, "reasons")) ? field(r, "reasons") : [])
+                        .filter((k) => labelKey(ATTENTION_REASON_LABELS, k)).slice(0, 5) };
             }, 50),
             rejected: cleanRows(field(listsRaw, "rejected"), cleanListingRow, 50) } };
 };
@@ -355,10 +371,44 @@ export default function SellerDashboardPage() {
                         </Section>
                     )}
 
+                    {(lists.needs_attention || []).length > 0 && (
+                        <Section title={tr("إعلانات تحتاج انتباهك")} testId="dashboard-needs-attention">
+                            <ul className="space-y-2">
+                                {lists.needs_attention.map((item) => (
+                                    <li key={item.id} className="flex flex-wrap items-center gap-2 text-sm">
+                                        <Link to={`/listing/${encodeURIComponent(item.id)}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary-text)] truncate flex-1 min-w-0">
+                                            {item.title || tr("إعلان")}
+                                        </Link>
+                                        <span className="text-xs font-arabic-body text-[var(--text-muted)]">
+                                            {(item.reasons || []).map((k) => tr(labelKey(ATTENTION_REASON_LABELS, k))).join(" · ")}
+                                        </span>
+                                        <Link to={`/post?edit=${encodeURIComponent(item.id)}`} className="text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline shrink-0">
+                                            {tr("عدّل الإعلان")}
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Section>
+                    )}
+
+                    {data.profile_completeness?.score != null && data.profile_completeness.score < 100 && (
+                        <Section title={`${tr("اكتمال ملف البائع")} ${data.profile_completeness.score}/100`} testId="dashboard-profile-completeness">
+                            <p className="text-xs font-arabic-body text-[var(--text-muted)]">
+                                {tr("أكمل هذه العناصر")}: {(data.profile_completeness.missing || []).map((k) => tr(labelKey(PROFILE_ITEM_LABELS, k))).join(" · ")}
+                            </p>
+                            <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1">
+                                {tr("اكتمال الملف إرشادي من بيانات حسابك فقط؛ ليس توثيقًا ولا درجة ثقة.")}
+                            </p>
+                            <Link to="/profile" className="inline-block mt-2 text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
+                                {tr("اكتمال ملف البائع")}
+                            </Link>
+                        </Section>
+                    )}
+
                     <SellerS20Panels />
                     <SellerFeaturePanels country={cc} userId={safeId(field(user, "id"))} />
 
-                    {due.length === 0 && !(lists.expiring_soon || []).length
+                    {due.length === 0 && !(lists.needs_attention || []).length && !(lists.expiring_soon || []).length
                         && !(lists.rejected || []).length
                         && !(lists.awaiting_reply || []).length && (
                         <div className="rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-8 text-center">
