@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams as rawUseParams, useSearchParams as rawUseSearchParams, Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import ListingCard from "@/components/listings/ListingCard";
@@ -121,8 +121,8 @@ export default function CategoryPage() {
     const [landing, setLanding] = useState(null);
     const loadMoreRef = useRef(false);
     const safeFilters = sanitizeFilters(filters);
-    const safeCfFilters = safeCfObject(cfFilters);
-    const safeLocationFilter = safeSelection(locationFilter);
+    const safeCfFilters = useMemo(() => safeCfObject(cfFilters), [cfFilters]);
+    const safeLocationFilter = useMemo(() => safeSelection(locationFilter), [locationFilter]);
     const safeCategory = category == null ? null : (cleanCategory(category) || { key: categoryKey, subcategories: [] });
     const safeListings = cleanListings(listings);
     const safeLoading = loading === true;
@@ -134,7 +134,7 @@ export default function CategoryPage() {
     const safeLoadingMore = loadingMore === true;
     const safeShowFilters = showFilters === true;
     const safeLandingState = landing === false ? false : safeLanding(landing);
-    const safeUserLoc = (() => { try { if (!isObj(userLoc)) return null; const lat = userLoc.lat, lng = userLoc.lng; return typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 ? { lat, lng } : null; } catch (_) { return null; } })();
+    const safeUserLoc = useMemo(() => { try { if (!isObj(userLoc)) return null; const lat = userLoc.lat, lng = userLoc.lng; return typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 ? { lat, lng } : null; } catch (_) { return null; } }, [userLoc]);
 
     // Cache geolocation once so nearest/farthest sort works
     useEffect(() => {
@@ -202,6 +202,7 @@ export default function CategoryPage() {
                 const params = {
                     category: categoryKey,
                     limit: LISTINGS_PAGE_LIMIT,
+                    view: "card",
                 };
                 if (effectiveCountry) params.country_code = effectiveCountry;
                 if (safeFilters.subcategory) params.subcategory = safeFilters.subcategory;
@@ -221,7 +222,7 @@ export default function CategoryPage() {
                     params.lng = safeUserLoc.lng;
                 }
                 return params;
-    }, [categoryKey, effectiveCountry, safeFilters.subcategory, safeFilters.city, safeFilters.min_price, safeFilters.max_price, safeFilters.sort, safeFilters.days, cfFilters, locationFilter, safeUserLoc]);
+    }, [categoryKey, effectiveCountry, safeFilters.subcategory, safeFilters.city, safeFilters.min_price, safeFilters.max_price, safeFilters.sort, safeFilters.days, safeCfFilters, safeLocationFilter, safeUserLoc]);
 
     useEffect(() => {
         const load = async () => {

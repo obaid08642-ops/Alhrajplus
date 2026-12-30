@@ -261,7 +261,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
     useEffect(() => {
         if (!listing.id) { setBids([]); return; }
         api.get(`/auctions/${listing.id}/bids`).then((res) => { try { setBids(cleanBidList(res?.data, listing.currency_code || listing.country_code)); } catch (_) { setBids([]); } }).catch(() => setBids([]));
-    }, [listing.id]);
+    }, [listing.id, listing.currency_code, listing.country_code]);
 
     // Whenever a new live event arrives, refresh the history list so names appear.
     useEffect(() => {

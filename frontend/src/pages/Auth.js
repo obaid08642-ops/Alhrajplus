@@ -564,8 +564,7 @@ export function RegisterPage() {
         trackEvent("signup_started");
     }, []);
 
-    // Country metadata is requested once; tr is a stable translation helper for the fallback message.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Country metadata is requested once per countriesNonce.
     useEffect(() => {
         api.get("/meta/countries")
             .then((res) => { const data = get(res, "data"); setCountries(cleanCountries(Array.isArray(data) ? data : get(data, "items"))); setCountriesFailed(false); })

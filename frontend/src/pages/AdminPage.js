@@ -67,7 +67,7 @@ function safeStorage() { try { return typeof localStorage !== "undefined" ? loca
 export default function AdminPage() {
     const { user, loading } = safeAuth();
     const rawNav = (() => { try { return rawUseNavigate(); } catch (_) { return null; } })();
-    const nav = (to) => { if (!["/", "/settings?security=mfa"].includes(to)) return; try { if (typeof rawNav === "function") rawNav(to); } catch (_) {} };
+    const nav = useCallback((to) => { if (!["/", "/settings?security=mfa"].includes(to)) return; try { if (typeof rawNav === "function") rawNav(to); } catch (_) {} }, [rawNav]);
     const location = safeLocation();
     const [tab, setTab] = useState(() => {
         // Batch 3: appeal notifications deep-link to /admin/appeals.
