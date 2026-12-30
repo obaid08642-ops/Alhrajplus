@@ -99,7 +99,7 @@ function makeDb() {
     // Offers notify via the unified Phase 6 path (inbox + push),
     // which needs the 0021 notification tables.
     '0021_phase6_notifications.sql',
-    '0063_s18_offers_complete.sql',
+    '0063_s18_offers_complete.sql', '0072_u017_report_context_snapshot.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -158,8 +158,8 @@ const balance = (db, user) => db.prepare(
   'SELECT COALESCE(SUM(delta),0) AS b FROM coins_ledger WHERE user_id = ?',
 ).get(user).b;
 
-test('dispatcher owns exactly 32 routes, passes through neighbours', async () => {
-  assert.equal(PHASE4_OFFERS_ROUTE_COUNT, 32);
+test('dispatcher owns exactly 34 routes, passes through neighbours', async () => {
+  assert.equal(PHASE4_OFFERS_ROUTE_COUNT, 34);
   const env = makeEnv(makeDb());
   for (const path of ['/api/inspections/mine', '/api/chat/send',
     '/api/ai/assistant', '/api/seller/bundle-preset']) {
@@ -394,6 +394,14 @@ test('viewings: cancel/no-show move no coins; nothing burns (S06)', async () => 
   const report = await bodyOf(await call(env, `/api/viewings/${noShowId}/report-no-show`,
     jsonInit(buyer, { note: 'لم يحضر' })));
   assert.equal(report.body.status, 'no_show_reported');
+  // U-017: no-show report carries a frozen context snapshot.
+  const snapRow = db.prepare(
+    "SELECT context_snapshot_json FROM reports WHERE details LIKE 'viewing_no_show:%'",
+  ).get();
+  const snap = JSON.parse(snapRow.context_snapshot_json);
+  assert.equal(snap.kind, 'viewing_no_show');
+  assert.equal(snap.viewing_id, noShowId);
+  assert.ok(snap.listing_title);
   const dispute = await bodyOf(await call(env, `/api/viewings/${noShowId}/stake/dispute`,
     jsonInit(buyer, { reason: 'كنت موجودًا عند البوابة' })));
   assert.equal(dispute.status, 410);
