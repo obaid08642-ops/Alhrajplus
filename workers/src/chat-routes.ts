@@ -36,7 +36,8 @@ import {
   validateSignal,
 } from './chat.mjs';
 import { resolveIceServers } from './turn.mjs';
-import { mediaPublicUrl, publicBaseUrl } from './media.mjs';
+import { mediaPublicUrl } from './media.mjs';
+import { verifyChatMediaSignature } from './chat-media.mjs';
 import {
   maskedBidderName, parseAuctionTerms,
 } from './auction-terms.mjs';
@@ -91,11 +92,22 @@ async function messageViewsWithMedia(
   const media = await chatMediaViews(
     actor.db, actor.user.country_code,
     rows.map((r) => typeof r.media_id === 'string' ? r.media_id : null),
-    publicBaseUrl(env as unknown as Record<string, unknown>));
+    env.SESSION_SIGNING_KEY);
   return rows.map((r) => messageView(
     r as unknown as MessageRow, [], null,
     typeof r.media_id === 'string'
       ? media.get(r.media_id) ?? null : null));
+}
+function avatarUrlOf(profileJson: unknown): string | null {
+  try {
+    const profile: unknown = JSON.parse(
+      typeof profileJson === 'string' ? profileJson : '{}');
+    if (isRow(profile) && cleanText(profile.avatar_url, 1, 2048)
+        && /^https:\/\//.test(profile.avatar_url)) {
+      return profile.avatar_url;
+    }
+  } catch { /* malformed profile = no avatar, never fabricated */ }
+  return null;
 }
 const AUCTION_STATUSES = ['scheduled', 'live', 'ended', 'sold', 'cancelled'];
 const MAX_TS = 4102444800000; // 2100-01-01
@@ -774,11 +786,24 @@ async function handleOpenConversation(request: Request, env: Env): Promise<Respo
     op: 'ensure', create: target.create,
   });
   if (response.status >= 400) return response;
+  // S11: clients seed the thread header from this response, so carry
+  // the peer name/avatar + listing title (same country fence).
+  const peer = firstRow(await actor.db.prepare(
+    'SELECT display_name, profile_json FROM users WHERE id = ? AND country_code = ?',
+  ).bind(target.otherId, actor.user.country_code).first());
+  const listing = target.listingId ? firstRow(await actor.db.prepare(
+    'SELECT title FROM listings WHERE id = ? AND country_code = ?',
+  ).bind(target.listingId, actor.user.country_code).first()) : null;
   return jsonNoStore({
     conversation_id: target.conversationId,
     country_code: actor.user.country_code,
     listing_id: target.listingId,
+    listing_title: listing && cleanTextOrNull(listing.title, 500)
+      ? listing.title : null,
     other_user_id: target.otherId,
+    other_name: peer && cleanTextOrNull(peer.display_name, 500)
+      ? peer.display_name : null,
+    other_avatar_url: peer ? avatarUrlOf(peer.profile_json) : null,
   });
 }
 
@@ -800,6 +825,7 @@ async function handleListConversations(
     'c.safety_warnings_json, p.last_read_seq, p.last_delivered_seq, ' +
     'p.muted_until, p.archived_at, p.pinned_at, ' +
     'o.user_id AS other_id, u.display_name AS other_name, ' +
+    'u.profile_json AS other_profile_json, ' +
     'l.title AS listing_title, ' +
     '(SELECT body FROM messages m WHERE m.conversation_id = c.id ' +
     ' AND m.seq = c.last_seq) AS last_body, ' +
@@ -838,6 +864,7 @@ async function handleListConversations(
       listing_title: r.listing_title,
       other_user_id: r.other_id,
       other_name: r.other_name,
+      other_avatar_url: avatarUrlOf(r.other_profile_json),
       last_seq: r.last_seq,
       last_message_at: r.last_message_at,
       last_message: r.last_seq === 0 ? null : {
@@ -1439,10 +1466,20 @@ async function handlePresence(
   const actor = await requireActor(request, env, 'message', '/api/chat/presence');
   if (!isActor(actor)) return actor.error;
   if (!cleanId(userId)) return notFound('user');
-  const target = firstRow(await actor.db.prepare(
-    'SELECT id, country_code, presence_visibility, last_seen_at FROM users ' +
-    'WHERE id = ? AND deleted_at IS NULL',
-  ).bind(userId).first());
+  let target: Record<string, unknown> | null = null;
+  try {
+    target = firstRow(await actor.db.prepare(
+      'SELECT id, country_code, presence_visibility, last_seen_at, ' +
+      'online_visible FROM users WHERE id = ? AND deleted_at IS NULL',
+    ).bind(userId).first());
+  } catch {
+    // Pre-0035 DB: no online_visible column yet.
+    target = firstRow(await actor.db.prepare(
+      'SELECT id, country_code, presence_visibility, last_seen_at ' +
+      'FROM users WHERE id = ? AND deleted_at IS NULL',
+    ).bind(userId).first());
+    if (target) target.online_visible = 1;
+  }
   // A user from another market is not visible here at all.
   if (!target || target.id !== userId ||
       target.country_code !== actor.user.country_code ||
@@ -1463,10 +1500,15 @@ async function handlePresence(
     'WHERE p1.user_id = ? AND p2.user_id = ? LIMIT 1',
   ).bind(actor.user.country_code, actor.user.id, userId).first());
   const now = Date.now();
+  // S11: online_visible=0 hides online + last-seen from everyone else.
+  const onlineHidden = target.online_visible === 0
+    && userId !== actor.user.id;
   const view: unknown = presenceView({
-    visibility: target.presence_visibility as string,
+    visibility: onlineHidden ? 'nobody'
+      : target.presence_visibility as string,
     isContact: contact !== null && contact.x === 1,
-    online: presenceOk && (presence.online_until as number) > now,
+    online: !onlineHidden && presenceOk
+      && (presence.online_until as number) > now,
     lastSeenAt: (presenceOk ? presence.last_seen_at : target.last_seen_at) as number | null,
   }, userId === actor.user.id);
   if (!isRow(view)) fail(500, 'internal_error');
@@ -2950,6 +2992,97 @@ async function handleWsAuction(
   }));
 }
 
+
+// GET /api/chat/media/{media_id}?v=main|thumb&c=CC&exp=…&sig=…
+// S11 private chat media: the signed URL is a short-lived bearer
+// (img/video tags cannot send auth headers), minted only inside
+// participant message views. Serving re-checks scope/status AND that
+// a non-deleted message still references the asset, so delete-for-all
+// invalidates outstanding links at once. Bytes stream from the R2
+// binding; no binding = honest 503, never a public fallback URL.
+async function handleChatMedia(
+  request: Request, env: Env, url: URL, mediaId: string,
+): Promise<Response> {
+  const variant = singleParam(url, 'v', 'media_variant_invalid') ?? 'main';
+  const country = singleParam(url, 'c', 'media_country_invalid') ?? '';
+  const expRaw = singleParam(url, 'exp', 'media_exp_invalid') ?? '';
+  const sig = singleParam(url, 'sig', 'media_sig_invalid') ?? '';
+  const exp = /^\d{1,16}$/.test(expRaw) ? Number(expRaw) : NaN;
+  if (!cleanId(mediaId) || !isSupportedCountry(country)
+      || !(await verifyChatMediaSignature(
+        env.SESSION_SIGNING_KEY, mediaId, variant, exp, sig,
+        Date.now(), country))) {
+    return notFound('media');
+  }
+  const db = dbFor(env, country);
+  if (!db) return errorJson(503, 'db_not_configured', 'db_not_configured');
+  const row = firstRow(await db.prepare(
+    'SELECT id, country_code, scope, status, kind, mime_type, size_bytes, ' +
+    'r2_key, thumb_r2_key, deleted_at FROM media_assets ' +
+    "WHERE id = ? AND country_code = ? AND scope = 'chat' " +
+    "AND status = 'ready' AND deleted_at IS NULL",
+  ).bind(mediaId, country).first());
+  if (!row || row.id !== mediaId || row.country_code !== country
+      || typeof row.r2_key !== 'string'
+      || !row.r2_key.startsWith(`${country.toLowerCase()}/`)) {
+    return notFound('media');
+  }
+  const ref = firstRow(await db.prepare(
+    'SELECT id FROM messages WHERE media_id = ? AND country_code = ? ' +
+    'AND deleted_for_all_at IS NULL LIMIT 1',
+  ).bind(mediaId, country).first());
+  if (!ref) return notFound('media');
+  const bucket = env.MEDIA;
+  if (!bucket || typeof bucket.get !== 'function') {
+    return errorJson(503, 'media_not_configured', 'media_not_configured');
+  }
+  const key = variant === 'thumb'
+    ? (typeof row.thumb_r2_key === 'string' ? row.thumb_r2_key : null)
+    : row.r2_key;
+  if (!key || !key.startsWith(`${country.toLowerCase()}/`)) {
+    return notFound('media');
+  }
+  const size = typeof row.size_bytes === 'number'
+    && Number.isSafeInteger(row.size_bytes) && row.size_bytes >= 0
+    ? row.size_bytes : null;
+  // Single-range support so video/audio seeking works on mobile.
+  let range: { offset: number; length?: number } | null = null;
+  const rangeHeader = request.headers.get('range');
+  if (rangeHeader && size !== null && variant === 'main') {
+    const m = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader.trim());
+    if (m) {
+      const start = Number(m[1]);
+      const end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (Number.isSafeInteger(start) && start < size && end >= start) {
+        range = { offset: start, length: end - start + 1 };
+      }
+    }
+  }
+  const obj = range
+    ? await bucket.get(key, { range })
+    : await bucket.get(key);
+  if (!obj || !obj.body) return notFound('media');
+  const mime = cleanText(row.mime_type, 1, 128) ? row.mime_type
+    : 'application/octet-stream';
+  const headers: Record<string, string> = {
+    'content-type': mime,
+    'cache-control': 'private, no-store',
+    'x-content-type-options': 'nosniff',
+    'content-disposition': 'inline',
+    'accept-ranges': 'bytes',
+  };
+  if (range && size !== null) {
+    headers['content-range'] =
+      `bytes ${range.offset}-${range.offset + (range.length ?? 1) - 1}/${size}`;
+    headers['content-length'] = String(range.length);
+    return new Response(obj.body, { status: 206, headers });
+  }
+  if (size !== null && variant === 'main') {
+    headers['content-length'] = String(size);
+  }
+  return new Response(obj.body, { status: 200, headers });
+}
+
 // --- Dispatcher ---------------------------------------------------------------------
 async function handlePhase4RouteInner(
   request: Request, env: Env, url: URL,
@@ -2965,6 +3098,11 @@ async function handlePhase4RouteInner(
     const rest = parts.slice(2);
     if (rest.length === 1 && rest[0] === 'send') {
       return method === 'POST' ? handleSend(request, env) : methodNotAllowed(['POST']);
+    }
+    if (rest.length === 2 && rest[0] === 'media') {
+      return method === 'GET'
+        ? handleChatMedia(request, env, url, rest[1] as string)
+        : methodNotAllowed(['GET']);
     }
     if (rest.length === 1 && rest[0] === 'conversations') {
       if (method === 'GET') return handleListConversations(request, env, url);
@@ -3026,12 +3164,19 @@ async function handlePhase4RouteInner(
       const mine = await myParticipant(actor, rest[1] as string);
       if (!mine) return notFound('conversation');
       const beforeRaw = singleParam(url, 'before_seq', 'before_seq_invalid');
+      const afterSeq = intQuery(url, 'after_seq', 0, 0, MAX_SEQ, 'after_seq_invalid');
+      // S11: opening a thread loads the LATEST page (before_seq =
+      // last_seq+1, engine returns it chronological + has_more);
+      // explicit after_seq keeps forward-sync semantics, explicit
+      // before_seq pages older history. Before this, a >100-message
+      // thread opened on its oldest page and never showed the newest.
+      const beforeSeq = beforeRaw !== null && beforeRaw !== ''
+        ? intQuery(url, 'before_seq', 0, 0, MAX_SEQ, 'before_seq_invalid')
+        : (afterSeq === 0 ? mine.last_seq + 1 : null);
       return chatOp(env, actor, rest[1] as string, {
         op: 'sync',
-        after_seq: intQuery(url, 'after_seq', 0, 0, MAX_SEQ, 'after_seq_invalid'),
-        ...(beforeRaw !== null && beforeRaw !== ''
-          ? { before_seq: intQuery(url, 'before_seq', 0, 0, MAX_SEQ, 'before_seq_invalid') }
-          : {}),
+        after_seq: afterSeq,
+        ...(beforeSeq !== null ? { before_seq: beforeSeq } : {}),
         limit: intQuery(url, 'limit', 100, 1, 200, 'limit_invalid', true),
       });
     }

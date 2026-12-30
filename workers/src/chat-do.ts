@@ -51,7 +51,6 @@ import {
 } from './chat-engine.ts';
 import { pushChatMessage, pushIncomingCall } from './phase6-notifications.ts';
 import { DO_QUEUE_MAX_PENDING, WS_MESSAGE_MAX_BYTES } from './scale-guard.mjs';
-import { publicBaseUrl } from './media.mjs';
 
 interface SocketEntry { socket: WebSocket; userId: string }
 
@@ -496,8 +495,6 @@ export class ChatDO extends SerializedRoom {
     const ctx: ChatCtx = {
       db, country: base.country, actorId: base.actorId, conversationId,
       now: Date.now(), allowedHosts: base.allowedHosts,
-      mediaBaseUrl: publicBaseUrl(
-        this.env as unknown as Record<string, unknown>),
       env: this.env,
     };
 
@@ -525,7 +522,7 @@ export class ChatDO extends SerializedRoom {
       if (upgraded.status === 101) {
         ctx.now = Date.now();
         await this.heartbeat(ctx);
-        this.broadcast([{
+        if (await this.privacyFlag(ctx, 'online_visible')) this.broadcast([{
           to: 'others',
           event: {
             type: 'presence', conversation_id: conversationId,
@@ -598,10 +595,29 @@ export class ChatDO extends SerializedRoom {
     } catch { /* inbox row is durable; push is best-effort */ }
   }
 
+  /** S11 privacy: online_visible/typing_visible (0035) are enforced,
+   *  not just stored. Pre-0035 DBs fail open to the old behaviour. */
+  private async privacyFlag(
+    ctx: ChatCtx, column: 'online_visible' | 'typing_visible',
+  ): Promise<boolean> {
+    try {
+      const row = await ctx.db.prepare(
+        `SELECT ${column} AS v FROM users WHERE id = ?`,
+      ).bind(ctx.actorId).first<{ v: number }>();
+      return !row || row.v !== 0;
+    } catch { return true; }
+  }
+
   private async dispatch(
     ctx: ChatCtx, body: Record<string, unknown>,
   ): Promise<EngineResult> {
     switch (body.op) {
+      case 'ping': {
+        // Client keep-alive (25s) renews presence instead of dying
+        // as op_invalid after the 60s online window.
+        await this.heartbeat(ctx);
+        return { status: 200, body: { pong: true }, events: [] };
+      }
       case 'ensure': {
         const create = asCreate(body.create, ctx.actorId);
         if ('invalid' in create) return badOp('create_invalid');
@@ -705,6 +721,13 @@ export class ChatDO extends SerializedRoom {
           return badOp('typing_invalid');
         }
         const isTypingNow = body.typing !== false;
+        if (isTypingNow && !(await this.privacyFlag(ctx, 'typing_visible'))) {
+          return {
+            status: 200,
+            body: { typing: false, hidden: true },
+            events: [],
+          };
+        }
         if (isTypingNow) {
           // Bounded ephemeral state: prune expired, evict oldest past
           // the cap so distinct-actor floods cannot grow the map.
@@ -719,7 +742,8 @@ export class ChatDO extends SerializedRoom {
         return {
           status: 200,
           body: { typing: isTypingNow, expires_at: ctx.now + TYPING_TTL_MS },
-          events: [typingEvent(ctx, isTypingNow)],
+          events: [typingEvent(ctx, isTypingNow,
+            body.kind === 'recording' ? 'recording' : 'typing')],
         };
       }
       case 'edit': {
@@ -844,14 +868,19 @@ export class ChatDO extends SerializedRoom {
       ack(null, 400, 'frame_invalid');
       return;
     }
-    const parsed = parseOpText(raw);
+    const parsedRaw = parseOpText(raw);
+    // Clients keep the socket alive with {type:"ping"}; normalize it
+    // to the documented op vocabulary instead of rejecting it.
+    const parsed = parsedRaw && parsedRaw.type === 'ping'
+      && parsedRaw.op === undefined
+      ? { ...parsedRaw, op: 'ping' } : parsedRaw;
     if (!parsed || typeof parsed.op !== 'string') {
       ack(null, 400, 'op_invalid');
       return;
     }
     // Documented socket ops only; destructive/call-start ops stay on
     // the authenticated HTTP path.
-    if (!['typing', 'receipts', 'send', 'call_signal'].includes(parsed.op)) {
+    if (!['typing', 'receipts', 'send', 'call_signal', 'ping'].includes(parsed.op)) {
       ack(parsed.op, 400, 'op_invalid');
       return;
     }
@@ -910,8 +939,6 @@ export class ChatDO extends SerializedRoom {
       db, country: meta.country, actorId,
       conversationId: meta.conversationId, now: Date.now(),
       allowedHosts: meta.allowedHosts,
-      mediaBaseUrl: publicBaseUrl(
-        this.env as unknown as Record<string, unknown>),
       env: this.env,
     };
     const opBody = parsed;
@@ -952,10 +979,25 @@ export class ChatDO extends SerializedRoom {
       } catch { actorId = null; }
     }
     this.unregisterSocket(ws);
-    // Last socket for the actor gone: typing state must not linger.
+    // Last socket for the actor gone: typing state must not linger,
+    // and the peer hears offline now instead of after the TTL.
     if (actorId
       && !this.allSockets().some((entry) => entry.userId === actorId)) {
       this.typing.delete(actorId);
+      let conversationId = '';
+      try {
+        const tags = (this.state as { getTags?: (s: WebSocket) => string[] })
+          .getTags?.(ws);
+        conversationId = cleanId(Array.isArray(tags) ? tags[2] : null) ?? '';
+      } catch { conversationId = ''; }
+      this.broadcast([{
+        to: 'others',
+        event: {
+          type: 'presence', conversation_id: conversationId,
+          user_id: actorId, online: false,
+          last_seen: new Date().toISOString(),
+        },
+      }], actorId);
     }
   }
 

@@ -21,7 +21,7 @@
 // added or implied.
 import { errorBody } from './logic.mjs';
 import type { Env } from './env.ts';
-import { mediaPublicUrl } from './media.mjs';
+import { signChatMediaUrl } from './chat-media.mjs';
 import {
   CALL_ACCEPTED_STALE_MS,
   CALL_RING_TIMEOUT_MS,
@@ -59,9 +59,9 @@ export interface ChatCtx {
   conversationId: string;
   now: number;
   allowedHosts: string[];
-  // Public R2 base (media.shaary.net) used to render chat media URLs
-  // in message views; null/absent = url:null, never fabricated.
-  mediaBaseUrl?: string | null;
+  // S11: chat media URLs are short-lived HMAC-signed Worker URLs
+  // (chat-media.mjs), never permanent public R2 links. The signing
+  // key rides ctx.env.SESSION_SIGNING_KEY; absent = url:null.
   // Worker env for the unified Phase 6 notification path (inbox +
   // phone/web push). Absent in direct-engine tests: inbox-only
   // fallback below preserves the old durable row.
@@ -649,14 +649,15 @@ const CHAT_MEDIA_KINDS = new Set(['image', 'video', 'audio', 'document']);
 /**
  * Batch-load ready chat-scope media descriptors for message views.
  * Country-fenced and scope-fenced: a listing/avatar/story row or a
- * foreign-country row never yields a descriptor here, and a missing
- * public base yields url:null instead of a fabricated URL.
+ * foreign-country row never yields a descriptor here. URLs are
+ * short-lived signed Worker URLs (S11); no signing key = url:null.
  */
 export async function chatMediaViews(
   db: D1Database,
   country: string,
   mediaIds: (string | null | undefined)[],
-  mediaBaseUrl: string | null | undefined,
+  signingKey: string | null | undefined,
+  now: number = Date.now(),
 ): Promise<Map<string, ChatMediaView>> {
   const out = new Map<string, ChatMediaView>();
   const ids = [...new Set(mediaIds.filter(
@@ -671,20 +672,24 @@ export async function chatMediaViews(
     "AND scope = 'chat' AND status = 'ready' AND deleted_at IS NULL",
   ).bind(...ids, country).all();
   if (!isPlainObj(raw) || !Array.isArray(raw.results)) return out;
-  const env = { R2_PUBLIC_BASE_URL: mediaBaseUrl ?? '' };
   for (const r of (raw.results as unknown[]).slice(0, 200)) {
     if (!isPlainObj(r) || typeof r.id !== 'string' || !ids.includes(r.id)
       || typeof r.kind !== 'string' || !CHAT_MEDIA_KINDS.has(r.kind)
       || r.scope !== 'chat' || r.status !== 'ready') continue;
     const num = (v: unknown): number | null =>
       typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;
+    // Country fence: the R2 key itself must live under this country,
+    // otherwise no signed URL is minted for a foreign asset.
+    const keyOk = typeof r.r2_key === 'string'
+      && r.r2_key.startsWith(`${country.toLowerCase()}/`);
+    const thumbOk = typeof r.thumb_r2_key === 'string'
+      && r.thumb_r2_key.startsWith(`${country.toLowerCase()}/`);
     out.set(r.id, {
       id: r.id,
       kind: r.kind,
-      url: typeof r.r2_key === 'string'
-        ? mediaPublicUrl(env, r.r2_key, country) : null,
-      thumb_url: typeof r.thumb_r2_key === 'string'
-        ? mediaPublicUrl(env, r.thumb_r2_key, country) : null,
+      url: keyOk ? await signChatMediaUrl(signingKey, r.id, 'main', now, country) : null,
+      thumb_url: thumbOk
+        ? await signChatMediaUrl(signingKey, r.id, 'thumb', now, country) : null,
       mime_type: boundedStr(r.mime_type, 128) && r.mime_type
         ? r.mime_type : null,
       size_bytes: num(r.size_bytes),
@@ -953,7 +958,7 @@ async function sendMessageImpl(
       && existing.media_id === send.media_id;
     if (!same) return err(409, 'client_msg_id_conflict');
     const dedupeMedia = await chatMediaViews(
-      ctx.db, ctx.country, [existing.media_id], ctx.mediaBaseUrl);
+      ctx.db, ctx.country, [existing.media_id], ctx.env?.SESSION_SIGNING_KEY, ctx.now);
     return ok({
       message: messageView(existing, [], null,
         existing.media_id ? dedupeMedia.get(existing.media_id) ?? null : null),
@@ -1164,7 +1169,7 @@ async function sendMessageImpl(
     || row.country_code !== ctx.country
     || row.sender_id !== ctx.actorId) return internalError();
   const sentMedia = await chatMediaViews(
-    ctx.db, ctx.country, [row.media_id], ctx.mediaBaseUrl);
+    ctx.db, ctx.country, [row.media_id], ctx.env?.SESSION_SIGNING_KEY, ctx.now);
   const view = messageView(row, [], 'sent',
     row.media_id ? sentMedia.get(row.media_id) ?? null : null);
   return ok({ message: view, deduped: false }, [
@@ -1266,7 +1271,7 @@ async function syncMessagesImpl(
       hasMore: planRaw.hasMore, missing: planRaw.missing }
     : { from: floor, to: floor, hasMore: false, missing: 0 };
   const syncMedia = await chatMediaViews(
-    ctx.db, ctx.country, rows.map((r) => r.media_id), ctx.mediaBaseUrl);
+    ctx.db, ctx.country, rows.map((r) => r.media_id), ctx.env?.SESSION_SIGNING_KEY, ctx.now);
   return ok({
     conversation_id: ctx.conversationId,
     country_code: ctx.country,
@@ -1453,6 +1458,37 @@ async function deleteMessageForAllImpl(
     "UPDATE messages SET deleted_for_all_at = ?, body = '', media_id = NULL, " +
     "payload_json = '{}' WHERE id = ?",
   ).bind(ctx.now, messageId).run();
+  // S11: signed media links die with the tombstone (serving route
+  // re-checks references). When no live message references the asset
+  // anymore, retire the row and delete the R2 bytes best-effort so a
+  // deleted private photo does not linger in storage.
+  if (row.media_id) {
+    try {
+      const refs = await ctx.db.prepare(
+        'SELECT id FROM messages WHERE media_id = ? ' +
+        'AND deleted_for_all_at IS NULL LIMIT 1',
+      ).bind(row.media_id).first();
+      if (!refs) {
+        const asset = await ctx.db.prepare(
+          'SELECT r2_key, thumb_r2_key FROM media_assets ' +
+          "WHERE id = ? AND country_code = ? AND scope = 'chat'",
+        ).bind(row.media_id, ctx.country).first<{
+          r2_key: string; thumb_r2_key: string | null;
+        }>();
+        await ctx.db.prepare(
+          'UPDATE media_assets SET deleted_at = ? WHERE id = ? ' +
+          "AND country_code = ? AND scope = 'chat' AND deleted_at IS NULL",
+        ).bind(ctx.now, row.media_id, ctx.country).run();
+        const bucket = ctx.env?.MEDIA;
+        if (asset && bucket && typeof bucket.delete === 'function') {
+          const keys = [asset.r2_key, asset.thumb_r2_key]
+            .filter((k): k is string => typeof k === 'string'
+              && k.startsWith(`${ctx.country.toLowerCase()}/`));
+          if (keys.length) await bucket.delete(keys);
+        }
+      }
+    } catch { /* tombstone already landed; byte cleanup is best-effort */ }
+  }
   return ok({ deleted: true }, [{
     to: 'all',
     event: {
@@ -1504,7 +1540,9 @@ async function reactToMessageImpl(
   }]);
 }
 
-export const typingEvent = (ctx: ChatCtx, isTypingNow: boolean): EngineEvent => {
+export const typingEvent = (
+  ctx: ChatCtx, isTypingNow: boolean, kind?: string,
+): EngineEvent => {
   const typing = isTypingNow === true;
   const now = isPlainObj(ctx) && tsOk(ctx.now) ? ctx.now : 0;
   const ttl = intRange(TYPING_TTL_MS, 0, 60000) ? TYPING_TTL_MS : 4000;
@@ -1515,6 +1553,7 @@ export const typingEvent = (ctx: ChatCtx, isTypingNow: boolean): EngineEvent => 
       conversation_id: isPlainObj(ctx) ? idOrEmpty(ctx.conversationId) : '',
       user_id: isPlainObj(ctx) ? idOrEmpty(ctx.actorId) : '',
       typing,
+      kind: kind === 'recording' ? 'recording' : 'typing',
       expires_at: typing ? now + ttl : now,
     },
   };
@@ -1575,9 +1614,22 @@ async function shareLocationImpl(
     typeof labelIn === 'string' ? stripText(labelIn) : null,
     input.live ? 1 : 0, ctx.now + input.durationMs, ctx.now, ctx.now,
   ).run();
+  // S11: stamp the share id into the message payload so BOTH clients
+  // can poll/stop the live share from history and from the socket
+  // event (before this only the sender's local bubble knew the id).
+  const expiresAt = ctx.now + input.durationMs;
+  const payload = {
+    ...(isPlainObj(messageRaw.payload) ? messageRaw.payload : {}),
+    lat, lng, live: input.live, live_share_id: shareId,
+    expires_at: expiresAt,
+  };
+  await ctx.db.prepare(
+    'UPDATE messages SET payload_json = ? WHERE id = ? AND conversation_id = ?',
+  ).bind(JSON.stringify(payload), message.id, ctx.conversationId).run();
+  const enriched = { ...messageRaw, payload };
   return ok(
-    { share_id: shareId, message, deduped: false },
-    sent.events, 201,
+    { share_id: shareId, message: enriched, deduped: false },
+    [{ to: 'all', event: { type: 'message', message: enriched } }], 201,
   );
 }
 

@@ -52,24 +52,25 @@ const mediaRow = (patch = {}) => ({
   thumb_r2_key: null, ...patch,
 });
 
-test('chatMediaViews: ready chat row yields public URL descriptor', async () => {
+const SIGNING_KEY = 'test-signing-key-chat-media-suite';
+test('chatMediaViews: ready chat row yields signed private URL (S11)', async () => {
   const views = await chatMediaViews(
-    fakeDb([mediaRow()]), 'EG', ['med-1'], 'https://media.shaary.net');
+    fakeDb([mediaRow()]), 'EG', ['med-1'], SIGNING_KEY);
   const v = views.get('med-1');
   assert.equal(v.kind, 'video');
-  assert.equal(v.url, 'https://media.shaary.net/eg/media/chat/user-1/med-1-main.mp4');
+  assert.match(v.url, /^\/api\/chat\/media\/med-1\?v=main&c=EG&exp=\d+&sig=/);
+  assert.ok(!v.url.includes('media.shaary.net'));
   assert.equal(v.size_bytes, 2048);
   assert.equal(v.duration_ms, 5000);
 });
 
-test('chatMediaViews: non-chat scope / foreign key / no base fail closed', async () => {
+test('chatMediaViews: non-chat scope / foreign key / no key fail closed', async () => {
   const listing = await chatMediaViews(
-    fakeDb([mediaRow({ scope: 'listing' })]), 'EG', ['med-1'],
-    'https://media.shaary.net');
+    fakeDb([mediaRow({ scope: 'listing' })]), 'EG', ['med-1'], SIGNING_KEY);
   assert.equal(listing.size, 0);
   const foreign = await chatMediaViews(
     fakeDb([mediaRow({ r2_key: 'sa/media/chat/user-1/med-1-main.mp4' })]),
-    'EG', ['med-1'], 'https://media.shaary.net');
+    'EG', ['med-1'], SIGNING_KEY);
   assert.equal(foreign.get('med-1').url, null);
   const noBase = await chatMediaViews(
     fakeDb([mediaRow()]), 'EG', ['med-1'], null);
