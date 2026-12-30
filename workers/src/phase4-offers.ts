@@ -59,6 +59,13 @@ type Body = Record<string, unknown>;
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
+// S18: counter moves (either side, haggle auto-counter included) are
+// capped so a negotiation always terminates in accept/reject/withdraw.
+export const MAX_OFFER_COUNTER_ROUNDS = 5;
+// S18: accepting holds the listing for this long by default (the
+// accepter may ask 1..168h); the hold is a record only -- no payment,
+// escrow or guarantee attaches to it.
+export const DEFAULT_OFFER_RESERVE_HOURS = 48;
 // Legacy stake amounts only, for validating/refunding old rows.
 const STAKE_TIERS = [5, 10, 20];
 const err = (status: number, code: string, extra: Body = {}): Response =>
@@ -243,7 +250,16 @@ function offerRowSane(row: unknown): row is OfferRow {
     CURRENCY_RE.test(r.currency_code) && boundedStr(r.message, 2000) &&
     boundedStr(r.status, 32) &&
     ['pending', 'countered', 'accepted', 'rejected', 'expired',
-      'auto_rejected'].includes(r.status as string) &&
+      'auto_rejected', 'withdrawn', 'superseded'].includes(r.status as string) &&
+    // S18 columns (0063): absent on a pre-migration row is tolerated
+    // for reads; present-but-malformed fails closed.
+    (r.counter_rounds === undefined || r.counter_rounds === null ||
+      intRange(r.counter_rounds, 0, 1000)) &&
+    optMoneyOk(r.last_buyer_amount_minor) &&
+    optMoneyOk(r.last_seller_amount_minor) &&
+    optCleanId(r.conversation_id) && optCleanId(r.reservation_id) &&
+    optTsOk(r.reserve_until) && optTsOk(r.expiry_notified_at) &&
+    optBoundedStr(r.closed_reason, 64) &&
     optBoundedStr(r.auto_reject_reason, 64) &&
     (r.countered_by === null || r.countered_by === undefined ||
       r.countered_by === 'system' || cleanId(r.countered_by) !== null) &&
@@ -674,7 +690,16 @@ interface OfferRow {
   client_action_id: string | null; decision_message: string;
   decision_at: number | null; decision_by: string | null;
   history_json: string; expires_at: number; created_at: number; updated_at: number;
+  // S18 (0063); optional so a pre-migration row still reads.
+  counter_rounds?: number | null;
+  last_buyer_amount_minor?: number | null;
+  last_seller_amount_minor?: number | null;
+  conversation_id?: string | null; reservation_id?: string | null;
+  reserve_until?: number | null; expiry_notified_at?: number | null;
+  closed_reason?: string | null;
 }
+const counterRoundsOf = (row: OfferRow): number =>
+  intRange(row.counter_rounds, 0, 1000) ? (row.counter_rounds as number) : 0;
 function offerView(row: OfferRow): Body {
   return {
     id: row.id, country_code: row.country_code, listing_id: row.listing_id,
@@ -694,15 +719,66 @@ function offerView(row: OfferRow): Body {
     decision_by: row.decision_by, action_history: historyOf(row),
     expires_at: row.expires_at, created_at: row.created_at,
     updated_at: row.updated_at, payment: 'offline_between_parties',
+    // S18: negotiation state both clients render identically.
+    counter_rounds: counterRoundsOf(row),
+    max_counter_rounds: MAX_OFFER_COUNTER_ROUNDS,
+    counter_rounds_remaining: Math.max(0,
+      MAX_OFFER_COUNTER_ROUNDS - counterRoundsOf(row)),
+    last_buyer_amount: major(row.last_buyer_amount_minor ?? null),
+    last_buyer_amount_minor: row.last_buyer_amount_minor ?? null,
+    last_seller_amount: major(row.last_seller_amount_minor ?? null),
+    last_seller_amount_minor: row.last_seller_amount_minor ?? null,
+    // Whose move it is: pending = seller, countered = buyer.
+    awaiting: row.status === 'pending' ? 'seller'
+      : row.status === 'countered' ? 'buyer' : null,
+    conversation_id: row.conversation_id ?? null,
+    reservation_id: row.reservation_id ?? null,
+    reserve_until: row.reserve_until ?? null,
+    closed_reason: row.closed_reason ?? null,
   };
 }
-async function lazyExpireOffer(actor: Actor, row: OfferRow, now: number): Promise<OfferRow> {
-  if ((row.status === 'pending' || row.status === 'countered') && row.expires_at <= now) {
-    await actor.db.prepare(
+/** Amount sanity vs the asking price (S18): warnings the client must
+ *  confirm, never silent acceptance. Returns [] when asking is
+ *  unknown/non-positive (free or unpriced listings). */
+function amountWarnings(amountMinor: number, askingMinor: number | null): string[] {
+  if (askingMinor === null || !moneyOk(askingMinor) || askingMinor <= 0) return [];
+  const warnings: string[] = [];
+  if (amountMinor > askingMinor) warnings.push('above_asking');
+  if (amountMinor * 4 < askingMinor) warnings.push('far_below_asking');
+  return warnings;
+}
+/** Expire one open offer and notify BOTH parties exactly once. The
+ *  claim UPDATE (status + expiry_notified_at guard) is the dedupe:
+ *  a racing read/sweep that loses the claim sends nothing. */
+async function expireOfferClaimed(actor: Actor, row: OfferRow, now: number): Promise<boolean> {
+  let claim: unknown;
+  try {
+    claim = await actor.db.prepare(
+      "UPDATE listing_offers SET status = 'expired', updated_at = ?, " +
+      'expiry_notified_at = ? WHERE id = ? AND status = ? ' +
+      'AND expiry_notified_at IS NULL',
+    ).bind(now, now, row.id, row.status).run();
+  } catch {
+    // Pre-0063 database: no expiry_notified_at column yet. Expire
+    // without the stamp rather than failing the read.
+    claim = await actor.db.prepare(
       "UPDATE listing_offers SET status = 'expired', updated_at = ? " +
       'WHERE id = ? AND status = ?',
     ).bind(now, row.id, row.status).run();
-    return { ...row, status: 'expired', updated_at: now };
+  }
+  if (changesOf(claim) === 0) return false;
+  for (const userId of [row.buyer_id, row.seller_id]) {
+    await notify(actor, userId, 'listing_offer_update',
+      `/listing/${row.listing_id}`, `offer:${row.id}:expired:${userId}`,
+      { listing_id: row.listing_id, offer_id: row.id, status: 'expired' });
+  }
+  return true;
+}
+async function lazyExpireOffer(actor: Actor, row: OfferRow, now: number): Promise<OfferRow> {
+  if ((row.status === 'pending' || row.status === 'countered') && row.expires_at <= now) {
+    await expireOfferClaimed(actor, row, now);
+    return { ...row, status: 'expired', updated_at: now,
+      expiry_notified_at: now };
   }
   return row;
 }
@@ -761,6 +837,11 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
     "AND status = 'reserved' AND expires_at > ? AND buyer_id <> ? LIMIT 1",
   ).bind(listingId, actor.country, Date.now(), actor.user.id).first<{ id: string }>();
   if (reserved) return err(409, 'listing_reserved_for_other'); // present row fails closed
+  const reservedForYou = await actor.db.prepare(
+    "SELECT id FROM listing_reservations WHERE listing_id = ? AND country_code = ? " +
+    "AND status = 'reserved' AND expires_at > ? AND buyer_id = ? LIMIT 1",
+  ).bind(listingId, actor.country, Date.now(), actor.user.id).first<{ id: string }>();
+  if (reservedForYou) return err(409, 'listing_reserved_for_you');
   if (cid !== null) {
     const replay = await actor.db.prepare(
       'SELECT * FROM listing_offers WHERE buyer_id = ? AND client_offer_id = ?',
@@ -782,23 +863,61 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
   if (await blockedBetween(actor, actor.user.id, listing.seller_id)) {
     return err(403, 'negotiation_unavailable');
   }
+  // S18 amount limits: above the asking price, or far below it, is
+  // never accepted silently -- the client shows the warning and
+  // resends with the matching confirm flag. Hard cap: twice asking.
+  const warnings = amountWarnings(amountMinor, listing.price_minor);
+  if (listing.price_minor !== null && listing.price_minor > 0 &&
+      amountMinor > listing.price_minor * 2) {
+    return err(422, 'offer_amount_too_high', {
+      amount_warnings: warnings,
+      asking_amount: major(listing.price_minor),
+      asking_amount_minor: listing.price_minor,
+    });
+  }
+  const unconfirmed = warnings.filter((w) =>
+    w === 'above_asking' ? body.confirm_above_asking !== true
+      : body.confirm_far_below_asking !== true);
+  if (unconfirmed.length > 0) {
+    return err(422, 'offer_amount_confirmation_required', {
+      amount_warnings: unconfirmed,
+      asking_amount: major(listing.price_minor),
+      asking_amount_minor: listing.price_minor,
+    });
+  }
   const now = Date.now();
-  const countered = await actor.db.prepare(
-    "SELECT id FROM listing_offers WHERE listing_id = ? AND buyer_id = ? " +
+  // An expired counter/pending row must not block a fresh offer
+  // forever: lazy-expire (with the one-time expiry notification)
+  // before deciding the negotiation is still open.
+  const counteredRaw = await actor.db.prepare(
+    "SELECT * FROM listing_offers WHERE listing_id = ? AND buyer_id = ? " +
     "AND status = 'countered'",
-  ).bind(listingId, actor.user.id).first<{ id: string }>();
-  if (countered) return err(409, 'counter_offer_open'); // present row fails closed
-  const existing = await actor.db.prepare(
+  ).bind(listingId, actor.user.id).first<OfferRow>();
+  if (counteredRaw && offerRowSane(counteredRaw)) {
+    const countered = await lazyExpireOffer(actor, counteredRaw, now);
+    if (countered.status === 'countered') {
+      return err(409, 'counter_offer_open', { offer_id: countered.id });
+    }
+  } else if (counteredRaw) {
+    return err(409, 'counter_offer_open'); // malformed row fails closed
+  }
+  const existingRaw = await actor.db.prepare(
     "SELECT * FROM listing_offers WHERE listing_id = ? AND buyer_id = ? " +
     "AND status = 'pending'",
   ).bind(listingId, actor.user.id).first<OfferRow>();
-  if (existing && (!offerRowSane(existing) ||
+  const existing = existingRaw && offerRowSane(existingRaw)
+    ? await lazyExpireOffer(actor, existingRaw, now) : existingRaw;
+  if (existing && existing.status !== 'pending') {
+    // Expired above; fall through to a fresh offer row.
+  } else if (existing && (!offerRowSane(existing) ||
       existing.listing_id !== listingId ||
       existing.buyer_id !== actor.user.id ||
       existing.country_code !== actor.country ||
       existing.seller_id !== listing.seller_id)) {
     return err(409, 'offer_state_changed');
   }
+  const openExisting = existing && existing.status === 'pending'
+    ? existing : null;
 
   // Structured haggle / minimum-offer floor: auto-counter or politely
   // decline below the hidden floor; the floor itself is never revealed
@@ -841,9 +960,9 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
       ).bind(crypto.randomUUID(), actor.country, listingId, actor.user.id,
         listing.seller_id, outcome, amountMinor, counterMinor, now).run();
     }
-    const id = existing?.id ?? crypto.randomUUID();
+    const id = openExisting?.id ?? crypto.randomUUID();
     const status = outcome === 'counter' ? 'countered' : 'auto_rejected';
-    const history = pushHistory(existing ?? { history_json: '[]' }, {
+    const history = pushHistory(openExisting ?? { history_json: '[]' }, {
       action: outcome === 'counter' ? 'haggle_counter'
         : haggleIntervenes ? 'haggle_decline' : 'auto_reject',
       by: 'system', at: now, amount_minor: counterMinor ?? amountMinor,
@@ -857,16 +976,23 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
       outcome === 'counter' ? 'system' : null, haggleIntervenes ? 1 : 0,
       cid, now, history,
       outcome === 'counter' ? now + 72 * HOUR : now,
-      existing?.created_at ?? now, now,
+      openExisting?.created_at ?? now, now,
+      // S18: the haggle auto-counter is a counter round; both sides'
+      // latest numbers are recorded for the next counter's bounds.
+      (openExisting ? counterRoundsOf(openExisting) : 0) +
+        (outcome === 'counter' ? 1 : 0),
+      amountMinor, counterMinor,
     ];
-    if (existing) {
+    if (openExisting) {
       await actor.db.prepare(
         'UPDATE listing_offers SET country_code = ?, listing_id = ?, seller_id = ?, ' +
         'buyer_id = ?, amount_minor = ?, original_amount_minor = ?, ' +
         'counter_amount_minor = ?, currency_code = ?, message = ?, status = ?, ' +
         'auto_reject_reason = ?, countered_by = ?, haggle_auto = ?, ' +
         'client_offer_id = ?, decision_at = ?, decision_by = \'system\', ' +
-        'history_json = ?, expires_at = ?, created_at = ?, updated_at = ? WHERE id = ?',
+        'history_json = ?, expires_at = ?, created_at = ?, updated_at = ?, ' +
+        'counter_rounds = ?, last_buyer_amount_minor = ?, ' +
+        'last_seller_amount_minor = ? WHERE id = ?',
       ).bind(...values, id).run();
     } else {
       await actor.db.prepare(
@@ -874,8 +1000,9 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
         'amount_minor, original_amount_minor, counter_amount_minor, currency_code, ' +
         'message, status, auto_reject_reason, countered_by, haggle_auto, ' +
         'client_offer_id, decision_at, decision_by, history_json, expires_at, ' +
-        'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' +
-        "?, ?, 'system', ?, ?, ?, ?)",
+        'created_at, updated_at, counter_rounds, last_buyer_amount_minor, ' +
+        'last_seller_amount_minor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' +
+        "?, ?, 'system', ?, ?, ?, ?, ?, ?, ?)",
       ).bind(id, ...values).run();
     }
     const row = mustRow(await actor.db.prepare(
@@ -885,7 +1012,7 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
         row.country_code !== actor.country) throw new Error('internal_error');
     await notify(actor, actor.user.id, 'listing_offer_update', `/listing/${listingId}`,
       `offer:${id}:${status}:${now}`, { listing_id: listingId, offer_id: id, status });
-    const view: Body = { ...offerView(row as OfferRow) };
+    const view: Body = { ...offerView(row as OfferRow), amount_warnings: warnings };
     if (haggleIntervenes) view.haggle = { outcome };
     if (belowMin && attrs.min_offer_visibility === 'public' && minOfferMinor !== null) {
       view.min_offer = { amount: major(minOfferMinor, listing.currency_code), amount_minor: minOfferMinor,
@@ -895,35 +1022,38 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
   }
 
   const expiresAt = now + expiresHours * HOUR;
-  if (existing) {
-    const history = pushHistory(existing,
+  if (openExisting) {
+    const history = pushHistory(openExisting,
       { action: 'revise', by: actor.user.id, at: now, amount_minor: amountMinor });
     await actor.db.prepare(
       'UPDATE listing_offers SET amount_minor = ?, original_amount_minor = ?, ' +
       'message = ?, client_offer_id = ?, history_json = ?, expires_at = ?, ' +
+      'last_buyer_amount_minor = ?, expiry_notified_at = NULL, ' +
       'updated_at = ? WHERE id = ? AND status = \'pending\'',
-    ).bind(amountMinor, amountMinor, message, cid, history, expiresAt, now,
-      existing.id).run();
+    ).bind(amountMinor, amountMinor, message, cid, history, expiresAt,
+      amountMinor, now,
+      openExisting.id).run();
     const row = mustRow(await actor.db.prepare(
       'SELECT * FROM listing_offers WHERE id = ?')
-      .bind(existing.id).first<OfferRow>(), true);
-    if (!offerRowSane(row) || row.id !== existing.id ||
+      .bind(openExisting.id).first<OfferRow>(), true);
+    if (!offerRowSane(row) || row.id !== openExisting.id ||
         row.country_code !== actor.country) throw new Error('internal_error');
     await notify(actor, listing.seller_id, 'listing_offer', `/listing/${listingId}`,
-      `offer:${existing.id}:revise:${now}`,
-      { listing_id: listingId, offer_id: existing.id, amount_minor: amountMinor });
-    return jsonNoStore(offerView(row as OfferRow));
+      `offer:${openExisting.id}:revise:${now}`,
+      { listing_id: listingId, offer_id: openExisting.id, amount_minor: amountMinor });
+    return jsonNoStore({ ...offerView(row as OfferRow), amount_warnings: warnings });
   }
   const id = crypto.randomUUID();
   await actor.db.prepare(
     'INSERT INTO listing_offers (id, country_code, listing_id, seller_id, buyer_id, ' +
     'amount_minor, original_amount_minor, currency_code, message, status, ' +
-    'client_offer_id, history_json, expires_at, created_at, updated_at) ' +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
+    'client_offer_id, history_json, expires_at, created_at, updated_at, ' +
+    'last_buyer_amount_minor) ' +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)",
   ).bind(id, actor.country, listingId, listing.seller_id, actor.user.id,
     amountMinor, amountMinor, listing.currency_code, message, cid,
     JSON.stringify([{ action: 'create', by: actor.user.id, at: now, amount_minor: amountMinor }]),
-    expiresAt, now, now).run();
+    expiresAt, now, now, amountMinor).run();
   const row = mustRow(await actor.db.prepare(
     'SELECT * FROM listing_offers WHERE id = ?')
     .bind(id).first<OfferRow>(), true);
@@ -931,7 +1061,7 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
       row.country_code !== actor.country) throw new Error('internal_error');
   await notify(actor, listing.seller_id, 'listing_offer', `/listing/${listingId}`,
     `offer:${id}:create`, { listing_id: listingId, offer_id: id, amount_minor: amountMinor });
-  return jsonNoStore(offerView(row as OfferRow));
+  return jsonNoStore({ ...offerView(row as OfferRow), amount_warnings: warnings });
 }
 
 async function listListingOffers(actor: Actor, listingId: string): Promise<Response> {
@@ -987,9 +1117,169 @@ async function myOffers(actor: Actor, url: URL): Promise<Response> {
   return jsonNoStore(items);
 }
 
+/** S18 accept, atomically: claim the offer, hold the listing
+ *  temporarily (listing_reservations 'reserved'), open/reuse the real
+ *  cv_ conversation for (listing, buyer) exactly as chat-routes
+ *  derives it, and close every other open offer as 'superseded'.
+ *  One D1 batch: the 0063 unique index (one live hold per listing)
+ *  makes a racing second accept roll back whole, and every later
+ *  statement is guarded on this offer having been claimed, so a
+ *  lost claim writes nothing. No payment/escrow/guarantee: the hold
+ *  is a time-boxed record the parties settle offline. */
+async function acceptOfferAtomic(actor: Actor, offer: OfferRow, body: Body,
+  message: string, cid: string | null, now: number): Promise<Response> {
+  const reserveHours = intIn(body.reserve_hours, 1, 168,
+    DEFAULT_OFFER_RESERVE_HOURS);
+  if (reserveHours === null) return invalid('reserve_hours_invalid');
+  const listing = await loadListing(actor, offer.listing_id);
+  if (!listing) return err(409, 'listing_unavailable');
+  if (listing.status !== 'active') return err(409, 'listing_not_active');
+  // Lapsed holds free the listing before the unique index sees them.
+  await actor.db.prepare(
+    "UPDATE listing_reservations SET status = 'expired', updated_at = ? " +
+    "WHERE listing_id = ? AND country_code = ? AND status = 'reserved' " +
+    'AND expires_at <= ?',
+  ).bind(now, offer.listing_id, actor.country, now).run();
+  const liveHold = await actor.db.prepare(
+    'SELECT id, buyer_id FROM listing_reservations WHERE listing_id = ? ' +
+    "AND country_code = ? AND status = 'reserved' AND expires_at > ? LIMIT 1",
+  ).bind(offer.listing_id, actor.country, now)
+    .first<{ id: string; buyer_id: string }>();
+  if (liveHold) return err(409, 'listing_already_reserved');
+  // A buyer with an open reserve *request* on this listing reuses
+  // that row (uq_reservation_open) instead of inserting a second.
+  const requested = await actor.db.prepare(
+    'SELECT id FROM listing_reservations WHERE listing_id = ? ' +
+    "AND country_code = ? AND buyer_id = ? AND status = 'requested' LIMIT 1",
+  ).bind(offer.listing_id, actor.country, offer.buyer_id)
+    .first<{ id: string }>();
+  const reservationId = requested && cleanId(requested.id) !== null
+    ? requested.id : crypto.randomUUID();
+  const dedupeKey = `${actor.country}:${offer.listing_id}:${offer.buyer_id}`;
+  const conversationId = `cv_${(await sha256Hex(dedupeKey)).slice(0, 32)}`;
+  const reserveUntil = now + reserveHours * HOUR;
+  const history = pushHistory(offer, { action: 'accept',
+    by: actor.user.id, at: now, amount_minor: offer.amount_minor });
+  const claimed = 'EXISTS (SELECT 1 FROM listing_offers WHERE id = ? ' +
+    "AND status = 'accepted' AND reservation_id = ?)";
+  const reserveHistory = JSON.stringify([
+    { action: 'offer_accepted', by: actor.user.id, at: now,
+      amount_minor: offer.amount_minor }]);
+  const statements = [
+    actor.db.prepare(
+      'UPDATE listing_offers SET status = \'accepted\', ' +
+      'accepted_amount_minor = ?, decision_message = ?, decision_at = ?, ' +
+      'decision_by = ?, client_action_id = ?, history_json = ?, ' +
+      'conversation_id = ?, reservation_id = ?, reserve_until = ?, ' +
+      'updated_at = ? WHERE id = ? AND status = ?',
+    ).bind(offer.amount_minor, message, now, actor.user.id, cid, history,
+      conversationId, reservationId, reserveUntil, now, offer.id,
+      offer.status),
+  ];
+  if (requested && cleanId(requested.id) !== null) {
+    statements.push(actor.db.prepare(
+      "UPDATE listing_reservations SET status = 'reserved', " +
+      'hold_hours = ?, expires_at = ?, responded_at = ?, ' +
+      'history_json = ?, listing_title = ?, updated_at = ? ' +
+      `WHERE id = ? AND status = 'requested' AND ${claimed}`,
+    ).bind(reserveHours, reserveUntil, now, reserveHistory, listing.title,
+      now, reservationId, offer.id, reservationId));
+  } else {
+    statements.push(actor.db.prepare(
+      'INSERT INTO listing_reservations (id, country_code, listing_id, ' +
+      'buyer_id, seller_id, hold_hours, message, status, expires_at, ' +
+      'created_at, updated_at, listing_title, history_json, responded_at) ' +
+      "SELECT ?, ?, ?, ?, ?, ?, '', 'reserved', ?, ?, ?, ?, ?, ? " +
+      `WHERE ${claimed}`,
+    ).bind(reservationId, actor.country, offer.listing_id, offer.buyer_id,
+      offer.seller_id, reserveHours, reserveUntil, now, now, listing.title,
+      reserveHistory, now, offer.id, reservationId));
+  }
+  statements.push(
+    actor.db.prepare(
+      'INSERT OR IGNORE INTO conversations (id, country_code, listing_id, ' +
+      'kind, last_seq, last_message_at, created_at, updated_at, dedupe_key) ' +
+      "SELECT ?, ?, ?, 'direct', 0, NULL, ?, ?, ? " + `WHERE ${claimed}`,
+    ).bind(conversationId, actor.country, offer.listing_id, now, now,
+      dedupeKey, offer.id, reservationId),
+    actor.db.prepare(
+      'INSERT OR IGNORE INTO conversation_participants ' +
+      '(conversation_id, user_id, role, joined_at) ' +
+      "SELECT ?, ?, 'buyer', ? WHERE EXISTS (SELECT 1 FROM conversations " +
+      'WHERE id = ?)',
+    ).bind(conversationId, offer.buyer_id, now, conversationId),
+    actor.db.prepare(
+      'INSERT OR IGNORE INTO conversation_participants ' +
+      '(conversation_id, user_id, role, joined_at) ' +
+      "SELECT ?, ?, 'seller', ? WHERE EXISTS (SELECT 1 FROM conversations " +
+      'WHERE id = ?)',
+    ).bind(conversationId, offer.seller_id, now, conversationId),
+    // Re-open the thread for a party who had left/archived it.
+    actor.db.prepare(
+      'UPDATE conversation_participants SET left_at = NULL, ' +
+      'archived_at = NULL WHERE conversation_id = ? AND user_id IN (?, ?) ' +
+      `AND ${claimed}`,
+    ).bind(conversationId, offer.buyer_id, offer.seller_id, offer.id,
+      reservationId),
+    // Every other open offer on the listing closes as superseded;
+    // their buyers are notified below (never silently dropped).
+    actor.db.prepare(
+      "UPDATE listing_offers SET status = 'superseded', " +
+      "closed_reason = 'another_offer_accepted', decision_at = ?, " +
+      'decision_by = ?, updated_at = ? WHERE listing_id = ? ' +
+      "AND country_code = ? AND id <> ? AND status IN ('pending', 'countered') " +
+      `AND ${claimed}`,
+    ).bind(now, actor.user.id, now, offer.listing_id, actor.country,
+      offer.id, offer.id, reservationId),
+  );
+  try {
+    await actor.db.batch(statements);
+  } catch {
+    // Unique live-hold index (or open-reservation index) lost the
+    // race: the whole batch rolled back, nothing was accepted.
+    return err(409, 'listing_already_reserved');
+  }
+  const row = await actor.db.prepare(
+    'SELECT * FROM listing_offers WHERE id = ?',
+  ).bind(offer.id).first<OfferRow>();
+  if (!row || !offerRowSane(row) || row.status !== 'accepted' ||
+      row.reservation_id !== reservationId) {
+    return err(409, 'offer_state_changed');
+  }
+  const { results } = await actor.db.prepare(
+    'SELECT id, buyer_id FROM listing_offers WHERE listing_id = ? ' +
+    "AND country_code = ? AND status = 'superseded' AND decision_at = ? " +
+    'LIMIT 500',
+  ).bind(offer.listing_id, actor.country, now)
+    .all<{ id: string; buyer_id: string }>();
+  const superseded = safeResults<{ id: string; buyer_id: string }>(
+    results, 500).filter((r) => cleanId(r?.id) !== null &&
+      cleanId(r?.buyer_id) !== null);
+  for (const other of superseded) {
+    await notify(actor, other.buyer_id, 'listing_offer_update',
+      `/listing/${offer.listing_id}`, `offer:${other.id}:superseded`,
+      { listing_id: offer.listing_id, offer_id: other.id,
+        status: 'superseded' });
+  }
+  const recipient = actor.user.id === offer.seller_id
+    ? offer.buyer_id : offer.seller_id;
+  await notify(actor, recipient, 'listing_offer_update',
+    `/chat?convo=${conversationId}`, `offer:${offer.id}:accepted`,
+    { listing_id: offer.listing_id, offer_id: offer.id,
+      status: 'accepted', conversation_id: conversationId,
+      reserve_until: reserveUntil });
+  const view = offerView(row);
+  return jsonNoStore({ success: true, offer_id: offer.id,
+    status: 'accepted', offer: view, ...view,
+    conversation_id: conversationId, reservation_id: reservationId,
+    reserve_until: reserveUntil, superseded_count: superseded.length });
+}
+
 async function decideOffer(actor: Actor, offerId: string, body: Body): Promise<Response> {
   const action = str(body.action);
-  if (!['accept', 'reject', 'counter'].includes(action)) return invalid('action_invalid');
+  if (!['accept', 'reject', 'counter', 'withdraw'].includes(action)) {
+    return invalid('action_invalid');
+  }
   const message = cleanText(body.message);
   if (message.length > 1000) return invalid('message_too_long');
   const cid = clientId(body, 'client_action_id');
@@ -1009,7 +1299,10 @@ async function decideOffer(actor: Actor, offerId: string, body: Body): Promise<R
   }
   if (cid !== null && found.client_action_id === cid) {
     return jsonNoStore({ success: true, idempotent_replay: true,
-      offer_id: offerId, status: found.status, offer: offerView(found) });
+      offer_id: offerId, status: found.status, offer: offerView(found),
+      conversation_id: found.conversation_id ?? null,
+      reservation_id: found.reservation_id ?? null,
+      reserve_until: found.reserve_until ?? null });
   }
   const now = Date.now();
   const offer = await lazyExpireOffer(actor, found, now);
@@ -1021,28 +1314,96 @@ async function decideOffer(actor: Actor, offerId: string, body: Body): Promise<R
     return err(403, 'negotiation_unavailable');
   }
   const isSeller = actor.user.id === offer.seller_id;
-  if (offer.status === 'pending' && !isSeller) return err(403, 'seller_decides_pending_offer');
-  if (offer.status === 'countered' && (isSeller || action === 'counter')) {
+  // Turn-taking (S18): pending = buyer's number on the table, seller
+  // decides; countered = seller's (or haggle system's) number, buyer
+  // decides. Either side may counter back on its own turn, up to the
+  // round cap. The buyer may withdraw on either turn.
+  if (action === 'withdraw') {
+    if (isSeller) return err(403, 'buyer_withdraws_offer');
+  } else if (offer.status === 'pending' && !isSeller) {
+    return err(403, 'seller_decides_pending_offer');
+  } else if (offer.status === 'countered' && isSeller) {
     return err(403, 'buyer_decides_counter_offer');
   }
-  const status = action === 'accept' ? 'accepted'
-    : action === 'reject' ? 'rejected' : 'countered';
+  if (action === 'accept') {
+    return acceptOfferAtomic(actor, offer, body, message, cid, now);
+  }
+  const rounds = counterRoundsOf(offer);
+  let warnings: string[] = [];
+  if (action === 'counter' && counterMinor !== null) {
+    if (rounds >= MAX_OFFER_COUNTER_ROUNDS) {
+      return err(409, 'counter_rounds_exhausted', {
+        counter_rounds: rounds, max_counter_rounds: MAX_OFFER_COUNTER_ROUNDS });
+    }
+    const listing = await loadListing(actor, offer.listing_id);
+    const asking = listing?.price_minor ?? null;
+    warnings = amountWarnings(counterMinor, asking);
+    // A counter must move toward the other side, never away from it
+    // or sideways: seller counters below asking and above the
+    // buyer's last number; buyer counters above their own last
+    // number and below the seller's last number.
+    const lastBuyer = offer.last_buyer_amount_minor ??
+      offer.original_amount_minor;
+    const lastSeller = offer.last_seller_amount_minor ??
+      offer.counter_amount_minor;
+    if (isSeller) {
+      if (counterMinor <= lastBuyer) {
+        return err(422, 'counter_must_exceed_buyer_offer', {
+          last_buyer_amount: major(lastBuyer),
+          last_buyer_amount_minor: lastBuyer });
+      }
+      if (asking !== null && asking > 0 && counterMinor > asking) {
+        return err(422, 'counter_above_asking', {
+          asking_amount: major(asking), asking_amount_minor: asking });
+      }
+    } else {
+      if (counterMinor <= lastBuyer) {
+        return err(422, 'counter_must_exceed_own_offer', {
+          last_buyer_amount: major(lastBuyer),
+          last_buyer_amount_minor: lastBuyer });
+      }
+      if (lastSeller !== null && counterMinor >= lastSeller) {
+        return err(422, 'counter_must_be_below_seller_counter', {
+          last_seller_amount: major(lastSeller),
+          last_seller_amount_minor: lastSeller });
+      }
+      const unconfirmed = warnings.filter((w) =>
+        w === 'above_asking' ? body.confirm_above_asking !== true
+          : body.confirm_far_below_asking !== true);
+      if (unconfirmed.length > 0) {
+        return err(422, 'offer_amount_confirmation_required', {
+          amount_warnings: unconfirmed,
+          asking_amount: major(asking), asking_amount_minor: asking });
+      }
+    }
+  }
+  const status = action === 'reject' ? 'rejected'
+    : action === 'withdraw' ? 'withdrawn'
+    : isSeller ? 'countered' : 'pending';
   const amountMinor = action === 'counter' && counterMinor !== null
     ? counterMinor : offer.amount_minor;
   const history = pushHistory(offer,
     { action, by: actor.user.id, at: now, amount_minor: amountMinor });
   const claim = await actor.db.prepare(
     'UPDATE listing_offers SET status = ?, amount_minor = ?, ' +
-    'counter_amount_minor = ?, accepted_amount_minor = ?, countered_by = ?, ' +
+    'counter_amount_minor = ?, countered_by = ?, ' +
     'decision_message = ?, decision_at = ?, decision_by = ?, ' +
-    'client_action_id = ?, history_json = ?, expires_at = ?, updated_at = ? ' +
+    'client_action_id = ?, history_json = ?, expires_at = ?, ' +
+    'counter_rounds = ?, last_buyer_amount_minor = ?, ' +
+    'last_seller_amount_minor = ?, closed_reason = ?, ' +
+    'expiry_notified_at = NULL, updated_at = ? ' +
     'WHERE id = ? AND status = ?',
   ).bind(status, amountMinor,
     action === 'counter' ? counterMinor : offer.counter_amount_minor,
-    action === 'accept' ? offer.amount_minor : offer.accepted_amount_minor,
     action === 'counter' ? actor.user.id : offer.countered_by,
     message, now, actor.user.id, cid, history,
     action === 'counter' ? now + 72 * HOUR : offer.expires_at,
+    action === 'counter' ? rounds + 1 : rounds,
+    action === 'counter' && !isSeller ? counterMinor
+      : offer.last_buyer_amount_minor ?? offer.original_amount_minor,
+    action === 'counter' && isSeller ? counterMinor
+      : offer.last_seller_amount_minor ?? offer.counter_amount_minor,
+    action === 'withdraw' ? 'withdrawn_by_buyer' : offer.closed_reason ?? null,
     now, offerId, offer.status).run();
   if (changesOf(claim) === 0) return err(409, 'offer_state_changed');
   const row = mustRow(await actor.db.prepare(
@@ -1054,8 +1415,38 @@ async function decideOffer(actor: Actor, offerId: string, body: Body): Promise<R
   await notify(actor, recipient, 'listing_offer_update', `/listing/${offer.listing_id}`,
     `offer:${offerId}:${status}:${now}`,
     { listing_id: offer.listing_id, offer_id: offerId, status });
+  const view = offerView(row as OfferRow);
   return jsonNoStore({ success: true, offer_id: offerId, status,
-    offer: offerView(row as OfferRow), ...offerView(row as OfferRow) });
+    offer: view, ...view, amount_warnings: warnings });
+}
+
+/** S18 expiry sweep (hourly cron): expire open offers past their
+ *  deadline and notify both parties once each. Bounded per DB;
+ *  pre-0063 databases report zeros instead of failing the tick. */
+export async function sweepOfferExpiry(
+  env: Env, db: D1Database, now: number,
+): Promise<{ expired: number; notified: number }> {
+  let rows: OfferRow[] = [];
+  try {
+    const { results } = await db.prepare(
+      'SELECT * FROM listing_offers ' +
+      "WHERE status IN ('pending', 'countered') AND expires_at <= ? " +
+      'ORDER BY expires_at ASC LIMIT 500',
+    ).bind(now).all<OfferRow>();
+    rows = safeResults<OfferRow>(results, 500);
+  } catch {
+    return { expired: 0, notified: 0 };
+  }
+  let expired = 0;
+  for (const row of rows) {
+    if (!offerRowSane(row)) continue;
+    const actor: Actor = {
+      user: { id: row.seller_id } as UserRow, db,
+      country: row.country_code, env,
+    };
+    if (await expireOfferClaimed(actor, row, now)) expired += 1;
+  }
+  return { expired, notified: expired * 2 };
 }
 
 async function setHaggleRule(actor: Actor, listingId: string, body: Body): Promise<Response> {

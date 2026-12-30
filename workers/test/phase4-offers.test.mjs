@@ -92,9 +92,14 @@ function makeDb() {
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql', '0013_phase3_media.sql',
     '0014_phase4_chat_auctions_calls.sql',
     '0015_phase4_offers_viewings_deals.sql',
+    // 0016 adds reservation title/history (accept hold, S18) and
+    // 0063 is the S18 offers completion (withdraw/counter rounds/
+    // accept-reserve-conversation columns + one-live-hold index).
+    '0016_phase4_trade.sql',
     // Offers notify via the unified Phase 6 path (inbox + push),
     // which needs the 0021 notification tables.
     '0021_phase6_notifications.sql',
+    '0063_s18_offers_complete.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }

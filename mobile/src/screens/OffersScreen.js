@@ -47,7 +47,7 @@ function cleanOffer(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const listing = safeGet(value, "listing");
     const rawStatus = safeStr(safeGet(value, "status"), 32).trim().toLowerCase();
-    const status = ["accepted", "rejected", "expired", "countered", "pending"].includes(rawStatus) ? rawStatus : "pending";
+    const status = ["accepted", "rejected", "expired", "countered", "pending", "withdrawn", "superseded", "auto_rejected"].includes(rawStatus) ? rawStatus : "pending";
     const rawExpiry = safeStr(safeGet(value, "expires_at"), 64);
     let expiresText = "";
     let expiresPast = false;
@@ -70,6 +70,11 @@ function cleanOffer(value) {
         currency: safeStr(safeGet(value, "currency"), 12),
         status,
         is_seller: safeGet(value, "is_seller") === true,
+        conversation_id: safeId(safeGet(value, "conversation_id")),
+        counter_rounds: Math.max(0, Math.min(100, Math.floor(cleanAmount(safeGet(value, "counter_rounds")) || 0))),
+        max_counter_rounds: Math.max(0, Math.min(100, Math.floor(cleanAmount(safeGet(value, "max_counter_rounds")) || 0))),
+        asking: cleanAmount(safeGet(listing, "price")),
+        reserve_until: cleanAmount(safeGet(value, "reserve_until")),
         expires_at: expiresText ? rawExpiry : "",
         expiresText,
         expiresPast,
@@ -185,17 +190,21 @@ export default function OffersScreen() {
 
   const decide = (offer, action, amount) => {
     const clean = cleanOffer(offer);
-    const cleanAction = ["accept", "reject", "counter"].includes(action) ? action : "";
+    const cleanAction = ["accept", "reject", "counter", "withdraw"].includes(action) ? action : "";
     if (!clean || clean.id === "" || !cleanAction) { showError(""); return Promise.resolve(false); }
     const amountClean = cleanAction === "counter" ? cleanAmount(amount) : 0;
     if (cleanAction === "counter" && !amountClean) { showError(""); return Promise.resolve(false); }
     return guard(`decide:${String(clean.id)}:${cleanAction}`, async () => {
       safeSet(setBusy, clean.id);
       try {
+        const confirmFlags = {};
+        if (cleanAction === "counter" && clean.asking > 0 && amountClean > clean.asking) confirmFlags.confirm_above_asking = true;
+        if (cleanAction === "counter" && clean.asking > 0 && amountClean * 4 < clean.asking) confirmFlags.confirm_far_below_asking = true;
         await api.patch(`/listing-offers/${encodeURIComponent(String(clean.id).slice(0, 128))}`, {
           action: cleanAction,
           counter_amount: amountClean || undefined,
           client_action_id: clientActionId(),
+          ...confirmFlags,
         });
         safeSet(setCounter, null);
         safeSet(setCounterAmount, "");
@@ -220,8 +229,26 @@ export default function OffersScreen() {
     safeSet(setCounterAmount, filtered.slice(0, 32));
   };
   const cancelCounter = () => { if (busyId !== "") return; safeSet(setCounter, null); safeSet(setCounterAmount, ""); };
-  const sendCounter = () => {
-    if (!counterClean || !cleanAmount(counterAmountClean)) { showError(""); return Promise.resolve(false); }
+  const sendCounter = async () => {
+    if (!counterClean || !cleanAmount(counterAmountClean)) { showError(""); return false; }
+    const amount = cleanAmount(counterAmountClean);
+    const warning = counterClean.asking > 0 && amount > counterClean.asking
+      ? "above" : counterClean.asking > 0 && amount * 4 < counterClean.asking
+        ? "below" : "";
+    if (warning) {
+      const confirmed = await new Promise((resolve) => {
+        try {
+          Alert.alert(t("عرض مضاد"),
+            t(warning === "above"
+              ? "عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟"
+              : "عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"),
+            [{ text: t("إلغاء"), style: "cancel", onPress: () => resolve(false) },
+             { text: t("إرسال"), onPress: () => resolve(true) }],
+            { cancelable: true, onDismiss: () => resolve(false) });
+        } catch (_) { resolve(false); }
+      });
+      if (!confirmed) return false;
+    }
     return decide(counterClean, "counter", counterAmountClean);
   };
   const guestTitle = t("سجل الدخول لإدارة عروضك");
@@ -240,8 +267,8 @@ export default function OffersScreen() {
     <Text accessibilityRole="header" accessibilityLabel={titleText} style={[s.title, { color: palette.text }]}>{titleText}</Text>
     <Text accessibilityRole="text" accessibilityLabel={subtitleText} style={[s.sub, { color: palette.textMuted }]}>{subtitleText}</Text>
     {isLoading ? <ActivityIndicator color={safeColors.primary} style={{ marginTop: 40 }} /> : offersClean.length === 0 ? <View style={s.empty}><Tag size={34} color={palette.textMuted} /><Text accessibilityRole="text" accessibilityLabel={emptyText} style={[s.emptyText, { color: palette.textMuted }]}>{emptyText}</Text></View> : offersClean.map((offer) => {
-      const expired = ["accepted", "rejected", "expired"].includes(offer.status) || offer.expiresPast === true;
-      const statusLabel = offer.status === "accepted" ? t("مقبول") : offer.status === "rejected" ? t("مرفوض") : offer.status === "expired" || offer.expiresPast === true ? t("منتهي") : offer.status === "countered" ? t("عرض مضاد") : t("قيد المراجعة");
+      const expired = !["pending", "countered"].includes(offer.status) || offer.expiresPast === true;
+      const statusLabel = offer.status === "accepted" ? t("مقبول") : offer.status === "rejected" ? t("مرفوض") : offer.status === "expired" || offer.expiresPast === true ? t("منتهي") : offer.status === "countered" ? t("عرض مضاد") : offer.status === "withdrawn" ? t("مسحوب") : offer.status === "superseded" ? t("أُغلق لقبول عرض آخر") : t("قيد المراجعة");
       const metaText = `${offer.is_seller ? t("عرض وارد") : t("عرضي")} · ${offer.amount.toLocaleString()} ${offer.currency}`;
       const expiryLabel = t("ينتهي");
       return <View key={String(offer.id)} style={[s.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -252,7 +279,11 @@ export default function OffersScreen() {
         </TouchableOpacity>
         {offer.expires_at && !expired && <Text accessibilityRole="text" accessibilityLabel={`${expiryLabel}: ${offer.expiresText}`} style={[s.expiry, { color: palette.textMuted }]}><Clock size={12} color="#D97706" /> {expiryLabel}: {offer.expiresText}</Text>}
         {offer.is_seller && offer.status === "pending" && !expired && <View style={s.actions}><TouchableOpacity testID={`offer-accept-${offer.id}`} accessibilityRole="button" accessibilityLabel={t("قبول")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "accept")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#059669" }]}><Check size={14} color="#fff" /><Text style={s.actionText}>{t("قبول")}</Text></TouchableOpacity><TouchableOpacity testID={`offer-counter-${offer.id}`} accessibilityRole="button" accessibilityLabel={t("عرض مضاد")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => openCounter(offer)} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#F59E0B" }]}><RefreshCw size={14} color="#fff" /><Text style={s.actionText}>{t("عرض مضاد")}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("رفض")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "reject")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#DC2626" }]}><X size={14} color="#fff" /><Text style={s.actionText}>{t("رفض")}</Text></TouchableOpacity></View>}
-        {!offer.is_seller && offer.status === "countered" && !expired && <View style={s.actions}><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("قبول العرض المضاد")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "accept")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#059669" }]}><Check size={14} color="#fff" /><Text style={s.actionText}>{t("قبول العرض المضاد")}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("رفض")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "reject")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#DC2626" }]}><X size={14} color="#fff" /><Text style={s.actionText}>{t("رفض")}</Text></TouchableOpacity></View>}
+        {!offer.is_seller && offer.status === "countered" && !expired && <View style={s.actions}><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("قبول العرض المضاد")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "accept")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#059669" }]}><Check size={14} color="#fff" /><Text style={s.actionText}>{t("قبول العرض المضاد")}</Text></TouchableOpacity><TouchableOpacity testID={`offer-counter-${offer.id}`} accessibilityRole="button" accessibilityLabel={t("عرض مضاد")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => openCounter(offer)} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#F59E0B" }]}><RefreshCw size={14} color="#fff" /><Text style={s.actionText}>{t("عرض مضاد")}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("رفض")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "reject")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#DC2626" }]}><X size={14} color="#fff" /><Text style={s.actionText}>{t("رفض")}</Text></TouchableOpacity><TouchableOpacity testID={`offer-withdraw-${offer.id}`} accessibilityRole="button" accessibilityLabel={t("سحب العرض")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "withdraw")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#6B7280" }]}><X size={14} color="#fff" /><Text style={s.actionText}>{t("سحب العرض")}</Text></TouchableOpacity></View>}
+        {!offer.is_seller && offer.status === "pending" && !expired && <View style={s.actions}><TouchableOpacity testID={`offer-withdraw-${offer.id}`} accessibilityRole="button" accessibilityLabel={t("سحب العرض")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "withdraw")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#6B7280" }]}><X size={14} color="#fff" /><Text style={s.actionText}>{t("سحب العرض")}</Text></TouchableOpacity></View>}
+        {offer.status === "accepted" && offer.conversation_id !== "" && <View style={s.actions}><TouchableOpacity testID={`offer-chat-${offer.id}`} accessibilityRole="button" accessibilityLabel={t("فتح المحادثة")} onPress={() => navOnce(() => navigate("Chat", { convo: offer.conversation_id, listing_id: offer.listing_id }))} style={[s.action, { backgroundColor: "#059669" }]}><Check size={14} color="#fff" /><Text style={s.actionText}>{t("فتح المحادثة")}</Text></TouchableOpacity></View>}
+        {offer.counter_rounds > 0 && <Text accessibilityRole="text" style={[s.expiry, { color: palette.textMuted }]}>{t("جولات التفاوض")}: {offer.counter_rounds}/{offer.max_counter_rounds || offer.counter_rounds}</Text>}
+        {offer.status === "accepted" && offer.reserve_until > 0 && <Text accessibilityRole="text" style={[s.expiry, { color: palette.textMuted }]}>{t("محجوز مؤقتًا حتى")}: {new Date(offer.reserve_until).toLocaleString()}</Text>}
       </View>;
     })}
     <Modal visible={!!counterClean} transparent animationType="fade" onRequestClose={cancelCounter}><KeyboardAvoidingView behavior={safeGet(Platform, "OS") === "ios" ? "padding" : undefined} style={s.modalBg}><View style={[s.modal, { backgroundColor: palette.surface }]}><Text accessibilityRole="header" accessibilityLabel={modalTitle} style={[s.modalTitle, { color: palette.text }]}>{modalTitle}</Text><TextInput testID="offer-counter-amount" accessibilityLabel={t("قيمة العرض")} accessibilityState={{ disabled: busyId !== "" }} value={counterAmountClean} onChangeText={onCounterAmountChange} keyboardType="decimal-pad" placeholder={t("قيمة العرض")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text, borderColor: palette.border }]} /><View style={s.modalActions}><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء")} accessibilityState={{ disabled: busyId !== "" }} disabled={busyId !== ""} onPress={cancelCounter} style={[s.modalBtn, { backgroundColor: palette.surfaceElevated }]}><Text style={{ color: palette.text, fontWeight: "800" }}>{t("إلغاء")}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} accessibilityState={{ disabled: !cleanAmount(counterAmountClean) || busyId !== "", busy: busyId !== "" }} disabled={!cleanAmount(counterAmountClean) || busyId !== ""} onPress={sendCounter} style={[s.modalBtn, { backgroundColor: safeColors.primary }]}><Text style={{ color: safeColors.primaryFg, fontWeight: "800" }}>{t("إرسال")}</Text></TouchableOpacity></View></View></KeyboardAvoidingView></Modal>

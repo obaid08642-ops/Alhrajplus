@@ -56,6 +56,10 @@ function cleanRow(raw, kind) { try { if (!isObj(raw)) return null; const out = s
   out.alerts_enabled = raw.alerts_enabled === false ? false : true;
   out.amount = safeNum(raw.amount); out.currency = safeStr(raw.currency, 10);
   out.status = safeStr(raw.status, 50); out.is_seller = raw.is_seller === true;
+  out.conversation_id = safeId(raw.conversation_id);
+  out.counter_rounds = Math.max(0, Math.min(100, Math.floor(safeNum(raw.counter_rounds))));
+  out.max_counter_rounds = Math.max(0, Math.min(100, Math.floor(safeNum(raw.max_counter_rounds))));
+  out.reserve_until = safeNum(raw.reserve_until) || null;
   out.expires_at = safeDateTime(raw.expires_at);
   return out; } catch (_) { return null; } }
 function cleanRows(raw, kind) { const out = [], seen = new Set(); const arr = Array.isArray(raw) ? raw : (isObj(raw) && Array.isArray(raw.items) ? raw.items : []); for (const r of arr.slice(0, 500)) { const c = cleanRow(r, kind); if (c && c.id && !seen.has(c.id)) { seen.add(c.id); out.push(c); } } return out; }
@@ -181,7 +185,7 @@ export default function AccountCollectionPage() {
     catch (e) { setError(safeErrDetail(e, t("تعذر تنفيذ الإجراء"))); }
     finally { performingRef.current.delete(actionId); setActionBusy(""); }
   };
-  const decide = (offer, action) => { const offerId = safeId(offer?.id); if (!offerId || !["accept", "reject", "counter"].includes(action)) return undefined;
+  const decide = (offer, action) => { const offerId = safeId(offer?.id); if (!offerId || !["accept", "reject", "counter", "withdraw"].includes(action)) return undefined;
     return perform(`${offerId}-${action}`, async () => {
     let counter_amount;
     if (action === "counter") {
@@ -190,7 +194,16 @@ export default function AccountCollectionPage() {
       counter_amount = /^\d+(\.\d+)?$/.test(proposedStr) ? Number(proposedStr) : NaN;
       if (!Number.isFinite(counter_amount) || counter_amount <= 0 || counter_amount > 1e15) throw new Error(t("قيمة العرض غير صالحة"));
     }
-    await api.patch(`/listing-offers/${offerId}`, { action, counter_amount, client_action_id: randomKey() });
+    const asking = safeNum(offer?.listing?.price);
+    const confirmFlags = {};
+    if (action === "counter" && asking > 0 && counter_amount > asking) {
+      if (!await confirmDialog(t("عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟"))) return;
+      confirmFlags.confirm_above_asking = true;
+    } else if (action === "counter" && asking > 0 && counter_amount * 4 < asking) {
+      if (!await confirmDialog(t("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"))) return;
+      confirmFlags.confirm_far_below_asking = true;
+    }
+    await api.patch(`/listing-offers/${offerId}`, { action, counter_amount, client_action_id: randomKey(), ...confirmFlags });
   }, load); };
   // Zero-result demand capture: /saved-searches?q=... offers a
   // one-tap alert for exactly those words (country-scoped).
@@ -268,8 +281,9 @@ function OfferRow({ offer: rawOffer, Action, decide, t }) {
   const offer = cleanRow(rawOffer, "offers") || { id: "", listing_id: null, amount: 0, currency: "", status: "", is_seller: false, expires_at: "", listing: null };
   const sellerPending = offer.is_seller && offer.status === "pending";
   const buyerCountered = !offer.is_seller && offer.status === "countered";
-  const label = offer.status === "accepted" ? t("مقبول") : offer.status === "rejected" ? t("مرفوض") : offer.status === "expired" ? t("منتهي") : offer.status === "countered" ? t("عرض مضاد") : t("قيد المراجعة");
-  return <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"><div className="flex items-center justify-between gap-3"><Link to={offer.listing_id ? `/listing/${offer.listing_id}` : "#"} className="min-w-0 flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center"><Tag className="w-5 h-5" /></div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{safeStr(offer.listing?.title, 500) || t("إعلان غير متاح")}</p><p className="text-xs text-[var(--text-muted)]">{offer.is_seller ? t("عرض وارد") : t("عرضي")} · {safeNum(offer.amount).toLocaleString()} {safeStr(offer.currency, 10)}</p></div></Link><span className="text-xs rounded-full px-2 py-1 bg-[var(--surface-elevated)] text-[var(--text-muted)] font-arabic font-bold">{label}</span></div>{offer.expires_at && !["accepted", "rejected", "expired"].includes(offer.status) && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300 font-arabic-body">{t("ينتهي")}: {new Date(safeDateTime(offer.expires_at)).toLocaleString()}</p>}{(sellerPending || buyerCountered) && <div className="mt-3 flex flex-wrap gap-2">{sellerPending && <Action id={`${offer.id}-counter`} onClick={() => decide(offer, "counter")}><RotateCcw className="w-3.5 h-3.5" />{t("عرض مضاد")}</Action>}<Action id={`${offer.id}-accept`} onClick={() => decide(offer, "accept")}><Check className="w-3.5 h-3.5" />{t("قبول")}</Action><Action id={`${offer.id}-reject`} danger onClick={() => decide(offer, "reject")}><X className="w-3.5 h-3.5" />{t("رفض")}</Action></div>}</div>;
+  const buyerOpen = !offer.is_seller && ["pending", "countered"].includes(offer.status);
+  const label = offer.status === "accepted" ? t("مقبول") : offer.status === "rejected" ? t("مرفوض") : offer.status === "expired" ? t("منتهي") : offer.status === "countered" ? t("عرض مضاد") : offer.status === "withdrawn" ? t("مسحوب") : offer.status === "superseded" ? t("أُغلق لقبول عرض آخر") : t("قيد المراجعة");
+  return <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"><div className="flex items-center justify-between gap-3"><Link to={offer.listing_id ? `/listing/${offer.listing_id}` : "#"} className="min-w-0 flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center"><Tag className="w-5 h-5" /></div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{safeStr(offer.listing?.title, 500) || t("إعلان غير متاح")}</p><p className="text-xs text-[var(--text-muted)]">{offer.is_seller ? t("عرض وارد") : t("عرضي")} · {safeNum(offer.amount).toLocaleString()} {safeStr(offer.currency, 10)}{offer.counter_rounds > 0 ? ` · ${t("جولات التفاوض")}: ${offer.counter_rounds}/${offer.max_counter_rounds || offer.counter_rounds}` : ""}</p></div></Link><span className="text-xs rounded-full px-2 py-1 bg-[var(--surface-elevated)] text-[var(--text-muted)] font-arabic font-bold">{label}</span></div>{offer.expires_at && ["pending", "countered"].includes(offer.status) && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300 font-arabic-body">{t("ينتهي")}: {new Date(safeDateTime(offer.expires_at)).toLocaleString()}</p>}{offer.status === "accepted" && offer.reserve_until && <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-300 font-arabic-body">{t("محجوز مؤقتًا حتى")}: {new Date(offer.reserve_until).toLocaleString()}</p>}{(sellerPending || buyerCountered || buyerOpen || (offer.status === "accepted" && offer.conversation_id)) && <div className="mt-3 flex flex-wrap gap-2">{(sellerPending || buyerCountered) && <Action id={`${offer.id}-counter`} onClick={() => decide(offer, "counter")}><RotateCcw className="w-3.5 h-3.5" />{t("عرض مضاد")}</Action>}{(sellerPending || buyerCountered) && <Action id={`${offer.id}-accept`} onClick={() => decide(offer, "accept")}><Check className="w-3.5 h-3.5" />{t("قبول")}</Action>}{(sellerPending || buyerCountered) && <Action id={`${offer.id}-reject`} danger onClick={() => decide(offer, "reject")}><X className="w-3.5 h-3.5" />{t("رفض")}</Action>}{buyerOpen && <Action id={`${offer.id}-withdraw`} danger onClick={() => decide(offer, "withdraw")}><X className="w-3.5 h-3.5" />{t("سحب العرض")}</Action>}{offer.status === "accepted" && offer.conversation_id && <Link to={`/chat?convo=${encodeURIComponent(offer.conversation_id)}`} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)]">{t("فتح المحادثة")}</Link>}</div>}</div>;
 }
 
 function Following({ data, country: rawCountry, Action, perform, t, reload }) {
