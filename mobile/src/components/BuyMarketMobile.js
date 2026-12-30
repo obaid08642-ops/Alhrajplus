@@ -41,7 +41,7 @@ export default function BuyMarketMobile({ navigation }) { const { palette } = us
     const openRespond = async (id) => {
         setOpenId(id); setMessage(""); setAttachId(null);
         try {
-            const { data } = await api.get("/listings/mine", {
+            const { data } = await api.get("/listings/me/mine", {
                 params: { country_code: country, limit: 20 },
             });
             const items = Array.isArray(data) ? data : (data?.items || []);

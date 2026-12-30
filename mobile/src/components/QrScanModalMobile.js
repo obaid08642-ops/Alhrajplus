@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Modal, StyleSheet } from "react-native";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -173,8 +173,13 @@ export default function QrScanModalMobile(props = {}) { const { palette } = useT
     const onCode = field(props, "onCode");
     const onClose = field(props, "onClose");
     const t = safeT(useI18n, 500);
-    if (!qrScanVisibleOf(visible)) return null;
+    // Hook before the conditional return (S27): useRef after
+    // `if (!visible) return null` changed hook count on open and
+    // crashed. Reset the double-tap guard on each open instead.
     const closeRef = useRef(false);
+    const isVisible = qrScanVisibleOf(visible);
+    useEffect(() => { if (isVisible) closeRef.current = false; }, [isVisible]);
+    if (!isVisible) return null;
     const safeClose = () => {
         if (closeRef.current) return; // double-tap guard
         closeRef.current = true;

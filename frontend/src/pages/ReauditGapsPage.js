@@ -293,7 +293,7 @@ export default function ReauditGapsPage() {
                         </label>
                         <button type="button" className={btnCls} data-testid="bulk-import-template"
                             onClick={() => {
-                                const tpl = "external_id,title,description,price,category,subcategory,city,district,images\nSKU-1,عنوان الإعلان,وصف تفصيلي,1000,cars,,cairo,,\"https://example.com/1.jpg|https://example.com/2.jpg\"\n";
+                                const tpl = "external_id,title,description,price,category,subcategory,city,district,images\nSKU-1,عنوان الإعلان,وصف تفصيلي,1000,cars,,cairo,,\"https://example.com/1.jpg|https://example.com/2.jpg\"\n"; // i18n-data: label/sample translated at render
                                 const a = document.createElement("a");
                                 a.href = URL.createObjectURL(new Blob([tpl], { type: "text/csv" }));
                                 a.download = "shaary-import-template.csv"; a.click();

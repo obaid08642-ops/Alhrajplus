@@ -119,3 +119,13 @@ appId: com.harajplus.app
     text: ".*ج\\.م.*|.*EGP.*"
     optional: true
 - takeScreenshot: country-sa-search
+# Post entry under the new country is guest-gated, never a composer
+# publish path (retired groupb country/media segment, S27).
+- openLink: shaary://post
+- extendedWaitUntil:
+    visible:
+      id: "post-guest"
+    timeout: 60000
+- assertVisible:
+    id: "post-guest-login-btn"
+- takeScreenshot: country-sa-post-guest-gate

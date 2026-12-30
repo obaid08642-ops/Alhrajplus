@@ -339,7 +339,7 @@ export default function ProfilePage() {
             <div className="bg-[var(--surface)] rounded-[20px] p-5 sm:p-8 border border-[var(--border)] mb-6">
                 <div className="flex items-center gap-4">
                     {user.avatar_url ? (
-                        <img src={user.avatar_url} alt="" data-testid="profile-avatar" className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover" />
+                        <img src={user.avatar_url} alt="" loading="lazy" decoding="async" width={80} height={80} data-testid="profile-avatar" className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover" />
                     ) : (
                         <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-black text-2xl sm:text-3xl font-arabic">
                             {safeStr(user.name, 200)[0] || ""}

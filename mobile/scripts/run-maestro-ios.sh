@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Maestro iOS guest/full flows — parity mirror of run-maestro-android.sh.
-# Guest list below is the same 150 flows, same order, as the
+# Guest list below is the same 147 flows, same order, as the
 # Android runner's GUEST_FLOWS; keep the two lists in sync whenever
 # the Android guest list changes. Full suite = all flows in
 # mobile/.maestro/flows and needs E2E_* secrets (disposable staging
@@ -91,7 +91,7 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/78-guest-chat-deeplink-gate.yaml
   mobile/.maestro/flows/79-guest-ai-empty-history.yaml
   mobile/.maestro/flows/80-guest-login-fields.yaml
-  mobile/.maestro/flows/81-guest-register-phone.yaml
+  mobile/.maestro/flows/81-guest-register-referral.yaml
   mobile/.maestro/flows/82-guest-phone-verification-gate.yaml
   mobile/.maestro/flows/83-guest-forgot-fields.yaml
   mobile/.maestro/flows/84-guest-reset-fields.yaml
@@ -111,7 +111,7 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/100-guest-map-standalone-tabs.yaml
   mobile/.maestro/flows/101-guest-categories-card-tap.yaml
   mobile/.maestro/flows/102-guest-settings-language-sheet.yaml
-  mobile/.maestro/flows/103-guest-static-about-contact.yaml
+  mobile/.maestro/flows/103-guest-static-about-contact-refunds.yaml
   mobile/.maestro/flows/104-guest-static-safety-unknown.yaml
   mobile/.maestro/flows/105-guest-invalid-category-city.yaml
   mobile/.maestro/flows/106-guest-home-quick-ai.yaml

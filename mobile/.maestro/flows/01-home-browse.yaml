@@ -1,6 +1,6 @@
 appId: com.harajplus.app
 ---
-# Home: tabs, search box, dark/lang toggles, scroll feed
+# Home: tabs, search box, settings dark toggle, scroll feed
 # tags: guest
 - launchApp:
     clearState: true
@@ -18,10 +18,53 @@ appId: com.harajplus.app
     id: "tab-ProfileTab"
 - assertVisible:
     id: "tab-fab-post"
+# Dark mode lives in Settings in the current home design (TopBar has
+# brand + sign-in + search only): prove the toggle there, twice, then
+# return home before scrolling the feed.
+- openLink: shaary://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
 - tapOn:
-    id: "home-dark-toggle"
+    id: "settings-dark-toggle"
 - tapOn:
-    id: "home-dark-toggle"
+    id: "settings-dark-toggle"
+# Settings is a stack screen over Main: Back pops onto the tabs
+# (flow 154 pattern; a second conditional pop covers a nested push).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 0%, 50%
+          end: 80%, 50%
+- runFlow:
+    when:
+      visible:
+        id: "settings-screen"
+    commands:
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - pressKey: Back
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - swipe:
+                start: 0%, 50%
+                end: 80%, 50%
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 - scroll
 - scroll
 - takeScreenshot: home-browse

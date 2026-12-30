@@ -19,7 +19,6 @@ import {
 
 const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
-const hookOf = (fn) => { try { return recOf(fn()); } catch { return {}; } };
 const safeSet = (fn, v) => { try { if (typeof fn === "function") fn(v); } catch { /* degrade */ } };
 const dateTextOf = (v) => {
   if (typeof v !== "string" && typeof v !== "number") return "";
@@ -32,7 +31,7 @@ const colorOf = (palette, key, fallback) => {
 };
 
 export default function MyTrustDataPanelMobile() {
-  const i18n = hookOf(useI18n);
+  const i18n = useI18n();
   const t = (key) => {
     try {
       const fn = safeGet(i18n, "t");
@@ -40,8 +39,8 @@ export default function MyTrustDataPanelMobile() {
       return typeof r === "string" && r ? r.slice(0, 1000) : key;
     } catch { return key; }
   };
-  const user = recOf(safeGet(hookOf(useAuth), "user"));
-  const palette = recOf(safeGet(hookOf(useThemeMode), "palette"));
+  const user = recOf(safeGet(useAuth(), "user"));
+  const palette = recOf(safeGet(useThemeMode(), "palette"));
   const [trust, setTrust] = useState(null);
   const [kyc, setKyc] = useState(null);
   const [verification, setVerification] = useState(null);

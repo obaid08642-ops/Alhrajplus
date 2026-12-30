@@ -18,9 +18,10 @@ import { colors } from "../theme";
 // cost + balance before/after + feature end, confirm with a stable
 // idempotency key per attempt. No buy/top-up path; insufficient
 // balance points at the Coins (invite) screen.
-export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onDone, onOpenCoins }) { const styles = makeStyles_styles(palette);
+export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onDone, onOpenCoins }) { 
   const { t, lang } = useI18n();
   const { palette } = useThemeMode();
+  const styles = makeStyles_styles(palette);
   const locale = { ar: "ar-SA", en: "en-US", fr: "fr-FR", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD" }[lang] || "en-US";
   const num = (v) => Number(v || 0).toLocaleString(locale);
   const dateTime = (iso) => (iso

@@ -2237,7 +2237,7 @@ export default function PostListing() {
                     <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                         {form.images.map((src, i) => (
                             <div key={`${src}-${i}`} className="relative aspect-square rounded-xl overflow-hidden border border-[var(--border)]">
-                                <img src={src} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                                <img src={src} alt="" loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover" />
                                 {i === 0 && <span className="absolute bottom-1 start-1 bg-[var(--primary)] text-[var(--primary-fg)] text-[11px] font-arabic font-bold px-1.5 py-0.5 rounded-full">{tr("الغلاف")}</span>}
                                 <button type="button" data-testid={`remove-img-${i}`} onClick={() => setForm({ ...form, images: form.images.filter((_, idx) => idx !== i) })} aria-label={tr("حذف")} className="absolute top-1 end-1 w-11 h-11 bg-[var(--danger)] text-[var(--on-danger)] rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
                                 <div className="absolute bottom-1 end-1 flex gap-1">

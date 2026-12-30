@@ -127,7 +127,7 @@ export default function CountrySwitcher(props = {}) { const { palette } = useThe
                         </View>
                         <FlatList data={rows} keyExtractor={c => c.code} renderItem={({
             item
-          }) => { const { palette } = useThemeMode();
+          }) => {
             const isCur = !!cur?.code && cur.code.toUpperCase() === item.code.toUpperCase();
             return <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name_ar} accessibilityState={{ selected: isCur, disabled: picking }} disabled={picking} onPress={async () => {
               if (pickingRef.current || typeof setCountry !== "function") return;

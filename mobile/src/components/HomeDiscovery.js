@@ -38,9 +38,6 @@ export function discoveryRecordOf(v) {
 // Throwing getters / null or throwing contexts must never crash the
 // home rails: every external read degrades, text falls back to Arabic.
 const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
-const hookOf = (fn) => {
-  try { return discoveryRecordOf(fn()); } catch { return {}; }
-};
 const safeKeysLen = (o) => {
   try { return Object.keys(discoveryRecordOf(o)).length; } catch { return 0; }
 };
@@ -157,9 +154,9 @@ function SectionShell(props) {
     ? rawTestID : "home-section";
   const children = safeGet(rec, "children");
   const items = discoveryItemsOf(safeGet(state, "items"));
-  const t = safeGet(hookOf(useI18n), "t");
+  const t = safeGet(useI18n(), "t");
   const tr = (key) => discoveryTextOf(t, key);
-  const palette = discoveryRecordOf(safeGet(hookOf(useThemeMode), "palette"));
+  const palette = discoveryRecordOf(safeGet(useThemeMode(), "palette"));
   const IconComp = Icon && (typeof Icon === "function" || typeof Icon === "object") ? Icon : Film;
   const retry = discoveryRetryOf(state);
   const titleText = discoveryTitleOf(title);
@@ -213,13 +210,13 @@ function ListingRail(props) {
 }
 
 export default function HomeDiscovery() {
-  const t = safeGet(hookOf(useI18n), "t");
+  const t = safeGet(useI18n(), "t");
   const tr = (key) => discoveryTextOf(t, key);
-  const authUser = discoveryRecordOf(safeGet(hookOf(useAuth), "user"));
+  const authUser = discoveryRecordOf(safeGet(useAuth(), "user"));
   const signedIn = safeKeysLen(authUser) > 0;
-  const dataVersion = safeGet(hookOf(useCountry), "dataVersion");
-  const palette = discoveryRecordOf(safeGet(hookOf(useThemeMode), "palette"));
-  const nav = hookOf(useNavigation);
+  const dataVersion = safeGet(useCountry(), "dataVersion");
+  const palette = discoveryRecordOf(safeGet(useThemeMode(), "palette"));
+  const nav = useNavigation();
   const primary = discoveryColorOf(safeGet(colors, "primary"));
   const storiesTitle = tr("قصص حية");
   const fetchData = async (path, limit) => {

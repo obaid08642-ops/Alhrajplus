@@ -7,7 +7,12 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "test:api-contract": "node scripts/verify_api_error_contract.cjs"
+    "test:api-contract": "node scripts/verify_api_error_contract.cjs",
+    "test:contracts": "node scripts/run-mobile-contracts.cjs",
+    "test:e2e-owner-gate": "node tests/test_e2e_workflow_owner_gate.cjs",
+    "test:maestro-static": "python3 scripts/check-maestro-static.py",
+    "test:hooks": "node scripts/check-hooks-order.js",
+    "seed:e2e-staging": "node scripts/seed-e2e-staging.mjs"
   },
   "dependencies": {
     "@config-plugins/react-native-callkeep": "12.0.0",
@@ -83,5 +88,8 @@
     "@babel/core": "^7.29.6",
     "@expo/ngrok": "^4.1.3",
     "babel-preset-expo": "~54.0.0"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

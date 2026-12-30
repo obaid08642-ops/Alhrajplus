@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api from "./api";
 
+const CONSENT_KEY = "hp_analytics_consent";
 const VISITOR_KEY = "hp_visitor_id";
 const SESSION_KEY = "hp_session_id";
 const SESSION_STARTED_KEY = "hp_session_started_at";
@@ -98,7 +99,31 @@ function cleanDuration(value) {
     return Math.min(Math.floor(value), MAX_DURATION_MS);
 }
 
+// Consent gate (S25 U-068), same contract as web lib/analytics.js:
+// no event and no minted id before an explicit grant; withdrawing
+// deletes stored ids. First-party only -- no PostHog/GA/replay.
+export async function getAnalyticsConsent() {
+    try {
+        const value = await AsyncStorage.getItem(CONSENT_KEY);
+        return value === "granted" || value === "denied" ? value : null;
+    } catch (_) { return null; }
+}
+
+export async function setAnalyticsConsent(granted) {
+    try {
+        await AsyncStorage.setItem(CONSENT_KEY, granted ? "granted" : "denied");
+        if (!granted) {
+            await AsyncStorage.multiRemove(
+                [VISITOR_KEY, SESSION_KEY, SESSION_STARTED_KEY]);
+            sessionActive = false;
+        }
+    } catch (_) {}
+}
+
 export async function getAnalyticsIds() {
+    if (await getAnalyticsConsent() !== "granted") {
+        return { visitor_id: undefined, session_id: undefined };
+    }
     const [visitor_id, session_id] = await Promise.all([
         getOrCreate(VISITOR_KEY, "v"),
         getOrCreate(SESSION_KEY, "s"),
@@ -107,6 +132,7 @@ export async function getAnalyticsIds() {
 }
 
 export async function trackEvent(event, details = {}) {
+    if (await getAnalyticsConsent() !== "granted") return;
     const cleanEvent = cleanField(event);
     if (!cleanEvent) return;
     const d = cleanDetails(details);
@@ -141,6 +167,7 @@ let sessionStartedAt = 0;
 let sessionEndClaimed = false;
 
 export async function startAnalyticsSession(details = {}) {
+    if (await getAnalyticsConsent() !== "granted") return;
     const d = cleanDetails(details);
     if (sessionActive && !safeGet(d, "force")) return;
     sessionActive = true;

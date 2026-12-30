@@ -10,8 +10,8 @@
 | المتطلب | الحالة | كيف تحصل عليه |
 |---|---|---|
 | حساب Expo (مجاني) | يجب إنشاؤه | https://expo.dev/signup |
-| حساب Google Play Developer ($25 مرة واحدة) | ✅ عندك | https://play.google.com/console |
-| حساب Apple Developer ($99/سنة) | ✅ عندك | https://developer.apple.com |
+| حساب Google Play Developer ($25 مرة واحدة) | عند المالك — يُتحقق قبل التقديم | https://play.google.com/console |
+| حساب Apple Developer ($99/سنة) | عند المالك — يُتحقق قبل التقديم | https://developer.apple.com |
 | Node.js 18+ على جهازك | — | https://nodejs.org |
 | Mac أو Windows أو Linux | — | لـ iOS يفضّل Mac لكن EAS Cloud يعمل من أي نظام |
 
@@ -74,13 +74,13 @@ eas build --platform android --profile production
    - Free or paid: Free
 3. **Set up your app** (املأ هذه الأقسام):
    - **App access**: All functionality available without restrictions
-   - **Ads**: Yes, ads (يوجد Trip.com banners)
+   - **Ads**: No — لا إعلانات مدفوعة ولا بنرات طرف ثالث في التطبيق
    - **Content rating**: Complete questionnaire (Marketplace category)
    - **Target audience**: 18+
    - **Privacy policy**: `https://shaary.net/privacy`
 4. **Store listing**:
-   - Short description (80 char): `سوق رقمي ذكي - بيع، اشترِ، استأجر`
-   - Full description: انسخ من `/app/mobile/STORE_LISTING_AR.md` (سأنشئه)
+   - Short description (80 char): من `STORE_LISTING_AR.md`/`store-metadata.json`
+   - Full description: انسخ من `mobile/STORE_LISTING_AR.md`
    - App icon: 512×512 PNG (موجود في `assets/icon.png`)
    - Feature graphic: 1024×500 PNG
    - Phone screenshots: 2-8 صور (يمكن تجهيزها من تطبيقك)
@@ -88,7 +88,7 @@ eas build --platform android --profile production
    - Releases → Production → Create new release
    - Upload `.aab` من EAS
    - Release name: `1.0.0`
-   - Release notes (Arabic): `الإصدار الأول من شاري - سوق ذكي مدعوم بالذكاء الاصطناعي`
+   - Release notes (Arabic): `الإصدار الأول من شاري — إعلانات مبوبة وبيع وشراء مباشر قربك`
 6. اضغط **Review release** → **Start rollout to production**
 7. ⏳ مراجعة Google تستغرق 1-7 أيام (عادةً 2-3)
 

@@ -4,6 +4,7 @@ import { Component } from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { tr } from "./I18nContext";
 import { colors } from "./theme";
+import { captureException } from "./crashReporting";
 
 // The boundary is the last line of defence: whatever was thrown may be
 // malformed (non-Error values, object messages, throwing getters, null-
@@ -79,7 +80,9 @@ export default class ErrorBoundary extends Component {
         return { hasError: true, message: errorMessageText(err) };
     }
     componentDidCatch(err, info) {
-        // Log to console — Sentry/Bugsnag can be plugged in here later.
+        // S26 crash seam: reports only when the owner has configured
+        // a real DSN + SDK; otherwise counts as dropped, never faked.
+        try { captureException(err, { source: "error_boundary" }); } catch (_) {}
         try {
             if (typeof console !== "undefined") {
                 console.warn("[ErrorBoundary]", errorMessageText(err), cappedText(info?.componentStack, 4000));

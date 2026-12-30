@@ -3,9 +3,12 @@
 guest+auth flow testIDs exist in mobile source, login-subflow
 cold-start contract, full-suite env completeness in both runners.
 Run from repo root: python3 mobile/scripts/check-maestro-static.py
-groupb/*.yaml: appId checked (it is com.harajplus.app on main; the
-old "wrong appId" note was stale), testIDs warning-only (spec flows,
-not in any runner). Android-only Back
+Every flows/*.yaml must be wired: guest-listed in both runners,
+auth (login subflow, full suite), or the two documented full-only
+guest-tagged flows (11/14, need E2E_SELLER_ID). A flow outside
+flows/ (the retired groupb/ spec dir) is a FAILURE, not a warning:
+unwired spec flows rot silently (S27 retired all four: three were
+duplicates of 154/157/161+168, video-call was promoted to 170). Android-only Back
 (pressKey: Back / - back) in a guest flow is a FAILURE unless it sits
 inside a runFlow gated `platform: Android` (iOS has no Back key; the
 iOS branch must use edge-swipe / backdrop tap / hideKeyboard)."""
@@ -14,14 +17,37 @@ import glob, os, re, sys
 ROOT = os.getcwd()
 fail, warn = [], []
 
+# Source = mobile/src + mobile/App.js only. The old mobile/**/*.js
+# glob walked node_modules after yarn install (minutes, and foreign
+# testIDs could mask a missing app testID).
+SRC_FILES = sorted(glob.glob(os.path.join(ROOT, "mobile/src/**/*.js"), recursive=True)) \
+    + [os.path.join(ROOT, "mobile/App.js")]
 src = ""
-for p in glob.glob(os.path.join(ROOT, "mobile/**/*.js"), recursive=True):
+for p in SRC_FILES:
     src += open(p, errors="ignore").read()
 static = set(re.findall(r'testID\s*=\s*["\']([\w\-]+)["\']', src))
 static |= set(re.findall(r'testID:\s*["\']([\w\-]+)["\']', src))
 for m in re.finditer(r'testID\s*=\s*\{([^}]{0,120})\}', src):
     static |= set(re.findall(r'["\']([\w\-]{3,})["\']', m.group(1)))
 prefixes = set(re.findall(r'testID\s*=\s*\{`([\w\-]+)\$\{', src))
+# Variable-prefix testIDs: testID={`${testPrefix}-${tab.name}`} where
+# testPrefix is assigned ONLY string literals (ternary) in source.
+# Expand each literal + the literal text after the interpolation;
+# a variable with any non-literal assignment is not recognised.
+_var_lits = {}
+for _m in re.finditer(r'\bconst\s+(\w+)\s*=\s*([^;]+);', src):
+    _rhs = _m.group(2)
+    # Ternary: only the branches after the first ? must be literals;
+    # the condition may reference variables. Plain assignment: the
+    # whole RHS must be one literal.
+    _branches = _rhs.split('?', 1)[1] if '?' in _rhs else _rhs
+    _lits = re.findall(r'["\']([\w\-]+)["\']', _branches)
+    _rest = re.sub(r'["\'][\w\-]+["\']', '', _branches)
+    if _lits and not re.search(r'[\w$]', _rest):
+        _var_lits.setdefault(_m.group(1), set()).update(_lits)
+for _m in re.finditer(r'testID\s*=\s*\{`\$\{(\w+)\}([\w\-]*)\$\{', src):
+    for _lit in _var_lits.get(_m.group(1), ()):
+        prefixes.add(_lit + _m.group(2))
 # `${testID}-suffix` components (GuestGate/StateBlock/SectionShell):
 # instantiated ids are <base>-<suffix> where base is a static testID.
 suffixes = set(re.findall(r'testID=\{`\$\{testID\}-([\w\-]+)`\}', src))
@@ -88,7 +114,7 @@ def _split_top(masked):
     parts.append((start, len(masked)))
     return parts
 
-for _p in glob.glob(os.path.join(ROOT, "mobile/**/*.js"), recursive=True):
+for _p in SRC_FILES:
     _text = open(_p, errors="ignore").read()
     _masked = _mask(_text)
     _defs = []  # (helper name, definition start, params, body span)
@@ -226,9 +252,13 @@ for script in ("mobile/scripts/run-maestro-android.sh",
         fail.append(f"{script}: SUITE=full is not fail-closed on missing staging env")
 
 for p in sorted(glob.glob(os.path.join(ROOT, "mobile/.maestro/groupb/*.yaml"))):
-    if "appId: com.harajplus.app" not in open(p).read():
-        fail.append(f"groupb/{os.path.basename(p)}: appId is not com.harajplus.app")
-    warn.append(f"groupb/{os.path.basename(p)}: spec flow (testIDs unchecked), not in any runner")
+    fail.append(f"groupb/{os.path.basename(p)}: unwired spec flow outside flows/ (promote it numbered + wired, or delete it as a duplicate)")
+FULL_ONLY = {"11-seller-company-jobs.yaml", "14-kyc-seller-profile.yaml"}
+for p in sorted(glob.glob(os.path.join(ROOT, "mobile/.maestro/flows/*.yaml"))):
+    _name = os.path.basename(p)
+    if _name in android or _name in FULL_ONLY or _name in auth:
+        continue
+    fail.append(f"{_name}: flow is in no runner (not guest-listed, not auth, not full-only 11/14)")
 
 for w in warn:
     print("WARN", w)

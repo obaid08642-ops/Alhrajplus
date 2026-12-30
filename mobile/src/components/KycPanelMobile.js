@@ -41,9 +41,6 @@ export function kycRecordOf(v) {
 // Throwing getters / null or throwing contexts must never crash the
 // KYC panel: every external read degrades, text falls back to Arabic.
 const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
-const hookOf = (fn) => {
-  try { return kycRecordOf(fn()); } catch { return {}; }
-};
 const safeSet = (fn, v) => { try { if (typeof fn === "function") fn(v); } catch { /* degrade */ } };
 const safeAlert = (...args) => {
   try {
@@ -132,13 +129,14 @@ function kycColorOf(v) {
     && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : undefined;
 }
 
-export default function KycPanelMobile() { const s = makeStyles_s(palette);
-  const t = safeGet(hookOf(useI18n), "t");
+export default function KycPanelMobile() { 
+  const t = safeGet(useI18n(), "t");
   const tr = (key) => kycTextTranslateOf(t, key);
-  const user = kycRecordOf(safeGet(hookOf(useAuth), "user"));
+  const user = kycRecordOf(safeGet(useAuth(), "user"));
   let signedIn = false;
   try { signedIn = Object.keys(user).length > 0; } catch { signedIn = false; }
-  const palette = kycRecordOf(safeGet(hookOf(useThemeMode), "palette"));
+  const palette = kycRecordOf(safeGet(useThemeMode(), "palette"));
+  const s = makeStyles_s(palette);
   const [status, setStatus] = useState(null);
   const [docType, setDocType] = useState("");
   const [docNumber, setDocNumber] = useState("");
@@ -301,7 +299,7 @@ export default function KycPanelMobile() { const s = makeStyles_s(palette);
       {canSubmit ? (
         <View style={{ gap: 10, marginTop: 10 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {docTypes.map((d) => { const { palette } = useThemeMode();
+            {docTypes.map((d) => {
               const chipLabel = tr(kycDocLabelKeyOf(d));
               return (
               <TouchableOpacity key={d} disabled={!!busy} onPress={() => safeSet(setDocType, d)}

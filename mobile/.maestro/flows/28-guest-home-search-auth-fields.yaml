@@ -1,6 +1,6 @@
 appId: com.harajplus.app
 ---
-# Guest interactions round 5: home image-search entry + recommended/
+# Guest interactions round 5: home carousel/chips + recommended/
 # recent sections (data-dependent, optional, picker NOT opened),
 # search screen filter/save entries (assert only, no save as guest),
 # login/register fields visible (no submit, no credentials).
@@ -13,8 +13,9 @@ appId: com.harajplus.app
       id: "home-search-box"
     timeout: 60000
 - assertVisible:
-    id: "home-image-search-btn"
-    optional: true
+    id: "home-carousel"
+- assertVisible:
+    id: "home-chips"
 - scroll
 - assertVisible:
     id: "home-recommended"
@@ -26,8 +27,7 @@ appId: com.harajplus.app
 - openLink: shaary://search
 - waitForAnimationToEnd
 - assertVisible:
-    id: "mobile-image-search-btn"
-    optional: true
+    id: "search-filters-btn"
 - assertVisible:
     id: "search-clear-filters"
     optional: true

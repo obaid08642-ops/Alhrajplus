@@ -671,7 +671,6 @@ export function SearchPage() {
                 </div>
             ) : safeResults.length === 0 && !searchError ? (
                 <div data-testid="zero-result-recovery" className="bg-[var(--surface)] rounded-[20px] p-6 text-center border border-[var(--border)]"><EmptyState icon="search" title={t("no_results")} />
-                    <p className="text-[var(--text-muted)] font-arabic-body">{t("no_results")}</p>
                     <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{tr("جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة")}</p>
                     <div className="mt-5 flex flex-wrap justify-center gap-2">
                         {zeroResultRecovery({ query: safeQ, filters: { days: safeDaysValue, minPrice: safeMinPrice, maxPrice: safeMaxPrice, categoryKey: safeCategoryKey, subcategoryKey: safeSubcategoryKey, sellerType: safeSellerType, verifiedOnly: verifiedOnly === true, minTrust: safeMinTrust, hasRealPrice: hasRealPrice === true, photoOnly: photoOnly === true, hasVideo: hasVideo === true, minRating: safeMinRating, locationFilter: safeLocationFilter, cfFilters: safeCfFilters } }).map((action) => {

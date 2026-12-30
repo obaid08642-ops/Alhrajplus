@@ -12,25 +12,27 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- assertVisible:
-    id: "home-lang-btn"
-- assertVisible:
-    id: "home-ai-assistant"
-    optional: true
-# Language button opens a modal sheet (HomeScreen.js setLangOpen),
-# it does not toggle: assert options render, close with Back (same
-# pattern as flow 44). Tapping the button again behind the modal
-# left the sheet open and home-search-box never reappeared (#169).
-- tapOn:
-    id: "home-lang-btn"
+# Language lives in Settings in the current home design: open the
+# settings language sheet, assert options render, close it, return.
+- openLink: shaary://settings
 - extendedWaitUntil:
     visible:
-      id: "home-lang-opt-ar"
+      id: "settings-screen"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "mobile-lang-switcher"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- tapOn:
+    id: "mobile-lang-switcher"
+- extendedWaitUntil:
+    visible:
+      id: "lang-opt-ar"
     timeout: 60000
 - assertVisible:
-    id: "home-lang-opt-en"
-# Android hardware Back does not exist on iOS: keep it Android-only,
-# use the iOS equivalent (edge-swipe back / backdrop tap / hide keyboard).
+    id: "lang-opt-en"
 - runFlow:
     when:
       platform: Android
@@ -42,6 +44,41 @@ appId: com.harajplus.app
     commands:
       - tapOn:
           point: 50%, 10%
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+# Settings is a stack screen over Main: Back pops onto the tabs
+# (flow 154 pattern; a second conditional pop covers a nested push).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 0%, 50%
+          end: 80%, 50%
+- runFlow:
+    when:
+      visible:
+        id: "settings-screen"
+    commands:
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - pressKey: Back
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - swipe:
+                start: 0%, 50%
+                end: 80%, 50%
 - extendedWaitUntil:
     visible:
       id: "home-search-box"
@@ -139,7 +176,7 @@ appId: com.harajplus.app
 # so prove the listing itself loaded: loading gone, no error state.
 - extendedWaitUntil:
     notVisible:
-      id: "listing-detail-loading"
+      id: "listing-detail-loading-skeleton"
     timeout: 60000
 - assertNotVisible:
     id: "listing-detail-error"
