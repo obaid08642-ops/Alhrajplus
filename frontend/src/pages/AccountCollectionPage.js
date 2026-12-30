@@ -232,7 +232,7 @@ export default function AccountCollectionPage() {
     {config.key === "mine" && <MyTrustPanel t={t} />}
     {config.key === "mine" && (
       <div data-testid="mine-lifecycle-tabs" className="flex gap-2 mb-4">
-        {[["live", "إعلاناتي"], ["archived", "الأرشيف"], ["deleted", "المحذوفة"]].map(([key, label]) => (
+        {[["live", "إعلاناتي"], ["archived", "الأرشيف"], ["deleted", "المحذوفة"]].map /* i18n-data: label keys, translated at render via t() */(([key, label]) => (
           <button key={key} data-testid={`mine-tab-${key}`} onClick={() => setMineView(key)}
             className={`rounded-full px-4 py-2 text-xs font-arabic font-bold ${mineView === key ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "bg-[var(--surface)] border border-[var(--border)] text-[var(--text)]"}`}>
             {t(label)}

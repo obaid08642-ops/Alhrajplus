@@ -235,6 +235,7 @@ function Navigation() {
                 },
                 ListingDetail: "listing/:id",
                 SellerProfile: "seller/:sellerId",
+                Storefront: "store/:storeSlug",
                 Company: "company/:employerId",
                 MyApplications: "my-applications",
                 Chat: "chat-thread/:to?",
@@ -357,6 +358,7 @@ function Navigation() {
                 <Stack.Screen name="MfaSecurity" getComponent={getMfaSecurityScreen} options={{ title: t("التحقق بخطوتين") }} />
                 <Stack.Screen name="StaticPage" getComponent={getStaticPageScreen} options={{ title: "" }} />
                 <Stack.Screen name="SellerProfile" getComponent={getSellerProfileScreen} options={{ title: t("الملف الشخصي للبائع") }} />
+                <Stack.Screen name="Storefront" getComponent={getSellerProfileScreen} options={{ title: t("الملف الشخصي للبائع") }} />
                 <Stack.Screen name="Offers" getComponent={getOffersScreen} options={{ title: t("العروض والمفاوضات") }} />
                 <Stack.Screen name="PhoneVerification" getComponent={getPhoneVerificationScreen} options={{ title: t("توثيق رقم الهاتف") }} />
                 <Stack.Screen name="Map" getComponent={getMapScreen} options={{ title: t("الخريطة") }} />

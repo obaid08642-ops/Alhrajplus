@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3, UserPlus, UserCheck } from "lucide-react";
+import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3, UserPlus, UserCheck, Share2 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
@@ -87,7 +88,10 @@ function cleanItems(raw) {
 }
 
 export default function SellerStorefrontPage() {
-    const { sellerId } = useParams();
+    const params = useParams();
+    const storeSlug = params.storeSlug || "";
+    const [resolvedId, setResolvedId] = useState(params.sellerId || "");
+    const sellerId = resolvedId;
     const { user } = useAuth();
     const [ratings, setRatings] = useState([]);
     const [ratingAgg, setRatingAgg] = useState({ count: 0, average: null });
@@ -106,7 +110,16 @@ export default function SellerStorefrontPage() {
     const [following, setFollowing] = useState(false);
     const [followBusy, setFollowBusy] = useState(false);
     const sellerRef = useRef(null);
+    useEffect(() => {
+        if (!storeSlug) return undefined;
+        let active = true;
+        api.get(`/stores/${encodeURIComponent(storeSlug)}`)
+            .then(({ data }) => { if (active && data?.seller_id) setResolvedId(String(data.seller_id)); })
+            .catch(() => { if (active) { setLoadError("not_found"); setLoading(false); } });
+        return () => { active = false; };
+    }, [storeSlug]);
     const load = useCallback(() => {
+        if (!sellerId) return () => {};
         let active = true;
         sellerRef.current = sellerId;
         const encId = encodeURIComponent(safeStr(String(sellerId ?? ""), 128));
@@ -191,8 +204,25 @@ export default function SellerStorefrontPage() {
     return (
         <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5" data-testid="seller-storefront-page">
             <PageSEO title={title} description={seller.store_description || seller.bio || tr("إعلانات البائع على شاري — بيع وشراء مباشر بدون وسيط")}
-                path={`/seller/${encodeURIComponent(safeStr(String(sellerId ?? ""), 128))}`}
-                image={seller.store_cover || seller.avatar_url} />
+                path={seller.store_slug && seller.country_code
+                    ? `/${seller.country_code.toLowerCase()}/store/${encodeURIComponent(seller.store_slug)}`
+                    : `/seller/${encodeURIComponent(safeStr(String(sellerId ?? ""), 128))}`}
+                image={seller.store_cover || seller.avatar_url}
+                jsonLd={{
+                    "@context": "https://schema.org",
+                    "@type": "Store",
+                    name: title,
+                    description: seller.store_description || seller.bio || undefined,
+                    image: seller.store_cover || seller.store_logo || seller.avatar_url || undefined,
+                    url: typeof window !== "undefined" ? window.location.href : undefined,
+                    ...(seller.rating_avg != null && seller.rating_count > 0 ? {
+                        aggregateRating: {
+                            "@type": "AggregateRating",
+                            ratingValue: seller.rating_avg,
+                            reviewCount: seller.rating_count,
+                        },
+                    } : {}),
+                }} />
             <div className="relative overflow-hidden rounded-[2rem] border border-[var(--border)] bg-[var(--surface)] shadow-xl">
                 <div className="h-36 sm:h-52 bg-gradient-to-br from-[#102b3f] via-[#19556d] to-[var(--primary)]">
                     {seller.store_cover && <img src={optimizeImage(seller.store_cover, { w: 1024 })} srcSet={buildSrcSet(seller.store_cover, [480, 768, 1024, 1280])} sizes="100vw" alt={title || ""} loading="eager" fetchPriority="high" decoding="async" width={1024} height={208} className="w-full h-full object-cover opacity-70" />}
@@ -230,6 +260,24 @@ export default function SellerStorefrontPage() {
             </div>
             <BlockStatusBanner userId={seller.id} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={total || items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers ?? "—"} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg ?? "—"} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
+            <section data-testid="store-share" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 flex flex-wrap items-center gap-4">
+                <div className="bg-white p-2 rounded-2xl">
+                    <QRCodeSVG value={typeof window !== "undefined" ? window.location.href : ""} size={104} />
+                </div>
+                <div className="space-y-2">
+                    <p className="font-arabic font-black text-[var(--text)]">{tr("شارك المتجر")}</p>
+                    {seller.store_slug && <p className="text-xs font-latin text-[var(--text-muted)]" dir="ltr">/{seller.country_code?.toLowerCase()}/store/{seller.store_slug}</p>}
+                    <button type="button" data-testid="store-share-btn"
+                        onClick={() => {
+                            const url = window.location.href;
+                            if (navigator.share) navigator.share({ title, url }).catch(() => {});
+                            else if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+                        }}
+                        className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
+                        <Share2 className="w-4 h-4" />{tr("مشاركة / نسخ الرابط")}
+                    </button>
+                </div>
+            </section>
             <section data-testid="seller-ratings" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("التقييمات")}{ratingAgg.average !== null && <span className="text-sm font-latin"> {ratingAgg.average} ({ratingAgg.count})</span>}</h2>
                 {ratings.length === 0
