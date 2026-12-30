@@ -4,9 +4,8 @@ import { View, Text, ScrollView, TouchableOpacity, FlatList, Image, StyleSheet, 
 import { LinearGradient } from "expo-linear-gradient";
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Plus, Sparkles, ChevronDown, Search as SearchIcon, Flame, Gavel, Film, MapPin, MapPinned, Bot, Globe, Moon, Sun, Camera } from "lucide-react-native";
-import { Modal, Alert } from "react-native";
-import * as ImagePicker from "expo-image-picker";
+import { Plus, Sparkles, ChevronDown, Search as SearchIcon, Flame, Gavel, Film, MapPin, MapPinned, Bot, Globe, Moon, Sun } from "lucide-react-native";
+import { Modal } from "react-native";
 import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
@@ -283,9 +282,7 @@ function TopBar(props) {
   const isDark = field(theme, "isDark") === true;
   const toggleDarkMode = field(theme, "toggle");
   const [langOpen, setLangOpen] = useState(false);
-  const [imgSearchBusy, setImgSearchBusy] = useState(false);
   const aliveRef = useRef(true);
-  const imgBusyRef = useRef(false);
   const toggleRef = useRef(0);
   const navRef = useRef(0);
   useEffect(() => () => { aliveRef.current = false; }, []);
@@ -301,71 +298,6 @@ function TopBar(props) {
     toggleRef.current = now;
     try { if (typeof toggleDarkMode === "function") await toggleDarkMode(); } catch (_) {}
   };
-  // Image-search: pick or capture an image → send base64 to /ai/image-search →
-  // navigate to Search with the returned Arabic query. Mirrors web TopBar.
-  const startImageSearch = useCallback(async () => {
-    if (imgBusyRef.current) return; // double-tap image-search guard
-    try {
-      Alert.alert(
-        t("بحث بالصورة"),
-        t("اختر مصدر الصورة"),
-        [
-          {
-            text: t("الكاميرا"),
-            onPress: async () => {
-              try {
-              const perm = plainCopyOf(await ImagePicker.requestCameraPermissionsAsync());
-              if (field(perm, "granted") !== true) { Alert.alert(t("تنبيه"), t("يلزم إذن الكاميرا")); return; }
-              const res = await ImagePicker.launchCameraAsync({
-                mediaTypes: ImagePicker.MediaTypeOptions.Images,
-                quality: 0.7,
-                base64: true,
-              });
-              await processImageSearch(res);
-              } catch (_) {}
-            },
-          },
-          {
-            text: t("المعرض"),
-            onPress: async () => {
-              try {
-              const res = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ImagePicker.MediaTypeOptions.Images,
-                quality: 0.7,
-                base64: true,
-              });
-              await processImageSearch(res);
-              } catch (_) {}
-            },
-          },
-          { text: t("إلغاء"), style: "cancel" },
-        ],
-        { cancelable: true }
-      );
-    } catch (_) {}
-    async function processImageSearch(res) {
-      const result = plainCopyOf(res);
-      const assets = Array.isArray(field(result, "assets")) ? field(result, "assets") : [];
-      if (field(result, "canceled") === true || !assets.length) return;
-      const asset = plainCopyOf(assets[0]);
-      const b64 = textOf(field(asset, "base64"), 12000000);
-      if (!b64) { Alert.alert(t("خطأ"), t("تعذر قراءة الصورة")); return; }
-      if (imgBusyRef.current) return;
-      imgBusyRef.current = true;
-      if (aliveRef.current) setImgSearchBusy(true);
-      try {
-        const response = await api.post("/ai/image-search", { image_base64: b64 });
-        const q = textOf(field(field(response, "data"), "query"), 500).trim();
-        if (!q) { Alert.alert(t("تنبيه"), t("لم نتمكن من فهم الصورة. حاول بصورة أوضح.")); return; }
-        navigateOf(nav, "Search", { q });
-      } catch (e) {
-        Alert.alert(t("خطأ"), t("خطأ في البحث بالصورة"));
-      } finally {
-        imgBusyRef.current = false;
-        if (aliveRef.current) setImgSearchBusy(false);
-      }
-    }
-  }, [nav, t]);
   const LANG_LABELS = {
     auto: "تلقائي حسب الجهاز", ar: "العربية 🇸🇦", en: "English 🇬🇧", hi: "हिन्दी 🇮🇳",
     ur: "اردو 🇵🇰", bn: "বাংলা 🇧🇩", fr: "Français 🇫🇷"
@@ -395,21 +327,6 @@ function TopBar(props) {
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("ابحث... (AI)")} onPress={() => go("Search")} style={styles.searchBox} testID="home-search-box">
                 <SearchIcon size={16} color={safeColors.primaryHover} />
                 <Text style={styles.searchPh} numberOfLines={1}>{t("ابحث... (AI)")}</Text>
-                {/* Image search — parity with web /api/ai/image-search */}
-                <TouchableOpacity
-                  onPress={(e) => { try { const stop = field(e, "stopPropagation"); if (typeof stop === "function") stop.call(e); } catch (_) {} startImageSearch(); }}
-                  hitSlop={8}
-                  disabled={imgSearchBusy}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: imgSearchBusy, busy: imgSearchBusy }}
-                  testID="home-image-search-btn"
-                  accessibilityLabel={t("بحث بالصورة")}
-                  style={{ paddingHorizontal: 4 }}
-                >
-                  {imgSearchBusy
-                    ? <ActivityIndicator size="small" color={safeColors.primaryHover} />
-                    : <Camera size={16} color={safeColors.primaryHover} strokeWidth={2.4} />}
-                </TouchableOpacity>
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مساعد ذكاء اصطناعي")} onPress={() => go("AIAssistant")} style={styles.aiPill} testID="home-ai-assistant">
                 <Bot size={16} color={safeColors.primaryHover} strokeWidth={2.5} />

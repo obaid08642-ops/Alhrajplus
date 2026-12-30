@@ -252,7 +252,8 @@ export declare function publicIdentifiers(
   stored: unknown): Record<string, unknown>;
 export declare function savedSearchMatches(
   saved: Record<string, unknown>,
-  listing: Record<string, unknown>): boolean;
+  listing: Record<string, unknown>,
+  options?: { country?: string; synonyms?: Map<string, string[]> | undefined }): boolean;
 export declare function legacyValueAliasTarget(
   fieldKey: string, value: unknown): string | boolean | null;
 export declare function isOptionLabelKey(value: unknown): boolean;

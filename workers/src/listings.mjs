@@ -149,7 +149,7 @@ function b64urlDecode(text) {
 
 export function encodeCursor(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const { kind, country, sig, key, id, sort, boost } = input;
+  const { kind, country, sig, key, id, sort, boost, fq } = input;
   for (const v of [kind, country, sig]) {
     if (typeof v !== 'string' || v.length === 0 || v.length > 64) return null;
   }
@@ -159,7 +159,14 @@ export function encodeCursor(input) {
   if (boost !== undefined &&
       !(typeof boost === 'number' && Number.isInteger(boost) &&
         boost >= 0 && boost <= 10)) return null;
+  // S14 fuzzy correction: the corrected query travels in the cursor so
+  // page 2+ pages the corrected result set, never the empty exact one.
+  if (fq !== undefined &&
+      !(typeof fq === 'string' && fq.length >= 1 && fq.length <= 200)) {
+    return null;
+  }
   const payload = { v: 1, kind, country, sig, key, id };
+  if (typeof fq === 'string') payload.fq = fq;
   if (typeof sort === 'number') payload.sort = sort;
   // Earned-upgrade strength is part of the keyset tuple: upgraded
   // listings rank first (transparently, with a badge) until expiry.
@@ -187,6 +194,9 @@ export function decodeCursor(raw, opts) {
   if (parsed.boost !== undefined &&
       !(typeof parsed.boost === 'number' && Number.isInteger(parsed.boost) &&
         parsed.boost >= 0 && parsed.boost <= 10)) return null;
+  if (parsed.fq !== undefined &&
+      !(typeof parsed.fq === 'string' && parsed.fq.length >= 1 &&
+        parsed.fq.length <= 200)) return null;
   return parsed;
 }
 
@@ -1769,12 +1779,94 @@ function customValueMatches(wanted, stored, fieldKey) {
   });
 }
 
-export function savedSearchMatches(saved, listing) {
+export function savedSearchMatches(saved, listing, options = {}) {
   if (!isPlainObject(saved) || !isPlainObject(listing)) return false;
-  if (saved.category_id && saved.category_id !== listing.category_id) {
+  const filters = plainCustomFields(saved.filters) ??
+    plainCustomFields(parseJsonObject(saved.filters_json)) ?? {};
+  // Category tree (S14): a saved parent category matches listings in
+  // any descendant; the caller passes listing.category_ids (self +
+  // ancestors, country-fenced) or category_parent_id. A saved
+  // subcategory narrows to that branch. Without ancestry data the
+  // exact-id law still applies (never widen on missing data).
+  const categoryIds = new Set(
+    (Array.isArray(listing.category_ids) ? listing.category_ids : [])
+      .filter((v) => typeof v === 'string' && v));
+  if (typeof listing.category_id === 'string') {
+    categoryIds.add(listing.category_id);
+  }
+  if (typeof listing.category_parent_id === 'string' &&
+      listing.category_parent_id) {
+    categoryIds.add(listing.category_parent_id);
+  }
+  if (saved.category_id && !categoryIds.has(saved.category_id)) {
+    return false;
+  }
+  if (filters.subcategory_id &&
+      !categoryIds.has(filters.subcategory_id)) {
     return false;
   }
   if (saved.city_id && saved.city_id !== listing.city_id) return false;
+  if (filters.region_id && filters.region_id !== listing.region_id) {
+    return false;
+  }
+  if (filters.district_id &&
+      filters.district_id !== listing.district_id) return false;
+  if (filters.location_id &&
+      ![listing.city_id, listing.district_id, listing.region_id]
+        .includes(filters.location_id)) return false;
+  // Full-filter parity (S14): every filter the clients can save is
+  // honoured at alert/run time. Listing-side facts are stamped by the
+  // caller (seller_type_basis / trust fields / media / rating); a
+  // filter whose fact is unobserved fails closed, never widens.
+  if (filters.seller_type === 'trader' || filters.seller_type === 'individual') {
+    const basis = Array.isArray(listing.seller_type_basis)
+      ? listing.seller_type_basis : null;
+    if (basis === null) return false;
+    const isTrader = basis.length > 0;
+    if (filters.seller_type === 'trader' ? !isTrader : isTrader) {
+      return false;
+    }
+  }
+  if (filters.verified_only === true &&
+      !listing.seller_licence_verified_at) return false;
+  if (filters.min_trust) {
+    const phoneProven = Boolean(listing.seller_phone_verified_at) &&
+      ['telegram_contact', 'sms_otp']
+        .includes(listing.seller_phone_proof_method);
+    if (filters.min_trust === 'contact_verified' && !phoneProven) {
+      return false;
+    }
+    if (filters.min_trust === 'established' &&
+        !(phoneProven && listing.seller_email_verified_at &&
+          typeof listing.seller_created_at === 'number' &&
+          listing.seller_created_at <= Date.now() - 90 * 86400000)) {
+      return false;
+    }
+    if (filters.min_trust === 'trusted' &&
+        !listing.seller_licence_verified_at) return false;
+  }
+  if (filters.has_real_price === true &&
+      !(typeof listing.price_minor === 'number' &&
+        listing.price_minor > 0 &&
+        ['fixed', 'negotiable'].includes(listing.price_type))) {
+    return false;
+  }
+  if (filters.photo_only === true && listing.has_photo !== true) {
+    return false;
+  }
+  if (filters.has_video === true && listing.has_video !== true) {
+    return false;
+  }
+  if (typeof filters.min_rating === 'number' &&
+      !(typeof listing.seller_rating_avg === 'number' &&
+        listing.seller_rating_avg >= filters.min_rating)) return false;
+  if (typeof filters.days === 'number') {
+    const at = typeof listing.sort_at === 'number' ? listing.sort_at
+      : typeof listing.created_at === 'number' ? listing.created_at : null;
+    if (at === null || at < Date.now() - filters.days * 86400000) {
+      return false;
+    }
+  }
   const price = listing.price_minor;
   if (saved.min_price_minor !== null &&
       saved.min_price_minor !== undefined) {
@@ -1816,13 +1908,42 @@ export function savedSearchMatches(saved, listing) {
       if (!matched) return false;
     }
   }
-  const q = typeof saved.q_norm === 'string' ? saved.q_norm.trim() : '';
+  const q = typeof saved.q_norm === 'string' && saved.q_norm.trim()
+    ? saved.q_norm.trim()
+    : (typeof saved.q === 'string' ? normalizeArabic(saved.q).trim() : '');
   if (q) {
     const haystack = typeof listing.search_text === 'string'
       ? listing.search_text : '';
-    if (!q.split(/\s+/).every((token) => haystack.includes(token))) {
-      return false;
-    }
+    // Country synonyms (S14): a saved dialect word (سياكل) alerts on
+    // the standard word (دراجة هوائية) and vice versa, using the same
+    // per-country map as live search. options.synonyms is that map;
+    // without it the built-in country groups still apply when the
+    // caller stamps options.country. Each query token needs itself or
+    // one expansion present as a whole token/phrase in the haystack.
+    const map = options && options.synonyms instanceof Map
+      ? options.synonyms : null;
+    const hayTokens = new Set(haystack.split(/\s+/).filter(Boolean));
+    const present = (term) => term.includes(' ')
+      ? (' ' + haystack + ' ').includes(' ' + term + ' ')
+      : hayTokens.has(term) ||
+        [...hayTokens].some((t) => t.startsWith(term) && term.length >= 3);
+    const tokenOk = (token) => {
+      if (present(token)) return true;
+      const expansions = new Set();
+      if (map) {
+        for (const e of map.get(token) ?? []) expansions.add(e);
+        const bare = token.startsWith('ال') && token.length > 4
+          ? token.slice(2) : null;
+        if (bare) for (const e of map.get(bare) ?? []) expansions.add(e);
+      } else if (options && typeof options.country === 'string') {
+        for (const e of expandTokenForCountry(token, options.country)) {
+          expansions.add(e);
+        }
+      }
+      return [...expansions].some((e) =>
+        typeof e === 'string' && e && present(e));
+    };
+    if (!q.split(/\s+/).every(tokenOk)) return false;
   }
   return true;
 }

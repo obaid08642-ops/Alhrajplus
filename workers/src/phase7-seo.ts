@@ -1475,7 +1475,7 @@ async function searchListings(
     .map((t) => `"${t.replace(/"/g, '')}"*`).join(' ');
   try {
     const ftsOrder = sort === 'newest'
-      ? 'bm25(listings_fts, 0, 0, 10.0, 1.0)'
+      ? 'bm25(listings_fts, 0, 0, 10.0, 1.0, 3.0)'
       : LISTING_ORDERS[sort] ?? LISTING_ORDERS.newest;
     const results = rowsOf(await db.prepare(
       `${LISTING_SQL} JOIN listings_fts ON listings_fts.listing_id = l.id ` +

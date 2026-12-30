@@ -370,3 +370,84 @@ export function expandedFtsQuery(query, options = {}) {
   if (groups.includes(null)) return null;
   return groups.join(' AND ');
 }
+
+// --- Fuzzy / did-you-mean (S14) -------------------------------------------
+// Bounded edit-distance correction for zero-result searches. The caller
+// supplies a bounded vocabulary (fts5vocab prefix range + synonym keys);
+// this module only ranks candidates. A correction is suggested only
+// after the caller verifies it returns results inside the same country,
+// so a term that exists only in another market is never leaked.
+
+/** Damerau-Levenshtein distance (adjacent transposition costs 1),
+ *  capped: returns maxDistance+1 as soon as the bound is provably
+ *  exceeded. Pure; inputs are normalized first. */
+export function editDistance(rawA, rawB, maxDistance = 2) {
+  const a = normalizeArabic(String(rawA ?? '')).trim();
+  const b = normalizeArabic(String(rawB ?? '')).trim();
+  const cap = Number.isInteger(maxDistance) && maxDistance >= 0
+    ? Math.min(maxDistance, 4) : 2;
+  if (Math.abs(a.length - b.length) > cap) return cap + 1;
+  if (a === b) return 0;
+  let prev2 = null;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && prev2 &&
+          a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        v = Math.min(v, prev2[j - 2] + 1);
+      }
+      cur.push(v);
+      if (v < rowMin) rowMin = v;
+    }
+    if (rowMin > cap) return cap + 1;
+    prev2 = prev;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Ranked correction candidates for one token from a bounded
+ *  vocabulary iterable of strings or {term, doc} rows. Short tokens
+ *  (<3) and pure numbers are never corrected (too ambiguous / model
+ *  numbers must stay exact). Distance budget: 1 for length <=5, else 2.
+ *  Ranking: distance, then document frequency, then length closeness. */
+export function fuzzyCandidates(rawToken, vocabulary, limit = 5) {
+  const token = normalizeArabic(String(rawToken ?? '')).trim();
+  if (token.length < 3 || token.length > 40 || /^\d+$/.test(token)) return [];
+  const maxDistance = token.length <= 5 ? 1 : 2;
+  const cap = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 10) : 5;
+  const seen = new Map();
+  let examined = 0;
+  for (const entry of vocabulary ?? []) {
+    if (++examined > 20000) break;
+    const term = typeof entry === 'string' ? entry
+      : entry && typeof entry === 'object' ? entry.term : null;
+    if (typeof term !== 'string') continue;
+    const clean = normalizeArabic(term).trim();
+    if (!clean || clean === token || clean.includes(' ') ||
+        clean.length < 3 || clean.length > 40 ||
+        Math.abs(clean.length - token.length) > maxDistance) continue;
+    // First letter must survive or be a transposition away: keeps
+    // corrections in the same word family (سيايرة->سيارة, ايفوم->ايفون)
+    // and never jumps to an unrelated category.
+    if (clean[0] !== token[0] &&
+        !(clean[0] === token[1] && clean[1] === token[0])) continue;
+    const distance = editDistance(token, clean, maxDistance);
+    if (distance < 1 || distance > maxDistance) continue;
+    const doc = entry && typeof entry === 'object' &&
+      typeof entry.doc === 'number' && Number.isFinite(entry.doc)
+      ? entry.doc : 0;
+    const prior = seen.get(clean);
+    if (!prior || doc > prior.doc) seen.set(clean, { term: clean, distance, doc });
+  }
+  return [...seen.values()]
+    .sort((x, y) => x.distance - y.distance || y.doc - x.doc ||
+      Math.abs(x.term.length - token.length) -
+        Math.abs(y.term.length - token.length) ||
+      x.term.localeCompare(y.term))
+    .slice(0, cap);
+}

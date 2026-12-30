@@ -15,7 +15,7 @@ export interface SynonymRow {
 }
 export interface ExpandOptions {
   country?: unknown;
-  synonyms?: SynonymMap;
+  synonyms?: SynonymMap | undefined;
   prefixLast?: boolean;
 }
 /** Minimal D1-shaped handle loadSynonymMap needs (a real D1Database
@@ -51,3 +51,11 @@ export declare function expandedFtsQuery(
   query: unknown,
   options?: ExpandOptions,
 ): string | null;
+export declare function editDistance(
+  a: unknown, b: unknown, maxDistance?: number,
+): number;
+export declare function fuzzyCandidates(
+  token: unknown,
+  vocabulary: Iterable<string | { term?: unknown; doc?: unknown }> | null | undefined,
+  limit?: number,
+): { term: string; distance: number; doc: number }[];

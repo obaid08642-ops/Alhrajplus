@@ -126,7 +126,8 @@ test('feature-flags rollout keys: meta + admin get/put, env override wins', asyn
   const meta = await call(db, '/api/meta/feature-flags?country=EG');
   assert.equal(meta.json.version, '2026.08.19.1');
   assert.deepEqual(meta.json.flags, {
-    image_search: true, voice_search: true, pwa_install: true,
+    // S14: image_search defaults off (no free provider, no promise).
+    image_search: false, voice_search: true, pwa_install: true,
     premium_navigation: false, kyc_identity_verification: false,
   });
   assert.equal(meta.json.updated_at, null);

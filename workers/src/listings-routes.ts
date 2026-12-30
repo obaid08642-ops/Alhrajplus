@@ -62,7 +62,9 @@ import {
   validateListingInput,
   type ListingDbRow,
 } from './listings.mjs';
-import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
+import {
+  expandedFtsQuery, fuzzyCandidates, loadSynonymMap,
+} from './search-expand.mjs';
 import {
   mediaPublicUrl, parseMediaKey, publicBaseUrl,
 } from './media.mjs';
@@ -79,7 +81,7 @@ import {
   parseAiModerationResult,
 } from './ai-moderation.mjs';
 import { resolveAiProviderKey } from './ai-provider.mjs';
-import { notifyPriceDrop, priceDropPct } from './price-drop-sweep.mjs';
+import { notifyPriceDrop } from './price-drop-sweep.mjs';
 import { autoApproveDecision } from './auto-approve.mjs';
 import {
   isDeterministicContentFlag, mergeStoredFlags,
@@ -179,7 +181,7 @@ export const LISTING_COLUMNS =
   'l.updated_at, l.deleted_at, l.version, l.availability_confirmed_at, ' +
   'l.boosted_until, l.boost_kind, l.boost_strength, ' +
   '(u.phone_e164 IS NOT NULL) AS seller_has_phone, u.status AS seller_status, u.deleted_at AS seller_deleted_at';
-const RANK_EXPR = 'bm25(listings_fts, 0, 0, 10.0, 1.0)';
+const RANK_EXPR = 'bm25(listings_fts, 0, 0, 10.0, 1.0, 3.0)';
 const PUBLIC_PREDICATE =
   "l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
   "AND (l.expires_at IS NULL OR l.expires_at > ?) " +
@@ -370,7 +372,7 @@ const safeEncodeCursor = (payload: Parameters<typeof encodeCursor>[0]): string |
     return typeof encoded === 'string' && encoded.length <= 1024 ? encoded : null;
   } catch { return null; }
 };
-interface SafeCursor { key: number; id: string; sort?: number; boost?: number }
+interface SafeCursor { key: number; id: string; sort?: number; boost?: number; fq?: string }
 const safeCursor = (raw: unknown): SafeCursor | null => {
   if (!isPlainObj(raw)) return null;
   const key = finiteNum(raw.key);
@@ -379,6 +381,9 @@ const safeCursor = (raw: unknown): SafeCursor | null => {
   if (raw.boost !== undefined &&
       !(typeof raw.boost === 'number' && Number.isInteger(raw.boost) &&
         raw.boost >= 0 && raw.boost <= 10)) return null;
+  if (raw.fq !== undefined &&
+      !(typeof raw.fq === 'string' && raw.fq.length >= 1 &&
+        raw.fq.length <= 200)) return null;
   return raw as unknown as SafeCursor;
 };
 
@@ -588,10 +593,11 @@ function parsePriceBound(raw: string | null): number | null | 'invalid' {
 //   newest (legacy
 //   if/elif-else behaviour). With q and no explicit sort, relevance
 //   (bm25 rank) stays the primary key as before.
-// - Earned upgrade first: a live referral-coin upgrade
-//   (boost_kind + boosted_until > now) is always the first ordering
-//   key (strength DESC), in both paging modes and relevance mode,
-//   with a visible earned-upgrade badge. Legacy markers never do.
+// - Relevance before earned featuring (S14): in relevance mode BM25
+//   ranks first and a live referral-coin upgrade (boost_kind +
+//   boosted_until > now, visible earned-upgrade badge) only breaks
+//   relevance ties. In explicit-sort/browse modes the earned upgrade
+//   still leads. Legacy markers never rank.
 // - page/skip present => offset mode (legacy parity): page is 1-indexed,
 //   skip = (page - 1) * limit and overrides an explicit skip; skip alone
 //   is clamped >= 0; limit clamps to 20 in this mode only.
@@ -872,17 +878,54 @@ async function browseListings(
     }
     cfFilters.push(...byKey.values());
   }
-  const resolveSlug = async (slug: string | null): Promise<string | null> => {
-    if (slug === null) return null;
+  // Category tree (S14): a parent category includes every descendant;
+  // category+subcategory narrows to the subcategory branch instead of
+  // the old impossible `category_id = parent AND category_id = child`
+  // zero-result trap. A subcategory outside the chosen parent, or an
+  // unknown slug/id in this country, matches nothing honestly.
+  const subcategoryIdRaw = url.searchParams.get('subcategory_id');
+  const subcategoryIdParam = subcategoryIdRaw
+    ? cleanId(subcategoryIdRaw) : null;
+  if (subcategoryIdRaw && subcategoryIdParam === null) {
+    return errorJson(400, 'filter_invalid', 'filter_invalid');
+  }
+  type CategoryRef = { id: string; parent_id: string | null };
+  const resolveCategory = async (
+    slug: string | null, id: string | null,
+  ): Promise<CategoryRef | null | ''> => {
+    if (slug === null && id === null) return null;
     try {
       const row = await db.prepare(
-        'SELECT id FROM categories WHERE country_code = ? AND slug = ? LIMIT 1',
-      ).bind(country, slug).first<{ id: string }>();
-      return row && cleanId(row.id) !== null ? row.id : '';
+        'SELECT id, parent_id FROM categories WHERE country_code = ? ' +
+        'AND (slug = ? OR id = ?) LIMIT 1',
+      ).bind(country, slug ?? '', id ?? slug ?? '')
+        .first<CategoryRef>();
+      return row && cleanId(row.id) !== null
+        ? { id: row.id,
+            parent_id: cleanId(row.parent_id) } : '';
     } catch { return ''; }
   };
-  const legacyCategoryId = await resolveSlug(categorySlug);
-  const legacySubcategoryId = await resolveSlug(subcategorySlug);
+  const categoryRef = await resolveCategory(categorySlug, categoryId);
+  const subcategoryRef = await resolveCategory(
+    subcategorySlug, subcategoryIdParam);
+  let effectiveCategoryId: string | null = null;
+  if (categoryRef === '' || subcategoryRef === '') {
+    effectiveCategoryId = '';
+  } else if (subcategoryRef !== null && categoryRef !== null) {
+    // Subcategory must sit inside the chosen parent branch.
+    let inside = subcategoryRef.id === categoryRef.id;
+    let parentId = subcategoryRef.parent_id;
+    for (let depth = 0; !inside && parentId && depth < 6; depth += 1) {
+      if (parentId === categoryRef.id) { inside = true; break; }
+      const up = await resolveCategory(null, parentId);
+      parentId = up !== null && up !== '' ? up.parent_id : null;
+    }
+    effectiveCategoryId = inside ? subcategoryRef.id : '';
+  } else if (subcategoryRef !== null) {
+    effectiveCategoryId = subcategoryRef.id;
+  } else if (categoryRef !== null) {
+    effectiveCategoryId = categoryRef.id;
+  }
   let locationOk = true;
   if (locationId !== null) {
     try {
@@ -895,15 +938,18 @@ async function browseListings(
   const trustSig = [
     verifiedOnly === true, hasRealPrice === true, photoOnly === true,
     hasVideo === true, minTrustRaw, sellerTypeRaw, days, minRating,
-    legacyCategoryId, legacySubcategoryId, locationId,
+    effectiveCategoryId, locationId,
     cfFilters.map((f) => [f.key, f.values ?? null, f.min ?? null, f.max ?? null]),
   ];
+  const synonymMap = q.trim() === '' ? null
+    : await loadSynonymMap(db, country);
   const ftsRaw: unknown = q.trim() === '' ? null
-    : expandedFtsQuery(q, { country, synonyms: await loadSynonymMap(db, country) });
+    : expandedFtsQuery(q, { country, synonyms: synonymMap ?? undefined });
   if (ftsRaw !== null && (typeof ftsRaw !== 'string' || ftsRaw.length > 8192)) {
     return internalError();
   }
-  const fts = ftsRaw as string | null;
+  let fts = ftsRaw as string | null;
+  let fuzzyQuery: string | null = null;
   const sort: BrowseSort | 'relevance' =
     explicitSort ?? (fts === null ? 'newest' : 'relevance');
   if (q.trim() !== '' && fts === null) {
@@ -943,10 +989,22 @@ async function browseListings(
   if (sort === 'fastest_response' && cursorRaw !== null) {
     return errorJson(400, 'invalid_cursor', 'invalid_cursor');
   }
+  if (cursor?.fq && fts !== null) {
+    // Page 2+ of a fuzzy-corrected search pages the corrected set.
+    const corrected: unknown = expandedFtsQuery(cursor.fq,
+      { country, synonyms: synonymMap ?? undefined });
+    if (typeof corrected !== 'string' || corrected.length > 8192) {
+      return errorJson(400, 'invalid_cursor', 'invalid_cursor');
+    }
+    fts = corrected;
+    fuzzyQuery = cursor.fq;
+  }
   const now = Date.now();
 
-  // Ordering tuple: (earned-upgrade strength DESC, primary,
-  // sort_at DESC, id). Only a live upgrade bought with referral-
+  // Ordering tuple: relevance mode (BM25, earned-upgrade strength
+  // DESC, sort_at DESC, id); other modes (earned-upgrade strength
+  // DESC, primary, sort_at DESC, id). Only a live upgrade bought
+  // with referral-
   // earned coins (boost_kind set by the spend path, boosted_until
   // in the future) ranks first, and it carries a visible
   // earned-upgrade badge (publicListing) until it expires — the
@@ -1026,7 +1084,16 @@ async function browseListings(
     binds.push(hideForViewer, country, country, hideForViewer,
       hideForViewer);
   }
-  if (categoryId) { sql += ' AND l.category_id = ?'; binds.push(categoryId); }
+  if (effectiveCategoryId !== null) {
+    if (effectiveCategoryId === '') sql += ' AND 1 = 0';
+    else {
+      sql += ' AND l.category_id IN (WITH RECURSIVE tree(id) AS ' +
+        '(SELECT ? UNION ALL SELECT c.id FROM categories c ' +
+        'JOIN tree ON c.parent_id = tree.id WHERE c.country_code = ?) ' +
+        'SELECT id FROM tree)';
+      binds.push(effectiveCategoryId, country);
+    }
+  }
   // city_id is the adm2 city on every listing (district listings carry
   // the same city_id), so a city filter matches the city and all its
   // districts. district_id/region_id narrow inside the country
@@ -1036,16 +1103,8 @@ async function browseListings(
   if (regionId) { sql += ' AND l.region_id = ?'; binds.push(regionId); }
   if (minPrice !== null) { sql += ' AND l.price_minor >= ?'; binds.push(minPrice); }
   if (maxPrice !== null) { sql += ' AND l.price_minor <= ?'; binds.push(maxPrice); }
-  // Legacy client filters (see parsing above). '' = slug/location
-  // resolved to nothing in THIS country: match nothing, honestly.
-  if (legacyCategoryId !== null) {
-    if (legacyCategoryId === '') sql += ' AND 1 = 0';
-    else { sql += ' AND l.category_id = ?'; binds.push(legacyCategoryId); }
-  }
-  if (legacySubcategoryId !== null) {
-    if (legacySubcategoryId === '') sql += ' AND 1 = 0';
-    else { sql += ' AND l.category_id = ?'; binds.push(legacySubcategoryId); }
-  }
+  // Legacy client filters (see parsing above); category tree filter
+  // is applied with the canonical filters above.
   if (locationId !== null) {
     if (!locationOk) sql += ' AND 1 = 0';
     else {
@@ -1159,9 +1218,14 @@ async function browseListings(
   if (cursor !== null) {
     // Keyset predicate over the full ordering tuple. Each fragment is
     // emitted with fresh binds in textual order.
+    // Relevance mode: BM25 first, earned upgrade tiebreak only.
+    const boostPart = { expr: boostedExpr, dir: 'DESC' as const,
+      value: cursor.boost ?? 0, exprBinds: [now] as unknown[] };
+    const primaryPart = { expr: primaryExpr, dir: primaryDir,
+      value: cursor.key, exprBinds: primaryBinds };
     const tuple: { expr: string; dir: 'ASC' | 'DESC'; value: unknown; exprBinds: unknown[] }[] = [
-      { expr: boostedExpr, dir: 'DESC', value: cursor.boost ?? 0, exprBinds: [now] },
-      { expr: primaryExpr, dir: primaryDir, value: cursor.key, exprBinds: primaryBinds },
+      ...(sort === 'relevance'
+        ? [primaryPart, boostPart] : [boostPart, primaryPart]),
       ...(hasSortAtTiebreak
         ? [{ expr: 'l.sort_at', dir: 'DESC' as const, value: cursor.sort ?? 0, exprBinds: [] as unknown[] }]
         : []),
@@ -1181,22 +1245,76 @@ async function browseListings(
     }
     sql += ` AND (${terms.join(' OR ')})`;
   }
-  sql +=
-    ` ORDER BY boost_live_strength DESC, sort_key ${primaryDir}` +
-    (hasSortAtTiebreak ? ', l.sort_at DESC' : '') +
-    `, l.id ${idDir} LIMIT ?`;
+  sql += sort === 'relevance'
+    ? ` ORDER BY sort_key ${primaryDir}, boost_live_strength DESC` +
+      ', l.sort_at DESC' + `, l.id ${idDir} LIMIT ?`
+    : ` ORDER BY boost_live_strength DESC, sort_key ${primaryDir}` +
+      (hasSortAtTiebreak ? ', l.sort_at DESC' : '') +
+      `, l.id ${idDir} LIMIT ?`;
   const fastest = sort === 'fastest_response';
   binds.push(fastest ? RESPONDER_POOL_LIMIT : limit + 1);
   if (offsetMode && !fastest) {
     sql += ' OFFSET ?';
     binds.push(skip);
   }
-  const { results } = await db.prepare(sql).bind(...binds).all<ListingJoinRow>();
+  let { results } = await db.prepare(sql).bind(...binds).all<ListingJoinRow>();
   // Defense in depth: drop any foreign/malformed row a query/cache bug
   // produced; one bad row never kills the page.
-  const scoped = safeRows<ListingJoinRow>(
-    filterCountryRows<ListingJoinRow>(safeRows(results), country))
+  const scopeRows = (rows: unknown) => safeRows<ListingJoinRow>(
+    filterCountryRows<ListingJoinRow>(safeRows(rows), country))
     .filter((row) => listingRowSane(row) && row.country_code === country);
+  let scoped = scopeRows(results);
+  // Fuzzy / did-you-mean (S14): only on a zero-result first page.
+  // Candidates come from the FTS vocabulary prefix range + country
+  // synonym keys, ranked by edit distance, and a correction is used
+  // only after the SAME country-fenced query returns rows for it --
+  // a term existing only in another market is never suggested.
+  if (fts !== null && fuzzyQuery === null && cursor === null &&
+      skip === 0 && scoped.length === 0 && q.trim() !== '') {
+    try {
+      const toks = tokenize(q).slice(0, 8);
+      const synonymKeys = synonymMap ? [...synonymMap.keys()] : [];
+      let attempts = 0;
+      outer: for (let i = 0; i < toks.length; i += 1) {
+        const token = toks[i]!;
+        if (token.length < 3 || /^\d+$/.test(token)) continue;
+        let vocab: { term: string; doc: number }[] = [];
+        try {
+          const found = await db.prepare(
+            'SELECT term, doc FROM listings_fts_vocab ' +
+            'WHERE term >= ? AND term < ? LIMIT 5000',
+          ).bind(token[0], token[0] + '\uffff')
+            .all<{ term: string; doc: number }>();
+          vocab = safeRows<{ term: string; doc: number }>(found?.results)
+            .filter((r) => typeof r.term === 'string');
+        } catch { /* pre-0059: synonym keys still correct */ }
+        const candidates = fuzzyCandidates(
+          token, [...vocab, ...synonymKeys], 3);
+        for (const candidate of candidates) {
+          if (++attempts > 6) break outer;
+          const corrected = toks.map((t, j) =>
+            j === i ? candidate.term : t).join(' ');
+          const correctedFts: unknown = expandedFtsQuery(corrected,
+            { country, synonyms: synonymMap ?? undefined });
+          if (typeof correctedFts !== 'string' ||
+              correctedFts.length > 8192) continue;
+          const ftsBindIndex = primaryBinds.length + 4;
+          if (binds[ftsBindIndex] !== fts) break outer;
+          const retryBinds = [...binds];
+          retryBinds[ftsBindIndex] = correctedFts;
+          const retry = await db.prepare(sql).bind(...retryBinds)
+            .all<ListingJoinRow>();
+          const retryScoped = scopeRows(retry?.results);
+          if (retryScoped.length > 0) {
+            results = retry.results;
+            scoped = retryScoped;
+            fuzzyQuery = corrected;
+            break outer;
+          }
+        }
+      }
+    } catch { /* fuzzy is best-effort; exact empty stays honest */ }
+  }
   let pageRows = scoped.slice(0, limit);
   let poolTotal: number | null = null;
   // Exact total without a COUNT(*) when it is provable from this page:
@@ -1230,6 +1348,7 @@ async function browseListings(
             Number.isInteger(last.boost_live_strength)
             ? Math.max(0, Math.min(10, last.boost_live_strength)) : 0,
           ...(hasSortAtTiebreak ? { sort: finiteNum(last.sort_at) ?? 0 } : {}),
+          ...(fuzzyQuery ? { fq: fuzzyQuery } : {}),
         })
       : null;
   return json(
@@ -1251,7 +1370,8 @@ async function browseListings(
       // null total = approximate/unknown, and FTS expansion here is
       // never the legacy fuzzy fallback, so fuzzy stays honestly false.
       total_approx: poolTotal === null,
-      fuzzy: false,
+      fuzzy: fuzzyQuery !== null,
+      did_you_mean: fuzzyQuery,
       page: offsetMode ? page : 1,
       next_cursor: nextCursor,
       sort,
@@ -2498,51 +2618,125 @@ export async function dispatchSavedSearchAlerts(
         return counts;
       }
     } catch { /* pre-0037: no stamp exists */ }
+    // S14 subject facts: rich index text (title/desc/meta), category
+    // ancestry (parent saved search matches child listing), location
+    // ids, seller trust/type, media and rating -- everything a saved
+    // full-filter set can test. Missing columns (pre-0059) degrade to
+    // the narrower subject, never to a wider match.
     let searchText = '';
     let listingAttrs: Record<string, unknown> = {};
+    const subject: Record<string, unknown> = { ...listing };
     try {
       const row: unknown = await db.prepare(
-        'SELECT title_norm, desc_norm, search_blob, attrs_json ' +
-        'FROM listings ' +
-        'WHERE id = ? AND country_code = ?')
+        'SELECT l.title_norm, l.desc_norm, l.search_blob, l.attrs_json, ' +
+        'l.region_id, l.district_id, l.price_type, l.sort_at, ' +
+        'l.created_at, u.profile_json AS seller_profile_json, ' +
+        'u.phone_verified_at AS seller_phone_verified_at, ' +
+        'u.phone_proof_method AS seller_phone_proof_method, ' +
+        'u.email_verified_at AS seller_email_verified_at, ' +
+        'u.licence_verified_at AS seller_licence_verified_at, ' +
+        'u.created_at AS seller_created_at, ' +
+        'EXISTS (SELECT 1 FROM media_assets ma WHERE ma.listing_id = l.id ' +
+        "AND ma.country_code = l.country_code AND ma.kind = 'image' " +
+        "AND ma.status = 'ready' AND ma.deleted_at IS NULL) AS has_photo, " +
+        'EXISTS (SELECT 1 FROM media_assets ma WHERE ma.listing_id = l.id ' +
+        "AND ma.country_code = l.country_code AND ma.kind = 'video' " +
+        "AND ma.status = 'ready' AND ma.deleted_at IS NULL) AS has_video, " +
+        '(SELECT AVG(sr.stars) FROM deal_ratings sr ' +
+        'WHERE sr.subject_id = l.seller_id ' +
+        'AND sr.country_code = l.country_code ' +
+        "AND sr.status = 'revealed') AS seller_rating_avg " +
+        'FROM listings l JOIN users u ON u.id = l.seller_id ' +
+        'WHERE l.id = ? AND l.country_code = ?')
         .bind(listing.id, listing.country_code).first();
       if (isPlainObj(row)) {
-        searchText = [row.title_norm, row.desc_norm, row.search_blob]
-          .filter((v) => typeof v === 'string').join(' ');
-        if (typeof row.attrs_json === 'string') {
-          const parsed: unknown = JSON.parse(row.attrs_json);
-          if (isPlainObj(parsed)) listingAttrs = parsed;
-        }
-      }
-    } catch {
-      const row: unknown = await db.prepare(
-        'SELECT title_norm, desc_norm, attrs_json FROM listings ' +
-        'WHERE id = ? AND country_code = ?')
-        .bind(listing.id, listing.country_code).first()
-        .catch(() => null);
-      if (isPlainObj(row)) {
-        searchText = [row.title_norm, row.desc_norm]
-          .filter((v) => typeof v === 'string').join(' ');
+        let metaNorm = '';
+        try {
+          const meta: unknown = await db.prepare(
+            'SELECT meta_norm FROM listings_fts WHERE listing_id = ? ' +
+            'AND country_code = ?')
+            .bind(listing.id, listing.country_code).first();
+          if (isPlainObj(meta) && typeof meta.meta_norm === 'string') {
+            metaNorm = meta.meta_norm;
+          }
+        } catch { /* pre-0059 FTS has no meta column */ }
+        searchText = [row.title_norm, row.desc_norm, row.search_blob,
+          metaNorm].filter((v) => typeof v === 'string').join(' ');
         if (typeof row.attrs_json === 'string') {
           try {
             const parsed: unknown = JSON.parse(row.attrs_json);
             if (isPlainObj(parsed)) listingAttrs = parsed;
           } catch { /* corrupt attrs match no custom filter */ }
         }
+        for (const key of ['region_id', 'district_id', 'price_type',
+            'sort_at', 'created_at', 'seller_phone_verified_at',
+            'seller_phone_proof_method', 'seller_email_verified_at',
+            'seller_licence_verified_at', 'seller_created_at',
+            'seller_rating_avg']) {
+          subject[key] = row[key] ?? null;
+        }
+        subject.has_photo = row.has_photo === 1;
+        subject.has_video = row.has_video === 1;
+        // Seller type basis: same law as browse/detail.
+        let storefront: Record<string, unknown> | null = null;
+        let activeCount = 0;
+        try {
+          const store: unknown = await db.prepare(
+            'SELECT store_name, store_description, store_logo, ' +
+            'store_cover, business_hours_json FROM user_storefronts ' +
+            'WHERE user_id = ? AND country_code = ? LIMIT 1')
+            .bind(listing.seller_id, listing.country_code).first();
+          if (isPlainObj(store)) storefront = store;
+          const counted: unknown = await db.prepare(
+            'SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? ' +
+            "AND country_code = ? AND status = 'active' " +
+            'AND deleted_at IS NULL ' +
+            'AND (expires_at IS NULL OR expires_at > ?)')
+            .bind(listing.seller_id, listing.country_code, Date.now())
+            .first();
+          if (isPlainObj(counted) && typeof counted.n === 'number') {
+            activeCount = counted.n;
+          }
+        } catch { /* basis degrades to declared/profile only */ }
+        subject.seller_type_basis = sellerTypeBasis(listingAttrs, {
+          profile_json: row.seller_profile_json,
+          storefront: storefront ?? undefined,
+        }, activeCount);
       }
-    }
+    } catch { /* subject stays the narrow listing shape */ }
+    subject.search_text = searchText;
+    subject.attrs = listingAttrs;
+    // Category ancestry, country-fenced, bounded depth.
+    const categoryIds: string[] = [listing.category_id];
+    try {
+      const chain = await db.prepare(
+        'WITH RECURSIVE anc(id, parent_id, depth) AS (' +
+        'SELECT id, parent_id, 0 FROM categories ' +
+        'WHERE id = ? AND country_code = ? ' +
+        'UNION ALL SELECT c.id, c.parent_id, anc.depth + 1 ' +
+        'FROM categories c JOIN anc ON c.id = anc.parent_id ' +
+        'WHERE c.country_code = ? AND anc.depth < 6) ' +
+        'SELECT id FROM anc',
+      ).bind(listing.category_id, listing.country_code,
+        listing.country_code).all<{ id: string }>();
+      for (const r of safeRows<{ id: string }>(chain?.results)) {
+        if (cleanId(r.id) !== null && !categoryIds.includes(r.id)) {
+          categoryIds.push(r.id);
+        }
+      }
+    } catch { /* exact category only */ }
+    subject.category_ids = categoryIds;
     const candidateSql = (alertsColumn: boolean,
-      customColumn: boolean) =>
+      customColumn: boolean, filtersColumn: boolean) =>
       'SELECT s.id, s.user_id, s.q_norm, s.category_id, s.city_id, ' +
       's.min_price_minor, s.max_price_minor' +
       (customColumn ? ', s.custom_fields_json' : '') +
+      (filtersColumn ? ', s.filters_json' : '') +
       ' FROM saved_searches s ' +
       'JOIN users u ON u.id = s.user_id ' +
       'WHERE s.country_code = ? AND s.user_id <> ? ' +
       'AND u.country_code = s.country_code ' +
       "AND u.status = 'active' AND u.deleted_at IS NULL " +
-      // Never alert about a listing the user hid ("not interested")
-      // or from a seller in a block relationship either direction.
       'AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
       'WHERE h.user_id = s.user_id AND h.listing_id = ? ' +
       'AND h.country_code = s.country_code) ' +
@@ -2553,38 +2747,40 @@ export async function dispatchSavedSearchAlerts(
       (alertsColumn
         ? 'AND (s.alerts_enabled IS NULL OR s.alerts_enabled <> 0) '
         : '') +
-      'AND (s.category_id IS NULL OR s.category_id = ?) ' +
+      // Parent-category saved searches match child listings (S14).
+      `AND (s.category_id IS NULL OR s.category_id IN (${
+        categoryIds.map(() => '?').join(',')})) ` +
       'ORDER BY s.created_at ASC LIMIT 5000';
+    const candidateBinds = [listing.country_code, listing.seller_id,
+      listing.id, listing.seller_id, listing.seller_id, ...categoryIds];
     let found;
     try {
-      found = await db.prepare(candidateSql(true, true))
-        .bind(listing.country_code, listing.seller_id,
-          listing.id, listing.seller_id, listing.seller_id,
-          listing.category_id).all<Record<string, unknown>>();
+      found = await db.prepare(candidateSql(true, true, true))
+        .bind(...candidateBinds).all<Record<string, unknown>>();
     } catch {
       try {
-        // Pre-0039 D1: no custom_fields store exists, so no saved
-        // search carries a custom filter to match.
-        found = await db.prepare(candidateSql(true, false))
-          .bind(listing.country_code, listing.seller_id,
-            listing.id, listing.seller_id, listing.seller_id,
-            listing.category_id).all<Record<string, unknown>>();
+        found = await db.prepare(candidateSql(true, true, false))
+          .bind(...candidateBinds).all<Record<string, unknown>>();
       } catch {
-        // Pre-0038 D1: no opt-out store exists, every saved
-        // search counts as on (backend legacy rule).
-        found = await db.prepare(candidateSql(false, false))
-          .bind(listing.country_code, listing.seller_id,
-            listing.id, listing.seller_id, listing.seller_id,
-            listing.category_id).all<Record<string, unknown>>();
+        try {
+          found = await db.prepare(candidateSql(true, false, false))
+            .bind(...candidateBinds).all<Record<string, unknown>>();
+        } catch {
+          found = await db.prepare(candidateSql(false, false, false))
+            .bind(...candidateBinds).all<Record<string, unknown>>();
+        }
       }
     }
-    const subject = { ...listing, search_text: searchText,
-      attrs: listingAttrs };
+    // Country synonyms in saved-search matching (S14), same map as
+    // live search; EG dialect never alerts in a Gulf market.
+    const synonyms = await loadSynonymMap(db, listing.country_code)
+      .catch(() => undefined);
     const matched = safeRows(found?.results)
       .filter((saved): saved is Record<string, unknown> =>
         isPlainObj(saved) &&
         cleanId(saved.id) !== null && cleanId(saved.user_id) !== null &&
-        savedSearchMatches(saved, subject));
+        savedSearchMatches(saved, subject,
+          { country: listing.country_code, synonyms }));
     counts.matched = matched.length;
     const { notifyUser } = await import('./phase6-notifications.ts');
     for (const saved of matched.slice(0, 200)) {
@@ -3724,7 +3920,9 @@ async function editListing(
       (priceType === 'fixed' || priceType === 'negotiable') &&
       typeof existing.price_minor === 'number' &&
       typeof priceMinor === 'number' &&
-      priceDropPct(existing.price_minor, priceMinor) > 0) {
+      priceMinor < existing.price_minor) {
+    // Any real drop: target alerts cross even under 1%; favoriter
+    // notices keep the >=1% law inside notifyPriceDrop.
     try {
       const { notifyUser } = await import('./phase6-notifications.ts');
       await notifyPriceDrop(actor.db,

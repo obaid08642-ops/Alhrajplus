@@ -164,11 +164,13 @@ test('price-alerts + watches lifecycle and isolation', async () => {
   res = await call(db, '/api/price-alerts', { headers: buyer });
   data = await body(res);
   assert.equal(data.length, 1);
+  // S14: target at/above current price is an any-drop alert and is
+  // stored (never a false success that silently deletes the alert).
   res = await call(db, '/api/price-alerts/lst-1', { method: 'POST',
     headers: buyer, body: JSON.stringify({ target_price: 600000 }) });
   data = await body(res);
-  assert.equal(data.triggered, true);
-  assert.equal(data.stored, false);
+  assert.equal(data.stored, true);
+  assert.equal(data.any_drop, true);
   res = await call(db, '/api/price-alerts/lst-1',
     { method: 'DELETE', headers: buyer });
   assert.equal((await body(res)).ok, true);

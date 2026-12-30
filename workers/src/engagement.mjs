@@ -418,6 +418,96 @@ export function customFieldsSignature(custom) {
   } catch { return ''; }
 }
 
+
+// S14 full saved-search filters. Every filter the web/mobile search
+// screens can set is storable; a recognized filter with a malformed
+// value is an explicit validation error, never a silent drop (the
+// old contract dropped mobile category/price/location on the floor).
+const SAVED_FILTER_ENUMS = {
+  seller_type: ['individual', 'trader'],
+  min_trust: ['contact_verified', 'established', 'trusted'],
+  sort: ['newest', 'oldest', 'price_asc', 'price_desc', 'popular',
+    'nearest', 'farthest', 'fastest_response', 'relevance'],
+};
+const SAVED_FILTER_IDS = ['subcategory_id', 'region_id', 'district_id',
+  'location_id'];
+const SAVED_FILTER_BOOLS = ['verified_only', 'has_real_price',
+  'photo_only', 'has_video'];
+export function cleanSavedSearchFilters(raw, errors) {
+  const out = {};
+  if (raw === undefined || raw === null) return out;
+  if (!isPlainObject(raw)) { errors.push('filters_invalid'); return out; }
+  for (const key of SAVED_FILTER_IDS) {
+    const v = optionalId(own(raw, key), key, errors);
+    if (v !== null) out[key] = v;
+  }
+  for (const [key, allowed] of Object.entries(SAVED_FILTER_ENUMS)) {
+    const v = own(raw, key);
+    if (v === undefined || v === null || v === '') continue;
+    if (typeof v !== 'string' || !allowed.includes(v)) {
+      errors.push(`${key}_invalid`);
+    } else if (!(key === 'sort' && v === 'newest')) out[key] = v;
+  }
+  for (const key of SAVED_FILTER_BOOLS) {
+    const v = own(raw, key);
+    if (v === undefined || v === null || v === false) continue;
+    if (v !== true) errors.push(`${key}_invalid`);
+    else out[key] = true;
+  }
+  const rating = own(raw, 'min_rating');
+  if (rating !== undefined && rating !== null && rating !== '') {
+    const n = typeof rating === 'number' ? rating
+      : typeof rating === 'string' && rating.trim() !== ''
+        ? Number(rating) : NaN;
+    if (!Number.isFinite(n) || n < 1 || n > 5) {
+      errors.push('min_rating_invalid');
+    } else out.min_rating = n;
+  }
+  const days = own(raw, 'days');
+  if (days !== undefined && days !== null && days !== '') {
+    const n = typeof days === 'number' ? days
+      : typeof days === 'string' && /^\d{1,3}$/.test(days.trim())
+        ? Number(days) : NaN;
+    if (!Number.isInteger(n) || n < 1 || n > 365) {
+      errors.push('days_invalid');
+    } else out.days = n;
+  }
+  return out;
+}
+/** Canonical filters for the dedupe signature (sorted keys). */
+export function savedFiltersSignature(filters) {
+  try {
+    if (!isPlainObject(filters)) return '';
+    const keys = Object.keys(filters).sort();
+    if (!keys.length) return '';
+    const canonical = {};
+    for (const key of keys) canonical[key] = filters[key];
+    return '|f:' + encodeURIComponent(JSON.stringify(canonical));
+  } catch { return ''; }
+}
+function legacyMajorPrice(raw, field, errors) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = typeof raw === 'number' ? raw
+    : typeof raw === 'string' && /^\d{1,12}(\.\d{1,2})?$/.test(raw.trim())
+      ? Number(raw) : NaN;
+  if (!Number.isFinite(n) || n < 0 || n > 1e10) {
+    errors.push(`${field}_invalid`);
+    return null;
+  }
+  return Math.round(n * 100);
+}
+function legacySlug(raw, field, errors) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  // Shape only -- the handler resolves country-fenced or rejects
+  // explicitly. Slugs/ids carry no spaces; a city name may.
+  if (typeof raw !== 'string' || raw.trim() === '' || raw.length > 120 ||
+      (field !== 'city' && /[\s\u0000-\u001f\u007f]/.test(raw.trim()))) {
+    errors.push(`${field}_invalid`);
+    return null;
+  }
+  return cleanDisplay(raw).trim();
+}
+
 /** Saved-search input. Country/category/city country checks happen in
  *  the handler + DB triggers; here only shape. At least one of q /
  *  category / city / price bound must be present (an empty saved search
@@ -456,13 +546,60 @@ export function validateSavedSearchInput(body) {
       own(body, 'custom_fields'), errors);
     const categoryId = optionalId(own(body, 'category_id'), 'category_id', errors);
     const cityId = optionalId(own(body, 'city_id'), 'city_id', errors);
-    const minPrice = optionalPrice(own(body, 'min_price_minor'), 'min_price_minor', errors);
-    const maxPrice = optionalPrice(own(body, 'max_price_minor'), 'max_price_minor', errors);
+    // Legacy client aliases (S14): mobile/web historically sent
+    // category/subcategory slugs, city name, location/region/district
+    // ids and major-unit min_price/max_price, all silently dropped.
+    // They are now first-class input: prices convert to minor here,
+    // slugs/names resolve country-fenced in the handler, and any
+    // unresolvable value is an explicit error there.
+    const legacy = {
+      category: legacySlug(own(body, 'category'), 'category', errors),
+      subcategory: legacySlug(own(body, 'subcategory'), 'subcategory', errors),
+      city: legacySlug(own(body, 'city'), 'city', errors),
+    };
+    const filters = cleanSavedSearchFilters(own(body, 'filters'), errors);
+    for (const key of SAVED_FILTER_IDS) {
+      const top = optionalId(own(body, key), key, errors);
+      if (top !== null) {
+        if (filters[key] !== undefined && filters[key] !== top) {
+          errors.push(`${key}_conflict`);
+        } else filters[key] = top;
+      }
+    }
+    for (const key of [...Object.keys(SAVED_FILTER_ENUMS),
+        ...SAVED_FILTER_BOOLS, 'min_rating', 'days']) {
+      if (own(body, key) !== undefined && own(body, key) !== null &&
+          own(body, key) !== '' && own(body, key) !== false) {
+        const top = cleanSavedSearchFilters({ [key]: own(body, key) }, errors);
+        if (top[key] !== undefined) {
+          if (filters[key] !== undefined && filters[key] !== top[key]) {
+            errors.push(`${key}_conflict`);
+          } else filters[key] = top[key];
+        }
+      }
+    }
+    let minPrice = optionalPrice(own(body, 'min_price_minor'), 'min_price_minor', errors);
+    let maxPrice = optionalPrice(own(body, 'max_price_minor'), 'max_price_minor', errors);
+    const legacyMin = legacyMajorPrice(own(body, 'min_price'), 'min_price', errors);
+    const legacyMax = legacyMajorPrice(own(body, 'max_price'), 'max_price', errors);
+    if (legacyMin !== null) {
+      if (minPrice !== null && minPrice !== legacyMin) {
+        errors.push('min_price_conflict');
+      } else minPrice = legacyMin;
+    }
+    if (legacyMax !== null) {
+      if (maxPrice !== null && maxPrice !== legacyMax) {
+        errors.push('max_price_conflict');
+      } else maxPrice = legacyMax;
+    }
     if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
       errors.push('price_range_invalid');
     }
     if (q === '' && categoryId === null && cityId === null &&
-        minPrice === null && maxPrice === null) {
+        minPrice === null && maxPrice === null &&
+        !legacy.category && !legacy.subcategory && !legacy.city &&
+        !Object.keys(filters).length &&
+        !Object.keys(customFields).length) {
       errors.push('search_empty');
     }
     if (errors.length > 0) return { ok: false, errors };
@@ -475,6 +612,8 @@ export function validateSavedSearchInput(body) {
       min_price_minor: minPrice,
       max_price_minor: maxPrice,
       custom_fields: customFields,
+      filters,
+      legacy,
     };
     value.signature = savedSearchSignature(value);
     return { ok: true, errors: [], value };
@@ -504,7 +643,8 @@ export function savedSearchSignature(value) {
       esc(text(own(value, 'city_id'), 128)),
       price(own(value, 'min_price_minor')),
       price(own(value, 'max_price_minor')),
-    ].join('|') + customFieldsSignature(own(value, 'custom_fields'));
+    ].join('|') + customFieldsSignature(own(value, 'custom_fields')) +
+      savedFiltersSignature(own(value, 'filters'));
   } catch { return '||||'; }
 }
 

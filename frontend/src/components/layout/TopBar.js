@@ -1,5 +1,5 @@
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Search, Globe, Moon, Sun, Mic, Camera, Clock, TrendingUp, X, Loader2, Flame, Monitor } from "lucide-react";
+import { Search, Globe, Moon, Sun, Mic, Clock, TrendingUp, X, Loader2, Flame, Monitor } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { loginUrlFor } from "@/lib/guestGate";
@@ -70,11 +70,6 @@ function normLangs(available) {
     return out;
 }
 const errText = (e, fallback) => formatAuthError(e, tr, fallback);
-const validImageFile = (file) => isRecord(file)
-    && typeof file.type === "string" && file.type.startsWith("image/")
-    && file.type !== "image/svg+xml"
-    && typeof file.size === "number" && Number.isFinite(file.size)
-    && file.size > 0 && file.size <= 8 * 1024 * 1024;
 
 export default function TopBar() {
     const { isDark, themeMode, setThemeMode } = useTheme();
@@ -90,9 +85,6 @@ export default function TopBar() {
     const [autoSugg, setAutoSugg] = useState([]);
     const [voiceStatus, setVoiceStatus] = useState("");
     const [voicePhase, setVoicePhase] = useState("idle");
-    const [imageStatus, setImageStatus] = useState("");
-    const [imagePhase, setImagePhase] = useState("idle");
-    const [imagePreview, setImagePreview] = useState("");
     const ref = useRef();
     const searchRef = useRef();
     const inputRef = useRef();
@@ -101,7 +93,6 @@ export default function TopBar() {
     const loadSeq = useRef(0);
     const submitRef = useRef(false);
     const voiceRef = useRef(false);
-    const imageSeq = useRef(0);
     const historyBusyRef = useRef(new Set());
     const clearBusyRef = useRef(false);
     const langs = normLangs(available);
@@ -225,47 +216,6 @@ export default function TopBar() {
         try { r.start(); } catch (_) { voiceRef.current = false; setVoicePhase("error"); setVoiceStatus(startError); }
     };
 
-    const startImageSearch = async (file) => {
-        if (!file) return;
-        if (!isRecord(file) || typeof file.type !== "string"
-            || !file.type.startsWith("image/") || file.type === "image/svg+xml") {
-            setImagePhase("error"); setImageStatus(tr("اختر ملف صورة صالحًا")); return;
-        }
-        if (!validImageFile(file)) { setImagePhase("error"); setImageStatus(tr("حجم الصورة كبير جدًا؛ الحد الأقصى 8MB")); return; }
-        const seq = ++imageSeq.current;
-        const readError = tr("تعذر قراءة الصورة");
-        setImagePhase("selected");
-        setImagePreview((prev) => {
-            if (prev) { try { URL.revokeObjectURL(prev); } catch (_) { /* noop */ } }
-            return URL.createObjectURL(file);
-        });
-        setImagePhase("processing");
-        setImageStatus(tr("جارٍ رفع الصورة وتحليلها..."));
-        const reader = new FileReader();
-        reader.onerror = () => { if (seq === imageSeq.current) { setImagePhase("error"); setImageStatus(readError); } };
-        reader.onload = async () => {
-            if (seq !== imageSeq.current) return;
-            try {
-                if (typeof reader.result !== "string" || !reader.result) {
-                    setImagePhase("error"); setImageStatus(readError); return;
-                }
-                const data = await api.post("/ai/image-search", { image_base64: reader.result });
-                if (seq !== imageSeq.current) return;
-                const q = normQuery(data.data?.query);
-                if (!q) { setImagePhase("error"); setImageStatus(tr("لم نتمكن من فهم الصورة؛ جرّب صورة أوضح")); return; }
-                setSearchVal(q);
-                setImagePhase("success");
-                setImageStatus(tr("تمت مطابقة الصورة؛ جاري فتح النتائج"));
-                setTimeout(() => { setImageStatus(""); nav(`/search?q=${encodeURIComponent(q)}&from=image`); }, 250);
-            } catch (e) {
-                if (seq !== imageSeq.current) return;
-                setImagePhase("error");
-                setImageStatus(errText(e, tr("تعذر تحليل الصورة؛ حاول مرة أخرى")));
-            }
-        };
-        reader.readAsDataURL(file);
-    };
-
     return (
         <header className="sticky top-0 z-40 backdrop-blur-xl bg-[var(--primary)] dark:bg-[var(--primary)] border-b border-[var(--primary-hover)]/45 dark:border-white/10 shadow-md">
             <div className="max-w-7xl mx-auto px-2 sm:px-6 py-2 flex flex-nowrap items-center gap-1.5 sm:gap-2" ref={ref} dir={rtl ? "rtl" : "ltr"}>
@@ -287,14 +237,10 @@ export default function TopBar() {
                             onKeyDown={handleSearchKey}
                             className="bg-transparent flex-1 mx-2 outline-none text-xs sm:text-sm placeholder:text-[var(--text-muted)] text-[var(--text)] font-arabic-body min-w-0"
                         />
-                        <button type="button" data-testid="voice-search-btn" onClick={startVoice} title={tr("بحث صوتي")} aria-label={tr("بحث صوتي")} className="p-2 -my-1 min-w-[48px] min-h-[48px] items-center justify-center text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors shrink-0 hidden min-[400px]:flex">
+                        {typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" data-testid="voice-search-btn" onClick={startVoice} title={tr("بحث صوتي")} aria-label={tr("بحث صوتي")} className="p-2 -my-1 min-w-[48px] min-h-[48px] items-center justify-center text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors shrink-0 hidden min-[400px]:flex">
                             <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                        </button>
-                        <label data-testid="image-search-btn" title={tr("بحث بالصورة")} aria-label={tr("بحث بالصورة")} className="p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors shrink-0 cursor-pointer hidden min-[400px]:block">
-                            <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                            <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; startImageSearch(f); }} />
-                        </label>
-                        {(voiceStatus || imageStatus) && <div className="absolute top-full mt-1 start-0 end-0 z-50 rounded-xl bg-black/85 text-white text-xs px-3 py-2 shadow-lg flex items-center gap-2" role="status" aria-live="polite">{(voicePhase === "listening" || voicePhase === "transcribing" || imagePhase === "processing") && <Loader2 className="inline-block w-3.5 h-3.5 animate-spin shrink-0" />}{imagePreview && imagePhase !== "idle" && <img src={imagePreview} alt="" width={32} height={32} decoding="async" className="w-8 h-8 rounded-md object-cover shrink-0" />}{voiceStatus || imageStatus}</div>}
+                        </button>}
+                        {voiceStatus && <div className="absolute top-full mt-1 start-0 end-0 z-50 rounded-xl bg-black/85 text-white text-xs px-3 py-2 shadow-lg flex items-center gap-2" role="status" aria-live="polite">{(voicePhase === "listening" || voicePhase === "transcribing") && <Loader2 className="inline-block w-3.5 h-3.5 animate-spin shrink-0" />}{voiceStatus}</div>}
                     </div>
 
                     {/* Suggestions dropdown */}

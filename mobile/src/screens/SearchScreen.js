@@ -2,18 +2,9 @@
 // Mirrors web /app/frontend/src/pages/SearchPage.js + filter bar from listings.
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, Alert } from "react-native";
-import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Search, X, ChevronLeft, SlidersHorizontal, Check, MapPin, Mic, Camera, Bookmark } from "lucide-react-native";
-// expo-audio v1.1+ removed the top-level `AudioModule`/`AudioRecorder`
-// named exports. Use the documented functions + grab the native AudioRecorder
-// constructor from the default-export module so `new AudioRecorder(...)`
-// still works without crashing the screen on mic-press.
-import AudioModuleDefault from "expo-audio/build/AudioModule";
-import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from "expo-audio";
-const AudioRecorder = AudioModuleDefault?.AudioRecorder;
+import { Search, X, ChevronLeft, SlidersHorizontal, Check, MapPin, Bookmark } from "lucide-react-native";
 import api from "../api";
-import { useFeatureFlags } from "../featureFlags";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { useAuth } from "../AuthContext";
@@ -132,10 +123,9 @@ export default function SearchScreen({
   const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
   const insets = { top: 0, ...recOf(useSafeAreaInsets()) }; insets.top = clampOf(insets.top, 0, 200);
   const themeCtx = recOf(useThemeMode()); const isDark = !!themeCtx.isDark; const palette = paletteOf(themeCtx.palette);
-  const featureFlags = recOf((() => { try { return useFeatureFlags(); } catch { return {}; } })());
-  const imageSearchEnabled = featureFlags.image_search !== false;
-  const voiceSearchEnabled = featureFlags.voice_search !== false;
-  
+  // S14: no image/voice promise on mobile — the server has no free
+  // provider, so no button may claim the capability.
+
   const SORT_OPTIONS = SORT_KEYS.map(o => ({
     key: o.key,
     label: t(o.labelKey)
@@ -183,9 +173,11 @@ export default function SearchScreen({
   const lastSearchParamsRef = useRef(null);
   const searchSeqRef = useRef(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [didYouMean, setDidYouMean] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [categories, setCategories] = useState([]);
-  const [filters, setFilters] = useState({
+  const [filtersState, setFilters] = useState({
     category: initialCat,
     // S5 city deep link: slug is a location node id (sa-ruh),
     // not a city name — pass it as location_id or the listings
@@ -208,90 +200,9 @@ export default function SearchScreen({
     hasVideo: false,
     minRating: ""
   });
+  const filters = filtersState;
   const debounceRef = useRef(null);
   const suggSeqRef = useRef(0);
-  const [voiceRec, setVoiceRec] = useState(null);
-  const [voiceBusy, setVoiceBusy] = useState(false);
-  const [imageBusy, setImageBusy] = useState(false);
-  const toggleVoice = async () => {
-    if (!voiceSearchEnabled || voiceBusy) return; // double-tap act guard
-    if (voiceRec) {
-      // Stop + transcribe
-      try {
-        await voiceRec.stop();
-        const uri = textOf(recOf(voiceRec).uri, 1000);
-        setVoiceRec(null);
-        if (!uri) return;
-        setVoiceBusy(true);
-        // Upload audio and send to /api/ai/transcribe
-        const fd = new FormData();
-        fd.append("audio", {
-          uri,
-          type: "audio/m4a",
-          name: `search_${Date.now()}.m4a`
-        });
-        const transcribeRes = await api.post("/ai/transcribe", fd, {
-          headers: {
-            "Content-Type": "multipart/form-data"
-          }
-        });
-        const spoken = textOf(recOf(recOf(transcribeRes).data).text, 200);
-        if (spoken) {
-          setQ(spoken);
-          runSearch(spoken);
-        }
-      } catch (e) {
-        setVoiceRec(null);
-      } finally {
-        setVoiceBusy(false);
-      }
-    } else {
-      try {
-        const perm = await requestRecordingPermissionsAsync();
-        if (!recOf(perm).granted) return;
-        await setAudioModeAsync({
-          allowsRecording: true,
-          playsInSilentMode: true
-        });
-        if (!AudioRecorder) { Alert.alert(t("خطأ"), t("ميكروفون غير متاح")); return; }
-        const rec = new AudioRecorder(RecordingPresets.HIGH_QUALITY);
-        await rec.prepareToRecordAsync();
-        rec.record();
-        setVoiceRec(rec);
-      } catch (_) {}
-    }
-  };
-
-  const searchByImage = async () => {
-    if (!imageSearchEnabled || imageBusy || voiceBusy) return;
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        base64: true,
-        quality: 0.82,
-      });
-      if (recOf(result).canceled || !arrOf(recOf(result).assets)[0]) return;
-      const asset = recOf(arrOf(recOf(result).assets)[0]);
-      if (!asset.base64) {
-        Alert.alert(t("خطأ"), t("تعذر قراءة الصورة"));
-        return;
-      }
-      setImageBusy(true);
-      const mime = ["image/jpeg","image/png","image/webp"].includes(asset.mimeType) ? asset.mimeType : "image/jpeg"; // mime whitelist
-      const payload = `data:${mime};base64,${textOf(asset.base64, 8000000)}`;
-      const res = await api.post("/ai/image-search", { image_base64: payload });
-      const query = textOf(recOf(recOf(res).data).query, 200).trim();
-      if (!query) throw new Error("empty image query");
-      setQ(query);
-      await runSearch(query);
-    } catch (e) {
-      Alert.alert(t("خطأ"), t("تعذر تحليل الصورة؛ حاول مرة أخرى"));
-    } finally {
-      setImageBusy(false);
-    }
-  };
-
   // Load categories once
   useEffect(() => {
     api.get("/meta/categories", {
@@ -321,7 +232,8 @@ export default function SearchScreen({
   }, [q]);
 
   // Build params from current state
-  const buildParams = useCallback(() => {
+  const buildParams = useCallback((filtersOverride) => {
+    const filters = recOf(filtersOverride) && Object.keys(recOf(filtersOverride)).length ? recOf(filtersOverride) : filtersState;
     // Backend caps /listings at 20/page; asking for the cap makes a
     // full page recognisable for load-more.
     const p = {
@@ -331,8 +243,9 @@ export default function SearchScreen({
     if (idOf(filters.category)) p.category = idOf(filters.category);
     if (idOf(filters.locationId)) p.location_id = idOf(filters.locationId);
     else if (textOf(filters.city, 120)) p.city = textOf(filters.city, 120);
-    if (moneyOf(filters.priceMin) != null && filters.priceMin) p.min_price = moneyOf(filters.priceMin); // finite money clamp
-    if (moneyOf(filters.priceMax) != null && filters.priceMax) p.max_price = moneyOf(filters.priceMax);
+    // Browse contract is minor units; inputs are major.
+    if (moneyOf(filters.priceMin) != null && filters.priceMin) p.min_price = Math.round(moneyOf(filters.priceMin) * 100);
+    if (moneyOf(filters.priceMax) != null && filters.priceMax) p.max_price = Math.round(moneyOf(filters.priceMax) * 100);
     if (idOf(filters.category) && idOf(filters.subcategory)) p.subcategory = idOf(filters.subcategory);
     if (idOf(filters.category)) { try { Object.assign(p, recOf(cfParams(recOf(filters.cf)))); } catch {} }
     if (SORT_KEYS.some((o) => o.key === filters.sort) && filters.sort !== "newest") p.sort = filters.sort; // sort whitelist
@@ -344,20 +257,22 @@ export default function SearchScreen({
     if (filters.hasVideo) p.has_video = true;
     if (["3","3.5","4","4.5"].includes(filters.minRating)) p.min_rating = filters.minRating;
     return p;
-  }, [q, filters]);
-  const runSearch = useCallback(async term => {
+  }, [q, filtersState]);
+  const runSearch = useCallback(async (term, filtersOverride) => {
     const query = textOf(term ?? q, 200);
     setLoading(true);
     setShowSugg(false);
     const seq = ++searchSeqRef.current;
     try {
-      const p = buildParams();
+      const p = buildParams(filtersOverride);
       if (term !== undefined) p.q = term;
       const res = await api.get("/listings", { params: p }); const data = recOf(res).data;
       if (seq !== searchSeqRef.current) return;
       const first = recOf((() => { try { return listingPageState(data); } catch { return {}; } })());
       lastSearchParamsRef.current = p;
       setResults(rowsOf(first.items));
+      setSearchError("");
+      setDidYouMean(textOf(recOf(data).did_you_mean, 200));
       setPage(1);
       setNextCursor(textOf(first.nextCursor, 500) || null);
       setHasMore(!!first.hasMore);
@@ -386,10 +301,10 @@ export default function SearchScreen({
         }
       }
     } catch (_) {
+      // Explicit error + retry (S14): never render failure as zero
+      // results, and never silently keep stale results unannounced.
       if (seq === searchSeqRef.current) {
-        setResults([]);
-        setNextCursor(null);
-        setHasMore(false);
+        setSearchError(t("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى."));
       }
     } finally {
       setLoading(false);
@@ -452,13 +367,17 @@ export default function SearchScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataVersion]);
 
-  // Re-search when filters change (skip query field updates — keypress is handled below)
+  // Re-search on ANY filter change, including clearing the last
+  // filter (stale filtered results must not survive a clear).
+  const prevFiltersKeyRef = useRef(null);
   useEffect(() => {
-    if (filters.category || filters.locationId || filters.city || filters.priceMin || filters.priceMax || cfActiveCount(filters.cf) || filters.sort !== "newest" || filters.sellerType || filters.verifiedOnly || filters.minTrust || filters.hasRealPrice || filters.photoOnly || filters.hasVideo || filters.minRating) {
-      runSearch();
-    }
+    const key = JSON.stringify(filters);
+    if (prevFiltersKeyRef.current === null) { prevFiltersKeyRef.current = key; return; }
+    if (prevFiltersKeyRef.current === key) return;
+    prevFiltersKeyRef.current = key;
+    runSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.category, filters.subcategory, filters.locationId, filters.city, filters.priceMin, filters.priceMax, JSON.stringify(filters.cf), filters.sort, filters.sellerType, filters.verifiedOnly, filters.minTrust, filters.hasRealPrice, filters.photoOnly, filters.hasVideo, filters.minRating]);
+  }, [filters]);
   const activeFiltersCount = useMemo(() => {
     let n = 0;
     if (filters.category) n++;
@@ -475,35 +394,27 @@ export default function SearchScreen({
     if (["3","3.5","4","4.5"].includes(filters.minRating)) n++;
     return n;
   }, [filters]);
-  const clearFilters = () => setFilters({
-    category: "",
-    city: "",
-    location: {},
-    locationId: null,
-    locationLabel: "",
-    priceMin: "",
-    priceMax: "",
-    subcategory: "",
-    cf: {},
-    sort: "newest",
-    sellerType: "",
-    verifiedOnly: false,
-    minTrust: "",
-    hasRealPrice: false,
-    photoOnly: false,
-    hasVideo: false,
-    minRating: ""
-  });
-  const saveSearch = () => onceAsync("save-search", async () => { // double-tap act guard
-    if (!q.trim()) {
+  const EMPTY_FILTERS = {
+    category: "", city: "", location: {}, locationId: null,
+    locationLabel: "", priceMin: "", priceMax: "", subcategory: "",
+    cf: {}, sort: "newest", sellerType: "", verifiedOnly: false,
+    minTrust: "", hasRealPrice: false, photoOnly: false,
+    hasVideo: false, minRating: ""
+  };
+  const clearFilters = () => { setFilters(EMPTY_FILTERS); runSearch(q, EMPTY_FILTERS); };
+  const saveSearch = () => onceAsync("save-search", async () => {
+    const hasFilters = activeFiltersCount > 0;
+    if (!q.trim() && !hasFilters) {
       Alert.alert(t("تنبيه"), t("اكتب عبارة بحث أولاً"));
       return;
     }
+    if (!user) { goNav(navigation, "Login"); return; }
     try {
       const locIds = recOf((() => { try { return selectionIds(recOf(filters.location)); } catch { return {}; } })());
       await api.post("/search/save", {
         q: textOf(q, 200).trim(),
         category: idOf(filters.category) || null,
+        subcategory: idOf(filters.subcategory) || null,
         country_code: idOf(country.code) || null,
         region_id: idOf(locIds.region_id) || null,
         city_id: idOf(locIds.city_id) || null,
@@ -512,6 +423,14 @@ export default function SearchScreen({
         city: textOf(locIds.city || filters.city, 120) || null,
         min_price: filters.priceMin ? moneyOf(filters.priceMin) : null,
         max_price: filters.priceMax ? moneyOf(filters.priceMax) : null,
+        seller_type: ["individual","trader"].includes(filters.sellerType) ? filters.sellerType : null,
+        verified_only: !!filters.verifiedOnly,
+        min_trust: ["contact_verified","established","trusted"].includes(filters.minTrust) ? filters.minTrust : null,
+        has_real_price: !!filters.hasRealPrice,
+        photo_only: !!filters.photoOnly,
+        has_video: !!filters.hasVideo,
+        min_rating: ["3","3.5","4","4.5"].includes(filters.minRating) ? filters.minRating : null,
+        sort: SORT_KEYS.some((o) => o.key === filters.sort) ? filters.sort : "newest",
         custom_fields: idOf(filters.category) ? recOf(filters.cf) : {}
       });
       Alert.alert(t("تم حفظ البحث. سننبهك عند ظهور نتائج جديدة."));
@@ -538,18 +457,15 @@ export default function SearchScreen({
                     {q.length > 0 ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث")} onPress={() => {
           setQ("");
           setResults([]);
+          setSearchError("");
+          setDidYouMean("");
           setNextCursor(null);
           setHasMore(false);
           lastSearchParamsRef.current = null;
           setSuggestions([]);
         }} hitSlop={6}>
                             <X size={16} color={safeColors.textMuted} />
-                        </TouchableOpacity> : voiceSearchEnabled ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث صوتي")} onPress={toggleVoice} hitSlop={6} disabled={voiceBusy}>
-                            {voiceBusy ? <ActivityIndicator size="small" color={safeColors.primary} /> : <Mic size={16} color={voiceRec ? "#EF4444" : safeColors.primary} />}
                         </TouchableOpacity> : null}
-                    {imageSearchEnabled && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث بالصورة")} onPress={searchByImage} hitSlop={6} disabled={imageBusy || voiceBusy} testID="mobile-image-search-btn">
-                        {imageBusy ? <ActivityIndicator size="small" color={safeColors.primary} /> : <Camera size={16} color={safeColors.primary} />}
-                    </TouchableOpacity>}
                 </View>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الفلاتر")} accessibilityState={{ expanded: filtersOpen }} onPress={() => setFiltersOpen(true)} style={[s.filterBtn, activeFiltersCount > 0 && s.filterBtnActive]} testID="search-filters-btn">
                     <SlidersHorizontal size={18} color={activeFiltersCount > 0 ? "#fff" : safeColors.text} />
@@ -557,7 +473,15 @@ export default function SearchScreen({
                 </TouchableOpacity>
             </View>
 
-            {(voiceBusy || imageBusy) && <View accessibilityLiveRegion="polite" style={s.aiSearchStatus}><ActivityIndicator size="small" color={safeColors.primary} /><Text style={s.aiSearchStatusText}>{imageBusy ? t("جارٍ رفع الصورة وتحليلها...") : voiceRec ? t("جارٍ الاستماع...") : t("جارٍ تحويل الصوت إلى نص...")}</Text></View>}
+            {!!searchError && <View accessibilityLiveRegion="polite" testID="search-error" style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: "#FEF2F2", borderWidth: 1, borderColor: "#FECACA", flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <Text style={{ flex: 1, color: "#991B1B", fontSize: 13, textAlign: "right" }}>{searchError}</Text>
+                    <TouchableOpacity testID="search-retry-btn" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => runSearch()} style={{ backgroundColor: "#DC2626", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
+                        <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}>{t("إعادة المحاولة")}</Text>
+                    </TouchableOpacity>
+                </View>}
+            {!!didYouMean && results.length > 0 && <TouchableOpacity testID="did-you-mean-btn" accessibilityRole="button" onPress={() => { setQ(didYouMean); runSearch(didYouMean); }} style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: "#FFFBEB", borderWidth: 1, borderColor: "#FDE68A" }}>
+                    <Text style={{ color: safeColors.text, fontSize: 13, textAlign: "right" }}>{t("هل تقصد؟")} <Text style={{ fontWeight: "900", textDecorationLine: "underline" }}>{didYouMean}</Text></Text>
+                </TouchableOpacity>}
 
             {/* Active filter chips */}
             {activeFiltersCount > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>
@@ -644,7 +568,7 @@ export default function SearchScreen({
                 </View>}
 
             {/* Results */}
-            {loading ? <View style={s.center}><ActivityIndicator color={safeColors.primary} size="large" /></View> : results.length === 0 && q ? <View style={s.empty}>
+            {loading ? <View style={s.center}><ActivityIndicator color={safeColors.primary} size="large" /></View> : results.length === 0 && q && !searchError ? <View style={s.empty}>
                     <Search size={48} color={safeColors.textMuted} style={{
         opacity: 0.5
       }} />
@@ -658,11 +582,11 @@ export default function SearchScreen({
                           : action.id === "buy_request" ? t("انشر طلب شراء")
                           : t("تصفح كل الإعلانات");
                         const onPress = () => {
-                          if (action.id === "clear_filters") { clearFilters(); runSearch(q); }
+                          if (action.id === "clear_filters") { clearFilters(); }
                           else if (action.id === "broaden") { setQ(action.query); runSearch(action.query); }
                           else if (action.id === "save_alert") { if (user) saveSearch(); else goNav(navigation, "Login"); }
                           else if (action.id === "buy_request") { if (user) goNav(navigation, "BuyRequests", { prefillTitle: action.query }); else goNav(navigation, "Login"); }
-                          else { setQ(""); clearFilters(); runSearch(""); }
+                          else { setQ(""); setFilters(EMPTY_FILTERS); runSearch("", EMPTY_FILTERS); }
                         };
                         return <TouchableOpacity key={action.id} onPress={onPress} style={s.recoveryBtn} testID={`recovery-${action.id.replace("_", "-")}`} accessibilityRole="button" accessibilityLabel={label}><Text style={s.recoveryText}>{label}</Text></TouchableOpacity>;
                       })}
@@ -712,9 +636,9 @@ export default function SearchScreen({
       }]}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} {...FLAT_PERF} />}
 
             {/* Filters Modal */}
-            <FiltersModal visible={filtersOpen} onClose={() => setFiltersOpen(false)} filters={filters} setFilters={setFilters} categories={categories} country={country} onApply={() => {
+            <FiltersModal visible={filtersOpen} onClose={() => setFiltersOpen(false)} filters={filters} setFilters={setFilters} categories={categories} country={country} onApply={(local) => {
       setFiltersOpen(false);
-      runSearch();
+      runSearch(q, local);
     }} onClear={clearFilters} />
         </View>;
 }
@@ -737,7 +661,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
   }, [visible, filters]);
   const apply = () => {
     setFilters(local);
-    onApply();
+    onApply(local);
   };
   return <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
             <View style={s.modalBg}>

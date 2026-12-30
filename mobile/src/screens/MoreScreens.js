@@ -883,7 +883,7 @@ export function SavedSearchesScreen({
     setLoading(true);
     api.get("/search/saved").then(({
       data
-    }) => setItems(rowsOf(data))).catch(() => setItems([])).finally(() => setLoading(false));
+    }) => setItems(rowsOf(Array.isArray(data) ? data : recOf(data).items))).catch(() => setItems([])).finally(() => setLoading(false));
     // Slice A: one mutes fetch drives every row's mute toggle.
     api.get("/notification-mutes").then(({ data }) => {
       const rows = rowsOf(recOf(data).items, "target_id");
@@ -926,12 +926,20 @@ export function SavedSearchesScreen({
                         <TouchableOpacity onPress={async () => { try { if (!idOf(item.id)) return; const res = await api.get(`/search/saved/${encId(item.id)}/run`); const data = recOf(recOf(res).data); goNav(navigation, "SavedSearchResults", { title: textOf(item.q, 200), items: rowsOf(data.items), total: countOf(data.total) }); } catch (_) {} }} style={{
         flex: 1
       }}>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Search size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{textOf(item.q, 200)}</Text></View>
-                            {item.category ? <Text style={{
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Search size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{textOf(item.q, 200) || t("بحث بالفلاتر")}</Text></View>
+                            {[item.category, item.subcategory, item.city,
+                              item.min_price != null || item.max_price != null
+                                ? `${item.min_price != null ? countOf(item.min_price) : 0}–${item.max_price != null ? countOf(item.max_price) : "∞"}` : "",
+                              ...Object.entries(recOf(item.filters)).filter(([, v]) => v !== false && v != null && v !== "").map(([k, v]) => `${textOf(k, 40)}: ${textOf(String(v), 60)}`)
+                            ].filter(Boolean).join(" · ") ? <Text style={{
           color: safeColors.textMuted,
           fontSize: 11,
           textAlign: "right"
-        }}>{textOf(item.category, 80)}</Text> : null}
+        }}>{[item.category, item.subcategory, item.city,
+                              item.min_price != null || item.max_price != null
+                                ? `${item.min_price != null ? countOf(item.min_price) : 0}–${item.max_price != null ? countOf(item.max_price) : "∞"}` : "",
+                              ...Object.entries(recOf(item.filters)).filter(([, v]) => v !== false && v != null && v !== "").map(([k, v]) => `${textOf(k, 40)}: ${textOf(String(v), 60)}`)
+                            ].filter(Boolean).join(" · ")}</Text> : null}
                         </TouchableOpacity>
                         <MuteButtonMobile scope="search" targetId={item.id} initialMuted={mutedSearches.has(idOf(item.id))} label={t("كتم إشعارات هذا البحث")} unlabel={t("إلغاء كتم إشعارات هذا البحث")} />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث المحفوظ")} onPress={() => del(item.id)} testID={`saved-del-${item.id}`}>
