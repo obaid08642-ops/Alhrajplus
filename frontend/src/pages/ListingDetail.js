@@ -15,7 +15,7 @@ import { compareIds, onCompareChange, toggleCompareId } from "@/lib/compareStore
 import { firstReasonLabel } from "@/lib/recommendationReasons";
 import TrustBadge, { TrustEarnedChips, TrustMeaning } from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
-import AuctionPanel from "@/components/listings/AuctionPanel";
+import AuctionPanel, { CreateAuctionPanel } from "@/components/listings/AuctionPanel";
 import PriceAlertButton from "@/components/listings/PriceAlertButton";
 import { HideListingButton, MuteButton } from "@/components/listings/HideMuteButtons";
 import PublicReplies from "@/components/listings/PublicReplies";
@@ -23,6 +23,8 @@ import ReportDialog from "@/components/ReportDialog";
 import SellerRatings from "@/components/listings/SellerRatings";
 import ConditionBlock from "@/components/listings/ConditionBlock";
 import DecisionNumbers from "@/components/listings/DecisionNumbers";
+import useFocusOnMount from "@/hooks/useFocusOnMount";
+import { captionTrackSrc } from "@/lib/captions";
 import MeetupChecklist from "@/components/listings/MeetupChecklist";
 import { CardStatsLine, GiveawayBadge } from "@/components/listings/CardStats";
 import ValuationPanel from "@/components/listings/ValuationPanel";
@@ -95,7 +97,7 @@ function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v ==
 function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
 function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 40)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 30) break; } } return out; }
 function cleanSeller(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { out.has_phone = raw.has_phone === true; } catch (_) { out.has_phone = false; } try { out.phone_reveal_available = raw.phone_reveal_available === true; } catch (_) { out.phone_reveal_available = false; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
-function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
+function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.captions_url = safeUrl(raw.captions_url); } catch (_) { out.captions_url = ""; } try { out.video_captions = (Array.isArray(raw.video_captions) ? raw.video_captions : []).slice(0, 30).map((c) => safeUrl(c)); } catch (_) { out.video_captions = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
 function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
 function itemsOf(data) { try { if (Array.isArray(data)) return data; if (isObj(data) && Array.isArray(data.items)) return data.items; return []; } catch (_) { return []; } }
 function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} return out; }
@@ -162,6 +164,7 @@ export default function ListingDetail() {
     const [following, setFollowing] = useState(false);
     const [watching, setWatching] = useState(false);
     const [showOffer, setShowOffer] = useState(false);
+    const offerAmountRef = useFocusOnMount(showOffer);
     const [showApply, setShowApply] = useState(false);
     const [offerAmount, setOfferAmount] = useState("");
     const [offerMessage, setOfferMessage] = useState("");
@@ -304,6 +307,18 @@ export default function ListingDetail() {
         vv.addEventListener("resize", onResize);
         return () => vv.removeEventListener("resize", onResize);
     }, []);
+    useEffect(() => {
+        // Shared-link landing: count the open once per share id in
+        // this tab (server dedupes per visitor as well).
+        const shareId = safeId(new URLSearchParams(location.search).get("share"));
+        if (!shareId) return;
+        try {
+            const key = `hp_share_open_${shareId}`;
+            if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(key)) return;
+            if (typeof sessionStorage !== "undefined") sessionStorage.setItem(key, "1");
+        } catch (_) {}
+        api.post(`/shares/${encodeURIComponent(shareId)}/open`, {}).catch(() => {});
+    }, [location.search]);
     useEffect(() => {
         const commentId = safeId(new URLSearchParams(location.search).get("comment"));
         if (!commentId || !comments.length || typeof window === "undefined" || typeof document === "undefined") return undefined;
@@ -477,6 +492,13 @@ export default function ListingDetail() {
         try { await api.delete(`/listing-comments/${cid}`); await refreshComments(); }
         catch (e) { setCommentError(errorDetail(e, tr("تعذر حذف التعليق"))); }
         finally { releaseAction(`del-comment:${cid}`); }
+    };
+    const moderateComment = async (commentId, decision) => {
+        const cid = safeId(commentId);
+        if (!cid || !claimAction(`mod-comment:${cid}`)) return;
+        try { await api.post(`/listing-comments/${cid}/moderate`, { decision }); await refreshComments(); }
+        catch (e) { setCommentError(errorDetail(e, tr("تعذر تنفيذ الإجراء"))); }
+        finally { releaseAction(`mod-comment:${cid}`); }
     };
     const reportComment = (commentId) => {
         const cid = safeId(commentId);
@@ -987,6 +1009,8 @@ export default function ListingDetail() {
                                     const { data } = await api.post(`/listings/${listing.id}/shares`, { client_share_id: clientShareId, channel: typeof navigator !== "undefined" && navigator.share ? "native" : "copy" });
                                     const sharedUrl = safeUrl(isObj(data) ? (data.canonical_url || data.url) : "");
                                     if (sharedUrl && origin) { const parsed = new URL(sharedUrl, origin); if (parsed.origin === origin && /\/[a-z]{2}\/listings\//.test(parsed.pathname)) url = parsed.href; }
+                                    const shareId = safeId(isObj(data?.share) ? data.share.id : "");
+                                    if (shareId && origin) { const parsed = new URL(url, origin); parsed.searchParams.set("share", shareId); url = parsed.href; }
                                 } catch (_) { /* Guests keep the canonical public link; no reward is claimed. */ }
                                 const shareData = { title: listing.title, text: `${listing.title} - ${tr("شاري")}`, url };
                                 try {
@@ -1037,6 +1061,9 @@ export default function ListingDetail() {
                     {/* Auction inside the page (4D-4): bid without leaving */}
                     {isAuction && (
                         <AuctionPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
+                    )}
+                    {isOwner && !isAuction && listing.status === "active" && !isJobListing(listing) && (
+                        <CreateAuctionPanel listing={listing} />
                     )}
                     {isAuction && (
                         <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
@@ -1106,7 +1133,7 @@ export default function ListingDetail() {
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3">{tr("الفيديو")}</h2>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {videos.map((v, i) => (
-                                    <video key={i} src={v} controls preload="metadata" className="w-full rounded-2xl bg-[var(--brand-black)] aspect-video" />
+                                    <video key={i} src={v} controls preload="metadata" aria-label={tr("فيديو")} className="w-full rounded-2xl bg-[var(--brand-black)] aspect-video"><track kind="captions" src={captionTrackSrc(listing.video_captions?.[i], i === 0 ? listing.captions_url : null)} srcLang="ar" label={tr("العربية")} default /></video>
                                 ))}
                             </div>
                         </div>
@@ -1174,7 +1201,7 @@ export default function ListingDetail() {
                         {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{safeReplyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {safeReplyTo.author.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary-text)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={safeCommentText} onChange={(e) => setCommentText(safeStr(e.target.value, 1000))} maxLength={1000} placeholder={safeReplyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy === true || !safeCommentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy === true ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{safeStr(commentError, 300) && <div className="mb-3 text-xs text-[var(--danger)] font-arabic-body flex justify-between gap-2"><span>{safeStr(commentError, 300)}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
                         {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.map((comment) => {
                             const parent = comment.parent_id ? comments.find((c) => c.id === comment.parent_id) : null;
-                            return <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${comment.parent_id ? "ms-4 border-s-2 border-[var(--primary)]/30" : ""} ${safeId(new URLSearchParams(location.search).get("comment")) === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}>{comment.parent_id && <p className="text-[11px] text-[var(--text-muted)] font-arabic mb-1">{tr("رد على")} {parent ? (parent.author.name || tr("مستخدم")) : tr("تعليق سابق")}</p>}<CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} /></div>;
+                            return <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${comment.parent_id ? "ms-4 border-s-2 border-[var(--primary)]/30" : ""} ${safeId(new URLSearchParams(location.search).get("comment")) === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}>{comment.parent_id && <p className="text-[11px] text-[var(--text-muted)] font-arabic mb-1">{tr("رد على")} {parent ? (parent.author.name || tr("مستخدم")) : tr("تعليق سابق")}</p>}<CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} onModerate={moderateComment} /></div>;
                         })}</div>}
                         {Number.isInteger(commentsTotal) && comments.length < commentsTotal && (
                             <button data-testid="comments-load-more" onClick={loadMoreComments} disabled={commentsBusy} className="mt-4 w-full rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm disabled:opacity-50">
@@ -1215,7 +1242,7 @@ export default function ListingDetail() {
                             <button type="button" onClick={() => setShowOffer(false)} className="text-[var(--text-muted)] text-xl" aria-label={tr("إغلاق")}>×</button>
                         </div>
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("قيمة العرض")}</label>
-                        <input aria-label={tr("قيمة العرض")} autoFocus required type="number" min="1" step="0.01" value={safeOfferAmount} onChange={(e) => setOfferAmount(strictPrice(e.target.value))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3" placeholder={listing.price ? String(listing.price) : "0"} />
+                        <input aria-label={tr("قيمة العرض")} ref={offerAmountRef} required type="number" min="1" step="0.01" value={safeOfferAmount} onChange={(e) => setOfferAmount(strictPrice(e.target.value))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3" placeholder={listing.price ? String(listing.price) : "0"} />
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("رسالة اختيارية")}</label>
                         <textarea aria-label={tr("اكتب رسالة للبائع...")} rows={3} value={safeOfferMessage} onChange={(e) => setOfferMessage(safeStr(e.target.value, 1000))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-4" placeholder={tr("اكتب رسالة للبائع...")} />
                         <button disabled={offerSaving === true} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60">{offerSaving === true ? tr("جارٍ الإرسال...") : tr("إرسال العرض")}</button>
@@ -1289,8 +1316,10 @@ function CommentCard(props) {
     const onReply = isObj(props) && typeof props.onReply === "function" ? props.onReply : () => {};
     const onDelete = isObj(props) && typeof props.onDelete === "function" ? props.onDelete : () => {};
     const onReport = isObj(props) && typeof props.onReport === "function" ? props.onReport : () => {};
+    const onModerate = isObj(props) && typeof props.onModerate === "function" ? props.onModerate : () => {};
+    const isStaff = user?.role === "admin" || user?.role === "moderator";
     if (!comment) return null;
     const mine = !!(user && user.id && comment.user_id && user.id === comment.user_id);
-    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author.name || tr("مستخدم")}</span>{comment.author.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary-text)]" />}<span className="text-xs text-[var(--text-muted)] font-latin ms-auto">{comment.created_at ? new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-xs font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary-text)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-[var(--danger)]"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}</div>}</div>;
+    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author.name || tr("مستخدم")}</span>{comment.author.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary-text)]" />}<span className="text-xs text-[var(--text-muted)] font-latin ms-auto">{comment.created_at ? new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-xs font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary-text)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-[var(--danger)]"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}{isStaff && <><button type="button" onClick={() => onModerate(comment.id, "approve")} className="inline-flex items-center gap-1 text-[var(--success)]">{tr("اعتماد")}</button><button type="button" onClick={() => onModerate(comment.id, "hide")} className="inline-flex items-center gap-1 text-[var(--warning)]">{tr("إخفاء")}</button><button type="button" onClick={() => onModerate(comment.id, "unhide")} className="inline-flex items-center gap-1 text-[var(--primary-text)]">{tr("إظهار")}</button></>}</div>}</div>;
 }
 

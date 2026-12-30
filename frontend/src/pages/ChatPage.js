@@ -23,6 +23,7 @@ import {
     liveLocationBody, parseLiveShareCreated, parseLiveShare,
 } from "@/lib/chatContract";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
+import { captionTrackSrc } from "@/lib/captions";
 import { createScreenQueue as rawCreateScreenQueue } from "@/lib/chatQueueWiring";
 import { guestGate as rawGuestGate, createPendingAction as rawCreatePendingAction } from "@/lib/guestGate";
 import { compressImageFile as rawCompressImageFile } from "@/lib/mediaCompression";
@@ -96,7 +97,7 @@ function cleanReactions(raw) { const out = {}; try { if (!isObj(raw)) return out
 function cleanReply(raw) { if (!isObj(raw)) return null; const id = safeMsgId(raw.id); return { id, text: safeStr(raw.text, 2000), image: safeUrl(raw.image), voice: safeUrl(raw.voice), video: safeUrl(raw.video), document: safeUrl(raw.document), kind: ["text","image","video","audio","document","location"].includes(raw.kind) ? raw.kind : "", location: cleanLocation(raw.location), sender_name: safeStr(raw.sender_name, 200), sender_id: safeId(raw.sender_id) }; }
 function epochIso(v) { try { const n = typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null; if (!n) return null; const d = new Date(n); return Number.isNaN(d.getTime()) ? null : d.toISOString(); } catch (_) { return null; } }
 function resolveChatMediaUrl(v) { const u = safeUrl(v); if (!u) return ""; if (u.startsWith("/api/chat/media/") && /^https?:\/\//.test(API_BASE)) { try { return new URL(u, API_BASE).href; } catch (_) { return u; } } return u; }
-function cleanChatMedia(raw) { if (!isObj(raw)) return null; const kind = ["image","video","audio","document"].includes(raw.kind) ? raw.kind : ""; const url = resolveChatMediaUrl(raw.url); if (!kind || !url) return null; return { id: safeId(raw.id), kind, url, thumb_url: resolveChatMediaUrl(raw.thumb_url) || null, mime_type: safeStr(raw.mime_type, 128), size_bytes: safeInt(raw.size_bytes, 1073741824) || null, duration_ms: safeInt(raw.duration_ms, 3600000) || null }; }
+function cleanChatMedia(raw) { if (!isObj(raw)) return null; const kind = ["image","video","audio","document"].includes(raw.kind) ? raw.kind : ""; const url = resolveChatMediaUrl(raw.url); if (!kind || !url) return null; return { id: safeId(raw.id), kind, url, thumb_url: resolveChatMediaUrl(raw.thumb_url) || null, captions_url: resolveChatMediaUrl(raw.captions_url) || null, mime_type: safeStr(raw.mime_type, 128), size_bytes: safeInt(raw.size_bytes, 1073741824) || null, duration_ms: safeInt(raw.duration_ms, 3600000) || null }; }
 function cleanMessage(raw) { if (!isObj(raw)) return null; const id = safeMsgId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id;
   try { out.sender_id = safeId(raw.sender_id); } catch (_) { out.sender_id = null; }
   try { out.receiver_id = safeId(raw.receiver_id); } catch (_) { out.receiver_id = null; }
@@ -223,7 +224,7 @@ function linkify(text) {
 
 /** Single message bubble — memoised so list updates don't rerender history. */
 // Voice-note player with WhatsApp-style 1x/1.5x/2x speed toggle.
-function VoiceNoteAudio({ src, testId }) {
+function VoiceNoteAudio({ src, testId, captionsSrc }) {
     const [rate, setRate] = useState(1);
     const audioRef = useRef(null);
     const cycle = () => {
@@ -234,7 +235,10 @@ function VoiceNoteAudio({ src, testId }) {
     return (
         <span className="flex items-center gap-1 mt-1">
             <audio controls ref={audioRef} src={src} className="max-w-full" data-testid={testId}
-                onPlay={(e) => { try { e.currentTarget.playbackRate = rate; } catch (_) {} }} />
+                aria-label={tr("رسالة صوتية")}
+                onPlay={(e) => { try { e.currentTarget.playbackRate = rate; } catch (_) {} }}>
+                <track kind="captions" src={captionTrackSrc(captionsSrc)} srcLang="ar" label={tr("العربية")} default />
+            </audio>
             <button type="button" onClick={cycle} data-testid={testId ? `${testId}-rate` : undefined}
                 aria-label={tr("سرعة تشغيل الرسالة الصوتية")}
                 className="text-xs font-bold px-1.5 py-0.5 rounded bg-[var(--text)]/10 hover:bg-[var(--text)]/20 shrink-0">
@@ -396,8 +400,8 @@ const Bubble = (props) => {
                 <span className="italic opacity-70" data-testid="deleted-message">{tr("تم حذف هذه الرسالة")}</span>
             ) : (<>
             {m.image && <button type="button" aria-label={tr("صورة")} onClick={() => onImageClick && onImageClick(m.image)} className="block rounded-lg overflow-hidden cursor-zoom-in"><img src={m.image} alt="" loading="lazy" decoding="async" width={640} height={480} className="rounded-lg max-w-full max-h-64 object-cover" /></button>}
-            {m.voice && <VoiceNoteAudio src={m.voice} testId={`voice-${m.id}`} />}
-            {m.video && <video controls preload="metadata" src={m.video} poster={m.media && m.media.thumb_url ? m.media.thumb_url : undefined} className="rounded-lg max-w-full max-h-72" data-testid={`video-${m.id}`} aria-label={tr("فيديو")} />}
+            {m.voice && <VoiceNoteAudio src={m.voice} testId={`voice-${m.id}`} captionsSrc={m.media && m.media.captions_url} />}
+            {m.video && <video controls preload="metadata" src={m.video} poster={m.media && m.media.thumb_url ? m.media.thumb_url : undefined} className="rounded-lg max-w-full max-h-72" data-testid={`video-${m.id}`} aria-label={tr("فيديو")}><track kind="captions" src={captionTrackSrc(m.media && m.media.captions_url)} srcLang="ar" label={tr("العربية")} default /></video>}
             {m.document && (
                 <a href={m.document} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 underline" data-testid={`document-${m.id}`}>
                     <FileText className="w-5 h-5 shrink-0" />
@@ -911,6 +915,9 @@ export default function ChatPage() {
             if (seq > 0) {
                 wsSend({ type: "read", convo_id: activeConvoId, seq });
                 const body = receiptsBody(seq);
+                if (body && !connected) {
+                    api.post(`/chat/conversations/${activeConvoId}/receipts`, body).catch(() => {});
+                }
                 // Optimistic read: badge clears now; if the receipt
                 // fails, reconcile from the server (rollback) instead
                 // of leaving a false zero.
@@ -984,6 +991,9 @@ export default function ChatPage() {
                         wsSend({ type: "read", convo_id: activeConvoId, seq: m.seq });
                         const body = receiptsBody(m.seq);
                         if (body) api.put(`/chat/conversations/${activeConvoId}/state`, body).catch(() => {});
+                        if (body && !connected) {
+                            api.post(`/chat/conversations/${activeConvoId}/receipts`, body).catch(() => {});
+                        }
                     }
                 }
                 // Only auto-scroll when the USER sent the message. Never force-
@@ -1048,7 +1058,7 @@ export default function ChatPage() {
             offs.forEach((off) => { try { if (typeof off === "function") off(); } catch (_) {} });
             if (peerTypingTimer.current) clearTimeout(peerTypingTimer.current);
         };
-    }, [user, subscribe, activeConvoId, activeOther, scrollToBottom, wsSend, tr]);
+    }, [user, subscribe, activeConvoId, activeOther, scrollToBottom, wsSend, tr, connected]);
 
     // ----------- Send message -----------
     const send = async (extraArg = {}) => {

@@ -87,6 +87,7 @@ export function cleanReel(raw) {
     category_id: safeId(raw.category_id),
     city_id: safeId(raw.city_id),
     reel_view_count: safeCount(raw.reel_view_count),
+    captions_url: safeMediaUrl(raw.captions_url) || safeMediaUrl(videoObj.captions_url) || null,
     duration_ms: durationMs || null,
   };
 }

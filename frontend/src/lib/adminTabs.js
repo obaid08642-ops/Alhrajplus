@@ -101,7 +101,8 @@ export const ADMIN_PANEL_MATRIX = [
     M("notifications", ["AdminNotificationsPanel"], "internal",
         ["/admin/notifications"]),
     M("fraud", ["FraudPanel"], "selector", ["/admin/fraud"]),
-    M("geo", ["LocationsPanel"], "selector", ["/locations/admin"]),
+    M("geo", ["LocationsPanel"], "selector",
+        ["/locations/admin", "/locations/get"]),
     M("logs", ["LogsPanel"], "own", ["/admin/logs"]),
     M("theme", ["ThemePanel"], "own", ["/admin/theme"]),
     // Read-only mirror of the public, session-country buy-requests
@@ -114,7 +115,8 @@ export const ADMIN_PANEL_MATRIX = [
         "own", ["/admin/feature-flags", "/admin/media-cleanup",
             "/admin/demo-listings", "/admin/digest", "/admin/live-infra"]),
     M("coins_referrals", ["CoinsReferralsPanel"], "own",
-        ["/admin/referrals"]),
+        ["/admin/referrals", "/admin/coins/users",
+            "/admin/economy/config", "/admin/meetup-stake-disputes"]),
 ];
 
 const MATRIX_BY_KEY = new Map(ADMIN_PANEL_MATRIX.map((r) => [r.key, r]));

@@ -176,6 +176,19 @@ export default function MyApplicationsPage() {
 
     useEffect(() => { load(); }, [load]);
 
+    const withdraw = async (row) => {
+        const id = safeId(field(row, "id"));
+        if (id == null || !["submitted", "viewed", "shortlisted"].includes(field(row, "status"))) return;
+        try {
+            await api.post(`/job-applications/${encodeURIComponent(id)}/withdraw`, {});
+            setRows((items) => items.map((r) =>
+                (String(r.id) === String(id) ? { ...r, status: "withdrawn" } : r)));
+            toast.success(tr("تم تحديث الحالة وإعلام المتقدم"));
+        } catch (e) {
+            toast.error(errorText(e, tr("تعذر تحديث الحالة")));
+        }
+    };
+
     const changeStatus = async (row, status) => {
         const id = safeId(field(row, "id"));
         if (id == null || !nextStatuses(field(row, "status")).includes(status)) return;
@@ -277,6 +290,12 @@ export default function MyApplicationsPage() {
                                     className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary-text)]">
                                     <FileText className="w-3.5 h-3.5" /> {tr("السيرة الذاتية")}
                                 </a>
+                            )}
+                            {tab === "mine" && ["submitted", "viewed", "shortlisted"].includes(row.status) && (
+                                <button onClick={() => withdraw(row)} data-testid="application-withdraw"
+                                    className="rounded-xl px-3 py-2 text-xs font-arabic font-bold border border-[var(--danger)]/40 text-[var(--danger)]">
+                                    {tr("سحب الطلب")}
+                                </button>
                             )}
                             {tab === "inbox" && nextStatuses(row.status).map((next) => (
                                 <button key={next} onClick={() => changeStatus(row, next)}
