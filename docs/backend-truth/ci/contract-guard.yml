@@ -1,0 +1,37 @@
+# S24/U-065 ready-to-install workflow. Owner: copy this file to
+# .github/workflows/contract-guard.yml (agent integration cannot write
+# workflow files — U-125). No secrets needed.
+name: contract-guard
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  workers-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Route/table index (U-101, no orphans)
+        run: python3 tools/route_table_index.py --check
+      - name: Backend-truth inventory (U-104/105/111/114/117)
+        run: python3 tools/backend_truth_inventory.py --check
+      - name: Wiring guard (U-065, Workers vs web/mobile clients)
+        run: python3 tools/check_wiring.py
+      - name: Guard unit tests
+        run: python3 -m unittest tools.test_check_wiring tools.test_route_table_index
+      - name: Secrets + migration guards
+        run: |
+          python3 tools/check_secrets.py
+          python3 tools/check_migration_numbers.py
+      - name: Workers tests + typecheck
+        working-directory: workers
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run typecheck

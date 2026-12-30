@@ -62,28 +62,30 @@ BUDGETS = {
     "total_js_gzip_kb_max": None,
     "img_lazy_pct_min": 70.0,        # measured 75.0% - 5pp
     "img_dimensions_pct_min": 78.0,  # measured 83.3% - ~5pp
-    "font_families_max": 2,          # 2026-12-12: Alexandria (overridden, never rendered) + Inter (behind Outfit) dropped; Tajawal+Outfit remain
-    "font_weights_max": 7,           # 2026-12-12: 13 -> 7 with the two unused families
+    "font_families_max": 2,          # S28: self-hosted Readex Pro + IBM Plex Sans Arabic (frontend/public/fonts/fonts.css)
+    "font_weights_max": 3,           # S28 measured: Readex 700 + Plex 400/700 = 3 family-weights
     "render_blocking_max": 1,        # 1 font stylesheet; Emergent sync script removed batch4 slice B (measured 1)
+    # S28: fonts are self-hosted; preconnect the origins first paint
+    # actually calls (API, R2 media, legacy Cloudinary media).
     "required_preconnects": [
-        "https://fonts.googleapis.com",
-        "https://fonts.gstatic.com",
+        "https://api.shaary.net",
+        "https://media.shaary.net",
         "https://res.cloudinary.com",
     ],
     # (relative file, regex that must match, human label)
+    # S28: Workers/Pages is the truth (S24 retired Python); rules point
+    # at the files that actually serve, never backend/server.py.
     "required_cache_rules": [
-        ("vercel.json", r"/static/\(.*\)[\s\S]{0,200}max-age=31536000, immutable",
-         "vercel /static immutable 1y"),
-        ("firebase.json", r"/index\.html[\s\S]{0,200}no-cache",
-         "firebase index.html no-cache"),
-        ("firebase.json", r"/sitemap\.xml[\s\S]{0,300}max-age=3600",
-         "firebase sitemap max-age=3600"),
-        ("backend/server.py", r'_SITEMAP_HEADERS\s*=\s*\{"Cache-Control": "public, max-age=3600"\}',
-         "backend sitemap Cache-Control max-age=3600"),
-        ("backend/server.py", r'/llms\.txt[\s\S]{0,600}max-age=900',
-         "backend llms.txt Cache-Control max-age=900"),
-        ("backend/server.py", r"s-maxage=120, stale-while-revalidate=300",
-         "backend public API s-maxage/SWR"),
+        ("frontend/public/_headers", r"/static/\*[\s\S]{0,120}max-age=31536000, immutable",
+         "Pages /static immutable 1y"),
+        ("frontend/public/_headers", r"/sw\.js[\s\S]{0,80}no-cache",
+         "Pages sw.js no-cache"),
+        ("workers/src/public-cache.mjs", r"listings: 'public, max-age=60, s-maxage=60, stale-while-revalidate=300",
+         "Workers listings tier s-maxage/SWR"),
+        ("workers/src/public-cache.mjs", r"taxonomy: 'public, max-age=300, s-maxage=3600",
+         "Workers taxonomy tier s-maxage=3600"),
+        ("workers/src/public-cache.mjs", r"PRIVATE_PATH_PREFIXES",
+         "Workers private paths never shared-cached"),
     ],
 }
 
@@ -134,7 +136,8 @@ def measure_images(root: Path) -> dict:
     src = root / "frontend" / "src"
     total = lazy = eager = fetch_priority = srcset = dimensions = decoding = 0
     files = [p for p in src.rglob("*")
-             if p.suffix in (".js", ".jsx", ".ts", ".tsx") and p.is_file()] \
+             if p.suffix in (".js", ".jsx", ".ts", ".tsx") and p.is_file()
+             and ".test." not in p.name] \
         if src.is_dir() else []
     for path in files:
         text = path.read_text(errors="ignore")
@@ -167,6 +170,19 @@ def measure_head(root: Path) -> dict:
             name, _, spec = fam.partition(":")
             weights = re.findall(r"\d{3}", spec)
             families[name.replace("+", " ")] = weights or ["400"]
+    # Self-hosted @font-face (S28): families/weights from fonts.css;
+    # unicode-range subsets of one family-weight count once.
+    fonts_css = root / "frontend" / "public" / "fonts" / "fonts.css"
+    if fonts_css.exists():
+        for block in re.findall(r"@font-face\s*\{([^}]*)\}",
+                                fonts_css.read_text(errors="ignore")):
+            fam = re.search(r'font-family:\s*"?([^";]+)"?\s*;', block)
+            weight = re.search(r"font-weight:\s*(\d{3})", block)
+            if fam:
+                weights = families.setdefault(fam.group(1).strip(), [])
+                w = weight.group(1) if weight else "400"
+                if w not in weights:
+                    weights.append(w)
     stylesheets = re.findall(r'<link\b[^>]*rel="stylesheet"[^>]*>', head)
     sync_scripts = [tag for tag in re.findall(r"<script\b[^>]*>", head)
                     if "src=" in tag and "async" not in tag and "defer" not in tag]

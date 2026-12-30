@@ -2565,6 +2565,26 @@ async function handleAuctionLifecycle(
     return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
   }
   const terms = parsed.terms;
+  // S30: auction relist is publication -- same regulated gate
+  // (dynamic import: listings-routes must not cycle into chat).
+  {
+    const { regulatedGateError } = await import('./listings-routes.ts');
+    let relistAttrs: Record<string, unknown> = {};
+    try {
+      const parsedAttrs: unknown = JSON.parse(
+        typeof listing.attrs_json === 'string'
+          ? listing.attrs_json : '{}');
+      if (parsedAttrs && typeof parsedAttrs === 'object' &&
+          !Array.isArray(parsedAttrs)) {
+        relistAttrs = parsedAttrs as Record<string, unknown>;
+      }
+    } catch { relistAttrs = {}; }
+    const gateError = await regulatedGateError(
+      env, actor.db, country,
+      typeof listing.category_id === 'string'
+        ? listing.category_id : '', relistAttrs);
+    if (gateError) return gateError;
+  }
   const newListingId = crypto.randomUUID();
   const newAuctionId = crypto.randomUUID();
   const slugBase = typeof listing.slug === 'string' && listing.slug

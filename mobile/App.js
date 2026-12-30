@@ -40,6 +40,7 @@ import AIAssistantFab from "./src/components/AIAssistantFab";
 import { AuthProvider, useAuth } from "./src/AuthContext";
 import NameOnboardingGate from "./src/components/NameOnboardingGate";
 import OfflineBanner from "./src/components/OfflineBanner";
+import PushPermissionPriming from "./src/components/PushPermissionPriming";
 import ErrorBoundary from "./src/ErrorBoundary";
 import { I18nProvider } from "./src/I18nContext";
 import { CountryProvider, useCountry } from "./src/CountryContext";
@@ -110,6 +111,7 @@ const getCallHistoryScreen = () => require("./src/screens/JourneyScreens").CallH
 const getStorefrontSettingsScreen = () => require("./src/screens/JourneyScreens").StorefrontSettingsScreen;
 import { theme, colors } from "./src/theme";
 import { registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
+import { registerVoipPush } from "./src/calls/voipPush";
 import { useI18n } from "./src/I18nContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { noteAppSession } from "./src/ratingPrompt";
@@ -165,6 +167,13 @@ function SyncBridge() {
     return null;
 }
 
+// S26: push-permission priming banner (value first, OS prompt only
+// on explicit tap). Registration on login no longer prompts cold.
+function PushPrimingBridge() {
+    const { user } = useAuth();
+    return <PushPermissionPriming signedIn={Boolean(user)} />;
+}
+
 function Navigation() {
     const { user, loading, sessionState, refresh } = useAuth();
     const { t } = useI18n();
@@ -173,7 +182,12 @@ function Navigation() {
     const navRef = useNavigationContainerRef();
 
     useEffect(() => {
-        if (user) registerForNotifications();
+        if (user) {
+            registerForNotifications();
+            // Killed-app ringing seam: no-op with a named reason until
+            // the native PushKit/FCM module + credentials exist.
+            try { registerVoipPush(); } catch (_) {}
+        }
     }, [user]);
 
     // D4 analytics session lifecycle: session_start on foreground (and as a
@@ -490,6 +504,7 @@ export default function App() {
                                         it. Renders null while online. */}
                                     <View style={{ flex: 1 }}>
                                         <OfflineBanner />
+                                        <PushPrimingBridge />
                                         <View style={{ flex: 1 }}>
                                             <Navigation />
                                         </View>

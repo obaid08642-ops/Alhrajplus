@@ -106,7 +106,7 @@ appId: com.harajplus.app
       # so prove the listing itself loaded: loading gone, no error state.
       - extendedWaitUntil:
           notVisible:
-            id: "listing-detail-loading"
+            id: "listing-detail-loading-skeleton"
           timeout: 60000
       - assertNotVisible:
           id: "listing-detail-error"

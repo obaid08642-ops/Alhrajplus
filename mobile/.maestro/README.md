@@ -14,6 +14,8 @@ chat, seller/company/jobs, settings/security, static + AI.
 2. Maestro CLI: `curl -Ls "https://get.maestro.mobile.dev" | bash`
    (needs a JDK on PATH).
 3. A disposable staging account + seed listing/seller for authed/data flows.
+   Seed them with `mobile/scripts/seed-e2e-staging.mjs` (refuses
+   production hosts; prints the exact E2E_* secret values for the owner).
    Auth (full) suite prerequisites, all required — the runners fail
    closed with the missing names instead of silently running guest:
    `E2E_EMAIL` + `E2E_PASSWORD` (disposable staging account, email
@@ -40,6 +42,15 @@ named `takeScreenshot` checkpoints.
 Flows stop before irreversible writes (publish listing, send chat, place
 bid). Enable those only against staging with disposable
 accounts — the chat flow shows the commented send steps.
+
+## Suite shape (S27, measured)
+168 flows: 147 guest (identical Android/iOS lists, same order),
+19 auth (login subflow), 2 full-only (11/14, need E2E_SELLER_ID).
+Zero unwired flows: `python3 mobile/scripts/check-maestro-static.py`
+fails on any flow outside a runner, any missing testID, ungated
+Android Back, or missing auth env. Owner workflow steps and the
+device acceptance matrix: `docs/S27-E2E-MOBILE-OWNER-WORKFLOW-AR.md`
+and `docs/S27-E2E-ACCEPTANCE-MATRIX-AR.md`.
 
 ## Known coverage gaps
 Screens with no deep link and no stable testID entry (Watchlist, Offers,

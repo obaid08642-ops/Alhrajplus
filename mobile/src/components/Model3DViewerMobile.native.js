@@ -52,7 +52,7 @@ function NativeModelScene(props) { const { palette } = useThemeMode(); const sty
   </FilamentView>;
 }
 
-export default function Model3DViewerMobile(props) { const styles = makeStyles_styles(palette);
+export default function Model3DViewerMobile(props) { 
   const url = field(props, "url");
   const onClose = field(props, "onClose");
   let i18n = null;
@@ -62,6 +62,7 @@ export default function Model3DViewerMobile(props) { const styles = makeStyles_s
   let theme = null;
   try { theme = useThemeMode(); } catch (_) { theme = null; }
   const palette = field(theme, "palette");
+  const styles = makeStyles_styles(palette);
   const [rotation, setRotation] = useState(0);
   const [cameraDistance, setCameraDistance] = useState(4);
   const closeRef = useRef(false);

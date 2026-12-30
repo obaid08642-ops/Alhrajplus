@@ -49,6 +49,7 @@ import {
   publicCacheHeaders,
   readBody,
   requireActor,
+  regulatedGateError,
   resolveRequestCountry,
   type Actor,
 } from './listings-routes.ts';
@@ -955,6 +956,12 @@ async function createStory(request: Request, env: Env): Promise<Response> {
     description: value.description ?? '',
   });
   const status = value.draft ? 'draft' : 'pending_review';
+  if (!value.draft) {
+    const gateError = await regulatedGateError(
+      env, actor.db, country, value.category_id!,
+      isPlainObj(value.attrs) ? value.attrs : {});
+    if (gateError) return gateError;
+  }
   await actor.db
     .prepare(
       'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, ' +

@@ -17,16 +17,17 @@ const tryCall=(fn,fb)=>{try{const v=fn();return v===undefined?fb:v;}catch(_){ret
 
 const detailText=(e,fb)=>{const d=str(safeGet(safeGet(safeGet(e,"response"),"data"),"detail"),300);return d||fb;};
 
-export default function PhoneVerificationScreen() { const s = makeStyles_s(palette);
-  const authCtx = asObj(tryCall(() => useAuth(), null));
+export default function PhoneVerificationScreen() { 
+  const authCtx = asObj(useAuth());
   const user = asObj(safeGet(authCtx, "user"));
   const refresh = safeGet(authCtx, "refresh");
-  const i18nCtx = asObj(tryCall(() => useI18n(), null));
+  const i18nCtx = asObj(useI18n());
   const tRaw = safeGet(i18nCtx, "t");
   const t = typeof tRaw === "function" ? (k) => { const v = tryCall(() => tRaw(k), k); return typeof v === "string" && v ? v : k; } : (k) => k;
-  const themeCtx = asObj(tryCall(() => useThemeMode(), null));
+  const themeCtx = asObj(useThemeMode());
   const palette = asObj(safeGet(themeCtx, "palette")) || {};
-  const nav = asObj(tryCall(() => useNavigation(), null));
+  const s = makeStyles_s(palette);
+  const nav = asObj(useNavigation());
   const safeColors = asObj(tryCall(() => colors, null)) || {};
   const userPhone = str(safeGet(user, "phone"), 32);
   const verified = safeGet(user, "phone_verified") === true;

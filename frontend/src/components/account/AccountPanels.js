@@ -165,11 +165,6 @@ export function PriceAlertsPanel() {
     const remove = async (listingId) => {
         const id = safeId(listingId);
         if (!id || busyRef.current) return;
-        if (s.current === true) {
-            let confirmed = false;
-            try { confirmed = await confirmDialog(tr("إنهاء الجلسة الحالية سيُخرجك من هذا الجهاز. متابعة؟")); } catch (_) { confirmed = false; }
-            if (!confirmed) return;
-        }
         busyRef.current = id; setBusy(id);
         try { await api.delete(`/price-alerts/${encodeURIComponent(id)}`); setRows((r) => (r || []).filter((x) => x.listing_id !== id)); }
         catch (e) { toast.error(errText(e, tr("تعذر الحذف"))); }

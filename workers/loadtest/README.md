@@ -5,8 +5,8 @@ Status 2026-12-29: staging is live. It runs as its own Worker
 and queues — no production secrets, no shared data. The scripts
 are ready; the twice-peak run still waits on Workers Paid plus
 seeded staging data (see checklist). Never load-test production:
-the script refuses production hosts unless `ALLOW_PROD=1` is set
-with explicit owner go-ahead.
+the scripts refuse production hosts unconditionally (S28 removed
+the prod override) and require a staging-named host.
 
 ## Why production is blocked
 - Workers Free cap is 100k dynamic requests/day account-wide.

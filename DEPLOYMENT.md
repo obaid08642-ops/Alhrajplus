@@ -1,3 +1,5 @@
+> **منسوخ (S24/U-064 — 2026-12-30):** هذا الدليل يصف نشر Python/Mongo على Cloud Run/Firebase وهو متقاعد. مصدر الحقيقة الوحيد للإنتاج: Cloudflare Workers + D1. انظر `docs/backend-truth/SOURCE-OF-TRUTH.md`. لا تتبع خطوات هذا الملف.
+
 # 🚀 دليل النشر — شاري (Shaary)
 
 > هذا الملف يشرح كيفية نشر تطبيق "شاري" على Google Cloud Run (Backend) + Firebase Hosting (Frontend) + MongoDB Atlas (Database).

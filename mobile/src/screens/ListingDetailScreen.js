@@ -319,6 +319,37 @@ export default function ListingDetailScreen({
       if (target?.id) navigation.replace("ListingDetail", { id: target.slug || target.id, from: "swipe" });
     },
   })).current;
+  // Resume-after-login (S10), hooks BEFORE the `if (!listing)`
+  // returns (S27: they sat below them, so the loading->loaded
+  // render changed hook count). revealNumber/openChat are defined
+  // below the guard (they dereference listing), so the effect
+  // calls them through resumeActionRef, assigned each loaded render: the guest's exact action replays once
+  // — reveal shows the number, comment scrolls to the composer,
+  // contact opens the seller chat. Guarded by a ref so a re-render
+  // or focus change never replays it.
+  const resumeDoneRef = useRef("");
+  const resumeActionRef = useRef(null);
+  useEffect(() => {
+    const resume = recOf(recOf(route).params)?.resume;
+    if (!user || !listing || typeof resume !== "string") return;
+    const key = `${listing.id}:${resume}`;
+    if (resumeDoneRef.current === key) return;
+    if (resume === "reveal_number") {
+      resumeDoneRef.current = key;
+      resumeActionRef.current?.revealNumber?.();
+    } else if (resume === "comment") {
+      if (commentsY == null) return;
+      resumeDoneRef.current = key;
+      const timer = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, commentsY - 24), animated: true }), 150);
+      return () => clearTimeout(timer);
+    } else if (resume === "contact") {
+      resumeDoneRef.current = key;
+      resumeActionRef.current?.openChat?.();
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, listing?.id, commentsY, recOf(recOf(route).params)?.resume]);
+
   // Back button renders in loading/error states too: a slow or failed
   // load must never trap the user on a screen with no way out.
   const backButton = <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")}
@@ -330,7 +361,7 @@ export default function ListingDetailScreen({
   >
     <ChevronRight size={22} color={palette.onMedia} strokeWidth={2.6} />
   </TouchableOpacity>;
-  if (!listing && loadError) return <View style={{ flex: 1, backgroundColor: palette.bg, justifyContent: "center" }} testID="listing-detail-error">{backButton}<View testID="listing-detail-retry"><ErrorState title={t("تعذر تحميل الإعلان")} retryLabel={t("إعادة المحاولة")} onRetry={() => { setLoadError(false); setReloadKey(k => k + 1); }} /></View></View>;
+  if (!listing && loadError) return <View style={{ flex: 1, backgroundColor: palette.bg, justifyContent: "center" }} testID="listing-detail-error">{backButton}<ErrorState title={t("تعذر تحميل الإعلان")} retryLabel={t("إعادة المحاولة")} testID="listing-detail-retry" onRetry={() => { setLoadError(false); setReloadKey(k => k + 1); }} /></View>;
   if (!listing) return <View style={{ flex: 1, backgroundColor: palette.bg }} testID="listing-detail-loading-skeleton">{backButton}<View testID="listing-detail-loading"><Skeleton variant="card" /><View style={{ paddingHorizontal: 14, gap: 10 }}><Skeleton variant="text" lines={3} /><Skeleton variant="list" lines={2} /></View></View></View>;
   const isOwner = user && user.id === listing.user_id;
 
@@ -707,31 +738,7 @@ export default function ListingDetailScreen({
     });
   };
   const reportListing = () => setReportDialog({ kind: "listing" });
-  // Resume-after-login (S10): the guest's exact action replays once
-  // — reveal shows the number, comment scrolls to the composer,
-  // contact opens the seller chat. Guarded by a ref so a re-render
-  // or focus change never replays it.
-  const resumeDoneRef = useRef("");
-  useEffect(() => {
-    const resume = recOf(recOf(route).params)?.resume;
-    if (!user || !listing || typeof resume !== "string") return;
-    const key = `${listing.id}:${resume}`;
-    if (resumeDoneRef.current === key) return;
-    if (resume === "reveal_number") {
-      resumeDoneRef.current = key;
-      revealNumber();
-    } else if (resume === "comment") {
-      if (commentsY == null) return;
-      resumeDoneRef.current = key;
-      const timer = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, commentsY - 24), animated: true }), 150);
-      return () => clearTimeout(timer);
-    } else if (resume === "contact") {
-      resumeDoneRef.current = key;
-      openChat();
-    }
-    return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, listing?.id, commentsY, recOf(recOf(route).params)?.resume]);
+  resumeActionRef.current = { revealNumber, openChat };
 
   return <View style={[styles.wrap, { backgroundColor: palette.bg }]} {...listingSwipeResponder.panHandlers}>
         <ReportDialogMobile visible={!!reportDialog}

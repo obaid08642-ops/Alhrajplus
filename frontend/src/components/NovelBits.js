@@ -318,7 +318,7 @@ export function WantedMatches({ request, onChanged }) {
                 {(items || []).map((m) => (
                     <li key={m.id} className="text-sm font-arabic-body flex items-center gap-2">
                         {m.image && (
-                            <img src={m.image} alt="" loading="lazy"
+                            <img src={m.image} alt="" loading="lazy" decoding="async" width={48} height={48}
                                 className="w-12 h-12 rounded-xl object-cover shrink-0" />
                         )}
                         {m.listingId ? (

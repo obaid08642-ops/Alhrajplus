@@ -166,6 +166,9 @@ const KNOWN_GENERIC_404 = new Set([
   'API_ROUTE /sitemaps/listings/{page}.xml', 'HEAD /',
   'GET /api/locations/admin/overview', 'GET /api/locations/admin/nodes',
   'GET /api/locations/cache/stats',
+  // S24/U-064: debug endpoints deliberately removed from Workers;
+  // the 611-route contract snapshot is historical Python truth.
+  'GET /api/debug/db-check', 'GET /api/debug/listings-raw',
 ]);
 
 test('all 611 contract routes: no 500, guest never 2xx on admin, gaps allowlisted', async () => {

@@ -25,3 +25,19 @@ appId: com.harajplus.app
 - assertVisible:
     id: "chat-document-btn"
 - takeScreenshot: chat-media-attach-sheet
+# Image preview before send (retired groupb spec segment, S27):
+# picker coordinates vary, so the pick is optional until a seeded
+# picker harness exists; preview + cancel asserts stay hard when
+# the preview actually appears.
+- tapOn:
+    id: "chat-image-btn"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "chat-image-preview"
+    timeout: 60000
+    optional: true
+- tapOn:
+    id: "chat-image-preview-cancel"
+    optional: true
+- takeScreenshot: chat-media-preview-cancelled

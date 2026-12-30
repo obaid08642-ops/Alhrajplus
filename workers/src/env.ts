@@ -80,6 +80,14 @@ export interface Env {
   MFA_ISSUER?: string;
   KYC_DOC_ENCRYPTION_KEY?: string; // secret
   KYC_ENABLED?: string; // 'true' only; badge activation owner/legal gated, default off
+  // S30 regulated categories (U-078): absent = blocked, fail closed.
+  // Plant 'true' ONLY after REGA platform registration/linkage,
+  // Nafath advertiser verification and lawyer sign-off exist;
+  // a declared licence number is never official verification.
+  SA_REAL_ESTATE_REGA_COMPLIANT?: string; // 'true' only
+  REGULATED_CATEGORY_SLUGS?: string; // comma list of extra gated slugs
+  // Per-slug compliance flags REGULATED_CATEGORY_COMPLIANCE_<SLUG>
+  // are read dynamically (regulated-gate.mjs); 'true' only.
   // Optional password mode (plan Phase 1): unset/'otp_only' (default on
   // Workers Free) = password routes answer 503 with OTP/social
   // alternatives; 'local_pbkdf2' = PBKDF2-100k in-Worker (Paid CPU);

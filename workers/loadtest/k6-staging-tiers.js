@@ -1,7 +1,6 @@
 // k6 staging load tiers (2026-12-29) — companion to k6-twice-peak.js.
-// SAFETY: staging only. Production hosts are refused unless ALLOW_PROD=1
-// is set explicitly by the owner for a planned, announced window. Never
-// run tiers above smoke against production: the Workers Free cap
+// SAFETY: staging only. Production hosts are refused unconditionally
+// (S28: no override). Never run any tier against production: the Workers Free cap
 // (100k requests/day, and cache HITs still count) would be exhausted in
 // minutes and take the real site down for the day.
 //
@@ -22,10 +21,13 @@ const BASE = (__ENV.BASE || '').replace(/\/+$/, '');
 if (!BASE) {
   throw new Error('BASE is required: pass -e BASE=https://<staging-host> (no production default)');
 }
-const PROD_HOSTS = ['api.shaary.net', 'www.shaary.net', 'shaary.net', 'media.shaary.net'];
 const host = BASE.replace(/^https?:\/\//, '').split('/')[0].split(':')[0].toLowerCase();
-if (PROD_HOSTS.indexOf(host) !== -1 && __ENV.ALLOW_PROD !== '1') {
-  throw new Error('Refusing production host ' + host + ': use staging, or set ALLOW_PROD=1 with owner go-ahead');
+const PROD_HOST = /(^|\.)(shaary\.net|alhraj\.online|alhrajplus\.com)$/;
+if (PROD_HOST.test(host)) {
+  throw new Error('Refusing production host ' + host + ': load tests never run on production (no override)');
+}
+if (!(host === 'localhost' || host === '127.0.0.1' || host.indexOf('staging') !== -1)) {
+  throw new Error('Refusing non-staging host ' + host + ': BASE must contain "staging" or be localhost');
 }
 const TIERS = { smoke: 5, '1k': 1000, '10k': 10000, '50k': 50000 };
 const vus = TIERS[__ENV.TIER || 'smoke'];

@@ -265,7 +265,7 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
         testID={mode === "tabs" ? "tab-bar-surface" : "standalone-tab-bar-surface"}
       >
         <View style={styles.tabsRow}>
-          {TABS.map((tab) => { const { palette } = useThemeMode();
+          {TABS.map((tab) => { const palette = theme?.palette || {};
             if (tab.name === "_SPACER") return <View key="spacer" style={styles.spacer} />;
             const focused = focusedName === tab.name;
             const Icon = tab.icon;

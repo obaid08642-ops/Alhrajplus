@@ -90,7 +90,7 @@ const safeTOf = (ctx) => {
         } catch { return String(key).slice(0, 500); }
     };
 };
-const i18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
+const useI18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
 
 export function conditionGradeOf(grade) {
     return ownKey(GRADE_LABELS, grade) ? grade : null;
@@ -195,7 +195,7 @@ export function resolveConditionRows(block, specRows) {
 }
 
 function GradeChip(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
-    const t = safeTOf(i18nOf());
+    const t = safeTOf(useI18nOf());
     const grade = conditionGradeOf(safeGet(props, "grade"));
     const small = safeGet(props, "small") === true;
     if (!grade) return null;
@@ -215,7 +215,7 @@ function GradeChip(props) { const { palette } = useThemeMode(); const s = makeSt
 }
 
 function BadgeChip(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
-    const t = safeTOf(i18nOf());
+    const t = safeTOf(useI18nOf());
     const badge = safeGet(props, "badge");
     const small = safeGet(props, "small") === true;
     const labelKey = conditionBadgeLabelKey(badge, safeGet(props, "countryCode"));
@@ -236,7 +236,7 @@ function BadgeChip(props) { const { palette } = useThemeMode(); const s = makeSt
  *  qualifier is visible text — mobile has no hover title, and
  *  a no-accidents chip without it reads as verified. */
 export function ConditionBadgeRowMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
-    const t = safeTOf(i18nOf());
+    const t = safeTOf(useI18nOf());
     const block = safeGet(props, "block");
     const countryCode = safeGet(props, "countryCode");
     const chips = conditionCardChips(block);
@@ -257,7 +257,7 @@ export function ConditionBadgeRowMobile(props) { const { palette } = useThemeMod
 
 /** Full detail block: grade, badges, signal rows, disclaimer. */
 export default function ConditionBlockMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
-    const t = safeTOf(i18nOf());
+    const t = safeTOf(useI18nOf());
     const block = safeGet(props, "block");
     const countryCode = safeGet(props, "countryCode");
     const rows = resolveConditionRows(block, safeGet(props, "specRows"));

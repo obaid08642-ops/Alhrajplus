@@ -233,3 +233,52 @@ Workers-new names (not read by legacy backend, already in env.ts):
 Phase 0 in the Phase column = cross-cutting/platform (needed from first
 deploy or dropped as platform plumbing), not a route-owning phase.
 
+
+## S25 addendum (2026-12-30): Workers-new names classified
+
+Every `src/env.ts` field must appear here or in the table above;
+`tools/s25/env-disposition-check.mjs` fails otherwise, and also fails
+if a secret-bearing name is planted as a plain wrangler var. Names
+only -- values are owner-planted via `wrangler secret put`, never git.
+
+- `BUILD_SHA` — var (deploy-planted commit echo on /health)
+- `D1_READ_REPLICA` — var (owner flips after enabling D1 replication)
+- `DEFAULT_COUNTRY` — var
+- `LISTING_AUTO_APPROVE` — var
+- `GOOGLE_NATIVE_CLIENT_IDS` — var (public OAuth client ids)
+- `X_REDIRECT_URI` — var
+- `SNAPCHAT_REDIRECT_URI` — var
+- `EMAIL_OTP_FROM` — var (rename target of SENDER_EMAIL)
+- `EMAIL_API_KEY` — secret
+- `TELEGRAM_BOT_TOKEN` — secret
+- `TELEGRAM_BOT_USERNAME` — var (public)
+- `TELEGRAM_WEBHOOK_SECRET` — secret
+- `PHONE_OTP_WEBHOOK_URL` — var (owner SMS provider endpoint)
+- `PHONE_OTP_WEBHOOK_KEY` — secret
+- `SESSION_SIGNING_KEY` — secret (rename target of JWT_SECRET)
+- `DEMAND_SIGNAL_SALT` — secret (falls back to SESSION_SIGNING_KEY)
+- `KYC_ENABLED` — var (stays off until legal/provider decision, S09)
+- `PASSWORD_AUTH_MODE` — var
+- `PASSWORD_VERIFIER_URL` — var
+- `PASSWORD_VERIFIER_KEY` — secret
+- `MAP_STYLE_URL` — var (OpenFreeMap style; see licenses doc)
+- `MAP_TILE_PROVIDER` — var
+- `TURN_KEY_ID` — secret
+- `TURN_KEY_API_TOKEN` — secret
+- `CLOUDFLARE_ACCOUNT_ID` — var (public account identifier)
+- `TURN_ANALYTICS_API_TOKEN` — secret (Account Analytics Read only)
+- `TURN_MONTHLY_EGRESS_LIMIT_GB` — var
+- `TURN_BILLING_CYCLE_START_DAY` — var
+- `APPLE_APP_STORE_URL` — var
+- `APPLE_APP_STORE_ID` — var
+- `APP_GALLERY_URL` — var
+- `INDEXNOW_KEY` — secret (owner-generated)
+- `RATE_LIMIT_READ_PER_MIN` — var
+- `RATE_LIMIT_WRITE_PER_MIN` — var
+- `RATE_LIMIT_AUTH_PER_MIN` — var
+- `CORS_ORIGINS` — var
+- `R2_BUCKET` — var
+- `R2_PUBLIC_BASE_URL` — var
+- `MEDIA_PRIMARY_PROVIDER` — var
+- `MEDIA_STORAGE_MODE` — var
+- `IOS_UNIVERSAL_LINK_APP_IDS` — var (public app identifiers)

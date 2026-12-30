@@ -16,12 +16,12 @@ const str = (v, max = 300) => (typeof v === "string" ? v.slice(0, max) : "");
 const pct = (v) => (v == null || !Number.isFinite(Number(v))
     ? "—" : `${Math.round(Number(v) * 1000) / 10}%`);
 const STAGE_AR = {
-    impressions: "انطباعات", views: "مشاهدات", favorites: "مفضلة",
-    contacts: "تواصل", offers: "عروض", deals: "صفقات مؤكدة",
+    impressions: "انطباعات", views: "مشاهدات", favorites: "مفضلة", // i18n-data: label/sample translated at render
+    contacts: "تواصل", offers: "عروض", deals: "صفقات مؤكدة", // i18n-data: label/sample translated at render
 };
 const KIND_AR = {
-    chat: "محادثة", offer: "عرض", question: "سؤال", comment: "تعليق",
-    contact_reveal: "كشف تواصل", trade_in: "استبدال",
+    chat: "محادثة", offer: "عرض", question: "سؤال", comment: "تعليق", // i18n-data: label/sample translated at render
+    contact_reveal: "كشف تواصل", trade_in: "استبدال", // i18n-data: label/sample translated at render
 };
 
 export default function SellerS20PanelsMobile() { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
@@ -82,8 +82,8 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
                                                 listing_id: lead.listing_id, status,
                                             }), t("تم حفظ حالة العميل"))}>
                                         <Text style={s.chipText}>{t(
-                                            status === "contacted" ? "تم التواصل"
-                                                : status === "qualified" ? "جاد" : "مغلق")}</Text>
+                                            status === "contacted" ? "تم التواصل" // i18n-data: label/sample translated at render
+                                                : status === "qualified" ? "جاد" : "مغلق")}</Text> // i18n-data: label/sample translated at render
                                     </TouchableOpacity>
                                 ))}
                             </View>

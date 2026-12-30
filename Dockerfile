@@ -1,3 +1,5 @@
+# RETIRED (S24/U-064): legacy Python/Mongo image, not a production
+# deploy path. Workers/D1 only; see docs/backend-truth/SOURCE-OF-TRUTH.md.
 # Dockerfile for Shaary FastAPI backend on Google Cloud Run
 #
 # Why WORKDIR=/app/backend (not /app)?

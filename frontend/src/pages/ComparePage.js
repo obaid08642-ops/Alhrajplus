@@ -152,7 +152,7 @@ function ListingCompare({ ids, country }) {
                                             return (
                                                 <th key={id} scope="col" className="text-start p-3 align-top">
                                                     {cover && (
-                                                        <img src={cover} alt="" loading="lazy"
+                                                        <img src={cover} alt="" loading="lazy" decoding="async" width={480} height={360}
                                                             className="w-full max-w-[180px] aspect-[4/3] object-cover rounded-xl mb-2" />
                                                     )}
                                                     <Link to={`/listing/${encodeURIComponent(id)}`}

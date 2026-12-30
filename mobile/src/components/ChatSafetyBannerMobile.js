@@ -35,7 +35,7 @@ const safeTOf = (ctx) => {
     } catch { return String(key).slice(0, 500); }
   };
 };
-const i18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
+const useI18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
 const navOf = () => {
   let raw = null;
   try { raw = useNavigation(); } catch { raw = null; }
@@ -90,7 +90,7 @@ export function flaggedSafetyOf(messages, currentUserId) {
 export default function ChatSafetyBannerMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const messages = safeGet(props, "messages");
   const currentUserId = safeGet(props, "currentUserId");
-  const t = safeTOf(i18nOf());
+  const t = safeTOf(useI18nOf());
   const nav = navOf();
   const [dismissedFor, setDismissedFor] = useState(null);
   const [reportedFor, setReportedFor] = useState(null);
@@ -224,7 +224,7 @@ export function ChatBlockedNoticeMobile(props) { const { palette } = useThemeMod
   const draftText = safeGet(props, "draftText");
   const receiverId = safeGet(props, "receiverId");
   const onDismiss = safeGet(props, "onDismiss");
-  const t = safeTOf(i18nOf());
+  const t = safeTOf(useI18nOf());
   const nav = navOf();
   const [appealState, setAppealState] = useState(null);
   if (!blocked) return null;

@@ -112,11 +112,23 @@
         <script defer src="%PUBLIC_URL%/config.js"></script>
         <!-- Emergent third-party script removed (batch 4): render-blocking, no product function, received visitor technical data. -->
 
-        <!-- Google Analytics 4 (auto-loads only if REACT_APP_GA_ID is set) -->
+        <!-- Analytics consent gate (S28): GA/PostHog load ONLY after the
+             visitor grants hp_analytics_consent; nothing third-party is
+             fetched before consent, and withdrawal opts out. Session
+             recording stays disabled (privacy promise). -->
+        <script>
+          window.__shaaryAnalyticsConsent = function(){
+            try { return localStorage.getItem("hp_analytics_consent") === "granted"; }
+            catch(e){ return false; }
+          };
+        </script>
+        <!-- Google Analytics 4 (consent-gated; only if REACT_APP_GA_ID is set) -->
         <script>
           (function(){
             var GA_ID = "%REACT_APP_GA_ID%";
             if(!GA_ID || GA_ID.indexOf("%") === 0 || GA_ID === "DISABLED") return;
+            var loaded = false;
+            function loadGA(){
             var s = document.createElement("script");
             s.async = true;
             s.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_ID;
@@ -126,6 +138,13 @@
             window.gtag = gtag;
             gtag("js", new Date());
             gtag("config", GA_ID, { anonymize_ip: true });
+            }
+            function maybeLoad(){
+              if(window.__shaaryAnalyticsConsent() && !loaded){ loaded = true; loadGA(); }
+              else if(!window.__shaaryAnalyticsConsent()){ window["ga-disable-" + GA_ID] = true; }
+            }
+            maybeLoad();
+            window.addEventListener("hp-analytics-consent", maybeLoad);
           })();
         </script>
 
@@ -167,6 +186,9 @@
       To create a production bundle, use `npm run build` or `yarn build`.
     -->
                 <script>
+            (function(){
+            var loaded = false;
+            function loadPostHog(){
             !(function (t, e) {
                 var o, n, p, r;
                 e.__SV ||
@@ -230,17 +252,24 @@
             })(document, window.posthog || []);
             posthog.init("phc_xAvL2Iq4tFmANRE7kzbKwaSqp1HJjN7x48s3vr0CMjs", {
                 api_host: "https://us.i.posthog.com",
-                person_profiles: "identified_only", // or 'always' to create profiles for anonymous users as well,
-                session_recording: {
-                    // Never record cross-origin iframes (admin ad
-                    // embeds) and always mask typed input (chat,
-                    // auth, OTP) in replays — explicit, not left
-                    // to a vendor default that can change.
-                    recordCrossOriginIframes: false,
-                    maskAllInputs: true,
-                    capturePerformance: false,
-                },
+                person_profiles: "identified_only",
+                // Privacy promise: no session recording, ever.
+                disable_session_recording: true,
+                autocapture: false,
             });
+            }
+            function maybeLoad(){
+              if(window.__shaaryAnalyticsConsent()){
+                if(!loaded){ loaded = true; loadPostHog(); }
+                else if(window.posthog && posthog.opt_in_capturing) posthog.opt_in_capturing();
+              } else if(loaded && window.posthog && posthog.opt_out_capturing){
+                posthog.opt_out_capturing();
+                if(posthog.stopSessionRecording) posthog.stopSessionRecording();
+              }
+            }
+            maybeLoad();
+            window.addEventListener("hp-analytics-consent", maybeLoad);
+            })();
         </script>
     </body>
 </html>

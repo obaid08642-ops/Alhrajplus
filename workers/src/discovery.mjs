@@ -4,8 +4,8 @@
 // answers only from Cloudflare cf.country, reverse geocoding is null
 // until a real provider is wired.
 import { isSupportedCountry, normalizeArabic } from './logic.mjs';
-import { formatMinor as formatIsoMinor } from './currency.mjs';
 import { maskAiText } from './ai-listing.mjs';
+import { formatMinor as formatIsoMinor } from './currency.mjs';
 
 export const COLLECTION_MAX_ITEMS = 100;
 export const COLLECTION_MAX_MEMBERS = 50;

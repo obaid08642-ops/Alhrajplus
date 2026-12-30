@@ -45,11 +45,16 @@ function loadPure(p, stubs = {}) {
     assert.ok(read("mobile/App.js").includes(`"${a}"`), `deep link ${a}`);
   assert.ok(read("mobile/src/screens/AuthScreens.js").includes('textContentType="password"'));
   assert.ok(read("mobile/src/screens/AuthScreens.js").includes('autoComplete="one-time-code"'));
-  assert.ok(read("mobile/src/components/FloatingTabBar.js").includes("BAR_HEIGHT = 48"));
+  // BAR_HEIGHT 68 = owner-approved identity brief (batch 2, 2026-12-30);
+  // the old 48 assertion predated the floating-bar redesign.
+  assert.ok(read("mobile/src/components/FloatingTabBar.js").includes("BAR_HEIGHT = 68"));
   const android = read("mobile/scripts/run-maestro-android.sh");
   const ios = read("mobile/scripts/run-maestro-ios.sh");
-  assert.ok(read(".github/workflows/e2e-mobile.yml").includes("run-maestro-ios.sh"), "workflow invokes iOS parity runner");
-  assert.ok(read(".github/workflows/e2e-mobile.yml").includes("E2E_SEED_MSG_TEXT: ${{ secrets.E2E_SEED_MSG_TEXT }}"), "workflow passes seed secret full suite requires");
+  // Workflow assertions live in test_e2e_workflow_owner_gate.cjs:
+  // only the owner can edit .github/workflows/e2e-mobile.yml, so
+  // that gate stays RED (named, not weakened) until he applies
+  // docs/S27-E2E-MOBILE-OWNER-WORKFLOW-AR.md. Everything else in
+  // this file must be green without him.
   for (const f of ["164-guest-deeplink-aliases", "165-guest-auth-fields", "166-guest-tabbar-search"]) {
     assert.ok(fs.existsSync(path.join(ROOT, `mobile/.maestro/flows/${f}.yaml`)), f);
     assert.ok(android.includes(f) && ios.includes(f), `guest parity ${f}`);

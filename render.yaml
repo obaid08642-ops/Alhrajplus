@@ -1,5 +1,7 @@
-# render.yaml — Render.com Blueprint (alternative to Cloud Run)
-# Deploy: connect GitHub repo on Render, it auto-detects this file.
+# RETIRED (S24/U-064, 2026-12-30): Workers/D1 is the only production
+# backend. This Render blueprint is archived configuration: autoDeploy
+# is OFF and it must not be reconnected. Kept for history/rollback
+# reference only; see docs/backend-truth/SOURCE-OF-TRUTH.md.
 
 services:
   - type: web
@@ -9,7 +11,7 @@ services:
     plan: starter            # 0.5 CPU / 512 MB — enough for staging
     region: frankfurt        # or singapore / oregon
     healthCheckPath: /api/health/ready
-    autoDeploy: true
+    autoDeploy: false  # S24: retired, never auto-deploy legacy Python
     envVars:
       - key: MONGO_URL
         sync: false          # set in Render dashboard

@@ -43,7 +43,10 @@ assert.equal((tax.match(/resolveFieldVariant\(/g) || []).length >= 5, true);
 const post = read("mobile/src/screens/PostScreen.js");
 assert(post.includes('goNav(navigation, "Login", { returnTo: "Post"'));
 const authM = read("mobile/src/screens/AuthScreens.js");
-assert(authM.includes('"returnTo"), 80) === "Post"'), "allow-listed resume only");
+// S10 generalised the single "Post" check into an allow-list of
+// screens; assert the list exists, contains Post, and gates resume.
+assert(authM.includes("RETURN_TO_SCREENS = [\"Post\""), "allow-listed resume only");
+assert(authM.includes("RETURN_TO_SCREENS.includes(returnToName)"), "resume gated by allow-list");
 assert(!authM.includes('route?.params?.returnTo === "http'), "no external resume");
 const postW = read("frontend/src/pages/PostListing.js");
 // Integration 2026-12-23: bcc058b already carries the returnTo guest

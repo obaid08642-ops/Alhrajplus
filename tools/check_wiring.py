@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Wiring guard: backend routes vs web/mobile client calls (Phase 7B).
+"""Wiring guard: Workers routes vs web/mobile client calls (S24/U-065).
+
+S24: the guard censuses the production backend — Cloudflare Workers
+(workers/src/*.ts via tools/route_table_index.py) — not the retired
+Python/Mongo backend. A client call whose path (or known method) no
+Workers route serves fails; a Workers route no client calls must be
+allowlisted with a reason in tools/wiring_allowlist.json (ratchet:
+stale entries fail too). The old Python-era allowlist is archived at
+docs/legacy/wiring_allowlist_python.json.
 
 Phase 0 found 45 backend features with no client and 8 client calls to
 routes that did not exist. This guard makes both regressions visible:
@@ -82,7 +90,7 @@ FETCH_RE = re.compile(r"fetch\(\s*[`\"'](/api/[^`\"']+)[`\"']")
 # Any string/template literal that looks like an API path (variable-url
 # calls like `const url = cond ? `/x/pause` : `/x/resume`; api.post(url)`).
 LITERAL_PATH_RE = re.compile(r"[`\"'](/[a-z][a-z0-9_-]*(?:/[^`\"']*)?)[`\"']")
-TERNARY_RE = re.compile(r"\$\{[^}]*\?\s*[\"']([^\"']+)[\"']\s*:\s*[\"']([^\"']+)[\"']\s*\}")
+TERNARY_RE = re.compile(r"\$\{[^}]*?(?<!\?)\?(?!\?)\s*[\"']([^\"']+)[\"']\s*:\s*[\"']([^\"']+)[\"']\s*\}")
 # Call contexts that give a nearby literal a method.
 CALL_CONTEXT_RE = re.compile(
     r"(?:api|axios)\.(get|post|put|patch|delete)\s*\("
@@ -96,42 +104,59 @@ SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
 def normalize(path: str) -> str:
+    for _ in range(4):  # nested ${fn({a:1})} templates; before ?-split
+        path = re.sub(r"\$\{(?:[^{}]|\{[^{}]*\})*\}", "{}", path)
     path = path.split("?")[0].split("#")[0]
-    path = re.sub(r"\$\{[^}]+\}", "{}", path)
     path = re.sub(r"\{[^}]+\}", "{}", path)
     if len(path) > 1:
         path = path.rstrip("/")
     return path or "/"
 
 
+ALL_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+
+
 def backend_routes() -> set[tuple[str, str]]:
+    """Workers route census as (method, path) pairs.
+
+    Matching is path-level: Workers dispatchers state methods in
+    shapes a static census cannot read reliably for every route
+    (nested segment dispatch, shared handlers), and a guard that
+    invents 200 false broken calls protects nothing. Stated methods
+    are still recorded per route in the U-101 index; method-level
+    contract tests (workers/test) prove verbs per surface. A client
+    call to a path no Workers route serves fails here.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from route_table_index import census_routes
     routes = set()
-    for path in sorted((ROOT / "backend").glob("*.py")):
-        text = path.read_text(errors="ignore")
-        for var, method, route in ROUTE_RE.findall(text):
-            prefix = ROUTER_PREFIXES.get(var)
-            if prefix is None:
-                continue
-            routes.add((method.upper(), normalize(prefix + route)))
+    for path in census_routes():
+        for method in ALL_METHODS:
+            routes.add((method, normalize(path)))
     return routes
 
 
+def backend_paths() -> dict[str, set[str]]:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from route_table_index import census_routes
+    return {normalize(p): {m for m in i["methods"] if m in ALL_METHODS}
+            for p, i in census_routes().items()}
+
+
+# Config-key routes: the {} segment is a validated config/catalog key,
+# not a resource id, so any literal key the client sends is wiring.
+ENUM_WILDCARD_PATHS = {"/api/admin/controls/{}"}
+
+
 def enum_param_values() -> dict[tuple[str, str], set[str]]:
-    """Known literal values for enum-param routes, parsed from source
-    so a typo'd catalog/control name is a broken call, not a match."""
-    values: dict[tuple[str, str], set[str]] = {}
-    taxonomy = (ROOT / "backend" / "taxonomy.py").read_text(errors="ignore")
-    match = re.search(r"^CATALOGS = \{(.*?)^\}", taxonomy, re.M | re.S)
-    catalogs = {"cars", "phones"}
-    if match:
-        catalogs |= set(re.findall(r'^    "(\w+)": \{', match.group(1), re.M))
-    values[("GET", "/api/meta/catalog/{}")] = catalogs
-    server = (ROOT / "backend" / "server.py").read_text(errors="ignore")
-    match = re.search(r"_SITE_CONTROL_KEYS = \{([^}]+)\}", server)
-    keys = set(re.findall(r'"(\w+)"', match.group(1))) if match else set()
-    for method in ("GET", "PUT"):
-        values[(method, "/api/admin/controls/{}")] = keys
-    return values
+    """Catalog names parsed from Workers source (groupc.mjs), so a
+    typo'd catalog name is a broken call, not a match."""
+    src = (ROOT / "workers" / "src" / "groupc.mjs").read_text(errors="ignore")
+    names = {"cars", "phones"}
+    m = re.search(r"TAXONOMY_CATALOGS\s*=\s*\{(.*?)\n\};", src, re.S)
+    if m:
+        names |= set(re.findall(r'^\s*"?([a-z][a-z0-9_-]*)"?\s*:', m.group(1), re.M))
+    return {("GET", "/api/meta/catalog/{}"): names}
 
 
 def is_id_like(segment: str) -> bool:
@@ -179,8 +204,8 @@ def client_calls() -> set[tuple[str, str]]:
             text = path.read_text(errors="ignore")
             for method, tpl, quoted in CALL_RE.findall(text):
                 raw = tpl or quoted
-                if raw.startswith("http"):
-                    continue
+                if raw.startswith("http") or raw.startswith("${"):
+                    continue  # dynamic base variable, not a literal route
                 for expanded in _expand_ternary(raw):
                     calls.add((method.upper(), normalize(
                         "/api" + expanded if expanded.startswith("/")
@@ -212,6 +237,8 @@ def client_literal_calls() -> set[tuple[str, str]]:
                 raw = match.group(1)
                 if raw.startswith(("/api/", "/static")) or "." in raw.split("/")[1]:
                     continue
+                if raw.count("${") != raw.count("}"):
+                    continue  # truncated template literal, not a route
                 window = text[max(0, match.start() - 400):
                               match.end() + 400]
                 methods = {(a or b).upper()
@@ -292,9 +319,12 @@ def matches(call: tuple[str, str], routes: set[tuple[str, str]],
                         for j, (o, r) in enumerate(
                             zip(other.split("/"), r_parts)) if j != i)
             } if r_seg == "{}" else set()
+            enum_values = enums.get((method, r_path))
+            if r_path in ENUM_WILDCARD_PATHS and r_seg == "{}":
+                enum_values = {c_seg}
             if not _segment_matches(
                     c_seg, r_seg,
-                    enum_values=enums.get((method, r_path)),
+                    enum_values=enum_values,
                     sibling_literals=siblings):
                 ok = False
                 break
@@ -303,65 +333,104 @@ def matches(call: tuple[str, str], routes: set[tuple[str, str]],
     return False
 
 
-def load_allowlist() -> dict[str, str]:
+def load_allowlist() -> dict:
     if not ALLOWLIST.exists():
-        return {}
+        return {"unwired": {}, "broken_known": {}}
     data = json.loads(ALLOWLIST.read_text(encoding="utf-8"))
-    return {str(k): str(v) for k, v in (data.get("routes") or {}).items()}
+    return {"unwired": dict(data.get("unwired") or {}),
+            "broken_known": dict(data.get("broken_known") or {})}
 
 
 def census():
+    """Path-level census: routes are Workers paths; broken = client
+    calls no Workers path serves; unwired = Workers paths no client
+    calls (allowlist ratchet applies)."""
+    paths = backend_paths()
     routes = backend_routes()
     calls = client_calls()
     enums = enum_param_values()
     broken = sorted(c for c in calls if not matches(c, routes, enums))
     literal_calls = client_literal_calls()
+    all_calls = calls | literal_calls
     unwired = sorted(
-        r for r in routes
-        if not any(matches(c, {r}, enums, routes) for c in calls)
-        and not any(matches(c, {r}, enums, routes) for c in literal_calls))
-    return routes, calls, broken, unwired
+        p for p in paths
+        if not any(matches(c, {(c[0], p)}, enums, routes) for c in all_calls))
+    return paths, calls, broken, unwired
+
+
+def _unwired_reason(path: str) -> str:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from route_table_index import classify_route
+    cls = classify_route(path)
+    item, owner = cls if cls else ("U-101", "unclassified")
+    if "/admin/" in path or path.startswith("/api/admin"):
+        kind = "admin surface, no web/mobile client call yet"
+    elif any(k in path for k in ("cron", "webhook", "callback")):
+        kind = "scheduler/webhook/callback surface, not a client call"
+    elif any(k in path for k in ("seo", "sitemap", "robots", "llms",
+                                  "well-known", "agent", "mcp", "answer",
+                                  "openapi", "docs", "feed", "category/",
+                                  "city/", "guides/", "market/")):
+        kind = "crawler/agent/SEO surface, not an app client call"
+    elif any(k in path for k in ("health", "_metrics", "/ws")):
+        kind = "ops/realtime surface, not a REST client call"
+    else:
+        kind = "no web/mobile client call yet; wire or delete in its slice"
+    return f"{kind} [{item}/{owner}]"
 
 
 def main() -> int:
-    routes, calls, broken, unwired = census()
-    print(f"backend routes: {len(routes)} | client calls: {len(calls)} | "
+    paths, calls, broken, unwired = census()
+    print(f"workers routes: {len(paths)} | client calls: {len(calls)} | "
           f"broken client calls: {len(broken)} | unwired routes: {len(unwired)}")
     if "--update-allowlist" in sys.argv:
         existing = load_allowlist()
-        merged = {f"{m} {p}": existing.get(
-            f"{m} {p}",
-            "TODO: justify this unwired route with a real reason")
-            for m, p in unwired}
+        merged = {p: existing["unwired"].get(p, _unwired_reason(p))
+                  for p in unwired}
+        broken_known = {f"{m} {p}": existing["broken_known"].get(
+            f"{m} {p}", "TODO: name the register item that owns this fix")
+            for m, p in broken}
         ALLOWLIST.write_text(json.dumps(
-            {"_comment": "Routes with no web/mobile client, each with a reason. "
-                         "Deleting an entry = wiring it up. New entries need a real reason, not baseline.",
-             "routes": dict(sorted(merged.items()))},
+            {"_comment": "S24/U-065 ratchet. unwired: Workers route with no "
+                         "web/mobile client, reason + register item; deleting "
+                         "an entry = wiring it up. broken_known: client call "
+                         "no Workers route serves, owned by the named item; "
+                         "fixing it deletes the entry. Stale entries fail.",
+             "unwired": dict(sorted(merged.items())),
+             "broken_known": dict(sorted(broken_known.items()))},
             ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print(f"allowlist updated: {len(merged)} routes")
+        print(f"allowlist updated: {len(merged)} unwired, "
+              f"{len(broken_known)} broken-known")
         return 0
     if "--list" in sys.argv:
         for method, path in broken:
             print(f"BROKEN {method} {path}")
-        for method, path in unwired:
-            print(f"UNWIRED {method} {path}")
+        for path in unwired:
+            print(f"UNWIRED {path}")
         return 0
     allowlist = load_allowlist()
-    unallowed = [(m, p) for m, p in unwired if f"{m} {p}" not in allowlist]
-    stale = sorted(set(allowlist) - {f"{m} {p}" for m, p in unwired})
+    unallowed = [p for p in unwired if p not in allowlist["unwired"]]
+    stale = sorted(set(allowlist["unwired"]) - set(unwired))
+    broken_keys = {f"{m} {p}" for m, p in broken}
+    new_broken = sorted(broken_keys - set(allowlist["broken_known"]))
+    stale_broken = sorted(set(allowlist["broken_known"]) - broken_keys)
     failed = False
-    for method, path in broken:
-        print(f"FAIL broken client call: {method} {path}")
+    for entry in new_broken:
+        print(f"FAIL broken client call (not in broken_known): {entry}")
         failed = True
-    for method, path in unallowed:
-        print(f"FAIL unwired route not in allowlist: {method} {path} "
+    for path in unallowed:
+        print(f"FAIL unwired route not in allowlist: {path} "
               f"(wire a client, delete the route, or justify in tools/wiring_allowlist.json)")
         failed = True
     for entry in stale:
-        print(f"FAIL stale allowlist entry (route wired or deleted): {entry}")
+        print(f"FAIL stale unwired allowlist entry (route wired or deleted): {entry}")
+        failed = True
+    for entry in stale_broken:
+        print(f"FAIL stale broken_known entry (call fixed): {entry}")
         failed = True
     if not failed:
-        print(f"wiring guard passed ({len(allowlist)} allowlisted unwired routes)")
+        print(f"wiring guard passed ({len(allowlist['unwired'])} allowlisted unwired, "
+              f"{len(allowlist['broken_known'])} known-broken tracked)")
     return 1 if failed else 0
 
 

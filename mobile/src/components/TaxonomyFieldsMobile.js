@@ -466,7 +466,7 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
     return optionsOf(field.options_detail);
   };
 
-  const renderField = (rawField) => { const { palette } = useThemeMode();
+  const renderField = (rawField) => {
     const field = recOf(rawField);
     if (!idOf(field.key)) return null;
     const raw = fieldValue(cf, field.key);
@@ -706,7 +706,7 @@ function PickerCell(props) { const { palette } = useThemeMode(); const s = makeS
             <FlatList
               data={options}
               keyExtractor={(o, i) => `${textOf(recOf(o).key, 128)}-${i}`}
-              renderItem={({ item }) => { const { palette } = useThemeMode();
+              renderItem={({ item }) => {
                 const safeItem = recOf(item);
                 return (
                 <TouchableOpacity accessibilityRole="button"

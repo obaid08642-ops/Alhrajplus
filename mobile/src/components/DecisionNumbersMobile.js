@@ -38,7 +38,7 @@ const safeTOf = (ctx) => {
         } catch { return String(key).slice(0, 500); }
     };
 };
-const i18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
+const useI18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
 
 // Dialect labels mirror backend taxonomy EG wording; other
 // markets keep the standard wording.
@@ -142,7 +142,7 @@ export function allDecisionLabelKeys() {
 }
 
 export function useMoneyFormatter() {
-    const langRaw = safeGet(i18nOf(), "lang");
+    const langRaw = safeGet(useI18nOf(), "lang");
     const lang = typeof langRaw === "string" ? langRaw.slice(0, 16) : "";
     const locale = lang === "ar" ? "ar-SA" : lang === "fr" ? "fr-FR"
         : lang === "hi" ? "hi-IN" : lang === "ur" ? "ur-PK"
@@ -160,7 +160,7 @@ export function useMoneyFormatter() {
 }
 
 function FlagWarnings(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
-    const t = safeTOf(i18nOf());
+    const t = safeTOf(useI18nOf());
     const numbers = safeGet(props, "numbers");
     const keys = decisionFlagLabelKeys(numbers);
     if (!keys.length) return null;
@@ -176,7 +176,7 @@ function FlagWarnings(props) { const { palette } = useThemeMode(); const s = mak
     }
     return (
         <View testID="decision-flags" style={s.flagBox}>
-            {keys.map((key) => { const { palette } = useThemeMode();
+            {keys.map((key) => {
                 const text = t(key);
                 return (
                     <View key={key} style={s.flagRow} accessible
@@ -192,7 +192,7 @@ function FlagWarnings(props) { const { palette } = useThemeMode(); const s = mak
 
 /** Compact summary for listing cards. */
 export function DecisionNumbersLineMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
-    const t = safeTOf(i18nOf());
+    const t = safeTOf(useI18nOf());
     const fmt = useMoneyFormatter();
     const numbers = safeGet(props, "numbers");
     const countryCode = safeGet(props, "countryCode");
@@ -235,7 +235,7 @@ export function DecisionNumbersLineMobile(props) { const { palette } = useThemeM
 
 /** Full strip for the detail screen. */
 export default function DecisionNumbersMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
-    const t = safeTOf(i18nOf());
+    const t = safeTOf(useI18nOf());
     const fmt = useMoneyFormatter();
     const numbers = safeGet(props, "numbers");
     const countryCode = safeGet(props, "countryCode");

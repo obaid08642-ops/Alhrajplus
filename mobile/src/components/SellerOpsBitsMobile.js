@@ -397,7 +397,7 @@ export function ReportTimelineMobile(props) { const { palette } = useThemeMode()
     const entries = rowsOf(report.timeline, "status");
     return (
         <View testID={`report-timeline-${idOf(report.id)}`} style={{ gap: 6 }}>
-            {entries.map((e, i) => { const { palette } = useThemeMode();
+            {entries.map((e, i) => {
                 const k = labelKey(REPORT_STATUS_LABELS, textOf(e.status, 40));
                 return (
                     <View key={`${idOf(e.status)}-${i}`} style={s.timelineRow}>

@@ -78,7 +78,7 @@ function parityTextOf() {
   } catch (_) { return "0/0"; }
 }
 
-export default function AdminDashboardScreen(props) { const styles = makeStyles_styles(palette);
+export default function AdminDashboardScreen(props) { 
   const navigation = field(props, "navigation");
   const rawUser = field(safeHookValue(useAuth), "user");
   const user = rawUser && typeof rawUser === "object" && !Array.isArray(rawUser) ? plainCopyOf(rawUser) : null;
@@ -90,6 +90,7 @@ export default function AdminDashboardScreen(props) { const styles = makeStyles_
     } catch (_) { return key; }
   }, [tRaw]);
   const palette = plainCopyOf(field(safeHookValue(useThemeMode), "palette"));
+  const styles = makeStyles_styles(palette);
   const paletteBg = typeof field(palette, "bg") === "string" && field(palette, "bg") ? field(palette, "bg") : palette.surface;
   const [stats, setStats] = useState(EMPTY);
   const [loading, setLoading] = useState(true);

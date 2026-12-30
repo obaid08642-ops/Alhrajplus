@@ -43,7 +43,7 @@ const cleanBoolMap=(v)=>{const o=asObj(v)||{};const out={};let n=0;for(const k o
 const cleanForm=(v)=>{const o=asObj(v)||{};return{brand:str(safeGet(o,"brand"),120),model:str(safeGet(o,"model"),120),year:str(safeGet(o,"year"),8),mileage_km:str(safeGet(o,"mileage_km"),16),plate:str(safeGet(o,"plate"),32)};};
 
 export function CarFileTrustBlockMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
-    const t=safeT(tryCall(()=>useI18n(),null));
+    const t=safeT(useI18n());
     const raw=asObj(safeGet(asObj(props),"carFile"));
     if (!raw) return null;
     const carFileClean=cleanCarFields(raw);
@@ -76,8 +76,8 @@ export function CarFileTrustBlockMobile(props) { const { palette } = useThemeMod
 
 export function MyCarsScreen(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const navigation=asObj(safeGet(asObj(props),"navigation"));
-    const t=safeT(tryCall(()=>useI18n(),null));
-    const authCtx=asObj(tryCall(()=>useAuth(),null));
+    const t=safeT(useI18n());
+    const authCtx=asObj(useAuth());
     const user=asObj(safeGet(authCtx,"user"));
     const [carsRaw,setCars]=useState([]);
     const [errorRaw,setError]=useState("");

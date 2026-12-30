@@ -37,7 +37,7 @@ import {
 import { publicListing, statusAfterEdit, type ListingDbRow } from './listings.mjs';
 import {
   linkListingMedia, platformMediaKey, runPublishPipeline,
-  validateListingMediaRefs,
+  validateListingMediaRefs, regulatedGateError,
 } from './listings-routes.ts';
 import { majorToMinor, minorToMajor } from './currency.mjs';
 import { MEDIA_CAPS, mediaPublicUrl } from './media.mjs';
@@ -766,6 +766,19 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
     }
     const now = Date.now();
     try {
+      // S30: bulk import is publication -- regulated rows are
+      // rejected per-row with the honest code, never imported.
+      if (row.action !== 'delete') {
+        const gateError = await regulatedGateError(
+          env, actor.db, country, row.category_id ?? '',
+          { ...row.custom_fields });
+        if (gateError) {
+          entry.status = 'invalid';
+          entry.errors = ['regulated_category_blocked'];
+          results.push(entry);
+          continue;
+        }
+      }
       if (row.action === 'upsert' && row.images.length > 0) {
         const mediaError = await validateListingMediaRefs(
           env, actor.db, { country, sellerId: actor.user.id,

@@ -729,8 +729,13 @@ def img_alt_violations(tree: Tree) -> tuple[int, dict[str, list[int]]]:
     for path in sorted(src.rglob("*")):
         if path.suffix not in (".js", ".jsx", ".ts", ".tsx"):
             continue
+        if ".test." in path.name:
+            continue  # test fixtures (XSS payloads) are not shipped <img>
         text = path.read_text(encoding="utf-8", errors="ignore")
         for match in re.finditer(r"<img(?=[\s/>])", text):
+            line_start = text.rfind("\n", 0, match.start()) + 1
+            if text[line_start:match.start()].strip().startswith("//"):
+                continue  # comment mentioning the tag, not an element
             total += 1
             i, depth, quote = match.start() + 4, 0, ""
             while i < len(text):

@@ -18,10 +18,11 @@ import { colors } from "../theme";
 // Earned-only coins + referral screen (NOT a wallet; mobile twin of
 // web CoinsPage): balance, ledger, invite link/code, referral counts
 // and the exact server-defined reward. No purchase/top-up/payment UI.
-export default function CoinsScreen({ navigation }) { const styles = makeStyles_styles(palette);
+export default function CoinsScreen({ navigation }) { 
   const { user } = useAuth();
   const { t, lang } = useI18n();
   const { palette } = useThemeMode();
+  const styles = makeStyles_styles(palette);
   const locale = { ar: "ar-SA", en: "en-US", fr: "fr-FR", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD" }[lang] || "en-US";
   const num = (v) => Number(v || 0).toLocaleString(locale);
   const dateTime = (iso) => (iso

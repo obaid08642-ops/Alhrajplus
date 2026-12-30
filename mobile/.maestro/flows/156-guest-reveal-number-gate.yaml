@@ -106,7 +106,7 @@ appId: com.harajplus.app
     timeout: 60000
 - extendedWaitUntil:
     notVisible:
-      id: "listing-detail-loading"
+      id: "listing-detail-loading-skeleton"
     timeout: 60000
     optional: true
 # Button may sit below the fold; error state renders at the top.

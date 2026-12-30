@@ -79,7 +79,7 @@ appId: com.harajplus.app
     timeout: 60000
 - extendedWaitUntil:
     notVisible:
-      id: "listing-detail-loading"
+      id: "listing-detail-loading-skeleton"
     timeout: 60000
 - assertNotVisible:
     id: "listing-detail-error"

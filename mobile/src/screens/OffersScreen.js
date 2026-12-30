@@ -104,7 +104,7 @@ const clientActionId = () => {
     return `mobile-${Date.now()}-${Math.random().toString(36).slice(2, 18)}`;
 };
 
-export default function OffersScreen() {
+export default function OffersScreen() { 
   const i18n = safeCtx(useI18n);
   const rawT = safeGet(i18n, "t");
   const t = (key) => {
