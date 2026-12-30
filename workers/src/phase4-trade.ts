@@ -1316,7 +1316,7 @@ async function backfillMatches(
     ];
     let res: unknown;
     try {
-      // notified_at stamped: backfill stays silent (S15/0060).
+      // notified_at stamped: backfill stays silent (S15/0058).
       res = await db.prepare(
         'INSERT OR IGNORE INTO buy_request_matches (id, country_code, ' +
         'request_id, owner_id, listing_id, listing_title, price_minor, ' +
@@ -1324,7 +1324,7 @@ async function backfillMatches(
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)",
       ).bind(...matchBinds, now).run();
     } catch {
-      // Pre-0060 DB during the migration window: legacy insert.
+      // Pre-0058 DB during the migration window: legacy insert.
       res = await db.prepare(
         'INSERT OR IGNORE INTO buy_request_matches (id, country_code, ' +
         'request_id, owner_id, listing_id, listing_title, price_minor, ' +

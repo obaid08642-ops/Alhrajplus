@@ -72,7 +72,7 @@ function makeDb() {
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
-  // S15 (0060) collections privacy column; the rest of 0060 needs
+  // S15 (0058) collections privacy column; the rest of 0058 needs
   // tables this subset fixture does not build.
   db.exec('ALTER TABLE shared_collections ADD COLUMN invite_token_hash TEXT');
   const now = Date.now();

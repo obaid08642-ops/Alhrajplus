@@ -161,9 +161,9 @@ export async function notifyPriceDrop(db, notify, input) {
 /** One-shot target-price alerts (S14): price_alerts + watches with a
  *  target at/above the new price (and below the old price, i.e. this
  *  drop crossed it) notify exactly once. The claim is atomic
- *  (triggered_at NULL -> now, migration 0059); a transient cap skip
+ *  (triggered_at NULL -> now, migration 0058); a transient cap skip
  *  releases the claim so a later drop retries, while pref/mute skips
- *  are the user's own choice and consume the alert. Pre-0059 rows
+ *  are the user's own choice and consume the alert. Pre-0058 rows
  *  fall back to the dedupe key alone. Same country/block/hidden/
  *  seller exclusions as favoriter notices. Never throws. */
 async function notifyTargetPriceAlerts(db, notify, input, out) {
@@ -221,7 +221,7 @@ async function notifyTargetPriceAlerts(db, notify, input, out) {
           'WHERE id = ? AND country_code = ? AND triggered_at IS NULL',
         ).bind(Date.now(), Date.now(), alertId, country).run();
         claimed = changesOf(res) > 0;
-      } catch { claimed = true; /* pre-0059: dedupe key guards */ }
+      } catch { claimed = true; /* pre-0058: dedupe key guards */ }
       if (!claimed) { out.target_duplicates += 1; continue; }
       const result = await notify({
         userId,
@@ -253,7 +253,7 @@ async function notifyTargetPriceAlerts(db, notify, input, out) {
               `UPDATE ${table} SET triggered_at = NULL ` +
               'WHERE id = ? AND country_code = ?',
             ).bind(alertId, country).run();
-          } catch { /* pre-0059 */ }
+          } catch { /* pre-0058 */ }
         }
       }
     }

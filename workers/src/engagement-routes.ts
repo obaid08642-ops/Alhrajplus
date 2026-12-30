@@ -1624,7 +1624,7 @@ interface SavedSearchRow {
   // Migration 0039 overlay; absent pre-0039 = no custom filter
   // was ever stored.
   custom_fields?: Record<string, unknown>;
-  // Migration 0059 overlay (S14 full filters) + display names.
+  // Migration 0058 overlay (S14 full filters) + display names.
   filters?: Record<string, unknown>;
   category_slug?: string | null;
   category_name?: string | null;

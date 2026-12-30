@@ -80,11 +80,11 @@ test('meta/theme flat defaults + admin/theme merge round-trip', async () => {
   const before = await call(db, '/api/meta/theme?country=EG');
   assert.equal(before.status, 200);
   for (const k of THEME_KEYS) assert.equal(typeof before.json[k], 'string', k);
-  assert.equal(before.json.primary_color, '#89CFF0');
-  assert.equal(before.json.font_arabic_body, 'Tajawal');
+  assert.equal(before.json.primary_color, '#FF6A00');
+  assert.equal(before.json.font_arabic_body, 'IBM Plex Sans Arabic');
   assert.equal(before.json.tagline_en, 'Buy & Sell | New or Used');
   assert.equal(before.json.configured, false);
-  assert.equal(before.json.theme.primary_color, '#0f766e');
+  assert.equal(before.json.theme.primary_color, '#FF6A00');
 
   const posted = await call(db, '/api/admin/theme', {
     method: 'POST', tok: admin,
@@ -109,7 +109,13 @@ test('meta/theme flat defaults + admin/theme merge round-trip', async () => {
   assert.equal(after.json.configured, true);
 
   // Backend validation: bad color / CSS-injection font / empty site_name.
-  for (const body of [{ primary_color: 'url(evil)' },
+  // Batch 1 identity guard: legacy palette/fonts/names are rejected
+  // on write and never re-served over the Shaary identity.
+  for (const body of [{ primary_color: '#89CFF0' },
+    { accent_color: '#D4AF37' }, { secondary_color: '#0A1128' },
+    { font_arabic_body: 'Tajawal' },
+    { site_name: '\u0627\u0644\u062d\u0631\u0627\u062c \u0628\u0644\u0633' },
+    { primary_color: 'url(evil)' },
     { primary_color: '#12345' },
     { font_arabic_body: 'x; } body { display:none' },
     { site_name: '   ' }, { site_name: '<b>x</b>' }]) {

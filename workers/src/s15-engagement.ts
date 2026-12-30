@@ -237,7 +237,7 @@ export async function drainS15AlertQueue(
         'ORDER BY created_at ASC, id ASC LIMIT ?',
       ).bind(limit).all<Row>();
     rows = safeRows<Row>(found?.results, limit);
-  } catch { return counts; } // pre-0060: no queue exists yet
+  } catch { return counts; } // pre-0058: no queue exists yet
   if (!rows.length) return counts;
   const { notifyUser } = await import('./phase6-notifications.ts');
   for (const row of rows) {
@@ -650,7 +650,7 @@ export async function recordRecentView(
       'WHERE user_id = ? AND country_code = ? ' +
       'ORDER BY viewed_at DESC, listing_id DESC LIMIT 100)',
     ).bind(userId, country, userId, country).run();
-  } catch { /* pre-0060 or transient: view counting still stands */ }
+  } catch { /* pre-0058 or transient: view counting still stands */ }
 }
 
 async function recentListRoute(

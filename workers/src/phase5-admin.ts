@@ -495,21 +495,42 @@ async function getControlMeta(
   } catch { return { value: null, updated_at: null }; }
 }
 // seed_data.DEFAULT_THEME verbatim (Arabic values unicode-escaped).
+// Shaary identity defaults (batch 1, documented limited backend
+// exception to the brief's frontend-only rule): stored legacy values
+// must never overwrite the identity, so validatedThemeValue rejects
+// the pre-identity palette/fonts/names and reads fall back here.
 const THEME_DEFAULTS: Record<string, string> = {
-  primary_color: '#89CFF0',
-  primary_hover: '#6DAEE0',
-  secondary_color: '#0A1128',
-  accent_color: '#D4AF37',
-  font_arabic_heading: 'Alexandria',
-  font_arabic_body: 'Tajawal',
-  font_latin_heading: 'Outfit',
-  font_latin_body: 'Plus Jakarta Sans',
-  logo_text: '\u0627\u0644\u062d\u0631\u0627\u062c',
-  logo_suffix: '\u0628\u0644\u0633',
-  site_name: '\u0627\u0644\u062d\u0631\u0627\u062c \u0628\u0644\u0633',
+  primary_color: '#FF6A00',
+  primary_hover: '#E65F00',
+  secondary_color: '#161616',
+  accent_color: '#C6F432',
+  font_arabic_heading: 'Readex Pro',
+  font_arabic_body: 'IBM Plex Sans Arabic',
+  font_latin_heading: 'Readex Pro',
+  font_latin_body: 'IBM Plex Sans Arabic',
+  logo_text: '\u0634\u0627\u0631\u064a',
+  logo_suffix: '.net',
+  site_name: '\u0634\u0627\u0631\u064a',
   tagline_ar: '\u0628\u064a\u0639 \u0648 \u0627\u0634\u062a\u0631\u064a | \u062c\u062f\u064a\u062f \u0623\u0648 \u0645\u0633\u062a\u0639\u0645\u0644',
   tagline_en: 'Buy & Sell | New or Used',
 };
+const LEGACY_THEME_COLORS = new Set([
+  '#89cff0', '#6daee0', '#0a1128', '#d4af37', '#4fb6e6', '#2196d9',
+  '#0f1b3a', '#0f1a35', '#151e32', '#1e293b', '#6cc2ee', '#a8d8ea',
+  '#e8c547', '#b8941f', '#0b6fa4', '#095a86', '#8a6d1f', '#f1f6fa',
+  '#e8f2fa', '#0f172a', '#475569', '#64748b', '#cbd5e1', '#e2e8f0',
+  '#94a3b8', '#334155', '#f8fafc', '#f1f5f9', '#2563eb', '#60a5fa',
+  '#10b981', '#ef4444', '#f59e0b', '#0f766e', '#01c9ff',
+]);
+const LEGACY_THEME_FONTS = new Set([
+  'alexandria', 'tajawal', 'outfit', 'plus jakarta sans', 'inter',
+]);
+const LEGACY_THEME_NAMES = new Set([
+  '\u0627\u0644\u062d\u0631\u0627\u062c',
+  '\u0627\u0644\u062d\u0631\u0627\u062c \u0628\u0644\u0633',
+  '\u0627\u0644\u062d\u0631\u0627\u062c \u0627\u0644\u062c\u062f\u064a\u062f',
+  '\u0628\u0644\u0633',
+]);
 const THEME_FIELDS = Object.keys(THEME_DEFAULTS);
 // server.py _validated_theme_value + the admin_set_theme stored-value
 // cleanup rule for the remaining fields. Null = invalid, caller falls
@@ -518,17 +539,22 @@ function validatedThemeValue(field: string, value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const v = value.trim();
   if (['primary_color', 'nav_color', 'primary_hover', 'secondary_color',
-    'accent_color'].includes(field)) {
+    'accent_color', 'background_color'].includes(field)) {
+    if (LEGACY_THEME_COLORS.has(v.toLowerCase())) return null;
     return /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3}([0-9a-fA-F]{2})?)?$/.test(v)
       ? v : null;
   }
-  if (field === 'font_arabic_heading' || field === 'font_arabic_body') {
+  if (field.startsWith('font_')) {
+    if (LEGACY_THEME_FONTS.has(v.toLowerCase())) return null;
     return /^[A-Za-z0-9][A-Za-z0-9 \-]{0,59}$/.test(v) ? v : null;
+  }
+  if (field === 'logo_text' || field === 'logo_suffix') {
+    if (LEGACY_THEME_NAMES.has(v)) return null;
   }
   if (field === 'site_name' || field === 'tagline_ar') {
     const limit = field === 'site_name' ? 80 : 160;
     if (v.length > limit || CTRL_RE.test(v) || /[<>]/.test(v)) return null;
-    if (field === 'site_name' && v.length === 0) return null;
+    if (field === 'site_name' && (v.length === 0 || LEGACY_THEME_NAMES.has(v))) return null;
     return v;
   }
   return v.length <= 200 && !CTRL_RE.test(v) && !/[<>]/.test(v) ? v : null;
@@ -1311,7 +1337,7 @@ async function configPut(
         if (v !== null) clean[k] = v;
       }
       if (typeof existing.background_color === 'string' &&
-          /^#[0-9a-fA-F]{3,8}$/.test(existing.background_color)) {
+          validatedThemeValue('background_color', existing.background_color) !== null) {
         clean.background_color = existing.background_color;
       }
       if (typeof existing.mode === 'string' &&
@@ -1334,7 +1360,8 @@ async function configPut(
       }
       const v = str(raw[k], 300);
       if (!v) return bad('theme_invalid');
-      if (k === 'background_color' && !/^#[0-9a-fA-F]{3,8}$/.test(v)) {
+      if (k === 'background_color' &&
+          validatedThemeValue('background_color', v) === null) {
         return bad('theme_invalid');
       }
       if (k === 'mode' && !['light', 'dark', 'auto'].includes(v)) {
@@ -4739,7 +4766,8 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
     if (isPlainObj(stored)) {
       for (const k of ['primary_color', 'accent_color', 'background_color']) {
         if (typeof stored[k] === 'string' &&
-            /^#[0-9a-fA-F]{3,8}$/.test(stored[k] as string)) clean[k] = stored[k];
+            /^#[0-9a-fA-F]{3,8}$/.test(stored[k] as string) &&
+            validatedThemeValue(k, stored[k]) !== null) clean[k] = stored[k];
       }
       if (typeof stored.mode === 'string' &&
           ['light', 'dark', 'auto'].includes(stored.mode)) clean.mode = stored.mode;
@@ -4753,7 +4781,7 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
     return json({
       country,
       theme: configured ? { ...flat, ...clean }
-        : { primary_color: '#0f766e', mode: 'auto' },
+        : { primary_color: THEME_DEFAULTS.primary_color, mode: 'auto' },
       configured,
       ...flat,
     }, 200, headers);

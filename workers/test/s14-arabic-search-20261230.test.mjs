@@ -1,5 +1,5 @@
 // S14 smart Arabic search + saved search + target price alert.
-// Real SQLite + every real migration (incl. 0059) + real route
+// Real SQLite + every real migration (incl. 0058) + real route
 // handlers. Pins: parent category includes children, subcategory
 // never zeroes, meta index (category/city/attrs/synonyms, sensitive
 // attrs excluded), fuzzy/did-you-mean country-fenced + cursor,
@@ -149,7 +149,7 @@ const notifCount = (db, user, kind) => db.prepare(
   'SELECT COUNT(*) AS n FROM notifications WHERE user_id=? AND kind=?',
 ).get(user, kind).n;
 
-test('0059: columns, vocab, country-isolated dialect seeds', () => {
+test('0058: columns, vocab, country-isolated dialect seeds', () => {
   const db = makeDb();
   const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all()
     .map((r) => r.name);
