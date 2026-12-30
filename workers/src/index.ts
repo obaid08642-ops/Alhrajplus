@@ -51,6 +51,7 @@ import {
   handleListingsRoute, sweepSavedSearchAlerts,
 } from './listings-routes.ts';
 import { handleEngagementRoute } from './engagement-routes.ts';
+import { handleS15Route, sweepS15AlertQueue } from './s15-engagement.ts';
 import { handleDiscoveryRoute } from './discovery-routes.ts';
 import { handleSocialRoute } from './social-routes.ts';
 import { handleJobsRoute } from './jobs-routes.ts';
@@ -1166,6 +1167,12 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const gapResponse = await dispatch(() => handleGapRoute(request, env, url));
   if (gapResponse !== null) return gapResponse;
 
+  // S15 (recent/folders/compare) before listings+engagement so
+  // /api/listings/recent is the real per-user history, never the
+  // old public-browse alias, and folders are not read as listing ids.
+  const s15Response = await dispatch(() => handleS15Route(request, env, url));
+  if (s15Response !== null) return s15Response;
+
   const listingsResponse = await dispatch(() => handleListingsRoute(request, env, url));
   if (listingsResponse !== null) return listingsResponse;
 
@@ -1639,6 +1646,17 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.saved_search_sweep_failed' });
+      }
+      // S15 alert queue drain (0060): buy-match/follow/saved-search
+      // overflow stays pending until sent -- hourly, bounded rounds
+      // inside the sweep; pre-0060 D1 reports zeros.
+      try {
+        const s15Swept = await sweepS15AlertQueue(envWithDb(safe, db), db);
+        if (s15Swept.sent || s15Swept.skipped || s15Swept.pending) {
+          logCron({ event: 'cron.s15_alert_sweep', ...s15Swept });
+        }
+      } catch {
+        logCron({ event: 'cron.s15_alert_sweep_failed' });
       }
       // Car-document expiry reminders (0039): hourly, bounded
       // 1000 cars per DB inside the sweep; pre-0039 reports zeros.

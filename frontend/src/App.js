@@ -88,6 +88,7 @@ const CategoryPage = lazy(() => import("@/pages/CategoryPage"));
 const AnswerPage = lazy(() => import("@/pages/AnswerPage"));
 // S5 competitor comparison: lazy, consumes /api/seo/compare.
 const ComparePage = lazy(() => import("@/pages/ComparePage"));
+const CompareBar = lazy(() => import("@/components/CompareBar"));
 // S5 market price reports + buying guides: lazy, consume
 // /api/seo/market-report and /api/seo/guide(s).
 const MarketReportPage = lazy(() => import("@/pages/MarketReportPage"));
@@ -243,6 +244,7 @@ function Layout({ children, hideNav = false }) {
             <div id="main-content" tabIndex={-1} className="outline-none">
                 {children}
             </div>
+            <Suspense fallback={null}><CompareBar /></Suspense>
             {!hideNav && isDesktop && (
                 <Suspense fallback={null}><Footer /></Suspense>
             )}

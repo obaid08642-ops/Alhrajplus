@@ -2181,8 +2181,38 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     const ids = compareIds(url);
     const rows: Row[] = [];
     for (const id of ids) { const r = await findListing(c.db, c, id); if (r) rows.push(r); }
-    const inner = `<h1>مقارنة</h1>${rows.length ? cardsHtml(c, rows) : '<p>اختر إعلانات للمقارنة.</p>'}`;
-    return htmlResponse(request, c, page(c, 'مقارنة', 'مقارنة إعلانات', '/compare', inner));
+    // S15: attribute table for shared compare links; any ids link
+    // is noindex (user-chosen sets are not indexable content).
+    let inner = '<h1>مقارنة</h1>';
+    if (rows.length) {
+      const attrKeys: string[] = [];
+      for (const r of rows) {
+        const attrs = isRow(r.attrs) ? r.attrs : {};
+        for (const [key, value] of Object.entries(attrs)) {
+          if (attrKeys.length >= 40) break;
+          if (/^[a-z0-9_]{1,48}$/.test(key) && !attrKeys.includes(key) &&
+              (typeof value === 'string' || typeof value === 'number' ||
+                typeof value === 'boolean')) attrKeys.push(key);
+        }
+      }
+      const head = rows.map((r) =>
+        `<th><a href="${esc(canon(c, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`))}">${esc(r.title)}</a></th>`).join('');
+      const line = (label: string, valueOf: (r: Row) => unknown) =>
+        `<tr><th>${esc(label)}</th>${rows.map((r) =>
+          `<td>${esc(String(valueOf(r) ?? '—'))}</td>`).join('')}</tr>`;
+      inner += `<table><thead><tr><th></th>${head}</tr></thead><tbody>` +
+        line('السعر', (r) => priceText(r)) +
+        line('المدينة', (r) => r.city_name) +
+        line('الفئة', (r) => r.category_name) +
+        line('الحالة', (r) => r.condition) +
+        attrKeys.map((key) => line(key, (r) =>
+          isRow(r.attrs) ? r.attrs[key] : null)).join('') +
+        '</tbody></table>' + cardsHtml(c, rows);
+    } else {
+      inner += '<p>اختر إعلانات للمقارنة.</p>';
+    }
+    return htmlResponse(request, c, page(c, 'مقارنة', 'مقارنة إعلانات',
+      '/compare', inner, undefined, ids.length > 0));
   }
   if (path === '/guides') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
@@ -2752,8 +2782,10 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       // seo_s5.comparison_payload(lang) alongside the Workers-native
       // country_code/listings (ids) shape, both real.
       return json({ country_code: c.country, listings: rows.map((r) => publicListing(c, r)),
+        robots: ids.length ? 'noindex' : 'index',
         ...comparisonPayload(singleParam(url, 'lang')) },
-        200, publicCacheHeaders(c.country, c.explicit));
+        200, { ...publicCacheHeaders(c.country, c.explicit),
+          ...(ids.length ? { 'x-robots-tag': 'noindex' } : {}) });
     }
     if (path === '/api/seo/deep-links') {
       const listingRef = singleParam(url, 'listing');

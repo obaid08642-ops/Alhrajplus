@@ -161,7 +161,7 @@ export default function ReelsPage() {
         const id = safeId(l?.id);
         if (!id) return;
         try {
-            const { data } = await api.post(`/favorites/${encodeURIComponent(id)}`);
+            const { data } = await api.post(`/favorites/${encodeURIComponent(id)}/toggle`);
             setFavs((f) => ({ ...f, [id]: isObj(data) && data.favorited === true }));
         } catch (_) {}
     };

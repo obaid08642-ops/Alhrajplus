@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useParams as rawUseParams, Link, useNavigate as rawUseNavigate, useLocation as rawUseLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { telLink as rawTelLink, whatsappLink as rawWhatsappLink, normalizePhone as rawNormalizePhone } from "@/lib/phone";
-import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, BadgeCheck, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause, CalendarClock } from "lucide-react";
+import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, BadgeCheck, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause, CalendarClock, Scale } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "@/lib/leafletIcons";
@@ -12,6 +12,7 @@ import ListingTypeBadge from "@/components/ListingTypeBadge";
 import { featuredState, fill as coinsFill } from "@/lib/earnedCoins";
 const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgradeDialog"));
 import ListingCard from "@/components/listings/ListingCard";
+import { compareIds, onCompareChange, toggleCompareId } from "@/lib/compareStore";
 import TrustBadge, { TrustEarnedChips, TrustMeaning } from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
 import AuctionPanel from "@/components/listings/AuctionPanel";
@@ -173,6 +174,8 @@ export default function ListingDetail() {
     const [rawSellerTrust, setSellerTrust] = useState(null);
     const [rawSellerResponseTime, setSellerResponseTime] = useState(null);
     const [fav, setFav] = useState(false);
+    const [compareList, setCompareList] = useState(() => compareIds());
+    useEffect(() => onCompareChange(setCompareList), []);
     const [descExpanded, setDescExpanded] = useState(false);
     const [rawComments, setComments] = useState([]);
     const [commentText, setCommentText] = useState("");
@@ -222,7 +225,7 @@ export default function ListingDetail() {
                 trackEvent("listing_view", { listing_id: normalizedListing.id, category: normalizedListing.category, country_code: normalizedListing.country_code });
 
                 const [similarResult, categoriesResult] = await Promise.allSettled([
-                    api.get(`/listings/${normalizedListing.id}/similar`),
+                    api.get(`/listings/${normalizedListing.id}/similar`, { params: normalizedListing.country_code ? { country: normalizedListing.country_code } : {} }),
                     api.get("/meta/categories", { params: { lang: safeLang(lang) || undefined, country_code: normalizedListing.country_code || undefined } }),
                 ]);
                 if (cancelled) return;
@@ -385,7 +388,7 @@ export default function ListingDetail() {
         if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
         if (!claimAction("fav")) return;
         try {
-            const { data } = await api.post(`/favorites/${listing.id}`);
+            const { data } = await api.post(`/favorites/${listing.id}/toggle`);
             setFav(isObj(data) && data.favorited === true);
         } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
         finally { releaseAction("fav"); }
@@ -844,6 +847,12 @@ export default function ListingDetail() {
                             <h1 className="font-arabic font-black text-xl sm:text-3xl text-[var(--text)] flex-1">{listing.title}</h1>
                             <div className="flex items-center gap-2 shrink-0">
                             <button data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-red-500/10 text-red-600" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-red-600"}`} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
+                            <button type="button" data-testid="compare-btn" aria-pressed={compareList.includes(listing.id)}
+                                onClick={() => setCompareList(toggleCompareId(listing.id).ids)}
+                                className={`h-10 px-3 rounded-full flex items-center gap-1 text-xs font-arabic font-bold transition-colors ${compareList.includes(listing.id) ? "bg-[var(--primary)] text-white" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}
+                                aria-label={tr("أضف للمقارنة")} title={tr("أضف للمقارنة")}>
+                                <Scale className="w-4 h-4" />{compareList.length}/4
+                            </button>
                             <button data-testid="share-btn" onClick={async () => {
                                 if (!claimAction("share")) return;
                                 const origin = typeof window !== "undefined" && window.location ? safeUrl(window.location.origin) : "";

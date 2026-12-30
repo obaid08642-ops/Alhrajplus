@@ -1,0 +1,45 @@
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { Scale, X } from "lucide-react";
+import { tr } from "@/contexts/I18nContext";
+import { compareIds, onCompareChange, setCompareIds, syncCompareFromAccount } from "@/lib/compareStore";
+import { useAuth } from "@/contexts/AuthContext";
+
+// S15 compare tray: appears once 1+ listings are picked, links to
+// the table at 2-4, clears in one tap. Hidden on /compare itself.
+export default function CompareBar() {
+    const [ids, setIds] = useState(() => compareIds());
+    const location = useLocation();
+    const { user } = useAuth();
+    useEffect(() => onCompareChange(setIds), []);
+    // Sign-in merges the guest-local set with the account set.
+    useEffect(() => {
+        if (user) syncCompareFromAccount().catch(() => {});
+    }, [user?.id]);
+    if (!ids.length || location.pathname.startsWith("/compare")) return null;
+    const ready = ids.length >= 2;
+    return (
+        <div data-testid="compare-bar"
+            className="fixed bottom-20 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:end-6 z-40 flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xl px-3 py-2">
+            <Scale className="w-4 h-4 text-[var(--primary)]" />
+            <span className="text-xs font-arabic font-bold text-[var(--text)]">
+                {tr("المقارنة")} ({ids.length}/4)
+            </span>
+            {ready ? (
+                <Link to={`/compare?ids=${ids.join(",")}`}
+                    className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 text-xs font-arabic font-bold">
+                    {tr("قارن الآن")}
+                </Link>
+            ) : (
+                <span className="text-xs font-arabic-body text-[var(--text-muted)]">
+                    {tr("اختر إعلانًا آخر للمقارنة")}
+                </span>
+            )}
+            <button type="button" aria-label={tr("مسح المقارنة")}
+                onClick={() => setCompareIds([])}
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)]">
+                <X className="w-4 h-4" />
+            </button>
+        </div>
+    );
+}

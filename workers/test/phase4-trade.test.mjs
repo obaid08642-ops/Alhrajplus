@@ -177,8 +177,8 @@ const CAR_ANSWERS = {
   body_paint: 'fail', tyres_brakes: 'pass', ac_electrics: 'pass',
 };
 
-test('route table: 31 contract routes declared, unknown paths fall through', async () => {
-  assert.equal(PHASE4_TRADE_ROUTES.length, 31);
+test('route table: 32 contract routes declared, unknown paths fall through', async () => {
+  assert.equal(PHASE4_TRADE_ROUTES.length, 32); // +S15 responses
   const env = makeEnv(makeDb());
   assert.equal(await call(env, '/api/listings/lst-eg-1'), null);
   assert.equal(await call(env, '/api/chat/send', jsonInit({}, {})), null);

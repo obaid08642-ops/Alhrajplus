@@ -72,7 +72,7 @@ const isStory = (l) => isRecord(l) && (l.listing_format === "story"
     || (isRecord(l.custom_fields) && l.custom_fields.is_story === true
         && !["standard", "auction"].includes(l.listing_format)));
 
-function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabled = true }) {
+function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabled = true, action = null }) {
     const { country } = useCountry();
     const [rows, setRows] = useState(null);
     const [error, setError] = useState(false);
@@ -105,6 +105,7 @@ function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabl
             <div className="flex items-center gap-2 mb-3">
                 <IconCmp className="w-5 h-5 text-[var(--primary)]" />
                 <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{safeText(heading, 120)}</h2>
+                {action}
             </div>
             {error ? (
                 <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 flex items-center gap-3">
@@ -135,7 +136,29 @@ export function RecommendedSection() {
 
 export function RecentSection() {
     const { user } = useAuth();
-    return <DiscoverySection testid="home-recent" icon={History} heading={tr("شاهدتها مؤخراً")} endpoint="/listings/recent" enabled={!!user} />;
+    const [cleared, setCleared] = useState(false);
+    if (!user || cleared) return null;
+    const clear = async () => {
+        try { await api.delete("/listings/recent"); } catch (_) {}
+        setCleared(true);
+    };
+    const stop = async () => {
+        try { await api.put("/listings/recent/preference", { enabled: false }); } catch (_) {}
+        setCleared(true);
+    };
+    const action = (
+        <span className="ms-auto flex gap-2">
+            <button type="button" onClick={clear} data-testid="recent-clear"
+                className="text-xs text-[var(--primary)] font-arabic font-bold min-h-12 inline-flex items-center px-2">
+                {tr("مسح السجل")}
+            </button>
+            <button type="button" onClick={stop} data-testid="recent-stop"
+                className="text-xs text-[var(--text-muted)] font-arabic font-bold min-h-12 inline-flex items-center px-2">
+                {tr("إيقاف التسجيل")}
+            </button>
+        </span>
+    );
+    return <DiscoverySection testid="home-recent" icon={History} heading={tr("شاهدتها مؤخراً")} endpoint="/listings/recent" enabled={!!user} action={action} />;
 }
 
 /* 9 ─ Story feed/discovery surface: GET /listings/stories, the

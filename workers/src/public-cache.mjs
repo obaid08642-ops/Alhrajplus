@@ -135,7 +135,7 @@ export function cacheTagsFor(pathname, country) {
   }
   const listingId = listingIdFromPath(pathname);
   if (listingId) return [`listing-${listingId}`];
-  if (cc && (pathname === '/api/listings' || pathname === '/api/listings/recent'
+  if (cc && (pathname === '/api/listings'
       || pathname === '/api/search/suggest' || pathname === '/api/discovery/listings'
       || pathname === '/api/agent/search')) {
     return [`listings-${cc}`];

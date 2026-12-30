@@ -76,6 +76,7 @@ export const PHASE4_TRADE_ROUTES: readonly string[] = [
   'DELETE /api/buy-requests/{request_id}',
   'POST /api/buy-requests/{request_id}/respond',
   'GET /api/buy-requests/{request_id}/matches',
+  'GET /api/buy-requests/{request_id}/responses',
   'PUT /api/buy-requests/{request_id}/alerts',
   'POST /api/buy-requests/{request_id}/close',
   'GET /api/barter/listings',
@@ -515,6 +516,7 @@ async function notify(
   env: Env, db: D1Database, recipientId: string, country: string,
   kind: string, entity: string, entityId: string, action: string,
   actorId: string, title: string, now: number,
+  deepLink = '/adjacent',
 ): Promise<void> {
   try {
     const { notifyUser } = await import('./phase6-notifications.ts');
@@ -525,7 +527,7 @@ async function notify(
         from_user_id: actorId,
         title: stripInvisible(title).slice(0, 80),
       },
-      deepLink: '/adjacent',
+      deepLink,
       dedupeKey: `${entity}:${entityId}:${action}:${recipientId}:${now}`,
     });
   } catch { /* inbox/push is best-effort; the row itself is the record */ }
@@ -1300,17 +1302,31 @@ async function backfillMatches(
         !isPublicListing(listing, now)) continue;
     const match = wantedMatch(req, listing);
     if (!match) continue;
-    const res = await db.prepare(
-      'INSERT OR IGNORE INTO buy_request_matches (id, country_code, ' +
-      'request_id, owner_id, listing_id, listing_title, price_minor, ' +
-      'score, keyword_hits_json, status, created_at) ' +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)",
-    ).bind(
-      crypto.randomUUID(), req.country_code, req.id, req.user_id,
+    const matchId = crypto.randomUUID();
+    const matchBinds = [
+      matchId, req.country_code, req.id, req.user_id,
       listing.id, stripInvisible(listing.title).slice(0, 120),
       listing.price_minor,
       match.score, JSON.stringify(match.hits), now,
-    ).run();
+    ];
+    let res: unknown;
+    try {
+      // notified_at stamped: backfill stays silent (S15/0060).
+      res = await db.prepare(
+        'INSERT OR IGNORE INTO buy_request_matches (id, country_code, ' +
+        'request_id, owner_id, listing_id, listing_title, price_minor, ' +
+        'score, keyword_hits_json, status, created_at, notified_at) ' +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)",
+      ).bind(...matchBinds, now).run();
+    } catch {
+      // Pre-0060 DB during the migration window: legacy insert.
+      res = await db.prepare(
+        'INSERT OR IGNORE INTO buy_request_matches (id, country_code, ' +
+        'request_id, owner_id, listing_id, listing_title, price_minor, ' +
+        'score, keyword_hits_json, status, created_at) ' +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)",
+      ).bind(...matchBinds).run().catch(() => null);
+    }
     if (changesOf(res) > 0) made += 1;
   }
 }
@@ -1676,7 +1692,8 @@ async function respondBuyRequestRoute(
     return conflict('buy_request_already_responded');
   }
   await notify(env, actor.db, req.user_id, country, 'buy_request_response',
-    'buy_request', id, 'respond', actor.user.id, req.title, now);
+    'buy_request', id, 'respond', actor.user.id, req.title, now,
+    `/buy-requests?request=${id}`);
   return jsonNoStore({
     id: responseId, request_id: id, responder_id: actor.user.id,
     listing_id: listingId, message, country_code: country,
@@ -1729,7 +1746,101 @@ async function buyRequestMatchesRoute(
       listing: listingCard(listing),
     });
   }
+  if (items.length) {
+    try {
+      const { attachFullCards } = await import('./s15-engagement.ts');
+      const cards = items
+        .map((item) => item.listing)
+        .filter((v): v is Record<string, unknown> => isPlainObj(v));
+      if (cards.length) await attachFullCards(env, actor.db, country, cards);
+    } catch { /* base card stands */ }
+  }
   return jsonNoStore({ items, country_code: country });
+}
+
+/** Owner reads seller responses (S15 P0: replies were write-only).
+ *  A responder may read back only their own response. Blocked
+ *  responders disappear for the owner, same as the market list. */
+async function buyRequestResponsesRoute(
+  request: Request, env: Env, url: URL, id: string,
+): Promise<Response> {
+  const actor = await actorFor(
+    request, env, 'publish', `/api/buy-requests/${id}/responses`);
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const limit = intParam(url, 'limit', 50, 1, 200);
+  const offset = intParam(url, 'offset', 0, 0, 10000);
+  if (limit === 'invalid' || offset === 'invalid') {
+    return validationError(['limit_offset']);
+  }
+  const country = actor.user.country_code;
+  const req = await loadBuyRequest(actor, id);
+  if (!req) return notFound('buy_request');
+  const isOwner = req.user_id === actor.user.id;
+  const blocked = isOwner
+    ? await blockedIds(actor.db, actor.user.id, country)
+    : new Set<string>();
+  const totalRow: unknown = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM buy_request_responses ' +
+    'WHERE request_id = ? AND country_code = ?' +
+    (isOwner ? '' : ' AND responder_id = ?'),
+  ).bind(...(isOwner ? [id, country] : [id, country, actor.user.id]))
+    .first();
+  const results = safeRows<Record<string, unknown>>(
+    (await actor.db.prepare(
+      'SELECT r.*, u.display_name AS responder_name ' +
+      'FROM buy_request_responses r ' +
+      'JOIN users u ON u.id = r.responder_id ' +
+      'WHERE r.request_id = ? AND r.country_code = ?' +
+      (isOwner ? '' : ' AND r.responder_id = ?') +
+      ' ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?',
+    ).bind(...(isOwner
+      ? [id, country, limit, offset]
+      : [id, country, actor.user.id, limit, offset]))
+      .all<Record<string, unknown>>())?.results, limit);
+  const now = Date.now();
+  const items: Record<string, unknown>[] = [];
+  for (const row of results) {
+    if (!isPlainObj(row) || cleanId(row.id) === null ||
+        row.request_id !== id || cleanId(row.responder_id) === null ||
+        !boundedStr(row.message, 4000) ||
+        !boundedStr(row.status, 32) || !tsOk(row.created_at)) continue;
+    if (blocked.has(row.responder_id as string)) continue;
+    let listing: Record<string, unknown> | null = null;
+    if (cleanId(row.listing_id) !== null) {
+      const found = await loadListing(
+        actor.db, country, row.listing_id as string);
+      if (found && isPublicListing(found, now)) {
+        listing = listingCard(found);
+      }
+    }
+    items.push({
+      id: row.id, request_id: id,
+      responder_id: row.responder_id,
+      responder_name: boundedStr(row.responder_name, 200)
+        ? stripInvisible(row.responder_name as string) : null,
+      listing_id: row.listing_id ?? null, listing,
+      message: stripInvisible(row.message as string),
+      status: row.status, created_at: iso(Number(row.created_at)),
+      chat_path: `/chat?to=${row.responder_id}`,
+    });
+  }
+  if (items.length) {
+    try {
+      const { attachFullCards } = await import('./s15-engagement.ts');
+      const cards = items
+        .map((item) => item.listing)
+        .filter((v): v is Record<string, unknown> => isPlainObj(v));
+      if (cards.length) await attachFullCards(env, actor.db, country, cards);
+    } catch { /* cards keep the base projection */ }
+  }
+  return jsonNoStore({
+    items, request_id: id, country_code: country,
+    limit, offset,
+    total: isPlainObj(totalRow) && typeof totalRow.n === 'number'
+      ? totalRow.n : items.length,
+  });
 }
 
 async function buyRequestAlertsRoute(
@@ -3353,6 +3464,10 @@ async function dispatchPhase4TradeRoute(
       if (seg[3] === 'matches') {
         if (method !== 'GET') return methodNotAllowed(['GET']);
         return buyRequestMatchesRoute(request, env, url, id);
+      }
+      if (seg[3] === 'responses') {
+        if (method !== 'GET') return methodNotAllowed(['GET']);
+        return buyRequestResponsesRoute(request, env, url, id);
       }
       if (seg[3] === 'alerts') {
         if (method !== 'PUT') return methodNotAllowed(['PUT']);

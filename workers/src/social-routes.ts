@@ -126,6 +126,8 @@ const safeCount = (raw: unknown): number => {
 };
 const safeText = (raw: unknown): string => (typeof raw === 'string' ? raw : '');
 const safeRows = <T,>(raw: unknown): T[] => (Array.isArray(raw) ? raw as T[] : []);
+const isPlainObj = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
 const changesOf = (run: unknown): number =>
   safeCount((run as { meta?: { changes?: unknown } } | null)?.meta?.changes);
 /** A session helper returning a malformed actor must fail closed, not
@@ -357,30 +359,69 @@ async function listFollowing(
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
   const country = actor.user.country_code;
+  const page = paging(url);
+  if ('error' in page) return page.error;
+  const countOf = async (sql: string, binds: unknown[]): Promise<number> => {
+    try {
+      const row: unknown = await actor.db.prepare(sql).bind(...binds).first();
+      return isPlainObj(row) && typeof row.n === 'number' ? row.n : 0;
+    } catch { return 0; }
+  };
+  const sellerWhere = "f.follower_id = ? AND f.target_type = 'seller' " +
+    'AND f.country_code = ? AND u.country_code = f.country_code ' +
+    "AND u.status = 'active' AND u.deleted_at IS NULL " +
+    'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? AND ' +
+    '  ((b.blocker_id = ? AND b.blocked_id = f.target_id) ' +
+    '   OR (b.blocker_id = f.target_id AND b.blocked_id = ?)))';
+  const sellerBinds = [actor.user.id, country, country,
+    actor.user.id, actor.user.id];
+  const [catTotal, sellerTotal, locTotal] = await Promise.all([
+    countOf('SELECT COUNT(*) AS n FROM follows f ' +
+      'JOIN categories c ON c.id = f.target_id ' +
+      'AND c.country_code = f.country_code ' +
+      "WHERE f.follower_id = ? AND f.target_type = 'category' " +
+      'AND f.country_code = ?', [actor.user.id, country]),
+    countOf('SELECT COUNT(*) AS n FROM follows f ' +
+      'JOIN users u ON u.id = f.target_id WHERE ' + sellerWhere,
+      sellerBinds),
+    countOf('SELECT COUNT(*) AS n FROM location_follows f ' +
+      'JOIN locations loc ON loc.id = f.location_id ' +
+      'AND loc.country_code = f.country_code ' +
+      'WHERE f.follower_id = ? AND f.country_code = ?',
+      [actor.user.id, country]),
+  ]);
   const { results: catRows } = await actor.db
     .prepare(
       'SELECT f.target_id AS category_id, c.slug AS category, c.name_ar, ' +
       'f.country_code, f.created_at AS ts FROM follows f ' +
       'JOIN categories c ON c.id = f.target_id AND c.country_code = f.country_code ' +
       "WHERE f.follower_id = ? AND f.target_type = 'category' AND f.country_code = ? " +
-      'ORDER BY f.created_at DESC, f.target_id DESC LIMIT 200',
+      'ORDER BY f.created_at DESC, f.target_id DESC LIMIT ? OFFSET ?',
     )
-    .bind(actor.user.id, country)
+    .bind(actor.user.id, country, page.limit, page.offset)
     .all<FollowingCategoryRow>();
   const { results: sellerRows } = await actor.db
     .prepare(
       'SELECT f.target_id AS seller_id, f.country_code, f.created_at AS ts, ' +
       'u.display_name AS seller_name FROM follows f ' +
-      'JOIN users u ON u.id = f.target_id AND u.country_code = f.country_code ' +
-      "WHERE f.follower_id = ? AND f.target_type = 'seller' AND f.country_code = ? " +
-      "AND u.status = 'active' AND u.deleted_at IS NULL " +
-      'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? AND ' +
-      '  ((b.blocker_id = ? AND b.blocked_id = f.target_id) ' +
-      '   OR (b.blocker_id = f.target_id AND b.blocked_id = ?))) ' +
-      'ORDER BY f.created_at DESC, f.target_id DESC LIMIT 200',
+      'JOIN users u ON u.id = f.target_id WHERE ' + sellerWhere +
+      ' ORDER BY f.created_at DESC, f.target_id DESC LIMIT ? OFFSET ?',
     )
-    .bind(actor.user.id, country, country, actor.user.id, actor.user.id)
+    .bind(...sellerBinds, page.limit, page.offset)
     .all<FollowingSellerRow>();
+  let locRows: Array<Record<string, unknown>> = [];
+  try {
+    const found = await actor.db.prepare(
+      'SELECT f.location_id, loc.slug, loc.name_ar, loc.level, ' +
+      'f.country_code, f.created_at AS ts FROM location_follows f ' +
+      'JOIN locations loc ON loc.id = f.location_id ' +
+      'AND loc.country_code = f.country_code ' +
+      'WHERE f.follower_id = ? AND f.country_code = ? ' +
+      'ORDER BY f.created_at DESC, f.location_id DESC LIMIT ? OFFSET ?',
+    ).bind(actor.user.id, country, page.limit, page.offset)
+      .all<Record<string, unknown>>();
+    locRows = safeRows(found?.results);
+  } catch { locRows = []; }
   const categories = filterCountryRows<FollowingCategoryRow>(safeRows(catRows), country)
     .filter((row) => cleanId(row.category_id) !== null)
     .map((row) => ({
@@ -396,7 +437,22 @@ async function listFollowing(
       ts: safeCount(row.ts),
       seller: { id: row.seller_id, name: safeText(row.seller_name), display_name: safeText(row.seller_name), avatar_url: null },
     }));
-  return jsonNoStore({ categories, sellers, country_code: country, country });
+  const locations = locRows
+    .filter((row) => isPlainObj(row) && cleanId(row.location_id) !== null &&
+      row.country_code === country)
+    .map((row) => ({
+      location_id: row.location_id,
+      slug: safeText(row.slug), name_ar: safeText(row.name_ar),
+      level: safeText(row.level), country_code: row.country_code,
+      ts: safeCount(row.ts),
+    }));
+  return jsonNoStore({
+    categories, sellers, locations, country_code: country, country,
+    limit: page.limit, offset: page.offset,
+    totals: { categories: catTotal, sellers: sellerTotal,
+      locations: locTotal },
+    total: catTotal + sellerTotal + locTotal,
+  });
 }
 
 async function listFollowers(
@@ -511,6 +567,136 @@ async function followCategory(
   return jsonNoStore({
     ok: true, following: true, category: category.slug,
     category_id: category.id, country_code: country,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Category follow status/count + location follow (S15)
+// ---------------------------------------------------------------------------
+
+async function categoryFollowStatus(
+  request: Request, env: Env, url: URL, rawName: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal',
+    `/api/follow/category/${rawName}/status`);
+  if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  const name = parseCategoryName(rawName);
+  if (name === null) return errorJson(400, 'category_invalid', 'category_invalid');
+  const category = await resolveCategory(actor.db, name, country);
+  if (!category) return errorJson(422, 'category_invalid', 'category_invalid');
+  const mine: unknown = await actor.db.prepare(
+    "SELECT 1 AS x FROM follows WHERE follower_id = ? " +
+    "AND target_type = 'category' AND target_id = ? AND country_code = ?",
+  ).bind(actor.user.id, category.id, country).first();
+  const countRow: unknown = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM follows WHERE target_type = \'category\' ' +
+    'AND target_id = ? AND country_code = ?',
+  ).bind(category.id, country).first();
+  return jsonNoStore({
+    ok: true, following: isPlainObj(mine) && mine.x === 1,
+    category: category.slug, category_id: category.id,
+    followers: isPlainObj(countRow) && typeof countRow.n === 'number'
+      ? countRow.n : 0,
+    country_code: country,
+  });
+}
+
+async function followLocation(
+  request: Request, env: Env, url: URL,
+  locationId: string, follow: boolean,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal',
+    `/api/follow/location/${locationId}`);
+  if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  if (!follow) {
+    await actor.db.prepare(
+      'DELETE FROM location_follows WHERE follower_id = ? ' +
+      'AND location_id = ? AND country_code = ?',
+    ).bind(actor.user.id, locationId, country).run().catch(() => null);
+    return jsonNoStore({
+      ok: true, following: false, location_id: locationId,
+      country_code: country,
+    });
+  }
+  const loc: unknown = await actor.db.prepare(
+    'SELECT id, slug, name_ar, level FROM locations ' +
+    'WHERE id = ? AND country_code = ? AND is_active = 1',
+  ).bind(locationId, country).first();
+  if (!isPlainObj(loc) || loc.id !== locationId) {
+    return errorJson(422, 'location_invalid', 'location_invalid');
+  }
+  // Shared cap across seller/category/location follows.
+  const inserted = await actor.db.prepare(
+    'INSERT OR IGNORE INTO location_follows (follower_id, location_id, ' +
+    'country_code, created_at) SELECT ?, ?, ?, ? WHERE ' +
+    '((SELECT COUNT(*) FROM follows WHERE follower_id = ? ' +
+    'AND country_code = ?) + (SELECT COUNT(*) FROM location_follows ' +
+    'WHERE follower_id = ? AND country_code = ?)) < ?',
+  ).bind(actor.user.id, locationId, country, Date.now(),
+    actor.user.id, country, actor.user.id, country,
+    FOLLOW_MAX_PER_USER).run();
+  if (changesOf(inserted) === 0) {
+    const raced: unknown = await actor.db.prepare(
+      'SELECT 1 AS x FROM location_follows WHERE follower_id = ? ' +
+      'AND location_id = ? AND country_code = ?',
+    ).bind(actor.user.id, locationId, country).first();
+    if (!isPlainObj(raced)) {
+      return errorJson(429, 'follow_limit', 'follow_limit');
+    }
+  }
+  const countRow: unknown = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM location_follows ' +
+    'WHERE location_id = ? AND country_code = ?',
+  ).bind(locationId, country).first();
+  return jsonNoStore({
+    ok: true, following: true, location_id: locationId,
+    slug: safeText(loc.slug), name_ar: safeText(loc.name_ar),
+    level: safeText(loc.level),
+    followers: isPlainObj(countRow) && typeof countRow.n === 'number'
+      ? countRow.n : 0,
+    country_code: country,
+  });
+}
+
+async function locationFollowStatus(
+  request: Request, env: Env, url: URL, locationId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal',
+    `/api/follow/location/${locationId}/status`);
+  if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  const loc: unknown = await actor.db.prepare(
+    'SELECT id FROM locations WHERE id = ? AND country_code = ? ' +
+    'AND is_active = 1',
+  ).bind(locationId, country).first();
+  if (!isPlainObj(loc)) {
+    return errorJson(422, 'location_invalid', 'location_invalid');
+  }
+  const mine: unknown = await actor.db.prepare(
+    'SELECT 1 AS x FROM location_follows WHERE follower_id = ? ' +
+    'AND location_id = ? AND country_code = ?',
+  ).bind(actor.user.id, locationId, country).first().catch(() => null);
+  const countRow: unknown = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM location_follows ' +
+    'WHERE location_id = ? AND country_code = ?',
+  ).bind(locationId, country).first().catch(() => null);
+  return jsonNoStore({
+    ok: true, following: isPlainObj(mine) && mine.x === 1,
+    location_id: locationId,
+    followers: isPlainObj(countRow) && typeof countRow.n === 'number'
+      ? countRow.n : 0,
+    country_code: country,
   });
 }
 
@@ -1018,6 +1204,28 @@ async function dispatchSocialRoute(
   if (pathname === '/api/following') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     return listFollowing(request, env, url);
+  }
+  const categoryStatus = pathname.match(/^\/api\/follow\/category\/([^/]+)\/status$/);
+  if (categoryStatus) {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    const name = safeDecode(categoryStatus[1]!);
+    if (name === null || cleanId(name) === null) return errorJson(400, 'category_invalid', 'category_invalid');
+    return categoryFollowStatus(request, env, url, name);
+  }
+  const locationStatus = pathname.match(/^\/api\/follow\/location\/([^/]+)\/status$/);
+  if (locationStatus) {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    const id = safeDecode(locationStatus[1]!);
+    if (id === null || cleanId(id) === null) return errorJson(400, 'location_invalid', 'location_invalid');
+    return locationFollowStatus(request, env, url, id);
+  }
+  const locationFollow = pathname.match(/^\/api\/follow\/location\/([^/]+)$/);
+  if (locationFollow) {
+    const id = safeDecode(locationFollow[1]!);
+    if (id === null || cleanId(id) === null) return errorJson(400, 'location_invalid', 'location_invalid');
+    if (method === 'POST') return followLocation(request, env, url, id, true);
+    if (method === 'DELETE') return followLocation(request, env, url, id, false);
+    return methodNotAllowed(['POST', 'DELETE']);
   }
   const categoryFollow = pathname.match(/^\/api\/follow\/category\/([^/]+)$/);
   if (categoryFollow) {

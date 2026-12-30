@@ -143,6 +143,18 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
       params: { slug: a, categoryKey: "jobs", subcategory: slug(c),
         sector: slug(c), intentKind: "jobs-city", country } };
   }
+  if (kind === "compare" && segments.length === 1) {
+    const rawIds = url.searchParams.getAll("ids");
+    const ids = rawIds.join(",").split(",").map((v) => v.trim())
+      .filter((v) => refOk(v)).slice(0, 4);
+    return { ok: true, screen: "Compare", country,
+      params: { ...(ids.length ? { ids: ids.join(",") } : {}), country } };
+  }
+  if (kind === "buy-requests" && segments.length === 1) {
+    const request = url.searchParams.get("request") || "";
+    return { ok: true, screen: "BuyRequests", country,
+      params: { ...(refOk(request) ? { request } : {}), country } };
+  }
   if (kind === "listing" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "ListingDetail", params: { id: a, country }, country };
   }

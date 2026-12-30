@@ -245,12 +245,19 @@ export function notificationUrl(notification) {
        "seriousness_appeal", "licence"].includes(type)) {
     return "/trust";
   }
+  if (["buy_request_response", "buy_request_match"].includes(type)) {
+    return explicit && explicit.startsWith("/buy-requests")
+      ? explicit : "/buy-requests";
+  }
+  if (type === "follow_new_listing" && listingId) {
+    return `/listing/${encodeURIComponent(listingId)}`;
+  }
   if (["bundle_offer", "bundle_update", "reservation",
        "reservation_update", "rental_request", "rental_update",
        "vacation", "viewing", "delivery_pin",
        "delivery_confirmed", "blind_rating_submitted",
        "blind_rating_revealed", "deal_receipt",
-       "inspection_checklist", "buy_request_response"].includes(type)) {
+       "inspection_checklist"].includes(type)) {
     return "/adjacent";
   }
   if (["appeal_approved", "appeal_rejected",

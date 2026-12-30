@@ -121,6 +121,9 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
   // i18n-data: price_drop now has a real producer (price-drop-sweep.mjs)
   // passing {title}/{pct}; 6 locales.
   price_drop: { ar: ['انخفض سعر إعلان تتابعه', '«{title}» انخفض {pct}% — راجعه قبل أن يُباع'], en: ['Price drop on a watched listing', '“{title}” dropped {pct}% — check it before it sells'], ur: ['دیکھے گئے اشتہار کی قیمت کم ہوئی', '«{title}» کی قیمت {pct}% کم ہوئی — بکنے سے پہلے دیکھ لیں'], hi: ['देखे गए विज्ञापन की कीमत घटी', '“{title}” की कीमत {pct}% घटी — बिकने से पहले देखें'], bn: ['দেখা বিজ্ঞাপনের দাম কমেছে', '«{title}»-এর দাম {pct}% কমেছে — বিক্রি হওয়ার আগে দেখুন'], fr: ['Baisse de prix sur une annonce suivie', '« {title} » a baissé de {pct} % — consultez-la avant sa vente'] },
+  // S15: buy-request match + follow new-listing (6 locales, {title}).
+  buy_request_match: { ar: ['إعلان مطابق لطلب الشراء', 'ظهر إعلان يطابق طلبك: «{title}» — افتح طلبك لمراجعته'], en: ['Listing matches your buy request', 'A listing matches your request: “{title}” — open your request to review it'], ur: ['اشتہار آپ کی خریداری کی درخواست سے مماثل ہے', 'ایک اشتہار آپ کی درخواست سے مماثل ہے: «{title}» — جائزے کے لیے درخواست کھولیں'], hi: ['विज्ञापन आपके खरीद अनुरोध से मेल खाता है', 'एक विज्ञापन आपके अनुरोध से मेल खाता है: “{title}” — समीक्षा के लिए अनुरोध खोलें'], bn: ['বিজ্ঞাপন আপনার ক্রয়ের অনুরোধের সাথে মেলে', 'একটি বিজ্ঞাপন আপনার অনুরোধের সাথে মেলে: «{title}» — পর্যালোচনার জন্য অনুরোধ খুলুন'], fr: ['Annonce correspondant à votre demande', 'Une annonce correspond à votre demande : « {title} » — ouvrez votre demande pour la voir'] },
+  follow_new_listing: { ar: ['إعلان جديد ممن تتابعه', 'نُشر إعلان جديد: «{title}» — افتحه لمراجعته'], en: ['New listing from who you follow', 'A new listing was posted: “{title}” — open it to review'], ur: ['آپ کے فالو کردہ سے نیا اشتہار', 'نیا اشتہار شائع ہوا: «{title}» — جائزے کے لیے کھولیں'], hi: ['आपके फ़ॉलो किए गए से नया विज्ञापन', 'नया विज्ञापन प्रकाशित हुआ: “{title}” — समीक्षा के लिए खोलें'], bn: ['আপনার অনুসরণ করা থেকে নতুন বিজ্ঞাপন', 'নতুন বিজ্ঞাপন প্রকাশিত হয়েছে: «{title}» — পর্যালোচনার জন্য খুলুন'], fr: ['Nouvelle annonce de vos suivis', 'Une nouvelle annonce a été publiée : « {title} » — ouvrez-la pour la voir'] },
   saved_search: { ar: ['نتائج جديدة', 'إعلانات جديدة لبحثك المحفوظ'], en: ['New matches', 'New listings for your saved search'], ur: ['نئے نتائج', 'آپ کی محفوظ تلاش کے نئے اشتہار'], hi: ['नए परिणाम', 'आपकी सहेजी खोज के नए विज्ञापन'], bn: ['নতুন ফলাফল', 'আপনার সংরক্ষিত অনুসন্ধানের নতুন বিজ্ঞাপন'], fr: ['Nouveaux résultats', 'Nouvelles annonces pour votre recherche'] },
   digest: { ar: ['ملخصك اليومي', 'جديد اليوم في منطقتك'], en: ['Your daily digest', 'New today in your area'], ur: ['آپ کا روزانہ خلاصہ', 'آج آپ کے علاقے میں نیا'], hi: ['आपका दैनिक सारांश', 'आज आपके क्षेत्र में नया'], bn: ['আপনার দৈনিক সারাংশ', 'আজ আপনার এলাকায় নতুন'], fr: ['Votre résumé quotidien', 'Nouveautés du jour près de chez vous'] },
   // i18n-data: 6-lang notification template table
@@ -664,6 +667,8 @@ const KIND_PREF_KEYS: Record<string, string> = {
   price_drop: 'price_alerts', price_alert: 'price_alerts',
   price_drop_digest: 'price_alerts',
   saved_search: 'category_alerts', seller_demand: 'category_alerts',
+  buy_request_match: 'category_alerts',
+  follow_new_listing: 'category_alerts', buy_request_response: 'category_alerts',
   listing_comment: 'comments', comment_reply: 'comments',
   comment_rejected: 'comments',
   listing_question: 'listing_questions',

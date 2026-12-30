@@ -909,7 +909,7 @@ function cleanCollectionRow(
 }
 
 async function collectionView(
-  db: D1Database, row: Record<string, unknown>,
+  db: D1Database, row: Record<string, unknown>, viewerId?: string,
 ): Promise<Record<string, unknown>> {
   const country = row.country_code as string;
   const membersResult: unknown = await db.prepare(
@@ -930,8 +930,12 @@ async function collectionView(
   return {
     id: row.id, title: row.title, owner_id: row.owner_id,
     country_code: country, created_at: row.created_at,
-    member_ids: memberIds,
+    // Privacy (S15): the member roster is owner-only; members see
+    // the count, never who else is inside.
+    ...(viewerId !== undefined && viewerId === row.owner_id
+      ? { member_ids: memberIds } : {}),
     member_count: memberIds.length,
+    is_owner: viewerId !== undefined && viewerId === row.owner_id,
     listings: publicItems(itemsResult, country, COLLECTION_MAX_ITEMS),
     note: 'مجموعة مشتركة للتنسيق فقط — الشراء والدفع خارج المنصة مباشرة مع البائع',
   };
@@ -1016,7 +1020,7 @@ async function createCollection(request: Request, env: Env, url: URL): Promise<R
   if (!cleanCollectionRow(row, country, id) || row.owner_id !== actor.user.id) {
     fail(500, 'internal_error');
   }
-  return jsonNoStore(await collectionView(actor.db, row), 201);
+  return jsonNoStore(await collectionView(actor.db, row, actor.user.id), 201);
 }
 
 async function myCollections(request: Request, env: Env, url: URL): Promise<Response> {
@@ -1033,7 +1037,7 @@ async function myCollections(request: Request, env: Env, url: URL): Promise<Resp
   const items = [];
   for (const row of rowsOf(result, 50)) {
     if (!cleanCollectionRow(row, country)) continue;
-    items.push(await collectionView(actor.db, row));
+    items.push(await collectionView(actor.db, row, actor.user.id));
   }
   return jsonNoStore({ country_code: country, items });
 }
@@ -1062,6 +1066,17 @@ async function joinCollection(
     fail(500, 'internal_error');
   }
   if (!existing) {
+    // S15 privacy: bare-id join is closed. The owner mints/rotates
+    // an invite token; only its hash is stored.
+    const tokenRaw = typeof body.invite_token === 'string'
+      ? body.invite_token : url.searchParams.get('invite') ?? '';
+    const storedHash = typeof row.invite_token_hash === 'string'
+      ? row.invite_token_hash : null;
+    if (!storedHash || tokenRaw.length < 16 || tokenRaw.length > 128 ||
+        (await sha256HexText(tokenRaw)) !== storedHash) {
+      return errorJson(403, 'collection_invite_invalid',
+        'collection_invite_invalid');
+    }
     const countRow = firstRow(await actor.db.prepare(
       'SELECT COUNT(*) AS n FROM collection_members WHERE collection_id = ? AND country_code = ?',
     ).bind(collectionId, country).first());
@@ -1078,7 +1093,7 @@ async function joinCollection(
     }
     if (changes !== 1) fail(500, 'internal_error');
   }
-  return jsonNoStore(await collectionView(actor.db, row));
+  return jsonNoStore(await collectionView(actor.db, row, actor.user.id));
 }
 
 async function addCollectionItem(
@@ -1132,7 +1147,162 @@ async function addCollectionItem(
     }
     if (changes !== 1) fail(500, 'internal_error');
   }
-  return jsonNoStore(await collectionView(actor.db, row));
+  return jsonNoStore(await collectionView(actor.db, row, actor.user.id));
+}
+
+// --- Collection privacy/admin (S15): invite token, get, rename,
+// delete, leave, remove item/member. Joining by bare id is closed:
+// a non-member needs the owner's current invite token (hash only
+// stored; rotating revokes every previously shared invite).
+async function sha256HexText(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function loadCollectionFor(
+  actor: Actor, collectionId: string, need: 'owner' | 'member' | 'any',
+): Promise<Record<string, unknown> | null> {
+  const country = actor.user.country_code;
+  const row = firstRow(await actor.db.prepare(
+    'SELECT * FROM shared_collections WHERE id = ? AND country_code = ?',
+  ).bind(collectionId, country).first());
+  if (!cleanCollectionRow(row, country, collectionId)) return null;
+  if (need === 'any') return row;
+  if (need === 'owner') return row.owner_id === actor.user.id ? row : null;
+  const member = firstRow(await actor.db.prepare(
+    'SELECT user_id FROM collection_members WHERE collection_id = ? ' +
+    'AND user_id = ? AND country_code = ?',
+  ).bind(collectionId, actor.user.id, country).first());
+  return member ? row : null;
+}
+async function collectionInvite(
+  request: Request, env: Env, url: URL, collectionId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', '/api/collections');
+  if (!isActor(actor)) return actor.error;
+  const body = await readBodyOptional(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const mismatch = actorCountryMismatch(body, actor, url);
+  if (mismatch) return mismatch;
+  const row = await loadCollectionFor(actor, collectionId, 'owner');
+  if (!row) return collectionNotFound();
+  const token = [...crypto.getRandomValues(new Uint8Array(24))]
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+  await actor.db.prepare(
+    'UPDATE shared_collections SET invite_token_hash = ?, ' +
+    'updated_at = ? WHERE id = ? AND country_code = ?',
+  ).bind(await sha256HexText(token), Date.now(), collectionId,
+    actor.user.country_code).run();
+  return jsonNoStore({
+    ok: true, id: collectionId, invite_token: token,
+    invite_path: `/collections/${collectionId}?invite=${token}`,
+  });
+}
+async function collectionGet(
+  request: Request, env: Env, url: URL, collectionId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', '/api/collections');
+  if (!isActor(actor)) return actor.error;
+  const mismatch = actorCountryMismatch({}, actor, url);
+  if (mismatch) return mismatch;
+  const row = await loadCollectionFor(actor, collectionId, 'member');
+  if (!row) return collectionNotFound();
+  return jsonNoStore(await collectionView(actor.db, row, actor.user.id));
+}
+async function collectionRename(
+  request: Request, env: Env, url: URL, collectionId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', '/api/collections');
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const mismatch = actorCountryMismatch(body, actor, url);
+  if (mismatch) return mismatch;
+  const valid = validateCollectionInput({ title: body.title });
+  if ('error' in valid) return errorJson(400, valid.error, valid.error);
+  const row = await loadCollectionFor(actor, collectionId, 'owner');
+  if (!row) return collectionNotFound();
+  await actor.db.prepare(
+    'UPDATE shared_collections SET title = ?, updated_at = ? ' +
+    'WHERE id = ? AND country_code = ?',
+  ).bind(valid.title, Date.now(), collectionId,
+    actor.user.country_code).run();
+  return jsonNoStore({ ok: true, id: collectionId, title: valid.title });
+}
+async function collectionDelete(
+  request: Request, env: Env, url: URL, collectionId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', '/api/collections');
+  if (!isActor(actor)) return actor.error;
+  const mismatch = actorCountryMismatch({}, actor, url);
+  if (mismatch) return mismatch;
+  const row = await loadCollectionFor(actor, collectionId, 'owner');
+  if (!row) return collectionNotFound();
+  await actor.db.prepare(
+    'DELETE FROM shared_collections WHERE id = ? AND country_code = ?',
+  ).bind(collectionId, actor.user.country_code).run();
+  return jsonNoStore({ ok: true, id: collectionId });
+}
+async function collectionLeave(
+  request: Request, env: Env, url: URL, collectionId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', '/api/collections');
+  if (!isActor(actor)) return actor.error;
+  const mismatch = actorCountryMismatch({}, actor, url);
+  if (mismatch) return mismatch;
+  const row = await loadCollectionFor(actor, collectionId, 'member');
+  if (!row) return collectionNotFound();
+  if (row.owner_id === actor.user.id) {
+    return errorJson(422, 'collection_owner_cannot_leave',
+      'collection_owner_cannot_leave');
+  }
+  await actor.db.prepare(
+    'DELETE FROM collection_members WHERE collection_id = ? ' +
+    'AND user_id = ? AND country_code = ?',
+  ).bind(collectionId, actor.user.id, actor.user.country_code).run();
+  return jsonNoStore({ ok: true, id: collectionId, left: true });
+}
+async function collectionRemoveItem(
+  request: Request, env: Env, url: URL,
+  collectionId: string, listingId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', '/api/collections');
+  if (!isActor(actor)) return actor.error;
+  const mismatch = actorCountryMismatch({}, actor, url);
+  if (mismatch) return mismatch;
+  const row = await loadCollectionFor(actor, collectionId, 'member');
+  if (!row) return collectionNotFound();
+  const isOwner = row.owner_id === actor.user.id;
+  const res: unknown = await actor.db.prepare(
+    'DELETE FROM collection_items WHERE collection_id = ? ' +
+    'AND listing_id = ? AND country_code = ?' +
+    (isOwner ? '' : ' AND added_by = ?'),
+  ).bind(...(isOwner
+    ? [collectionId, listingId, actor.user.country_code]
+    : [collectionId, listingId, actor.user.country_code, actor.user.id]))
+    .run();
+  return jsonNoStore({ ok: true, removed: (metaChanges(res) ?? 0) > 0 });
+}
+async function collectionRemoveMember(
+  request: Request, env: Env, url: URL,
+  collectionId: string, memberId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', '/api/collections');
+  if (!isActor(actor)) return actor.error;
+  const mismatch = actorCountryMismatch({}, actor, url);
+  if (mismatch) return mismatch;
+  const row = await loadCollectionFor(actor, collectionId, 'owner');
+  if (!row) return collectionNotFound();
+  if (memberId === actor.user.id) {
+    return errorJson(422, 'collection_owner_cannot_be_removed',
+      'collection_owner_cannot_be_removed');
+  }
+  const res: unknown = await actor.db.prepare(
+    'DELETE FROM collection_members WHERE collection_id = ? ' +
+    'AND user_id = ? AND country_code = ?',
+  ).bind(collectionId, memberId, actor.user.country_code).run();
+  return jsonNoStore({ ok: true, removed: (metaChanges(res) ?? 0) > 0 });
 }
 
 // --- Share-pack + neighbors ----------------------------------------------
@@ -2060,6 +2230,43 @@ async function routeDiscovery(
       ? joinCollection(request, env, url, id)
       : addCollectionItem(request, env, url, id);
   }
+  const collectionSub = pathname.match(
+    /^\/api\/collections\/([^/]+)\/(invite|leave)$/);
+  if (collectionSub) {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    const id = safeDecode(collectionSub[1]!);
+    if (id === null) return collectionNotFound();
+    return collectionSub[2] === 'invite'
+      ? collectionInvite(request, env, url, id)
+      : collectionLeave(request, env, url, id);
+  }
+  const collectionItemSub = pathname.match(
+    /^\/api\/collections\/([^/]+)\/items\/([^/]+)$/);
+  if (collectionItemSub) {
+    if (method !== 'DELETE') return methodNotAllowed(['DELETE']);
+    const id = safeDecode(collectionItemSub[1]!);
+    const listingId = safeDecode(collectionItemSub[2]!);
+    if (id === null || listingId === null) return collectionNotFound();
+    return collectionRemoveItem(request, env, url, id, listingId);
+  }
+  const collectionMemberSub = pathname.match(
+    /^\/api\/collections\/([^/]+)\/members\/([^/]+)$/);
+  if (collectionMemberSub) {
+    if (method !== 'DELETE') return methodNotAllowed(['DELETE']);
+    const id = safeDecode(collectionMemberSub[1]!);
+    const memberId = safeDecode(collectionMemberSub[2]!);
+    if (id === null || memberId === null) return collectionNotFound();
+    return collectionRemoveMember(request, env, url, id, memberId);
+  }
+  const collectionOne = pathname.match(/^\/api\/collections\/([^/]+)$/);
+  if (collectionOne) {
+    const id = safeDecode(collectionOne[1]!);
+    if (id === null) return collectionNotFound();
+    if (method === 'GET') return collectionGet(request, env, url, id);
+    if (method === 'PUT') return collectionRename(request, env, url, id);
+    if (method === 'DELETE') return collectionDelete(request, env, url, id);
+    return methodNotAllowed(['GET', 'PUT', 'DELETE']);
+  }
   const sellerListingsMatch = pathname.match(SELLER_LISTINGS_RE);
   if (sellerListingsMatch) {
     if (method !== 'GET') return methodNotAllowed(['GET']);
@@ -2094,7 +2301,9 @@ export async function handleDiscoveryRoute(
 ): Promise<Response | null> {
   const pathname = typeof url?.pathname === 'string' ? url.pathname : '';
   const ours = DISCOVERY_PATHS.has(pathname) ||
-    COLLECTION_ACTION_RE.test(pathname) || SELLER_LISTINGS_RE.test(pathname) ||
+    COLLECTION_ACTION_RE.test(pathname) ||
+    /^\/api\/collections\/[^/]+(\/(invite|leave|items\/[^/]+|members\/[^/]+))?$/.test(pathname) ||
+    SELLER_LISTINGS_RE.test(pathname) ||
     SELLER_RE.test(pathname) || LISTING_SUB_RE.test(pathname);
   if (!ours) return null;
   try {

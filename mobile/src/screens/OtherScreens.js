@@ -12,6 +12,7 @@ import { AppealBlockMobile, QualitySummaryMobile, ReconfirmPromptMobile } from "
 import { listingStatusLabelAr, listingStatusTone } from "../displayNameGate";
 import { featuredState } from "../earnedCoins";
 import EarnedCoinsUpgradeModal from "../components/EarnedCoinsUpgradeModal";
+import FavoriteFoldersMobile from "../components/FavoriteFoldersMobile";
 
 // FlatList perf defaults reused across screens — defined ONCE so we don't
 // re-allocate inline objects on every render.
@@ -55,6 +56,8 @@ export function FavoritesScreen({ navigation }) {
     dataVersion
   } = useCountry();
   const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -63,9 +66,9 @@ export function FavoritesScreen({ navigation }) {
     const seq = ++seqRef.current;
     if (showSpinner) setLoading(true);
     try {
-      const { data } = await api.get("/favorites");
+      const { data } = await api.get("/favorites", { params: { limit: 50, offset: 0 } });
       if (seq !== seqRef.current) return;
-      setItems(rowsOf(data)); setLoadError(false);
+      setItems(rowsOf(data)); setTotal(data?.total ?? rowsOf(data).length); setLoadError(false);
     } catch (_) {
       if (seq !== seqRef.current) return;
       setLoadError(true);
@@ -79,6 +82,16 @@ export function FavoritesScreen({ navigation }) {
   const onRefresh = () => {
     setRefreshing(true);
     load(false);
+  };
+  const loadMore = async () => {
+    if (loadingMore || items.length >= total) return;
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get("/favorites", { params: { limit: 50, offset: items.length } });
+      const next = rowsOf(data);
+      setItems((prev) => [...prev, ...next.filter((n) => !prev.some((x) => x.id === n.id))]);
+      setTotal(data?.total ?? total);
+    } catch (_) {} finally { setLoadingMore(false); }
   };
   const renderItem = useCallback(({
     item
@@ -94,7 +107,7 @@ export function FavoritesScreen({ navigation }) {
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
       padding: 8,
       paddingBottom: 130
-    }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في المفضلة")} />} {...FLAT_PERF} />}
+    }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />} onEndReached={loadMore} onEndReachedThreshold={0.4} ListHeaderComponent={<FavoriteFoldersMobile favorites={items} />} ListFooterComponent={loadingMore ? <ActivityIndicator color={theme.colors.primary} /> : null} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في المفضلة")} />} {...FLAT_PERF} />}
         </SafeAreaView>;
 }
 
