@@ -6,6 +6,7 @@ import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { carInsights } from "../carInsights";
+import { useThemeMode } from "../ThemeContext";
 
 /**
  * Phase 5 slice 5A (mobile): «ملف سيارتي» — same logic as web: // i18n-data: tr()/t() key, translated in dictionary
@@ -41,7 +42,7 @@ const cleanStringMap=(v,max)=>{const o=asObj(v)||{};const out={};let n=0;for(con
 const cleanBoolMap=(v)=>{const o=asObj(v)||{};const out={};let n=0;for(const k of tryCall(()=>Object.keys(o),[])){if(n>=100)break;if(k==="__proto__"||k==="constructor"||k==="prototype")continue;out[str(k,128)]=safeGet(o,k)===true;n++;}return out;};
 const cleanForm=(v)=>{const o=asObj(v)||{};return{brand:str(safeGet(o,"brand"),120),model:str(safeGet(o,"model"),120),year:str(safeGet(o,"year"),8),mileage_km:str(safeGet(o,"mileage_km"),16),plate:str(safeGet(o,"plate"),32)};};
 
-export function CarFileTrustBlockMobile(props) {
+export function CarFileTrustBlockMobile(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const t=safeT(tryCall(()=>useI18n(),null));
     const raw=asObj(safeGet(asObj(props),"carFile"));
     if (!raw) return null;
@@ -73,7 +74,7 @@ export function CarFileTrustBlockMobile(props) {
     );
 }
 
-export function MyCarsScreen(props) {
+export function MyCarsScreen(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const navigation=asObj(safeGet(asObj(props),"navigation"));
     const t=safeT(tryCall(()=>useI18n(),null));
     const authCtx=asObj(tryCall(()=>useAuth(),null));
@@ -184,8 +185,8 @@ export function MyCarsScreen(props) {
 
     if (!user) return (<View testID="my-cars-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
         <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={guestLoginText} testID="my-cars-guest-login-btn" onPress={guestLogin} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
-            <Text style={{ color: "#fff", fontWeight: "800" }}>{guestLoginText}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={guestLoginText} testID="my-cars-guest-login-btn" onPress={guestLogin} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+            <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{guestLoginText}</Text>
         </TouchableOpacity>
     </View>);
 
@@ -303,21 +304,21 @@ export function MyCarsScreen(props) {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
     root: { flex: 1, backgroundColor: themeColors.bg },
     content: { padding: 16, gap: 12 },
     title: { fontSize: 20, fontWeight: "900", color: themeColors.text },
     carTitle: { fontSize: 16, fontWeight: "800", color: themeColors.text },
     muted: { fontSize: 13, color: themeColors.textMuted },
     line: { fontSize: 13, color: themeColors.text },
-    error: { fontSize: 13, color: "#dc2626" },
-    reminder: { fontSize: 13, fontWeight: "700", color: "#d97706" },
+    error: { fontSize: 13, color: palette.danger },
+    reminder: { fontSize: 13, fontWeight: "700", color: palette.warning },
     card: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 16, padding: 14, gap: 8 },
     trustBox: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 16, padding: 14, gap: 6, marginVertical: 8 },
     trustTitle: { fontSize: 15, fontWeight: "900", color: themeColors.text },
     row: { flexDirection: "row", alignItems: "center", gap: 8 },
     input: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: themeColors.text, minWidth: 130 },
     btn: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
-    sellBtn: { backgroundColor: "#10b981", borderColor: "#10b981" },
+    sellBtn: { backgroundColor: palette.success, borderColor: palette.success },
     btnText: { fontWeight: "800", color: themeColors.text, fontSize: 13 },
 });

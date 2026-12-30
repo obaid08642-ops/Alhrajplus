@@ -16,6 +16,7 @@ import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
 import { SafetyTipsMobile, SafeMeetingChecklistMobile } from "../components/TrustBitsMobile";
 import { VIEWING_STATUS_LABELS, labelOf } from "../trust";
+import { useThemeMode } from "../ThemeContext";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -116,7 +117,7 @@ const FILTERS = [
     ["completed", "تمت المعاينة"], // i18n-data: t() key
 ];
 
-export function ViewingsScreen(props) {
+export function ViewingsScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const navigation = field(props, "navigation");
     const route = plainCopyOf(field(props, "route"));
     const t = useSafeT();
@@ -227,8 +228,8 @@ export function ViewingsScreen(props) {
 
     if (!user) return (<View testID="viewings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
         <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-        <TouchableOpacity testID="viewings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login", { returnTo: "Viewings" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
-            <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+        <TouchableOpacity testID="viewings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login", { returnTo: "Viewings" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+            <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
         </TouchableOpacity>
     </View>);
 
@@ -266,7 +267,7 @@ export function ViewingsScreen(props) {
                 ))}
             </View>
             {items === null && (
-                <ActivityIndicator color={safeColors.primary} />
+                <ActivityIndicator color={palette.primary} />
             )}
             {Array.isArray(items) && items.length === 0 && (
                 <View testID="viewings-empty" style={[s.card, shadowCard]}>
@@ -278,7 +279,7 @@ export function ViewingsScreen(props) {
                     </Text>
                 </View>
             )}
-            {rowsOf(items).map((v, viewingIndex) => {
+            {rowsOf(items).map((v, viewingIndex) => { const { palette } = useThemeMode();
                 const viewingId = idOf(field(v, "id"));
                 const listingId = idOf(field(v, "listing_id"));
                 const status = textOf(field(v, "status"), 50);
@@ -308,13 +309,13 @@ export function ViewingsScreen(props) {
                                 ? t("أنت البائع") : t("أنت المشتري")}
                         </Text>
                         <View style={s.metaRow}>
-                            <CalendarClock size={14} color={safeColors.primary} />
+                            <CalendarClock size={14} color={palette.primary} />
                             <Text style={s.body}>
                                 {at ? at.toLocaleString() : ""}
                             </Text>
                         </View>
                         <View style={s.metaRow}>
-                            <MapPin size={14} color={safeColors.primary} />
+                            <MapPin size={14} color={palette.primary} />
                             <Text style={s.body}>{textOf(field(v, "place_name"), 200)}</Text>
                         </View>
                         {!!textOf(field(v, "note"), 1000) && <Text style={s.hint}>{textOf(field(v, "note"), 1000)}</Text>}
@@ -389,7 +390,7 @@ export function ViewingsScreen(props) {
                     accessibilityRole="link" accessibilityLabel={t("مركز السلامة")}
                     onPress={() => go("StaticPage", { slug: "safety" })}>
                     <Text style={[s.hint, {
-                        color: safeColors.primary, fontWeight: "800",
+                        color: palette.primary, fontWeight: "800",
                         marginTop: 6,
                     }]}>
                         {t("مركز السلامة")}
@@ -400,7 +401,7 @@ export function ViewingsScreen(props) {
     );
 }
 
-export function GuidesScreen(props) {
+export function GuidesScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const route = plainCopyOf(field(props, "route"));
     const t = useSafeT();
     const country = plainCopyOf(field(safeHookValue(useCountry), "current"));
@@ -495,7 +496,7 @@ export function GuidesScreen(props) {
             contentContainerStyle={{ padding: 16, gap: 12 }}>
             <Text style={s.sectionTitle}>{t("أدلة الشراء الآمن")}</Text>
             {guides === null && (
-                <ActivityIndicator color={safeColors.primary} />
+                <ActivityIndicator color={palette.primary} />
             )}
             {rowsOf(guides).map((guide, guideIndex) => {
                 const guideSlug = idOf(field(guide, "slug"));
@@ -571,45 +572,45 @@ export function GuidesScreen(props) {
     );
 }
 
-const s = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: safeColors.bg },
-    sectionTitle: { fontSize: 17, fontWeight: "900", color: safeColors.text },
+const makeStyles_s = (palette) => StyleSheet.create({
+    screen: { flex: 1, backgroundColor: palette.bg },
+    sectionTitle: { fontSize: 17, fontWeight: "900", color: palette.text },
     card: {
-        backgroundColor: safeColors.surface, borderRadius: safeRadius.lg,
+        backgroundColor: palette.surface, borderRadius: safeRadius.lg,
         padding: 14, gap: 6,
     },
-    cardTitle: { fontSize: 15, fontWeight: "900", color: safeColors.text },
-    hint: { fontSize: 12, color: safeColors.textMuted, lineHeight: 17 },
-    body: { fontSize: 13, color: safeColors.text, lineHeight: 19 },
+    cardTitle: { fontSize: 15, fontWeight: "900", color: palette.text },
+    hint: { fontSize: 12, color: palette.textMuted, lineHeight: 17 },
+    body: { fontSize: 13, color: palette.text, lineHeight: 19 },
     metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     chip: {
         paddingHorizontal: 12, paddingVertical: 7,
         borderRadius: safeRadius.full, borderWidth: 1,
-        borderColor: safeColors.border,
-        backgroundColor: safeColors.surfaceElevated,
+        borderColor: palette.border,
+        backgroundColor: palette.surfaceElevated,
     },
     chipActive: {
-        backgroundColor: safeColors.primary, borderColor: safeColors.primary,
+        backgroundColor: palette.primary, borderColor: palette.primary,
     },
-    chipText: { fontSize: 12, fontWeight: "800", color: safeColors.text },
-    chipTextActive: { color: safeColors.primaryFg },
+    chipText: { fontSize: 12, fontWeight: "800", color: palette.text },
+    chipTextActive: { color: palette.primaryFg },
     btn: {
         paddingHorizontal: 14, paddingVertical: 8,
         borderRadius: safeRadius.full, borderWidth: 1,
-        borderColor: safeColors.border,
-        backgroundColor: safeColors.surfaceElevated,
+        borderColor: palette.border,
+        backgroundColor: palette.surfaceElevated,
     },
     btnPrimary: {
-        backgroundColor: safeColors.primary, borderColor: safeColors.primary,
+        backgroundColor: palette.primary, borderColor: palette.primary,
     },
     btnDanger: {
-        backgroundColor: "rgba(239,68,68,0.1)",
-        borderColor: "rgba(239,68,68,0.45)",
+        backgroundColor: palette.dangerBg,
+        borderColor: palette.dangerBg,
     },
-    btnText: { fontSize: 12, fontWeight: "800", color: safeColors.text },
+    btnText: { fontSize: 12, fontWeight: "800", color: palette.text },
     btnPrimaryText: {
-        fontSize: 12, fontWeight: "800", color: safeColors.primaryFg,
+        fontSize: 12, fontWeight: "800", color: palette.primaryFg,
     },
-    btnDangerText: { fontSize: 12, fontWeight: "800", color: "#DC2626" },
+    btnDangerText: { fontSize: 12, fontWeight: "800", color: palette.danger },
 });

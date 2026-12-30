@@ -39,7 +39,7 @@ const safeLabel=(labels,key)=>str(tryCall(()=>labelOf(labels,str(key,64)),""),20
 const safeThumb=(url)=>str(tryCall(()=>thumbUrl(str(url,2000),300),""),2000);
 const cleanSeller=(raw)=>{const o=asObj(raw);if(!o)return null;const ver=asObj(safeGet(o,"verification"))||{};const levelsRaw=safeGet(ver,"levels");const levels=[];if(Array.isArray(levelsRaw))for(let i=0;i<levelsRaw.length&&levels.length<20;i++){let r;try{r=levelsRaw[i];}catch(_){continue;}const ro=asObj(r);if(ro)levels.push({key:str(safeGet(ro,"key"),64),status:str(safeGet(ro,"status"),64),number_masked:str(safeGet(ro,"number_masked"),64)});}const ser=asObj(safeGet(o,"seriousness"))||{};const created=str(safeGet(o,"created_at"),64);const yr=created?tryCall(()=>new Date(created).getFullYear(),NaN):NaN;return{name:str(safeGet(o,"name"),200),store_name:str(safeGet(o,"store_name"),200),store_logo:str(safeGet(o,"store_logo"),2000),avatar_url:str(safeGet(o,"avatar_url"),2000),verified:safeGet(o,"verified")===true,store_description:str(safeGet(o,"store_description"),2000),bio:str(safeGet(o,"bio"),2000),store_slug:str(safeGet(o,"store_slug"),120),city:str(safeGet(o,"city"),120),created_at:created,created_year:Number.isFinite(yr)&&yr>=1970&&yr<=2100?yr:null,rating_avg:safeGet(o,"rating_avg")==null?null:clampNum(safeGet(o,"rating_avg"),0,5,0),rating_count:safeGet(o,"rating_count")==null?null:clampNum(safeGet(o,"rating_count"),0,1000000000,0),followers:safeGet(o,"followers")==null?null:clampNum(safeGet(o,"followers"),0,1000000000,0),store_cover:str(safeGet(o,"store_cover"),2000),business_hours:asObj(safeGet(o,"business_hours")),verification:{levels},seriousness:{available:safeGet(ser,"available")===true,score:clampNum(safeGet(ser,"score"),0,100,0),level:str(safeGet(ser,"level"),64)}};};
 const cleanListings=(v)=>{if(!Array.isArray(v))return[];const out=[];const seen=new Set();for(let i=0;i<v.length&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const o=asObj(raw);if(!o)continue;const id=idVal(safeGet(o,"id"));if(id===null||seen.has(String(id)))continue;seen.add(String(id));const copy=tryCall(()=>({...o}),{id});out.push({...copy,id,title:str(safeGet(o,"title"),300)});}return out;};
-export default function SellerProfileScreen(props) {
+export default function SellerProfileScreen(props) { const s = makeStyles_s(palette);
   const route=asObj(safeGet(asObj(props),"route"));
   const navigation=asObj(safeGet(asObj(props),"navigation"));
   const t=safeT(tryCall(()=>useI18n(),null));
@@ -240,12 +240,12 @@ export default function SellerProfileScreen(props) {
               onClose={()=>setReportOpen(false)} onSubmit={submitReportSeller} />
             <View style={[s.header, { paddingTop: 18 }]}>
                 <View style={s.avatar}>{(seller.store_logo || seller.avatar_url) ? <Image source={{ uri: safeThumb(seller.store_logo || seller.avatar_url) }} style={{ width: 80, height: 80, borderRadius: 40 }} accessibilityLabel={seller.store_name || seller.name || ""} /> : <Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text>}</View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text accessibilityRole="header" style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color="#059669" accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
-                {blocked && <Text accessibilityRole="alert" style={[s.muted, { color: "#DC2626", fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text accessibilityRole="header" style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color={palette.success} accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
+                {blocked && <Text accessibilityRole="alert" style={[s.muted, { color: palette.danger, fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
                 {(seller.store_description || seller.bio) ? <Text style={s.bio}>{seller.store_description || seller.bio}</Text> : null}
                 {seller.store_slug ? <Text style={s.muted}>{seller.store_slug}</Text> : null}
                 {(seller.city || seller.created_year) ? <Text style={s.muted}>{[seller.city, seller.created_year ? `${t("عضو منذ")} ${seller.created_year}` : null].filter(Boolean).join(" · ")}</Text> : null}
-                {seller.verified ? <Text style={[s.muted, { color: "#059669", fontWeight: "800" }]}>{t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}</Text> : null}
+                {seller.verified ? <Text style={[s.muted, { color: palette.success, fontWeight: "800" }]}>{t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}</Text> : null}
                 <View style={s.stats}>
                     <View style={s.stat}><Text style={s.statNum}>{seller.rating_avg || "—"}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}><Star size={11} color={themeColors.textMuted} /><Text style={s.statLbl}>{t("التقييم")}</Text></View></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.rating_count || 0}</Text><Text style={s.statLbl}>{t("تقييمات")}</Text></View>
@@ -315,7 +315,7 @@ export default function SellerProfileScreen(props) {
 
             <Text style={s.sectionTitle}>{t("التقييمات")}{ratingAgg.average!==null&&ratingAgg.average!==undefined?` ${ratingAgg.average} (${ratingAgg.count||0})`:""}</Text>
             {ratings.length === 0 ? <Text style={s.muted}>{t("لا توجد تقييمات بعد")}</Text> : ratings.map(r => <View key={r.id} style={s.ratingItem}>
-                        <Text style={s.ratingAuthor}>{r.buyer?.display_name || t("مستخدم")}  {"★".repeat(r.stars)}</Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.ratingAuthor}>{r.buyer?.display_name || t("مستخدم")}</Text><View style={{ flexDirection: "row", gap: 1 }} accessibilityRole="image" accessibilityLabel={`${r.stars}/5`}>{Array.from({ length: Math.max(0, Math.min(5, r.stars || 0)) }).map((_, i) => <Star key={i} size={13} color={themeColors.warning} fill={themeColors.warning} />)}</View></View>
                         {r.body ? <Text style={s.ratingComment}>{r.body}</Text> : null}
                     </View>)}
 
@@ -326,7 +326,7 @@ export default function SellerProfileScreen(props) {
                         {listings.slice(0,5).map(it=><TouchableOpacity key={String(it.id)} accessibilityRole="button" accessibilityState={{selected:String(rateListingId)===String(it.id)}} onPress={()=>setRateListing(it.id)} testID={`mobile-rating-listing-${it.id}`} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderRadius:12,marginBottom:6,backgroundColor:String(rateListingId)===String(it.id)?themeColors.primary:themeColors.surfaceElevated}}><Text numberOfLines={1} style={{color:String(rateListingId)===String(it.id)?themeColors.primaryFg:themeColors.text,fontWeight:"800"}}>{it.title||String(it.id)}</Text></TouchableOpacity>)}
                         <View style={s.starsRow}>
                             {[1, 2, 3, 4, 5].map(n => <TouchableOpacity accessibilityRole="button" accessibilityLabel={String(n)} accessibilityState={{selected:n===stars}} key={n} onPress={() => onStarsChange(n)}>
-                                    <Text style={[s.star, n <= stars && s.starActive]}>★</Text>
+                                    <Star size={28} color={n <= stars ? themeColors.warning : themeColors.textMuted} fill={n <= stars ? themeColors.warning : "transparent"} />
                                 </TouchableOpacity>)}
                         </View>
                         <TextInput accessibilityLabel={commentPlaceholder} value={comment} onChangeText={onCommentChange} placeholder={commentPlaceholder} placeholderTextColor={themeColors.textMuted} multiline style={s.input} testID="mobile-rating-comment" />
@@ -356,7 +356,7 @@ export default function SellerProfileScreen(props) {
             </Modal>
         </ScrollView>;
 }
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
   wrap: {
     flex: 1,
     backgroundColor: themeColors.bg
@@ -444,7 +444,7 @@ const s = StyleSheet.create({
     fontWeight: "800"
   },
   actionTextActive: {
-    color: "#fff"
+    color: palette.onMedia
   },
   sectionTitle: {
     color: themeColors.text,
@@ -473,7 +473,7 @@ const s = StyleSheet.create({
   },
   modalBg: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: palette.mediaOverlay,
     justifyContent: "center",
     padding: 24
   },
@@ -500,7 +500,7 @@ const s = StyleSheet.create({
     color: themeColors.textMuted
   },
   starActive: {
-    color: "#fbbf24"
+    color: palette.warning
   },
   input: {
     borderWidth: 1,

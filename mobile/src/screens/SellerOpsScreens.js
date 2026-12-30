@@ -145,7 +145,7 @@ function useScreenHooks() {
 
 const num = (v) => numberTextOf(v);
 
-function Stat(props) {
+function Stat(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const Icon = typeof field(props, "icon") === "function" ? field(props, "icon") : Gauge;
     const label = textOf(field(props, "label"), 200);
     const value = textOf(field(props, "value"), 100) || "—";
@@ -162,7 +162,7 @@ function Stat(props) {
     const body = (
         <>
             <View style={s.statHead}>
-                <Icon size={14} color={safeColors.textMuted} />
+                <Icon size={14} color={palette.textMuted} />
                 <Text style={s.statLabel} numberOfLines={1}>{label}</Text>
             </View>
             <Text style={s.statValue}>{value}</Text>
@@ -178,7 +178,7 @@ function Stat(props) {
     return <View accessibilityLabel={`${label}: ${value}`} testID={testID} style={[s.statCard, shadowCard]}>{body}</View>;
 }
 
-function Section(props) {
+function Section(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const title = textOf(field(props, "title"), 300);
     const testID = textOf(field(props, "testID"), 100) || undefined;
     return (
@@ -189,7 +189,7 @@ function Section(props) {
     );
 }
 
-function ScreenHead(props) {
+function ScreenHead(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const Icon = typeof field(props, "icon") === "function" ? field(props, "icon") : LayoutDashboard;
     const title = textOf(field(props, "title"), 200);
     const sub = textOf(field(props, "sub"), 300);
@@ -207,7 +207,7 @@ function ScreenHead(props) {
     };
     return (
         <View style={s.head}>
-            <View style={s.headIcon}><Icon size={20} color={safeColors.primaryHover} /></View>
+            <View style={s.headIcon}><Icon size={20} color={palette.primaryHover} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.headTitle} numberOfLines={1}>{title}</Text>
                 {!!sub && <Text style={s.headSub}>{sub}</Text>}
@@ -215,13 +215,13 @@ function ScreenHead(props) {
             <TouchableOpacity accessibilityRole="button" onPress={press} disabled={busy}
                 accessibilityLabel={t("تحديث")} accessibilityState={{ disabled: busy, busy }} testID="seller-ops-refresh"
                 style={[s.refreshBtn, busy && { opacity: 0.5 }]}>
-                <RefreshCw size={16} color={safeColors.text} />
+                <RefreshCw size={16} color={palette.text} />
             </TouchableOpacity>
         </View>
     );
 }
 
-export function SellerDashboardScreen(props) {
+export function SellerDashboardScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const navigation = field(props, "navigation");
     const { t, safePalette, user, userId, loading, country, dataVersion, fmt } = useScreenHooks();
     const [data, setData] = useState(null);
@@ -275,8 +275,8 @@ export function SellerDashboardScreen(props) {
 
     if (!loading && !user) return (<View testID="seller-dashboard-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
       <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="seller-dashboard-guest-login-btn" onPress={() => go("Login", { returnTo: "SellerDashboard" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
-        <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="seller-dashboard-guest-login-btn" onPress={() => go("Login", { returnTo: "SellerDashboard" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+        <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
     const listings = plainCopyOf(field(data, "listings"));
@@ -321,7 +321,7 @@ export function SellerDashboardScreen(props) {
             )}
             {busy && !data ? (
                 <View style={s.center}>
-                    <ActivityIndicator color={safeColors.primaryHover} size="large" />
+                    <ActivityIndicator color={palette.primaryHover} size="large" />
                     <Text style={s.muted}>{t("جاري التحميل...")}</Text>
                 </View>
             ) : data && (
@@ -500,7 +500,7 @@ export function SellerDashboardScreen(props) {
 
 const PAGE = 50;
 
-export function MyReportsScreen(props) {
+export function MyReportsScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const navigation = field(props, "navigation");
     const { t, safePalette, user, userId, loading, country, dataVersion, fmt } = useScreenHooks();
     const [rows, setRows] = useState([]);
@@ -556,8 +556,8 @@ export function MyReportsScreen(props) {
 
     if (!loading && !user) return (<View testID="my-reports-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
       <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="my-reports-guest-login-btn" onPress={() => go("Login", { returnTo: "MyReports" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
-        <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="my-reports-guest-login-btn" onPress={() => go("Login", { returnTo: "MyReports" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+        <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
     return (
@@ -579,12 +579,12 @@ export function MyReportsScreen(props) {
             )}
             {busy && safeRows.length === 0 ? (
                 <View style={s.center}>
-                    <ActivityIndicator color={safeColors.primaryHover} size="large" />
+                    <ActivityIndicator color={palette.primaryHover} size="large" />
                     <Text style={s.muted}>{t("جاري التحميل...")}</Text>
                 </View>
             ) : safeRows.length === 0 && !error ? (
                 <View style={s.emptyBox}>
-                    <Flag size={36} color={safeColors.textMuted} />
+                    <Flag size={36} color={palette.textMuted} />
                     <Text style={s.emptyText}>{t("لا بلاغات بعد")}</Text>
                     <Text style={s.muted}>
                         {t("عند الإبلاغ عن إعلان أو مستخدم ستظهر حالة البلاغ هنا خطوة بخطوة.")}
@@ -592,7 +592,7 @@ export function MyReportsScreen(props) {
                 </View>
             ) : (
                 <View style={{ gap: 12 }}>
-                    {safeRows.map((r, reportIndex) => {
+                    {safeRows.map((r, reportIndex) => { const { palette } = useThemeMode();
                         const reportId = idOf(field(r, "id"));
                         const status = textOf(field(r, "status"), 80);
                         const statusKey = reportStatusLabelKey(status);
@@ -611,22 +611,22 @@ export function MyReportsScreen(props) {
                                 <View style={s.rowWrap}>
                                     <View style={[s.chip, {
                                         backgroundColor: terminal
-                                            ? "rgba(16,185,129,0.15)" : "rgba(245,158,11,0.15)",
+                                            ? palette.successBg : palette.warningBg,
                                     }]}>
                                         <Text style={[s.chipText, {
-                                            color: terminal ? "#047857" : "#B45309",
+                                            color: terminal ? palette.success : palette.warning,
                                         }]}>{statusKey ? t(statusKey) : t("تم الاستلام")}</Text>
                                     </View>
                                     {!!categoryKey && (
-                                        <View style={[s.chip, { backgroundColor: "rgba(79,182,230,0.15)" }]}>
-                                            <Text style={[s.chipText, { color: safeColors.primaryHover }]}>
+                                        <View style={[s.chip, { backgroundColor: palette.primaryTintBg }]}>
+                                            <Text style={[s.chipText, { color: palette.primaryHover }]}>
                                                 {t(categoryKey)}
                                             </Text>
                                         </View>
                                     )}
                                     {!!severityKey && (
-                                        <View style={[s.chip, { backgroundColor: safeColors.surfaceElevated }]}>
-                                            <Text style={[s.chipText, { color: safeColors.textMuted }]}>
+                                        <View style={[s.chip, { backgroundColor: palette.surfaceElevated }]}>
+                                            <Text style={[s.chipText, { color: palette.textMuted }]}>
                                                 {t("الخطورة")}: {t(severityKey)}
                                             </Text>
                                         </View>
@@ -670,70 +670,70 @@ export function MyReportsScreen(props) {
     );
 }
 
-const s = StyleSheet.create({
+const makeStyles_s = (palette) => StyleSheet.create({
     content: { padding: 16, paddingBottom: 130 },
     head: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16 },
     headIcon: {
         width: 44, height: 44, borderRadius: 16,
-        backgroundColor: "rgba(79,182,230,0.15)",
+        backgroundColor: palette.primaryTintBg,
         alignItems: "center", justifyContent: "center",
     },
-    headTitle: { fontSize: 20, fontWeight: "900", color: safeColors.text },
-    headSub: { fontSize: 11, color: safeColors.textMuted, marginTop: 2 },
+    headTitle: { fontSize: 20, fontWeight: "900", color: palette.text },
+    headSub: { fontSize: 11, color: palette.textMuted, marginTop: 2 },
     refreshBtn: {
         padding: 10, borderRadius: 12, borderWidth: 1,
-        borderColor: safeColors.border, backgroundColor: safeColors.surface,
+        borderColor: palette.border, backgroundColor: palette.surface,
     },
     errorBox: {
         flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16,
-        borderWidth: 1, borderColor: "rgba(239,68,68,0.4)",
-        backgroundColor: "rgba(239,68,68,0.05)", borderRadius: 16, padding: 14,
+        borderWidth: 1, borderColor: palette.dangerBg,
+        backgroundColor: palette.dangerBg, borderRadius: 16, padding: 14,
     },
-    errorText: { fontSize: 13, color: "#B91C1C" },
-    retryText: { fontSize: 13, fontWeight: "800", color: "#B91C1C", textDecorationLine: "underline" },
+    errorText: { fontSize: 13, color: palette.danger },
+    retryText: { fontSize: 13, fontWeight: "800", color: palette.danger, textDecorationLine: "underline" },
     center: { paddingVertical: 70, alignItems: "center", gap: 10 },
-    muted: { fontSize: 11, color: safeColors.textMuted, lineHeight: 16 },
+    muted: { fontSize: 11, color: palette.textMuted, lineHeight: 16 },
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
     statCard: {
-        width: "48%", flexGrow: 1, borderWidth: 1, borderColor: safeColors.border,
-        backgroundColor: safeColors.surface, borderRadius: 16, padding: 12,
+        width: "48%", flexGrow: 1, borderWidth: 1, borderColor: palette.border,
+        backgroundColor: palette.surface, borderRadius: 16, padding: 12,
     },
     statHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-    statLabel: { flex: 1, fontSize: 11, color: safeColors.textMuted },
-    statValue: { fontSize: 20, fontWeight: "900", color: safeColors.text, marginTop: 4 },
-    statSub: { fontSize: 11, color: safeColors.textMuted, marginTop: 2, lineHeight: 15 },
+    statLabel: { flex: 1, fontSize: 11, color: palette.textMuted },
+    statValue: { fontSize: 20, fontWeight: "900", color: palette.text, marginTop: 4 },
+    statSub: { fontSize: 11, color: palette.textMuted, marginTop: 2, lineHeight: 15 },
     section: {
-        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
+        borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 20, padding: 16, gap: 12,
     },
-    sectionTitle: { fontSize: 15, fontWeight: "900", color: safeColors.text },
-    itemTitle: { fontSize: 13, fontWeight: "800", color: safeColors.text },
+    sectionTitle: { fontSize: 15, fontWeight: "900", color: palette.text },
+    itemTitle: { fontSize: 13, fontWeight: "800", color: palette.text },
     expiringRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    expiringText: { fontSize: 11, fontWeight: "800", color: "#B45309" },
-    linkText: { fontSize: 12, fontWeight: "800", color: safeColors.primaryHover },
+    expiringText: { fontSize: 11, fontWeight: "800", color: palette.warning },
+    linkText: { fontSize: 12, fontWeight: "800", color: palette.primaryHover },
     emptyBox: {
-        borderWidth: 1, borderStyle: "dashed", borderColor: safeColors.border,
-        backgroundColor: safeColors.surface, borderRadius: 20, padding: 28,
+        borderWidth: 1, borderStyle: "dashed", borderColor: palette.border,
+        backgroundColor: palette.surface, borderRadius: 20, padding: 28,
         alignItems: "center", gap: 10,
     },
-    emptyText: { fontSize: 14, fontWeight: "800", color: safeColors.text, textAlign: "center" },
+    emptyText: { fontSize: 14, fontWeight: "800", color: palette.text, textAlign: "center" },
     primaryBtn: {
-        backgroundColor: safeColors.primaryHover, borderRadius: 12,
+        backgroundColor: palette.primaryHover, borderRadius: 12,
         paddingHorizontal: 16, paddingVertical: 10,
     },
-    primaryBtnText: { color: "#fff", fontSize: 13, fontWeight: "800" },
+    primaryBtnText: { color: palette.onMedia, fontSize: 13, fontWeight: "800" },
     reportCard: {
-        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
+        borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 20, padding: 16, gap: 10,
     },
     rowWrap: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
     chip: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
-    chipText: { fontSize: 10, fontWeight: "800" },
-    bodyText: { fontSize: 13, color: safeColors.text, lineHeight: 18 },
-    strongText: { fontSize: 12, fontWeight: "800", color: safeColors.text },
+    chipText: { fontSize: 11, fontWeight: "800" },
+    bodyText: { fontSize: 13, color: palette.text, lineHeight: 18 },
+    strongText: { fontSize: 12, fontWeight: "800", color: palette.text },
     moreBtn: {
-        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
+        borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 16, paddingVertical: 12, alignItems: "center",
     },
-    moreBtnText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
+    moreBtnText: { fontSize: 13, fontWeight: "800", color: palette.text },
 });

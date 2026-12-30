@@ -16,6 +16,8 @@ import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "../curs
 import { setFavoriteCached } from "../listingFlags";
 import { cleanReels, isTimeoutError, reelReportPayload, REEL_REPORT_REASONS } from "../reelsMap";
 import { REPORT_REASON_LABELS } from "../reportReasons";
+import { colors } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -69,8 +71,8 @@ const colorOf = (key, fallback) => {
   const value = field(themeColors, key);
   return typeof value === "string" && value ? value : fallback;
 };
-const primaryColor = colorOf("primary", "#0B5FFF");
-const accentColor = colorOf("accent", "#0B5FFF");
+const primaryColor = colorOf("primary", colors.primary);
+const accentColor = colorOf("accent", colors.primary);
 function reelRowsOf(data, withVideosOnly) {
   const rows = cleanReels(itemsOf(data));
   return withVideosOnly ? rows.filter((i) => i.videos.length > 0) : rows;
@@ -94,7 +96,7 @@ function navigateOf(nav, route, params) {
 
 // Reels-style vertical feed of listings with REAL video playback (expo-video).
 // Each reel auto-plays when visible, pauses when scrolled away.
-export default function ReelsScreen() {
+export default function ReelsScreen() { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const dims = safeHookValue(useWindowDimensions);
   const REEL_H = Math.max(1, finiteOf(field(dims, "height"), 640));
   const SCREEN_W = Math.max(1, finiteOf(field(dims, "width"), 360));
@@ -289,11 +291,11 @@ export default function ReelsScreen() {
   );
 
   if (loading) {
-    return <View style={styles.center} testID="reels-screen" accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل…")}><ActivityIndicator color="#fff" /></View>;
+    return <View style={styles.center} testID="reels-screen" accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل…")}><ActivityIndicator color={palette.onMedia} /></View>;
   }
   if (loadError) {
     return <View style={styles.center} testID="reels-screen">
-                <Film size={48} color="rgba(255,255,255,0.6)" />
+                <Film size={48} color={palette.onMedia} />
                 <Text style={styles.emptyText}>{loadError}</Text>
                 <TouchableOpacity onPress={loadItems} disabled={loading} accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} accessibilityState={{ disabled: loading, busy: loading }} style={styles.postCta} testID="reels-retry-btn">
                     <Text style={styles.postCtaText}>{t("إعادة المحاولة")}</Text>
@@ -302,7 +304,7 @@ export default function ReelsScreen() {
   }
   if (items.length === 0) {
     return <View style={styles.center} testID="reels-screen">
-                <Film size={48} color="rgba(255,255,255,0.6)" />
+                <Film size={48} color={palette.onMedia} />
                 <Text style={styles.emptyText}>{(categoryId || cityId) ? t("لا توجد فيديوهات مطابقة لهذه الفلاتر") : t("لا توجد فيديوهات بعد")}</Text>
                 {filters}
                 <TouchableOpacity onPress={() => { const now = Date.now(); if (now - exitRef.current < 600) return; exitRef.current = now; navigateOf(nav, "Post"); }} accessibilityRole="button" accessibilityLabel={t("انشر أول ستوري")} style={styles.postCta} testID="reels-empty-post-btn">
@@ -312,7 +314,7 @@ export default function ReelsScreen() {
   }
 
   return <View style={styles.wrap} testID="reels-screen" {...exitPan.panHandlers}>
-            <StatusBar barStyle="light-content" backgroundColor="#000" />
+            <StatusBar barStyle="light-content" backgroundColor={palette.brandBlack} />
             {/* Floating exit button — top-right, mirrors YT-Shorts × */}
             <TouchableOpacity
               onPress={exitOnce}
@@ -322,7 +324,7 @@ export default function ReelsScreen() {
               accessibilityRole="button"
               accessibilityLabel={t("خروج")}
             >
-              <X size={22} color="#fff" strokeWidth={3} />
+              <X size={22} color={palette.onMedia} strokeWidth={3} />
             </TouchableOpacity>
             <View style={styles.filtersOverlay}>{filters}</View>
             <FlatList
@@ -351,7 +353,7 @@ export default function ReelsScreen() {
             />
         </View>;
 }
-function ReelItem(props) {
+function ReelItem(props) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const height = Math.max(1, finiteOf(field(props, "height"), 640));
   const width = Math.max(1, finiteOf(field(props, "width"), 360));
   const item = plainCopyOf(field(props, "item"));
@@ -518,7 +520,7 @@ function ReelItem(props) {
   return <TouchableOpacity activeOpacity={0.95} onPress={onTapVideo} style={[styles.reel, { width, height }]} testID={`reel-${itemId}`} accessibilityRole="button" accessibilityLabel={title || t("إعلان")} accessibilityState={{ disabled: !videoUrl && !itemId, selected: userPaused }}>
             {imageUrl ? <Image source={{ uri: imageUrl }} style={[styles.media, styles.poster]} resizeMode="cover" /> : null}
             {videoUrl ? <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} /> : !imageUrl ? <View style={[styles.media, {
-      backgroundColor: "#111"
+      backgroundColor: palette.brandBlack
     }]} /> : null}
 
             <View style={[styles.overlay, { paddingTop: Math.max(insetTop, 16) + 8, paddingBottom: Math.max(insetBottom, 12) + 12 }]} pointerEvents="box-none">
@@ -529,33 +531,33 @@ function ReelItem(props) {
                     the top bar so it never overlaps the safe-area notch
                     or the brand text. */}
                 {videoUrl && <TouchableOpacity accessibilityRole="button" accessibilityLabel={muted ? t("إلغاء الكتم") : t("كتم الصوت")} onPress={() => { try { if (typeof onToggleMute === "function") onToggleMute(); } catch (_) {} }} accessibilityState={{ selected: muted }} hitSlop={12} style={styles.muteBtn} testID={`reel-mute-${itemId}`}>
-                    {muted ? <VolumeX size={18} color="#fff" /> : <Volume2 size={18} color="#fff" />}
+                    {muted ? <VolumeX size={18} color={palette.onMedia} /> : <Volume2 size={18} color={palette.onMedia} />}
                 </TouchableOpacity>}
 
                 {videoUrl && (!active || userPaused) && <View style={styles.playOverlay} pointerEvents="none">
-                        <Play size={48} color="#fff" fill="#fff" />
+                        <Play size={48} color={palette.onMedia} fill={palette.onMedia} />
                     </View>}
 
                 {/* Side action rail — like / share / price-tag / location (mirrors web). */}
                 <View style={styles.sideRail} pointerEvents="box-none">
                     <TouchableOpacity onPress={onLike} disabled={likeBusy || !itemId} accessibilityRole="button" accessibilityLabel={t("إعجاب")} accessibilityState={{ disabled: likeBusy || !itemId, busy: likeBusy, selected: liked }} style={styles.sideBtn} testID={`reel-like-${itemId}`}>
-                        <Heart size={26} color={liked ? "#EF4444" : "#fff"} fill={liked ? "#EF4444" : "transparent"} strokeWidth={2.4} />
+                        <Heart size={26} color={liked ? palette.notify : palette.surface} fill={liked ? palette.notify : "transparent"} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{likes}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={onShare} disabled={shareBusy || !itemId} accessibilityRole="button" accessibilityLabel={t("شارك")} accessibilityState={{ disabled: shareBusy || !itemId, busy: shareBusy }} style={styles.sideBtn} testID={`reel-share-${itemId}`}>
-                        <Share2 size={24} color="#fff" strokeWidth={2.4} />
+                        <Share2 size={24} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{t("شارك")}</Text>
                     </TouchableOpacity>
                     <View style={styles.sideBtn} testID={`reel-views-${itemId}`}>
-                        <Eye size={22} color="#fff" strokeWidth={2.4} />
+                        <Eye size={22} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{viewCount}</Text>
                     </View>
                     <TouchableOpacity onPress={() => user ? setReportOpen((v) => !v) : navigateOf(nav, "Login", { returnTo: "Reels" })} accessibilityRole="button" accessibilityLabel={t("إبلاغ")} style={styles.sideBtn} testID={`reel-report-${itemId}`}>
-                        <Flag size={22} color="#fff" strokeWidth={2.4} />
+                        <Flag size={22} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{t("إبلاغ")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={onBlockSeller} accessibilityRole="button" accessibilityLabel={t("حظر")} style={styles.sideBtn} testID={`reel-block-${itemId}`}>
-                        <Ban size={22} color="#fff" strokeWidth={2.4} />
+                        <Ban size={22} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{t("حظر")}</Text>
                     </TouchableOpacity>
                     {reportOpen && (
@@ -574,15 +576,15 @@ function ReelItem(props) {
                         <Text style={styles.sideTxt}>{currency || t("ر.س")}</Text>
                     </View> : null}
                     {city ? <View style={styles.sideBtn}>
-                        <MapPin size={22} color="#fff" strokeWidth={2.4} />
+                        <MapPin size={22} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxtSmall} numberOfLines={1}>{city}</Text>
                     </View> : null}
                 </View>
 
                 <View style={styles.bottomBar}>
                     <Text style={styles.title} numberOfLines={2}>{title}</Text>
-                    <PriceDisplay listing={item} color="#fff" />
-                    {city ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><MapPin size={13} color="#fff" /><Text style={styles.meta}>{city}</Text></View> : null}
+                    <PriceDisplay listing={item} color={palette.onMedia} />
+                    {city ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><MapPin size={13} color={palette.onMedia} /><Text style={styles.meta}>{city}</Text></View> : null}
                     {/* Twin CTA row — Open Ad + Contact Seller — fills the bottom whitespace
                         the owner highlighted in their screenshot. */}
                     <View style={styles.ctaRow}>
@@ -618,22 +620,22 @@ function ReelItem(props) {
             </View>
         </TouchableOpacity>;
 }
-const styles = StyleSheet.create({
+const makeStyles_styles = (palette) => StyleSheet.create({
   filters: { gap: 6, paddingHorizontal: 12 },
   filtersOverlay: { position: "absolute", top: 96, left: 0, right: 0, zIndex: 40 },
   chipRow: { flexGrow: 0 },
   chipRowContent: { gap: 6, paddingEnd: 12 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: palette.mediaOverlay, borderWidth: 1, borderColor: palette.onMediaSoft },
   chipActive: { backgroundColor: primaryColor, borderColor: primaryColor },
-  chipText: { color: "#fff", fontSize: 11, fontWeight: "700" },
-  chipTextActive: { color: "#fff" },
+  chipText: { color: palette.onMedia, fontSize: 11, fontWeight: "700" },
+  chipTextActive: { color: palette.onMedia },
   poster: { position: "absolute", top: 0, left: 0 },
-  reportMenu: { position: "absolute", end: 56, bottom: 0, width: 180, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.88)", padding: 6, gap: 2 },
+  reportMenu: { position: "absolute", end: 56, bottom: 0, width: 180, borderRadius: 16, backgroundColor: palette.mediaOverlay, padding: 6, gap: 2 },
   reportItem: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
-  reportItemText: { color: "#fff", fontSize: 12, fontWeight: "700", textAlign: "right" },
+  reportItemText: { color: palette.onMedia, fontSize: 12, fontWeight: "700", textAlign: "right" },
   wrap: {
     flex: 1,
-    backgroundColor: "#000"
+    backgroundColor: palette.brandBlack
   },
   // Top-right exit button — floats above all reels content. Owner directive:
   // must be HIGHLY visible (was semi-transparent black — invisible against
@@ -646,12 +648,12 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: "#EF4444",
+    backgroundColor: palette.notify,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: palette.onMediaSoft,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
+    shadowColor: palette.brandBlack,
     shadowOpacity: 0.45,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
@@ -661,14 +663,14 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#000",
+    backgroundColor: palette.brandBlack,
     gap: 14
   },
   emptyIcon: {
     fontSize: 56
   },
   emptyText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontSize: 14
   },
   postCta: {
@@ -678,14 +680,14 @@ const styles = StyleSheet.create({
     borderRadius: 999
   },
   postCtaText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 13
   },
   reel: {
     width: "100%",
     height: "100%",
-    backgroundColor: "#000",
+    backgroundColor: palette.brandBlack,
     position: "relative"
   },
   media: {
@@ -703,10 +705,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between"
   },
   brandText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 20,
-    textShadowColor: "rgba(0,0,0,0.7)",
+    textShadowColor: palette.mediaOverlay,
     textShadowRadius: 6
   },
   brandAccent: {
@@ -719,7 +721,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 999,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: palette.mediaOverlay,
     alignItems: "center",
     justifyContent: "center"
   },
@@ -750,40 +752,40 @@ const styles = StyleSheet.create({
     width: 56
   },
   sideTxt: {
-    color: "#fff",
+    color: palette.onMedia,
     fontSize: 11,
     fontWeight: "800",
-    textShadowColor: "rgba(0,0,0,0.9)",
+    textShadowColor: palette.mediaOverlay,
     textShadowRadius: 4,
     textAlign: "center"
   },
   sideTxtSmall: {
-    color: "#fff",
-    fontSize: 10,
+    color: palette.onMedia,
+    fontSize: 11,
     fontWeight: "700",
     maxWidth: 56,
     textAlign: "center"
   },
   pricePill: {
-    backgroundColor: "rgba(95,182,224,0.92)",
+    backgroundColor: palette.primaryTintBg,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 14,
     width: 64
   },
   priceChip: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 12,
     textAlign: "center"
   },
   title: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 17,
     lineHeight: 23,
     textAlign: "right",
-    textShadowColor: "rgba(0,0,0,0.9)",
+    textShadowColor: palette.mediaOverlay,
     textShadowRadius: 8
   },
   price: {
@@ -792,14 +794,14 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     textAlign: "right",
-    textShadowColor: "rgba(0,0,0,0.9)",
+    textShadowColor: palette.mediaOverlay,
     textShadowRadius: 6
   },
   currency: {
     fontSize: 14
   },
   meta: {
-    color: "rgba(255,255,255,0.92)",
+    color: palette.onMedia,
     fontSize: 12,
     lineHeight: 18,
     textAlign: "right"
@@ -809,7 +811,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 20,
     alignItems: "center",
-    shadowColor: "#89CFF0",
+    shadowColor: palette.primaryTint,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 12,
@@ -828,7 +830,7 @@ const styles = StyleSheet.create({
     backgroundColor: accentColor
   },
   ctaText: {
-    color: "#fff",
+    color: palette.onMedia,
     fontWeight: "900",
     fontSize: 14
   }

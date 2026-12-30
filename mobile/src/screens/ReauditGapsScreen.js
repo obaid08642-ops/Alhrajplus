@@ -15,6 +15,7 @@ import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import MyListingPickerMobile from "../components/MyListingPickerMobile";
 import * as DocumentPicker from "expo-document-picker";
+import { useThemeMode } from "../ThemeContext";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -91,7 +92,7 @@ const safeColors = plainCopyOf(colors);
 const shadowCard = recordOf(field(shadow, "card"));
 
 
-export function ReauditGapsScreen() {
+export function ReauditGapsScreen() { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = useSafeT();
     const country = textOf(field(safeHookValue(useCountry), "country"), 20);
     const user = safeUserOf(field(safeHookValue(useAuth), "user"));
@@ -446,20 +447,20 @@ export function ReauditGapsScreen() {
     );
 }
 
-const s = StyleSheet.create({
-    wrap: { flex: 1, backgroundColor: safeColors.bg },
+const makeStyles_s = (palette) => StyleSheet.create({
+    wrap: { flex: 1, backgroundColor: palette.bg },
     content: { padding: 16, gap: 12, paddingBottom: 40 },
-    section: { backgroundColor: safeColors.surface, borderRadius: 20, padding: 16, gap: 8 },
-    title: { fontSize: 16, fontWeight: "800", color: safeColors.text },
-    body: { fontSize: 14, color: safeColors.text },
-    muted: { fontSize: 12, color: safeColors.textMuted },
-    error: { fontSize: 14, color: "#DC2626" },
-    notice: { fontSize: 14, color: "#15803D" },
+    section: { backgroundColor: palette.surface, borderRadius: 20, padding: 16, gap: 8 },
+    title: { fontSize: 16, fontWeight: "800", color: palette.text },
+    body: { fontSize: 14, color: palette.text },
+    muted: { fontSize: 12, color: palette.textMuted },
+    error: { fontSize: 14, color: palette.danger },
+    notice: { fontSize: 14, color: palette.success },
     disabled: { opacity: 0.5 },
     input: {
-        borderWidth: 1, borderColor: safeColors.border, borderRadius: 12,
-        paddingHorizontal: 12, paddingVertical: 10, color: safeColors.text,
+        borderWidth: 1, borderColor: palette.border, borderRadius: 12,
+        paddingHorizontal: 12, paddingVertical: 10, color: palette.text,
     },
-    btn: { backgroundColor: safeColors.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
-    btnText: { color: "#fff", fontWeight: "800" },
+    btn: { backgroundColor: palette.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
+    btnText: { color: palette.onMedia, fontWeight: "800" },
 });

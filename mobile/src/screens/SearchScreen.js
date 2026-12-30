@@ -1,15 +1,17 @@
 // SearchScreen — advanced search with generated taxonomy filters (1G).
 // Mirrors web /app/frontend/src/pages/SearchPage.js + filter bar from listings.
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, Alert } from "react-native";
+import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Search, X, ChevronLeft, SlidersHorizontal, Check, MapPin, Bookmark } from "lucide-react-native";
+import { Search, X, ChevronLeft, SlidersHorizontal, Check, MapPin, Bookmark, LayoutGrid, List } from "lucide-react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { EmptyState, ErrorState, ListingCardSkeleton } from "../components/ui";
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
-import { colors, radius, shadow } from "../theme";
+import { colors, radius, shadow, font } from "../theme";
 import ListingCard from "../components/ListingCard";
 import HighlightedText from "../highlight";
 import LocationPicker, { selectionIds, selectionPathLabel, leafNode } from "../components/LocationPicker";
@@ -57,8 +59,7 @@ const tOf = (fn) => (typeof fn === "function"
 const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
 const labelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
   (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
-const paletteOf = (p) => ({ bg: "#FFFFFF", surface: "#FFFFFF", text: "#111827",
-  textMuted: "#6B7280", border: "#E5E7EB", ...recOf(p) });
+const paletteOf = (p) => ({ ...recOf(colors), ...recOf(p) });
 // double-tap / in-flight action guard, keyed per action
 const inflightKeys = new Set();
 const onceAsync = async (key, fn) => {
@@ -77,11 +78,8 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
 
 const NAV_ROUTES = ["ListingDetail", "BuyRequests", "Login"];
 
-const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
-  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
-  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
-  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
-  success: "#059669", ...recOf(colors) };
+// Identity tokens only (batch 3): palette comes from ThemeContext
+// (light/dark); no legacy hex fallbacks anywhere on this screen.
 
 const safeRadius = { lg: 16, ...recOf(radius) };
 
@@ -123,6 +121,10 @@ export default function SearchScreen({
   const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
   const insets = { top: 0, ...recOf(useSafeAreaInsets()) }; insets.top = clampOf(insets.top, 0, 200);
   const themeCtx = recOf(useThemeMode()); const isDark = !!themeCtx.isDark; const palette = paletteOf(themeCtx.palette);
+  const s = makeStyles(palette);
+  const [viewMode, setViewModeState] = useState("grid");
+  useEffect(() => { AsyncStorage.getItem("shaary_view_mode").then((v) => { if (v === "list") setViewModeState("list"); }).catch(() => {}); }, []);
+  const setViewMode = (mode) => { setViewModeState(mode); AsyncStorage.setItem("shaary_view_mode", mode).catch(() => {}); };
   // S14: no image/voice promise on mobile — the server has no free
   // provider, so no button may claim the capability.
 
@@ -447,13 +449,13 @@ export default function SearchScreen({
             <View style={[s.header, {
       paddingTop: insets.top + 2
     }]}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={() => { try { navigation?.goBack?.(); } catch {} }} style={s.headBtn}><ChevronLeft size={24} color={safeColors.text} /></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={() => { try { navigation?.goBack?.(); } catch {} }} style={s.headBtn}><ChevronLeft size={24} color={palette.text} /></TouchableOpacity>
                 <View style={s.searchPill}>
-                    <Search size={15} color={safeColors.textMuted} />
+                    <Search size={15} color={palette.textMuted} />
                     <TextInput value={q} maxLength={200} accessibilityLabel={t("ابحث عن أي شيء...")} onChangeText={v => {
           setQ(textOf(v, 200));
           setShowSugg(true);
-        }} onSubmitEditing={() => runSearch()} testID="search-input" placeholder={t("ابحث عن أي شيء...")} placeholderTextColor={safeColors.textMuted} style={s.searchInput} autoFocus={!initialQ} returnKeyType="search" />
+        }} onSubmitEditing={() => runSearch()} testID="search-input" placeholder={t("ابحث عن أي شيء...")} placeholderTextColor={palette.textMuted} style={s.searchInput} autoFocus={!initialQ} returnKeyType="search" />
                     {q.length > 0 ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث")} onPress={() => {
           setQ("");
           setResults([]);
@@ -464,23 +466,23 @@ export default function SearchScreen({
           lastSearchParamsRef.current = null;
           setSuggestions([]);
         }} hitSlop={6}>
-                            <X size={16} color={safeColors.textMuted} />
+                            <X size={16} color={palette.textMuted} />
                         </TouchableOpacity> : null}
                 </View>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الفلاتر")} accessibilityState={{ expanded: filtersOpen }} onPress={() => setFiltersOpen(true)} style={[s.filterBtn, activeFiltersCount > 0 && s.filterBtnActive]} testID="search-filters-btn">
-                    <SlidersHorizontal size={18} color={activeFiltersCount > 0 ? "#fff" : safeColors.text} />
+                    <SlidersHorizontal size={18} color={activeFiltersCount > 0 ? palette.onPrimary : palette.text} />
                     {activeFiltersCount > 0 && <View style={s.filterBadge}><Text style={s.filterBadgeText}>{activeFiltersCount}</Text></View>}
                 </TouchableOpacity>
             </View>
 
-            {!!searchError && <View accessibilityLiveRegion="polite" testID="search-error" style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: "#FEF2F2", borderWidth: 1, borderColor: "#FECACA", flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Text style={{ flex: 1, color: "#991B1B", fontSize: 13, textAlign: "right" }}>{searchError}</Text>
-                    <TouchableOpacity testID="search-retry-btn" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => runSearch()} style={{ backgroundColor: "#DC2626", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
-                        <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}>{t("إعادة المحاولة")}</Text>
+            {!!searchError && <View accessibilityLiveRegion="polite" testID="search-error" style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.danger, flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <Text style={{ flex: 1, color: palette.danger, fontSize: 13, textAlign: "right" }}>{searchError}</Text>
+                    <TouchableOpacity testID="search-retry-btn" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => runSearch()} style={{ backgroundColor: palette.danger, borderRadius: 999, paddingHorizontal: 16, minHeight: 44, justifyContent: "center" }}>
+                        <Text style={{ color: palette.onDanger, fontWeight: "800", fontSize: 13 }}>{t("إعادة المحاولة")}</Text>
                     </TouchableOpacity>
                 </View>}
-            {!!didYouMean && results.length > 0 && <TouchableOpacity testID="did-you-mean-btn" accessibilityRole="button" onPress={() => { setQ(didYouMean); runSearch(didYouMean); }} style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: "#FFFBEB", borderWidth: 1, borderColor: "#FDE68A" }}>
-                    <Text style={{ color: safeColors.text, fontSize: 13, textAlign: "right" }}>{t("هل تقصد؟")} <Text style={{ fontWeight: "900", textDecorationLine: "underline" }}>{didYouMean}</Text></Text>
+            {!!didYouMean && results.length > 0 && <TouchableOpacity testID="did-you-mean-btn" accessibilityRole="button" onPress={() => { setQ(didYouMean); runSearch(didYouMean); }} style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: palette.primaryTintBg, borderWidth: 1, borderColor: palette.primaryTint }}>
+                    <Text style={{ color: palette.text, fontSize: 13, textAlign: "right" }}>{t("هل تقصد؟")} <Text style={{ fontWeight: "900", textDecorationLine: "underline" }}>{didYouMean}</Text></Text>
                 </TouchableOpacity>}
 
             {/* Active filter chips */}
@@ -529,7 +531,7 @@ export default function SearchScreen({
           setQ(text);
           runSearch(text);
         }} style={s.suggRow}>
-                                <Search size={13} color={safeColors.textMuted} />
+                                <Search size={13} color={palette.textMuted} />
                                 <HighlightedText text={text} query={q} style={s.suggText} />
                             </TouchableOpacity>;
       })}
@@ -541,7 +543,7 @@ export default function SearchScreen({
         const text = textOf(typeof h === "string" ? h : recOf(h).query || recOf(h).text || recOf(h).term, 200);
         if (!text) return null;
         return <TouchableOpacity key={i} onPress={() => { setQ(text); runSearch(text); }} style={s.suggRow} testID={`search-trending-item-${i}`}>
-                                <Search size={13} color={safeColors.textMuted} />
+                                <Search size={13} color={palette.textMuted} />
                                 <Text style={s.suggText}>{text}</Text>
                             </TouchableOpacity>;
       })}
@@ -557,7 +559,7 @@ export default function SearchScreen({
         if (!text) return null;
         return <View key={idOf(recOf(h).id) || text} style={{ flexDirection: "row", alignItems: "center" }}>
                             <TouchableOpacity onPress={() => { setQ(text); runSearch(text); }} style={[s.suggRow, { flex: 1 }]} testID={`search-history-item-${i}`}>
-                                <Search size={13} color={safeColors.textMuted} />
+                                <Search size={13} color={palette.textMuted} />
                                 <Text style={s.suggText}>{text}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity onPress={() => removeHistoryItem(h)} testID={`search-history-remove-${i}`} accessibilityLabel={t("حذف")} style={{ padding: 10 }}>
@@ -568,8 +570,8 @@ export default function SearchScreen({
                 </View>}
 
             {/* Results */}
-            {loading ? <View style={s.center}><ActivityIndicator color={safeColors.primary} size="large" /></View> : results.length === 0 && q && !searchError ? <View style={s.empty}>
-                    <Search size={48} color={safeColors.textMuted} style={{
+            {loading ? <View testID="search-loading-skeleton" style={{ paddingHorizontal: 14, paddingTop: 12, gap: 12 }}>{[0,1,2].map((i) => <ListingCardSkeleton key={i} />)}</View> : searchError && results.length === 0 ? <View testID="search-error-state"><ErrorState title={searchError} retryLabel={t("إعادة المحاولة")} onRetry={() => runSearch()} /></View> : results.length === 0 && q && !searchError ? <View style={s.empty}>
+                    <Search size={48} color={palette.textMuted} style={{
         opacity: 0.5
       }} />
                     <Text style={s.emptyTitle}>{t("لا توجد نتائج")}</Text>
@@ -591,7 +593,7 @@ export default function SearchScreen({
                         return <TouchableOpacity key={action.id} onPress={onPress} style={s.recoveryBtn} testID={`recovery-${action.id.replace("_", "-")}`} accessibilityRole="button" accessibilityLabel={label}><Text style={s.recoveryText}>{label}</Text></TouchableOpacity>;
                       })}
                     </View>
-                </View> : <FlatList key={`cols-${COLUMNS}`} data={results} keyExtractor={it => idOf(recOf(it).id)} numColumns={COLUMNS} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews columnWrapperStyle={{
+                </View> : <FlatList key={`cols-${viewMode === "list" ? 1 : COLUMNS}`} data={results} keyExtractor={it => idOf(recOf(it).id)} numColumns={viewMode === "list" ? 1 : COLUMNS} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews columnWrapperStyle={{
       gap: 10,
       paddingHorizontal: 12,
       marginBottom: 10
@@ -601,30 +603,34 @@ export default function SearchScreen({
     }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
       setRefreshing(true);
       runSearch();
-    }} tintColor={safeColors.primary} />} renderItem={({
+    }} tintColor={palette.primary} />} renderItem={({
       item
     }) => <View style={{
-      width: CARD_W
+      width: viewMode === "list" ? SCREEN_W - 24 : CARD_W
     }}>
-                            <ListingCard listing={item} highlightQuery={q} />
+                            <ListingCard listing={item} highlightQuery={q} layout={viewMode} />
                         </View>} ListHeaderComponent={results.length > 0 ? <View style={s.resultsHeader}>
-                            <Text style={s.resultsCount}>{countOf(results.length)} {t("نتيجة")}</Text>
+                            <Text testID="search-results-count" style={s.resultsCount}>{countOf(results.length)}{hasMore ? "+" : ""} {t("نتيجة")}</Text>
+                            <View style={{ flexDirection: "row", gap: 6 }}>
+                                <TouchableOpacity testID="view-grid-btn" accessibilityRole="button" accessibilityLabel={t("عرض شبكة")} accessibilityState={{ selected: viewMode === "grid" }} onPress={() => setViewMode("grid")} style={[s.headerActionBtn, viewMode === "grid" && s.headerActionPrimary]}><LayoutGrid size={16} color={viewMode === "grid" ? palette.onPrimary : palette.textMuted} /></TouchableOpacity>
+                                <TouchableOpacity testID="view-list-btn" accessibilityRole="button" accessibilityLabel={t("عرض قائمة")} accessibilityState={{ selected: viewMode === "list" }} onPress={() => setViewMode("list")} style={[s.headerActionBtn, viewMode === "list" && s.headerActionPrimary]}><List size={16} color={viewMode === "list" ? palette.onPrimary : palette.textMuted} /></TouchableOpacity>
+                            </View>
                             <View style={{
         flexDirection: "row",
         gap: 6
       }}>
                                 {activeFiltersCount > 0 && <TouchableOpacity onPress={clearFilters} style={s.headerActionBtn} testID="search-clear-filters">
-                                        <X size={12} color={safeColors.text} />
+                                        <X size={12} color={palette.text} />
                                         <Text style={s.headerActionText}>{t("مسح الفلاتر")}</Text>
                                     </TouchableOpacity>}
                                 <TouchableOpacity onPress={saveSearch} style={[s.headerActionBtn, s.headerActionPrimary]} testID="search-save-btn">
-                                    <Bookmark size={12} color="#fff" />
+                                    <Bookmark size={14} color={palette.onPrimary} />
                                     <Text style={[s.headerActionText, {
-            color: "#fff"
+            color: palette.onPrimary
           }]}>{t("حفظ البحث")}</Text>
                                 </TouchableOpacity>
                             </View>
-                        </View> : null} onEndReached={loadMoreResults} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={safeColors.primary} style={{
+                        </View> : null} onEndReached={loadMoreResults} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={palette.primary} style={{
       marginVertical: 16
     }} /> : hasMore && results.length > 0 ? <TouchableOpacity onPress={loadMoreResults} testID="search-load-more" accessibilityRole="button" accessibilityLabel={t("عرض المزيد")} style={[s.headerActionBtn, s.headerActionPrimary, {
       alignSelf: "center",
@@ -632,7 +638,7 @@ export default function SearchScreen({
       paddingHorizontal: 24,
       paddingVertical: 10
     }]}><Text style={[s.headerActionText, {
-        color: "#fff"
+        color: palette.onPrimary
       }]}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} {...FLAT_PERF} />}
 
             {/* Filters Modal */}
@@ -643,15 +649,17 @@ export default function SearchScreen({
         </View>;
 }
 function Chip(props) { const label = textOf(recOf(props).label, 200); const onClose = fnOf(recOf(props).onClose);
+  const palette = paletteOf(recOf(useThemeMode()).palette); const s = makeStyles(palette);
   const t = tOf(recOf(useI18n()).t);
   return <View style={s.chip}>
             <Text style={s.chipText}>{label}</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} onPress={onClose} hitSlop={6}><X size={12} color={safeColors.primary} /></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} onPress={onClose} hitSlop={6}><X size={12} color={palette.primary} /></TouchableOpacity>
         </View>;
 }
 function FiltersModal(props) { const safeProps = recOf(props); const visible = !!safeProps.visible; const onClose = fnOf(safeProps.onClose); const filters = recOf(safeProps.filters); const setFilters = fnOf(safeProps.setFilters); const categories = rowsOf(safeProps.categories, "key"); const country = recOf(safeProps.country); const onApply = fnOf(safeProps.onApply); const onClear = fnOf(safeProps.onClear);
   const t = tOf(recOf(useI18n()).t);
-  
+  const palette = paletteOf(recOf(useThemeMode()).palette); const s = makeStyles(palette);
+  const insets = recOf(useSafeAreaInsets());
   // Build sort option labels locally — FiltersModal is its own component
   // and doesn't share SORT_OPTIONS from the parent SearchScreen scope.
   const SORT_OPTIONS = SORT_KEYS.map(o => ({ key: o.key, label: t(o.labelKey) }));
@@ -664,11 +672,13 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
     onApply(local);
   };
   return <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
             <View style={s.modalBg}>
-                <View style={s.modalSheet}>
+                <View style={[s.modalSheet, { paddingBottom: Math.max(12, clampOf(insets.bottom, 0, 60)) }]}>
+                    <View style={{ alignSelf: "center", width: 44, height: 5, borderRadius: 999, backgroundColor: palette.borderStrong, marginTop: 10 }} />
                     <View style={s.modalHead}>
                         <Text style={s.modalTitle}>{t("الفلاتر")}</Text>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={18} color={safeColors.text} /></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={18} color={palette.text} /></TouchableOpacity>
                     </View>
                     <ScrollView style={{
           maxHeight: "75%"
@@ -695,12 +705,12 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                             <TextInput value={textOf(local.priceMin, 20)} maxLength={20} accessibilityLabel={t("من")} onChangeText={v => setLocal({
               ...local,
               priceMin: textOf(v, 20).replace(/[^0-9.]/g, "").slice(0, 20)
-            })} placeholder={t("من")} placeholderTextColor={safeColors.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-min" />
+            })} placeholder={t("من")} placeholderTextColor={palette.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-min" />
                             <Text style={s.priceDash}>—</Text>
                             <TextInput value={textOf(local.priceMax, 20)} maxLength={20} accessibilityLabel={t("إلى")} onChangeText={v => setLocal({
               ...local,
               priceMax: textOf(v, 20).replace(/[^0-9.]/g, "").slice(0, 20)
-            })} placeholder={t("إلى")} placeholderTextColor={safeColors.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-max" />
+            })} placeholder={t("إلى")} placeholderTextColor={palette.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-max" />
                         </View>
 
                         {/* Slice C trust filters */}
@@ -747,7 +757,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                         />
                         {(local.locationId || local.city) ? (
                             <TouchableOpacity testID="filter-location-clear" onPress={() => setLocal({ ...local, location: {}, locationId: null, locationLabel: "", city: "" })} style={{ alignSelf: "flex-start", marginTop: 6 }}>
-                                <Text style={{ color: safeColors.danger || "#ef4444", fontSize: 11, fontWeight: "700" }}>{t("مسح فلتر الموقع")}</Text>
+                                <Text style={{ color: palette.danger, fontSize: 11, fontWeight: "700" }}>{t("مسح فلتر الموقع")}</Text>
                             </TouchableOpacity>
                         ) : null}
 
@@ -812,22 +822,23 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                             <Text style={s.clearText}>{t("مسح")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={apply} style={s.applyBtn} testID="filters-apply-btn">
-                            <Check size={16} color="#fff" />
+                            <Check size={16} color={palette.onPrimary} />
                             <Text style={s.applyText}>{t("تطبيق")}</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
             </View>
+            </KeyboardAvoidingView>
         </Modal>;
 }
-const s = StyleSheet.create({
+const makeStyles = (palette) => StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 12,
     paddingBottom: 10,
-    backgroundColor: safeColors.bg
+    backgroundColor: palette.bg
   },
   aiSearchStatus: {
     flexDirection: "row",
@@ -839,12 +850,12 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 12,
-    backgroundColor: safeColors.surfaceCard,
+    backgroundColor: palette.surfaceCard,
     borderWidth: 1,
-    borderColor: safeColors.border,
+    borderColor: palette.border,
   },
   aiSearchStatusText: {
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -860,32 +871,34 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: safeColors.surfaceCard,
-    borderRadius: 20,
+    backgroundColor: palette.surface,
+    borderWidth: 2,
+    borderColor: palette.borderStrong,
+    borderRadius: 999,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    minHeight: 52,
     ...shadow.card
   },
   searchInput: {
     flex: 1,
-    color: safeColors.text,
+    color: palette.text,
     fontSize: 14,
     paddingVertical: 0,
     textAlign: "right",
     writingDirection: "rtl"
   },
   filterBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 20,
-    backgroundColor: safeColors.surfaceCard,
+    width: 52,
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: palette.surfaceCard,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
     ...shadow.card
   },
   filterBtnActive: {
-    backgroundColor: safeColors.primary
+    backgroundColor: palette.primary
   },
   filterBadge: {
     position: "absolute",
@@ -894,15 +907,15 @@ const s = StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 999,
-    backgroundColor: safeColors.accent,
+    backgroundColor: palette.notify,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4
   },
   filterBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900",
-    color: safeColors.secondary
+    color: palette.onNotify
   },
   chipRow: {
     flexDirection: "row",
@@ -913,8 +926,9 @@ const s = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
     gap: 6,
-    backgroundColor: "rgba(137,207,240,0.14)",
+    backgroundColor: palette.primaryTintBg,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7
@@ -922,7 +936,7 @@ const s = StyleSheet.create({
   chipText: {
     fontSize: 11.5,
     fontWeight: "800",
-    color: safeColors.primaryDeep
+    color: palette.primaryText
   },
   clearAllBtn: {
     paddingHorizontal: 10,
@@ -931,11 +945,11 @@ const s = StyleSheet.create({
   clearAllText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#EF4444"
+    color: palette.danger
   },
   suggBox: {
     marginHorizontal: 12,
-    backgroundColor: safeColors.surfaceCard,
+    backgroundColor: palette.surfaceCard,
     borderRadius: 20,
     overflow: "hidden",
     marginBottom: 10,
@@ -950,13 +964,13 @@ const s = StyleSheet.create({
   },
   suggText: {
     fontSize: 13,
-    color: safeColors.text,
+    color: palette.text,
     fontWeight: "600"
   },
   resultsCount: {
     fontSize: 11,
     fontWeight: "800",
-    color: safeColors.textMuted
+    color: palette.textMuted
   },
   resultsHeader: {
     flexDirection: "row",
@@ -968,20 +982,22 @@ const s = StyleSheet.create({
   headerActionBtn: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
     gap: 4,
-    backgroundColor: safeColors.surfaceCard,
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
     ...shadow.card
   },
   headerActionPrimary: {
-    backgroundColor: safeColors.primary
+    backgroundColor: palette.primary
   },
   headerActionText: {
     fontSize: 11,
     fontWeight: "900",
-    color: safeColors.text
+    color: palette.text
   },
   center: {
     flex: 1,
@@ -998,11 +1014,11 @@ const s = StyleSheet.create({
   emptyTitle: {
     fontSize: 15,
     fontWeight: "800",
-    color: safeColors.text
+    color: palette.text
   },
   emptySub: {
     fontSize: 12,
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     textAlign: "center"
   },
   recoveryRow: {
@@ -1015,7 +1031,7 @@ const s = StyleSheet.create({
   recoveryBtn: {
     minHeight: 44,
     justifyContent: "center",
-    backgroundColor: safeColors.surfaceCard,
+    backgroundColor: palette.surfaceCard,
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -1024,16 +1040,16 @@ const s = StyleSheet.create({
   recoveryText: {
     fontSize: 12,
     fontWeight: "900",
-    color: safeColors.text
+    color: palette.text
   },
   // Modal
   modalBg: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: palette.mediaOverlay,
     justifyContent: "flex-end"
   },
   modalSheet: {
-    backgroundColor: safeColors.surface,
+    backgroundColor: palette.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     maxHeight: "85%"
@@ -1044,25 +1060,26 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     padding: 16,
     borderBottomWidth: 1,
-    borderColor: safeColors.border
+    borderColor: palette.border
   },
   modalTitle: {
-    fontSize: 17,
-    fontWeight: "900",
-    color: safeColors.text
+    fontSize: 19,
+    fontFamily: font.headingFamily,
+    fontWeight: "700",
+    color: palette.text
   },
   modalCloseX: {
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: safeColors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     alignItems: "center",
     justifyContent: "center"
   },
   sectionLabel: {
     fontSize: 13,
     fontWeight: "800",
-    color: safeColors.text,
+    color: palette.text,
     marginTop: 14,
     marginBottom: 8
   },
@@ -1072,35 +1089,40 @@ const s = StyleSheet.create({
     gap: 6
   },
   tag: {
-    backgroundColor: safeColors.surfaceCard,
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 14,
-    paddingVertical: 8,
     borderRadius: 999
   },
   tagActive: {
-    backgroundColor: safeColors.primary
+    backgroundColor: palette.primary
   },
   tagText: {
     fontSize: 12,
     fontWeight: "700",
-    color: safeColors.text
+    color: palette.text
   },
   tagTextActive: {
-    color: "#fff"
+    color: palette.onPrimary
   },
   priceInput: {
     flex: 1,
-    backgroundColor: safeColors.surfaceCard,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    backgroundColor: palette.surface,
+    borderWidth: 2,
+    borderColor: palette.borderStrong,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    minHeight: 52,
     fontSize: 14,
-    color: safeColors.text,
+    color: palette.text,
     textAlign: "right"
   },
   priceDash: {
     alignSelf: "center",
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     fontSize: 16
   },
   modalFoot: {
@@ -1108,32 +1130,35 @@ const s = StyleSheet.create({
     gap: 10,
     padding: 14,
     borderTopWidth: 1,
-    borderColor: safeColors.border
+    borderColor: palette.border
   },
   clearBtn: {
     flex: 1,
-    backgroundColor: safeColors.surfaceElevated,
-    borderRadius: 18,
-    paddingVertical: 12,
+    backgroundColor: palette.surface,
+    borderWidth: 2,
+    borderColor: palette.borderStrong,
+    borderRadius: 999,
+    minHeight: 48,
+    justifyContent: "center",
     alignItems: "center"
   },
   clearText: {
-    color: safeColors.textMuted,
+    color: palette.textMuted,
     fontWeight: "800",
     fontSize: 13
   },
   applyBtn: {
     flex: 2,
-    backgroundColor: safeColors.primary,
-    borderRadius: 18,
-    paddingVertical: 12,
+    backgroundColor: palette.primary,
+    borderRadius: 999,
+    minHeight: 48,
     alignItems: "center",
     flexDirection: "row",
     justifyContent: "center",
     gap: 6
   },
   applyText: {
-    color: "#fff",
+    color: palette.onPrimary,
     fontWeight: "900",
     fontSize: 14
   }
