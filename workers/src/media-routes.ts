@@ -52,7 +52,9 @@ import {
   verifyLandedObject,
   type MediaRowLike,
 } from './media.mjs';
-import { hashBands, validDhash } from './dhash.mjs';
+import { dhashFromPixels, hashBands, validDhash } from './dhash.mjs';
+import { decodeImagePixels } from './image-decode.mjs';
+import { detectPrivacyRegions } from './privacy-detect.mjs';
 
 interface UserRow {
   id: string; country_code: string; role: string; status: string;
@@ -74,7 +76,7 @@ const MEDIA_COLUMNS =
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const IDEMPOTENCY_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const ROLES = new Set(['user', 'moderator', 'admin']);
-const SCOPES = new Set(['listing', 'chat', 'avatar', 'story']);
+const SCOPES = new Set(['listing', 'chat', 'avatar', 'story', 'store']);
 const STATUSES = new Set(['uploading', 'ready', 'failed', 'deleted']);
 const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
@@ -708,6 +710,7 @@ async function completeUpload(request: Request, env: Env): Promise<Response> {
   // never selected into MEDIA_COLUMNS, so it cannot leak into
   // mediaView or any public surface.
   let contentSha256: string | null = null;
+  let landedBytes: Uint8Array | null = null;
   if (row.kind === 'image' &&
       typeof (bucket as unknown as Record<string, unknown>).get ===
         'function') {
@@ -722,24 +725,65 @@ async function completeUpload(request: Request, env: Env): Promise<Response> {
             'SHA-256', bytes);
           contentSha256 = [...new Uint8Array(digest)]
             .map((b) => b.toString(16).padStart(2, '0')).join('');
+          landedBytes = new Uint8Array(bytes);
         }
       }
     } catch { contentSha256 = null; }
   }
-  // Perceptual dHash (0044): computed on-device (the Worker
-  // cannot decode JPEG/PNG/WebP natively) and sent with
-  // complete; shape + degeneracy validated server-side.
-  // Absent/invalid/old-client = null = unobserved, never a
-  // blocked upload. Videos are not fingerprinted (photos only).
-  const dhash = row.kind === 'image' ? validDhash(body.dhash) : null;
+  // Perceptual dHash (0044 + U-018): the Worker now decodes the
+  // landed PNG/JPEG bytes itself (pure-JS decoder, no paid
+  // service) and computes the hash server-side, overriding any
+  // client-sent value -- an uploader can no longer omit or fake
+  // it to evade cross-seller duplicate detection. WebP /
+  // progressive / undecodable bytes fall back to the validated
+  // client hash, recorded as the weaker 'client' source (0071).
+  // Privacy face/plate heuristic counts (U-038) run on the same
+  // decoded pixels: warning/review signal only, never a block.
+  // Absent/undecodable = unobserved, never a blocked upload.
+  let dhash: string | null = null;
+  let dhashSource: 'server' | 'client' | null = null;
+  let privacyFaces: number | null = null;
+  let privacyPlates: number | null = null;
+  if (row.kind === 'image' && landedBytes !== null) {
+    try {
+      const decoded = await decodeImagePixels(
+        landedBytes, row.mime_type);
+      if (decoded !== null) {
+        dhash = dhashFromPixels(
+          decoded.gray, decoded.width, decoded.height);
+        if (dhash !== null) dhashSource = 'server';
+        const privacy = detectPrivacyRegions(decoded);
+        privacyFaces = privacy.faces.length;
+        privacyPlates = privacy.plates.length;
+      }
+    } catch { /* decode is fail-open: unobserved */ }
+  }
+  if (dhash === null && row.kind === 'image') {
+    dhash = validDhash(body.dhash);
+    if (dhash !== null) dhashSource = 'client';
+  }
   const now = Date.now();
   try {
     expectChanges(await db.prepare(
-      `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?, content_sha256 = ?, dhash = ?
+      `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?, content_sha256 = ?, dhash = ?, dhash_source = ?, privacy_faces = ?, privacy_plates = ?
        WHERE id = ? AND country_code = ? AND status = 'uploading'`,
     ).bind(main.ok ? main.etag : null, thumbEtag, now,
-      contentSha256, dhash, row.id, row.country_code).run(), 1);
+      contentSha256, dhash, dhashSource, privacyFaces,
+      privacyPlates, row.id, row.country_code).run(), 1);
   } catch (err) {
+    // Pre-0071 D1: retry with the 0044 column set.
+    if (/no such column|has no column/i.test(
+      String((err as Error)?.message ?? err))) {
+      try {
+        expectChanges(await db.prepare(
+          `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?, content_sha256 = ?, dhash = ?
+           WHERE id = ? AND country_code = ? AND status = 'uploading'`,
+        ).bind(main.ok ? main.etag : null, thumbEtag, now,
+          contentSha256, dhash, row.id, row.country_code).run(), 1);
+        err = null;
+      } catch (err0071) { err = err0071; }
+    }
+    if (err !== null) {
     // Pre-0044/pre-0040 D1 has no hash column(s): complete the
     // upload exactly as before (hash unobserved), never fail it.
     if (!/no such column|has no column/i.test(
@@ -758,6 +802,7 @@ async function completeUpload(request: Request, env: Env): Promise<Response> {
          WHERE id = ? AND country_code = ? AND status = 'uploading'`,
       ).bind(main.ok ? main.etag : null, thumbEtag, now,
         row.id, row.country_code).run(), 1);
+    }
     }
   }
   if (dhash !== null) {
@@ -778,7 +823,19 @@ async function completeUpload(request: Request, env: Env): Promise<Response> {
       ready.country_code !== row.country_code || ready.owner_id !== row.owner_id) {
     return internalError();
   }
-  return jsonNoStore({ media: mediaView(envRecord(env), ready) });
+  return jsonNoStore({
+    media: mediaView(envRecord(env), ready),
+    // U-038 owner-facing warning only (counts, heuristic): the
+    // uploader may blur faces/plates before publishing. Never a
+    // block; null counts = not observed (undecodable format).
+    privacy: {
+      faces_detected: privacyFaces,
+      plates_detected: privacyPlates,
+      method: privacyFaces === null
+        ? 'unobserved' : 'classical_heuristic',
+    },
+    dhash_source: dhashSource,
+  });
 }
 
 // --- Read / delete ---------------------------------------------------------------

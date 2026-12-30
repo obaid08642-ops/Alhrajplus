@@ -66,6 +66,42 @@ export function dhashFromGray(gray) {
   return validDhash(hex);
 }
 
+/**
+ * Server-side dHash from decoded grayscale pixels (U-018):
+ * box-average the full frame down to 9x8, then the shared law.
+ * This is the unforgeable path -- the Worker decodes the landed
+ * bytes itself (image-decode.mjs) instead of trusting a
+ * client-sent hash. Null on malformed/degenerate input.
+ */
+export function dhashFromPixels(gray, width, height) {
+  if (!gray || typeof gray.length !== 'number' ||
+      !Number.isInteger(width) || !Number.isInteger(height) ||
+      width < 9 || height < 8 ||
+      gray.length < width * height) return null;
+  const small = new Array(72).fill(0);
+  for (let y = 0; y < 8; y += 1) {
+    const y0 = Math.floor((y * height) / 8);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * height) / 8));
+    for (let x = 0; x < 9; x += 1) {
+      const x0 = Math.floor((x * width) / 9);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * width) / 9));
+      let sum = 0;
+      let n = 0;
+      for (let yy = y0; yy < y1; yy += 1) {
+        const base = yy * width;
+        for (let xx = x0; xx < x1; xx += 1) {
+          const v = gray[base + xx];
+          if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+          sum += v;
+          n += 1;
+        }
+      }
+      small[y * 9 + x] = sum / n;
+    }
+  }
+  return dhashFromGray(small);
+}
+
 /** Hamming distance between two dHashes, else null. */
 export function hammingHex(a, b) {
   if (!validDhash(a) || !validDhash(b)) return null;

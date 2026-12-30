@@ -56,8 +56,12 @@ import {
   type MessageRow,
 } from './chat-engine.ts';
 import {
-  normalizeReportReason, reportSeverityFor, reportSlaMs,
+  captureReportContext, normalizeReportReason, reportSeverityFor,
+  reportSlaMs,
 } from './phase5-trust.ts';
+import {
+  parseReportContext, reportContextJson,
+} from './report-context.mjs';
 
 interface UserRow {
   id: string; country_code: string; display_name: string;
@@ -1162,18 +1166,35 @@ async function insertReportRow(
     country: string; reporterId: string; targetType: string;
     targetId: string; reason: string; details: string;
     severity: string; slaDueAt: number; now: number;
+    contextJson?: string | null;
   },
 ): Promise<number | null> {
   try {
     const inserted: unknown = await db.prepare(
       'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
-      'target_id, reason, details, status, severity, sla_due_at, created_at, updated_at) ' +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
+      'target_id, reason, details, status, severity, sla_due_at, created_at, ' +
+      'updated_at, context_snapshot_json) ' +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)",
     ).bind(crypto.randomUUID(), values.country, values.reporterId,
       values.targetType, values.targetId, values.reason, values.details,
-      values.severity, values.slaDueAt, values.now, values.now).run();
+      values.severity, values.slaDueAt, values.now, values.now,
+      values.contextJson ?? null).run();
     return metaChanges(inserted);
   } catch (err) {
+    if (/no such column|has no column/i.test(String(err))) {
+      try {
+        const inserted: unknown = await db.prepare(
+          'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
+          'target_id, reason, details, status, severity, sla_due_at, created_at, updated_at) ' +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
+        ).bind(crypto.randomUUID(), values.country, values.reporterId,
+          values.targetType, values.targetId, values.reason, values.details,
+          values.severity, values.slaDueAt, values.now, values.now).run();
+        return metaChanges(inserted);
+      } catch (err2) {
+        if (!/no such column|has no column/i.test(String(err2))) throw err2;
+      }
+    } else throw err;
     if (!/no such column|has no column/i.test(String(err))) throw err;
     const inserted: unknown = await db.prepare(
       'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
@@ -1691,17 +1712,21 @@ async function handleMessageAction(
     }
     const now = Date.now();
     const severity = reportSeverityFor(normalized.reason);
+    const contextJson = await captureReportContext(
+      actor.db, actor.user.country_code, actor.user.id,
+      'message', messageId, '', now);
     const changes = await insertReportRow(actor.db, {
       country: actor.user.country_code, reporterId: actor.user.id,
       targetType: 'message', targetId: messageId,
       reason: normalized.reason, details: normalized.details, severity,
-      slaDueAt: now + reportSlaMs(severity), now,
+      slaDueAt: now + reportSlaMs(severity), now, contextJson,
     });
     if (changes !== 0 && changes !== 1) fail(500, 'internal_error');
     let row: Record<string, unknown> | null = null;
     try {
       row = firstRow(await actor.db.prepare(
-        'SELECT id, reason, status, severity, sla_due_at FROM reports ' +
+        'SELECT id, reason, status, severity, sla_due_at, ' +
+        'context_snapshot_json FROM reports ' +
         "WHERE reporter_id = ? AND target_type = 'message' AND target_id = ?",
       ).bind(actor.user.id, messageId).first());
     } catch { row = null; }
@@ -1718,6 +1743,7 @@ async function handleMessageAction(
       sla_due_at: typeof row.sla_due_at === 'number'
         ? new Date(row.sla_due_at).toISOString() : null,
       deduplicated: changes === 0,
+      context_snapshot: parseReportContext(row.context_snapshot_json),
     });
   }
   if (action === 'react') {
@@ -2413,6 +2439,57 @@ async function handleCreateAuction(
 // in one batch, so the archived auction and its bid history stay
 // intact. Report lands in the shared moderation queue. Outcome
 // records completed/no-show reputation in audit_log (no money).
+// Best-effort lifecycle notices (cancel/relist/report) through the
+// Phase 6 notifyUser (inbox + push, prefs/mutes/quiet hours),
+// mirroring the Python _auction_notify paths. A notice failure
+// never fails the lifecycle write that already landed.
+async function notifyAuctionLifecycle(
+  env: Env, db: D1Database, country: string, kind: string,
+  userIds: string[], listingId: string, dedupePrefix: string,
+): Promise<void> {
+  try {
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    const seen = new Set<string>();
+    for (const userId of userIds) {
+      if (!cleanId(userId) || seen.has(userId)) continue;
+      seen.add(userId);
+      if (seen.size > 200) break;
+      await notifyUser(env, db, {
+        userId, country, kind, category: 'transactional',
+        params: { listing_id: listingId },
+        deepLink: `/listing/${listingId}`,
+        dedupeKey: `${dedupePrefix}:${userId}`,
+      });
+    }
+  } catch { /* best-effort; main write already landed */ }
+}
+
+async function auctionAudienceIds(
+  db: D1Database, country: string, listingId: string,
+  auctionId: string | null, excludeId: string,
+): Promise<string[]> {
+  const ids: string[] = [];
+  try {
+    const favs = rowsOf(await db.prepare(
+      'SELECT user_id FROM favorites WHERE listing_id = ? ' +
+      'AND country_code = ? AND user_id != ? LIMIT 200',
+    ).bind(listingId, country, excludeId).all(), 200);
+    for (const r of favs) {
+      if (typeof r.user_id === 'string') ids.push(r.user_id);
+    }
+    if (auctionId) {
+      const bidders = rowsOf(await db.prepare(
+        'SELECT DISTINCT bidder_id FROM bids WHERE auction_id = ? ' +
+        'AND country_code = ? AND bidder_id != ? LIMIT 200',
+      ).bind(auctionId, country, excludeId).all(), 200);
+      for (const r of bidders) {
+        if (typeof r.bidder_id === 'string') ids.push(r.bidder_id);
+      }
+    }
+  } catch { /* audience is best-effort */ }
+  return ids;
+}
+
 async function handleAuctionLifecycle(
   request: Request, env: Env, listingId: string, action: string,
 ): Promise<Response> {
@@ -2461,6 +2538,11 @@ async function handleAuctionLifecycle(
     const row = firstRow(await actor.db.prepare(
       'SELECT * FROM auctions WHERE id = ? AND country_code = ?',
     ).bind(auction.id, country).first());
+    await notifyAuctionLifecycle(
+      env, actor.db, country, 'auction_cancelled',
+      await auctionAudienceIds(
+        actor.db, country, listingId, null, actor.user.id),
+      listingId, `auction-cancel:${auction.id}`);
     return jsonNoStore({
       auction: auctionView(row as unknown as AuctionRow, now),
     });
@@ -2478,15 +2560,31 @@ async function handleAuctionLifecycle(
     const targetId = targetType === 'user'
       ? auction.current_winner_id as string : listingId;
     const severity = reportSeverityFor(reason);
+    const listingCtx = await captureReportContext(
+      actor.db, country, actor.user.id, 'listing', listingId, '', now);
+    const listingSnap = parseReportContext(listingCtx);
+    const contextJson = reportContextJson({
+      ...(listingSnap ?? {}), kind: 'auction', target_id: targetId,
+      listing_id: listingId, auction_id: auction.id,
+      status: auction.status,
+      price_minor: auction.current_price_minor ?? undefined,
+    }, now);
     const changes = await insertReportRow(actor.db, {
       country, reporterId: actor.user.id, targetType, targetId, reason,
       details: `[auction:${auction.id}] ${details}`.slice(0, 2000),
-      severity, slaDueAt: now + reportSlaMs(severity), now,
+      severity, slaDueAt: now + reportSlaMs(severity), now, contextJson,
     });
     if (changes !== 0 && changes !== 1) fail(500, 'internal_error');
+    if (changes === 1) {
+      await notifyAuctionLifecycle(
+        env, actor.db, country, 'report_received',
+        [actor.user.id], listingId,
+        `auction-report:${auction.id}`);
+    }
     return jsonNoStore({
       ok: true, reported: true, reason, severity,
       deduplicated: changes === 0,
+      context_snapshot: parseReportContext(contextJson),
     }, 201);
   }
 
@@ -2664,6 +2762,11 @@ async function handleAuctionLifecycle(
   const row = firstRow(await actor.db.prepare(
     'SELECT * FROM auctions WHERE id = ? AND country_code = ?',
   ).bind(newAuctionId, country).first());
+  await notifyAuctionLifecycle(
+    env, actor.db, country, 'auction_relisted',
+    await auctionAudienceIds(
+      actor.db, country, listingId, auction.id, actor.user.id),
+    newListingId, `auction-relist:${newAuctionId}`);
   return jsonNoStore({
     listing_id: newListingId,
     relisted_from_listing_id: listingId,

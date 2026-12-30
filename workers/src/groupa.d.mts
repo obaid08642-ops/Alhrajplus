@@ -121,6 +121,11 @@ export declare function validateSearchEvent(
 export declare function containsContact(text: unknown): boolean;
 export declare function maskContact(text: unknown): string;
 export declare function storefrontSlug(name: unknown, userId: unknown): string;
+export declare const STORE_DAYS: readonly string[];
+export declare function isStoreTime(value: unknown): boolean;
+export declare function normalizeBusinessHours(
+  raw: unknown, options?: { strict?: boolean },
+): { ok: boolean; value: Record<string, unknown> | null };
 export declare function validateStorefrontInput(
   body: unknown,
 ): { ok: boolean; errors: string[]; value: Record<string, unknown> };
