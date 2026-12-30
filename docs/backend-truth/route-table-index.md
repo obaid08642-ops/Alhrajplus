@@ -1,6 +1,6 @@
 # فهرس المسارات والجداول (U-101) — مولّد آليًا، لا يُحرَّر يدويًا
 
-المسارات: 636 | الجداول: 170 | يتيم بلا تصنيف: 0
+المسارات: 656 | الجداول: 174 | يتيم بلا تصنيف: 0
 
 التوليد والفحص: `python3 tools/route_table_index.py --write|--check`.
 مسار أو جدول جديد بلا بند/مالك (وجدول بلا فئة احتفاظ) يُفشل الفحص.
@@ -18,6 +18,7 @@
 | app-links | U-070 | 12 |
 | auctions | U-007 | 17 |
 | auth | U-022 | 44 |
+| buying-agent | U-084 | 6 |
 | calls | U-027 | 10 |
 | cars | U-042 | 2 |
 | chat | U-024 | 32 |
@@ -29,11 +30,14 @@
 | engagement | U-035 | 5 |
 | favorites-compare | U-035 | 11 |
 | follow | U-035 | 5 |
+| free-entities | U-082 | 8 |
+| free-section | U-083 | 4 |
 | jobs | U-043 | 3 |
 | listings | U-037 | 89 |
 | locations | U-009 | 14 |
 | market-insights | U-046 | 5 |
 | media | U-037 | 5 |
+| meetup-checklist | U-083 | 2 |
 | moderation | U-016 | 5 |
 | notifications | U-029 | 13 |
 | offers | U-039 | 58 |
@@ -68,6 +72,9 @@
 | chat | U-024 | content | 15 |
 | earned-coins | U-012 | ledger | 7 |
 | engagement | U-035 | account | 11 |
+| free-entities | U-082 | account | 2 |
+| free-entities | U-082 | audit | 1 |
+| free-section | U-083 | content | 1 |
 | listings | U-037 | content | 18 |
 | moderation | U-016 | audit | 10 |
 | notifications-support | U-029 | content | 9 |
