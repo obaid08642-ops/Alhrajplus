@@ -28,6 +28,8 @@ endpoint layer; nothing here reads the DB.
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 # ------------------------------------------------------------ quality score
@@ -633,3 +635,167 @@ def dashboard_bucket(listing: dict, now=None) -> str:
     if status == "active":
         return "active"
     return "other"
+
+
+# ------------------------------------------------- duplicate warning
+# Pre-publish duplicate warning (free improvement): compares a draft
+# ONLY against the seller's own live listings. Advisory, never blocks
+# publishing and never looks at other sellers (no leaking / no
+# competitor scraping). Fraud scoring stays in fraud_detection.py.
+_DUP_STOP = {"للبيع", "للايجار", "للإيجار", "بيع", "جديد", "مستعمل",
+             "for", "sale", "the", "a", "an"}
+_DUP_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹",
+                            "01234567890123456789")
+_DUP_FOLD = str.maketrans({"ة": "ه", "ى": "ي", "إ": "ا", "أ": "ا",
+                           "آ": "ا", "ؤ": "و", "ئ": "ي", "ـ": ""})
+
+
+def _dup_tokens(text) -> set:
+    if not isinstance(text, str):
+        return set()
+    text = unicodedata.normalize("NFKD", text[:300]).lower()
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = text.translate(_DUP_DIGITS).translate(_DUP_FOLD)
+    return {t for t in re.findall(r"[0-9a-z\u0600-\u06ff]+", text)
+            if len(t) > 1 and t not in _DUP_STOP}
+
+
+def duplicate_candidates(draft: dict, own_listings, limit=5) -> list:
+    """Own live listings that look like the draft. Pure.
+
+    Match: same category (when both known) and title-token Jaccard
+    >= 0.6, or >= 0.45 with a close price (<=10%) or same city.
+    Sold/expired/rejected/paused rows and the listing being edited
+    (draft["listing_id"]) never warn.
+    """
+    draft = draft if isinstance(draft, dict) else {}
+    tokens = _dup_tokens(draft.get("title"))
+    if len(tokens) < 2:
+        return []
+    category = str(draft.get("category") or "").strip().lower()
+    city = str(draft.get("city") or "").strip().lower()
+    price = _amount(draft.get("price"))
+    exclude = str(draft.get("listing_id") or "")
+    out = []
+    for row in (own_listings or [])[:500]:
+        if not isinstance(row, dict):
+            continue
+        rid = str(row.get("id") or "")
+        if not rid or rid == exclude:
+            continue
+        if str(row.get("status") or "active").lower() not in (
+                "active", "pending"):
+            continue
+        if row.get("moderation") == "rejected" or row.get("is_demo"):
+            continue
+        row_cat = str(row.get("category") or "").strip().lower()
+        if category and row_cat and category != row_cat:
+            continue
+        other = _dup_tokens(row.get("title"))
+        if len(other) < 2:
+            continue
+        sim = len(tokens & other) / len(tokens | other)
+        reasons = []
+        if sim >= 0.999:
+            reasons.append("same_title")
+        elif sim >= 0.45:
+            reasons.append("similar_title")
+        else:
+            continue
+        row_price = _amount(row.get("price"))
+        close_price = bool(price and row_price and price > 0
+                           and row_price > 0
+                           and abs(price - row_price)
+                           <= 0.10 * max(price, row_price))
+        same_city = bool(city and city == str(
+            row.get("city") or "").strip().lower())
+        if sim < 0.6 and not (close_price or same_city):
+            continue
+        if category and row_cat:
+            reasons.append("same_category")
+        if close_price:
+            reasons.append("close_price")
+        if same_city:
+            reasons.append("same_city")
+        out.append({"id": rid,
+                    "title": str(row.get("title") or "")[:200],
+                    "similarity": round(sim * 100),
+                    "reasons": reasons,
+                    "status": str(row.get("status") or "active")})
+    out.sort(key=lambda r: (-r["similarity"], r["id"]))
+    return out[:max(1, min(10, int(limit or 5)))]
+
+
+# ------------------------------------------- profile completeness
+# Honest seller-profile completeness: only facts already on the
+# account row, coaching only — not a trust score, not verification,
+# and never shown to buyers as a badge.
+_PROFILE_ITEMS = (  # (key, points)
+    ("avatar", 20), ("display_name", 15), ("city", 15),
+    ("phone_verified", 25), ("bio", 15), ("email_verified", 10),
+)
+
+
+def profile_completeness(user: dict) -> dict:
+    user = user if isinstance(user, dict) else {}
+    def _text(key):
+        v = user.get(key)
+        return v.strip() if isinstance(v, str) else ""
+    done = {
+        "avatar": bool(_text("avatar_url")),
+        "display_name": len(_text("name")) >= 2,
+        "city": bool(_text("city") or _text("city_id")
+                     or _text("location_id")),
+        "phone_verified": user.get("phone_verified") is True,
+        "bio": len(_text("bio")) >= 20,
+        "email_verified": user.get("email_verified") is True,
+    }
+    items = [{"key": k, "points": pts, "done": bool(done[k])}
+             for k, pts in _PROFILE_ITEMS]
+    return {"score": sum(i["points"] for i in items if i["done"]),
+            "max_score": 100, "items": items,
+            "missing": [i["key"] for i in items if not i["done"]]}
+
+
+# --------------------------------------------- stale-listing nudges
+# Dashboard "needs attention" reasons for live listings. Distinct
+# from reconfirm/expiry (already notified): this is engagement
+# coaching — old + barely seen, weak quality, too few photos.
+ATTENTION_STALE_DAYS = 14
+ATTENTION_LOW_VIEWS = 20
+ATTENTION_LOW_QUALITY = 50
+
+
+def attention_reasons(listing: dict, now=None) -> list:
+    now = now or datetime.now(timezone.utc)
+    listing = listing if isinstance(listing, dict) else {}
+    if str(listing.get("status") or "active").lower() != "active":
+        return []
+    if listing.get("moderation") not in (None, "approved"):
+        return []
+    if listing.get("seller_banned") or listing.get("is_demo"):
+        return []
+    expires = parse_dt(listing.get("expires_at"))
+    if expires and expires <= now:
+        return []
+    created = parse_dt(listing.get("created_at"))
+    if not created or created > now:
+        return []
+    age_days = (now - created).days
+    views = listing.get("views")
+    views = int(views) if isinstance(views, (int, float)) \
+        and not isinstance(views, bool) and math.isfinite(views) \
+        and views >= 0 else 0
+    reasons = []
+    if age_days >= ATTENTION_STALE_DAYS and views < ATTENTION_LOW_VIEWS:
+        reasons.append("stale_low_views")
+    quality = listing.get("quality_score")
+    if (isinstance(quality, (int, float))
+            and not isinstance(quality, bool)
+            and math.isfinite(quality)
+            and quality < ATTENTION_LOW_QUALITY):
+        reasons.append("low_quality")
+    images = listing.get("images")
+    if age_days >= 7 and isinstance(images, list) and len(images) < 3:
+        reasons.append("few_photos")
+    return reasons

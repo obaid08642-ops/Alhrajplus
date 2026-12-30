@@ -260,7 +260,7 @@ async def record_monitoring_result(db, result: dict, notify: bool = True, *, res
     api_key = resend_api_key.strip() if isinstance(resend_api_key, str) else ""
     sender = sender_email.strip() if isinstance(sender_email, str) else ""
     if (should_alert or should_recover) and api_key and sender and recipient:
-        subject = "🚨 تنبيه مراقبة شاري" if should_alert else "✅ عادت خدمات شاري للعمل"
+        subject = "تنبيه مراقبة شاري" if should_alert else "عادت خدمات شاري للعمل"
         rows = "".join(f"<li><strong>{html_escape(check['name'])}</strong>: {html_escape(str(check['detail']))}</li>" for check in result["checks"] if not check["ok"] or check.get("warning")) or "<li>جميع الفحوص سليمة.</li>"
         try:
             await asyncio.to_thread(resend.Emails.send, {
