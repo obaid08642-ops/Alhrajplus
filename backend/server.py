@@ -1121,6 +1121,10 @@ def _client_ip_scope(scope) -> str:
 # Request-scoped client IP for audit rows (_admin_log has no Request).
 _REQUEST_IP: contextvars.ContextVar = contextvars.ContextVar(
     "request_ip", default="")
+# S07 audit: actor country for admin_logs rows (target country, when a
+# handler knows it, rides in meta and wins over this fallback).
+_REQUEST_COUNTRY: contextvars.ContextVar = contextvars.ContextVar(
+    "request_country", default="")
 
 _AI_PAID_POSTS = {"/api/ai/assistant", "/api/ai/listing-autofill",
                   "/api/ai/suggest-category", "/api/ai/translate",
@@ -1958,7 +1962,8 @@ async def _debug_admin_dependency(request: Request):
     return await require_admin(user)
 
 @app.get("/api/debug/db-check", include_in_schema=False)
-async def _debug_db_check(_: dict = Depends(_debug_admin_dependency)):
+async def _debug_db_check(user: dict = Depends(_debug_admin_dependency)):
+    await _admin_log(user["id"], "debug_db_check_view", "debug")
     try:
         ping = await asyncio.wait_for(client.admin.command("ping"), timeout=4.0)
     except Exception as e:
@@ -2029,7 +2034,9 @@ def _debug_redact(value):
 
 
 @app.get("/api/debug/listings-raw", include_in_schema=False)
-async def _debug_listings_raw(limit: int = 5, _: dict = Depends(_debug_admin_dependency)):
+async def _debug_listings_raw(limit: int = 5, user: dict = Depends(_debug_admin_dependency)):
+    await _admin_log(user["id"], "debug_listings_raw_view", "debug",
+                     {"limit": max(1, min(limit, 20))})
     limit = max(1, min(limit, 20))
     items = await db.listings.find({}, {"_id": 0}).limit(limit).to_list(length=limit)
     return JSONResponse(
@@ -3433,6 +3440,8 @@ async def get_current_user(request: Request) -> dict:
             raise HTTPException(403, "Account banned")
         user["mfa_session_verified"] = bool(payload.get("mfa", False))
         user["admin_mfa_required"] = _admin_mfa_required_for(user)
+        _REQUEST_COUNTRY.set(
+            str(user.get("country_code") or "").strip().upper()[:3])
         return user
     except jwt.ExpiredSignatureError:
         raise HTTPException(401, "Token expired")
@@ -3454,13 +3463,46 @@ async def require_admin(user: dict = Depends(get_current_user)) -> dict:
     return user
 
 
-async def _require_admin_for_foreign_delete(user: dict, owner_id) -> bool:
-    """Smoke14-A: several user delete routes also accept role=admin
-    for someone else's row. That path bypassed require_admin's MFA
-    gate (and mostly the audit log) — an admin password alone could
-    delete any listing/comment/question. Returns True when the
-    caller is acting as admin on a foreign row (caller must audit)."""
+def _admin_privilege_active(user: Optional[dict]) -> bool:
+    """S07: True only when this session may actually use admin
+    privilege — role=admin AND, where admin MFA is required, MFA is
+    enrolled and verified in THIS session. Every admin branch inside
+    a user route (foreign resource, cross-country bypass, fee/cap
+    exemption, admin author role, hidden-queue view) must key off
+    this or require_admin, never off the bare role: a stolen admin
+    password alone grants no privilege anywhere."""
+    if not user or user.get("role") != "admin":
+        return False
+    if not _admin_mfa_required_for(user):
+        return True
+    return bool(user.get("mfa_enabled")
+                and user.get("mfa_session_verified"))
+
+
+async def _require_admin_for_foreign(user: dict, owner_id) -> bool:
+    """Smoke14-A/S07: user routes that also accept role=admin for
+    someone else's row must pass the same MFA gate as /admin routes.
+    Returns True when the caller acts as admin on a foreign row
+    (caller must audit the mutation)."""
     if user.get("role") == "admin" and owner_id != user["id"]:
+        await require_admin(user)
+        return True
+    return False
+
+
+# Back-compat name (delete routes adopted it first).
+_require_admin_for_foreign_delete = _require_admin_for_foreign
+
+
+async def _require_admin_for_country_bypass(user: dict,
+                                            target_cc) -> bool:
+    """S07: acting outside your active country is itself an admin
+    privilege, even on your own row. Returns True when the bypass
+    was used (and MFA-gated); same-country callers pass freely."""
+    target = str(target_cc or "").strip().upper()
+    profile = str(user.get("country_code") or "").strip().upper()
+    if (user.get("role") == "admin" and target and profile
+            and target != profile):
         await require_admin(user)
         return True
     return False
@@ -3485,6 +3527,14 @@ class LoginIn(BaseModel):
 class MfaVerifyIn(BaseModel):
     challenge_id: str = Field(min_length=16, max_length=128)
     code: str = Field(min_length=6, max_length=32)
+
+class MfaEnrollIn(BaseModel):
+    # S07: enrollment re-proves the account password when one is set
+    # (a stolen session alone must not plant an attacker's TOTP).
+    # Both spellings accepted; clients send current_password.
+    current_password: Optional[str] = Field(default=None, max_length=256)
+    password: Optional[str] = Field(default=None, max_length=256)
+
 
 class MfaEnrollmentVerifyIn(BaseModel):
     code: str = Field(min_length=6, max_length=16)
@@ -4379,6 +4429,7 @@ async def register(body: RegisterIn, request: Request, response: Response):
         "phone_full": phone_full_value,
         "city": body.city,
         "password_hash": hash_password(body.password),
+        "password_set": True,
         "role": "user",
         "verified": False,
         "email_verified": False,
@@ -4764,11 +4815,61 @@ async def mfa_status(user: dict = Depends(get_current_user),
     return {"enabled": bool(secure.get("mfa_enabled")), "recovery_codes_remaining": len(secure.get("mfa_recovery_hashes") or [])}
 
 
+def _account_has_password(secure: dict) -> bool:
+    """S07: does this account have a user-known password? New rows
+    carry password_set explicitly (OAuth placeholders store a random
+    unknown hash with password_set=False). Legacy rows predate the
+    flag: an OAuth-linked legacy row is treated as passwordless only
+    when it has no other password signal — every other legacy row
+    with a hash must re-prove it."""
+    if isinstance(secure.get("password_set"), bool):
+        return secure["password_set"] and bool(secure.get("password_hash"))
+    if not secure.get("password_hash"):
+        return False
+    if any(secure.get(k) for k in
+           ("x_id", "snap_id", "google_sub", "apple_id")):
+        return False
+    return True
+
+
 @api.post("/auth/mfa/enroll")
-async def mfa_enroll(request: Request, user: dict = Depends(get_current_user)):
-    existing = await db.users.find_one({"id": user["id"]}, {"_id": 0, "mfa_enabled": 1}) or {}
+async def mfa_enroll(request: Request,
+                     body: Optional[MfaEnrollIn] = None,
+                     user: dict = Depends(get_current_user)):
+    existing = await db.users.find_one(
+        {"id": user["id"]},
+        {"_id": 0, "mfa_enabled": 1, "password_hash": 1,
+         "password_set": 1, "x_id": 1, "snap_id": 1,
+         "google_sub": 1, "apple_id": 1}) or {}
     if existing.get("mfa_enabled"):
         raise HTTPException(409, "التحقق الثنائي مفعّل بالفعل؛ عطّله أولاً بعد التحقق")
+    # S07: a stolen session alone must not enroll an attacker's
+    # authenticator (which would then lock the owner out and, for an
+    # admin, mint MFA-verified privilege). Re-prove the password
+    # whenever the account has one; passwordless OAuth accounts have
+    # nothing to re-prove and keep the session-only path.
+    if _account_has_password(existing):
+        supplied = ""
+        if body is not None:
+            supplied = body.current_password or body.password or ""
+        if not supplied:
+            raise HTTPException(
+                403, "يلزم تأكيد كلمة المرور الحالية قبل تفعيل "
+                     "التحقق الثنائي")
+        _ident = f"mfa-enroll:{user['id']}"
+        _cutoff = datetime.now(timezone.utc) - timedelta(minutes=15)
+        if await db.login_attempts.count_documents(
+                {"identifier": _ident, "ts": {"$gt": _cutoff}}) >= 5:
+            raise HTTPException(
+                429, "تم قفل إعداد التحقق الثنائي مؤقتاً. حاول بعد 15 دقيقة")
+        if not verify_password(supplied, existing["password_hash"]):
+            await db.login_attempts.insert_one(
+                {"identifier": _ident,
+                 "ts": datetime.now(timezone.utc)})
+            await _security_event(
+                user["id"], "mfa_enrollment_password_failed", request)
+            raise HTTPException(403, "كلمة المرور الحالية غير صحيحة")
+        await db.login_attempts.delete_many({"identifier": _ident})
     secret = _totp_secret()
     now = datetime.now(timezone.utc)
     await db.mfa_pending_enrollments.update_one(
@@ -5324,7 +5425,7 @@ async def reset_password(body: ResetIn):
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if not expires_at or expires_at < now:
         raise HTTPException(400, "انتهت صلاحية الرابط")
-    await db.users.update_one({"id": rec["user_id"]}, {"$set": {"password_hash": hash_password(body.new_password)}})
+    await db.users.update_one({"id": rec["user_id"]}, {"$set": {"password_hash": hash_password(body.new_password), "password_set": True}})
     # A password reset is an account-recovery event: every existing
     # session (possibly the attacker's) dies with it.
     await db.auth_sessions.update_many(
@@ -5502,6 +5603,7 @@ async def x_oauth_callback(body: XCallbackIn, request: Request, response: Respon
         {"id": str(uuid.uuid4()), "name": x_name, "email": placeholder_email,
          "phone": "", "country_code": "SA", "phone_full": "", "city": None,
          "password_hash": hash_password(secrets.token_urlsafe(24)),
+         "password_set": False,
          "role": "user", "verified": False, "trust_score": 60,
          "avatar_url": x_avatar, "bio": "", "language": "ar",
          "banned": False, "x_id": x_id, "x_username": x_username,
@@ -5605,6 +5707,7 @@ async def x_oauth_callback_mobile(request: Request, code: Annotated[str, Query(m
              "email": placeholder_email, "phone": "",
              "country_code": "SA", "phone_full": "", "city": None,
              "password_hash": hash_password(secrets.token_urlsafe(24)),
+            "password_set": False,
              "role": "user", "verified": False, "trust_score": 60,
              "avatar_url": x_avatar, "bio": "", "language": "ar",
              "banned": False, "x_id": x_id, "x_username": x_username,
@@ -5743,6 +5846,7 @@ async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: 
          "email": placeholder_email, "phone": "", "country_code": "SA",
          "phone_full": "", "city": None,
          "password_hash": hash_password(secrets.token_urlsafe(24)),
+         "password_set": False,
          "role": "user", "verified": False, "trust_score": 60,
          "avatar_url": snap_avatar, "bio": "", "language": "ar",
          "banned": False, "snap_id": snap_id,
@@ -5860,6 +5964,7 @@ async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(m
              "email": placeholder_email, "phone": "",
              "country_code": "SA", "phone_full": "", "city": None,
              "password_hash": hash_password(secrets.token_urlsafe(24)),
+            "password_set": False,
              "role": "user", "verified": False, "trust_score": 60,
              "avatar_url": snap_avatar, "bio": "", "language": "ar",
              "banned": False, "snap_id": snap_id,
@@ -6237,6 +6342,7 @@ async def _upsert_google_user(g_email: str, g_name: str, g_picture: Optional[str
             "city": None,
             # disabled-password placeholder — user must use Google or password-reset
             "password_hash": hash_password(secrets.token_urlsafe(24)),
+            "password_set": False,
             "role": "user",
             "verified": False,
             "email_verified": True,
@@ -6598,6 +6704,7 @@ async def _upsert_apple_user(apple_sub: str, email: str, name: str, picture: Opt
             "phone_full": "",
             "city": None,
             "password_hash": hash_password(secrets.token_urlsafe(24)),
+            "password_set": False,
             "role": "user",
             "verified": False,
             "email_verified": bool(email_verified and _real_email),
@@ -13758,9 +13865,15 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     requested_cc = str(body.country_code or "").upper().strip()
     if requested_cc and requested_cc not in supported_country_codes():
         raise HTTPException(422, "يرجى اختيار دولة مدعومة قبل النشر")
-    if requested_cc and requested_cc != profile_cc and user.get("role") != "admin":
-        raise HTTPException(409, "غيّر الدولة النشطة أولاً قبل نشر الإعلان")
-    effective_cc = requested_cc if user.get("role") == "admin" and requested_cc else profile_cc
+    # S07: posting into another market is an admin privilege and
+    # passes the MFA gate; everyone else switches country first.
+    _cross_country_admin = False
+    if requested_cc and requested_cc != profile_cc:
+        if user.get("role") != "admin":
+            raise HTTPException(409, "غيّر الدولة النشطة أولاً قبل نشر الإعلان")
+        await require_admin(user)
+        _cross_country_admin = True
+    effective_cc = requested_cc if _cross_country_admin else profile_cc
     # Phase 4 (4S): site-controls enforcement on the write path (draft
     # publish reuses this handler, so it inherits every gate).
     if _country_disabled(effective_cc, await _site_control_value("countries")):
@@ -14135,7 +14248,11 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         except Exception as e:
             logger.warning(f"[ai-mod.deferred] {e}")
     asyncio.ensure_future(_delayed_ai_mod())
-
+    if _cross_country_admin:
+        await _admin_log(user["id"], "listing_create_cross_country",
+                         doc.get("id"),
+                         {"country_code": effective_cc,
+                          "actor_country_code": profile_cc})
     return _owner_listing_response(doc)
 
 
@@ -17121,7 +17238,9 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
 
 @api.delete("/listings/{listing_id}/boost")
 async def unboost_listing(listing_id: str, user: dict = Depends(get_current_user)):
-    item = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1})
+    item = await db.listings.find_one(
+        {"id": listing_id},
+        {"_id": 0, "user_id": 1, "country_code": 1})
     if not item:
         raise HTTPException(404, "Listing not found")
     if item["user_id"] != user["id"]:
@@ -18019,7 +18138,9 @@ async def listing_discovery_profile(listing_id: str, user: dict = Depends(get_cu
         # (MFA gate) + audit, like every other admin surface.
         await require_admin(user)
         await _admin_log(user["id"], "discovery_profile_view",
-                         listing_id)
+                         listing_id,
+                         {"country_code": item.get("country_code"),
+                          "owner_id": item.get("user_id")})
     profile = _listing_discovery_profile(item)
     return {
         "listing_id": listing_id,
@@ -18280,6 +18401,11 @@ async def delete_listing_comment(comment_id: str, user: dict = Depends(get_curre
     await _require_admin_for_foreign_delete(user, comment.get("user_id"))
     # Round 11: active-country isolation unless admin (mirrors Q&A
     # delete); legacy rows derive country from their listing.
+    # S07: the admin country bypass is MFA-gated even on own rows.
+    if user.get("role") == "admin" \
+            and comment.get("user_id") == user["id"]:
+        await _require_admin_for_country_bypass(
+            user, comment.get("country_code"))
     if user.get("role") != "admin":
         _cc = comment.get("country_code")
         if not _cc:
@@ -18299,7 +18425,10 @@ async def delete_listing_comment(comment_id: str, user: dict = Depends(get_curre
             pass
     if _r.modified_count and user.get("role") == "admin" \
             and comment.get("user_id") != user["id"]:
-        await _admin_log(user["id"], "listing_comment_delete", comment_id)
+        await _admin_log(user["id"], "listing_comment_delete", comment_id,
+                         {"country_code": comment.get("country_code"),
+                          "owner_id": comment.get("user_id"),
+                          "listing_id": comment.get("listing_id")})
     return {"ok": True}
 
 
@@ -18385,14 +18514,22 @@ async def _qa_question_or_404(question_id: str) -> dict:
     return question
 
 
-def _qa_require_country_unless_admin(user: dict, question: dict,
-                                     action: str):
+async def _qa_require_country_unless_admin(user: dict, question: dict,
+                                           action: str,
+                                           owner_id=None):
     """Active-country isolation for every Q&A mutation (ask/answer/
     report already had it; hide/unhide/delete did not). Admins act
-    across countries from the moderation queue."""
+    across countries from the moderation queue — S07: that bypass,
+    and acting on a foreign row at all, passes require_admin (MFA)."""
     if user.get("role") != "admin":
         _require_active_country(user, question.get("country_code"),
                                 action=action)
+        return False
+    if owner_id is not None and owner_id != user["id"]:
+        await require_admin(user)
+        return True
+    return await _require_admin_for_country_bypass(
+        user, question.get("country_code"))
 
 
 async def _qa_authors(questions: list) -> dict:
@@ -18421,7 +18558,14 @@ async def list_listing_questions(listing_id: str, request: Request,
         viewer = await get_current_user(request)
     except Exception:
         viewer = None
-    is_admin = bool(viewer and viewer.get("role") == "admin")
+    # S07: the hidden/pending queue view is admin privilege; an
+    # MFA-unverified admin session gets the ordinary public view.
+    is_admin = _admin_privilege_active(viewer)
+    if is_admin:
+        await _admin_log(viewer["id"], "listing_questions_admin_view",
+                         listing_id,
+                         {"country_code": listing.get("country_code"),
+                          "owner_id": listing.get("user_id")})
     # Country isolation: a signed-in viewer from another active country
     # gets the plain public view, never their pending rows from here.
     if viewer and not is_admin and country_code_or_default(
@@ -18620,7 +18764,9 @@ async def answer_listing_question(question_id: str, body: ListingAnswerIn,
 async def hide_listing_question(question_id: str,
                                 user: dict = Depends(get_current_user)):
     question = await _qa_question_or_404(question_id)
-    _qa_require_country_unless_admin(user, question, "إخفاء السؤال")
+    _as_admin = await _qa_require_country_unless_admin(
+        user, question, "إخفاء السؤال",
+        owner_id=question.get("seller_id"))
     if question.get("seller_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح")
     if question.get("status") != "approved":
@@ -18630,6 +18776,11 @@ async def hide_listing_question(question_id: str,
         {"id": question_id},
         {"$set": {"status": "hidden", "hidden_by": user["id"],
                   "hidden_at": now, "updated_at": now}})
+    if _as_admin:
+        await _admin_log(user["id"], "listing_question_hide",
+                         question_id,
+                         {"country_code": question.get("country_code"),
+                          "owner_id": question.get("seller_id")})
     return {"ok": True, "status": "hidden"}
 
 
@@ -18637,7 +18788,9 @@ async def hide_listing_question(question_id: str,
 async def unhide_listing_question(question_id: str,
                                   user: dict = Depends(get_current_user)):
     question = await _qa_question_or_404(question_id)
-    _qa_require_country_unless_admin(user, question, "إظهار السؤال")
+    _as_admin = await _qa_require_country_unless_admin(
+        user, question, "إظهار السؤال",
+        owner_id=question.get("seller_id"))
     if question.get("seller_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح")
     if question.get("status") != "hidden":
@@ -18647,6 +18800,11 @@ async def unhide_listing_question(question_id: str,
         {"id": question_id},
         {"$set": {"status": "approved", "hidden_by": None,
                   "hidden_at": None, "updated_at": now}})
+    if _as_admin:
+        await _admin_log(user["id"], "listing_question_unhide",
+                         question_id,
+                         {"country_code": question.get("country_code"),
+                          "owner_id": question.get("seller_id")})
     return {"ok": True, "status": "approved"}
 
 
@@ -18654,7 +18812,9 @@ async def unhide_listing_question(question_id: str,
 async def delete_listing_question(question_id: str,
                                   user: dict = Depends(get_current_user)):
     question = await _qa_question_or_404(question_id)
-    _qa_require_country_unless_admin(user, question, "حذف السؤال")
+    await _qa_require_country_unless_admin(
+        user, question, "حذف السؤال",
+        owner_id=question.get("asker_id"))
     if question.get("asker_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح")
     _as_admin = await _require_admin_for_foreign_delete(
@@ -18665,7 +18825,9 @@ async def delete_listing_question(question_id: str,
         {"$set": {"status": "deleted", "deleted_at": now,
                   "deleted_by": user["id"], "updated_at": now}})
     if _as_admin:
-        await _admin_log(user["id"], "listing_question_delete", question_id)
+        await _admin_log(user["id"], "listing_question_delete", question_id,
+                         {"country_code": question.get("country_code"),
+                          "owner_id": question.get("asker_id")})
     return {"ok": True}
 
 
@@ -18673,7 +18835,9 @@ async def delete_listing_question(question_id: str,
 async def delete_listing_answer(question_id: str,
                                 user: dict = Depends(get_current_user)):
     question = await _qa_question_or_404(question_id)
-    _qa_require_country_unless_admin(user, question, "حذف الإجابة")
+    await _qa_require_country_unless_admin(
+        user, question, "حذف الإجابة",
+        owner_id=question.get("seller_id"))
     if question.get("seller_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح")
     _as_admin = await _require_admin_for_foreign_delete(
@@ -18689,7 +18853,9 @@ async def delete_listing_answer(question_id: str,
                              "updated_at": now},
                   "updated_at": now}})
     if _as_admin:
-        await _admin_log(user["id"], "listing_answer_delete", question_id)
+        await _admin_log(user["id"], "listing_answer_delete", question_id,
+                         {"country_code": question.get("country_code"),
+                          "owner_id": question.get("seller_id")})
     return {"ok": True}
 
 
@@ -18836,7 +19002,9 @@ async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)
     if not getattr(_del, "deleted_count", 0):
         raise HTTPException(404)
     if _as_admin:
-        await _admin_log(user["id"], "listing_delete", listing_id)
+        await _admin_log(user["id"], "listing_delete", listing_id,
+                         {"country_code": item.get("country_code"),
+                          "owner_id": item.get("user_id")})
     if _lfmt.is_auction_listing(item):
         await _broadcast_auction_terminal(listing_id, "deleted", "deleted")
     # Load-4000: cascade + coins clawback are independent; and
@@ -25823,15 +25991,21 @@ async def get_employer_profile(employer_id: str, request: Request = None, countr
 
 @api.post("/support/tickets")
 async def create_support_ticket(body: SupportTicketIn, user: dict = Depends(get_current_user)):
-    # Round 9 caps: at most 10 open tickets per user.
-    if user.get("role") != "admin" and await db.support_tickets.count_documents(
+    # Round 9 caps: at most 10 open tickets per user. S07: the admin
+    # cap exemption + admin author role need an MFA-verified session.
+    _privileged_admin = _admin_privilege_active(user)
+    if not _privileged_admin and await db.support_tickets.count_documents(
             {"user_id": user["id"],
              "status": {"$in": ["open", "pending_user"]}}) >= 10:
         raise HTTPException(422, "لديك 10 تذاكر دعم مفتوحة — أغلق واحدة أولاً")
     priority = body.priority if body.priority in {"low", "normal", "high", "urgent"} else "normal"
     now = datetime.now(timezone.utc).isoformat()
-    ticket = {"id": str(uuid.uuid4()), "user_id": user["id"], "country_code": country_code_or_default(user.get("country_code"), "SA"), "subject": body.subject.strip(), "message": body.message.strip(), "category": body.category.strip() or "general", "priority": priority, "listing_id": body.listing_id, "status": "open", "messages": [{"id": str(uuid.uuid4()), "author_id": user["id"], "author_role": user.get("role") or "user", "message": body.message.strip(), "created_at": now}], "created_at": now, "updated_at": now}
+    ticket = {"id": str(uuid.uuid4()), "user_id": user["id"], "country_code": country_code_or_default(user.get("country_code"), "SA"), "subject": body.subject.strip(), "message": body.message.strip(), "category": body.category.strip() or "general", "priority": priority, "listing_id": body.listing_id, "status": "open", "messages": [{"id": str(uuid.uuid4()), "author_id": user["id"], "author_role": "admin" if _privileged_admin else "user", "message": body.message.strip(), "created_at": now}], "created_at": now, "updated_at": now}
     await db.support_tickets.insert_one(ticket)
+    if _privileged_admin:
+        await _admin_log(user["id"], "support_ticket_create_admin",
+                         ticket["id"],
+                         {"country_code": ticket["country_code"]})
     return {k: v for k, v in ticket.items() if k != "_id"}
 
 @api.get("/support/tickets")
@@ -25847,7 +26021,8 @@ async def list_support_tickets(country_code: Optional[str] = None,
         # require_admin (MFA) + audit, not bare role check.
         await require_admin(user)
         await _admin_log(user["id"], "support_tickets_list",
-                         country_code or "all")
+                         country_code or "all",
+                         {"country_code": country_code})
     if user.get("role") != "admin":
         active_cc = _require_active_country(user, country_code,
                                             action="عرض تذاكر الدعم")
@@ -25877,7 +26052,9 @@ async def get_support_ticket(ticket_id: str, user: dict = Depends(get_current_us
     if not ticket: raise HTTPException(404, "Ticket not found")
     if user.get("role") == "admin" and ticket.get("user_id") != user["id"]:
         await require_admin(user)
-        await _admin_log(user["id"], "support_ticket_view", ticket_id)
+        await _admin_log(user["id"], "support_ticket_view", ticket_id,
+                         {"country_code": ticket.get("country_code"),
+                          "owner_id": ticket.get("user_id")})
     return ticket
 
 @api.post("/support/tickets/{ticket_id}/replies")
@@ -25904,7 +26081,7 @@ async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict 
     if not text:
         raise HTTPException(422, "الرسالة فارغة")
     now = datetime.now(timezone.utc).isoformat()
-    is_admin = user.get("role") == "admin"
+    is_admin = _admin_privilege_active(user)
     item = {"id": str(uuid.uuid4()), "author_id": user["id"], "author_role": "admin" if is_admin else "user", "message": text, "created_at": now}
     # Replying reopens a closed/resolved ticket (user) or moves it to
     # awaiting-user (admin); the resulting status is reported, not hidden.
@@ -25919,7 +26096,9 @@ async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict 
     if not getattr(_claim, "matched_count", 0):
         raise HTTPException(422, "وصلت التذكرة لحد الرسائل الأقصى — افتح تذكرة جديدة")
     if _as_admin:
-        await _admin_log(user["id"], "support_ticket_reply", ticket_id)
+        await _admin_log(user["id"], "support_ticket_reply", ticket_id,
+                         {"country_code": ticket.get("country_code"),
+                          "owner_id": ticket.get("user_id")})
         # The ticket owner must learn support answered (was silent).
         try:
             await _send_user_notification(
@@ -26695,9 +26874,15 @@ async def confirm_listing_availability(listing_id: str, user: dict = Depends(get
         raise HTTPException(404, "الإعلان غير موجود")
     if item["user_id"] != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح بتأكيد هذا الإعلان")
+    # S07: confirming someone else's listing (or bypassing the
+    # active-country wall on your own) is MFA-gated admin action.
+    _as_admin = await _require_admin_for_foreign(user, item["user_id"])
     if user.get("role") != "admin":
         _require_active_country(user, item.get("country_code"),
                                 action="تأكيد الإعلان")
+    elif not _as_admin:
+        _as_admin = await _require_admin_for_country_bypass(
+            user, item.get("country_code"))
     if item.get("status") != "active":
         raise HTTPException(409, "يمكن تأكيد الإعلانات النشطة فقط")
     _exp = _trust._parse_dt(item.get("expires_at"))
@@ -26718,6 +26903,11 @@ async def confirm_listing_availability(listing_id: str, user: dict = Depends(get
                     "reconfirm_prompted_for": ""}})
     if not getattr(_claim, "matched_count", 0):
         raise HTTPException(409, "يمكن تأكيد الإعلانات النشطة فقط")
+    if _as_admin:
+        await _admin_log(user["id"], "listing_confirm_availability",
+                         listing_id,
+                         {"country_code": item.get("country_code"),
+                          "owner_id": item["user_id"]})
     _cache_invalidate()
     return {"ok": True, "availability_confirmed_at": now}
 
@@ -26729,6 +26919,9 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         raise HTTPException(404, "الإعلان غير موجود")
     if item["user_id"] != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح بتعديل هذا الإعلان")
+    # S07: editing someone else's listing is an MFA-gated admin
+    # mutation (audited below), never a bare role check.
+    _as_admin = await _require_admin_for_foreign(user, item["user_id"])
     # Explicit nulls (D7): clearable fields are honored as clearing
     # (price/subcategory/contact/lat/lng/district/post_type); a null for
     # anything else means "no change" and is dropped, as before.
@@ -26754,6 +26947,11 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         raise HTTPException(409, "لا يمكن تغيير دولة الإعلان عبر التعديل")
     if user.get("role") != "admin" and profile_cc != listing_cc:
         raise HTTPException(409, "غيّر الدولة النشطة إلى دولة الإعلان قبل تعديله")
+    if not _as_admin:
+        # Own listing, other market: the country bypass itself is
+        # the privilege and passes the same MFA gate.
+        _as_admin = await _require_admin_for_country_bypass(
+            user, listing_cc)
     # Phase 4 closure D7: the country pause binds edits exactly like
     # creates — a paused market accepts no listing writes at all.
     # (Settings read fails open, documented in _site_control_value.)
@@ -27364,6 +27562,11 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         update_data["price_updated_at"] = datetime.now(timezone.utc).isoformat()
         update_data["stale_price_nudged_at"] = None
     await db.listings.update_one({"id": listing_id}, {"$set": update_data})
+    if _as_admin:
+        await _admin_log(user["id"], "listing_update_admin", listing_id,
+                         {"country_code": listing_cc,
+                          "owner_id": item["user_id"],
+                          "fields": sorted(update_data.keys())[:50]})
     _cache_invalidate()
     # Cleanup only assets removed from the edited listing. This is asynchronous
     # and audited by the same retry queue used by permanent deletion.
@@ -27984,6 +28187,9 @@ _MONITORING_RUN_LOCK = asyncio.Lock()
 
 class TeamRoleIn(BaseModel):
     role: str = Field(pattern="^(admin|user)$")
+    # S07: a manual grant/revoke may carry its documented reason;
+    # it lands in the audit row (action code is the fallback).
+    reason: Optional[str] = Field(default=None, max_length=500)
 
 
 @admin_router.get("/overview")
@@ -28050,7 +28256,7 @@ async def admin_set_role(uid: str, body: TeamRoleIn, user: dict = Depends(requir
         target = await db.users.find_one(
             {"id": uid},
             {"_id": 0, "id": 1, "role": 1, "email": 1, "banned": 1,
-             "admin_canonical": 1})
+             "country_code": 1, "admin_canonical": 1})
         if not target:
             raise HTTPException(404, "المستخدم غير موجود")
         if target.get("role") == body.role:
@@ -28086,7 +28292,7 @@ async def admin_set_role(uid: str, body: TeamRoleIn, user: dict = Depends(requir
                 await sessions.update_many(
                     {"user_id": uid, "revoked_at": None},
                     {"$set": {"revoked_at": datetime.now(timezone.utc)}})
-        await _admin_log(user["id"], "role_grant" if body.role == "admin" else "role_revoke", uid, {"role": body.role, "previous_role": target.get("role")})
+        await _admin_log(user["id"], "role_grant" if body.role == "admin" else "role_revoke", uid, {"role": body.role, "previous_role": target.get("role"), "reason": (body.reason or "").strip() or None, "country_code": target.get("country_code")})
     return {"success": True, "user_id": uid, "role": body.role, "changed": True}
 
 
@@ -28106,6 +28312,7 @@ async def admin_grant_by_email(body: dict, user: dict = Depends(require_admin)):
         matches = await db.users.find(
             {"email": email},
             {"_id": 0, "id": 1, "role": 1, "banned": 1,
+             "country_code": 1,
              "email_verified": 1}).limit(2).to_list(length=2)
         if not matches:
             raise HTTPException(404, "المستخدم غير موجود")
@@ -28124,7 +28331,7 @@ async def admin_grant_by_email(body: dict, user: dict = Depends(require_admin)):
             {"$set": {"role": "admin"}})
         if not getattr(r, "matched_count", getattr(r, "modified_count", 0)):
             raise HTTPException(409, "تغيّرت صلاحية المستخدم أثناء التنفيذ، أعد المحاولة")
-        await _admin_log(user["id"], "role_grant", target["id"], {"role": "admin", "via": "email"})
+        await _admin_log(user["id"], "role_grant", target["id"], {"role": "admin", "via": "email", "reason": str((body or {}).get("reason") or "").strip()[:500] or None, "country_code": target.get("country_code")})
     return {"success": True, "user_id": target["id"], "role": "admin", "changed": True}
 
 
@@ -29405,7 +29612,8 @@ async def admin_ban(uid: str, user: dict = Depends(require_admin)):
     # the deliberate path), unknown uid is a 404 not updated=0.
     if uid == user["id"]:
         raise HTTPException(400, "لا يمكنك حظر نفسك")
-    target = await db.users.find_one({"id": uid}, {"_id": 0, "id": 1, "role": 1})
+    target = await db.users.find_one(
+        {"id": uid}, {"_id": 0, "id": 1, "role": 1, "country_code": 1})
     if not target:
         raise HTTPException(404, "المستخدم غير موجود")
     if target.get("role") == "admin":
@@ -29415,7 +29623,8 @@ async def admin_ban(uid: str, user: dict = Depends(require_admin)):
     # since the first ban must leave public discovery too.
     listings_updated = await _sync_seller_banned(uid, True)
     if r.modified_count:
-        await _admin_log(user["id"], "user_ban", uid)
+        await _admin_log(user["id"], "user_ban", uid,
+                         {"country_code": target.get("country_code")})
     return {"updated": r.modified_count,
             "listings_updated": listings_updated}
 
@@ -30059,7 +30268,8 @@ async def admin_media_cleanup_scan(folder: str = "listings", max_resources: int 
                                    provider: str = "cloudinary",
                                    registry_sweep: bool = False,
                                    sweep_dry_run: bool = True,
-                                   sweep_batch: int = 50):
+                                   sweep_batch: int = 50,
+                                   user: dict = Depends(require_admin)):
     """Scan a provider (Cloudinary or R2) for orphan media — keys no
     listing/draft/avatar/chat/ad/settings row references any more.
     Does NOT delete anything; returns a list the admin can choose to
@@ -30076,6 +30286,13 @@ async def admin_media_cleanup_scan(folder: str = "listings", max_resources: int 
             db, _mstore.load_config(), dry_run=bool(sweep_dry_run),
             batch=max(1, min(int(sweep_batch or 50),
                              _mstore.MAX_SWEEP_BATCH)))
+        if not sweep_dry_run:
+            # S07: a non-dry-run sweep deletes media — an admin
+            # mutation, audited like every other.
+            await _admin_log(user["id"], "media_registry_sweep_delete",
+                             "registry",
+                             {"summary": summary
+                              if isinstance(summary, dict) else {}})
         return {"registry_sweep": summary}
     folder = str(folder or "listings").strip().strip("/")
     max_resources = max(1, min(int(max_resources or 200), 500))
@@ -30655,13 +30872,45 @@ def _sanitize_admin_meta(value, _depth: int = 0):
 
 
 async def _admin_log(admin_id: str, action: str, target_id: Optional[str] = None, meta: Optional[dict] = None) -> bool:
+    """S07: every admin mutation/read audit row carries the actor,
+    a reason and a country. The explicit reason a handler supplies
+    (meta reason/note/outcome_code/purpose) wins; otherwise the
+    action itself is the recorded reason code — never an invented
+    justification. Country is the target country from meta when the
+    handler knows it, else the actor's active country."""
+    raw_meta = meta if isinstance(meta, dict) else {}
+    clean_meta = _sanitize_admin_meta(raw_meta)
+    if not isinstance(clean_meta, dict):
+        clean_meta = {}
+    reason = None
+    for _key in ("reason", "note", "outcome_code", "purpose"):
+        _val = clean_meta.get(_key)
+        if isinstance(_val, str) and _val.strip():
+            reason = _val.strip()[:500]
+            break
+    if reason is None:
+        reason = str(action or "admin_action")[:200]
+    country = None
+    for _key in ("country_code", "country", "cc"):
+        _val = clean_meta.get(_key)
+        if isinstance(_val, str) and re.fullmatch(
+                r"[A-Za-z]{2,3}", _val.strip()):
+            country = _val.strip().upper()
+            break
+    actor_country = (_REQUEST_COUNTRY.get() or "").strip().upper()
+    if not re.fullmatch(r"[A-Z]{2,3}", actor_country):
+        actor_country = None
     try:
         await db.admin_logs.insert_one({
             "id": str(uuid.uuid4()),
             "admin_id": admin_id,
+            "actor_id": admin_id,
+            "actor_country_code": actor_country,
             "action": action,
+            "reason": reason,
+            "country_code": country or actor_country,
             "target_id": str(target_id)[:200] if target_id is not None else None,
-            "meta": _sanitize_admin_meta(meta or {}),
+            "meta": clean_meta,
             "ip": _REQUEST_IP.get() or None,
             "ts": datetime.now(timezone.utc).isoformat(),
         })
@@ -30685,7 +30934,9 @@ async def admin_list_logs(limit: int = 100, action: str = "",
         query["admin_id"] = admin_id
     rows = await db.admin_logs.find(
         query,
-        {"_id": 0, "id": 1, "admin_id": 1, "action": 1, "target_id": 1,
+        {"_id": 0, "id": 1, "admin_id": 1, "actor_id": 1,
+         "actor_country_code": 1, "action": 1, "reason": 1,
+         "country_code": 1, "target_id": 1,
          "meta": 1, "ip": 1, "ts": 1},
     ).sort("ts", -1).limit(limit).to_list(length=limit)
     for row in rows:
@@ -36645,6 +36896,9 @@ async def indexnow_key_file(key: str):
 @api.get("/seo/indexnow/key", include_in_schema=False)
 async def seo_indexnow_key_view(user: dict = Depends(require_admin)):
     """Admin: view IndexNow key + verification URL (for manual checks)."""
+    # S07: viewing (or first minting) the IndexNow key is audited;
+    # the key itself never enters the audit meta.
+    await _admin_log(user["id"], "indexnow_key_view", "indexnow")
     key = await _get_indexnow_key(db)
     fe = _public_site_url()
     return JSONResponse(
@@ -42434,9 +42688,13 @@ async def bulk_import_commit(body: BulkImportIn,
                              user: dict = Depends(get_current_user)):
     preview = _bulk_parse(body)
     cc = _rg_user_cc(user)
-    if body.country_code and _rg_cc(body.country_code) != cc \
-            and user.get("role") != "admin":
-        raise HTTPException(409, "غيّر الدولة النشطة أولًا قبل الاستيراد")
+    _bulk_admin_bypass = False
+    if body.country_code and _rg_cc(body.country_code) != cc:
+        if user.get("role") != "admin":
+            raise HTTPException(409, "غيّر الدولة النشطة أولًا قبل الاستيراد")
+        # S07: cross-country import bypass passes the MFA gate.
+        await require_admin(user)
+        _bulk_admin_bypass = True
     results = []
     for row in preview["rows"]:
         entry = {"external_id": row["external_id"],
@@ -42503,6 +42761,12 @@ async def bulk_import_commit(body: BulkImportIn,
         except HTTPException as exc:
             entry.update(status="rejected", error=str(exc.detail))
         results.append(entry)
+    if _bulk_admin_bypass:
+        await _admin_log(user["id"], "bulk_import_cross_country", cc,
+                         {"country_code": cc,
+                          "requested_country_code":
+                              _rg_cc(body.country_code),
+                          "rows": len(results)})
     return {"country_code": cc, "results": results,
             "created": sum(1 for r in results if r["status"] == "created"),
             "updated": sum(1 for r in results if r["status"] == "updated"),
@@ -44020,8 +44284,14 @@ async def startup():
         if _f["severity"] == "critical":
             logger.error("[scale] %s: %s", _f["code"], _f["message"])
 
-    # Seed admin (idempotent, multi-worker safe: atomic upsert so two
-    # workers booting together cannot DuplicateKey-kill each other)
+    # Seed the FIRST admin only when no ADMIN_EMAIL account exists
+    # at all (idempotent, multi-worker safe: atomic upsert so two
+    # workers booting together cannot DuplicateKey-kill each other).
+    # S07: an EXISTING account with that email is never promoted,
+    # unbanned or re-flagged at startup — whoever registered the
+    # address first does not become admin by reboot, and a banned
+    # admin stays banned. Promotion is a manual, audited decision
+    # (admin team grant) or a deliberate owner DB operation.
     existing = await db.users.find_one({"email": ADMIN_EMAIL})
     if existing is None:
         uid = str(uuid.uuid4())
@@ -44034,6 +44304,7 @@ async def startup():
             "phone_full": "+966500000000",
             "city": "الرياض",
             "password_hash": hash_password(ADMIN_PASSWORD),
+            "password_set": True,
             "role": "admin",
             "verified": True,
             "trust_score": 100,
@@ -44041,11 +44312,7 @@ async def startup():
             "language": "ar",
             "created_at": datetime.now(timezone.utc).isoformat(),
         }}, upsert=True)
-    else:
-        # Canonical admin is configured in ADMIN_EMAIL on the server. Never
-        # overwrite a real administrator's password during startup; only keep
-        # their role and ban status aligned with the canonical account.
-        await db.users.update_one({"email": ADMIN_EMAIL}, {"$set": {"role": "admin", "banned": False, "admin_canonical": True}})
+    # else: existing account untouched (see S07 note above).
     # Seed default theme
     await db.settings.update_one(
         {"_key": "theme"}, {"$setOnInsert": {"value": DEFAULT_THEME}}, upsert=True)
