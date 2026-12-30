@@ -13,16 +13,16 @@ const str = (v, max = 300) => (typeof v === "string" ? v.slice(0, max) : "");
 const pct = (v) => (v == null || !Number.isFinite(Number(v))
     ? "—" : `${Math.round(Number(v) * 1000) / 10}%`);
 const STAGE_AR = {
-    impressions: "انطباعات", views: "مشاهدات", favorites: "مفضلة",
-    contacts: "تواصل", offers: "عروض", deals: "صفقات مؤكدة",
+    impressions: "انطباعات", views: "مشاهدات", favorites: "مفضلة", // i18n-data: label/sample translated at render
+    contacts: "تواصل", offers: "عروض", deals: "صفقات مؤكدة", // i18n-data: label/sample translated at render
 };
 const KIND_AR = {
-    chat: "محادثة", offer: "عرض", question: "سؤال", comment: "تعليق",
-    contact_reveal: "كشف تواصل", trade_in: "استبدال",
+    chat: "محادثة", offer: "عرض", question: "سؤال", comment: "تعليق", // i18n-data: label/sample translated at render
+    contact_reveal: "كشف تواصل", trade_in: "استبدال", // i18n-data: label/sample translated at render
 };
 const STATUS_AR = {
-    new: "جديد", contacted: "تم التواصل", qualified: "جاد",
-    closed: "مغلق", spam: "مزعج",
+    new: "جديد", contacted: "تم التواصل", qualified: "جاد", // i18n-data: label/sample translated at render
+    closed: "مغلق", spam: "مزعج", // i18n-data: label/sample translated at render
 };
 
 function Section({ title, testId, children }) {

@@ -141,7 +141,7 @@ function KycRow({ item, onDone }) {
                 {item.doc_expires_on ? ` · ${tr("انتهاء المستند")}: ${item.doc_expires_on}` : ""}
             </p>
             {imageUrl && (
-                <img src={imageUrl} alt={tr("صورة مستند الهوية")}
+                <img src={imageUrl} alt={tr("صورة مستند الهوية")} loading="lazy" decoding="async" width={640} height={400}
                     className="max-h-80 w-auto rounded-xl border border-[var(--border)]" />
             )}
             {detail && (

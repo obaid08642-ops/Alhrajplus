@@ -106,7 +106,7 @@ export function IdentityPanel() {
             <div className={head}><User className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("الاسم والصورة")}</h3></div>
             <div className="flex items-center gap-4 mb-4">
                 {avatar ? (
-                    <img src={avatar} alt="" className="w-16 h-16 rounded-full object-cover" data-testid="identity-avatar" />
+                    <img src={avatar} alt="" loading="lazy" decoding="async" width={64} height={64} className="w-16 h-16 rounded-full object-cover" data-testid="identity-avatar" />
                 ) : (
                     <div className="w-16 h-16 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-black text-2xl font-arabic">
                         {safeText(user.name, 80)[0] || ""}

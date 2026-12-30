@@ -92,6 +92,13 @@ export default function Footer() {
                 <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4 text-xs font-arabic-body text-[var(--text-muted)]">
                     <span>© {new Date().getFullYear()} {tr("شاري")} — {tr("جميع الحقوق محفوظة")}</span>
                     <span>{tr("النشر مجاني وغير محدود")}</span>
+                    <span data-testid="data-attribution">
+                        {tr("بيانات الخرائط والمواقع")}: ©{" "}
+                        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">OpenStreetMap</a>
+                        {" "}(ODbL) ·{" "}
+                        <a href="https://www.geonames.org" target="_blank" rel="noreferrer" className="underline">GeoNames</a>
+                        {" "}(CC BY 4.0) · OpenFreeMap
+                    </span>
                 </div>
             </div>
         </footer>

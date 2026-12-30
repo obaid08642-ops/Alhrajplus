@@ -26,7 +26,7 @@ export function ListingCard({
         }}>
             <div style={{ position: "relative", aspectRatio: "4 / 3", background: "var(--surface-sunken)" }}>
                 {imageUrl ? (
-                    <img src={imageUrl} alt={imageAlt} loading="lazy"
+                    <img src={imageUrl} alt={imageAlt} loading="lazy" decoding="async" width={480} height={360}
                          style={{
                              width: "100%", height: "100%", objectFit: "cover",
                              display: "block",
