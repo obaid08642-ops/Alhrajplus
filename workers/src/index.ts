@@ -62,7 +62,7 @@ import { handleGroupBRoute } from './groupb-routes.ts';
 import { handleGroupCRoute } from './groupc-routes.ts';
 import { handleMediaRoute } from './media-routes.ts';
 import { handlePhase4Route } from './chat-routes.ts';
-import { handlePhase4OffersRoute } from './phase4-offers.ts';
+import { handlePhase4OffersRoute, sweepOfferExpiry } from './phase4-offers.ts';
 import { handlePhase4TradeRoute } from './phase4-trade.ts';
 import { handlePhase4AssistRoute } from './phase4-assist.ts';
 import { handlePhase5CoinsRoute } from './phase5-coins.ts';
@@ -1694,6 +1694,17 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.listing_expiry_sweep_failed' });
+      }
+      // Offer expiry (S18): hourly, bounded 500 per DB inside the
+      // sweep; both parties notified once per expired offer.
+      try {
+        const offerSwept = await sweepOfferExpiry(
+          envWithDb(safe, db), db, now);
+        if (offerSwept.expired) {
+          logCron({ event: 'cron.offer_expiry_sweep', ...offerSwept });
+        }
+      } catch {
+        logCron({ event: 'cron.offer_expiry_sweep_failed' });
       }
       // S13 support SLA escalation sweep: hourly, bounded 50 per
       // country inside the sweep, 24h re-escalation cooldown.

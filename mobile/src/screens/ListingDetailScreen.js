@@ -184,6 +184,7 @@ export default function ListingDetailScreen({
   const [offerOpen, setOfferOpen] = useState(false);
   const [showViewing, setShowViewing] = useState(false);
   const [offerVal, setOfferVal] = useState("");
+  const [offerMessage, setOfferMessage] = useState("");
   const [offerBusy, setOfferBusy] = useState(false);
   const [comments, setComments] = useState([]);
   const [commentsTotal, setCommentsTotal] = useState(null);
@@ -543,14 +544,37 @@ export default function ListingDetailScreen({
       Alert.alert(t("خطأ"), t("أدخل سعراً صحيحاً"));
       return;
     }
+    // S18 amount warnings: above asking / far below asking needs an
+    // explicit confirm; the server enforces the same rule.
+    const asking = moneyOf(listing?.price) ?? 0;
+    const confirmFlags = {};
+    const warning = asking > 0 && amount > asking
+      ? "above" : asking > 0 && amount * 4 < asking ? "below" : "";
+    if (warning) {
+      const confirmed = await new Promise((resolve) => {
+        Alert.alert(t("قدم عرض سعر"),
+          t(warning === "above"
+            ? "عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟"
+            : "عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"),
+          [{ text: t("إلغاء"), style: "cancel", onPress: () => resolve(false) },
+           { text: t("إرسال العرض"), onPress: () => resolve(true) }],
+          { cancelable: true, onDismiss: () => resolve(false) });
+      });
+      if (!confirmed) return;
+      if (warning === "above") confirmFlags.confirm_above_asking = true;
+      else confirmFlags.confirm_far_below_asking = true;
+    }
     setOfferBusy(true);
     try {
       await api.post(`/listings/${encId(id)}/offers`, {
-        amount, message: "",
+        amount,
+        message: String(offerMessage || "").slice(0, 1000),
         client_offer_id: `mobile-offer-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        ...confirmFlags,
       });
       setOfferOpen(false);
       setOfferVal("");
+      setOfferMessage("");
       Alert.alert(t("تم"), t("تم إرسال عرضك للبائع بنجاح"));
     } catch (e) {
       Alert.alert(t("خطأ"), detailOf(e) || t("تعذر إرسال العرض"));
@@ -1126,6 +1150,7 @@ export default function ListingDetailScreen({
                             <TextInput value={offerVal} onChangeText={v => setOfferVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-offer-input" maxLength={2000} />
                             <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
                         </View>
+                        <TextInput value={offerMessage} onChangeText={v => setOfferMessage(String(v || "").slice(0, 1000))} multiline maxLength={1000} placeholder={t("اكتب رسالة للبائع...")} accessibilityLabel={t("رسالة اختيارية")} testID="mobile-offer-message" style={[styles.priceModalInput, { marginTop: 10, minHeight: 64, textAlignVertical: "top" }]} />
                         <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
                             <TouchableOpacity onPress={() => setOfferOpen(false)} style={[styles.priceModalBtn, styles.priceModalBtnCancel]} accessibilityRole="button">
                                 <Text style={styles.priceModalBtnTextCancel}>{t("إلغاء")}</Text>
