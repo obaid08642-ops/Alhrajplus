@@ -21,6 +21,8 @@ EXPECTED_COLLECTIONS = {
     "referral_events", "scheduled_broadcasts", "search_events",
     "settings", "support_tickets", "ai_usage_events",
     "chat_block_events", "chat_block_appeals", "chat_block_allowlist",
+    # Fraud account-linkage: shared-signal lookups + review queue.
+    "users", "auth_sessions", "listings", "fraud_link_reviews",
 }
 
 
@@ -54,10 +56,10 @@ class FakeDB:
 
 # ---------------------------------------------------------------- registry
 
-def test_registry_covers_exactly_26_collections():
+def test_registry_covers_exactly_30_collections():
     cols = {c for c, _, _ in ops.INDEX_REGISTRY}
     assert cols == EXPECTED_COLLECTIONS
-    assert len(cols) == 26  # U-013: ads indexes removed with the surface
+    assert len(cols) == 30  # 26 + fraud-linkage users/sessions/listings/reviews
 
 
 def test_registry_index_names_unique_and_explicit():
@@ -100,7 +102,7 @@ def test_ensure_indexes_idempotent_and_counted():
     second = asyncio.run(ops.ensure_security_indexes(db))
     total = len(ops.INDEX_REGISTRY)
     assert first["attempted"] == total and first["ok"] == total
-    assert first["failed"] == 0 and first["collections"] == 26
+    assert first["failed"] == 0 and first["collections"] == 30
     assert first["failures"] == [] and first["checked_at"]
     assert {k: v for k, v in second.items() if k != "checked_at"} == \
         {k: v for k, v in first.items() if k != "checked_at"}

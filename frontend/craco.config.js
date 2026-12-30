@@ -25,7 +25,11 @@ if (config.enableHealthCheck) {
 let webpackConfig = {
   eslint: {
     configure: {
-      extends: ["plugin:react-hooks/recommended"],
+      // jsx-a11y must be wired here too, not only in the flat
+      // eslint.config.mjs gate: otherwise the build's ESLint does
+      // not know jsx-a11y/* rules and a documented per-line disable
+      // for live-call media fails CI as an unknown-rule error.
+      extends: ["plugin:react-hooks/recommended", "plugin:jsx-a11y/recommended"],
       rules: {
         "react-hooks/rules-of-hooks": "error",
         "react-hooks/exhaustive-deps": "warn",

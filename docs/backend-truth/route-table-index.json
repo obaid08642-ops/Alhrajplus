@@ -2,8 +2,8 @@
  "generated_by": "tools/route_table_index.py (S24/U-101)",
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
-  "routes": 658,
-  "tables": 174,
+  "routes": 626,
+  "tables": 175,
   "orphans": 0
  },
  "routes": [
@@ -324,15 +324,6 @@
    ]
   },
   {
-   "path": "/api/admin/chat-appeals/{}/resolve",
-   "methods": [],
-   "item": "U-014",
-   "owner": "admin",
-   "sources": [
-    "phase5-admin.ts"
-   ]
-  },
-  {
    "path": "/api/admin/coins/users/{}",
    "methods": [],
    "item": "U-014",
@@ -361,15 +352,6 @@
    ]
   },
   {
-   "path": "/api/admin/controls",
-   "methods": [],
-   "item": "U-014",
-   "owner": "admin",
-   "sources": [
-    "phase5-admin.ts"
-   ]
-  },
-  {
    "path": "/api/admin/controls/{}",
    "methods": [],
    "item": "U-014",
@@ -394,15 +376,6 @@
    "methods": [
     "POST"
    ],
-   "item": "U-014",
-   "owner": "admin",
-   "sources": [
-    "phase5-admin.ts"
-   ]
-  },
-  {
-   "path": "/api/admin/data-integrity/fix",
-   "methods": [],
    "item": "U-014",
    "owner": "admin",
    "sources": [
@@ -485,7 +458,19 @@
    ]
   },
   {
-   "path": "/api/admin/fraud/users/{}/trace",
+   "path": "/api/admin/fraud/link-reviews",
+   "methods": [
+    "'GET'",
+    "GET"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/fraud/link-reviews/{}/decide",
    "methods": [],
    "item": "U-014",
    "owner": "admin",
@@ -494,12 +479,21 @@
    ]
   },
   {
-   "path": "/api/admin/kyc",
+   "path": "/api/admin/fraud/users/{}/links/enqueue",
    "methods": [],
    "item": "U-014",
    "owner": "admin",
    "sources": [
-    "phase5-trust.ts"
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/fraud/users/{}/trace",
+   "methods": [],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
    ]
   },
   {
@@ -584,15 +578,6 @@
   },
   {
    "path": "/api/admin/licence-verifications",
-   "methods": [],
-   "item": "U-014",
-   "owner": "admin",
-   "sources": [
-    "phase5-admin.ts"
-   ]
-  },
-  {
-   "path": "/api/admin/listing-questions",
    "methods": [],
    "item": "U-014",
    "owner": "admin",
@@ -765,14 +750,12 @@
   {
    "path": "/api/admin/media-cleanup/scan",
    "methods": [
-    "GET",
     "POST"
    ],
    "item": "U-014",
    "owner": "admin",
    "sources": [
-    "media-routes.ts",
-    "phase5-admin.ts"
+    "media-routes.ts"
    ]
   },
   {
@@ -1015,15 +998,6 @@
   },
   {
    "path": "/api/admin/reports/search",
-   "methods": [],
-   "item": "U-014",
-   "owner": "admin",
-   "sources": [
-    "phase5-admin.ts"
-   ]
-  },
-  {
-   "path": "/api/admin/reports/{}/close",
    "methods": [],
    "item": "U-014",
    "owner": "admin",
@@ -1280,7 +1254,6 @@
    "item": "U-103",
    "owner": "agent-api",
    "sources": [
-    "index.ts",
     "phase7-seo.ts",
     "rate-limit.ts"
    ]
@@ -1464,15 +1437,6 @@
    ]
   },
   {
-   "path": "/api/auctions",
-   "methods": [],
-   "item": "U-007",
-   "owner": "auctions",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
    "path": "/api/auctions/active",
    "methods": [],
    "item": "U-007",
@@ -1590,15 +1554,6 @@
    ]
   },
   {
-   "path": "/api/auctions/{}/room/{}",
-   "methods": [],
-   "item": "U-007",
-   "owner": "auctions",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
    "path": "/api/auctions/{}/state",
    "methods": [],
    "item": "U-007",
@@ -1617,6 +1572,17 @@
    ]
   },
   {
+   "path": "/api/auth/apple/callback",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "social-auth.mjs"
+   ]
+  },
+  {
    "path": "/api/auth/apple/native",
    "methods": [
     "POST"
@@ -1625,6 +1591,17 @@
    "owner": "auth",
    "sources": [
     "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/apple/start",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "social-auth.mjs"
    ]
   },
   {
@@ -1639,14 +1616,25 @@
    ]
   },
   {
-   "path": "/api/auth/google",
+   "path": "/api/auth/google/callback",
    "methods": [
-    "POST"
+    "GET"
    ],
    "item": "U-022",
    "owner": "auth",
    "sources": [
-    "phase1-routes.ts"
+    "social-auth.mjs"
+   ]
+  },
+  {
+   "path": "/api/auth/google/start",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "social-auth.mjs"
    ]
   },
   {
@@ -1662,18 +1650,6 @@
   },
   {
    "path": "/api/auth/logout",
-   "methods": [
-    "POST"
-   ],
-   "item": "U-022",
-   "owner": "auth",
-   "sources": [
-    "index.ts",
-    "phase1-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/auth/logout-all",
    "methods": [
     "POST"
    ],
@@ -1721,28 +1697,6 @@
    "path": "/api/auth/me/deletion-status",
    "methods": [
     "GET"
-   ],
-   "item": "U-022",
-   "owner": "auth",
-   "sources": [
-    "phase1-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/auth/me/email-change",
-   "methods": [
-    "POST"
-   ],
-   "item": "U-022",
-   "owner": "auth",
-   "sources": [
-    "phase1-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/auth/me/email-change/confirm",
-   "methods": [
-    "POST"
    ],
    "item": "U-022",
    "owner": "auth",
@@ -1890,8 +1844,7 @@
    "item": "U-022",
    "owner": "auth",
    "sources": [
-    "index.ts",
-    "phase1-routes.ts"
+    "index.ts"
    ]
   },
   {
@@ -2040,6 +1993,17 @@
    ]
   },
   {
+   "path": "/api/auth/snapchat/callback",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "social-auth.mjs"
+   ]
+  },
+  {
    "path": "/api/auth/snapchat/callback-redirect",
    "methods": [
     "GET"
@@ -2048,6 +2012,17 @@
    "owner": "auth",
    "sources": [
     "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/snapchat/start",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "social-auth.mjs"
    ]
   },
   {
@@ -2084,6 +2059,17 @@
    ]
   },
   {
+   "path": "/api/auth/x/callback",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "social-auth.mjs"
+   ]
+  },
+  {
    "path": "/api/auth/x/callback-redirect",
    "methods": [
     "GET"
@@ -2092,6 +2078,17 @@
    "owner": "auth",
    "sources": [
     "phase1-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/auth/x/start",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "auth",
+   "sources": [
+    "social-auth.mjs"
    ]
   },
   {
@@ -2114,15 +2111,6 @@
   },
   {
    "path": "/api/barter/swap-chains",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
-   "path": "/api/barter/{}",
    "methods": [],
    "item": "U-039",
    "owner": "offers",
@@ -2168,15 +2156,6 @@
   },
   {
    "path": "/api/bundle-offers/mine",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
-   "path": "/api/bundle-offers/{}",
    "methods": [],
    "item": "U-039",
    "owner": "offers",
@@ -2266,15 +2245,6 @@
    ]
   },
   {
-   "path": "/api/buy-requests/{}/{}",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
    "path": "/api/cars/{}/report",
    "methods": [
     "GET"
@@ -2286,19 +2256,8 @@
    ]
   },
   {
-   "path": "/api/chat",
-   "methods": [],
-   "item": "U-024",
-   "owner": "chat",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
    "path": "/api/chat/agreement-summary",
-   "methods": [
-    "POST"
-   ],
+   "methods": [],
    "item": "U-024",
    "owner": "chat",
    "sources": [
@@ -2379,9 +2338,7 @@
   },
   {
    "path": "/api/chat/location-share",
-   "methods": [
-    "POST"
-   ],
+   "methods": [],
    "item": "U-024",
    "owner": "chat",
    "sources": [
@@ -2408,15 +2365,6 @@
   },
   {
    "path": "/api/chat/media/{}",
-   "methods": [],
-   "item": "U-024",
-   "owner": "chat",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/chat/messages",
    "methods": [],
    "item": "U-024",
    "owner": "chat",
@@ -2471,15 +2419,6 @@
   },
   {
    "path": "/api/chat/messages/{}/star",
-   "methods": [],
-   "item": "U-024",
-   "owner": "chat",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/chat/messages/{}/{}",
    "methods": [],
    "item": "U-024",
    "owner": "chat",
@@ -2548,36 +2487,6 @@
    "owner": "chat",
    "sources": [
     "chat-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/chat/{}",
-   "methods": [],
-   "item": "U-024",
-   "owner": "chat",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/chat/{}/{}/typing",
-   "methods": [],
-   "item": "U-024",
-   "owner": "chat",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/cloudinary/signature",
-   "methods": [
-    "GET"
-   ],
-   "item": "U-037",
-   "owner": "media",
-   "sources": [
-    "media-routes.ts",
-    "rate-limit.ts"
    ]
   },
   {
@@ -3268,15 +3177,6 @@
    ]
   },
   {
-   "path": "/api/inspections",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
    "path": "/api/inspections/mine",
    "methods": [],
    "item": "U-039",
@@ -3433,9 +3333,7 @@
    "item": "U-037",
    "owner": "listings",
    "sources": [
-    "index.ts",
-    "listings-routes.ts",
-    "s32b-free-routes.ts"
+    "listings-routes.ts"
    ]
   },
   {
@@ -3469,7 +3367,8 @@
    "item": "U-037",
    "owner": "listings",
    "sources": [
-    "groupb-routes.ts"
+    "groupb-routes.ts",
+    "listings-routes.ts"
    ]
   },
   {
@@ -3481,15 +3380,6 @@
    "owner": "listings",
    "sources": [
     "discovery-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/listings/masked-call",
-   "methods": [],
-   "item": "U-037",
-   "owner": "listings",
-   "sources": [
-    "chat-routes.ts"
    ]
   },
   {
@@ -3644,15 +3534,6 @@
    "owner": "listings",
    "sources": [
     "groupb-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/listings/{listing_id}",
-   "methods": [],
-   "item": "U-037",
-   "owner": "listings",
-   "sources": [
-    "index.ts"
    ]
   },
   {
@@ -4027,15 +3908,6 @@
    ]
   },
   {
-   "path": "/api/listings/{}/price-drop-schedule/{}",
-   "methods": [],
-   "item": "U-037",
-   "owner": "listings",
-   "sources": [
-    "groupb-routes.ts"
-   ]
-  },
-  {
    "path": "/api/listings/{}/price-position",
    "methods": [
     "POST"
@@ -4302,26 +4174,7 @@
    "item": "U-037",
    "owner": "listings",
    "sources": [
-    "listings-routes.ts",
     "phase4-trade.ts"
-   ]
-  },
-  {
-   "path": "/api/locations/admin/import",
-   "methods": [],
-   "item": "U-009",
-   "owner": "locations",
-   "sources": [
-    "gap-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/locations/admin/import-seed",
-   "methods": [],
-   "item": "U-009",
-   "owner": "locations",
-   "sources": [
-    "gap-routes.ts"
    ]
   },
   {
@@ -4352,17 +4205,6 @@
    ]
   },
   {
-   "path": "/api/locations/cache/stats",
-   "methods": [
-    "GET"
-   ],
-   "item": "U-009",
-   "owner": "locations",
-   "sources": [
-    "gap-routes.ts"
-   ]
-  },
-  {
    "path": "/api/locations/children",
    "methods": [
     "GET"
@@ -4370,18 +4212,6 @@
    "item": "U-009",
    "owner": "locations",
    "sources": [
-    "listings-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/locations/countries",
-   "methods": [
-    "GET"
-   ],
-   "item": "U-009",
-   "owner": "locations",
-   "sources": [
-    "index.ts",
     "listings-routes.ts"
    ]
   },
@@ -4489,18 +4319,6 @@
    ]
   },
   {
-   "path": "/api/media/upload",
-   "methods": [
-    "POST"
-   ],
-   "item": "U-037",
-   "owner": "media",
-   "sources": [
-    "media-routes.ts",
-    "rate-limit.ts"
-   ]
-  },
-  {
    "path": "/api/media/upload/complete",
    "methods": [
     "POST"
@@ -4520,8 +4338,7 @@
    "item": "U-037",
    "owner": "media",
    "sources": [
-    "media-routes.ts",
-    "rate-limit.ts"
+    "media-routes.ts"
    ]
   },
   {
@@ -4567,7 +4384,6 @@
    "item": "U-009",
    "owner": "taxonomy-meta",
    "sources": [
-    "index.ts",
     "listings-routes.ts",
     "phase5-admin.ts"
    ]
@@ -4856,25 +4672,7 @@
    ]
   },
   {
-   "path": "/api/rental-requests",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
    "path": "/api/rental-requests/mine",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
-   "path": "/api/rental-requests/{}",
    "methods": [],
    "item": "U-039",
    "owner": "offers",
@@ -4941,25 +4739,7 @@
    ]
   },
   {
-   "path": "/api/reservations",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
    "path": "/api/reservations/mine",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
-   "path": "/api/reservations/{}",
    "methods": [],
    "item": "U-039",
    "owner": "offers",
@@ -5196,25 +4976,7 @@
    ]
   },
   {
-   "path": "/api/seller-offers",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
    "path": "/api/seller-offers/mine",
-   "methods": [],
-   "item": "U-039",
-   "owner": "offers",
-   "sources": [
-    "phase4-trade.ts"
-   ]
-  },
-  {
-   "path": "/api/seller-offers/{}",
    "methods": [],
    "item": "U-039",
    "owner": "offers",
@@ -5361,7 +5123,6 @@
    "item": "U-046",
    "owner": "seller-dashboard",
    "sources": [
-    "groupc-routes.ts",
     "s20-seller-routes.ts"
    ]
   },
@@ -5475,7 +5236,6 @@
   {
    "path": "/api/seller/team/{}",
    "methods": [
-    "DELETE",
     "PUT"
    ],
    "item": "U-046",
@@ -6090,9 +5850,7 @@
   },
   {
    "path": "/api/users/me/kyc",
-   "methods": [
-    "GET"
-   ],
+   "methods": [],
    "item": "U-022",
    "owner": "account",
    "sources": [
@@ -6391,19 +6149,8 @@
    ]
   },
   {
-   "path": "/api/voice",
-   "methods": [],
-   "item": "U-027",
-   "owner": "calls",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
    "path": "/api/voice/calls",
-   "methods": [
-    "GET"
-   ],
+   "methods": [],
    "item": "U-027",
    "owner": "calls",
    "sources": [
@@ -6456,25 +6203,7 @@
    ]
   },
   {
-   "path": "/api/voice/calls/{}/{}",
-   "methods": [],
-   "item": "U-027",
-   "owner": "calls",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
    "path": "/api/voice/ice-servers",
-   "methods": [],
-   "item": "U-027",
-   "owner": "calls",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/voice/{}",
    "methods": [],
    "item": "U-027",
    "owner": "calls",
@@ -6539,24 +6268,6 @@
    ]
   },
   {
-   "path": "/api/ws",
-   "methods": [],
-   "item": "U-024",
-   "owner": "realtime",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
-   "path": "/api/ws/auctions",
-   "methods": [],
-   "item": "U-024",
-   "owner": "realtime",
-   "sources": [
-    "chat-routes.ts"
-   ]
-  },
-  {
    "path": "/api/ws/auctions/{}",
    "methods": [],
    "item": "U-024",
@@ -6577,8 +6288,7 @@
   {
    "path": "/auth.md",
    "methods": [
-    "GET",
-    "HEAD"
+    "GET"
    ],
    "item": "U-103",
    "owner": "agent-api",
@@ -6716,35 +6426,10 @@
    "item": "U-075",
    "owner": "seo",
    "sources": [
-    "chat-engine.ts",
-    "chat-routes.ts",
-    "engagement-routes.ts",
-    "jobs-routes.ts",
     "listings-routes.ts",
     "phase4-offers.ts",
     "phase5-admin.ts",
-    "phase6-notifications.ts",
-    "phase7-seo.ts",
-    "remaining-routes.ts",
-    "s15-engagement.ts"
-   ]
-  },
-  {
-   "path": "/listings/{id}",
-   "methods": [],
-   "item": "U-075",
-   "owner": "seo",
-   "sources": [
-    "phase5-admin.ts"
-   ]
-  },
-  {
-   "path": "/listings/{id}/possession-challenge",
-   "methods": [],
-   "item": "U-075",
-   "owner": "seo",
-   "sources": [
-    "groupa-routes.ts"
+    "phase7-seo.ts"
    ]
   },
   {
@@ -6792,7 +6477,6 @@
    "item": "U-103",
    "owner": "agent-api",
    "sources": [
-    "index.ts",
     "phase7-seo.ts"
    ]
   },
@@ -7194,6 +6878,13 @@
    "owner": "moderation",
    "retention": "audit",
    "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "fraud_link_reviews",
+   "item": "U-016",
+   "owner": "moderation",
+   "retention": "audit",
+   "created_in": "0073_fraud_link_reviews.sql"
   },
   {
    "table": "giveaway_claims",

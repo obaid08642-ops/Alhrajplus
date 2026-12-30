@@ -47,7 +47,7 @@ describe("shaary identity batch 5 (rest + admin, whole-project sweep)", () => {
         const screens = fs.readdirSync(path.join(root, "mobile/src/screens")).filter((f) => f.endsWith(".js"));
         const admin = fs.readdirSync(path.join(root, "frontend/src/components/admin")).filter((f) => f.endsWith(".js"));
         expect(pages.length).toBe(43); // +3 phase5-7 pages (adjacent/buying-agent/free-section/entities merged in)
-        expect(screens.length).toBe(33); // +2 phase7 screens (buying agent, free growth)
+        expect(screens.length).toBe(32); // +2 phase7 screens; orphan AdminDashboardScreen deleted in UI audit
         expect(admin.length).toBe(35);
         for (const f of pages) expect(ALL).toContain(`frontend/src/pages/${f}`);
         for (const f of screens) expect(ALL).toContain(`mobile/src/screens/${f}`);
@@ -121,7 +121,6 @@ describe("shaary identity batch 5 (rest + admin, whole-project sweep)", () => {
             "mobile/src/screens/OffersScreen.js",
             "mobile/src/screens/CoinsScreen.js",
             "mobile/src/screens/MyCarsScreen.js",
-            "mobile/src/screens/AdminDashboardScreen.js",
         ]) {
             const src = read(rel);
             expect(src).toMatch(/var\(--(?:primary|brand-black|lime|bg)\)|palette\.(?:primary|bg|brandBlack)/);

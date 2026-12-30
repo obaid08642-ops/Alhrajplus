@@ -310,6 +310,12 @@ export function SearchPage() {
                         // Dialect dictionary learning from empty search.
                         api.post("/search/empty", { term: safeQ.trim(), result_count: 0, category: safeCategoryKey || undefined, city: selectionNames(safeLocationFilter).city || undefined }).catch(() => {});
                     }
+                    if (!user) {
+                        // Guest trending signal (distinct-actor gated
+                        // server-side); signed-in users use the
+                        // per-user event below instead.
+                        api.post("/search/event", { q: safeQ.trim(), country_code: safeCountry(country) || undefined }).catch(() => {});
+                    }
                     api.post("/users/me/search-event", {
                         query: safeQ.trim(),
                         city: selectionNames(safeLocationFilter).city || safeStr(user && user.city, 100) || "",

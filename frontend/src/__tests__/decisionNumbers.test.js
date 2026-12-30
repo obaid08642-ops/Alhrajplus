@@ -54,6 +54,13 @@ describe("condition block (batch 2 slice B)", () => {
         expect(rows[2].value).toBe("major");
         expect(resolveConditionRows(null, [])).toEqual([]);
     });
+
+    test("battery value strips every % sign, not just the first", () => {
+        const rows = resolveConditionRows({ items: [
+            { key: "battery_health", value: "%92%", tone: "good" },
+        ] }, []);
+        expect(rows[0].value).toBe("92%");
+    });
 });
 
 describe("decision numbers (batch 2 slice B)", () => {

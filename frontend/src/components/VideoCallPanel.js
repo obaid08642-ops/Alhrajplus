@@ -77,6 +77,8 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
         <div data-testid="video-call-panel" role="dialog" aria-modal="true"
             aria-label={tr("مكالمة فيديو")}
             className="relative h-full w-full overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]">
+            {/* Live WebRTC stream: no caption track exists to attach. */}
+            {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
             <video ref={remoteRef} data-testid="video-call-remote" autoPlay playsInline
                 className={`${swapped ? pipCls : mainCls} object-cover`} />
             {(!call.cameraOn || ringing) && !swapped && (

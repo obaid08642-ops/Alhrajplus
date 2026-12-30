@@ -23,6 +23,7 @@ const MapCanvas = lazy(() => import("@/components/MapCanvas"));
 import { countryCenter } from "@/lib/reelsMap";
 import LocationPicker from "@/components/LocationPicker";
 import { ExpectedDaysLine } from "@/components/listings/ValuationPanel";
+import { captionTrackSrc } from "@/lib/captions";
 import QualityScorePanel from "@/components/listings/QualityScore";
 import DuplicateWarningPanel from "@/components/listings/DuplicateWarning";
 import SafetyNotice from "@/components/SafetyNotice";
@@ -94,6 +95,7 @@ function cleanForm(raw) { const f = isObj(raw) ? raw : {}; const out = {}; const
   const priceRaw = get("price", ""); out.price = typeof priceRaw === "number" && Number.isFinite(priceRaw) ? String(priceRaw) : safeStr(priceRaw, 64);
   out.currency = safeCurrency(get("currency", "")); out.custom_fields = cleanCfForm(get("custom_fields", {}));
   out.images = cleanMedia(get("images", []), 30); out.videos = cleanMedia(get("videos", []), 5);
+  out.video_captions = (Array.isArray(get("video_captions", [])) ? get("video_captions", []) : []).slice(0, 5).map((c) => safeUrl(c));
   out.city = safeStr(get("city", ""), 200); out.district = safeStr(get("district", ""), 200);
   out.location = cleanSelection(get("location", {})); out.lat = safeLat(get("lat", null)); out.lng = safeLng(get("lng", null));
   out.show_phone = get("show_phone", true) !== false;
@@ -506,7 +508,7 @@ export default function PostListing() {
                     title: listing.title, description: listing.description,
                     price: listing.price == null ? "" : String(listing.price),
                     currency: listing.currency, custom_fields: listing.custom_fields,
-                    images: listing.images, videos: listing.videos,
+                    images: listing.images, videos: listing.videos, video_captions: listing.video_captions,
                     city: listing.city, district: listing.district, location: {},
                     lat: listing.lat, lng: listing.lng,
                     show_phone: listing.show_phone !== false,
@@ -2267,7 +2269,7 @@ export default function PostListing() {
                 <div className="grid grid-cols-2 gap-2">
                     {form.videos.map((src, i) => (
                         <div key={`${src}-${i}`} className="relative aspect-video rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--brand-black)]">
-                            <video src={src} controls className="w-full h-full object-cover" />
+                            <video src={src} controls aria-label={tr("فيديو")} className="w-full h-full object-cover"><track kind="captions" src={captionTrackSrc(form.video_captions?.[i])} srcLang="ar" label={tr("العربية")} default /></video>
                             <button type="button" data-testid={`remove-vid-${i}`} onClick={() => setForm({ ...form, videos: form.videos.filter((_, idx) => idx !== i) })} className="absolute top-1 end-1 w-11 h-11 bg-[var(--danger)] text-[var(--on-danger)] rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
                         </div>
                     ))}

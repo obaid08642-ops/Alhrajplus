@@ -3,17 +3,19 @@
 // so a11y regressions were invisible. This flat config is the
 // reproducible measurement: `yarn lint` (eslint src).
 // Severities are the plugins' own recommended ones -- not weakened.
-// Remaining known violations (documented, not disabled):
-//   media-has-caption x9 -- live-call / user-uploaded media has no
-//     caption track to attach; an empty <track> would be a fake.
-//   no-autofocus x6 -- OTP/offer/dialog fields focus after an
-//     explicit user action; removing it harms the flow it serves.
+// media-has-caption: recorded media carries a real
+// <track kind="captions"> bound to captions_url/video_captions when
+// the API supplies one (src/lib/captions.js; the backend does not
+// generate caption files yet, so the track is inert until it does).
+// Live-call media (4 elements) has no caption source by nature and
+// carries a documented per-line disable. no-autofocus: fields
+// revealed by a user action use useFocusOnMount instead.
 import reactHooks from "eslint-plugin-react-hooks";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 
 export default [
     {
-        files: ["src/**/*.js"],
+        files: ["src/**/*.js", "src/**/*.jsx"],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: "module",

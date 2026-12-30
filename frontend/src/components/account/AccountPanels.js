@@ -198,8 +198,20 @@ export function SessionsPanel() {
     const [rows, setRows] = useState(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
+    const [verifyState, setVerifyState] = useState("");
     const busyRef = useRef("");
     const seqRef = useRef(0);
+    const verifyCurrent = async () => {
+        if (busyRef.current) return;
+        busyRef.current = "verify"; setBusy("verify"); setVerifyState("");
+        try {
+            const { data } = await api.get("/auth/session/verify");
+            setVerifyState(data?.valid === true
+                ? `${tr("الجهاز الحالي")}${data.expires_at ? ` · ${String(data.expires_at).slice(0, 10)}` : ""}`
+                : tr("تعذر تحميل الجلسات"));
+        } catch (e) { setVerifyState(errText(e, tr("تعذر تحميل الجلسات"))); }
+        finally { busyRef.current = ""; setBusy(""); }
+    };
     const load = useCallback(async () => {
         const seq = ++seqRef.current;
         setError("");
@@ -232,7 +244,9 @@ export function SessionsPanel() {
     return (
         <section className={card} data-testid="sessions-panel">
             <div className={head}><MonitorSmartphone className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("الجلسات")}</h3>
-                <button type="button" disabled={busy === "all"} onClick={logoutAll} className={`${danger} ms-auto`} data-testid="sessions-logout-all">{tr("تسجيل الخروج من كل الأجهزة")}</button></div>
+                <button type="button" disabled={busy === "verify"} onClick={verifyCurrent} className={`${danger} ms-auto`} data-testid="session-verify">{tr("التحقق من الجلسة الحالية")}</button>
+                <button type="button" disabled={busy === "all"} onClick={logoutAll} className={danger} data-testid="sessions-logout-all">{tr("تسجيل الخروج من كل الأجهزة")}</button></div>
+            {verifyState && <p className={muted} data-testid="session-verify-state">{verifyState}</p>}
             <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا توجد جلسات نشطة")} onRetry={load} />
             <div className="space-y-2">
                 {(rows || []).map((s) => (
@@ -576,7 +590,9 @@ export function SupportTicketThread({ ticketId, onReplied, admin = false }) {
         busyRef.current = true; setBusy(true);
         try {
             const attachments = await uploadAttachment();
-            await api.post(`${base}/${encodeURIComponent(tid)}/replies`,
+            await api.post(admin
+                ? `/admin/support/tickets/${encodeURIComponent(tid)}/replies`
+                : `/support/tickets/${encodeURIComponent(tid)}/replies`,
                 { message, ...(attachments ? { attachments } : {}) });
             setReply(""); setAttachFile(null);
             await load();

@@ -76,6 +76,7 @@ export default function LocationsPanel({ country: adminCountry }) {
     const [includeInactive, setIncludeInactive] = useState(true);
     const [loading, setLoading] = useState(false);
     const [selected, setSelected] = useState(null);
+    const [nodeDetail, setNodeDetail] = useState(null);
     const [form, setForm] = useState(null); // edit/create draft
     const [parentQ, setParentQ] = useState("");
     const [parentHits, setParentHits] = useState([]);
@@ -151,6 +152,24 @@ export default function LocationsPanel({ country: adminCountry }) {
         setParentQ(""); setParentHits([]);
     };
 
+    const showDetail = async (raw) => {
+        const node = normNode(raw); if (!node) return;
+        setSelected(node); setNodeDetail(null);
+        try {
+            const { data } = await api.get(`/locations/get/${encodeURIComponent(node.id)}`,
+                { params: { country_code: country, lang } });
+            if (isRecord(data)) {
+                setNodeDetail({
+                    id: safeId(data.id) || node.id,
+                    name_ar: safeText(data.name_ar, 120),
+                    name_en: safeText(data.name_en, 120),
+                    level: safeText(data.level, 32),
+                    path_ids: (Array.isArray(data.path_ids) ? data.path_ids : [])
+                        .map((x) => safeId(x)).filter(Boolean).slice(0, 10),
+                });
+            }
+        } catch (e) { toast.error(errText(e, tr("تعذر تحميل البيانات"))); }
+    };
     const startEdit = (raw) => {
         const node = normNode(raw); if (!node) return;
         setSelected(node);
@@ -376,6 +395,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                             {node.active === false && (
                                 <span className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-2 py-0.5 text-xs font-arabic font-bold shrink-0">{tr("معطّل")}</span>
                             )}
+                            <button type="button" onClick={() => showDetail(node)} data-testid={`location-detail-${node.id}`} className={ghostCls}>{tr("عرض")}</button>
                             <button type="button" onClick={() => startEdit(node)} data-testid={`location-edit-${node.id}`} className={ghostCls}>{tr("تعديل")}</button>
                             <button type="button" onClick={() => toggleActive(node)} disabled={busy} data-testid={`location-toggle-${node.id}`} className={`${ghostCls} ${node.active === false ? "text-[var(--success)]" : "text-[var(--danger)]"}`}>
                                 {node.active === false ? tr("تفعيل") : tr("تعطيل")}
@@ -384,6 +404,18 @@ export default function LocationsPanel({ country: adminCountry }) {
                     ))}
                 </div>
             </div>
+
+            {nodeDetail && (
+                <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]" data-testid="location-node-detail">
+                    <p className="font-arabic font-bold text-sm text-[var(--text)]">
+                        {lang === "ar" ? nodeDetail.name_ar : (nodeDetail.name_en || nodeDetail.name_ar)}
+                        {" · "}{levelLabel(nodeDetail.level)}
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)] font-mono" dir="ltr">
+                        {nodeDetail.path_ids.join(" / ") || nodeDetail.id}
+                    </p>
+                </div>
+            )}
 
             {form && (
                 <div className="bg-[var(--surface)] rounded-2xl p-4 border-2 border-[var(--primary)]/40" data-testid="locations-form">

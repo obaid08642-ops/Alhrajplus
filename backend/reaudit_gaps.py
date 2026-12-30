@@ -27,8 +27,10 @@ import io
 import math
 import re
 import statistics
-import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+
+from defusedxml import ElementTree as SafeET
+from defusedxml.common import DefusedXmlException
 from urllib.parse import quote
 
 # ---------------------------------------------------------------- utils
@@ -237,11 +239,15 @@ def parse_bulk_feed(*, csv_text=None, xml_text=None, rows=None):
     else:
         if len(xml_text) > 2_000_000:
             raise ValueError("xml: الملف أكبر من الحد المسموح")
-        if "<!DOCTYPE" in xml_text or "<!ENTITY" in xml_text:
+        # Defence in depth: reject DTD/entity declarations outright
+        # (case-insensitive, incl. parameter entities), then parse
+        # with defusedxml, which forbids entities/DTD/external refs
+        # even if a declaration slips past the textual check.
+        if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_text, re.IGNORECASE):
             raise ValueError("xml: تعريفات الكيانات غير مسموحة")
         try:
-            root = ET.fromstring(xml_text)
-        except ET.ParseError:
+            root = SafeET.fromstring(xml_text)
+        except (SafeET.ParseError, DefusedXmlException):
             raise ValueError("xml: صيغة غير صالحة")
         parsed = []
         for item in root.iter("listing"):

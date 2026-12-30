@@ -8,7 +8,7 @@ import { Plus, ChevronDown, Flame, Gavel, Clapperboard, MapPinned } from "lucide
 import { CategoryIcon } from "@/components/ui";
 import ListingCard from "@/components/listings/ListingCard";
 import PriceDisplay from "@/components/listings/PriceDisplay";
-import { StoryStrip, TrendingSection, RecommendedSection, RecentSection } from "@/components/discovery/HomeDiscovery";
+import { StoryStrip, TrendingSection, RecommendedSection, RecentSection, LatestSection } from "@/components/discovery/HomeDiscovery";
 import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from "@/lib/imageOptimizer";
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
 import { PageSEO } from "@/components/SEO";
@@ -216,6 +216,7 @@ export default function HomePage() {
             <TrendingSection />
             <RecommendedSection />
             <RecentSection />
+            <LatestSection />
             {safeLoadError && !safeLoading ? (
                 <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-load-error">
                     <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-[20px] p-6 text-center">

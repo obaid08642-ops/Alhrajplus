@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo, useLayoutEffect } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useI18n } from "../I18nContext";
-import { View, Text, FlatList, TextInput, TouchableOpacity, Image, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated } from "react-native";
+import { View, Text, FlatList, TextInput, TouchableOpacity, Image, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated, Share } from "react-native";
 
 // FlatList perf defaults — defined once at module scope (same values as
 // MoreScreens/OtherScreens FLAT_PERF).
@@ -552,10 +552,10 @@ const s = makeStyles(palette);
                 <TouchableOpacity onPress={() => goNav(nav, "CallHistory")} style={{ padding: 8 }} hitSlop={8} testID="chat-call-history-btn" accessibilityLabel={t("سجل المكالمات الصوتية")} accessibilityRole="button">
                     <Phone size={20} color={palette.primary} />
                 </TouchableOpacity>
-                <TouchableOpacity style={s.searchPillBtn} accessibilityRole="button">
+                <View style={s.searchPillBtn}>
                     <Search size={15} color={palette.textMuted} />
                     <TextInput value={search} onChangeText={(v) => setSearch(textOf(v, 2000))} placeholder={t("ابحث عن محادثة...")} placeholderTextColor={palette.textMuted} style={s.searchInput} maxLength={2000} />
-                </TouchableOpacity>
+                </View>
             </View>
             {globalSearch && search.trim().length >= 2 ? <FlatList data={globalSearch.results} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-global-search-results" contentContainerStyle={{ paddingBottom: 130 }} ListHeaderComponent={<Text style={{ padding: 14, fontWeight: "800", color: palette.textMuted, fontSize: 12 }}>{t("نتائج البحث")}</Text>} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا نتائج")}</Text>} ListFooterComponent={globalSearch.nextCursor ? <TouchableOpacity testID="chat-global-search-more" onPress={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)} style={{ padding: 14, minHeight: 44, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: palette.primary, fontWeight: "800" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({ item: m }) => { const c = convos.find(x => x.id === (m.conversation_id || m.convo_id)); const otherId = c ? c.other_id : idOf(m.other_id); const otherName = c ? c.other_name : textOf(m.other_name, 120); return <TouchableOpacity disabled={!otherId} testID={`global-search-msg-${m.id}`} onPress={() => otherId && openThread({ id: otherId, name: otherName, avatar: c ? c.other_avatar : null, verified: c ? c.other_verified : false }, c ? c.id : (m.conversation_id || m.convo_id))} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: otherId ? 1 : 0.6 }} accessibilityRole="button"><Search size={16} color={palette.textMuted} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 11 }}>{otherName || ""}</Text></View></TouchableOpacity>; }} /> : starred !== null ? <FlatList data={starred} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified }, c.id)} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: c ? 1 : 0.6 }} accessibilityRole="button"><Star size={16} color={palette.warning} fill={palette.warning} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos && convos.length === 0 ? <View testID="chat-list-skeleton" style={{ padding: 14 }}><Skeleton variant="list" lines={6} /></View>
             : convosError && convos.length === 0 ? <View testID="chat-list-error" style={{ padding: 14 }}>
@@ -2079,8 +2079,8 @@ const s = makeStyles(palette);
                             <Forward size={18} color={palette.text} /><Text style={s.lpText}>{t("إعادة توجيه")}</Text>
                         </TouchableOpacity>
                         {(longPressMsg.text) ? <TouchableOpacity onPress={async () => {
-                            try { const Clip = require("@react-native-clipboard/clipboard").default; Clip.setString(longPressMsg.text); }
-                            catch { /* clipboard module not installed — silently skip */ }
+                            try { await Share.share({ message: longPressMsg.text }); }
+                            catch { /* share sheet dismissed */ }
                             setLongPressMsg(null);
                         }} style={s.lpRow} testID="msg-action-copy" accessibilityRole="button">
                             <Copy size={18} color={palette.text} /><Text style={s.lpText}>{t("نسخ النص")}</Text>

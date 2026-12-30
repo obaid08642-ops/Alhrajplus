@@ -6,7 +6,7 @@
 // room; (5) my-listings + seller detail read separate
 // rejection code/note with moderation_reason fallback;
 // (6) proactive evaluateFraud on high publish velocity,
-// human queue only, fail-safe; (7) chat-appeals resolve alias.
+// human queue only, fail-safe; (7) chat-appeals decide (resolve alias deleted final-routes).
 // Real SQLite + every real migration + D1/DO shims, production
 // handlers. (Item 3, FraudPanel lift_ban, is covered by the
 // frontend contract test.)
@@ -307,7 +307,7 @@ test('S08-C 5: my-listings + seller detail read separate rejection code/note wit
   assert.equal(pub.status, 404);
 });
 
-test('S08-C 4+7: allowlist spends once exact-text on edit (resolve alias), forward, auction room', async () => {
+test('S08-C 4+7: allowlist spends once exact-text on edit, forward, auction room', async () => {
   const sendClean = async (cmid, text) => {
     const res = await chat(env, '/api/chat/send', H.buyer, {
       receiver_id: 'seller-eg', listing_id: 'l1',
@@ -321,13 +321,13 @@ test('S08-C 4+7: allowlist spends once exact-text on edit (resolve alias), forwa
       { block_event_id: eventId });
     assert.equal(appeal.status, 200, JSON.stringify(appeal.body));
     const decide = await admin(env,
-      `/api/admin/chat-appeals/${eventId}/${viaResolve ? 'resolve' : 'decide'}`,
+      `/api/admin/chat-appeals/${eventId}/decide`,
       H.admin, { decision: 'approve', note: 'خطأ إيجابي موثق' });
     assert.equal(decide.status, 200, JSON.stringify(decide.body));
     assert.equal(decide.body.allowlist.max_uses, 1);
   };
 
-  // --- edit path (admin decides via the resolve alias, item 7)
+  // --- edit path (admin decides via decide, item 7)
   const own = await sendClean('cm-s08c-clean1', 'هل الإعلان متاح؟');
   const t1 = 'كلمني على 01012345678 ضروري';
   const blockedSend = await chat(env, '/api/chat/send', H.buyer, {

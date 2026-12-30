@@ -72,8 +72,8 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
                 await unhide();
                 toast.success(tr("إظهار الإعلان"));
             } else {
-                await api.post(`/hidden-listings/${encodeURIComponent(listingId)}`);
-                setHidden(true);
+                const { data } = await api.post(`/hidden-listings/${encodeURIComponent(listingId)}/toggle`);
+                setHidden(data?.hidden !== false);
                 if (typeof onHidden === "function") onHidden();
                 toast.success(tr("تم إخفاء الإعلان"), {
                     description: tr("لن يظهر هذا الإعلان في نتائجك بعد الآن"),

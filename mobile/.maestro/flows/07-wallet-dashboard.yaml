@@ -1,15 +1,15 @@
 appId: com.harajplus.app
 ---
-# Wallet (coins only) + seller dashboard + reports/viewings/adjacent/trust/guides
+# Earned coins (no wallet) + seller dashboard + reports/viewings/adjacent/trust/guides
 # tags: auth
 - runFlow: ../subflows/login.yaml
-- openLink: shaary://wallet
+- openLink: shaary://coins
 - extendedWaitUntil:
     visible:
       id: "coins-balance"
     timeout: 60000
 - assertVisible:
-    id: "coins-wallet-card"
+    id: "coins-balance-card"
 - scroll
 - takeScreenshot: wallet
 - openLink: shaary://seller-dashboard

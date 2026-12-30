@@ -191,6 +191,9 @@ export default function PublicReplies({ listing }) {
         catch (err) { toast.error(errText(err, tr("تعذر تحميل الأسئلة"))); }
         finally { actBusyRef.current = false; }
     };
+    const isStaff = user?.role === "admin" || user?.role === "moderator";
+    const moderate = (q, decision) => act(q, (id) =>
+        api.post(`/listing-questions/${id}/moderate`, { decision }));
     const hide = (q) => act(q, (id) => api.post(`/listing-questions/${id}/hide`));
     const unhide = (q) => act(q, (id) => api.post(`/listing-questions/${id}/unhide`));
     const remove = (q) => act(q, (id) => api.delete(`/listing-questions/${id}`));
@@ -301,6 +304,18 @@ export default function PublicReplies({ listing }) {
                                     )}
                                     {!isSeller && q.answer?.status === "approved" && (
                                         <button type="button" onClick={() => report(q, "answer")} className={actionBtn}><Flag className="w-3.5 h-3.5" /> {tr("إبلاغ")}</button>
+                                    )}
+                                    {isStaff && q.status === "pending" && (
+                                        <>
+                                            <button type="button" onClick={() => moderate(q, "approve")} className={actionBtn}>{tr("اعتماد")}</button>
+                                            <button type="button" onClick={() => moderate(q, "reject")} className={`${actionBtn} hover:text-[var(--danger)]`}>{tr("رفض")}</button>
+                                        </>
+                                    )}
+                                    {isStaff && q.status === "approved" && (
+                                        <button type="button" onClick={() => moderate(q, "hide")} className={actionBtn}><EyeOff className="w-3.5 h-3.5" /> {tr("إخفاء")}</button>
+                                    )}
+                                    {isStaff && q.status === "hidden" && (
+                                        <button type="button" onClick={() => moderate(q, "unhide")} className={actionBtn}><Eye className="w-3.5 h-3.5" /> {tr("إظهار")}</button>
                                     )}
                                 </div>
                             )}

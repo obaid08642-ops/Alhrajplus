@@ -10,6 +10,7 @@ import LocationPicker from "@/components/LocationPicker";
 import { selectionToIds, selectionNames } from "@/lib/locationSelection";
 import { SupportTicketThread } from "@/components/account/AccountPanels";
 import { WantedMatches } from "@/components/NovelBits";
+import useFocusOnMount from "@/hooks/useFocusOnMount";
 
 const MAX_ROWS = 200;
 
@@ -122,6 +123,7 @@ export default function WorkflowPage({ kind = "buy" }) {
   const [openTicket, setOpenTicket] = useState(null);
   useEffect(() => { if (deepTicketId) setOpenTicket(deepTicketId); }, [deepTicketId]);
   const [respondRow, setRespondRow] = useState(null);
+  const respondRef = useFocusOnMount(Boolean(respondRow));
   const [respondText, setRespondText] = useState("");
   const [categories, setCategories] = useState([]);
   useEffect(() => {
@@ -216,7 +218,7 @@ export default function WorkflowPage({ kind = "buy" }) {
     {respondRow && <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)] p-3" role="dialog" aria-modal="true" aria-label={t("اكتب ردك للبائع أو المشتري")}>
       <form onSubmit={submitRespond} className="w-full max-w-md rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
         <label htmlFor="workflow-respond-text" className="font-arabic font-bold text-[var(--text)]">{t("اكتب ردك للبائع أو المشتري")}</label>
-        <textarea id="workflow-respond-text" autoFocus required maxLength={2000} value={respondText} onChange={e => setRespondText(e.target.value)} className="field min-h-28 w-full" data-testid="workflow-respond-input" />
+        <textarea id="workflow-respond-text" ref={respondRef} required maxLength={2000} value={respondText} onChange={e => setRespondText(e.target.value)} className="field min-h-28 w-full" data-testid="workflow-respond-input" />
         <div className="flex gap-2">
           <button type="submit" disabled={!respondText.trim()} className="flex-1 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2.5 font-arabic font-bold disabled:opacity-50" data-testid="workflow-respond-send">{t("إرسال")}</button>
           <button type="button" onClick={() => setRespondRow(null)} className="flex-1 rounded-xl border border-[var(--border)] px-4 py-2.5 font-arabic font-bold text-[var(--text)]">{t("إلغاء")}</button>

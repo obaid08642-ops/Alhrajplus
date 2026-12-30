@@ -8,9 +8,7 @@
 //   GET /api/users/me/seriousness, POST /api/users/me/seriousness/appeals,
 //   GET /api/sellers/{id}/seriousness, POST /api/listings/risk-preview,
 //   GET /api/locations/admin/overview, GET|POST /api/locations/admin/nodes,
-//   PATCH|DELETE /api/locations/admin/nodes/{id},
-//   POST /api/locations/admin/import-seed, POST /api/locations/admin/import,
-//   GET /api/locations/cache/stats.
+//   PATCH|DELETE /api/locations/admin/nodes/{id}.
 // Contracts mirror backend/server.py + backend/locations.py (shapes,
 // status codes, Arabic detail strings where the legacy API sends them).
 //
@@ -67,9 +65,6 @@ export const GAP_ROUTES = [
   'POST /api/locations/admin/nodes',
   'PATCH /api/locations/admin/nodes/{loc_id}',
   'DELETE /api/locations/admin/nodes/{loc_id}',
-  'POST /api/locations/admin/import-seed',
-  'POST /api/locations/admin/import',
-  'GET /api/locations/cache/stats',
 ] as const;
 
 type Row = Record<string, unknown>;
@@ -1429,11 +1424,6 @@ async function locationsAdmin(
   const dbFor = (cc: string): D1Database =>
     dbForCountry(env, cc) ?? actor.db;
 
-  if (sub === 'cache/stats') {
-    // Workers has no in-isolate location cache to report; honest zeros
-    // with the legacy shape instead of invented entries.
-    return jsonNoStore({ entries: 0, max: 0, ttl_seconds: 60 });
-  }
   if (sub === 'overview') {
     const out: Row = {};
     for (const cc of COUNTRIES) {
@@ -1453,20 +1443,6 @@ async function locationsAdmin(
       out[cc] = { total, levels, inactive, needs_parent: needsParent };
     }
     return jsonNoStore(out);
-  }
-  if (sub === 'import-seed' || sub === 'import') {
-    // Seed/GeoNames bulk import is an owner data operation with no
-    // bundled dataset in the Worker; refuse honestly instead of
-    // pretending rows were imported. Node CRUD above is the live path.
-    const cc = (url.searchParams.get('country') ?? '').trim().toUpperCase();
-    if (sub === 'import' && !isSupportedCountry(cc)) {
-      return err(422, 'unsupported_country', 'unsupported country');
-    }
-    if (cc && !isSupportedCountry(cc)) {
-      return err(422, 'unsupported_country', 'unsupported country');
-    }
-    return err(501, 'import_not_available',
-      'location bulk import is not available in the Workers deployment');
   }
   if (sub !== 'nodes' && sub !== 'node') return err(404, 'not_found');
 
@@ -1869,12 +1845,8 @@ export async function handleGapRoute(
       if (!id) return err(422, 'invalid_listing_id', 'معرّف إعلان غير صالح');
       return await watches(request, env, url, id);
     }
-    if (path === '/api/locations/cache/stats') {
-      if (method !== 'GET') return methodNotAllowed(['GET']);
-      return await locationsAdmin(request, env, url, 'cache/stats', null);
-    }
     const adminMatch = path.match(
-      /^\/api\/locations\/admin\/(overview|nodes|import-seed|import)(?:\/([^/]+))?$/);
+      /^\/api\/locations\/admin\/(overview|nodes)(?:\/([^/]+))?$/);
     if (adminMatch) {
       const sub = adminMatch[1] ?? '';
       const locId = adminMatch[2]
@@ -1885,9 +1857,6 @@ export async function handleGapRoute(
       }
       if (sub === 'nodes' && locId && !['PATCH', 'DELETE'].includes(method)) {
         return methodNotAllowed(['PATCH', 'DELETE']);
-      }
-      if ((sub === 'import-seed' || sub === 'import') && method !== 'POST') {
-        return methodNotAllowed(['POST']);
       }
       return await locationsAdmin(
         request, env, url, locId ? 'node' : sub, locId);

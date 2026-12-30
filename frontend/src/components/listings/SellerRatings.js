@@ -138,6 +138,19 @@ export default function SellerRatings({ listing }) {
         }
     };
 
+    const isStaff = user?.role === "admin" || user?.role === "moderator";
+    const moderate = async (rating, decision) => {
+        const rid = ratingIdOf(rating?.id);
+        if (!rid || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        try {
+            await api.post(`/seller-ratings/${encodeURIComponent(rid)}/moderate`, { decision });
+            await load();
+        } catch (e) {
+            toast.error(errText(e, tr("تعذر تنفيذ الإجراء")));
+        } finally { busyRef.current = false; setBusy(false); }
+    };
+
     const loadMore = () => {
         if (moreBusy) return;
         setMoreBusy(true);
@@ -258,6 +271,18 @@ export default function SellerRatings({ listing }) {
                                 <p className="mt-1 text-sm text-[var(--text)] font-arabic-body">
                                     {r.body}
                                 </p>
+                            )}
+                            {isStaff && (
+                                <div className="mt-2 flex gap-2">
+                                    <button type="button" disabled={busy} onClick={() => moderate(r, "hide")}
+                                        className="min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--text-muted)] hover:text-[var(--danger)]">
+                                        {tr("إخفاء")}
+                                    </button>
+                                    <button type="button" disabled={busy} onClick={() => moderate(r, "restore")}
+                                        className="min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--text-muted)] hover:text-[var(--primary-text)]">
+                                        {tr("إظهار")}
+                                    </button>
+                                </div>
                             )}
                         </div>
                     ))}

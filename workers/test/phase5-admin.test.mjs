@@ -266,8 +266,8 @@ test('listings/reports/questions moderation + bulk-delete confirm + demo cleanup
   assert.equal((await call(db, '/api/admin/listing-questions/q1/approve', {
     method: 'POST', tok: mod, body: {},
   })).status, 200);
-  assert.equal((await call(db, '/api/admin/reports/r1/close', {
-    method: 'POST', tok: mod, body: { reason: 'handled' },
+  assert.equal((await call(db, '/api/admin/reports/r1/status', {
+    method: 'POST', tok: mod, body: { status: 'actioned', reason: 'handled' },
   })).json.status, 'actioned');
   const bulkPreview = await call(db, '/api/admin/listings/bulk-delete', {
     method: 'POST', tok: mod, body: { ids: ['l-real'], reason: 'spam wave' },
@@ -379,15 +379,15 @@ test('data-integrity: dry-run default, confirm to apply, rollback restores', asy
   const admin = await adminTok();
   const check = await call(db, '/api/admin/data-integrity', { tok: admin });
   assert.equal(check.json.findings.expired_active_listings, 1);
-  const dry = await call(db, '/api/admin/data-integrity/fix', {
+  const dry = await call(db, '/api/admin/data-integrity/repair', {
     method: 'POST', tok: admin, body: {},
   });
   assert.equal(dry.json.dry_run, true);
   assert.equal(db.prepare("SELECT status FROM listings WHERE id='l-expired'").get().status, 'active');
-  assert.equal((await call(db, '/api/admin/data-integrity/fix', {
+  assert.equal((await call(db, '/api/admin/data-integrity/repair', {
     method: 'POST', tok: admin, body: { dry_run: false },
   })).status, 400); // confirm required
-  const applied = await call(db, '/api/admin/data-integrity/fix', {
+  const applied = await call(db, '/api/admin/data-integrity/repair', {
     method: 'POST', tok: admin, body: { dry_run: false, confirm: true, reason: 'cleanup' },
   });
   assert.equal(applied.json.applied.expired_ids.length, 1);

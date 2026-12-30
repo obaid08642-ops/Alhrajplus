@@ -23,6 +23,7 @@ import { phoneChannelRefusal, PHONE_PROOF_KEY, PHONE_TELEGRAM_UNAVAILABLE_KEY, P
 const MyTrustDataPanel = lazy(() => import("@/components/account/MyTrustDataPanel"));
 import { VoiceCallHistoryPanel, StorefrontSettingsForm, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
 import SessionUnknownCard from "@/components/account/SessionUnknownCard";
+import useFocusOnMount from "@/hooks/useFocusOnMount";
 import { formatAuthError } from "@/lib/authErrors";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 import { Skeleton } from "@/components/ui";
@@ -574,6 +575,7 @@ function PhoneEditor(props) {
     const [error, setError] = useState("");
     const [channelInfo, setChannelInfo] = useState(null);
     const [cooldown, setCooldown] = useState(0);
+    const phoneRef = useFocusOnMount(editing);
     useEffect(() => {
         if (!cooldown) return undefined;
         const t = setInterval(() => setCooldown((v) => Math.max(0, v - 1)), 1000);
@@ -629,7 +631,7 @@ function PhoneEditor(props) {
             </p>
             <div className="flex items-center gap-2">
                 <span className="text-sm font-bold font-latin shrink-0 text-[var(--text-muted)]">{user.country_code === "EG" ? "+20" : user.country_code === "AE" ? "+971" : user.country_code === "KW" ? "+965" : user.country_code === "QA" ? "+974" : user.country_code === "BH" ? "+973" : user.country_code === "OM" ? "+968" : user.country_code === "SA" ? "+966" : ""}</span>
-                <input aria-label={tr("رقم الجوال")} data-testid="profile-phone-input" type="tel" inputMode="numeric" value={safePhoneValue} onChange={(e) => setPhone(safeStr(e.target.value, 20).replace(/[^\d+]/g, ""))} placeholder="5xxxxxxxx" disabled={safeStage === "confirm" || safeBusy} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider disabled:opacity-60" autoFocus />
+                <input aria-label={tr("رقم الجوال")} data-testid="profile-phone-input" type="tel" inputMode="numeric" value={safePhoneValue} onChange={(e) => setPhone(safeStr(e.target.value, 20).replace(/[^\d+]/g, ""))} placeholder="5xxxxxxxx" disabled={safeStage === "confirm" || safeBusy} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider disabled:opacity-60" ref={phoneRef} />
                 {safeStage === "entry" && <button data-testid="profile-phone-start" onClick={start} disabled={safeBusy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("إرسال الرمز")}</button>}
             </div>
             {safeStage === "confirm" && channel === "telegram_contact" && <p data-testid="phone-telegram-pending" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_TELEGRAM_PENDING_KEY)}</p>}

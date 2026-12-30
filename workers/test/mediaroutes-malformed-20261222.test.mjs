@@ -124,7 +124,7 @@ async function harness(extra = [], envPatch = {}, bucketPatch = {}) {
   return { call, binds, deletes };
 }
 
-test('valid intent/complete/read/delete/storage/cloudinary/cleanup/og flows', async () => {
+test('valid intent/complete/read/delete/storage/cleanup/og flows', async () => {
   const { call } = await harness();
   const intent = await call('POST', '/api/media/upload/intent', intentBody());
   assert.equal(intent.status, 201);
@@ -133,8 +133,9 @@ test('valid intent/complete/read/delete/storage/cloudinary/cleanup/og flows', as
   assert.equal((await call('GET', '/api/media/m-1', undefined, { guest: true })).status, 200);
   assert.equal((await call('DELETE', '/api/media/m-1')).body.freed_bytes, 258000);
   assert.equal((await call('GET', '/api/media/storage/status')).body.usage.ready_objects, 3);
-  assert.equal((await call('GET', '/api/cloudinary/signature')).body.folder,
-    'eg/media/listing/u-eg');
+  // final-routes: legacy cloudinary signature route deleted.
+  assert.ok([404, null].includes(
+    (await call('GET', '/api/cloudinary/signature')).status));
   const scan = await call('POST', '/api/admin/media-cleanup/scan?country=EG', {},
     { admin: true });
   assert.deepEqual(scan.body.orphan_keys, ['eg/media/listing/u-eg/orphan-1-main.webp']);
@@ -271,16 +272,15 @@ test('read/delete: garbage rows, foreign keys, huge/traversal ids, fake delete',
   assert.equal((await noDelete.call('DELETE', '/api/media/m-1')).status, 500);
 });
 
-test('storage/cloudinary garbage never fabricated', async () => {
+test('storage garbage never fabricated; cloudinary route gone', async () => {
   const usage = await harness([{ m: 'COUNT(*) AS objects',
     first: { objects: '3', bytes: 10n } }]);
   assert.equal((await usage.call('GET', '/api/media/storage/status')).status, 500);
   const { call } = await harness();
-  assert.equal((await call('GET',
-    '/api/cloudinary/signature?scope=listing&scope=chat')).status, 400);
-  assert.equal((await call('GET', '/api/cloudinary/signature?country=SA')).status, 409);
-  const badEnv = await harness([], { CLOUDINARY_CLOUD_NAME: ' demo cloud ' });
-  assert.equal((await badEnv.call('GET', '/api/cloudinary/signature')).status, 503);
+  assert.ok([404, null].includes((await call('GET',
+    '/api/cloudinary/signature?scope=listing&scope=chat')).status));
+  assert.ok([404, null].includes(
+    (await call('GET', '/api/cloudinary/signature?country=SA')).status));
 });
 
 test('cleanup: malformed body, aliases, foreign keys, confirm, log strictness', async () => {

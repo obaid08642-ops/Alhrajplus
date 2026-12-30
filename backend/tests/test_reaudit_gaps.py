@@ -61,6 +61,18 @@ def test_bulk_csv_xml_preview_and_duplicates():
     assert rg.bulk_preview(xml_rows)["valid"] == 1
     with pytest.raises(ValueError):
         rg.parse_bulk_feed(xml_text="<!DOCTYPE x [<!ENTITY e 'v'>]><feed/>")
+    # XXE / entity-expansion variants must all fail closed, whatever
+    # the casing or spacing (defusedxml backs the textual reject).
+    for hostile in (
+            "<!doctype x [<!entity e SYSTEM 'file:///etc/passwd'>]>"
+            "<feed><listing><title>&e;</title></listing></feed>",
+            "<!DOCTYPE x [<!ENTITY % p '<!ENTITY e \"v\">'> %p;]>"
+            "<feed/>",
+            "<! DOCTYPE x [<! ENTITY e 'v'>]><feed/>",
+            "<?xml version='1.0'?><!DOCTYPE lolz [<!ENTITY lol 'lol'>"
+            "<!ENTITY lol2 '&lol;&lol;&lol;'>]><feed>&lol2;</feed>"):
+        with pytest.raises(ValueError):
+            rg.parse_bulk_feed(xml_text=hostile)
     with pytest.raises(ValueError):
         rg.parse_bulk_feed(csv_text="a,b", rows=[])
 

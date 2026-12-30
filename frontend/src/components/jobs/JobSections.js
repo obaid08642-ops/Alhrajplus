@@ -26,6 +26,7 @@ export const APPLICATION_STATUS = {
     viewed: { label: "تم الاطّلاع", cls: "bg-[var(--primary-tint-bg)] text-[var(--primary-text)] bg-[var(--primary)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
     shortlisted: { label: "القائمة المختصرة", cls: "bg-[var(--warning-bg)] text-[var(--warning)] bg-[var(--warning)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
     rejected: { label: "غير مختار", cls: "bg-[var(--danger-bg)] text-[var(--danger)] bg-[var(--danger)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
+    withdrawn: { label: "مسحوب", cls: "bg-[var(--surface-elevated)] text-[var(--text-muted)]" }, // i18n-data: source key rendered via tr()/t() or test fixture
     hired: { label: "تم القبول", cls: "bg-[var(--success-bg)] text-[var(--success)] bg-[var(--success)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
 };
 

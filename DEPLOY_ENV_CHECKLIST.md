@@ -17,6 +17,7 @@
 | `CORS_ORIGINS` | origins المسموحة | production |
 | `REDIS_URL` | cache/PubSub/rate-limit المستقبلي | multi-instance production |
 | `CRON_SECRET` | حماية endpoints المجدولة | jobs/notifications |
+| `FRAUD_LINKAGE_HASH_KEY` | مفتاح HMAC لمقارنات ربط الحسابات (هاتف/بريد) في مكافحة الاحتيال؛ اختياري — بدونه يُستخدم مفتاح مؤقت داخل العملية ولا تُخزَّن الهاشات | admin fraud linkage |
 
 ## Media and communication
 

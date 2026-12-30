@@ -140,6 +140,10 @@ const KNOWN_501 = new Set([
   'PATCH /api/locations/admin/nodes/{loc_id}',
   'DELETE /api/locations/admin/nodes/{loc_id}',
   'POST /api/locations/admin/import-seed', 'POST /api/locations/admin/import',
+  // final-routes: deliberately deleted alias/stub routes in the
+  // historical 611 contract; unhandled dispatch answers 501.
+  'POST /api/media/upload', 'POST /api/admin/data-integrity/fix',
+  'POST /api/admin/reports/{rid}/close',
 ]);
 // Generic not_found on probe params: SEO param-shaped routes (numeric
 // sitemap page / real city+guide+static slugs 404 honestly on
@@ -169,6 +173,9 @@ const KNOWN_GENERIC_404 = new Set([
   // S24/U-064: debug endpoints deliberately removed from Workers;
   // the 611-route contract snapshot is historical Python truth.
   'GET /api/debug/db-check', 'GET /api/debug/listings-raw',
+  // final-routes: deliberately deleted routes (404).
+  'POST /api/auth/google', 'GET /api/cloudinary/signature',
+  'GET /api/locations/countries',
 ]);
 
 test('all 611 contract routes: no 500, guest never 2xx on admin, gaps allowlisted', async () => {

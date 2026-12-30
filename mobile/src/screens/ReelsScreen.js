@@ -509,7 +509,7 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
   };
   const onBlockSeller = async () => {
     if (!sellerId) return;
-    if (!user) { navigateOf(nav, "Login", { returnTo: "Reels" }); return; }
+    if (!user) { navigateOf(nav, "Login", { returnTo: "Main", returnParams: { screen: "ReelsTab" } }); return; }
     try {
       await api.post(`/blocks/${encodeURIComponent(sellerId)}`);
       Alert.alert(t("تم حظر البائع"));
@@ -552,7 +552,7 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
                         <Eye size={22} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{viewCount}</Text>
                     </View>
-                    <TouchableOpacity onPress={() => user ? setReportOpen((v) => !v) : navigateOf(nav, "Login", { returnTo: "Reels" })} accessibilityRole="button" accessibilityLabel={t("إبلاغ")} style={styles.sideBtn} testID={`reel-report-${itemId}`}>
+                    <TouchableOpacity onPress={() => user ? setReportOpen((v) => !v) : navigateOf(nav, "Login", { returnTo: "Main", returnParams: { screen: "ReelsTab" } })} accessibilityRole="button" accessibilityLabel={t("إبلاغ")} style={styles.sideBtn} testID={`reel-report-${itemId}`}>
                         <Flag size={22} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{t("إبلاغ")}</Text>
                     </TouchableOpacity>

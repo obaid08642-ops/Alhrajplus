@@ -95,9 +95,9 @@ const call = (db, path, init) =>
   handleRequest(new Request(`https://api.invalid${path}`, init), envWith(db));
 const body = async (res) => JSON.parse(await res.text());
 
-test('route inventory is the 25 gap routes', () => {
-  assert.equal(GAP_ROUTES.length, 25);
-  assert.equal(new Set(GAP_ROUTES).size, 25);
+test('route inventory is the 22 gap routes (3 stubs deleted final-routes)', () => {
+  assert.equal(GAP_ROUTES.length, 22);
+  assert.equal(new Set(GAP_ROUTES).size, 22);
 });
 
 test('PUT /users/me: city, show_phone, language, country isolation', async () => {
@@ -313,11 +313,12 @@ test('locations admin: admin-only CRUD, overview, honest import refusal', async 
   res = await call(db, `/api/locations/admin/nodes/${id}`,
     { method: 'DELETE', headers: admin });
   assert.equal(res.status, 409);
+  // final-routes: import/import-seed/cache-stats stubs deleted.
   res = await call(db, '/api/locations/admin/import-seed?country=EG',
     { method: 'POST', headers: admin, body: '{}' });
-  assert.equal(res.status, 501);
+  assert.ok([404, 501].includes(res.status), `status ${res.status}`);
   res = await call(db, '/api/locations/cache/stats', { headers: admin });
-  assert.equal(res.status, 200);
+  assert.ok([404, 501].includes(res.status), `status ${res.status}`);
   res = await call(db, '/api/locations/admin/nodes?country=XX', { headers: admin });
   assert.equal(res.status, 422);
 });

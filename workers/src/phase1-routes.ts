@@ -1969,62 +1969,7 @@ async function handleAccountToken(request: Request, env: Env,
     if (!userId) return tokenStateError('consumed');
     return scheduleDeletion(env, user);
   }
-  // email-change/confirm: the token was mailed to the NEW address;
-  // the pending address lives in profile_json until confirmed.
-  const st = await authTokenState(env, body.token, 'email_change');
-  if (st.state !== 'pending' || !st.userId) {
-    return tokenStateError(st.state);
-  }
-  const raw = firstRow(await db.prepare(
-    'SELECT id, email, profile_json FROM users WHERE id = ? AND deleted_at IS NULL',
-  ).bind(st.userId).first());
-  if (!raw || raw.id !== st.userId) {
-    return errorJson(409, 'account_not_active', 'account_not_active');
-  }
-  let profile: Row = {};
-  try {
-    const parsed: unknown = JSON.parse(
-      typeof raw.profile_json === 'string' ? raw.profile_json : '{}');
-    if (isRow(parsed)) profile = parsed;
-  } catch { profile = {}; }
-  const newEmail = normalizeEmail(profile.pending_email);
-  if (!newEmail) return tokenStateError('invalid');
-  const clash = firstRow(await db.prepare(
-    'SELECT id FROM users WHERE email = ? AND deleted_at IS NULL AND id <> ?',
-  ).bind(newEmail, st.userId).first());
-  if (clash) return errorJson(409, 'email_already_registered',
-    'email_already_registered');
-  const userId = await consumeAuthToken(env, body.token, 'email_change');
-  if (!userId) return tokenStateError('consumed');
-  const oldEmail = normalizeEmail(raw.email);
-  delete profile.pending_email;
-  const now = Date.now();
-  requireBatch(await db.batch([
-    db.prepare(
-      'UPDATE users SET email = ?, email_verified_at = ?, profile_json = ?, updated_at = ? WHERE id = ?',
-    ).bind(newEmail, now, JSON.stringify(profile), now, userId),
-    db.prepare(
-      "UPDATE identities SET email = ? WHERE user_id = ? AND provider = 'password'",
-    ).bind(newEmail, userId),
-    db.prepare(
-      "DELETE FROM identities WHERE user_id = ? AND provider = 'email_otp'",
-    ).bind(userId),
-    db.prepare(
-      `INSERT INTO identities (id,user_id,provider,provider_subject,email,linked_at,last_used_at)
-       VALUES (?,?, 'email_otp', ?, ?, ?, ?)`,
-    ).bind(crypto.randomUUID(), userId, newEmail, newEmail, now, now),
-    // Identity anchor moved: every existing session dies; the user
-    // signs in again under the new address.
-    db.prepare(
-      'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
-    ).bind(now, userId),
-  ]), [1, -1, -1, 1, -1]);
-  if (oldEmail && oldEmail !== newEmail) {
-    await sendAuthEmail(env, oldEmail, 'Shaary',
-      'Your Shaary account email was changed. If this was not you, contact support.');
-  }
-  return jsonNoStore({ success: true, email_changed: true,
-    email: newEmail, sessions_revoked: true });
+  return errorJson(404, 'not_found', 'not_found');
 }
 
 // GET /api/auth/me/deletion-status: with ?token=<cancel_token> it
@@ -2062,52 +2007,6 @@ async function handleDeletionStatus(request: Request, env: Env,
   }
   return jsonNoStore({ requested: false, can_cancel: false,
     can_export: true, requested_at: null, cancel_until: null });
-}
-
-async function handleEmailChange(request: Request, env: Env,
-    d: SessionAccountDeps, auth: { user: UserRow }): Promise<Response> {
-  const body = await readBody(request);
-  if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
-  const newEmail = normalizeEmail(body.new_email ?? body.email);
-  if (!newEmail) return errorJson(400, 'invalid_email', 'invalid_email');
-  if (newEmail === normalizeEmail(auth.user.email)) {
-    return jsonNoStore({ success: true, already_current: true,
-      email: newEmail });
-  }
-  const reauth = await verifyReauth(env, d, auth.user, body);
-  if (reauth) return reauth;
-  const db = env.DB!;
-  const clash = firstRow(await db.prepare(
-    'SELECT id FROM users WHERE email = ? AND deleted_at IS NULL AND id <> ?',
-  ).bind(newEmail, auth.user.id).first());
-  if (clash) return errorJson(409, 'email_already_registered',
-    'email_already_registered');
-  const raw = firstRow(await db.prepare(
-    'SELECT profile_json FROM users WHERE id = ?',
-  ).bind(auth.user.id).first());
-  let profile: Row = {};
-  try {
-    const parsed: unknown = JSON.parse(
-      typeof raw?.profile_json === 'string' ? raw.profile_json : '{}');
-    if (isRow(parsed)) profile = parsed;
-  } catch { profile = {}; }
-  profile.pending_email = newEmail;
-  requireChanges(await db.prepare(
-    'UPDATE users SET profile_json = ?, updated_at = ? WHERE id = ?',
-  ).bind(JSON.stringify(profile), Date.now(), auth.user.id).run(), 1);
-  const token = await mintAuthToken(env, auth.user.id, 'email_change');
-  const sentNew = await sendAuthEmail(env, newEmail, 'Shaary',
-    authEmailLink(env, '/verify-email', token, userLanguage(auth.user),
-      safeReturnTo(body.returnTo ?? body.return_to)));
-  const oldEmail = normalizeEmail(auth.user.email);
-  const sentOld = oldEmail
-    ? await sendAuthEmail(env, oldEmail, 'Shaary',
-        'An email change was requested for your Shaary account. ' +
-        'It takes effect only after confirmation from the new address.')
-    : false;
-  return jsonNoStore({ success: true, status: 'confirmation_required',
-    pending_email: newEmail, confirmation_email_sent: sentNew,
-    notice_email_sent: sentOld });
 }
 
 async function handlePasswordChange(request: Request, env: Env,
@@ -2260,8 +2159,7 @@ async function handlePhase1Inner(
   const legacyRes = await handleLegacyAuth(request, env, path, method);
   if (legacyRes) return legacyRes;
   if (path === '/api/auth/me/cancel-deletion' ||
-      path === '/api/auth/me/delete/confirm' ||
-      path === '/api/auth/me/email-change/confirm') {
+      path === '/api/auth/me/delete/confirm') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     return handleAccountToken(request, env, path);
   }
@@ -2270,9 +2168,9 @@ async function handlePhase1Inner(
     return handleDeletionStatus(request, env, url);
   }
 
-  if (path === '/api/auth/google' || path === '/api/auth/apple/native') {
+  if (path === '/api/auth/apple/native') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    return handleNative(request, env, path.endsWith('native') ? 'apple' : 'google');
+    return handleNative(request, env, 'apple');
   }
   const socialDepsReady = deps(env);
   const social: unknown = await handleSocialAuthRequest(request,
@@ -2359,11 +2257,6 @@ async function handlePhase1Inner(
       ? handleExport(env, d, auth)
       : methodNotAllowed(['GET']);
   }
-  if (path === '/api/auth/me/email-change') {
-    return method === 'POST'
-      ? handleEmailChange(request, env, d, auth)
-      : methodNotAllowed(['POST']);
-  }
   if (path === '/api/auth/me/password') {
     return method === 'POST'
       ? handlePasswordChange(request, env, d, auth as never)
@@ -2410,7 +2303,6 @@ async function handlePhase1Inner(
     case '/api/auth/logout':
       return method === 'POST' ? send(await handleLogout(d, auth as never, now))
         : methodNotAllowed(['POST']);
-    case '/api/auth/logout-all':
     case '/api/auth/sessions/logout-all':
       return method === 'POST' ? send(await handleLogoutAll(d, auth as never, now))
         : methodNotAllowed(['POST']);

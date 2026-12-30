@@ -316,7 +316,7 @@ test('sessions rotate, reuse revokes all, list carries no hashes', async () => {
   assert.equal(after.status, 401); // theft response revoked everything
 });
 
-test('email change confirms both sides; password change; unlink last refused', async () => {
+test('email change via OTP link-contact; password change; unlink last refused', async () => {
   const db = makeDb();
   const env = envWith(db);
   const { body } = await register(env, { email: 'old@example.com' });
@@ -331,23 +331,31 @@ test('email change confirms both sides; password change; unlink last refused', a
   assert.equal(unlink.status, 409);
   assert.equal((await unlink.json()).code, 'last_login_method');
 
-  // Email change requires re-auth, then confirmation from new inbox.
-  const noReauth = await handleRequest(post('/api/auth/me/email-change',
+  // final-routes: legacy email-change token routes deleted; email
+  // change is OTP to the NEW address + link-contact (web/mobile).
+  const legacy = await handleRequest(post('/api/auth/me/email-change',
     { new_email: 'new@example.com' }, auth(token)), env);
-  assert.equal(noReauth.status, 403);
-  const change = await handleRequest(post('/api/auth/me/email-change',
-    { new_email: 'new@example.com', current_password: 'correct horse 9' },
-    auth(token)), env);
-  assert.equal(change.status, 200);
-  assert.equal((await change.json()).pending_email, 'new@example.com');
+  assert.ok([404, 501].includes(legacy.status), `status ${legacy.status}`);
+  const noCode = await handleRequest(post('/api/auth/me/link-contact',
+    { kind: 'email', email: 'new@example.com' }, auth(token)), env);
+  assert.equal(noCode.status, 400); // code required, nothing applied
   assert.equal(db.prepare('SELECT email FROM users WHERE id = ?')
-    .get(body.user.id).email, 'old@example.com'); // not yet applied
-  db.prepare("UPDATE auth_tokens SET token_hash = ? WHERE purpose = 'email_change'")
-    .run(await sha256Hex('s10-email-change-0123456789abcdef'));
-  const confirm = await handleRequest(post(
-    '/api/auth/me/email-change/confirm',
-    { token: 's10-email-change-0123456789abcdef' }), env);
-  assert.equal(confirm.status, 200);
+    .get(body.user.id).email, 'old@example.com');
+  const nowMs = Date.now();
+  const challenge = await createOtpChallenge({
+    channel: 'email', destination: 'new@example.com',
+    nowMs, purpose: 'verify_contact' });
+  db.prepare(`INSERT INTO otp_challenges
+      (id,channel,destination,code_hash,purpose,attempts,max_attempts,
+       expires_at,consumed_at,created_at)
+      VALUES (?,?,?,?,?,0,5,?,NULL,?)`)
+    .run(challenge.id, 'email', 'new@example.com', challenge.codeHash,
+      'verify_contact', challenge.expiresAtMs, nowMs);
+  const confirm = await handleRequest(post('/api/auth/me/link-contact',
+    { kind: 'email', email: 'new@example.com', code: challenge.code },
+    auth(token)), env);
+  assert.equal(confirm.status, 200,
+    JSON.stringify(await confirm.clone().json()));
   const row = db.prepare(
     'SELECT email, email_verified_at FROM users WHERE id = ?',
   ).get(body.user.id);

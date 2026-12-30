@@ -258,9 +258,33 @@ def census_routes(root: Path = ROOT) -> dict[str, dict]:
             found |= set(re.findall(r"'([A-Z]+)'", m.group(2)))
         return found
 
-    for f in sorted((root / "workers" / "src").glob("*.ts")):
+    # social-auth.mjs is the one .mjs module that owns dispatch itself
+    # (GET|POST /api/auth/{google,apple,snapchat,x}/{start,callback},
+    # called from phase1-routes.ts); every other .mjs is a core whose
+    # routes are declared in the .ts wrapper that dispatches it.
+    # Omitting it made the census report the snapchat/x callback POSTs
+    # as broken client calls although they are served.
+    census_files = sorted((root / "workers" / "src").glob("*.ts"))
+    census_files.append(root / "workers" / "src" / "social-auth.mjs")
+    for f in census_files:
         src = strip_comments(f.read_text(encoding="utf-8", errors="replace"))
         for m in LITERAL_RE.finditer(src):
+            # Only dispatch/contract contexts declare a route. A path
+            # literal used as a prefix gate (startsWith), an actor
+            # scope label (requireActor(..., '/api/chat')), a sample
+            # payload (renew_via/path:) or an owned-prefix list is not
+            # itself a served route.
+            before = src[max(0, m.start() - 160):m.start()]
+            if not re.search(
+                    r"(===|!==|\bcase\s|\broute\(|\.has\(|\bSet\(\[|"
+                    r"OWNED_EXACT|DISCOVERY_PATHS|\.includes\(|"
+                    r"pathname\s*=|path\s*===|\[\s*$|,\s*$)",
+                    before):
+                continue
+            if re.search(r"(startsWith\(|requireActor\(|actorFor\(|"
+                         r"renew_via:|MODERATOR_PREFIXES|OWNED_PREFIXES)",
+                         before):
+                continue
             add(m.group(1), f.name, methods_near(src, m.end()))
         for m in REGEX_ROUTE_RE.finditer(src):
             for path in expand_regex_path(m.group(1) + m.group(2)):
@@ -283,7 +307,6 @@ def census_routes(root: Path = ROOT) -> dict[str, dict]:
             if re.search(r"RegExp\(`\^\$\{prefix\}/\(\[\^/\]\+\)\$`\)", src):
                 suffixes.add("/{}")
             for prefix in prefixes:
-                add(prefix, f.name, set())
                 for suffix in suffixes:
                     add(prefix + suffix, f.name, set())
         if f.name == "phase5-admin.ts":
@@ -369,7 +392,11 @@ def census_routes(root: Path = ROOT) -> dict[str, dict]:
                     segs = list(base)
                     for idx in range(first, top + 1):
                         segs.append(merged.get(idx, "{}"))
-                    add("/" + "/".join(segs), f.name, set())
+                    # A bare resource gate (seg[1] === 'chat' with no
+                    # length/action constraint) is a dispatcher
+                    # prefix, not a route: /api/chat itself 404s.
+                    if merged_len or top > first:
+                        add("/" + "/".join(segs), f.name, set())
                     for vidx, values in includes_variants:
                         for value in values:
                             vsegs = list(segs)
@@ -378,15 +405,18 @@ def census_routes(root: Path = ROOT) -> dict[str, dict]:
                                 vsegs.append("{}")
                             vsegs[pos] = value
                             add("/" + "/".join(vsegs), f.name, set())
-                    # Collection + item shapes for a bare resource gate
-                    if top == first and not merged_len:
-                        add("/" + "/".join(segs + ["{}"]), f.name, set())
             if m.group(2) == "{" and m.group(3) is None:
                 if cons or length:
                     stack.append((depth, cons, length))
                 depth += 1
         # Admin kind dispatch: p.startsWith('analytics/') + includes([...])
         if admin:
+            for m in re.finditer(r"parts\[0\] === '([a-z0-9-]+)'(?:\s*&&\s*parts\.length === (\d+))?", src):
+                if m.group(2):
+                    add(f"/api/admin/{m.group(1)}" + "/{}" * (int(m.group(2)) - 1), f.name, set())
+                else:
+                    add(f"/api/admin/{m.group(1)}", f.name, set())
+                    add(f"/api/admin/{m.group(1)}/{{}}", f.name, set())
             for m in re.finditer(r"p\.startsWith\('([a-z0-9/-]+)/'\)", src):
                 window = src[m.end():m.end() + 400]
                 inc = re.search(r"\[((?:'[a-z0-9-]+',?\s*)+)\]\.includes", window)
@@ -395,11 +425,23 @@ def census_routes(root: Path = ROOT) -> dict[str, dict]:
                         add(f"/api/admin/{m.group(1)}/{kind}", f.name, set())
                 else:
                     add(f"/api/admin/{m.group(1)}/{{}}", f.name, set())
-            for m in re.finditer(r"parts\[0\] === '([a-z0-9-]+)'", src):
-                add(f"/api/admin/{m.group(1)}", f.name, set())
-                add(f"/api/admin/{m.group(1)}/{{}}", f.name, set())
     for p in ROOT_PATHS:
         routes.setdefault(p, {"methods": {"GET", "HEAD"}, "sources": {"index.ts"}})
+    # Segment-dispatch phantoms: the generic {} shape the heuristic
+    # emits for a length-constrained gate whose last segment is in
+    # fact an enumerated action literal in the dispatcher (verified
+    # per route, 2026-12-31 final-routes census). The literal sibling
+    # routes are censused separately; the generic shape 404s.
+    for phantom in (
+        "/api/barter/{}",            # only listings|matches|swap-chains
+        "/api/buy-requests/{}/{}",   # respond|matches|responses|alerts|close
+        "/api/chat/messages",        # gate; messages/{} sync + actions
+        "/api/chat/messages/{}/{}",  # delete-for-me|star|pin|report|react
+        "/api/chat/{}/{}/typing",    # real: conversations/{}/typing
+        "/api/auctions/{}/room/{}",  # room/live|messages|presence
+        "/api/voice/calls/{}/{}",    # signals|signal|respond|end
+    ):
+        routes.pop(phantom, None)
     return routes
 
 

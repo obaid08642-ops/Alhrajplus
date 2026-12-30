@@ -1,11 +1,9 @@
 // Phase 3 media routes (R2 presigned direct upload).
 //
-// Owned here: POST /api/media/upload/intent, POST /api/media/upload/complete,
-// POST /api/media/upload (legacy alias: JSON intent; multipart is refused
-// with a pointer to the presigned flow — bytes never transit the Worker),
+// Owned here: POST /api/media/upload/intent, POST /api/media/upload/complete
+// (presigned flow — bytes never transit the Worker),
 // GET /api/media/storage/status, GET|DELETE /api/media/{id},
-// GET /api/cloudinary/signature (transitional, folder forced into the
-// account-country prefix), admin media-cleanup scan/delete/log (one
+// admin media-cleanup scan/delete/log (one
 // explicitly named country per run), GET /api/og/listing/{id} (302 to the
 // ready thumbnail; OG HTML itself is Phase 7).
 //
@@ -1072,47 +1070,6 @@ async function storageStatus(request: Request, env: Env, url: URL): Promise<Resp
   return jsonNoStore(body);
 }
 
-// --- Transitional Cloudinary signature (folder forced country-scoped) -------------
-async function cloudinarySignature(request: Request, env: Env, url: URL): Promise<Response> {
-  const actor = await requireActor(request, env, 'publish', url.pathname);
-  if (!isActor(actor)) return actor.error;
-  const explicit = explicitQueryCountry(url);
-  if ('error' in explicit) return explicit.error;
-  const switched = countrySwitchError(actor, explicit.country);
-  if (switched) return switched;
-  const cloudName = env.CLOUDINARY_CLOUD_NAME;
-  const apiKey = env.CLOUDINARY_API_KEY;
-  const apiSecret = env.CLOUDINARY_API_SECRET;
-  if (typeof cloudName !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(cloudName) ||
-      typeof apiKey !== 'string' || !/^[A-Za-z0-9]{1,64}$/.test(apiKey) ||
-      typeof apiSecret !== 'string' || apiSecret.length < 8 || apiSecret.length > 256 ||
-      /[\s\u0000-\u001f\u007f]/.test(apiSecret)) {
-    return errorJson(503, 'provider_not_configured', 'provider_not_configured',
-      { provider: 'cloudinary' });
-  }
-  const scopeRaw = singleParam(url, 'scope');
-  if (scopeRaw === 'duplicate') return errorJson(400, 'scope_unsupported', 'scope_unsupported');
-  const scope = scopeRaw ?? 'listing';
-  if (!SCOPES.has(scope)) return errorJson(400, 'scope_unsupported', 'scope_unsupported');
-  const folder = `${actor.user.country_code.toLowerCase()}/media/${scope}/${actor.user.id}`;
-  const suppliedFolder = singleParam(url, 'folder');
-  if (suppliedFolder === 'duplicate' ||
-      (suppliedFolder !== null && suppliedFolder !== folder)) {
-    return errorJson(400, 'folder_country_mismatch', 'folder_country_mismatch');
-  }
-  const publicId = crypto.randomUUID();
-  const timestamp = Math.floor(Date.now() / 1000);
-  const toSign = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`;
-  const digest = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(toSign));
-  const signature = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return jsonNoStore({
-    cloud_name: cloudName,
-    api_key: apiKey,
-    timestamp, folder, public_id: publicId, signature,
-    country_code: actor.user.country_code,
-  });
-}
-
 // --- Admin cleanup (one explicit country per run) ----------------------------------
 async function requireAdminCountry(
   request: Request, env: Env, url: URL, body: Record<string, unknown> | null,
@@ -1378,7 +1335,7 @@ export async function handleMediaRoute(
   const { pathname } = url;
   const method = request.method.toUpperCase();
   try {
-    if (pathname === '/api/media/upload/intent' || pathname === '/api/media/upload') {
+    if (pathname === '/api/media/upload/intent') {
       if (method !== 'POST') return methodNotAllowed(['POST']);
       return await createIntent(request, env, pathname);
     }
@@ -1389,10 +1346,6 @@ export async function handleMediaRoute(
     if (pathname === '/api/media/storage/status') {
       if (method !== 'GET') return methodNotAllowed(['GET']);
       return await storageStatus(request, env, url);
-    }
-    if (pathname === '/api/cloudinary/signature') {
-      if (method !== 'GET') return methodNotAllowed(['GET']);
-      return await cloudinarySignature(request, env, url);
     }
     if (pathname === '/api/admin/media-cleanup/scan') {
       if (method !== 'POST') return methodNotAllowed(['POST']);
