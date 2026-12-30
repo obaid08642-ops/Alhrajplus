@@ -20,6 +20,7 @@ const UNSUPPORTED_REASONS = {
  */
 
 const PREF_KEYS = [
+    { key: "notifications_enabled", label: "كل الإشعارات" }, // i18n-data: source key rendered via tr(p.label) below
     { key: "messages", label: "رسائل المحادثة الجديدة" },
     { key: "listing_status", label: "موافقة / رفض إعلاناتك" },
     { key: "deals", label: "صفقات اليوم والمزادات" },
