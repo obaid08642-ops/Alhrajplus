@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import api, { tokenStore } from "@/lib/api";
+import api, { tokenStore, plantSessionCookies } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { consumeOAuthBinder, consumeOAuthPendingDestination } from "@/lib/oauthPending";
@@ -65,29 +65,31 @@ export default function XAuthCallback() {
                     nav(loginUrlFor(mfaDest), { replace: true });
                     return;
                 }
-                // Presented-binder completion returns body tokens
-                // with no auth cookies; gate passed above, so save
-                // them via tokenStore before refresh. A 200 with no
-                // usable token is a failure, not a login: never
-                // navigate on as if authenticated.
+                // Web completion is cookie-mode: the router moves
+                // tokens into HttpOnly cookies and strips the body
+                // (token_type "cookie"), so a token-free 200 IS the
+                // login. A body-token 200 (legacy backend) must
+                // exchange its refresh token to plant those cookies,
+                // or tokenStore keeps only the 1h memory access and
+                // the session dies at expiry/reload. A 200 with
+                // neither is a failure, not a login.
                 const accessToken = cleanParam(field(data, "access_token"), 8192);
                 const refreshToken = cleanParam(field(data, "refresh_token"), 8192);
-                // Web cookie session: the server strips body tokens
-                // into HttpOnly cookies (token_type "cookie"), so a
-                // token-free 200 IS the completed login -- refresh()
-                // below confirms it via /auth/me. Requiring body
-                // tokens here sent every cookie-session completion
-                // back to /login as a failure.
+                // ok:true is the same completed login on surfaces
+                // that do not stamp token_type; refresh() below
+                // confirms either via /auth/me before navigating.
                 const cookieSession = field(data, "token_type") === "cookie"
                     || field(data, "ok") === true;
                 if (!accessToken && !refreshToken && !cookieSession) {
                     nav("/login?error=x", { replace: true });
                     return;
                 }
-                tokenStore.save({
-                    ...(accessToken ? { access_token: accessToken } : {}),
-                    ...(refreshToken ? { refresh_token: refreshToken } : {}),
-                });
+                if (accessToken) {
+                    tokenStore.save({ access_token: accessToken });
+                }
+                if (refreshToken) {
+                    await plantSessionCookies(refreshToken);
+                }
                 // refresh() resolves false when /auth/me rejects the
                 // session; only a confirmed user may continue.
                 const me = await refresh();

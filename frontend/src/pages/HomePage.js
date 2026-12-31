@@ -529,7 +529,7 @@ function CategoriesStrip({ categories, loading, error, onRetry, t, pickName, exp
                 {visible.map((c, i) => (
                     <Link key={c.key} to={`/category/${encodeURIComponent(c.key)}`} data-testid={`cat-${c.key}`}
                         className={`group min-h-[48px] flex-col items-center gap-1.5 rounded-[22px] p-1 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] animate-fade-up ${rowClass(i)}`}
-                        style={{ animationDelay: `${Math.min(i, 50) * 20}ms` }}>
+                        style={{ animationDelay: `${Math.min(i, 7) * 40}ms` }}>
                         <CategoryIcon category={c.key} size={64} />
                         <span className="font-arabic font-bold text-[13px] leading-snug text-[var(--text)] text-center line-clamp-2" style={{ minHeight: 34 }}>{safePick(c)}</span>
                     </Link>
@@ -616,7 +616,7 @@ function WideListingCard({ listing }) {
     if (!safeListing) return null;
     const safeImage = safeListing.images[0] || "";
     return (
-        <Link to={`/listing/${encodeURIComponent(safeListing.id)}`} className="group flex bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary-strong)] hover:shadow-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+        <Link to={`/listing/${encodeURIComponent(safeListing.id)}`} className="shaary-card-enter group flex bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary-strong)] hover:shadow-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
             <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-sunken)]">
                 {safeImage ? (
                     <img src={optimizeImage(safeImage, { w: 480 })} srcSet={buildSrcSet(safeImage, [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt={safeListing.title} loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />

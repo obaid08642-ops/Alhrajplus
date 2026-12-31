@@ -62,6 +62,7 @@ const PriceHistoryPanel = lazy(() => import("@/components/listings/PriceHistoryP
 import CarFileTrustBlock from "@/components/CarFileTrustBlock";
 import TradeInPanel from "@/components/TradeInPanel";
 import PriceDisplay, { resolvePriceDisplay as rawResolvePriceDisplay, priceActionsAllowed as rawPriceActionsAllowed } from "@/components/listings/PriceDisplay";
+import AnimatedNumber, { animatedNumberLocales } from "@/components/ui/AnimatedNumber";
 import { JobDetailSections, ApplyModal, isJobListing as rawIsJobListing, isSeekerListing as rawIsSeekerListing } from "@/components/jobs/JobSections";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from "@/lib/imageOptimizer";
@@ -1081,7 +1082,7 @@ export default function ListingDetail() {
                             {listing.city && listing.category ? <Link data-testid="listing-city-link" to={`/category/${encodeURIComponent(listing.category)}?city=${encodeURIComponent(listing.city)}${listing.country_code ? `&country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="flex items-center gap-1 hover:text-[var(--primary-text)] hover:underline"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</Link> : <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</span>}
                             {publishedAgo && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {tr("نُشر")} {publishedAgo}</span>}
                             {expiresDate && <span className="flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" /> {tr("ينتهي في")} {expiresDate.toLocaleDateString(lang === "ar" ? "ar" : "en")}</span>}
-                            <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> {listing.views || 0} {tr("مشاهدة")}</span>
+                            <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> <AnimatedNumber value={listing.views || 0} eager locales={animatedNumberLocales(lang)} /> {tr("مشاهدة")}</span>
                             {listing.confirmed_available_at && <ConfirmedAvailableBadge at={listing.confirmed_available_at} />}
                         </div>
                     </div>
@@ -1321,7 +1322,7 @@ export default function ListingDetail() {
                             <button type="button"
                                 data-testid="listing-sticky-apply-btn"
                                 onClick={() => { if (!user) { goLoginForAction("apply"); return; } setShowApply(true); }}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 transition-all"
                             >
                                 <Send className="w-5 h-5" /> {tr("قدّم الآن")}
                             </button>
@@ -1329,7 +1330,7 @@ export default function ListingDetail() {
                             <button type="button"
                                 data-testid="listing-sticky-bid-btn"
                                 onClick={() => document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" })}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--accent)]/40 active:scale-[0.98] transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--accent)]/40 transition-all"
                             >
                                 <Gavel className="w-5 h-5" /> {tr("مزايدة الآن")}
                             </button>
@@ -1337,7 +1338,7 @@ export default function ListingDetail() {
                             <button type="button"
                                 data-testid="listing-sticky-contact-btn"
                                 onClick={startChat}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 transition-all"
                             >
                                 <MessageCircle className="w-5 h-5" /> {priceInfo.isService ? tr("تواصل") : (isSeekerListing(listing) ? tr("تواصل") : tr("تواصل مع البائع"))}
                             </button>

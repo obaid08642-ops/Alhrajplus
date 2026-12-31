@@ -16,6 +16,7 @@ import {
 } from "@/lib/sellerOps";
 import SellerFeaturePanels from "@/components/SellerFeaturePanels";
 import SellerS20Panels from "@/components/SellerS20Panels";
+import AnimatedNumber from "@/components/ui/AnimatedNumber";
 // Journey merge: the former /seller-tools page is a section of this
 // dashboard (one seller surface instead of dashboard + tools + menu
 // rows for both). Lazy so its chunk loads only with the dashboard.
@@ -26,18 +27,20 @@ const SellerToolsSection = lazy(() => import("@/pages/ReauditGapsPage"));
 // rejected + appeal). Country-isolated: every read carries the active
 // country and the server refuses a foreign one.
 
-function Stat({ icon: Icon, label, value, sub, to }) {
+function Stat({ icon: Icon, label, value, numericValue, sub, to }) {
     const body = (
         <>
             <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span className="text-[11px] font-arabic-body truncate">{label}</span>
             </div>
-            <div className="font-latin font-black text-xl text-[var(--text)] mt-1">{value}</div>
+            <div className="font-latin font-black text-xl text-[var(--text)] mt-1">{Number.isFinite(numericValue)
+                ? <AnimatedNumber value={numericValue} eager animateFrom={0} />
+                : value}</div>
             {sub ? <div className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-0.5">{sub}</div> : null}
         </>
     );
-    const cls = "rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 block";
+    const cls = "shaary-card-enter rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 block min-h-[44px]";
     return to ? <Link to={to} className={`${cls} hover:border-[var(--primary)] transition-colors`}>{body}</Link>
         : <div className={cls}>{body}</div>;
 }
@@ -289,32 +292,32 @@ export default function SellerDashboardPage() {
             ) : data && (
                 <div className="space-y-5">
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                        <Stat icon={LayoutDashboard} label={tr("إعلاناتي")} value={num(listings.total)}
+                        <Stat icon={LayoutDashboard} label={tr("إعلاناتي")} value={num(listings.total)} numericValue={strictCount(listings.total)}
                             sub={buckets.map((b) => { let k = ""; try { k = cleanText(labelKey(DASHBOARD_BUCKET_LABELS, b), 200); } catch (_) { k = ""; } return `${k ? tr(k) : ""} ${num(listings[b])}`; }).join(" · ")}
                             to="/my-listings" />
-                        <Stat icon={Eye} label={tr("المشاهدات")} value={num(listings.views_active)}
+                        <Stat icon={Eye} label={tr("المشاهدات")} value={num(listings.views_active)} numericValue={strictCount(listings.views_active)}
                             sub={`${tr("إجمالي المشاهدات")}: ${num(listings.views_total)}`} />
-                        <Stat icon={Heart} label={tr("المفضلة")} value={num(listings.favorites_active)}
+                        <Stat icon={Heart} label={tr("المفضلة")} value={num(listings.favorites_active)} numericValue={strictCount(listings.favorites_active)}
                             sub={tr("على إعلاناتك النشطة")} />
                         <Stat icon={Gauge} label={tr("جودة الإعلان")}
                             value={quality.average != null ? `${quality.average}/100` : "—"}
                             sub={quality.scored
                                 ? `${tr("متوسط")} ${num(quality.scored)} ${tr("إعلان")}${quality.unscored ? ` · ${num(quality.unscored)} ${tr("بلا درجة بعد")}` : ""}`
                                 : tr("لا درجات بعد — انشر إعلانًا لتظهر درجته")} />
-                        <Stat icon={Tag} label={tr("العروض")} value={num(offers.actionable)}
+                        <Stat icon={Tag} label={tr("العروض")} value={num(offers.actionable)} numericValue={strictCount(offers.actionable)}
                             sub={`${tr("بانتظار ردك")} · ${tr("قيد المراجعة")} ${num(offers.pending)}`}
                             to="/offers" />
-                        <Stat icon={MessageCircle} label={tr("المحادثات")} value={num(chats.unread)}
+                        <Stat icon={MessageCircle} label={tr("المحادثات")} value={num(chats.unread)} numericValue={strictCount(chats.unread)}
                             sub={`${tr("رسائل غير مقروءة")} · ${num(chats.conversations)} ${tr("محادثة")}`}
                             to="/chat" />
-                        <Stat icon={Flag} label={tr("بلاغات على إعلاناتي")} value={num(reports.open)}
+                        <Stat icon={Flag} label={tr("بلاغات على إعلاناتي")} value={num(reports.open)} numericValue={strictCount(reports.open)}
                             sub={`${tr("مفتوحة")} · ${tr("تم اتخاذ إجراء")} ${num(reports.action_taken)} · ${tr("لا مخالفة")} ${num(reports.no_violation)}`} />
-                        <Stat icon={MessagesSquare} label={tr("ردود منتظرة")} value={num(awaiting.total)}
+                        <Stat icon={MessagesSquare} label={tr("ردود منتظرة")} value={num(awaiting.total)} numericValue={strictCount(awaiting.total)}
                             sub={`${tr("أسئلة بلا رد")} ${num(awaiting.questions)} · ${tr("تعليقات بلا رد")} ${num(awaiting.comments)}`} />
                         <Stat icon={Star} label={tr("تقييمي")}
                             value={rating.average != null ? `${rating.average}/5` : "—"}
                             sub={rating.count ? `${num(rating.count)} ${tr("تقييم")}` : tr("لا تقييمات بعد")} />
-                        <Stat icon={Users} label={tr("المتابعون")} value={num(data.followers)}
+                        <Stat icon={Users} label={tr("المتابعون")} value={num(data.followers)} numericValue={strictCount(data.followers)}
                             sub={tr("البيانات مرتبطة بالدولة المختارة")} />
                     </div>
 
