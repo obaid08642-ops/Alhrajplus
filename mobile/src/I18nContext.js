@@ -128,12 +128,19 @@ export function stripStatusEmoji(text) {
 
 export function currentLang() { return _currentLang; }
 let _dialectCountry = "";
+const _dialectListeners = new Set();
 export function setDialectCountry(cc) {
     // Only a real 2-letter country code; objects/huge/bidi values used
     // to become "[object Object]"-style dialect keys.
     const clean = typeof cc === "string" ? cc.trim().toUpperCase() : "";
-    _dialectCountry = /^[A-Z]{2}$/.test(clean) ? clean : "";
+    const next = /^[A-Z]{2}$/.test(clean) ? clean : "";
+    if (next === _dialectCountry) return;
+    _dialectCountry = next;
+    // Country switch repaints Arabic in the new dialect immediately;
+    // before this, dialect froze on the boot country for the session.
+    _dialectListeners.forEach((fn) => { try { fn(next); } catch (_) {} });
 }
+export function currentDialectCountry() { return _dialectCountry; }
 // Own string entries only: table["constructor"]/"__proto__" used to
 // return inherited functions/objects, and a non-string dictionary
 // value crashed React rendering. Anything else falls back to the key.
@@ -157,11 +164,19 @@ export function tr(key) {
     if (typeof key !== "string" || !key) return key;
     if (_currentLang === "ar") return stripStatusEmoji(dialectSafe(key));
     const table = _currentTable || loadTable(_currentLang);
-    return stripStatusEmoji(tableLookup(table, key) || key);
+    const hit = tableLookup(table, key);
+    return stripStatusEmoji(hit || dialectSafe(key));
 }
 
 export function I18nProvider({ children }) {
     const [lang, setLangState] = useState(() => detectDeviceLanguage());
+    const [dialectCountry, setDialectCountryState] = useState(() => _dialectCountry);
+    useEffect(() => {
+        const onCountry = (cc) => setDialectCountryState(cc);
+        _dialectListeners.add(onCountry);
+        setDialectCountryState(_dialectCountry);
+        return () => { _dialectListeners.delete(onCountry); };
+    }, []);
 
     useEffect(() => {
         (async () => {
@@ -224,8 +239,9 @@ export function I18nProvider({ children }) {
         if (typeof key !== "string" || !key) return key;
         if (lang === "ar") return stripStatusEmoji(dialectSafe(key));
         const table = loadTable(lang);
-        return stripStatusEmoji(tableLookup(table, key) || key);
-    }, [lang]);
+        const hit = tableLookup(table, key);
+        return stripStatusEmoji(hit || dialectSafe(key));
+    }, [lang, dialectCountry]);
     // Keep the module-level tr() in lockstep with the rendered language
     // (initial device language included, before the storage effect lands).
     _currentLang = lang;
@@ -240,4 +256,4 @@ export function I18nProvider({ children }) {
     </I18nCtx.Provider>;
 }
 
-export const useI18n = () => useContext(I18nCtx) || { lang: "ar", setLang: () => {}, t: (k) => (typeof k === "string" ? stripStatusEmoji(k) : k), supported: SUPPORTED };
+export const useI18n = () => useContext(I18nCtx) || { lang: "ar", setLang: () => {}, t: (k) => (typeof k === "string" ? stripStatusEmoji(dialectSafe(k)) : k), supported: SUPPORTED, dialectCountry: _dialectCountry };

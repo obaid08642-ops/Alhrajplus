@@ -1,6 +1,7 @@
 import axios from "axios";
 import { AUTH_ERROR_KEYS } from "./authErrors";
 import { applyBrowseCountry } from "./browseCountry";
+import { dialectize } from "@/i18n/dialect";
 
 // Backend URL resolution order:
 //   1. Runtime override (window.__APP_CONFIG__.BACKEND_URL) — set by
@@ -341,10 +342,108 @@ api.interceptors.request.use((config) => {
 
 // Auto refresh on 401 once. Try refresh via cookie + Bearer; persist new tokens.
 let refreshPromise = null;
-const AUTH_TOKEN_URL = /(^|\/)auth\/(login|register|refresh|oauth|google|callback)(\/|$|\?)/;
+// Every session-issuing auth surface: password, refresh, social
+// callbacks (google/x/snapchat/apple POST finish), email-OTP verify,
+// Telegram status completion and MFA login verify. Token capture /
+// cookie-session clearing below must see all of them, not just
+// login/register/refresh.
+const AUTH_TOKEN_URL = /(^|\/)auth\/(login|register|refresh|oauth|callback|otp|telegram|mfa|(google|x|snapchat|apple)\/callback)(\/|$|\?)/;
 const AUTH_NO_REFRESH_URL = /(^|\/)auth\/(login|register|refresh)(\/|$|\?)/;
 function configUrl(config) {
     try { return typeof config?.url === "string" ? config.url : ""; } catch (_) { return ""; }
+}
+
+// ONE refresh flight for every caller (401 interceptor, chat-socket
+// refreshSession): refresh ROTATES the credential, so two parallel
+// POSTs spend the same cookie token twice -- the loser used to read
+// as token theft server-side and revoke every session, which is how
+// a live session died inside the 1h access window. Across tabs the
+// Web Locks API serializes the POST where available; the waiting
+// tab then refreshes with the successor cookie the winner planted.
+// Two failures earn exactly one retry, because the first response
+// itself repairs the jar the retry reads:
+//   - 409 refresh_concurrent: another tab/socket won the rotation;
+//     its Set-Cookie is in the shared jar by retry time.
+//   - 400 refresh_token_required + cookie-heal: a legacy host-only
+//     cookie duplicated the Domain cookie and both were refused;
+//     the response cleared the host-only twin.
+function refreshFailure(err) {
+    try {
+        const status = err?.response?.status;
+        const data = err?.response?.data;
+        const code = data && typeof data === "object"
+            ? (typeof data.code === "string" ? data.code
+                : typeof data.detail === "string" ? data.detail : "")
+            : "";
+        const heal = err?.response?.headers?.["x-shaary-cookie-heal"];
+        return { status, code, heal: heal === "1" || heal === 1 };
+    } catch (_) {
+        return { status: undefined, code: "", heal: false };
+    }
+}
+async function postRefreshWithHealRetry() {
+    const post = () => {
+        const rt = tokenStore.getRefresh();
+        return api.post("/auth/refresh", rt ? { refresh_token: rt } : {});
+    };
+    try {
+        return await post();
+    } catch (err) {
+        const { status, code, heal } = refreshFailure(err);
+        const retryable = (status === 409 && code === "refresh_concurrent")
+            || (status === 400 && (heal || code === "refresh_token_required"));
+        if (!retryable) throw err;
+        await new Promise((resolve) => { setTimeout(resolve, 350); });
+        return post();
+    }
+}
+function withRefreshLock(fn) {
+    try {
+        const locks = typeof navigator !== "undefined" ? navigator.locks : null;
+        if (locks && typeof locks.request === "function") {
+            return locks.request("shaary-session-refresh", fn);
+        }
+    } catch (_) { /* no lock support: single-flight + 409 retry still guard */ }
+    return fn();
+}
+function performRefresh() {
+    if (refreshPromise) return refreshPromise;
+    const gen = sessionGeneration;
+    const p = (async () => {
+        try {
+            const r = await withRefreshLock(postRefreshWithHealRetry);
+            if (gen !== sessionGeneration) {
+                return { ok: false, authRejected: false }; // logged out meanwhile
+            }
+            const at = r?.data?.access_token;
+            // A present-but-malformed token is a broken refresh;
+            // no token at all may still mean cookie refresh.
+            if (at != null && !validToken(at)) {
+                return { ok: false, authRejected: false };
+            }
+            writeTokens({
+                access_token: at,
+                refresh_token: r?.data?.refresh_token,
+            });
+            return { ok: true, authRejected: false };
+        } catch (refreshErr) {
+            // Only an auth rejection ends the session; a
+            // network/5xx failure must not log the user out.
+            const { status } = refreshFailure(refreshErr);
+            const authRejected = status === 401 || status === 403;
+            if (authRejected && gen === sessionGeneration) {
+                sessionGeneration += 1;
+                memoryAccess = "";
+                try { localStorage.removeItem(ACCESS_KEY); } catch (_) {}
+                try { localStorage.removeItem(REFRESH_KEY); } catch (_) {}
+            }
+            return { ok: false, authRejected };
+        } finally {
+            if (refreshPromise === p) refreshPromise = null;
+        }
+    })();
+    refreshPromise = p;
+    return p;
 }
 api.interceptors.response.use(
     (res) => {
@@ -370,6 +469,21 @@ api.interceptors.response.use(
                 && (stamp == null || stamp === sessionGeneration)) {
                 const data = res?.data;
                 if (data && typeof data === "object") {
+                    // Cookie session (token_type "cookie", tokens
+                    // stripped into HttpOnly cookies): any access
+                    // token still in memory belongs to the PREVIOUS
+                    // (now rotated/revoked) session -- the social
+                    // fragment token after AuthCallback exchanges
+                    // the refresh token, or a pre-rotation bearer.
+                    // Keeping it poisons every later request: the
+                    // request interceptor re-attaches it and the
+                    // server prefers Authorization over the cookie,
+                    // so /auth/me 401s and the user looks logged
+                    // out until reload. Drop it; the cookie is the
+                    // session now.
+                    if (data.token_type === "cookie" && !validToken(data.access_token)) {
+                        memoryAccess = "";
+                    }
                     writeTokens({
                         access_token: data.access_token,
                         refresh_token: data.refresh_token,
@@ -389,42 +503,7 @@ api.interceptors.response.use(
         const url = configUrl(original);
         if (status === 401 && !original._retry && !AUTH_NO_REFRESH_URL.test(url)) {
             original._retry = true;
-            if (!refreshPromise) {
-                const gen = sessionGeneration;
-                const p = (async () => {
-                    try {
-                        const rt = tokenStore.getRefresh();
-                        const body = rt ? { refresh_token: rt } : {};
-                        const r = await api.post("/auth/refresh", body);
-                        if (gen !== sessionGeneration) return false; // logged out meanwhile
-                        const at = r?.data?.access_token;
-                        // A present-but-malformed token is a broken refresh;
-                        // no token at all may still mean cookie refresh.
-                        if (at != null && !validToken(at)) return false;
-                        writeTokens({
-                            access_token: at,
-                            refresh_token: r?.data?.refresh_token,
-                        });
-                        return true;
-                    } catch (refreshErr) {
-                        // Only an auth rejection ends the session; a
-                        // network/5xx failure must not log the user out.
-                        let rs;
-                        try { rs = refreshErr?.response?.status; } catch (_) {}
-                        if ((rs === 401 || rs === 403) && gen === sessionGeneration) {
-                            sessionGeneration += 1;
-                            memoryAccess = "";
-                            try { localStorage.removeItem(ACCESS_KEY); } catch (_) {}
-                            try { localStorage.removeItem(REFRESH_KEY); } catch (_) {}
-                        }
-                        return false;
-                    } finally {
-                        if (refreshPromise === p) refreshPromise = null;
-                    }
-                })();
-                refreshPromise = p;
-            }
-            const ok = await refreshPromise;
+            const { ok } = await performRefresh();
             if (ok) {
                 original.__sessionGeneration = sessionGeneration;
                 // Drop the stale bearer so the request interceptor
@@ -460,15 +539,14 @@ api.interceptors.response.use(
 let lastRefreshAttemptAt = 0;
 export async function refreshSession(force = false) {
     const now = Date.now();
-    if (!force && now - lastRefreshAttemptAt < 30000) return null;
-    lastRefreshAttemptAt = now;
-    try {
-        await api.post("/auth/refresh", {});
-        return true;
-    } catch (e) {
-        const status = e?.response?.status;
-        return status === 401 || status === 403 ? false : null;
+    // Join an in-flight refresh instead of spending the same
+    // rotating credential a second time (see performRefresh).
+    if (!refreshPromise && !force && now - lastRefreshAttemptAt < 30000) {
+        return null;
     }
+    lastRefreshAttemptAt = now;
+    const { ok, authRejected } = await performRefresh();
+    return ok ? true : authRejected ? false : null;
 }
 
 let clientContractPromise = null;
@@ -530,6 +608,16 @@ function normalizeApiDetail(value, depth = 0, seen = new Set()) {
     } catch (_) { /* hostile detail object */ }
     return "";
 }
+// Server Arabic errors speak the selected country's dialect too
+// (EG موبايل/دلوقتي, Gulf جوال/الحين); non-Arabic text is untouched. [i18n-allow: dialect example in comment]
+function _dialectError(text) {
+    try {
+        if (!/[\u0600-\u06FF]/.test(text)) return text;
+        const raw = localStorage.getItem("hp_country");
+        const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+        return dialectize(text, /^[A-Z]{2}$/.test(code) ? code : "");
+    } catch (_) { return text; }
+}
 export const formatApiError = (detail) => {
     const text = normalizeApiDetail(detail).trim();
     if (!text) return DEFAULT_API_ERROR;
@@ -537,9 +625,9 @@ export const formatApiError = (detail) => {
     // codes become their Arabic message; unknown codes fail closed
     // to the generic message instead of leaking raw English.
     if (/^[a-z][a-z0-9_]{0,63}$/.test(text)) {
-        return AUTH_ERROR_KEYS[text] || DEFAULT_API_ERROR;
+        return _dialectError(AUTH_ERROR_KEYS[text] || DEFAULT_API_ERROR);
     }
-    return text;
+    return _dialectError(text);
 };
 
 export default api;

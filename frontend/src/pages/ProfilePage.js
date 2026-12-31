@@ -655,17 +655,17 @@ function PhoneEditor(props) {
 function PwaInstallButton() {
     const pwaInstallEnabled = useFeatureFlag("pwa_install");
     const validPrompt = (v) => { try { return isObj(v) && typeof v.prompt === "function" ? v : null; } catch (_) { return null; } };
-    const [installPrompt, setInstallPrompt] = useState(() => { try { return typeof window === "undefined" ? null : validPrompt(window.__harajPwaInstallPrompt); } catch (_) { return null; } });
+    const [installPrompt, setInstallPrompt] = useState(() => { try { return typeof window === "undefined" ? null : validPrompt(window.__shaaryPwaInstallPrompt); } catch (_) { return null; } });
     const [standalone, setStandalone] = useState(() => { try { return typeof window !== "undefined" && ((typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches === true) || (window.navigator && window.navigator.standalone === true)); } catch (_) { return false; } });
 
     useEffect(() => {
-        const syncInstallability = () => { try { setInstallPrompt(validPrompt(window.__harajPwaInstallPrompt)); } catch (_) { setInstallPrompt(null); } };
+        const syncInstallability = () => { try { setInstallPrompt(validPrompt(window.__shaaryPwaInstallPrompt)); } catch (_) { setInstallPrompt(null); } };
         const installed = () => { setInstallPrompt(null); setStandalone(true); };
-        window.addEventListener("harajpwa:installable", syncInstallability);
-        window.addEventListener("harajpwa:installed", installed);
+        window.addEventListener("shaarypwa:installable", syncInstallability);
+        window.addEventListener("shaarypwa:installed", installed);
         return () => {
-            window.removeEventListener("harajpwa:installable", syncInstallability);
-            window.removeEventListener("harajpwa:installed", installed);
+            window.removeEventListener("shaarypwa:installable", syncInstallability);
+            window.removeEventListener("shaarypwa:installed", installed);
         };
     }, []);
 

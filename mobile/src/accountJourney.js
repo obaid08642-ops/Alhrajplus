@@ -55,6 +55,11 @@ export function normalizeProviders(data) {
     return {
         google: field(d, "google") === true,
         apple: field(d, "apple") === true,
+        // Native iOS Sign in with Apple needs only the bundle-id
+        // audience, not the web Services ID/.p8/redirect trio, so it
+        // is its own capability (apple_native) and must not wait
+        // for the web OAuth configuration to exist.
+        appleNative: field(d, "apple_native") === true,
         x: field(d, "x") === true,
         snapchat: field(d, "snapchat") === true,
         telegram: field(d, "telegram_otp") === true,
@@ -76,7 +81,7 @@ export function normalizeProviders(data) {
 
 export function anySignInMethod(providers) {
     const p = rec(providers);
-    return ["google", "apple", "x", "snapchat", "telegram", "emailOtp", "password"]
+    return ["google", "apple", "appleNative", "x", "snapchat", "telegram", "emailOtp", "password"]
         .some((k) => field(p, k) === true);
 }
 

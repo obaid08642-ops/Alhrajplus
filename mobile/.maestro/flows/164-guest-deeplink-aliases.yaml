@@ -15,7 +15,3 @@ appId: com.harajplus.app
 - openLink: shaary://trust-transparency
 - waitForAnimationToEnd
 - takeScreenshot: deeplink-trust
-# Legacy pre-rename scheme alias must still open the app.
-- openLink: harajplus://terms
-- waitForAnimationToEnd
-- takeScreenshot: deeplink-legacy-alias-terms

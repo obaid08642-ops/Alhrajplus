@@ -13,12 +13,12 @@ stripStaticPageMeta();
 if (typeof window !== "undefined") {
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
-    window.__harajPwaInstallPrompt = event;
-    window.dispatchEvent(new Event("harajpwa:installable"));
+    window.__shaaryPwaInstallPrompt = event;
+    window.dispatchEvent(new Event("shaarypwa:installable"));
   });
   window.addEventListener("appinstalled", () => {
-    window.__harajPwaInstallPrompt = null;
-    window.dispatchEvent(new Event("harajpwa:installed"));
+    window.__shaaryPwaInstallPrompt = null;
+    window.dispatchEvent(new Event("shaarypwa:installed"));
   });
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}), { once: true });

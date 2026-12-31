@@ -212,6 +212,12 @@ export function AuthProvider(props) {
             }
             if (token) {
                 try { await saveToken(token, refresh || undefined); } catch (_) { return; }
+                // fetchMe is single-flight: on a cold deep-link launch
+                // the initial session restore may still be in flight,
+                // and joining it would keep the pre-login guest/old
+                // user. Await it out, then run once more with the
+                // freshly saved token.
+                await bestEffort(() => fetchMe());
                 await bestEffort(() => fetchMe());
             }
         };
@@ -282,7 +288,10 @@ export function AuthProvider(props) {
     const otpCountry = async () => {
         try {
             const stored = await AsyncStorage.getItem("hp_country");
-            return typeof stored === "string" && /^[A-Z]{2}$/.test(stored)
+            // Supported markets only: a stale unsupported code would
+            // 400 country_unsupported on request AND verify.
+            return typeof stored === "string"
+                && ["EG","SA","AE","KW","QA","BH","OM"].includes(stored)
                 ? stored : undefined;
         } catch (_) { return undefined; }
     };
@@ -306,7 +315,16 @@ export function AuthProvider(props) {
     });
     const verifyEmailOtp = (email, code) => guard("verifyEmailOtp", async () => {
         const identifier = cleanOtpEmail(email);
-        const cleanCode = safeStr(code, 12).replace(/\D/g, "");
+        // Fold Arabic-Indic/Eastern/fullwidth digits (Arabic
+        // keyboards) to Latin before stripping, or a correctly
+        // typed code is silently emptied.
+        const cleanCode = safeStr(code, 12)
+            .replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (c) => {
+                const cp = c.codePointAt(0);
+                const zero = cp >= 0xff10 ? 0xff10 : cp >= 0x06f0 ? 0x06f0 : 0x0660;
+                return String(cp - zero);
+            })
+            .replace(/\D/g, "");
         if (!identifier || cleanCode.length < 4) {
             throw new Error("invalid_otp_code");
         }
