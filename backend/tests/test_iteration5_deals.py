@@ -25,7 +25,7 @@ assert BASE_URL, "REACT_APP_BACKEND_URL must be configured"
 API = f"{BASE_URL}/api"
 
 ADMIN_EMAIL = "admin@shaary.net"
-ADMIN_PASSWORD = "Admin@HarajPlus2026"
+ADMIN_PASSWORD = "Admin@Shaary2026"
 
 
 @pytest.fixture(scope="session")

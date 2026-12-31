@@ -18,7 +18,7 @@
 # arithmetic); large tier: _MAX_INSTANCES=100 _CONCURRENCY=500
 # _MIN_INSTANCES=10 _MEMORY=4Gi WS_MAX_CONNS_GLOBAL=200.
 #
-# Required substitutions: _SERVICE_NAME (e.g. haraj-ws), _REGION,
+# Required substitutions: _SERVICE_NAME (e.g. shaary-ws), _REGION,
 # _ARTIFACT_REPO, _IMAGE_TAG (deploy the same tag as the API).
 
 steps:

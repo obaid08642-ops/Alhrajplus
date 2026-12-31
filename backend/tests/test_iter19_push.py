@@ -28,10 +28,10 @@ import asyncio
 
 BASE_URL = "https://platform-inspect.preview.emergentagent.com"
 ADMIN_EMAIL = "admin@shaary.net"
-ADMIN_PASSWORD = "Admin@HarajPlus2026"
+ADMIN_PASSWORD = "Admin@Shaary2026"
 
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
-DB_NAME = os.environ.get("DB_NAME", "haraj_plus_db")
+DB_NAME = os.environ.get("DB_NAME", "shaary_db")
 
 
 # ---------------- Fixtures ----------------

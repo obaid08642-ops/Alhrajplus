@@ -14,12 +14,22 @@ def test_egypt_no_gulf_leakage():
 def test_gulf_no_egyptian_leakage():
     assert dialectize("بيانات الموبايل", "SA") == "بيانات الجوال"
     assert dialectize("فابريكا وكاوتش وفتيس", "KW") == "وكالة وكفرات وقير"
-    assert dialectize("دلوقتي عايز كده", "AE") == "الحين تبغى كذا"
+    assert dialectize("دلوقتي عايز كده", "AE") == "الحين أبغي كذا"  # عايز is first person
     assert "موبايل" not in dialectize("موبايلات", "QA")
+
+def test_per_country_gulf_words_and_punctuation():
+    # Owner 2026-12-31: each Gulf market its own words; AE keeps
+    # موبايل locally, KW/QA/BH/OM say هاتف, OM says تو for now.
+    assert dialectize("هل تريد جوال الآن،", "SA") == "تبغى جوال الحين،"
+    assert dialectize("هل تريد جوال الآن،", "AE") == "تبغي موبايل الحين،"
+    assert dialectize("هل تريد جوال الآن،", "KW") == "تبي هاتف الحين،"
+    assert dialectize("هل تريد جوال الآن،", "OM") == "تريد هاتف تو،"
+    assert dialectize("ابحث عن سيارة الآن،", "EG") == "دوّر على عربية دلوقتي،"
+    assert dialectize("اللغة العربية", "EG") == "اللغة العربية"
 
 def test_brand_and_substrings_and_unknown_country():
     assert dialectize("شاري — رقم الجوال", "EG") == "شاري — رقم الموبايل"
-    assert dialectize("بدون رسوم", "EG") == "بدون رسوم"      # سوم inside رسوم
+    assert dialectize("رسوم التأكيد", "EG") == "رسوم التأكيد"  # سوم inside رسوم never converts
     assert dialectize("رقم الجوال", "XX") == "رقم الجوال"    # never guess
     assert dialectize("رقم الجوال", "") == "رقم الجوال"
     assert dialectize(None, "EG") is None

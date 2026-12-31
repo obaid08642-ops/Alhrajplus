@@ -21,7 +21,7 @@ if not _env_url:
 assert _env_url, "REACT_APP_BACKEND_URL not set and not found in /app/frontend/.env"
 BASE_URL = _env_url.rstrip("/")
 ADMIN_EMAIL = "admin@shaary.net"
-ADMIN_PASSWORD = "Admin@HarajPlus2026"
+ADMIN_PASSWORD = "Admin@Shaary2026"
 
 
 @pytest.fixture(scope="module")

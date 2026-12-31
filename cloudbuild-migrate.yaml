@@ -10,7 +10,7 @@
 # and skip that work; this job owns it and exits non-zero on
 # index failures so the deploy pipeline stops.
 #
-# Required substitutions: _SERVICE_NAME (e.g. haraj-migrate),
+# Required substitutions: _SERVICE_NAME (e.g. shaary-migrate),
 # _REGION, _ARTIFACT_REPO, _IMAGE_TAG (same tag as the API).
 # The execute step waits for completion (--wait) and fails the
 # build on a non-zero job exit.

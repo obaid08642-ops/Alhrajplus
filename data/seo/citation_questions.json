@@ -361,7 +361,7 @@
    "city_en": "Riyadh",
    "language": "ar-SA",
    "intent": "navigational_brand",
-   "question": "وش أحدث إعلانات Toyota Camry 2021 وفوق في الرياض على الحراج بلس؟",
+   "question": "وش أحدث إعلانات Toyota Camry 2021 وفوق في الرياض على شاري؟",
    "specs": {
     "make": "Toyota",
     "model": "Camry",
@@ -712,7 +712,7 @@
    "city_en": "Riyadh",
    "language": "ar-SA",
    "intent": "navigational_brand",
-   "question": "وش أحدث إعلانات استوديو في الرياض على الحراج بلس؟",
+   "question": "وش أحدث إعلانات استوديو في الرياض على شاري؟",
    "specs": {
     "property_type": "studio",
     "purpose": "rent",
@@ -1047,7 +1047,7 @@
    "city_en": "Riyadh",
    "language": "ar-SA",
    "intent": "navigational_brand",
-   "question": "وش أحدث وظائف سائقون وتوصيل ولوجستيات في الرياض على الحراج بلس؟",
+   "question": "وش أحدث وظائف سائقون وتوصيل ولوجستيات في الرياض على شاري؟",
    "specs": {
     "sector": "drivers_logistics",
     "experience_years_min": 4,
@@ -1396,7 +1396,7 @@
    "city_en": "Riyadh",
    "language": "ar-SA",
    "intent": "navigational_brand",
-   "question": "وش أحدث إعلانات iPhone 15 مستعمل في الرياض على الحراج بلس؟",
+   "question": "وش أحدث إعلانات iPhone 15 مستعمل في الرياض على شاري؟",
    "specs": {
     "make": "Apple",
     "model": "iPhone 15",
@@ -3749,7 +3749,7 @@
    "city_en": "Mansoura",
    "language": "ar-EG",
    "intent": "navigational_brand",
-   "question": "إيه أحدث إعلانات Toyota Hilux 2021 وطالع في المنصورة على الحراج بلس؟",
+   "question": "إيه أحدث إعلانات Toyota Hilux 2021 وطالع في المنصورة على شاري؟",
    "specs": {
     "make": "Toyota",
     "model": "Hilux",
@@ -4100,7 +4100,7 @@
    "city_en": "Mansoura",
    "language": "ar-EG",
    "intent": "navigational_brand",
-   "question": "إيه أحدث إعلانات استوديو في المنصورة على الحراج بلس؟",
+   "question": "إيه أحدث إعلانات استوديو في المنصورة على شاري؟",
    "specs": {
     "property_type": "studio",
     "purpose": "rent",
@@ -4435,7 +4435,7 @@
    "city_en": "Mansoura",
    "language": "ar-EG",
    "intent": "navigational_brand",
-   "question": "إيه أحدث وظائف مبيعات ومحلات في المنصورة على الحراج بلس؟",
+   "question": "إيه أحدث وظائف مبيعات ومحلات في المنصورة على شاري؟",
    "specs": {
     "sector": "sales_retail",
     "experience_years_min": 4,
@@ -4784,7 +4784,7 @@
    "city_en": "Mansoura",
    "language": "ar-EG",
    "intent": "navigational_brand",
-   "question": "إيه أحدث إعلانات Galaxy S23 مستعمل في المنصورة على الحراج بلس؟",
+   "question": "إيه أحدث إعلانات Galaxy S23 مستعمل في المنصورة على شاري؟",
    "specs": {
     "make": "Samsung",
     "model": "Galaxy S23",

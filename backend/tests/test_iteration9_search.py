@@ -18,7 +18,7 @@ import pytest
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL").rstrip("/")
 ADMIN_EMAIL = "admin@shaary.net"
-ADMIN_PASS = "Admin@HarajPlus2026"
+ADMIN_PASS = "Admin@Shaary2026"
 
 
 # ---------------- fixtures ----------------

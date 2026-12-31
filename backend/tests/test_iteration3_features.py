@@ -327,7 +327,7 @@ class TestLocationShare:
 class TestRegression:
     def test_admin_login(self):
         r = requests.post(f"{API}/auth/login", json={
-            "email": "admin@shaary.net", "password": "Admin@HarajPlus2026",
+            "email": "admin@shaary.net", "password": "Admin@Shaary2026",
         }, timeout=15)
         assert r.status_code == 200
         assert r.json()["user"]["role"] == "admin"
