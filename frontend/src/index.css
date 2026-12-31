@@ -160,6 +160,12 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --font-size-min: 11px;
         --motion-standard: 220ms;
         --motion-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+        --motion-press: 120ms;
+        --motion-press-scale: 0.97;
+        --motion-stagger: 40ms;
+        --motion-sheet: 320ms;
+        --motion-sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
+        --motion-number: 450ms;
         --safe-top: env(safe-area-inset-top, 0px);
         --safe-bottom: env(safe-area-inset-bottom, 0px);
         --safe-left: env(safe-area-inset-left, 0px);
@@ -274,6 +280,12 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --font-size-min: 11px;
         --motion-standard: 220ms;
         --motion-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+        --motion-press: 120ms;
+        --motion-press-scale: 0.97;
+        --motion-stagger: 40ms;
+        --motion-sheet: 320ms;
+        --motion-sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
+        --motion-number: 450ms;
         --safe-top: env(safe-area-inset-top, 0px);
         --safe-bottom: env(safe-area-inset-bottom, 0px);
         --safe-left: env(safe-area-inset-left, 0px);
@@ -405,11 +417,11 @@ body.chat-active [data-testid="nav-post-fab"] { display: none !important; }
    own utility classes (e.g. disabled:opacity-50) still win. */
 :where(button, [role="button"], a) {
     -webkit-tap-highlight-color: transparent;
-    transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease,
+    transition: transform var(--motion-press) ease, box-shadow 160ms ease, filter 160ms ease,
         background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
 }
 :where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):active {
-    transform: translateY(1px) scale(0.985);
+    transform: scale(var(--motion-press-scale));
 }
 :where(button:disabled, [aria-disabled="true"]) {
     opacity: var(--state-disabled-opacity);
@@ -502,6 +514,49 @@ h1, h2, h3 { text-wrap: balance; }
     :where(button, [role="button"]).absolute { min-height: 0; min-width: 0; }
     :where(button, [role="button"]).absolute::after {
         content: ""; position: absolute; inset: -10px; border-radius: inherit;
+    }
+}
+
+
+/* Shared motion (owner-approved 2026-12-31, tokens in
+   lib/motionTokens.js): card entrance stagger 40ms capped at 8,
+   bottom-sheet entrance 320ms cubic-bezier(.32,.72,0,1), rolling
+   digits tabular. Press scale .97/120ms lives in the interaction
+   layer above. All of it stops under reduced-motion. */
+@keyframes shaaryCardIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.shaary-card-enter {
+    animation: shaaryCardIn 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.shaary-card-enter:nth-child(2) { animation-delay: calc(var(--motion-stagger) * 1); }
+.shaary-card-enter:nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
+.shaary-card-enter:nth-child(4) { animation-delay: calc(var(--motion-stagger) * 3); }
+.shaary-card-enter:nth-child(5) { animation-delay: calc(var(--motion-stagger) * 4); }
+.shaary-card-enter:nth-child(6) { animation-delay: calc(var(--motion-stagger) * 5); }
+.shaary-card-enter:nth-child(7) { animation-delay: calc(var(--motion-stagger) * 6); }
+.shaary-card-enter:nth-child(n+8) { animation-delay: calc(var(--motion-stagger) * 7); }
+@keyframes shaarySheetIn {
+    from { opacity: 0.6; transform: translateY(28px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.shaary-sheet-enter {
+    animation: shaarySheetIn var(--motion-sheet) var(--motion-sheet-ease) both;
+}
+.shaary-animated-number {
+    font-variant-numeric: tabular-nums;
+    unicode-bidi: isolate;
+    white-space: nowrap;
+}
+.shaary-animated-number number-flow-react {
+    --number-flow-mask-height: 0.18em;
+    line-height: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+    .shaary-card-enter, .shaary-sheet-enter { animation: none; }
+    :where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):active {
+        transform: none;
     }
 }
 

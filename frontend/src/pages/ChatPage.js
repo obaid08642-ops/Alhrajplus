@@ -2022,7 +2022,7 @@ export default function ChatPage() {
                                     }}
                                     rows={1} maxLength={CHAT_TEXT_MAX} disabled={peerBlocked === true} placeholder={peerBlocked === true ? tr("هذا المستخدم محظور") : tr("اكتب رسالتك...")}
                                 />
-                                <button type="button" data-testid="chat-send" aria-label={tr("إرسال")} disabled={peerBlocked === true} onClick={() => { send(); notifyTyping(false); }} className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center hover:bg-[var(--primary-hover)] shrink-0 active:scale-95 transition-transform">
+                                <button type="button" data-testid="chat-send" aria-label={tr("إرسال")} disabled={peerBlocked === true} onClick={() => { send(); notifyTyping(false); }} className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center hover:bg-[var(--primary-hover)] shrink-0 active:scale-[0.97] transition-transform">
                                     <Send className="w-4 h-4" />
                                 </button>
                             </div>
@@ -2057,7 +2057,7 @@ export default function ChatPage() {
                 }} />
             {forwardSrc && (
                 <div role="presentation" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)]" data-testid="forward-picker" onClick={(e) => { if (e.target === e.currentTarget) setForwardSrc(null); }}>
-                    <div role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} className="w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[var(--surface)] p-4">
+                    <div role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} className="shaary-sheet-enter w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[var(--surface)] p-4">
                         <div className="flex items-center justify-between mb-2">
                             <h2 className="font-bold text-[var(--text)]">{tr("إعادة توجيه إلى")}</h2>
                             <button type="button" onClick={() => setForwardSrc(null)} aria-label={tr("إغلاق")} className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><X className="w-5 h-5" /></button>
