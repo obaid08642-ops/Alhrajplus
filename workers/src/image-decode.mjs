@@ -19,8 +19,14 @@
 //        chroma subsampling (nearest-neighbour upsampling),
 //        restart markers (DRI/RSTn), 8- or 16-bit quant tables.
 //
+//   WebP lossless (VP8L) via webp-lossless.mjs, including the
+//        VP8X container form. Lossy VP8 / animated WebP return
+//        null: canvas encoders usually emit lossy, so those
+//        uploads stay unobserved for server dHash until a lossy
+//        decoder is deliberately added.
+//
 // Everything else — progressive or arithmetic JPEG, CMYK /
-// 4-component JPEG, WebP, GIF, AVIF, sub-8-bit PNG, corrupt or
+// 4-component JPEG, GIF, AVIF, sub-8-bit PNG, corrupt or
 // truncated data — returns null. This function never throws:
 // unobserved pixels must degrade to "no server hash", never to
 // a failed upload.
@@ -30,6 +36,10 @@
 // width*height <= 4_194_304 (4 megapixels), else null. The PNG
 // inflate is additionally capped at the exact expected raw size
 // so a zip-bomb IDAT cannot expand past the declared geometry.
+
+import {
+  findVp8lChunk, peekVp8lDimensions, decodeVp8l,
+} from './webp-lossless.mjs';
 
 export const MAX_IMAGE_DIMENSION = 4096;
 export const MAX_IMAGE_PIXELS = 4_194_304;
@@ -721,11 +731,38 @@ function sniffKind(bytes) {
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) {
     return 'jpeg';
   }
+  if (bytes.length >= 12 &&
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 &&
+      bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 &&
+      bytes[10] === 0x42 && bytes[11] === 0x50) return 'webp';
   return null;
 }
 
+function decodeWebpLossless(bytes) {
+  const chunk = findVp8lChunk(bytes);
+  if (!chunk) return null; // lossy VP8 / animated: unobserved
+  const dims = peekVp8lDimensions(bytes, chunk.start, chunk.end);
+  if (!dims || !dimensionsOk(dims.width, dims.height)) return null;
+  const argb = decodeVp8l(
+    bytes, chunk.start, chunk.end, dims.width, dims.height);
+  const { width, height } = dims;
+  const gray = new Uint8Array(width * height);
+  const rgb = new Uint8Array(width * height * 3);
+  for (let i = 0; i < argb.length; i += 1) {
+    const px = argb[i];
+    const r = (px >>> 16) & 0xff;
+    const g = (px >>> 8) & 0xff;
+    const b = px & 0xff;
+    rgb[i * 3] = r;
+    rgb[i * 3 + 1] = g;
+    rgb[i * 3 + 2] = b;
+    gray[i] = luminance(r, g, b);
+  }
+  return { width, height, gray, rgb };
+}
+
 /**
- * Decode PNG/JPEG bytes to pixels, or null when unsupported,
+ * Decode PNG/JPEG/WebP-lossless bytes to pixels, or null when unsupported,
  * corrupt, or over the size limits. Never throws.
  *
  * @param {Uint8Array} bytes encoded image bytes
@@ -748,7 +785,9 @@ export async function decodeImagePixels(bytes, mime) {
         mime.split(';', 1)[0].trim().toLowerCase()];
       if (declared !== undefined && declared !== kind) return null;
     }
-    return kind === 'png' ? await decodePng(bytes) : decodeJpeg(bytes);
+    if (kind === 'png') return await decodePng(bytes);
+    if (kind === 'webp') return decodeWebpLossless(bytes);
+    return decodeJpeg(bytes);
   } catch {
     return null;
   }

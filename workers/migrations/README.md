@@ -165,3 +165,13 @@ never raw contact values or hash values, never an auto-ban).
 Next free number is `0074`. Apply 0073 before deploying code that
 reads it; the three admin link-review routes answer
 `503 fraud_link_reviews_not_migrated` on a pre-0073 D1.
+
+## Update 2026-12-31 (listing price history / price insights)
+`0074_listing_price_history.sql` adds `listing_price_history`:
+trigger-recorded asking-price points (`initial` on priced insert,
+`change` only on a real non-null `price_minor` change) plus a
+declared `backfill` starting point (current price at migration
+time) for already-active priced listings. Re-runnable: a second
+run adds nothing. Next free number is `0075`. Apply 0074 before
+deploying code that reads it; `GET /api/listings/{id}/price-history`
+answers `503 price_history_not_migrated` on a pre-0074 D1.

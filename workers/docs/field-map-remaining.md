@@ -1118,3 +1118,231 @@ columns are the field map. Country-scoped where a country_code column exists.
 - `seo_settings`(country_code, settings_json, updated_by, updated_at)
 - `seo_snapshots`(country_code, path, r2_key, etag, bytes, generated_at)
 - `seo_static_pages`(country_code, slug, title, body, updated_at)
+
+## Post-Phase-0 tables (0028-0074) — dispositioned 2026-12-31
+
+Every table created after the Phase 0 map above, classified so the
+field-map guard is green with zero unclassified tables. Classes:
+**satellite** (born in D1, no legacy collection to migrate),
+**ephemeral** (TTL/retention-swept signal or queue; loader rule 6,
+no documents migrate), **renamed** (creation name only). No data is
+deleted or moved by this documentation; columns are read from the
+migrations, country-scoped wherever a `country_code` column exists.
+
+### `message_pins` (satellite, 0028_message_pins.sql)
+
+- purpose: Pinned messages inside a conversation.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; new in Workers, nothing to migrate.
+- columns (5): `message_id`, `conversation_id`, `country_code`, `pinned_by`, `created_at`.
+
+### `licence_declarations` (satellite, 0029_gap_routes.sql)
+
+- purpose: Seller licence self-declarations awaiting human review (identity badge stays legally blocked).
+- scope: country-scoped.
+- legacy disposition: no legacy collection; declarations are born in D1.
+- columns (11): `user_id`, `country_code`, `licence_type`, `number_masked`, `number_hash`, `declared_expires_at`, `declared_at`, `verified_at`, `verified_by`, `review_status`, `updated_at`.
+
+### `demand_events` (ephemeral, 0032_demand_events.sql)
+
+- purpose: Buyer demand signals (search/view intent) feeding demand matching; retention-swept.
+- scope: country-scoped.
+- legacy disposition: legacy demand docs, if any, are not migrated (ephemeral signal, loader rule 6).
+- columns (7): `id`, `country_code`, `category`, `city`, `term`, `searcher_hash`, `created_at`.
+
+### `demand_signal_sent` (ephemeral, 0032_demand_events.sql)
+
+- purpose: Dedupe ledger for demand-signal notifications already sent.
+- scope: country-scoped.
+- legacy disposition: ephemeral; no migration.
+- columns (4): `user_id`, `signal_key`, `country_code`, `created_at`.
+
+### `listing_media_url_hashes` (satellite, 0043_listing_media_url_hashes.sql)
+
+- purpose: Server-computed hash of listing media URLs for duplicate-photo observation.
+- scope: country-scoped.
+- legacy disposition: derived data; recomputed from media, never migrated.
+- columns (4): `country_code`, `url_hash`, `listing_id`, `created_at`.
+
+### `media_dhash_bands` (satellite, 0044_media_dhash.sql)
+
+- purpose: LSH bands (8x8-bit) of media dHash for near-duplicate candidate lookup.
+- scope: country-scoped.
+- legacy disposition: derived from media_dhash; rebuilt, never migrated.
+- columns (3): `country_code`, `band`, `media_id`.
+
+### `telegram_login_nonces` (ephemeral, 0046_telegram_login_nonces.sql)
+
+- purpose: Single-use Telegram login nonces bound to a poll token.
+- scope: country-scoped.
+- legacy disposition: ephemeral auth state; never migrated, expires by TTL.
+- columns (10): `id`, `nonce_hash`, `country_code`, `chat_id`, `status`, `ip_hash`, `expires_at`, `approved_at`, `consumed_at`, `created_at`.
+
+### `safe_meeting_checklists` (satellite, 0055_phone_trust_truth.sql)
+
+- purpose: Per-deal safe-meeting checklist state.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (10): `id`, `country_code`, `user_id`, `listing_id`, `items_json`, `meeting_place`, `meeting_at`, `shared_with_name`, `created_at`, `updated_at`.
+
+### `auth_tokens_s10` (renamed, 0056_s10_account_tokens.sql)
+
+- purpose: Created in 0056 then renamed to auth_tokens in the same migration; the live table is auth_tokens (account tokens: deletion-cancel/confirm, email-change).
+- scope: not country-scoped (keyed by parent/user/token hash).
+- legacy disposition: name only; rows live in auth_tokens, token hashes only, raw tokens never migrated.
+- columns (7): `id`, `user_id`, `purpose`, `token_hash`, `expires_at`, `consumed_at`, `created_at`.
+
+### `support_ticket_attachments` (satellite, 0058_s13_notifications_support.sql)
+
+- purpose: Attachments on support tickets.
+- scope: country-scoped.
+- legacy disposition: legacy ticket attachment keys quarantine into the ticket payload if found; files re-upload, never guessed.
+- columns (8): `id`, `country_code`, `ticket_id`, `message_id`, `uploader_id`, `media_id`, `file_name`, `created_at`.
+
+### `account_ban_appeals` (satellite, 0058_s13_notifications_support.sql)
+
+- purpose: Ban appeals decided by a human (no auto-ban, no auto-unban).
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (9): `id`, `country_code`, `user_id`, `reason`, `status`, `decided_by`, `decision_note`, `created_at`, `decided_at`.
+
+### `location_follows` (satellite, 0060_s15_buy_follow_compare.sql)
+
+- purpose: User follows a location for new-listing alerts.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (4): `follower_id`, `location_id`, `country_code`, `created_at`.
+
+### `favorite_folders` (satellite, 0060_s15_buy_follow_compare.sql)
+
+- purpose: User favorite folders.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (6): `id`, `user_id`, `country_code`, `name`, `created_at`, `updated_at`.
+
+### `favorite_folder_items` (satellite, 0060_s15_buy_follow_compare.sql)
+
+- purpose: Listings inside favorite folders.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (4): `folder_id`, `listing_id`, `country_code`, `added_at`.
+
+### `recent_views` (ephemeral, 0060_s15_buy_follow_compare.sql)
+
+- purpose: Recently viewed listings per user; retention-swept.
+- scope: country-scoped.
+- legacy disposition: ephemeral; legacy view history is not migrated.
+- columns (4): `user_id`, `listing_id`, `country_code`, `viewed_at`.
+
+### `recent_view_prefs` (satellite, 0060_s15_buy_follow_compare.sql)
+
+- purpose: Opt-out/preferences for recent-view tracking.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (4): `user_id`, `country_code`, `enabled`, `updated_at`.
+
+### `compare_sets` (satellite, 0060_s15_buy_follow_compare.sql)
+
+- purpose: Saved listing comparison sets.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (4): `user_id`, `country_code`, `listing_ids_json`, `updated_at`.
+
+### `s15_alert_queue` (ephemeral, 0060_s15_buy_follow_compare.sql)
+
+- purpose: Queued follow/compare alerts awaiting dispatch.
+- scope: country-scoped.
+- legacy disposition: ephemeral queue; drained, never migrated.
+- columns (13): `id`, `country_code`, `kind`, `recipient_id`, `listing_id`, `ref_id`, `dedupe_key`, `deep_link`, `title`, `status`, `attempts`, `created_at`, `sent_at`.
+
+### `reel_views` (ephemeral, 0064_s19_reels_map.sql)
+
+- purpose: Reel view dedupe/counting rows; retention-swept.
+- scope: country-scoped.
+- legacy disposition: ephemeral; no migration.
+- columns (8): `id`, `listing_id`, `media_id`, `country_code`, `viewer_id`, `viewer_key_hash`, `view_day`, `viewed_at`.
+
+### `listing_impressions` (ephemeral, 0065_s20_seller_dashboard.sql)
+
+- purpose: Listing impression counting for seller dashboard; aggregated then swept.
+- scope: country-scoped.
+- legacy disposition: ephemeral counters; legacy counts land on listings counters only.
+- columns (7): `id`, `country_code`, `listing_id`, `seller_id`, `viewer_key`, `day`, `created_at`.
+
+### `seller_lead_states` (satellite, 0065_s20_seller_dashboard.sql)
+
+- purpose: Seller CRM state per lead/conversation.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (7): `country_code`, `seller_id`, `lead_key`, `listing_id`, `status`, `note`, `updated_at`.
+
+### `seller_team_members` (satellite, 0065_s20_seller_dashboard.sql)
+
+- purpose: Seller team membership with roles.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (9): `id`, `country_code`, `owner_id`, `member_id`, `role`, `status`, `invited_by`, `created_at`, `updated_at`.
+
+### `seller_team_audit` (satellite, 0065_s20_seller_dashboard.sql)
+
+- purpose: Audit trail for seller-team changes.
+- scope: country-scoped.
+- legacy disposition: append-only audit; born in D1.
+- columns (8): `id`, `country_code`, `owner_id`, `actor_id`, `member_id`, `action`, `detail_json`, `created_at`.
+
+### `seller_import_runs` (satellite, 0065_s20_seller_dashboard.sql)
+
+- purpose: Bulk listing import run records.
+- scope: country-scoped.
+- legacy disposition: operational log; born in D1.
+- columns (13): `id`, `country_code`, `seller_id`, `mode`, `total`, `valid`, `invalid`, `created_n`, `updated_n`, `deleted_n`, `rejected_n`, `report_json`, `created_at`.
+
+### `store_slug_history` (satellite, 0065_s20_seller_dashboard.sql)
+
+- purpose: Previous storefront slugs for redirects.
+- scope: country-scoped.
+- legacy disposition: born in D1; old slugs redirect, never reused silently.
+- columns (4): `country_code`, `slug`, `user_id`, `created_at`.
+
+### `seller_entities` (satellite, 0067_s32b_free_entities_giveaway.sql)
+
+- purpose: Free seller entities (companies/shops) — no paid tier.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (12): `id`, `country_code`, `owner_id`, `kind`, `name`, `slug`, `description`, `city`, `categories_json`, `status`, `created_at`, `updated_at`.
+
+### `seller_entity_members` (satellite, 0067_s32b_free_entities_giveaway.sql)
+
+- purpose: Membership of users in seller entities.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (10): `id`, `entity_id`, `country_code`, `user_id`, `role`, `status`, `invited_by`, `created_at`, `updated_at`, `joined_at`.
+
+### `seller_entity_audit` (satellite, 0067_s32b_free_entities_giveaway.sql)
+
+- purpose: Audit trail for seller-entity changes.
+- scope: not country-scoped (keyed by parent/user/token hash).
+- legacy disposition: append-only audit; born in D1.
+- columns (6): `id`, `entity_id`, `actor_id`, `action`, `meta_json`, `created_at`.
+
+### `giveaway_claims` (satellite, 0068_s32b_giveaway_claim_decide.sql)
+
+- purpose: Giveaway claims and human claim decisions (rebuilt by 0068; columns below are the 0068 shape).
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (11): `id`, `country_code`, `listing_id`, `listing_title`, `giver_id`, `claimer_id`, `status`, `pledge_no_resale`, `message`, `created_at`, `decided_at`.
+
+### `fraud_link_reviews` (satellite, 0073_fraud_link_reviews.sql)
+
+- purpose: Human review queue for fraud account-linking signals (0073); signals never auto-ban.
+- scope: country-scoped.
+- legacy disposition: no legacy collection; born in D1.
+- columns (16): `id`, `country_code`, `pair_key`, `user_id`, `linked_user_id`, `score`, `level`, `signals_json`, `listing_pairs_json`, `status`, `created_by`, `decided_by`, `decision_reason`, `decided_at`, `created_at`, `updated_at`.
+
+
+### `oauth_state_nonces` (ephemeral, 0075_coins_clawback_oauth_nonce.sql)
+
+- purpose: Single-use OAuth state nonce claims (SHA-256 hash only) so a signed state token cannot be replayed inside its TTL.
+- scope: not country-scoped (keyed by nonce hash, like native_token_replays).
+- legacy disposition: ephemeral auth state; never migrated, retention-swept after expiry.
+- columns (4): `nonce_hash`, `provider`, `expires_at`, `created_at`.
