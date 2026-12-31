@@ -273,7 +273,7 @@ INSPECTION_TEMPLATES = {
 }
 # Categories that share a template instead of the generic one.
 _TEMPLATE_ALIASES = {
-    "equipment": "business", "games": "electronics",
+    "equipment": "electronics", "games": "electronics",
     "auctions": "generic", "all": "generic",
 }
 INSPECTION_ANSWERS = ("pass", "fail", "na")
