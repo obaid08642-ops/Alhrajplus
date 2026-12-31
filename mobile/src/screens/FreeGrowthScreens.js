@@ -14,6 +14,7 @@ import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
 import ListingCard from "../components/ListingCard";
+import CityPickerMobile from "../components/CityPickerMobile";
 import { CLAIM_STATUS_LABELS, ENTITY_KIND_LABELS, GIVEAWAY_KIND_LABELS } from "../freeGrowth";
 import { fill } from "../earnedCoins";
 
@@ -27,22 +28,25 @@ export function FreeSectionScreen({ navigation }) {
     const country = useCountry();
     const cc = ccOf(country);
     const [kind, setKind] = useState("");
+    const [city, setCity] = useState("");
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [pledge, setPledge] = useState(false);
     const [claims, setClaims] = useState([]);
     const [points, setPoints] = useState(null);
 
     const load = useCallback(async () => {
-        setLoading(true);
+        setLoading(true); setLoadError(false);
         try {
             const params = { country_code: cc };
             if (kind) params.kind = kind;
+            if (city) params.city = city;
             const { data } = await api.get("/free-section", { params });
             setItems(Array.isArray(data?.items) ? data.items : []);
-        } catch (_) { setItems([]); }
+        } catch (_) { setItems([]); setLoadError(true); }
         finally { setLoading(false); }
-    }, [cc, kind]);
+    }, [cc, kind, city]);
     useEffect(() => { load(); }, [load]);
 
     const loadClaims = useCallback(async () => {
@@ -104,9 +108,20 @@ export function FreeSectionScreen({ navigation }) {
                     </TouchableOpacity>
                 ))}
             </View>
+            <CityPickerMobile country={cc} value={city} testID="free-city-filter"
+                onChange={(name) => setCity(name)} />
             {loading ? <ActivityIndicator style={{ marginTop: 24 }} />
+                : loadError
+                    ? <View testID="free-error">
+                        <Text style={styles.note}>{t("تعذر تحميل البيانات")}</Text>
+                        <TouchableOpacity testID="free-retry" accessibilityRole="button"
+                            accessibilityLabel={t("إعادة المحاولة")} onPress={load}
+                            style={styles.primaryBtn}>
+                            <Text style={styles.primaryText}>{t("إعادة المحاولة")}</Text>
+                        </TouchableOpacity>
+                    </View>
                 : items.length === 0
-                    ? <Text style={styles.note} testID="free-empty">{t("لا عطاءات متاحة حاليًا في دولتك")}</Text>
+                    ? <Text style={styles.note} testID="free-empty">{city ? t("لا توجد نتائج") : t("لا عطاءات متاحة حاليًا في دولتك")}</Text>
                     : items.map((item) => (
                         <View key={item.id}>
                             <ListingCard listing={item} />
@@ -239,6 +254,7 @@ export function EntitiesScreen({ navigation }) {
                 {t(ENTITY_KIND_LABELS[e.kind] || e.kind)} · {t("مجاني")}
             </Text>
             <Text style={styles.entityName}>{e.name}</Text>
+            {!!e.city && <Text style={styles.note}>{e.city}</Text>}
             <Text style={styles.note}>
                 {fill(t("{members} عضو · {listings} إعلان"),
                     { members: e.member_count || 0, listings: e.listing_count || 0 })}
@@ -283,10 +299,10 @@ export function EntitiesScreen({ navigation }) {
                 placeholder={t("اسم المعرض أو الوكالة")}
                 accessibilityLabel={t("اسم المعرض أو الوكالة")}
                 style={styles.input} />
-            <TextInput value={city} onChangeText={setCity} maxLength={80}
-                placeholder={t("المدينة")} accessibilityLabel={t("المدينة")}
-                style={styles.input} />
-            <TouchableOpacity testID="entity-create" disabled={busy}
+            <CityPickerMobile country={cc} value={city} testID="entity-create-city"
+                onChange={(name) => setCity(name)} style={{ marginBottom: 8 }} />
+            <TouchableOpacity testID="entity-create" disabled={busy || (!!user && name.trim().length < 3)}
+                accessibilityState={{ disabled: busy || (!!user && name.trim().length < 3) }}
                 onPress={create} style={styles.primaryBtn}>
                 <Text style={styles.primaryText}>{t("إنشاء الكيان")}</Text>
             </TouchableOpacity>

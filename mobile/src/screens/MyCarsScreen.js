@@ -8,6 +8,7 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { carInsights } from "../carInsights";
 import { useThemeMode } from "../ThemeContext";
+import { Select } from "../components/ui/primitives";
 
 /**
  * Phase 5 slice 5A (mobile): «ملف سيارتي» — same logic as web: // i18n-data: tr()/t() key, translated in dictionary
@@ -83,6 +84,13 @@ export function MyCarsScreen(props) { const { palette } = useThemeMode(); const 
     const [carsRaw,setCars]=useState([]);
     const [errorRaw,setError]=useState("");
     const [formRaw,setForm]=useState({ brand: "", model: "", year: "", mileage_km: "", plate: "" });
+    const [brandOptions,setBrandOptions]=useState([]);
+    const [modelOptions,setModelOptions]=useState([]);
+    const cleanCatalog=(data)=>{const rows=Array.isArray(safeGet(asObj(data),"entries"))?safeGet(asObj(data),"entries"):[];const seen=new Set();const out=[];for(const r of rows.slice(0,500)){const rec=asObj(r);if(!rec)continue;const key=str(safeGet(rec,"key"),100).trim();const label=str(safeGet(rec,"label"),100).trim()||key;if(!key||seen.has(key))continue;seen.add(key);out.push({key,label});}return out;};
+    useEffect(()=>{let cancelled=false;callApi(()=>api.get("/meta/catalog/cars")).then((res)=>{if(!cancelled)setBrandOptions(cleanCatalog(safeGet(res,"data")));}).catch(()=>{if(!cancelled)setBrandOptions([]);});return()=>{cancelled=true;};},[]); // eslint-disable-line react-hooks/exhaustive-deps
+    const formBrand=cleanForm(formRaw).brand;
+    useEffect(()=>{if(!formBrand){setModelOptions([]);return undefined;}let cancelled=false;callApi(()=>api.get("/meta/catalog/cars",{params:{brand:formBrand}})).then((res)=>{if(!cancelled)setModelOptions(cleanCatalog(safeGet(res,"data")));}).catch(()=>{if(!cancelled)setModelOptions([]);});return()=>{cancelled=true;};},[formBrand]); // eslint-disable-line react-hooks/exhaustive-deps
+    const yearOptions=Array.from({length:new Date().getFullYear()+1-1980+1},(_,i)=>{const y=String(new Date().getFullYear()+1-i);return{key:y,label:y};});
     const [recordTitleRaw,setRecordTitle]=useState({});
     const [docExpiryRaw,setDocExpiry]=useState({});
     const [expandedRaw,setExpanded]=useState({});
@@ -108,7 +116,7 @@ export function MyCarsScreen(props) { const { palette } = useThemeMode(); const 
     const createText=t("إنشاء الملف");
     const recordPlaceholder=t("عنوان السجل (مثال: تغيير زيت)");
     const guestLogin=()=>safeNav(navigation,"Login",{ returnTo: "MyCars" });
-    const onFormChange=(key,v)=>{if(!["brand","model","year","mileage_km","plate"].includes(key))return;setForm({...form,[key]:str(v,key==="brand"||key==="model"?120:key==="plate"?32:16)});};
+    const onFormChange=(key,v)=>{if(!["brand","model","year","mileage_km","plate"].includes(key))return;const value=str(v,key==="brand"||key==="model"?120:key==="plate"?32:16);setForm(key==="brand"?{...form,brand:value,model:""}:{...form,[key]:value});};
     const onRecordTitleChange=(carId,v)=>{const id=idVal(carId);if(id===null)return;setRecordTitle({...recordTitle,[String(id)]:str(v,300)});};
     const onDocExpiryChange=(carId,key,v)=>{const id=idVal(carId);if(id===null||!Object.keys(DOC_LABELS).includes(key))return;setDocExpiry({...docExpiry,[`${id}:${key}`]:str(v,32)});};
     const load=useCallback(async()=>{
@@ -295,15 +303,27 @@ export function MyCarsScreen(props) { const { palette } = useThemeMode(); const 
             })}
             <View style={styles.card}>
                 <Text style={styles.carTitle}>{t("أضف سيارتك")}</Text>
-                {["brand", "model", "year", "mileage_km", "plate"].map((key) => (
-                    <TextInput accessibilityLabel={key} key={key} style={styles.input}
-                        placeholder={t({ brand: "الماركة", model: "الموديل", year: "سنة الصنع",
-                            mileage_km: "الممشى الحالي (كم)", // i18n-data: tr()/t() key, translated in dictionary
-                            plate: "رقم اللوحة (خاص، لا يظهر أبدًا)" /* i18n-data: t() key */ }[key])}
-                        value={form[key]}
-                        onChangeText={(v) => onFormChange(key, v)} />
-                ))}
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={createText} style={[styles.btn, styles.sellBtn]} onPress={createCar}>
+                <Select testID="mycar-brand" label={t("الماركة")} placeholder={t("الماركة")}
+                    options={brandOptions} selectedKey={form.brand}
+                    valueLabel={(brandOptions.find((o) => o.key === form.brand) || {}).label || form.brand}
+                    onChange={(o) => onFormChange("brand", o.key)} />
+                <Select testID="mycar-model" label={t("الموديل")} placeholder={t("الموديل")}
+                    options={modelOptions} selectedKey={form.model} disabled={!form.brand}
+                    valueLabel={(modelOptions.find((o) => o.key === form.model) || {}).label || form.model}
+                    onChange={(o) => onFormChange("model", o.key)} />
+                <Select testID="mycar-year" label={t("سنة الصنع")} placeholder={t("سنة الصنع")}
+                    options={yearOptions} selectedKey={form.year}
+                    valueLabel={form.year}
+                    onChange={(o) => onFormChange("year", o.key)} />
+                <TextInput accessibilityLabel={t("الممشى الحالي (كم)")} style={styles.input}
+                    placeholder={t("الممشى الحالي (كم)")} keyboardType="numeric"
+                    value={form.mileage_km}
+                    onChangeText={(v) => onFormChange("mileage_km", v.replace(/[^0-9]/g, ""))} />
+                <TextInput accessibilityLabel={t("رقم اللوحة (خاص، لا يظهر أبدًا)")} style={styles.input}
+                    placeholder={t("رقم اللوحة (خاص، لا يظهر أبدًا)")}
+                    value={form.plate}
+                    onChangeText={(v) => onFormChange("plate", v)} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={createText} accessibilityState={{ disabled: !form.brand || !form.model }} disabled={!form.brand || !form.model} style={[styles.btn, styles.sellBtn, (!form.brand || !form.model) && { opacity: 0.5 }]} onPress={createCar}>
                     <Text style={styles.btnText}>{createText}</Text>
                 </TouchableOpacity>
             </View>
@@ -324,8 +344,8 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     trustBox: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 16, padding: 14, gap: 6, marginVertical: 8 },
     trustTitle: { fontSize: 16, fontWeight: "700", color: themeColors.text },
     row: { flexDirection: "row", alignItems: "center", gap: 8 },
-    input: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: themeColors.text, minWidth: 130 },
-    btn: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+    input: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: themeColors.text, minWidth: 130, minHeight: 48, fontSize: 16 },
+    btn: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, minHeight: 48, justifyContent: "center" },
     sellBtn: { backgroundColor: palette.success, borderColor: palette.success },
     btnText: { fontWeight: "700", color: themeColors.text, fontSize: 14 },
 });
