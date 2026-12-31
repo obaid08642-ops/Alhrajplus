@@ -14,6 +14,12 @@ import {
 } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
+// Rental date placeholders are relative to today (a hard-coded
+// example date silently goes stale and reads as a past deadline).
+function isoDayOffset(days) {
+    const d = new Date(Date.now() + days * 86400000);
+    return d.toISOString().slice(0, 10);
+}
 import { useI18n } from "../I18nContext";
 import {
     CASH_DIFFERENCE_LABELS, MODE_LABELS, bundleTotals, isReserved,
@@ -503,13 +509,13 @@ export function RentalActionMobile(props) { const { palette } = useThemeMode(); 
                 <TextInput value={cleanStart}
                     onChangeText={boundedSetter(setStart, 10)}
                     accessibilityRole="text" accessibilityLabel={startLabel}
-                    placeholder="2026-12-20" style={s.input} />
+                    placeholder={isoDayOffset(0)} style={s.input} />
                 <Text style={s.label} accessibilityRole="text"
                     accessibilityLabel={endLabel}>{endLabel}</Text>
                 <TextInput value={cleanEnd}
                     onChangeText={boundedSetter(setEnd, 10)}
                     accessibilityRole="text" accessibilityLabel={endLabel}
-                    placeholder="2026-12-22" style={s.input} />
+                    placeholder={isoDayOffset(2)} style={s.input} />
                 {total != null && (
                     <Text style={s.body} accessibilityRole="text"
                         accessibilityLabel={totalLine}>{totalLine}</Text>
