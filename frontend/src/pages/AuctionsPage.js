@@ -193,7 +193,7 @@ function AuctionCard({ listing: rawListing, onBid }) {
                 <div className="flex items-end justify-between gap-2 mt-auto pt-2 border-t border-[var(--border)] flex-wrap">
                     <div className="min-w-0">
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
-                        <div className="font-latin font-black text-lg text-[var(--accent)] truncate">{Number(currentPrice).toLocaleString()} <span className="text-xs text-[var(--text-muted)]">{safeCurrencyLabel(listing)}</span></div>
+                        <div className="font-latin font-bold text-lg text-[var(--accent)] truncate">{Number(currentPrice).toLocaleString()} <span className="text-xs text-[var(--text-muted)]">{safeCurrencyLabel(listing)}</span></div>
                     </div>
                     <button type="button" data-testid={`bid-btn-${listing.id}`} onClick={onBid} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-bold font-arabic flex items-center gap-1 active:scale-95 transition-transform">
                         <Gavel className="w-3 h-3" /> {tr("زايد الآن")}
@@ -341,7 +341,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
                     <div className="bg-[var(--surface-elevated)] rounded-xl p-3 flex items-center justify-between">
                         <div>
                             <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
-                            <div className="font-latin font-black text-2xl text-[var(--accent)]">{safeNum(top?.amount || listing.price).toLocaleString()} <span className="text-xs">{safeCurrencyLabel(listing)}</span></div>
+                            <div className="font-latin font-bold text-2xl text-[var(--accent)]">{safeNum(top?.amount || listing.price).toLocaleString()} <span className="text-xs">{safeCurrencyLabel(listing)}</span></div>
                         </div>
                         <div className="text-end">
                             <div className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("عدد المزايدات")}</div>
@@ -353,7 +353,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
                         <label className="block text-xs font-arabic font-bold text-[var(--text)]">{tr("مبلغ المزايدة ")}<span className="text-[var(--text-muted)] font-arabic-body">(الحد الأدنى: {minRequired.toLocaleString()})</span></label>
                         <input aria-label={tr("مبلغ المزايدة")} data-testid="bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => { amountTouchedRef.current = true; setAmount(e.target.value); }} placeholder={`${minRequired}`} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
                         {err && <div className="text-xs text-[var(--danger)] font-arabic-body">{err}</div>}
-                        <button type="submit" data-testid="bid-submit" disabled={busy || !amount} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button type="submit" data-testid="bid-submit" disabled={busy || !amount} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Gavel className="w-4 h-4" /> {busy ? tr("جاري الإيداع...") : tr("أكد المزايدة")}
                         </button>
                     </form>

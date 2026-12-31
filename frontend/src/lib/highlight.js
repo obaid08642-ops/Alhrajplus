@@ -127,7 +127,7 @@ export default function HighlightedText({ text, query, className } = {}) {
     return (
         <span className={typeof className === "string" ? className : undefined}>
             {parts.map((part, i) => (part.match ? (
-                <mark key={i} data-testid="search-highlight" className="bg-[var(--accent)]/30 text-inherit rounded-[2px] px-px">{part.text}</mark>
+                <mark key={i} data-testid="search-highlight" className="bg-[var(--accent)]/30 text-inherit rounded-[12px] px-px">{part.text}</mark>
             ) : (
                 <React.Fragment key={i}>{part.text}</React.Fragment>
             )))}

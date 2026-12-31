@@ -1,6 +1,6 @@
 import axios from "axios";
 import { AUTH_ERROR_KEYS } from "./authErrors";
-import { shouldAttachBrowseCountry } from "./browseCountry";
+import { applyBrowseCountry } from "./browseCountry";
 
 // Backend URL resolution order:
 //   1. Runtime override (window.__APP_CONFIG__.BACKEND_URL) — set by
@@ -272,9 +272,8 @@ export function retrySleep(delayMs, signal) {
 
 // Attach Bearer token to every request as a fallback for browsers that block
 // third-party cookies (Safari ITP, iOS, Brave, strict tracking protection).
-// ALSO attach the user's selected country as a query parameter so the backend
-// can apply STRICT country isolation across all reads (listings, stories,
-// auctions, search) without each component having to remember to send it.
+// ALSO attach the BROWSING country to public browse reads only
+// (browseCountry.js): account/admin/auth surfaces never receive it.
 function setHeader(config, name, value) {
     try {
         if (typeof config.headers.set === "function") config.headers.set(name, value);
@@ -294,14 +293,6 @@ function setParam(config, key, value) {
         }
         if (config.params[key] === undefined) config.params[key] = value;
     } catch (_) { /* noop */ }
-}
-// Account-scoped surfaces are scoped server-side by the session's
-// account country and REJECT a differing explicit country_code with
-function hasParam(config, key) {
-    try {
-        if (config.params && typeof config.params.has === "function") return config.params.has(key);
-        return !!(config.params && typeof config.params === "object" && config.params[key] !== undefined);
-    } catch (_) { return false; }
 }
 api.interceptors.request.use((config) => {
     try {
@@ -323,15 +314,11 @@ api.interceptors.request.use((config) => {
                 cc = raw.trim().toUpperCase();
             }
         } catch (_) { /* noop */ }
-        // Don't clobber explicit overrides from callers. Browsing
-        // country scopes PUBLIC browse only: account surfaces use the
-        // account country server-side and refuse a differing client
-        // country (409 chat / 400 notifications), so attaching it
-        // there broke Messages whenever browsing != account country.
-        if (cc && shouldAttachBrowseCountry(config.url, config.method)
-            && !hasParam(config, "country_code") && !hasParam(config, "country")) {
-            setParam(config, "country_code", cc);
-        }
+        // Browsing country rides PUBLIC browse surfaces only; account
+        // surfaces are scoped by the account country server-side and
+        // refuse a differing browsing country (409/400). See
+        // browseCountry.js (one mechanism, web + mobile identical).
+        applyBrowseCountry(config, cc);
         const existingLang = retryHeaderValue(config.headers, "X-Shaary-Language");
         const language = typeof existingLang === "string"
             && /^[A-Za-z]{2}(-[A-Za-z]{2})?$/.test(existingLang.trim())

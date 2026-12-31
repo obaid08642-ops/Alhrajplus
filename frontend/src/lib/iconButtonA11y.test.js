@@ -19,7 +19,7 @@ describe("icon-only buttons have aria-label, not title alone", () => {
 
   test("admin refresh/delete icon buttons are labelled", () => {
     const ai = read("../components/admin/AIProvidersPanel.js");
-    expect(ai).toContain('aria-label={tr("تحديث")} title={tr("تحديث")}><RefreshCw');
+    expect(ai).toContain('aria-label={tr("تحديث")} title={tr("تحديث")}><Icon name="refresh"');
     // S06: the economy panel (former delete-button pin) is removed.
     expect(fs.existsSync(path.join(__dirname, "../components/admin/EconomyPanel.js"))).toBe(false);
   });
