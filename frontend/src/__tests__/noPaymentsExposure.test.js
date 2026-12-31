@@ -152,7 +152,11 @@ describe("S06 no-payments exposure (web, earned-only coins)", () => {
     expect(detail).toContain('data-testid="listing-featured-badge"');
     const profile = fs.readFileSync(
       path.join(SRC, "pages/ProfilePage.js"), "utf8");
-    expect(profile).toContain("upgrade-listing-");
+    // Journey merge: the upgrade action moved from the duplicate
+    // profile listings tab to canonical /my-listings.
+    const mine = fs.readFileSync(
+      path.join(SRC, "pages/AccountCollectionPage.js"), "utf8");
+    expect(mine).toContain("upgrade-listing-");
     expect(profile).toContain('data-testid="menu-coins"');
     const card = fs.readFileSync(
       path.join(SRC, "components/listings/ListingCard.js"), "utf8");

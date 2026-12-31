@@ -166,7 +166,7 @@ def test_support_admin_reply_audit_notification(db, monkeypatch):
         return rows, got, reply, logs, notifs
     rows, got, reply, logs, notifs = run(scenario())
     assert len(rows) == 1 and got["id"] == "t1"
-    assert reply["status"] == "pending_user"
+    assert reply["status"] == "waiting_user"
     actions = {row["action"] for row in logs}
     assert {"support_tickets_list", "support_ticket_view",
             "support_ticket_reply"} <= actions

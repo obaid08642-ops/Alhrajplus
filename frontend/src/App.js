@@ -1,5 +1,5 @@
 import "@/App.css";
-import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useParams, useNavigationType } from "react-router-dom";
 import { Toaster } from "sonner";
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { HelmetProvider } from "react-helmet-async";
@@ -62,8 +62,14 @@ const DealsPage = lazy(() => import("@/pages/DealsPage"));
 const AIAssistantWidget = lazy(() => import("@/components/AIAssistantWidget"));
 const VerifyEmailPage = lazy(() => import("@/pages/VerifyEmailPage"));
 const CancelDeletionPage = lazy(() => import("@/pages/CancelDeletionPage"));
-// Internal identity preview (batch 1): registered only in preview builds.
-const DesignPreviewPage = lazy(() => import("@/pages/DesignPreviewPage"));
+// Internal identity preview (batch 1) with sample/fake content:
+// the import itself is behind the build-time flag, so a production
+// build (flag unset) dead-code-eliminates the page and its sample
+// data from the bundle entirely -- not merely an unregistered route
+// whose chunk still ships. Guard: frontendHardening.test.js.
+const DesignPreviewPage = process.env.REACT_APP_DESIGN_PREVIEW === "1"
+    ? lazy(() => import("@/pages/DesignPreviewPage"))
+    : null;
 const NotificationsPage = lazy(() => import("@/pages/NotificationsPage"));
 const CoinsPage = lazy(() => import("@/pages/CoinsPage"));
 const AuthCallback = lazy(() => import("@/components/AuthCallback"));
@@ -110,7 +116,6 @@ const AdjacentPage = lazy(() => import("@/pages/AdjacentPage"));
 const FreeSectionPage = lazy(() => import("@/pages/FreeSectionPage"));
 const EntitiesPage = lazy(() => import("@/pages/EntitiesPage").then((m) => ({ default: m.EntitiesPage })));
 const EntityPage = lazy(() => import("@/pages/EntitiesPage").then((m) => ({ default: m.EntityPage })));
-const ReauditGapsPage = lazy(() => import("@/pages/ReauditGapsPage"));
 const TrustPage = lazy(() => import("@/pages/TrustPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
 
@@ -124,15 +129,19 @@ function PageFallback() {
 
 function ScrollToTop() {
     const { pathname } = useLocation();
+    const navigationType = useNavigationType();
     const firstRef = useRef(true);
     useEffect(() => {
         // SPA navigation kept the previous page's scroll offset (a
         // listing opened from a scrolled feed started mid-page).
         // Skip the first mount so browser scroll restoration and
-        // in-page anchors on hard loads keep working.
+        // in-page anchors on hard loads keep working. Skip POP too:
+        // back/forward must restore where the user was in the feed,
+        // not dump them at the top (defect-hunt 2026-12-31).
         if (firstRef.current) { firstRef.current = false; return; }
+        if (navigationType === "POP") return;
         window.scrollTo(0, 0);
-    }, [pathname]);
+    }, [pathname, navigationType]);
     return null;
 }
 
@@ -364,7 +373,7 @@ function AppRouter() {
             <Suspense fallback={null}><CountryPicker /></Suspense>
         )}
         <Routes>
-            {process.env.REACT_APP_DESIGN_PREVIEW === "1" && (
+            {DesignPreviewPage && (
                 <Route path="/__design-preview" element={<><NoIndexSEO /><DesignPreviewPage /></>} />
             )}
             <Route path="/login" element={<><NoIndexSEO /><AuthRoute><LoginPage /></AuthRoute></>} />
@@ -457,9 +466,14 @@ function AppRouter() {
             <Route path="/free" element={<Layout><FreeSectionPage /></Layout>} />
             <Route path="/entities" element={<Layout><EntitiesPage /></Layout>} />
             <Route path="/entity/:entityId" element={<Layout><EntityPage /></Layout>} />
-            <Route path="/seller-tools" element={<><NoIndexSEO /><Layout><ReauditGapsPage /></Layout></>} />
+            {/* Journey merge: seller tools live inside the seller dashboard
+                (one seller surface); the old URL keeps working. */}
+            <Route path="/seller-tools" element={<Navigate to="/seller-dashboard#seller-tools" replace />} />
             <Route path="/trust" element={<><NoIndexSEO /><Layout><TrustPage /></Layout></>} />
-            <Route path="/trust-transparency" element={<><NoIndexSEO /><Layout><TrustPage /></Layout></>} />
+            {/* Alias opens the public transparency tab directly
+                (defect-hunt): redirecting to /trust landed on the
+                ratings tab and bounced guests to login. */}
+            <Route path="/trust-transparency" element={<><NoIndexSEO /><Layout><TrustPage initialTab="transparency" /></Layout></>} />
             <Route path="/viewings/:id" element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />
             <Route path="/offers" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/following" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
@@ -474,7 +488,8 @@ function AppRouter() {
             <Route path="/search" element={<><NoIndexSEO /><Layout><SearchPage /></Layout></>} />
             <Route path="/map" element={<><NoIndexSEO /><Layout><MapPage /></Layout></>} />
             <Route path="/admin" element={<><NoIndexSEO /><AdminRoute><AdminPage /></AdminRoute></>} />
-            <Route path="/admin/appeals" element={<><NoIndexSEO /><AdminRoute><AdminPage /></AdminRoute></>} />
+            {/* Appeal deep links land on the same console tab. */}
+            <Route path="/admin/appeals" element={<Navigate to="/admin?tab=appeals" replace />} />
             <Route path="/reels" element={<><NoIndexSEO /><Layout hideNav><ReelsPage /></Layout></>} />
             <Route path="/auctions" element={<Layout><AuctionsPage /></Layout>} />
             <Route path="/flights" element={<Navigate to="/" replace />} />

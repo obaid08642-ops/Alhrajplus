@@ -225,8 +225,7 @@ def test_ad_put_partial_merge(db):
             "id": "ad1", "title": "Ad", "active": False,
             "country_code": "SA", "impressions": 5})
         with pytest.raises(HTTPException) as exc:
-            await server.admin_update_ad(
-                "ad1", server.AdPatchIn(active=True), user=ADMIN)
+            await server.admin_update_ad("ad1")
         assert exc.value.status_code == 410
         row = await db.ads.find_one({"id": "ad1"})
         assert row["active"] is False  # frozen legacy ad row

@@ -504,7 +504,13 @@ def test_canonical_prefs_both_endpoints(fake):
     a = run(server.get_notification_prefs(user=dict(user)))
     b = run(server.get_notif_settings(user=dict(user)))
     assert a == b
-    assert set(a) == set(push_service.CANONICAL_NOTIFICATION_PREFS)
+    # email_configured is read-only sender status, not a pref.
+    assert isinstance(a.pop("email_configured"), bool)
+    b.pop("email_configured", None)
+    assert set(push_service.CANONICAL_NOTIFICATION_PREFS) <= set(a)
+    assert set(a) - set(push_service.CANONICAL_NOTIFICATION_PREFS) == {
+        "notifications_enabled", "email_notifications", "channels",
+        "quiet_start", "quiet_end"}
     assert set(server.NotificationPrefsIn.model_fields) == set(a)
     assert set(server.NotifPrefsIn.model_fields) == set(a)
     # Legacy inheritance: deals/category rode broadcasts,
@@ -513,7 +519,7 @@ def test_canonical_prefs_both_endpoints(fake):
     assert a["listing_questions"] is False
     assert a["jobs"] is True and a["price_alerts"] is True
     # Every canonical key round-trips through BOTH endpoints.
-    for key in a:
+    for key in push_service.CANONICAL_NOTIFICATION_PREFS:
         fake.users.docs.clear()
         fake.users.docs.append({"id": "u1"})
         run(server.set_notification_prefs(

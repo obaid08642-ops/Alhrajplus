@@ -141,6 +141,9 @@ ALLOWLIST = {
     "tools/sync_site_domain.py", "frontend/src/pages/StaticPages.js",
     "mobile/src/api.js",  # documented api.shaary.net fallback origin
     "backend/seo_s5.py",  # prose: association files verify on shaary.net
+    "frontend/src/lib/oauthStart.js",  # prose: callback host explanation
+    "tools/check_speed_budget.py",  # documented production endpoints
+    "tools/generate_brand_assets.py",  # brand text drawn on assets
 }
 
 
@@ -153,6 +156,7 @@ def test_no_hardcoded_domain_outside_documented_fallbacks():
         files = [base] if base.is_file() else [
             p for p in base.rglob("*")
             if p.suffix in (".py", ".js") and "tests" not in p.parts
+            and not p.name.startswith("test_")
             and "__pycache__" not in p.parts
             and ".test." not in p.name
             and p.name != "auto_translations.json"]

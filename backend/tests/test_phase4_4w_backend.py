@@ -475,7 +475,7 @@ def test_support_ticket_detail_replies_and_blank(monkeypatch):
     admin = {"id": "adm", "role": "admin", "country_code": "SA"}
     res = run(server.reply_support_ticket(
         ticket["id"], server.SupportReplyIn(message="Working on it"), admin))
-    assert res["status"] == "pending_user"
+    assert res["status"] == "waiting_user"
     assert res["message"]["author_role"] == "admin"
     detail = run(server.get_support_ticket(ticket["id"], dict(USER)))
     assert len(detail["messages"]) == 2
@@ -483,7 +483,8 @@ def test_support_ticket_detail_replies_and_blank(monkeypatch):
 
 # ------------------------------------------------------- coins and flags
 def test_coins_ledger_pagination_and_points_only(monkeypatch):
-    rows = [{"id": f"t{i}", "user_id": "u1", "type": "grant", "amount": 5,
+    rows = [{"id": f"t{i}", "user_id": "u1", "type": "referral",
+             "amount": 5, "metadata": {"referral_era": True},
              "created_at": f"2026-01-{i + 1:02d}"} for i in range(5)]
     rows.append({"id": "tx", "user_id": "other", "amount": 9,
                  "created_at": "2026-02-01"})
@@ -639,7 +640,9 @@ def test_resend_verification_cooldown_and_token_rotation(monkeypatch):
     res = run(server.resend_verification(_Req(), dict(USER)))
     assert res["sent"] is True and len(sent) == 1
     tokens = fake.email_verify_tokens.docs
-    assert len(tokens) == 1 and tokens[0]["token"] != "old"  # old link dead
+    # Only the hash is stored; the raw token never persists.
+    assert len(tokens) == 1 and "token" not in tokens[0]
+    assert tokens[0]["token_hash"] != "old"  # old link dead
     with pytest.raises(HTTPException) as e:  # immediate resend: cooldown
         run(server.resend_verification(_Req(), dict(USER)))
     assert e.value.status_code == 429

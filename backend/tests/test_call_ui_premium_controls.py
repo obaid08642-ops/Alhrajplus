@@ -33,7 +33,7 @@ def test_mobile_chat_routes_incoming_screen_actions_to_real_signaling():
     source = MOBILE_CHAT.read_text(encoding="utf-8")
     assert "const [incomingCallAccepted, setIncomingCallAccepted]" in source
     assert "incomingAccepted={incomingCallAccepted}" in source
-    assert "onAcceptIncoming={() =>" in source
+    assert "onAcceptIncoming={acceptIncomingCall}" in source
     assert 'wsSend({ type: "call_reject"' in source
     assert "setVoiceCallVisible(true)" in source
     assert "const shouldRing = !!incomingCall?.call_id && !incomingCallAccepted" in source

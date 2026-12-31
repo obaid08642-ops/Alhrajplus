@@ -20,7 +20,7 @@ describe("S13 notification deep links", () => {
     [{ type: "account_ban_appeal_decided", data: { appeal_id: "a1" } },
       "/ban-appeal"],
     [{ type: "kyc_approved" }, "/trust"],
-    [{ type: "viewing_proposed", data: { listing_id: "l1" } }, "/adjacent"],
+    [{ type: "viewing_proposed", data: { listing_id: "l1" } }, "/viewings"],
     [{ type: "coins_earned_referral" }, "/coins"],
     [{ type: "report_status_update" }, "/my-reports"],
     [{ type: "wanted_match", data: { listing_id: "l9" } }, "/listing/l9"],

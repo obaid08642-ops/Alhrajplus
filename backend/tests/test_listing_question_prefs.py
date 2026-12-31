@@ -214,15 +214,31 @@ def test_notif_settings_every_returned_key_is_writable(monkeypatch):
     by pydantic and never persisted. Every key GET returns must
     round-trip through PUT."""
     fresh = asyncio.run(server.get_notif_settings(user={"id": "u2"}))
+    # email_configured is read-only sender status, not a pref.
+    assert isinstance(fresh.pop("email_configured"), bool)
     assert set(server.NotifPrefsIn.model_fields) == set(fresh), (
         set(fresh) ^ set(server.NotifPrefsIn.model_fields))
 
     for key in fresh:
         db = _EndpointDb()
         monkeypatch.setattr(server, "db", db)
-        body = server.NotifPrefsIn(**{key: False})
+        value = ({"email": False} if key == "channels"
+                 else 22 if key in ("quiet_start", "quiet_end")
+                 else False)
+        body = server.NotifPrefsIn(**{key: value})
         result = asyncio.run(
             server.update_notif_settings(body=body, user={"id": "u1"}))
-        assert result["prefs"] == {key: False}, key
+        if key == "channels":
+            assert result["prefs"] == {"email_notifications": False}
+            path, stored = "notification_prefs.channels.email", False
+        elif key == "email_notifications":
+            assert result["prefs"] == {key: False}, key
+            path, stored = "notification_prefs.channels.email", False
+        elif key == "notifications_enabled":
+            assert result["prefs"] == {key: False}, key
+            path, stored = "notifications_enabled", False
+        else:
+            assert result["prefs"] == {key: value}, key
+            path, stored = f"notification_prefs.{key}", value
         assert db.users.updates == [
-            ({"id": "u1"}, {"$set": {f"notification_prefs.{key}": False}})], key
+            ({"id": "u1"}, {"$set": {path: stored}})], key

@@ -2,8 +2,8 @@
  "generated_by": "tools/route_table_index.py (S24/U-101)",
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
-  "routes": 626,
-  "tables": 175,
+  "routes": 629,
+  "tables": 177,
   "orphans": 0
  },
  "routes": [
@@ -647,6 +647,17 @@
   },
   {
    "path": "/api/admin/listings/bulk-delete",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-014",
+   "owner": "admin",
+   "sources": [
+    "phase5-admin.ts"
+   ]
+  },
+  {
+   "path": "/api/admin/listings/bulk-hide",
    "methods": [
     "POST"
    ],
@@ -3908,6 +3919,17 @@
    ]
   },
   {
+   "path": "/api/listings/{}/price-history",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
+   ]
+  },
+  {
    "path": "/api/listings/{}/price-position",
    "methods": [
     "POST"
@@ -3982,6 +4004,17 @@
    "owner": "listings",
    "sources": [
     "groupc-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/listings/{}/relist",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-037",
+   "owner": "listings",
+   "sources": [
+    "listings-routes.ts"
    ]
   },
   {
@@ -6716,7 +6749,7 @@
    "item": "U-012",
    "owner": "earned-coins",
    "retention": "ledger",
-   "created_in": "0015_phase4_offers_viewings_deals.sql"
+   "created_in": "0075_coins_clawback_oauth_nonce.sql"
   },
   {
    "table": "collection_items",
@@ -7027,6 +7060,13 @@
    "created_in": "0010_phase2_groupb.sql"
   },
   {
+   "table": "listing_price_history",
+   "item": "U-037",
+   "owner": "listings",
+   "retention": "content",
+   "created_in": "0074_listing_price_history.sql"
+  },
+  {
    "table": "listing_questions",
    "item": "U-037",
    "owner": "listings",
@@ -7242,6 +7282,13 @@
    "owner": "notifications-support",
    "retention": "content",
    "created_in": "0001_core.sql"
+  },
+  {
+   "table": "oauth_state_nonces",
+   "item": "U-022",
+   "owner": "auth",
+   "retention": "security",
+   "created_in": "0075_coins_clawback_oauth_nonce.sql"
   },
   {
    "table": "otp_challenges",
