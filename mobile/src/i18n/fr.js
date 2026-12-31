@@ -2535,7 +2535,7 @@ module.exports = {
     "نشر طلب الشراء": "Publier une demande d'achat",
     "نشطة": "Active",
     "نظرة عامة": "Aperçu",
-    "هذه العملية تتطلب تفويض دفع من الخدمة.": "Cette action nécessite une autorisation de paiement du service.",
+    "هذه العملية غير متاحة — كل ميزات شاري مجانية ولا توجد مدفوعات داخل المنصة.": "Cette action est indisponible — toutes les fonctionnalités de Shaary sont gratuites et il n'y a aucun paiement dans la plateforme.",
     "وصل اعتراضك وسيُراجع": "Votre objection a été reçue et sera examinée",
     "ويب فقط حاليًا": "Web uniquement pour le moment",
     "تقليل عدد المسافرين": "Réduire le nombre de voyageurs",
@@ -3370,4 +3370,6 @@ module.exports = {
     "كلمة المرور 8 أحرف على الأقل": "Le mot de passe doit comporter au moins 8 caractères",
     "لا توجد خيارات متاحة الآن": "Aucune option disponible pour le moment",
     "اسحب صورة مطولًا لترتيبها، أو استخدم الأسهم. الأولى هي الرئيسية": "Appuyez longuement et glissez une photo pour la réordonner, ou utilisez les flèches. La première est la couverture",
+    "سياسة المجانية وعدم الدفع": "Politique de gratuité et sans paiement",
+    "كل ميزات شاري مجانية، والمنصة لا تستلم أموال الصفقات ولا تحتفظ بها، فلا يوجد مبلغ يُسترد عبر المنصة. العملات تُكتسب فقط بالإحالة ودعوة الآخرين، ولا تُشترى ولا تُشحن. أي اتفاق على رد ثمن سلعة يكون مباشرة بين البائع والمشتري.": "Toutes les fonctionnalités de Shaary sont gratuites, et la plateforme ne reçoit ni ne détient l'argent des transactions : il n'y a donc aucun montant à rembourser via la plateforme. Les pièces se gagnent uniquement par parrainage et invitation ; elles ne peuvent ni s'acheter ni se recharger. Tout accord de remboursement du prix d'un article se fait directement entre acheteur et vendeur.",
 };
