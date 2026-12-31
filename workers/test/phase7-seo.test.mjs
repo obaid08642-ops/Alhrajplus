@@ -88,7 +88,14 @@ test('category/city/sitemap/feed/robots/llms per country, no cross leak', async 
   assert.match(robots, /Sitemap: https:\/\/example\.test\/sa\/sitemap\.xml/);
   const feed = await (await call(env, '/eg/feed.xml')).text();
   assert.match(feed, /car-eg/); assert.doesNotMatch(feed, /car-sa/);
-  assert.match(await (await call(env, '/llms.txt')).text(), /country isolation/i);
+  // Country-home canonical has no trailing slash (/{cc}/ redirects):
+  // feed channel link and llms country links must use /{cc} exactly.
+  assert.match(feed, /<link>https:\/\/example\.test\/eg<\/link>/);
+  assert.doesNotMatch(feed, /example\.test\/eg\/</);
+  const llms = await (await call(env, '/llms.txt')).text();
+  assert.match(llms, /country isolation/i);
+  assert.match(llms, /\[EG\]\(https:\/\/example\.test\/eg\)/);
+  assert.doesNotMatch(llms, /example\.test\/(?:eg|sa)\/\)/);
   const guide = await call(env, '/sa/guides/buy-car');
   assert.equal(guide.status, 404);
 });

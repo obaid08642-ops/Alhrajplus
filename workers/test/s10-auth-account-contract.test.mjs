@@ -312,7 +312,9 @@ test('sessions rotate, concurrent reuse 409s, aged reuse revokes all, list carri
   const loser = await handleRequest(post('/api/auth/refresh',
     { refresh_token: body.refresh_token }), env);
   assert.equal(loser.status, 409);
-  assert.equal((await loser.json()).code, 'refresh_concurrent');
+  const loserBody = await loser.json();
+  assert.equal(loserBody.code, 'refresh_concurrent');
+  assert.equal(loserBody.retry_after_seconds, 1);
   const alive = await handleRequest(req('/api/auth/sessions',
     { headers: auth(rotatedBody.access_token) }), env);
   assert.equal(alive.status, 200);

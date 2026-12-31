@@ -9,8 +9,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleRequest } from '../src/index.ts';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 import {
-  cookieValue, cookieDuplicated, sessionCookies, clearSessionCookies,
-  cookieAuthAllowed,
+  cookieValue, cookieDuplicated, sessionCookies,
+  clearSessionCookies, cookieAuthAllowed, jwtExpired,
+  legacyHostOnlyClearCookies,
 } from '../src/auth-cookies.mjs';
 
 const KEY = 'test-signing-key-auth-cookies-20261224';
@@ -100,6 +101,13 @@ test('cookie helpers: exactly-one value, scopes, SameSite by site relation', () 
   assert.ok(shaary.slice(0, 2).every((c) => c.includes('Domain=.shaary.net')));
   assert.ok(shaary.slice(2).every((c) => c.includes('Max-Age=0')
     && !c.includes('Domain=')));
+  const legacyClears = legacyHostOnlyClearCookies(
+    'https://api.shaary.net/api/auth/x/callback', null);
+  assert.equal(legacyClears.length, 2);
+  assert.ok(legacyClears.every((c) => c.includes('Max-Age=0')
+    && !c.includes('Domain=')));
+  assert.deepEqual(legacyHostOnlyClearCookies(
+    'https://api.example.com/api/auth/x/callback', null), []);
   const shaaryCleared = clearSessionCookies(
     'https://www.shaary.net/api/auth/logout', null);
   assert.equal(shaaryCleared.length, 4); // shared + legacy host-only
@@ -228,4 +236,45 @@ test('duplicate refresh jar heals: host-only twin cleared, retry succeeds', asyn
   assert.equal(planted.length, 4); // domain pair + host-only clears
   assert.ok(planted.slice(0, 2).every((c) => c.includes('Domain=.shaary.net')));
   assert.ok(planted.slice(2).every((c) => c.includes('Max-Age=0')));
+});
+
+test('jwtExpired reads exp only; malformed tokens are not expired', async () => {
+  const now = Date.now();
+  const live = await signSessionJwt(
+    { sub: 'u', country: 'EG', role: 'user', sid: 's', type: 'access' },
+    KEY, { nowMs: now, ttlSeconds: 3600 });
+  const dead = await signSessionJwt(
+    { sub: 'u', country: 'EG', role: 'user', sid: 's', type: 'access' },
+    KEY, { nowMs: now - 2 * 3600 * 1000, ttlSeconds: 3600 });
+  assert.equal(jwtExpired(live, now), false);
+  assert.equal(jwtExpired(dead, now), true);
+  assert.equal(jwtExpired('not-a-jwt', now), false);
+  assert.equal(jwtExpired(null, now), false);
+});
+
+test('expired social-fragment Bearer does not shadow the fresh access cookie', async () => {
+  const { env, access } = await makeEnv();
+  const expiredBearer = await signSessionJwt(
+    { sub: 'user-eg', country: 'EG', role: 'user', sid: 'stale', type: 'access' },
+    KEY, { nowMs: Date.now() - 2 * 3600 * 1000, ttlSeconds: 3600 });
+  const res = await handleRequest(req('/api/auth/me', {
+    headers: {
+      cookie: `hp_access=${access}`,
+      authorization: `Bearer ${expiredBearer}`,
+      'x-shaary-client': 'web',
+    },
+  }), env);
+  assert.equal(res.status, 200);
+  // A live Bearer still wins over the cookie (explicit credential).
+  const liveBearer = await signSessionJwt(
+    { sub: 'user-eg', country: 'EG', role: 'user', sid: 'nope', type: 'access' },
+    KEY, { nowMs: Date.now(), ttlSeconds: 3600 });
+  const refused = await handleRequest(req('/api/auth/me', {
+    headers: {
+      cookie: `hp_access=${access}`,
+      authorization: `Bearer ${liveBearer}`,
+      'x-shaary-client': 'web',
+    },
+  }), env);
+  assert.equal(refused.status, 401);
 });

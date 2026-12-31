@@ -253,7 +253,12 @@ function ctxOf(request: Request, env: Env, url: URL, pathCountry: string | null)
   return { country, explicit, db: dbForCountry(env, country) ?? null, base: site(env, url), lang: langRaw === 'en' ? 'en' : 'ar' };
 }
 const isCtx = (v: Ctx | { error: Response }): v is Ctx => !('error' in v);
-const canon = (c: Ctx, path: string): string => `${c.base}/${c.country.toLowerCase()}${path}`;
+// Country home canonical is /{cc} with NO trailing slash (/{cc}/
+// 301-redirects there), so canon(c, '/') must not emit /{cc}/ --
+// feed/Atom channel links, breadcrumb home and llms country links
+// pointed at the redirecting URL (live audit 2026-12-31).
+const canon = (c: Ctx, path: string): string =>
+  `${c.base}/${c.country.toLowerCase()}${path === '/' ? '' : path}`;
 function cacheHead(c: Ctx, etag: string): Record<string, string> {
   return { ...publicCacheHeaders(c.country, c.explicit), etag: `"${etag}"`, vary: 'Accept-Language' };
 }
@@ -1101,7 +1106,7 @@ function llmsBody(c: Ctx, full: boolean): string {
     '> Direct classifieds for SA/AE/KW/QA/BH/OM/EG. Total country isolation: every URL is scoped to one country.',
     '> No payments, escrow, shipping or guarantee; buyers and sellers deal directly.', '',
     '## Countries',
-    ...SUPPORTED_COUNTRIES.map((cc) => `- [${cc}](${c.base}/${cc.toLowerCase()}/): listings, categories, cities`),
+    ...SUPPORTED_COUNTRIES.map((cc) => `- [${cc}](${c.base}/${cc.toLowerCase()}): listings, categories, cities`),
     '', '## Machine access',
     `- [OpenAPI](${c.base}/openapi.json)`,
     `- [Agent search](${c.base}/api/agent/search?country=${c.country}&q=)`,
