@@ -49,8 +49,9 @@ assert.strictEqual(valueValidForField(boolField, "true"), true);
 assert.strictEqual(valueValidForField(boolField, "maybe"), false);
 
 // 2) Legacy `options` arrays become real options_detail; a picker
-// with no options and no catalog becomes explicit free text; a
-// catalog field keeps its catalog (cascade/fetch fills it).
+// with no options yet STAYS a picker (loading/empty/manual row in
+// the sheet — free text stored values no filter could match,
+// category-link fix 2027-01-01); a catalog field keeps its catalog.
 const [cars] = preparePostingCategories([{
   key: "cars", name_ar: "السيارات",
   fields: [
@@ -67,8 +68,8 @@ const byKey = Object.fromEntries(cars.fields.map(f => [f.key, f]));
 assert.deepStrictEqual(byKey.condition.options_detail.map(o => o.key),
   ["new", "used"], "legacy options become picker options");
 assert.strictEqual(byKey.model.field_type, "catalog", "catalog cascade kept");
-assert.strictEqual(byKey.mystery.field_type, "text", "empty picker -> free text");
-assert.strictEqual(byKey.mystery.picker_fallback, "free_text");
+assert.strictEqual(byKey.mystery.field_type, "select", "empty picker stays a picker");
+assert.strictEqual(byKey.mystery.picker_fallback, undefined);
 assert.deepStrictEqual(byKey.finance_available.options_detail.map(o => o.key),
   ["true", "false"], "boolean picker options survive preparation");
 assert.deepStrictEqual(

@@ -18,6 +18,8 @@ import ListingCard from "../components/ListingCard";
 import HighlightedText from "../highlight";
 import LocationPicker, { selectionIds, selectionPathLabel, leafNode } from "../components/LocationPicker";
 import TaxonomyFiltersMobile, { cfParams, activeFilterCount as cfActiveCount } from "../components/TaxonomyFiltersMobile";
+import { categoriesFromPayload } from "../filterFields";
+import { LIQUID_MOTION, hexWithAlpha } from "../motionMath";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { zeroResultActionsMobile } from "../searchRecovery";
@@ -224,6 +226,8 @@ export default function SearchScreen({
   const [facets, setFacets] = useState(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [categories, setCategories] = useState([]);
+  const [catsState, setCatsState] = useState("loading"); // loading|ready|error
+  const [catsRetry, setCatsRetry] = useState(0);
   const [filtersState, setFilters] = useState({
     category: initialCat || idOf(resumeFilters.category),
     // S5 city deep link: slug is a location node id (sa-ruh),
@@ -253,14 +257,24 @@ export default function SearchScreen({
   const filters = filtersState;
   const debounceRef = useRef(null);
   const suggSeqRef = useRef(0);
-  // Load categories once
+  // Load categories (the taxonomy that drives every spec filter).
+  // The payload envelope is { items: [...] }: reading the envelope
+  // as the list left search with zero categories and no filters.
   useEffect(() => {
+    let alive = true;
+    setCatsState((prev) => (prev === "ready" ? prev : "loading"));
     api.get("/meta/categories", {
       params: {
         lang
       }
-    }).then((res) => setCategories(rowsOf(recOf(res).data, "key"))).catch(() => {});
-  }, [lang, country?.code]); // dialect labels: refetch on country switch
+    }).then((res) => {
+      if (!alive) return;
+      const items = rowsOf(categoriesFromPayload(recOf(res).data), "key");
+      setCategories(items);
+      setCatsState(items.length ? "ready" : "error");
+    }).catch(() => { if (alive) setCatsState("error"); });
+    return () => { alive = false; };
+  }, [lang, country?.code, catsRetry]); // dialect labels: refetch on country switch
 
   // Suggestion fetching (debounced)
   useEffect(() => {
@@ -576,7 +590,7 @@ export default function SearchScreen({
     }]}>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} testID="search-back" onPress={() => { try { if (navigation?.canGoBack?.()) navigation.goBack(); else navigation?.reset?.({ index: 0, routes: [{ name: "Main" }] }); } catch {} }} style={s.headBtn}>{I18nManager.isRTL ? <ChevronRight size={26} color={palette.text} /> : <ChevronLeft size={26} color={palette.text} />}</TouchableOpacity>
                 <View style={[s.searchPill, searchFocused && { borderColor: palette.primaryStrong }]} testID="search-pill">
-                    <Search size={18} color={palette.textMuted} />
+                    <Search size={22} color={palette.textMuted} />
                     <TextInput value={q} maxLength={200} accessibilityLabel={t("ابحث عن أي شيء...")} onChangeText={v => {
           setQ(textOf(v, 200));
           setShowSugg(true);
@@ -596,7 +610,7 @@ export default function SearchScreen({
                 </View>
                 <Animated.View style={filterAnimStyle} pointerEvents={searchFocused ? "none" : "auto"}>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الفلاتر")} accessibilityState={{ expanded: filtersOpen }} onPress={() => setFiltersOpen(true)} style={[s.filterBtn, activeFiltersCount > 0 && s.filterBtnActive]} testID="search-filters-btn">
-                    <SlidersHorizontal size={20} color={activeFiltersCount > 0 ? palette.onPrimary : palette.text} />
+                    <SlidersHorizontal size={22} color={activeFiltersCount > 0 ? palette.onPrimary : palette.text} />
                     {activeFiltersCount > 0 && <View style={s.filterBadge}><Text style={s.filterBadgeText}>{activeFiltersCount}</Text></View>}
                 </TouchableOpacity>
                 </Animated.View>
@@ -835,7 +849,7 @@ export default function SearchScreen({
       }]}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} {...FLAT_PERF} />}
 
             {/* Filters Modal */}
-            <FiltersModal visible={filtersOpen} onClose={() => setFiltersOpen(false)} filters={filters} setFilters={setFilters} categories={categories} facets={facets} country={country} onApply={(local) => {
+            <FiltersModal visible={filtersOpen} onClose={() => setFiltersOpen(false)} filters={filters} setFilters={setFilters} categories={categories} catsState={catsState} onRetryCategories={() => setCatsRetry(n => n + 1)} facets={facets} country={country} onApply={(local) => {
       setFiltersOpen(false);
       runSearch(q, local);
     }} onClear={clearFilters} />
@@ -847,12 +861,12 @@ function Chip(props) { const label = textOf(recOf(props).label, 200); const onCl
   return <View style={s.chip}>
             <Text style={s.chipText}>{label}</Text>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} onPress={onClose}
-                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><X size={16} color={palette.primary} /></TouchableOpacity>
+                style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><X size={18} color={palette.primary} /></TouchableOpacity>
         </View>;
 }
-function FiltersModal(props) { const safeProps = recOf(props); const visible = !!safeProps.visible; const onClose = fnOf(safeProps.onClose); const filters = recOf(safeProps.filters); const setFilters = fnOf(safeProps.setFilters); const categories = rowsOf(safeProps.categories, "key"); const facets = recOf(safeProps.facets); const country = recOf(safeProps.country); const onApply = fnOf(safeProps.onApply); const onClear = fnOf(safeProps.onClear);
+function FiltersModal(props) { const safeProps = recOf(props); const visible = !!safeProps.visible; const onClose = fnOf(safeProps.onClose); const filters = recOf(safeProps.filters); const setFilters = fnOf(safeProps.setFilters); const categories = rowsOf(safeProps.categories, "key"); const catsState = textOf(safeProps.catsState, 16); const onRetryCategories = fnOf(safeProps.onRetryCategories); const facets = recOf(safeProps.facets); const country = recOf(safeProps.country); const onApply = fnOf(safeProps.onApply); const onClear = fnOf(safeProps.onClear);
   const t = tOf(recOf(useI18n()).t);
-  const palette = paletteOf(recOf(useThemeMode()).palette); const s = makeStyles(palette);
+  const themeCtx = recOf(useThemeMode()); const palette = paletteOf(themeCtx.palette); const s = makeStyles(palette);
   const insets = recOf(useSafeAreaInsets());
   // Build sort option labels locally — FiltersModal is its own component
   // and doesn't share SORT_OPTIONS from the parent SearchScreen scope.
@@ -884,7 +898,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                     <View style={{ alignSelf: "center", width: 44, height: 5, borderRadius: 999, backgroundColor: palette.borderStrong, marginTop: 10 }} />
                     <View style={s.modalHead}>
                         <Text style={s.modalTitle}>{t("الفلاتر")}</Text>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={20} color={palette.text} /></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={22} color={palette.text} /></TouchableOpacity>
                     </View>
                     <ScrollView ref={filterScrollRef} style={{
           maxHeight: "75%"
@@ -991,6 +1005,19 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
 
                         {/* Category */}
                         <Text style={s.sectionLabel}>{t("التصنيف")}</Text>
+                        {catsState === "loading" && categories.length === 0 ? (
+                          <View testID="filter-categories-loading" style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52 }}>
+                            <ActivityIndicator color={palette.primary} />
+                            <Text style={{ fontSize: 16, color: palette.textMuted }}>{t("جاري التحميل...")}</Text>
+                          </View>
+                        ) : catsState === "error" && categories.length === 0 ? (
+                          <View testID="filter-categories-error" style={{ gap: 8, paddingVertical: 8 }}>
+                            <Text accessibilityRole="alert" style={{ fontSize: 16, color: palette.danger }}>{t("تعذر تحميل الفئات")}</Text>
+                            <TouchableOpacity testID="filter-categories-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={onRetryCategories} style={[s.tag, { alignSelf: "flex-start" }]}>
+                              <Text style={[s.tagText, { color: palette.primary }]}>{t("إعادة المحاولة")}</Text>
+                            </TouchableOpacity>
+                          </View>
+                        ) : null}
                         <View style={s.tagsRow}>
                             {categories.filter(c => c.key !== "all").map(c => <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: local.category === c.key }} key={idOf(c.key)} testID={`filter-category-${c.key}`} onPress={() => {
               const nextCategory = local.category === c.key ? "" : c.key;
@@ -1012,7 +1039,8 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                             <View style={s.tagsRow}>
                                 {rowsOf(recOf(categories.find(c => c.key === local.category)).subcategories, "key").map(sub => <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: local.subcategory === sub.key }} key={idOf(sub.key)} testID={`filter-subcategory-${sub.key}`} onPress={() => setLocal({
               ...local,
-              subcategory: local.subcategory === sub.key ? "" : sub.key
+              subcategory: local.subcategory === sub.key ? "" : sub.key,
+              cf: {}
             })} style={[s.tag, local.subcategory === sub.key && s.tagActive]}>
                                     <Text style={[s.tagText, local.subcategory === sub.key && s.tagTextActive]}>{textOf(sub.name || sub.name_ar, 120)}</Text>
                                 </TouchableOpacity>)}
@@ -1027,8 +1055,8 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                         </View> : null}
                     </ScrollView>
 
-                    {/* Footer */}
-                    <View style={s.modalFoot}>
+                    {/* Footer — liquid-glass bar over the sheet content */}
+                    <View style={[s.modalFoot, { backgroundColor: hexWithAlpha(palette.surface, themeCtx.isDark ? LIQUID_MOTION.glassAlphaDark : LIQUID_MOTION.glassAlphaLight) }]}>
                         <TouchableOpacity onPress={() => {
             onClear();
             setLocal({
@@ -1057,7 +1085,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                             <Text style={s.clearText}>{t("مسح")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={apply} style={s.applyBtn} testID="filters-apply-btn">
-                            <Check size={18} color={palette.onPrimary} />
+                            <Check size={20} color={palette.onPrimary} />
                             <Text style={s.applyText}>{t("تطبيق")}</Text>
                         </TouchableOpacity>
                     </View>
@@ -1095,8 +1123,8 @@ const makeStyles = (palette) => StyleSheet.create({
     fontWeight: "700",
   },
   headBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center"
@@ -1117,7 +1145,7 @@ const makeStyles = (palette) => StyleSheet.create({
   searchInput: {
     flex: 1,
     color: palette.text,
-    fontSize: 14,
+    fontSize: 16,
     paddingVertical: 0,
     textAlign: "right",
     writingDirection: "rtl"
@@ -1169,7 +1197,7 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingVertical: 7
   },
   chipText: {
-    fontSize: 12.5,
+    fontSize: 14,
     fontWeight: "800",
     color: palette.primaryText
   },
@@ -1178,7 +1206,7 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingVertical: 5
   },
   clearAllText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "700",
     color: palette.danger
   },
@@ -1198,12 +1226,12 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingVertical: 13
   },
   suggText: {
-    fontSize: 14,
+    fontSize: 16,
     color: palette.text,
     fontWeight: "600"
   },
   resultsCount: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "800",
     color: palette.textMuted
   },
@@ -1230,7 +1258,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.primary
   },
   headerActionText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "900",
     color: palette.text
   },
@@ -1247,12 +1275,12 @@ const makeStyles = (palette) => StyleSheet.create({
     gap: 10
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: "800",
     color: palette.text
   },
   emptySub: {
-    fontSize: 12,
+    fontSize: 14,
     color: palette.textMuted,
     textAlign: "center"
   },
@@ -1273,7 +1301,7 @@ const makeStyles = (palette) => StyleSheet.create({
     ...shadow.card
   },
   recoveryText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "900",
     color: palette.text
   },
@@ -1304,15 +1332,15 @@ const makeStyles = (palette) => StyleSheet.create({
     color: palette.text
   },
   modalCloseX: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 999,
     backgroundColor: palette.surfaceElevated,
     alignItems: "center",
     justifyContent: "center"
   },
   sectionLabel: {
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: "800",
     color: palette.text,
     marginTop: 14,
@@ -1321,7 +1349,7 @@ const makeStyles = (palette) => StyleSheet.create({
   tagsRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 6
+    gap: 8
   },
   tag: {
     backgroundColor: palette.surface,
@@ -1336,7 +1364,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.primary
   },
   tagText: {
-    fontSize: 12,
+    fontSize: 16,
     fontWeight: "700",
     color: palette.text
   },
@@ -1351,7 +1379,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 16,
     minHeight: 52,
-    fontSize: 14,
+    fontSize: 16,
     color: palette.text,
     textAlign: "right"
   },
@@ -1380,7 +1408,7 @@ const makeStyles = (palette) => StyleSheet.create({
   clearText: {
     color: palette.textMuted,
     fontWeight: "800",
-    fontSize: 14
+    fontSize: 16
   },
   applyBtn: {
     flex: 2,
@@ -1395,6 +1423,6 @@ const makeStyles = (palette) => StyleSheet.create({
   applyText: {
     color: palette.onPrimary,
     fontWeight: "900",
-    fontSize: 14
+    fontSize: 16
   }
 });
