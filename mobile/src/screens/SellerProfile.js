@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Modal, KeyboardAvoidingView, Platform, Image, Share } from "react-native";
 import api from "../api";
+import { SITE_URL } from "../siteConfig";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
@@ -284,7 +285,7 @@ export default function SellerProfileScreen(props) {
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مشاركة / نسخ الرابط")} testID="store-share-btn"
                             onPress={()=>{
                               const slug=seller.store_slug;
-                              const url=slug?`https://shaary.net/store/${encodeURIComponent(slug)}`:`https://shaary.net/seller/${sellerId}`;
+                              const url=slug?`${SITE_URL}/store/${encodeURIComponent(slug)}`:`${SITE_URL}/seller/${sellerId}`;
                               tryCall(()=>Share.share({message:url,url}),undefined);
                             }} style={s.actionBtn}>
                             <Text style={s.actionText}>{t("مشاركة / نسخ الرابط")}</Text>

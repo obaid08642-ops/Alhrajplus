@@ -3887,7 +3887,9 @@ async def get_client_contract(response: Response):
 # preserve current behavior; FEATURE_FLAG_<NAME> environment variables are an
 # emergency kill switch that takes precedence over the admin setting.
 ROLLOUT_FEATURE_FLAG_DEFAULTS = {
-    "image_search": True,
+    # S14: no free image-search provider; clients and Workers
+    # default this OFF and show no promise button.
+    "image_search": False,
     "voice_search": True,
     "pwa_install": True,
     "premium_navigation": True,
@@ -15596,7 +15598,14 @@ async def create_listing_offer(listing_id: str, body: OfferIn, country_code: Opt
     if body.client_offer_id:
         replay = await db.listing_offers.find_one({"listing_id": listing_id, "buyer_id": user["id"], "client_offer_id": body.client_offer_id}, {"_id": 0})
         if replay:
-            if float(replay.get("amount") or 0) != float(body.amount) or str(replay.get("message") or "") != (body.message or "").strip():
+            # Compare the amount the buyer originally sent: a seller/
+            # haggle counter rewrites ``amount``, and comparing it
+            # made an honest retry after a counter 409 instead of
+            # returning the recorded offer.
+            _sent_amount = replay.get("original_amount")
+            if _sent_amount is None:
+                _sent_amount = replay.get("amount")
+            if float(_sent_amount or 0) != float(body.amount) or str(replay.get("message") or "") != (body.message or "").strip():
                 raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لعرض مختلف")
             replay["idempotent_replay"] = True
             return replay
@@ -15836,10 +15845,19 @@ async def decide_listing_offer(offer_id: str, body: OfferDecisionIn, country_cod
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
-    listing = await db.listings.find_one({"id": offer.get("listing_id"), "country_code": active_cc}, {"_id": 1})
+    listing = await db.listings.find_one({"id": offer.get("listing_id"), "country_code": active_cc}, {"_id": 0, "status": 1, "reservation": 1})
     if not listing:
         raise HTTPException(404, "العرض غير متاح في الدولة المختارة")
     if body.client_action_id and offer.get("client_action_id") == body.client_action_id:
+        # A replay is the same actor repeating the same action.
+        # The same key with a different action (or from the other
+        # party) silently reporting the old outcome made the
+        # caller believe a decision that never happened.
+        _replay_status = {"accept": "accepted", "reject": "rejected",
+                          "counter": "countered"}[body.action]
+        if offer.get("decision_by") != user["id"] \
+                or offer.get("status") != _replay_status:
+            raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لقرار مختلف")
         return {"success": True, "idempotent_replay": True, "offer_id": offer_id, "status": offer.get("status")}
     if offer.get("status") in ("accepted", "rejected", "expired",
                                "auto_rejected"):
@@ -15851,7 +15869,7 @@ async def decide_listing_offer(offer_id: str, body: OfferDecisionIn, country_cod
     if offer.get("expires_at"):
         try:
             if datetime.fromisoformat(str(offer["expires_at"]).replace("Z", "+00:00")) <= now_dt:
-                await db.listing_offers.update_one({"id": offer_id}, {"$set": {"status": "expired", "updated_at": now_dt.isoformat()}})
+                await db.listing_offers.update_one({"id": offer_id, "status": offer.get("status")}, {"$set": {"status": "expired", "updated_at": now_dt.isoformat()}})
                 raise HTTPException(409, "انتهت صلاحية العرض")
         except ValueError:
             pass
@@ -15864,6 +15882,14 @@ async def decide_listing_offer(offer_id: str, body: OfferDecisionIn, country_cod
             raise HTTPException(403, "المشتري فقط يستطيع قبول أو رفض العرض المضاد")
     if body.action == "counter" and body.counter_amount is None:
         raise HTTPException(400, "يجب تحديد قيمة العرض المضاد")
+    if body.action == "accept":
+        # Re-verify at acceptance (bundle/seller-offer accepts
+        # already do): a sold/paused/expired listing, or one held
+        # for another buyer, cannot gain a fresh accepted offer.
+        if listing.get("status") not in (None, "active"):
+            raise HTTPException(409, "الإعلان لم يعد متاحًا لقبول العرض")
+        if _adj.reservation_active_for(listing, offer.get("buyer_id")):
+            raise HTTPException(409, "الإعلان محجوز لمشترٍ آخر حتى انتهاء الحجز")
     now = now_dt.isoformat()
     update = {"updated_at": now, "decision_at": now, "decision_by": user["id"], "decision_message": (body.message or "").strip(), "client_action_id": body.client_action_id}
     if body.action == "accept":
@@ -15873,7 +15899,15 @@ async def decide_listing_offer(offer_id: str, body: OfferDecisionIn, country_cod
     else:
         update.update({"status": "countered", "amount": float(body.counter_amount), "counter_amount": float(body.counter_amount), "countered_by": user["id"], "expires_at": (now_dt + timedelta(hours=72)).isoformat()})
     update["action_history"] = list(offer.get("action_history") or []) + [{"action": body.action, "by": user["id"], "at": now, "amount": update.get("amount", offer.get("amount"))}]
-    await db.listing_offers.update_one({"id": offer_id}, {"$set": update})
+    # CAS on the status validated above (same claim as bundle/
+    # seller offers): concurrent accept+reject both passed the
+    # read check and both notified contradictory outcomes.
+    _claim = await db.listing_offers.update_one(
+        {"id": offer_id, "status": offer.get("status")},
+        {"$set": update})
+    if not (getattr(_claim, "matched_count", None)
+            or getattr(_claim, "modified_count", 0)):
+        raise HTTPException(409, "تغيّرت حالة العرض — حدّث الصفحة")
     recipient = offer["buyer_id"] if is_seller else offer["seller_id"]
     _offer_template = {"accept": "offer_accepted", "reject": "offer_rejected"}.get(body.action, "offer_counter")
     try:
@@ -16992,7 +17026,30 @@ async def list_listings(
     _blocked_ids = await _blocked_user_ids(_viewer["id"]) if _viewer else []
     _hidden_ids = await _hidden_listing_ids(
         _viewer["id"], country_code) if _viewer else []
-    cache_key = f"{request.url.path}?{request.url.query}|lang={card_lang}" if request else None
+    # Canonical key from effective params (see _listings_cache_key):
+    # raw-query keys let lowercase country_code evade invalidation
+    # and junk params pollute the bounded cache.
+    cache_key = None
+    if request:
+        try:
+            _cf_pairs = [(k, v) for k, v in
+                         request.query_params.multi_items()
+                         if k.startswith("cf[")]
+        except Exception:
+            _cf_pairs = []
+        cache_key = _listings_cache_key(
+            path=request.url.path, country_code=country_code,
+            category=category, subcategory=subcategory, city=city,
+            district=district, region_id=region_id, city_id=city_id,
+            district_id=district_id, location_id=location_id, q=q,
+            min_price=min_price, max_price=max_price, sort=sort,
+            days=days, lat=lat, lng=lng, limit=limit, skip=skip,
+            cursor=cursor, fields=fields, seller_type=seller_type,
+            listing_mode=listing_mode, verified_only=verified_only,
+            min_trust=min_trust, has_real_price=has_real_price,
+            photo_only=photo_only, free_only=free_only,
+            giveaway_kind=giveaway_kind, cf_pairs=_cf_pairs,
+            lang=card_lang)
     if _blocked_ids or _hidden_ids:
         cache_key = None
     # Load-ladder: search (q) was excluded from cache, so the most
@@ -17390,6 +17447,70 @@ async def _redis_status_fresh() -> str:
     if not _REDIS_URL:
         return "missing"
     return "on" if await _scale.redis_ping() else "fallback"
+
+
+def _listings_cache_key(*, path, country_code, category, subcategory,
+                        city, district, region_id, city_id,
+                        district_id, location_id, q, min_price,
+                        max_price, sort, days, lat, lng, limit, skip,
+                        cursor, fields, seller_type, listing_mode,
+                        verified_only, min_trust, has_real_price,
+                        photo_only, free_only, giveaway_kind,
+                        cf_pairs, lang) -> str:
+    """Canonical /listings cache identity from the EFFECTIVE params.
+
+    The raw query string was the key, so ``country_code=eg``
+    (lowercase) survived EG invalidation (substring match is
+    case-sensitive) and served deleted listings until TTL, while
+    junk/duplicate/reordered params fragmented the 1000-entry cache
+    and let anyone evict hot entries with random query strings.
+    Country is always explicit and upper-case (default market
+    included), values are percent-encoded so user text can never
+    impersonate the ``country_code=<cc>`` invalidation substring,
+    and only params that change the payload appear.
+    """
+    pairs = [("country_code", country_code_or_default(country_code)),
+             ("sort", str(sort or "newest")),
+             ("fields", "full" if fields == "full" else "slim"),
+             ("limit", str(int(limit))), ("skip", str(int(skip))),
+             ("lang", str(lang or "ar"))]
+    for name, value in (
+            ("category", category), ("subcategory", subcategory),
+            ("city", city), ("district", district),
+            ("region_id", region_id), ("city_id", city_id),
+            ("district_id", district_id),
+            ("location_id", location_id),
+            ("q", q.strip() if isinstance(q, str) else q),
+            ("cursor", cursor),
+            ("seller_type", str(seller_type).strip().lower()
+             if seller_type else None),
+            ("listing_mode", str(listing_mode).strip().lower()
+             if listing_mode else None),
+            ("min_trust", str(min_trust).strip().lower()
+             if min_trust else None),
+            ("giveaway_kind", str(giveaway_kind).strip().lower()
+             if giveaway_kind else None)):
+        if value:
+            pairs.append((name, str(value)))
+    if min_price is not None:
+        pairs.append(("min_price", repr(float(min_price))))
+    if max_price is not None:
+        pairs.append(("max_price", repr(float(max_price))))
+    if days is not None and days > 0:
+        pairs.append(("days", str(min(int(days), 3650))))
+    if sort in ("nearest", "farthest"):
+        pairs.append(("lat", repr(lat)))
+        pairs.append(("lng", repr(lng)))
+    for name, value in (("verified_only", verified_only),
+                        ("has_real_price", has_real_price),
+                        ("photo_only", photo_only),
+                        ("free_only", free_only)):
+        if value:  # filters act on truthiness, mirror that exactly
+            pairs.append((name, "1"))
+    for name, value in sorted(cf_pairs or ()):
+        pairs.append((str(name), str(value)))
+    return str(path or "/api/listings") + "?" + "&".join(
+        f"{name}={quote(value, safe='')}" for name, value in pairs)
 
 
 def _cache_scope(key: str) -> str:
@@ -21960,6 +22081,20 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
             {"listing_id": listing_id, "user_id": user["id"],
              "client_bid_id": body.client_bid_id}, {"_id": 0})
         if existing:
+            # Same key must mean the same attempt (buy-now already
+            # checks kind): a different amount, or a buy-now key
+            # replayed as a bid, silently returning the old bid
+            # made the bidder believe the new amount stood.
+            if existing.get("kind") == "buy_now":
+                raise HTTPException(
+                    409, "معرّف المحاولة مستخدم لشراء فوري سابق")
+            if body.amount is not None or body.amount_minor:
+                _replay_amount = _auction_bid_amount(body, listing)
+                _minor = 10 ** _auction_minor_exponent(listing)
+                if abs(float(existing.get("amount") or 0)
+                       - _replay_amount) > 1 / _minor:
+                    raise HTTPException(
+                        409, "معرّف المحاولة مستخدم لمزايدة مختلفة")
             count = await db.bids.count_documents(
                 {"listing_id": listing_id})
             return {"success": True, "bid": existing,
@@ -22913,17 +23048,26 @@ async def toggle_favorite(listing_id: str, country_code: Optional[str] = None, u
         raise HTTPException(403, "المفضلة غير متاحة مع هذا المستخدم")
     existing = await db.favorites.find_one({"user_id": user["id"], "listing_id": listing_id})
     if existing:
-        await db.favorites.delete_one({"user_id": user["id"], "listing_id": listing_id})
+        res = await db.favorites.delete_one({"user_id": user["id"], "listing_id": listing_id})
         # Phase B: row is truth (immediate); counter batched and
         # clamped at zero on flush, reconciled from rows by cron.
-        await _counter_batcher().add(
-            "listings", listing_id, "favorites", -1)
+        # Only the request that actually deleted the row decrements:
+        # a twin toggle that lost the race (deleted_count=0) used to
+        # decrement a second time and drift the counter.
+        if getattr(res, "deleted_count", 0):
+            await _counter_batcher().add(
+                "listings", listing_id, "favorites", -1)
         return {"favorited": False}
     await _enforce_row_cap("favorites", {"user_id": user["id"]}, "المفضلة")
-    await db.favorites.insert_one({
-        "user_id": user["id"], "listing_id": listing_id,
-        "created_at": datetime.now(timezone.utc).isoformat()
-    })
+    try:
+        await db.favorites.insert_one({
+            "user_id": user["id"], "listing_id": listing_id,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        })
+    except DuplicateKeyError:
+        # Concurrent toggle won the unique (user_id, listing_id)
+        # index and already counted +1: still favorited, not a 500.
+        return {"favorited": True}
     await _counter_batcher().add(
         "listings", listing_id, "favorites", 1)
     await _analytics_event("favorite_added", user_id=user["id"],
@@ -25045,8 +25189,29 @@ async def get_messages(convo_id: str, before: Optional[str] = None, limit: int =
         _ts_q["$gt"] = _watermark
     if before:
         limit = max(1, min(limit, 100))
-        q = {"convo_id": convo_id, "ts": {**_ts_q, "$lt": before}, "hidden_for": {"$ne": user["id"]}}
-        msgs = await db.messages.find(q, {"_id": 0}).sort("ts", -1).limit(limit).to_list(length=limit)
+        # Compound (ts, id) keyset: a ts-only cursor dropped every
+        # same-timestamp message older than the page boundary.
+        # next_before is opaque "ts|id"; a legacy plain-ts cursor
+        # still parses as ts-only.
+        _before_ts, _sep, _before_id = str(before).partition("|")
+        if _sep and _before_id:
+            _cursor_q = {"$or": [
+                {"ts": {"$lt": _before_ts}},
+                {"ts": _before_ts, "id": {"$lt": _before_id}}]}
+        else:
+            _cursor_q = {"ts": {"$lt": _before_ts}}
+        _and = [_cursor_q]
+        if _ts_q:
+            _and.append({"ts": _ts_q})
+        q = {"convo_id": convo_id, "hidden_for": {"$ne": user["id"]},
+             "$and": _and}
+        # Fetch one extra row so has_more is exact, not a guess
+        # from a full page.
+        msgs = await db.messages.find(q, {"_id": 0}).sort(
+            [("ts", -1), ("id", -1)]).limit(limit + 1).to_list(
+            length=limit + 1)
+        _has_more = len(msgs) > limit
+        msgs = msgs[:limit]
         msgs.reverse()
         await _scrub_expired_live_locations(msgs)
         _other = next((x for x in parts if x != user["id"]), None)
@@ -25057,14 +25222,19 @@ async def get_messages(convo_id: str, before: Optional[str] = None, limit: int =
                     _m["read_at"] = None
         return {
             "messages": msgs,
-            "has_more": len(msgs) == limit,
-            "next_before": msgs[0]["ts"] if (msgs and len(msgs) == limit) else None,
+            "has_more": _has_more,
+            "next_before": (f"{msgs[0]['ts']}|{msgs[0]['id']}"
+                            if (msgs and _has_more) else None),
         }
     # Legacy: latest 500 oldest-first + mark the recipient's messages read.
     _legacy_q = {"convo_id": convo_id, "hidden_for": {"$ne": user["id"]}}
     if _ts_q:
         _legacy_q["ts"] = _ts_q
-    msgs = await db.messages.find(_legacy_q, {"_id": 0}).sort("ts", 1).to_list(length=500)
+    # Ascending sort + limit returned the OLDEST 500: in a long
+    # thread the newest messages never appeared at all.
+    msgs = await db.messages.find(_legacy_q, {"_id": 0}).sort(
+        [("ts", -1), ("id", -1)]).limit(500).to_list(length=500)
+    msgs.reverse()
     await _scrub_expired_live_locations(msgs)
     now = datetime.now(timezone.utc).isoformat()
     await db.messages.update_many({"convo_id": convo_id, "receiver_id": user["id"], "read": False}, {"$set": {"read": True, "read_at": now}})
@@ -25977,14 +26147,24 @@ async def wanted_matches(request_id: str, response: Response,
         length=limit)
     # Drop matches whose listing is no longer public in this market
     # (sold/paused/rejected must not linger as buyable matches).
+    # One $in lookup for the whole page (was one find_one per match
+    # row, up to 100 sequential queries); row order preserved.
+    listing_ids = [r.get("listing_id") for r in rows
+                   if r.get("listing_id")]
+    listings_by_id = {}
+    if listing_ids:
+        for listing in await db.listings.find(
+                public_listing_filter_for_country(
+                    active_cc, {"id": {"$in": listing_ids}}),
+                {"_id": 0, "id": 1, "title": 1, "price": 1,
+                 "currency": 1, "currency_code": 1, "city": 1,
+                 "images": 1, "category": 1,
+                 "subcategory": 1}).to_list(
+                length=len(listing_ids)):
+            listings_by_id[listing["id"]] = listing
     items = []
     for row in rows:
-        listing = await db.listings.find_one(
-            public_listing_filter_for_country(
-                active_cc, {"id": row.get("listing_id")}),
-            {"_id": 0, "id": 1, "title": 1, "price": 1,
-             "currency": 1, "currency_code": 1, "city": 1,
-             "images": 1, "category": 1, "subcategory": 1})
+        listing = listings_by_id.get(row.get("listing_id"))
         if listing:
             items.append({**row, "listing": listing})
     return {"items": items, "country_code": active_cc}
@@ -27629,15 +27809,22 @@ async def inbox_intents(response: Response,
         {"participants": user["id"], "country_code": active_cc},
         {"_id": 0}).sort("last_ts", -1).limit(100).to_list(
         length=100)
+    # Latest incoming message per conversation in ONE aggregate
+    # (was 1 + N sequential find_one, N up to 100 convos).
+    latest_in = {}
+    convo_ids = [c["id"] for c in convos if c.get("id")]
+    if convo_ids:
+        async for row in db.messages.aggregate([
+                {"$match": {"convo_id": {"$in": convo_ids},
+                            "receiver_id": user["id"],
+                            "country_code": active_cc}},
+                {"$sort": {"ts": -1}},
+                {"$group": {"_id": "$convo_id",
+                            "text": {"$first": "$text"}}}]):
+            latest_in[row["_id"]] = row.get("text") or ""
     items = []
     for convo in convos:
-        last_in = await db.messages.find_one(
-            {"convo_id": convo["id"],
-             "receiver_id": user["id"],
-             "country_code": active_cc},
-            {"_id": 0, "text": 1, "ts": 1},
-            sort=[("ts", -1)])
-        text = (last_in or {}).get("text") or ""
+        text = latest_in.get(convo["id"]) or ""
         items.append({
             "convo_id": convo["id"],
             "listing_id": convo.get("listing_id"),
@@ -30354,8 +30541,14 @@ async def republish_listing(listing_id: str, user: dict = Depends(get_current_us
         remaining_h = max(0, 24 - int(elapsed.total_seconds() // 3600))
         raise HTTPException(400, f"يمكن التجديد كل 24 ساعة. متبقي ~{remaining_h} ساعة")
     now = datetime.now(timezone.utc).isoformat()
-    await db.listings.update_one(
-        {"id": listing_id},
+    # CAS on the validated state: a mark-sold/pause landing while
+    # this republish was mid-flight must not be resurrected to
+    # active, and two concurrent republishes cannot both pass
+    # the 24h gate (last_republished_at moves with the winner).
+    _claim = await db.listings.update_one(
+        {"id": listing_id,
+         "status": {"$in": [None, "active"]},
+         "last_republished_at": item.get("last_republished_at")},
         {"$set": {
             "status": "active",
             "last_republished_at": now,
@@ -30365,6 +30558,9 @@ async def republish_listing(listing_id: str, user: dict = Depends(get_current_us
         },
          "$inc": {"republish_count": 1}},
     )
+    if not (getattr(_claim, "matched_count", None)
+            or getattr(_claim, "modified_count", 0)):
+        raise HTTPException(409, "تغيّرت حالة الإعلان — حدّث الصفحة")
     _refresh_listing_discovery({**item, "status": "active", "created_at": now, "updated_at": now})
     return {"success": True, "message": "تم تجديد الإعلان وإعادة نشره في الأعلى"}
 
@@ -30384,13 +30580,21 @@ async def mark_sold(listing_id: str, user: dict = Depends(get_current_user)):
         _live = not _aend or _aend > datetime.now(timezone.utc)
         if _live and await db.bids.count_documents({"listing_id": listing_id}):
             raise HTTPException(409, "لا يمكن إنهاء مزاد عليه مزايدات بتعليمه كمباع")
-    await db.listings.update_one(
-        {"id": listing_id},
+    _claim = await db.listings.update_one(
+        {"id": listing_id,
+         "status": {"$in": [None, "active", "paused"]}},
         {"$set": {
             "status": "sold",
             "sold_at": datetime.now(timezone.utc).isoformat(),
         }, "$unset": {"reservation": "", "vacation_paused": ""}},
     )
+    if not (getattr(_claim, "matched_count", None)
+            or getattr(_claim, "modified_count", 0)):
+        _fresh = await db.listings.find_one(
+            {"id": listing_id}, {"_id": 0, "status": 1})
+        if _fresh and _fresh.get("status") == "sold":
+            return {"success": True, "already_sold": True}
+        raise HTTPException(409, "تغيّرت حالة الإعلان — حدّث الصفحة")
     _refresh_listing_discovery({**item, "status": "sold"}, removed=True)
     if _lfmt.is_auction_listing(item):
         await _broadcast_auction_terminal(listing_id, "sold", "sold")
@@ -34276,14 +34480,17 @@ def _notification_country_clause(user: dict) -> dict:
 
 
 @api.get("/notifications")
-async def my_notifications(user: dict = Depends(get_current_user), limit: int = 50):
+async def my_notifications(user: dict = Depends(get_current_user),
+                           limit: int = 50, offset: int = 0):
     limit = max(1, min(int(limit or 50), 100))
+    offset = max(0, min(int(offset or 0), 100000))
     # Some legacy docs use `ts`, newer use `created_at`. Sort by both via aggregation.
     pipeline = [
         {"$match": {"user_id": user["id"],
                     **_notification_country_clause(user)}},
         {"$addFields": {"_when": {"$ifNull": ["$created_at", "$ts"]}}},
         {"$sort": {"_when": -1}},
+        {"$skip": offset},
         {"$limit": limit},
         {"$project": {"_id": 0, "_when": 0}},
     ]
@@ -35372,7 +35579,7 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
                         {"id": doc["id"]},
                         {"$set": {"email_status": "unconfigured"}})
                 else:
-                    _link = ("https://www.shaary.net" + url
+                    _link = (_public_site_url() + url
                              if url.startswith("/") else url)
                     await asyncio.to_thread(resend.Emails.send, {
                         "from": SENDER_EMAIL, "to": [_rcpt["email"]],
@@ -37012,7 +37219,10 @@ async def renew_listing(listing_id: str, body: Optional[dict] = None,
         if duplicate and _tx.get("ref_id") != listing_id:
             raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
         charged = 0 if duplicate else cost
-    await db.listings.update_one({"id": listing_id}, {"$set": {
+    # CAS on the validated status: a sold/paused/deleted flip
+    # landing mid-renew must not be resurrected to active.
+    _claim = await db.listings.update_one(
+        {"id": listing_id, "status": item.get("status")}, {"$set": {
         "status": "active",
         "expires_at": new_expiry.isoformat(),
         "renewed_at": now.isoformat(),
@@ -37022,6 +37232,9 @@ async def renew_listing(listing_id: str, body: Optional[dict] = None,
     }, "$inc": {"renew_count": 1},
         "$unset": {"reconfirm_prompted_at": "",
                    "reconfirm_prompted_for": ""}})
+    if not (getattr(_claim, "matched_count", None)
+            or getattr(_claim, "modified_count", 0)):
+        raise HTTPException(409, "تغيّرت حالة الإعلان — حدّث الصفحة")
     _cache_invalidate()
     _refresh_listing_discovery({**item, "status": "active",
                                 "expires_at": new_expiry.isoformat()})
@@ -46288,6 +46501,23 @@ async def _run_index_migrations() -> dict:
     await db.call_sessions.create_index([("status", 1), ("expires_at", 1)])
     await _safe_index(db.messages, [("call.id", 1)], unique=True, partialFilterExpression={"system_type": "call"})
     await db.favorites.create_index([("user_id", 1), ("listing_id", 1)], unique=True)
+    # By-listing direction (reconcile counts, auction favoriters):
+    # the unique index above cannot serve listing_id-only matches,
+    # so each was a collection scan (price_alerts/watches already
+    # carry this twin index; favorites was the miss).
+    await _safe_index(db.favorites, [("listing_id", 1), ("user_id", 1)],
+                      name="favorites_listing_user")
+    # Inbox intents: latest incoming per convo (aggregate $match).
+    await _safe_index(db.messages,
+                      [("convo_id", 1), ("receiver_id", 1),
+                       ("country_code", 1), ("ts", -1)],
+                      name="messages_convo_receiver_ts")
+    # Conversation lists filter participants+country, sort last_ts;
+    # the older (participants, updated_at) index cannot order them.
+    await _safe_index(db.conversations,
+                      [("participants", 1), ("country_code", 1),
+                       ("last_ts", -1)],
+                      name="conversations_participants_country_last")
     # S32b free entities / giveaway (U-082/U-083).
     await _safe_index(db.seller_entities, "id", unique=True)
     await _safe_index(db.seller_entities, [("country_code", 1), ("slug", 1)], unique=True)

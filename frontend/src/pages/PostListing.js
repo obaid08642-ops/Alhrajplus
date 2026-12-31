@@ -39,6 +39,7 @@ import {
     fetchSelectionById as rawFetchSelectionById, resolveLegacySelection as rawResolveLegacySelection,
 } from "@/lib/locationSelection";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
+import { privacyRegionsOf } from "@/lib/privacyAck";
 import { stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
 
 
@@ -236,6 +237,9 @@ export default function PostListing() {
     const nav = useNavigate();
     const [searchParams] = useSearchParams();
     const editId = safeId(searchParams.get("edit"));
+    // Abandoned-draft notification: /post?draft=<id> resumes THAT
+    // draft, not whichever banner row the user happens to tap.
+    const resumeDraftId = safeId(searchParams.get("draft"));
     const { user, loading } = useAuth();
     const { t, pickName, pickLabel, lang } = useI18n();
     const { country: ctxCountryCode, openPicker } = useCountry();
@@ -1483,7 +1487,7 @@ export default function PostListing() {
     useEffect(() => {
         if (!user || editId) return;
         api.get("/users/me/listing-drafts")
-            .then(({ data }) => setDrafts(cleanDrafts(isObj(data) ? data.drafts : []).filter((d) => d.kind === "create" && (!d.country_code || !activeCountryCode || d.country_code === activeCountryCode))))
+            .then(({ data }) => setDrafts(cleanDrafts(isObj(data) ? data.drafts : []).filter((d) => d.kind === "create" && (!d.country_code || !activeCountryCode || d.country_code === activeCountryCode || d.id === resumeDraftId))))
             .catch(() => setDrafts([]));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user, activeCountryCode]);
@@ -1536,6 +1540,16 @@ export default function PostListing() {
         }
         setStep(2);
     };
+
+    const resumeDraftDoneRef = useRef("");
+    useEffect(() => {
+        if (!resumeDraftId || editId || resumeDraftDoneRef.current === resumeDraftId) return;
+        const target = drafts.find((d) => d.id === resumeDraftId);
+        if (!target) return;
+        resumeDraftDoneRef.current = resumeDraftId;
+        applyDraft(target);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [drafts, resumeDraftId, editId]);
 
     const discardDraft = async (draft) => {
         const clean = cleanDraft(draft);
@@ -1730,6 +1744,31 @@ export default function PostListing() {
             ? tr("انتهت حصة الذكاء الاصطناعي اليوم — أكمل النشر يدويًا مجانًا")
             : tr("الذكاء الاصطناعي غير متاح حاليًا — أكمل النشر يدويًا مجانًا");
     };
+    // U-038: the server stops the send (422) when its face/plate
+    // heuristic finds regions, before any provider call. Warn with
+    // the counts and resend the SAME payload (same idempotency key;
+    // the gate runs before the quota ledger) only on explicit ack.
+    // Declining rethrows into the caller's manual fallback: the
+    // photo stays attached and posting stays complete and free.
+    const postAutofillWithPrivacyAck = async (payload) => {
+        try {
+            return await api.post("/ai/listing-autofill", payload);
+        } catch (e) {
+            const regions = privacyRegionsOf(e);
+            if (!regions) throw e;
+            const msg = `${tr("قد تحتوي الصورة على وجه أو لوحة سيارة. إن أرسلتها للتحليل فقد تصل هذه المناطق إلى مزود الذكاء الاصطناعي الخارجي. يمكنك طمسها أو قصها أولًا، أو الإكمال يدويًا مجانًا دون إرسال.")} (${tr("وجوه محتملة")}: ${regions.faces}، ${tr("لوحات محتملة")}: ${regions.plates})`;
+            let ok = false;
+            try {
+                ok = await rawConfirmDialog(msg, {
+                    confirmLabel: tr("أفهم، أكمل"),
+                    cancelLabel: tr("إلغاء"),
+                }) === true;
+            } catch (_) { ok = false; }
+            if (!ok) throw e;
+            return api.post("/ai/listing-autofill",
+                { ...payload, privacy_ack: true });
+        }
+    };
     const sellWithAI = async (file) => {
         if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0)) return;
         if (typeof file.type === "string" && file.type && !file.type.startsWith("image/")) { toast.error(tr("فشل تحليل الصورة بالذكاء الاصطناعي")); return; }
@@ -1756,7 +1795,7 @@ export default function PostListing() {
             });
             let data = null;
             try {
-                ({ data } = await api.post("/ai/listing-autofill", {
+                ({ data } = await postAutofillWithPrivacyAck({
                     image_base64: dataUrl,
                     image_quality: quality ? { ...quality, dhash } : { dhash },
                     idempotency_key: makeClientId("ai"),
@@ -1844,7 +1883,7 @@ export default function PostListing() {
             const frame = frames[1] || frames[0];
             let data = null;
             try {
-                ({ data } = await api.post("/ai/listing-autofill", {
+                ({ data } = await postAutofillWithPrivacyAck({
                     image_base64: frame,
                     idempotency_key: makeClientId("ai"),
                     lang: safeLang(lang) || undefined,
@@ -2331,7 +2370,7 @@ export default function PostListing() {
                     {form.videos.map((src, i) => (
                         <div key={`${src}-${i}`} className="relative aspect-video rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--brand-black)]">
                             <video src={src} controls aria-label={tr("فيديو")} className="w-full h-full object-cover"><track kind="captions" src={captionTrackSrc(form.video_captions?.[i])} srcLang="ar" label={tr("العربية")} default /></video>
-                            <button type="button" data-testid={`remove-vid-${i}`} onClick={() => setForm({ ...form, videos: form.videos.filter((_, idx) => idx !== i), video_captions: (form.video_captions || []).filter((_, idx) => idx !== i) })} className="absolute top-1 end-1 w-11 h-11 bg-[var(--danger)] text-[var(--on-danger)] rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
+                            <button type="button" data-testid={`remove-vid-${i}`} aria-label={tr("إزالة الفيديو")} onClick={() => setForm({ ...form, videos: form.videos.filter((_, idx) => idx !== i), video_captions: (form.video_captions || []).filter((_, idx) => idx !== i) })} className="absolute top-1 end-1 w-11 h-11 bg-[var(--danger)] text-[var(--on-danger)] rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
                             <input type="url" dir="ltr" data-testid={`video-captions-${i}`} value={form.video_captions?.[i] || ""} placeholder={tr("رابط ترجمة WebVTT (.vtt) اختياري")} aria-label={tr("رابط ترجمة الفيديو")} onChange={(e) => { const next = [...(form.video_captions || [])]; next[i] = e.target.value.slice(0, 2048); setForm({ ...form, video_captions: next }); }} className="absolute bottom-1 inset-x-1 h-9 px-2 rounded-lg bg-[var(--surface)]/95 text-[var(--text)] text-[11px] border border-[var(--border)]" />
                         </div>
                     ))}
@@ -3382,7 +3421,7 @@ export default function PostListing() {
                         {tr("التالي")} <ChevronLeft className="w-4 h-4 ltr:rotate-180" />
                     </button>
                 )}
-                <button data-testid="submit-listing-btn" disabled={busy} onClick={submit} className="min-h-11 px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm hover:bg-[var(--primary-hover)]">
+                <button type="button" data-testid="submit-listing-btn" disabled={busy} onClick={submit} className="min-h-11 px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm hover:bg-[var(--primary-hover)]">
                     <Check className="w-4 h-4" /> {busy ? t("loading") : (editId ? tr("حفظ التعديلات") : t("publish"))}
                 </button>
             </div>

@@ -407,23 +407,70 @@ async def reconcile(db, *, limit: int = 1000) -> dict:
 
     favorites <- favorites rows, comment_count <- live comment
     rows. Views/clicks have no source rows (events are deduped,
-    not stored) and are not reconciled. Bounded per call; run
-    from cron until ``remaining`` is 0. This is the backstop that
-    makes at-least-once counter delivery safe."""
+    not stored) and are not reconciled. Bounded per call. This is
+    the backstop that makes at-least-once counter delivery safe.
+
+    Rotation: a persisted id cursor (counter_reconcile_state)
+    advances one page per call and wraps at the end, so cron runs
+    cover the whole collection. The previous unordered
+    ``find({}).limit(limit)`` rechecked the same first page on
+    every run -- listings past it were never reconciled -- and
+    paid 2 sequential count_documents per row (2,000 round trips
+    per 1,000-row page, favorites by listing_id unindexed). Counts
+    now come from two $group aggregates per page."""
     from pymongo import UpdateOne
+    limit = max(1, min(int(limit or 1000), 5000))
     fixed = {"favorites": 0, "comment_count": 0}
-    listings = await db.listings.find(
-        {}, {"_id": 0, "id": 1, "favorites": 1,
-             "comment_count": 1}).limit(limit).to_list(length=limit)
+    state = getattr(db, "counter_reconcile_state", None)
+    after_id = None
+    if state is not None:
+        try:
+            doc = await state.find_one({"_id": "listings"})
+            after_id = (doc or {}).get("after_id") or None
+        except Exception:
+            after_id = None
+
+    async def _page(after):
+        query = {"id": {"$gt": after}} if after else {}
+        cursor = db.listings.find(
+            query, {"_id": 0, "id": 1, "favorites": 1,
+                    "comment_count": 1})
+        if hasattr(cursor, "sort"):
+            cursor = cursor.sort("id", 1)
+        return await cursor.limit(limit).to_list(length=limit)
+
+    listings = await _page(after_id)
+    if not listings and after_id:
+        listings = await _page(None)  # wrapped past the end
+    ids = [row["id"] for row in listings if row.get("id")]
+
+    async def _counts(coll, extra):
+        agg = getattr(coll, "aggregate", None)
+        if agg is None:  # minimal fakes in unit tests
+            out = {}
+            for lid in ids:
+                out[lid] = await coll.count_documents(
+                    {"listing_id": lid, **extra})
+            return out
+        out = {}
+        if ids:
+            async for row in agg([
+                    {"$match": {"listing_id": {"$in": ids}, **extra}},
+                    {"$group": {"_id": "$listing_id",
+                                "count": {"$sum": 1}}}]):
+                out[row["_id"]] = row["count"]
+        return out
+
+    fav_counts = await _counts(db.favorites, {})
+    comment_counts = await _counts(
+        db.listing_comments, {"deleted": {"$ne": True}})
     ops = []
     for row in listings:
         lid = row.get("id")
         if not lid:
             continue
-        fav = await db.favorites.count_documents(
-            {"listing_id": lid})
-        comments = await db.listing_comments.count_documents(
-            {"listing_id": lid, "deleted": {"$ne": True}})
+        fav = fav_counts.get(lid, 0)
+        comments = comment_counts.get(lid, 0)
         patch = {}
         if _stored_count(row.get("favorites")) != fav:
             patch["favorites"] = fav
@@ -441,6 +488,16 @@ async def reconcile(db, *, limit: int = 1000) -> dict:
         else:
             for op in ops:
                 await db.listings.update_one(op._filter, op._doc)
+    if state is not None:
+        # Full page: advance; short/empty page: wrap to the start.
+        next_after = ids[-1] if len(listings) >= limit and ids \
+            else None
+        try:
+            await state.update_one(
+                {"_id": "listings"},
+                {"$set": {"after_id": next_after}}, upsert=True)
+        except Exception:
+            pass  # next run rechecks this page; never crash cron
     return {"checked": len(listings), **fixed}
 
 

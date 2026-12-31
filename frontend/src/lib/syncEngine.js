@@ -43,6 +43,12 @@ const PERMANENT_STATUSES = new Set([400, 403, 404, 410, 422]);
 const PRIVATE_KEY_PREFIXES = [
     "hp_sync_outbox_", "hp_chat_outbox_", "hp_post_draft:",
     "hp_last_contact", "hp_pending_action", "hp_media_blob_",
+    // Actual keys written by the screens (the two legacy spellings
+    // above never matched them, so these survived logout):
+    // guest pending action, post last-contact, per-conversation
+    // chat drafts, AI assistant history.
+    "hp_pending_guest_action", "hp_post_last_contact",
+    "hp_chat_draft_", "hp_ai_history",
 ];
 
 function safeGet(obj, key) {
@@ -335,6 +341,29 @@ export function createSyncEngine(options = {}) {
         valid,
         storageKey: key,
         enqueue,
+        // Persist executor progress (e.g. an uploaded media_id/url)
+        // into the queued task itself, so a retry after a failed
+        // send reuses the upload instead of re-uploading — and the
+        // local blob is only deleted after the final send succeeds.
+        // Merges plain JSON fields into payload; refuses unknown ids
+        // and oversized/non-JSON patches. Returns true only when
+        // the write landed.
+        async updateTaskPayload(id, patch) {
+            await load();
+            if (!patch || typeof patch !== "object" || Array.isArray(patch)) return false;
+            const task = state.tasks.find((t) => t.id === id);
+            if (!task) return false;
+            let merged;
+            try {
+                merged = JSON.parse(JSON.stringify({ ...task.payload, ...patch }));
+            } catch (_) { return false; }
+            if (JSON.stringify(merged).length > MAX_PAYLOAD_BYTES) return false;
+            const before = task.payload;
+            task.payload = merged;
+            if (!(await persist())) { task.payload = before; return false; }
+            emit();
+            return true;
+        },
         async list() { await load(); return state.tasks.map((t) => ({ ...t })); },
         async listDead() { await load(); return state.dead.map((t) => ({ ...t })); },
         async snapshot() { await load(); return snapshot(); },

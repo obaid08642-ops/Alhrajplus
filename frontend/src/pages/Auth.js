@@ -367,6 +367,11 @@ export function LoginPage() {
     const [otpSent, setOtpSent] = useState(false);
     const [otpCode, setOtpCode] = useState("");
     const [otpCooldown, setOtpCooldown] = useState(0);
+    // Journey-remaining: OTP country is auto-detected, so the select
+    // folds behind a one-line summary until the user asks to change
+    // it; a complete 6-digit code submits itself (no extra tap).
+    const [otpCountryOpen, setOtpCountryOpen] = useState(false);
+    const otpAutoSubmittedRef = useRef("");
     useEffect(() => {
         if (!otpCooldown) return undefined;
         const t = setInterval(() => setOtpCooldown((v) => Math.max(0, v - 1)), 1000);
@@ -428,6 +433,14 @@ export function LoginPage() {
             if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result));
         } catch (e) { setErr(errMsg(e)); setShowAppealLink(get(e, "appealUrl") === "/ban-appeal"); } finally { setBusy(false); submitRef.current = false; }
     };
+    useEffect(() => {
+        if (!safeOtpSent || safeBusy) return;
+        if (!/^\d{6}$/.test(safeOtpCode)) { otpAutoSubmittedRef.current = ""; return; }
+        if (otpAutoSubmittedRef.current === safeOtpCode) return;
+        otpAutoSubmittedRef.current = safeOtpCode;
+        submitOtp();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [safeOtpCode, safeOtpSent]);
     const submitMfa = async (e) => {
         prevent(e);
         if (submitRef.current || !safeMfaCode) return;
@@ -459,11 +472,11 @@ export function LoginPage() {
                 {safeMfaChallenge ? <form onSubmit={submitMfa} className="space-y-3" data-testid="mfa-login-form">
                     <div className="rounded-xl bg-[var(--primary-tint-bg)] border border-[var(--border)] p-3 text-xs text-[var(--text)] font-arabic-body">{tr("أدخل رمز تطبيق المصادقة المكوّن من 6 أرقام أو أحد رموز الاسترداد. ينتهي الطلب خلال 5 دقائق.")}</div>
                     <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" ref={mfaCodeRef} required value={safeMfaCode} onChange={(e) => setMfaCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />
-                    <button data-testid="mfa-login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("تأكيد التحقق")}</button>
+                    <button type="submit" data-testid="mfa-login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("تأكيد التحقق")}</button>
                     <button type="button" onClick={() => { safeClearMfa(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
-                </form> : <>{!cap.loaded && !capFailed ? <p data-testid="providers-loading" className="text-sm text-center text-[var(--text-muted)] font-arabic-body py-4">{t("loading")}</p> : effectiveOtpMode ? <form onSubmit={safeOtpSent ? submitOtp : requestOtp} className="space-y-3" data-testid="email-otp-form">
+                </form> : <>{!cap.loaded && !capFailed ? <div className="space-y-3" data-testid="providers-loading"><Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="otp-email" /><p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("جارٍ التحقق من وسائل الدخول المتاحة… اكتب بريدك الآن ولن يضيع.")}</p></div> : effectiveOtpMode ? <form onSubmit={safeOtpSent ? submitOtp : requestOtp} className="space-y-3" data-testid="email-otp-form">
                     <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => { setEmail(safeStr(v, 254)); setOtpSent(false); setOtpCode(""); }} testid="otp-email" />
-                    <select aria-label={tr("الدولة")} data-testid="otp-country" value={safeOtpCountry} onChange={(e) => { otpCountryTouchedRef.current = true; setOtpCountry(eventValue(e)); setOtpSent(false); setOtpCode(""); }} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30">
+                    {otpCountryOpen ? <select aria-label={tr("الدولة")} data-testid="otp-country" value={safeOtpCountry} onChange={(e) => { otpCountryTouchedRef.current = true; setOtpCountry(eventValue(e)); setOtpSent(false); setOtpCode(""); }} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30">
                         <option value="EG">{tr("مصر")}</option>
                         <option value="SA">{tr("السعودية")}</option>
                         <option value="AE">{tr("الإمارات")}</option>
@@ -471,9 +484,9 @@ export function LoginPage() {
                         <option value="QA">{tr("قطر")}</option>
                         <option value="BH">{tr("البحرين")}</option>
                         <option value="OM">{tr("عُمان")}</option>
-                    </select>
+                    </select> : <p className="text-xs text-center text-[var(--text-muted)] font-arabic-body" data-testid="otp-country-summary">{tr("الدولة")}: {tr({ EG: "مصر", SA: "السعودية", AE: "الإمارات", KW: "الكويت", QA: "قطر", BH: "البحرين", OM: "عُمان" }[safeOtpCountry] || safeOtpCountry)} <button type="button" data-testid="otp-country-change" onClick={() => setOtpCountryOpen(true)} className="text-[var(--primary-text)] font-bold">{tr("تغيير")}</button></p>}
                     {safeOtpSent && <input aria-label={tr("رمز التحقق المرسل إلى بريدك")} data-testid="otp-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" ref={otpCodeRef} required value={safeOtpCode} onChange={(e) => setOtpCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق المرسل إلى بريدك")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />}
-                    <button data-testid="otp-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : safeOtpSent ? tr("تأكيد الرمز والدخول") : tr("إرسال رمز الدخول إلى بريدي")}</button>
+                    <button type="submit" data-testid="otp-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : safeOtpSent ? tr("تأكيد الرمز والدخول") : tr("إرسال رمز الدخول إلى بريدي")}</button>
                     {safeOtpSent && <p data-testid="otp-sent-to" className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("أُرسل رمز الدخول إلى")} <span dir="ltr">{maskEmail(safeEmailInput)}</span></p>}
                     {safeOtpSent && <button type="button" data-testid="otp-resend" disabled={otpCooldown > 0 || safeBusy} onClick={requestOtp} className="w-full text-xs text-[var(--primary-text)] font-bold font-arabic-body disabled:opacity-50">{otpCooldown > 0 ? `${tr("إعادة إرسال الرمز")} (${otpCooldown})` : tr("إعادة إرسال الرمز")}</button>}
                     <p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("بدون كلمة مرور: يصلك رمز دخول على بريدك، والحساب الجديد يُنشأ تلقائياً عند أول دخول.")}</p>
@@ -485,7 +498,7 @@ export function LoginPage() {
                         <button type="button" onClick={() => setShowPw(!safeShowPw)} aria-label={tr(safeShowPw ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={safeShowPw} className="text-[var(--text-muted)] p-2 -m-1">{safeShowPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                     </div>
                     {cap.passwordReset && <div className="flex justify-end"><Link to="/forgot-password" data-testid="forgot-password-link" className="text-xs text-[var(--primary-text)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>}
-                    <button data-testid="login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : t("login")}</button>
+                    <button type="submit" data-testid="login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : t("login")}</button>
                 </form> : null}
                 {showOtp && showPassword && <button type="button" data-testid="auth-mode-toggle" onClick={() => { setOtpMode(!effectiveOtpMode); setErr(""); }} className="w-full mt-3 text-xs text-[var(--primary-text)] font-bold font-arabic-body">{effectiveOtpMode ? tr("الدخول بكلمة المرور بدلاً من ذلك") : tr("الدخول برمز يصلك على البريد بدلاً من ذلك")}</button>}
                 <SocialLoginButtons cap={cap} /></>}
@@ -522,6 +535,10 @@ export function RegisterPage() {
     const { cap, failed: capFailed, retry: retryCap } = useCapabilities();
     const { lang: uiLang } = useI18n();
     const [confirmPw, setConfirmPw] = useState("");
+    // Journey-remaining: phone/city/referral are optional — folded
+    // behind one toggle (auto-open when an invite link carried a
+    // referral code, so the code stays visible and editable).
+    const [optionalOpen, setOptionalOpen] = useState(false);
     const [referralInput, setReferralInput] = useState("");
     const [consent, setConsent] = useState(false);
     const [countries, setCountries] = useState([]);
@@ -660,6 +677,8 @@ export function RegisterPage() {
                         </select>
                     </div>
 
+                    <button type="button" data-testid="reg-optional-toggle" aria-expanded={optionalOpen || !!refParam} onClick={() => setOptionalOpen(!(optionalOpen || !!refParam))} className="w-full text-xs text-[var(--primary-text)] font-bold font-arabic-body py-1">{(optionalOpen || !!refParam) ? tr("إخفاء التفاصيل الاختيارية") : tr("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</button>
+                    {(optionalOpen || !!refParam) && <>
                     <div>
                         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                             <Phone className="w-4 h-4 text-[var(--text-muted)]" />
@@ -683,13 +702,14 @@ export function RegisterPage() {
                     </div>
 
                     <Field icon={User} autoComplete="off" name="referral" placeholder={tr("كود الدعوة (اختياري)")} value={referralInput || refParam} onChange={(v) => setReferralInput(safeStr(v, 64).replace(/[^A-Za-z0-9_-]/g, ""))} testid="reg-referral" required={false} />
+                    </>}
 
 
                     <label className="flex items-start gap-2 text-xs text-[var(--text-muted)] font-arabic-body">
                         <input type="checkbox" data-testid="reg-consent" checked={consent === true} onChange={(e) => setConsent(e.target.checked === true)} className="mt-0.5" />
                         <span>{tr("أوافق على")} <Link to="/terms" className="text-[var(--primary-text)] font-bold">{tr("الشروط والأحكام")}</Link> {tr("و")} <Link to="/privacy" className="text-[var(--primary-text)] font-bold">{tr("سياسة الخصوصية")}</Link></span>
                     </label>
-                    <button data-testid="reg-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
+                    <button type="submit" data-testid="reg-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
                         {safeBusy ? t("loading") : t("register")}
                     </button>
                 </form>
@@ -759,7 +779,7 @@ export function ForgotPasswordPage() {
                 ) : (
                     <form onSubmit={submit} className="space-y-3">
                         <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="forgot-email" />
-                        <button data-testid="forgot-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
+                        <button type="submit" data-testid="forgot-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
                             {safeBusy ? t("loading") : tr("إرسال رابط الاستعادة")}
                         </button>
                     </form>
@@ -863,7 +883,7 @@ export function ResetPasswordPage() {
                         {safeErr && <div className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 font-arabic-body">{safeErr}</div>}
                         <PasswordFieldWithStrength value={password} onChange={setPassword} placeholder={tr("كلمة المرور الجديدة")} testid="reset-password" />
                         <PasswordFieldWithStrength value={safeConfirmPw} onChange={setConfirmPw} placeholder={tr("تأكيد كلمة المرور")} testid="reset-confirm-password" />
-                        <button data-testid="reset-submit" disabled={safeBusy || !token} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("حفظ كلمة المرور الجديدة")}</button>
+                        <button type="submit" data-testid="reset-submit" disabled={safeBusy || !token} className="w-full bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("حفظ كلمة المرور الجديدة")}</button>
                     </form>
                 )}
             </div>

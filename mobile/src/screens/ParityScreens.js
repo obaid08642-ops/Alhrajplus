@@ -258,7 +258,7 @@ export function VerifySellerScreen() { const { palette } = useThemeMode(); const
             ) : (
                 <View style={[s.section, shadowCard]} testID="verify-result-missing">
                     <Text style={s.body}>{t("لا يوجد حساب مسجل بهذا الرقم")}</Text>
-                    <Text style={s.muted}>{t("disclaimer_text")}</Text>
+                    <Text style={s.muted}>{t("شاري وسيط فقط لربط البائع بالمشتري ولا نتلقى أي مدفوعات. يُرجى توخي الحذر، التحقق من المنتج، والمقابلة في أماكن عامة آمنة عند إتمام الصفقة.")}</Text>
                 </View>
             ))}
         </ScrollView>

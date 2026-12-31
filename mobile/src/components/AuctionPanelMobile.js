@@ -5,6 +5,7 @@
 // ({auction, bids}) every 4s while active (existing AuctionsScreen pattern).
 import { useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
+import { bidSummary, confirmWith } from "../bidGuard";
 import { View, Text, TouchableOpacity, TextInput, StyleSheet } from "react-native";
 import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import api from "../api";
@@ -272,7 +273,10 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
   const [state, setState] = useState(
     plainCopyOf(field(listing, "auction_state")));
   const [bids, setBids] = useState([]);
-  const [amount, setAmount] = useState("");
+  const initialAmount = typeof field(safeProps, "initialAmount") === "string"
+    && /^\d{1,13}(\.\d{1,2})?$/.test(field(safeProps, "initialAmount"))
+    ? field(safeProps, "initialAmount") : "";
+  const [amount, setAmount] = useState(initialAmount);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [convoId, setConvoId] = useState("");
@@ -322,7 +326,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
 
   const submitBid = async () => { // double-tap bid guard
     if (busyRef.current) return;
-    if (!user) { callOf(onLogin); return; }
+    if (!user) { callOf(onLogin, amount, "bid"); return; }
     if (!listingId || ended || isOwner) return;
     const val = bidAmountOf(amount, minRequired);
     if (val == null) {
@@ -335,6 +339,15 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
       showFeedback(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
       return;
     }
+    // P4: summary confirmation + >=10x extra-zero guard.
+    const summary = bidSummary({ amount: val, current, starting, minRequired });
+    const summaryText = `${t("المزايدة على")} ${textOf(field(listing, "title"), 200)}\n`
+      + `${t("مبلغ المزايدة")}: ${fmt(val)} ${t(currency)}\n`
+      + `${topAmount ? t("أعلى مزايدة") : t("السعر الابتدائي")}: ${fmt(current)} ${t(currency)}`;
+    if (!await confirmWith(showFeedback, t, t("أكد المزايدة"), summaryText, t("أكد المزايدة"))) return;
+    if (summary.tenfold && !await confirmWith(showFeedback, t, t("تنبيه"),
+      `${t("تنبيه: مبلغك عشرة أضعاف السعر الحالي أو أكثر — تحقق من صفر زائد")}\n${t("مبلغ المزايدة")}: ${fmt(val)} ${t(currency)}`,
+      t("أكد المزايدة"))) return;
     busyRef.current = true;
     setBusy(true); setNotice("");
     try {
@@ -357,7 +370,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
 
   const submitBuyNow = () => { // double-tap buy-now guard
     if (busyRef.current) return;
-    if (!user) { callOf(onLogin); return; }
+    if (!user) { callOf(onLogin, "", "bid"); return; }
     if (!listingId || ended || isOwner || !(buyNow > 0) || topAmount >= buyNow) return;
     showFeedback(
       t("اشتر الآن"),
@@ -438,7 +451,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
 
   const submitReport = () => {
     if (busyRef.current || isOwner) return;
-    if (!user) { callOf(onLogin); return; }
+    if (!user) { callOf(onLogin, "", "report"); return; }
     setReportOpen(true);
   };
 

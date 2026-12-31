@@ -35,9 +35,9 @@ const path = require("node:path");
   assert.strictEqual(parseDeepLink("https://example.com/model/cars/toyota", hosts).ok, false);
   // city/{slug}/jobs (no sector) is the legitimate city+category route,
   // not a malformed jobs intent; sector form stays jobs-city above.
-  assert.strictEqual(parseDeepLink("https://example.com/city/sa-ruh/jobs", hosts).screen, "CityCategory");
+  assert.strictEqual(parseDeepLink("https://example.com/city/sa-ruh/jobs", hosts).screen, "CategoryListings");
   // Pre-existing routes unchanged.
-  assert.strictEqual(parseDeepLink("https://example.com/sa/city/sa-ruh/cars", hosts).screen, "CityCategory");
+  assert.strictEqual(parseDeepLink("https://example.com/sa/city/sa-ruh/cars", hosts).screen, "CategoryListings");
   assert.strictEqual(parseDeepLink("https://example.com/listing/abc-1", hosts).screen, "ListingDetail");
   console.log("ALL PASS intent deeplink");
 })().catch((e) => { console.error(e); process.exit(1); });

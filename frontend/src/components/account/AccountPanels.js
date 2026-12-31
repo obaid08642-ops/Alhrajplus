@@ -17,6 +17,7 @@ import {
     STORE_IMAGE_SPECS,
 } from "@/lib/storeHours";
 import { Skeleton } from "@/components/ui";
+import CollectionTabs from "@/components/account/CollectionTabs";
 
 // Phase 4 slice 4W-web: account surfaces for backend routes that had no
 // web UI (price alerts, sessions, voice-call
@@ -175,6 +176,7 @@ export function PriceAlertsPanel() {
     };
     return (
         <section className={card} data-testid="price-alerts-panel">
+            <CollectionTabs active="/price-alerts" />
             <div className={head}><BellRing className="w-5 h-5 text-[var(--warning)]" /><h3 className={title}>{tr("تنبيهات الأسعار")}</h3></div>
             <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا توجد تنبيهات أسعار بعد")} onRetry={load} />
             <div className="space-y-2">

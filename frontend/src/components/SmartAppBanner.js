@@ -117,7 +117,7 @@ export default function SmartAppBanner() {
                     <div className="font-arabic font-bold text-[12px] sm:text-sm truncate">{tr("تطبيق شاري — أسرع وأفضل 🚀")}</div>
                     <div className="font-arabic-body text-[11px] sm:text-xs text-[var(--on-primary)] truncate">{tr("إشعارات فورية، بحث أسرع، وتجربة متكاملة على جوالك")}</div>
                 </div>
-                <button onClick={openApp} data-testid="app-banner-open" className="shrink-0 min-h-12 bg-[var(--surface)] text-[var(--primary-text)] font-bold text-[11px] sm:text-xs rounded-full px-4 py-1.5 flex items-center gap-1.5 hover:scale-105 transition-transform shadow">
+                <button type="button" onClick={openApp} data-testid="app-banner-open" className="shrink-0 min-h-12 bg-[var(--surface)] text-[var(--primary-text)] font-bold text-[11px] sm:text-xs rounded-full px-4 py-1.5 flex items-center gap-1.5 hover:scale-105 transition-transform shadow">
                     <Download aria-hidden="true" className="w-3.5 h-3.5" /> {ctaLabel}
                 </button>
                 {storeUrl && (
@@ -125,7 +125,7 @@ export default function SmartAppBanner() {
                         {tr("تثبيت")}
                     </a>
                 )}
-                <button data-testid="app-banner-dismiss" onClick={dismiss} aria-label={tr("إغلاق")} className="shrink-0 w-12 h-12 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] flex items-center justify-center transition">
+                <button type="button" data-testid="app-banner-dismiss" onClick={dismiss} aria-label={tr("إغلاق")} className="shrink-0 w-12 h-12 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] flex items-center justify-center transition">
                     <X aria-hidden="true" className="w-4 h-4" />
                 </button>
             </div>

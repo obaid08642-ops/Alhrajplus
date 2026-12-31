@@ -59,3 +59,34 @@ Recorded in the PR description from actual runs on the slice
 commit: workers tests, i18n guard + coverage, migration guard +
 unit tests, clean-D1 lexical migration simulation (53/53 applied),
 and the frontend clean install + build after the `three` fix.
+
+## Update 2026-12-31 (post-#724 backend partials slice)
+
+Backend pytest re-measured on `main` `8c84ee1e` (PR #724 merge):
+2291 pass, 32 fail, 306 skipped. Of the 32, 24 failed consistently
+in isolation and 8 were order-dependent (passed isolated:
+phase3 publish-lease, seller-ops message-report, MFA lockout /
+recovery / TOTP replay, X callback link-mismatch / banned /
+mobile prechecks).
+
+The 24 consistent failures were stale contracts against current
+law, plus three real defects fixed at the root: the backend
+rollout default for `image_search` contradicted S14 (Workers and
+both clients default it off; backend now does too), a hardcoded
+`www.shaary.net` email link bypassed the site-config plug-in
+(now `_public_site_url()`), a hardcoded share domain in mobile
+SellerProfile bypassed `siteConfig` (now `SITE_URL`), and the
+retired Python inspection-template alias for `equipment`
+disagreed with Workers (`electronics`, not `business`).
+The rest were updated to the current contracts (waiting_user
+support status, hashed verify tokens, browse-vs-account country,
+referral-era coins ledger, read-only `email_configured`, unified
+tab bar, voice-only web search, retired mobile admin screen,
+new wiring-allowlist shape) without weakening the assertions'
+intent; the mobile `AdminMonitoringPanel` remains an unmounted
+orphan and is recorded as such in its test.
+
+After the fixes, the full backend suite is green locally:
+2323 pass, 0 fail, 306 skipped (2026-12-31). This is a local
+result on the retired Python archive plus cross-repo contract
+tests; it is not live or device proof.

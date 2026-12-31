@@ -12,7 +12,7 @@
 | حساب Expo (مجاني) | يجب إنشاؤه | https://expo.dev/signup |
 | حساب Google Play Developer ($25 مرة واحدة) | عند المالك — يُتحقق قبل التقديم | https://play.google.com/console |
 | حساب Apple Developer ($99/سنة) | عند المالك — يُتحقق قبل التقديم | https://developer.apple.com |
-| Node.js 18+ على جهازك | — | https://nodejs.org |
+| Node.js 22.x على جهازك (`engines` في `package.json`) | — | https://nodejs.org |
 | Mac أو Windows أو Linux | — | لـ iOS يفضّل Mac لكن EAS Cloud يعمل من أي نظام |
 
 ---
@@ -41,7 +41,8 @@ eas init
 # سيسألك:
 #   - "Use existing project or create new?" → Create new
 #   - "Project name" → shaary
-#   - يولّد projectId ويحدّث app.json تلقائياً
+#   - يولّد projectId حقيقيًا — يُحفظ عبر EXPO_PUBLIC_EAS_PROJECT_ID
+#     أو extra.eas.projectId، ولا يُخترع placeholder في الريبو
 ```
 
 ### الخطوة 4: تثبيت dependencies
@@ -73,7 +74,11 @@ eas build --platform android --profile production
    - App or game: App
    - Free or paid: Free
 3. **Set up your app** (املأ هذه الأقسام):
-   - **App access**: All functionality available without restrictions
+   - **App access**: Restricted — التصفح كزائر متاح، لكن النشر
+     والمحادثة والمكالمات والمفضلة وإظهار أرقام التواصل تتطلب
+     حسابًا. اختر ما يفيد وجود قيود/تسجيل دخول، وسلّم بيانات
+     حساب مراجعة حقيقي عبر حقول Play Console فقط (خارج الريبو
+     تمامًا — انظر «بيانات دخول المراجعة» أدناه)
    - **Ads**: No — لا إعلانات مدفوعة ولا بنرات طرف ثالث في التطبيق
    - **Content rating**: Complete questionnaire (Marketplace category)
    - **Target audience**: 18+
@@ -112,8 +117,10 @@ EAS سيتولى التوقيع تلقائياً. عند أول بناء سيس�
 4. Description: `Shaary`
 5. Bundle ID: `com.harajplus.app` (يطابق `app.json`)
 6. اختر Capabilities المطلوبة:
-   - Push Notifications
-   - Sign In with Apple (اختياري)
+   - Push Notifications (عند تجهيز APNs/Push فعليًا)
+   - Sign In with Apple (**إلزامي، ليس اختياريًا**: الإعداد فيه
+     `usesAppleSignIn: true` وplugin ‏`expo-apple-authentication`
+     والدخول الاجتماعي مفعّل؛ بلا هذه القدرة يفشل البناء/التقديم)
 7. اضغط Continue → Register
 
 ### 5b. إنشاء App في App Store Connect
@@ -158,14 +165,17 @@ eas submit --platform ios --latest
    - Category: Shopping (Primary), Lifestyle (Secondary)
 2. **Pricing and Availability**: Free, جميع الدول العربية
 3. **App Privacy**:
-   - Data collected: Email, Name, Phone, Photos, Location
+   - Data collected: طابق `ios.privacyManifests` في `app.json`
+     حرفيًا — Name, Email, Phone, User ID, Device ID, Precise +
+     Coarse Location, Audio Data, Photos/Videos, Other User
+     Content, Crash Data, Product Interaction؛ لا تتبع
    - Privacy Policy URL: `https://shaary.net/privacy`
 4. **App Review Information**:
    - Sign-in required: Yes
-   - Demo Account: 
-     - Email: `demo@shaary.net`
-     - Password: `DemoUser2026!`
-   - Contact: your email + phone
+   - Demo Account: بيانات دخول حساب مراجعة حقيقي تُدخل هنا في
+     App Store Connect فقط — **لا تُكتب في هذا الريبو أبدًا**
+     (انظر «بيانات دخول المراجعة» أدناه)
+   - Contact: بريد وهاتف المالك كما في حسابه (خارج الريبو)
 5. **Version Information**:
    - Description (4000 char Arabic)
    - Keywords: `حراج, سوق, إعلانات, سيارات, عقارات, جوالات`
@@ -179,6 +189,21 @@ eas submit --platform ios --latest
 
 ---
 
+## 🔐 بيانات دخول المراجعة (خارج الريبو حصرًا)
+
+- حساب مراجعة Apple/Google: يُنشئه المالك، وتُدخل بياناته فقط في
+  حقول **App Review Information** في App Store Connect وقسم
+  **App access** في Play Console. لا تُكتب في أي ملف في الريبو
+  ولا في محادثة ولا في تذكرة.
+- كانت نسخة سابقة من هذا الملف تحمل بيانات دخول مراجعة بنص واضح؛
+  حُذفت من النسخة الحالية، لكن حذفها لا يمحو تاريخ Git — **على
+  المالك تدوير/تغيير كلمة مرور ذلك الحساب فورًا** واعتبار القيمة
+  القديمة مكشوفة، ثم إدخال القيمة الجديدة في حقول المتجرين فقط.
+- التطبيق مقيّد جزئيًا بتسجيل الدخول (انظر App access أعلاه)،
+  فحساب المراجعة يجب أن يصل لكل الوظائف المقيدة فعليًا.
+
+---
+
 ## 🔑 معلومات حسّاسة تحتاجها للإعداد
 
 ### Google Play Service Account (للنشر التلقائي)
@@ -188,15 +213,17 @@ eas submit --platform ios --latest
 3. Name: `eas-publish-haraj`
 4. Role: Service Account User
 5. Keys → Add Key → JSON → حمّله
-6. ضع الملف في `mobile/google-play-service-account.json`
+6. احفظ الملف خارج الريبو أو في `mobile/google-play-service-account.json`
+   (مستثنى في `.gitignore`) وسلّمه عبر EAS credentials — لا يُرفع أبدًا
 7. **مهم**: في Play Console → Setup → API access → Link this service account
 
 ### Apple Team ID & App Store Connect App ID
 
-في `eas.json` → `submit.production.ios`:
-- **appleId**: بريدك في Apple Developer
-- **ascAppId**: من App Store Connect → App Information → "Apple ID"
-- **appleTeamId**: من https://developer.apple.com/account#MembershipDetailsCard
+`eas.json` الحالي يحمل `appleTeamId` فقط في ملفي submit؛
+`appleId` و`ascAppId` بيانات مالك تُسلَّم عبر EAS credentials/
+متغيرات بيئة وقت التقديم ولا تُكتب في الريبو (حارس الإصدار يفشل
+إن ظهرت). `appleTeamId` من
+https://developer.apple.com/account#MembershipDetailsCard
 
 ---
 
@@ -235,7 +262,7 @@ eas build --platform ios --profile production --auto-submit
 ### تتبع الأرقام
 - **Play Console**: Statistics → Installs, Ratings, Crashes
 - **App Store Connect**: Analytics → Impressions, Downloads, Sessions
-- **Expo**: Dashboard → Builds, Updates, Crashes
+- **Expo**: Dashboard → Builds فقط حاليًا (لا Updates/Crashes حتى تجهز OTA وDSN عند المالك)
 
 ### إصدار تحديث جديد
 
@@ -246,10 +273,11 @@ cd mobile
 eas build --platform all --profile production --auto-submit
 ```
 
-أو **OTA Updates** (بدون مراجعة المتجر):
-```bash
-eas update --channel production --message "إصلاحات وتحسينات"
-```
+**OTA Updates معطّلة حاليًا ولا تعمل**: حزمة `expo-updates` غير
+مثبّتة، ولا EAS `projectId` حقيقي بعد، و`app.config.js` يبقي
+`updates.enabled: false` حتى تجتمع الثلاثة (projectId حقيقي +
+تثبيت `expo-updates` + `EXPO_PUBLIC_OTA_ENABLED=1`). لا تشغّل
+`eas update` قبل ذلك؛ التحديث يكون ببناء جديد عبر المتجر.
 
 ---
 
@@ -259,10 +287,12 @@ eas update --channel production --message "إصلاحات وتحسينات"
 - [ ] `app.json` فيه bundleIdentifier و package فريدة
 - [ ] الـ icons موجودة في `mobile/assets/` (icon.png, splash.png, adaptive-icon.png)
 - [ ] Backend (`https://api.shaary.net`) يعمل
-- [ ] Cloudinary، Resend، Google OAuth كلها مضبوطة في Render
+- [ ] خدمات الخلفية الحالية (Cloudflare Workers على
+  `api.shaary.net`) ومزوّدو الدخول الاجتماعي مضبوطون عند المالك —
+  لا Render ولا Cloudinary/Resend (بنية متقاعدة يرفضها التطبيق)
 - [ ] Privacy Policy منشورة على `https://shaary.net/privacy`
 - [ ] Terms of Service منشورة على `https://shaary.net/terms`
-- [ ] حساب demo جاهز لمراجعي Apple/Google
+- [ ] حساب مراجعة جاهز وبياناته مدخلة في حقول المتجرين فقط (خارج الريبو)
 - [ ] Screenshots جاهزة (3-10 لكل منصة)
 
 🎉 **بالتوفيق في النشر!**

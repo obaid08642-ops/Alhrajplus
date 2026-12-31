@@ -8,18 +8,24 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_web_search_includes_mobile_image_search_and_voice_recording_fallback():
+    # S14 law: no free image-search/transcription provider, so web
+    # shows no promise button; voice only via the browser's own
+    # free SpeechRecognition.
     search = (ROOT / "frontend" / "src" / "pages" / "SearchAndMap.js").read_text(encoding="utf-8")
 
     for token in (
-        'data-testid="image-search-btn-page"',
-        'accept="image/*"',
-        'api.post("/ai/image-search", { image_base64: imageBase64 })',
-        'typeof MediaRecorder === "undefined"',
-        "new MediaRecorder(stream)",
-        'api.post("/ai/transcribe", form)',
+        'useFeatureFlag("voice_search")',
+        'data-testid="voice-search-btn-page"',
         "window.SpeechRecognition || window.webkitSpeechRecognition",
     ):
         assert token in search
+    for absent in (
+        'data-testid="image-search-btn-page"',
+        "/ai/image-search",
+        "/ai/transcribe",
+        "MediaRecorder",
+    ):
+        assert absent not in search
 
 
 def test_web_pwa_is_installable_from_profile_and_registered_at_app_start():

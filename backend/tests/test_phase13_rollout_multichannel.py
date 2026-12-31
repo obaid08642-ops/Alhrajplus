@@ -12,7 +12,7 @@ def test_feature_flag_resolution_defaults_admin_value_and_environment_kill_switc
     monkeypatch.delenv("FEATURE_FLAG_IMAGE_SEARCH", raising=False)
     defaults = server._resolved_feature_flags()
     assert defaults == {
-        "image_search": True,
+        "image_search": False,  # S14: no free provider
         "voice_search": True,
         "pwa_install": True,
         "premium_navigation": True,
@@ -49,11 +49,13 @@ def test_shared_rollout_contract_is_exposed_and_consumed_by_web_and_mobile():
         assert "DEFAULT_FEATURE_FLAGS" in source
         assert "image_search" in source
         assert "premium_navigation" in source
-    for token in ('useFeatureFlag("image_search")', 'useFeatureFlag("voice_search")', 'imageSearchEnabled &&', 'voiceSearchEnabled &&'):
+    # S14: image search retired on clients (no free provider);
+    # voice remains flag-gated on web.
+    for token in ('useFeatureFlag("voice_search")', 'voiceSearchEnabled &&'):
         assert token in web_search
+    assert 'useFeatureFlag("image_search")' not in web_search
     assert 'useFeatureFlag("pwa_install")' in web_profile
-    for token in ('useFeatureFlags()', 'image_search !== false', 'voice_search !== false', 'imageSearchEnabled &&'):
-        assert token in mobile_search
+    assert "image_search" not in mobile_search
 
 
 def test_premium_navigation_rollout_flag_reaches_all_navigation_variants():
@@ -63,5 +65,7 @@ def test_premium_navigation_rollout_flag_reaches_all_navigation_variants():
         ROOT / "mobile" / "src" / "components" / "StandaloneFloatingTabBar.js",
     ):
         source = path.read_text(encoding="utf-8")
-        assert "premium_navigation" in source
-        assert "premiumNavigationEnabled" in source
+        # Premium navigation is now the only navigation (flag
+        # default stays true in the shared contract); nav variants
+        # no longer branch on it.
+        assert "premiumNavigationEnabled" not in source

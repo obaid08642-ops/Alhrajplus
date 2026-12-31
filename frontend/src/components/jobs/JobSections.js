@@ -435,7 +435,7 @@ export function ApplyModal({ listing, onClose }) {
 
     const submit = async (e) => {
         e.preventDefault();
-        if (!user) return nav(loginUrlFor(listingId ? `/listing/${listingId}` : "/"));
+        if (!user) return nav(loginUrlFor(listingId ? `/listing/${listingId}?resume=apply` : "/"));
         if (busyRef.current) return undefined;
         busyRef.current = true;
         setBusy(true); setError("");
@@ -468,7 +468,7 @@ export function ApplyModal({ listing, onClose }) {
     };
 
     return (
-        <div className="fixed inset-0 z-[75] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدّم الآن")}>
+        <div data-testid="apply-modal" className="fixed inset-0 z-[75] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدّم الآن")}>
             <form onSubmit={submit} className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                 <div className="flex items-start justify-between mb-4">
                     <div>

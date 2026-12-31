@@ -252,6 +252,7 @@ function renderLinkedText(text, isMine, palette) {
       return (
         <Text
           key={i}
+          accessibilityRole="link"
           onPress={() => safeOpen(Linking, part).catch(() => {})}
           style={{ color: linkColor, textDecorationLine: "underline" }}
         >
@@ -288,6 +289,8 @@ const s = makeStyles(palette);
   const initialListingRec = recOf(recOf(recOf(route).params).listing); const initialListing = idOf(initialListingRec.id) ? initialListingRec : null;
   const initialIncomingCallId = idOf(recOf(recOf(route).params).call_id);
   const initialIncomingCallerName = textOf(recOf(recOf(route).params).caller_name, 120);
+  const initialIncomingVideo = recOf(recOf(route).params).video === true;
+  const initialAutoAccept = recOf(recOf(route).params).auto_accept === true;
   // When the user navigates from a listing detail "تواصل مع البائع" CTA we
   // already have seller_name/avatar/id in the route params. Use them
   // immediately so the thread opens INSTANTLY without waiting for the
@@ -532,7 +535,7 @@ const s = makeStyles(palette);
             </View>;
   }
   if (activeConvoId && activeOther) {
-    return <ChatThread convoId={activeConvoId} other={activeOther} listing={activeListing} socket={chatSocket} incomingCallId={initialIncomingCallId} incomingCallerName={initialIncomingCallerName} onBack={closeThread}
+    return <ChatThread convoId={activeConvoId} other={activeOther} listing={activeListing} socket={chatSocket} incomingCallId={initialIncomingCallId} incomingCallerName={initialIncomingCallerName} incomingVideo={initialIncomingVideo} autoAcceptCall={initialAutoAccept} onBack={closeThread}
       onReadOptimistic={() => { const prev = convos.find(c => c.id === activeConvoId)?.unread || 0; setConvos(cs => cs.map(c => c.id === activeConvoId ? { ...c, unread: 0 } : c)); return prev; }}
       onReadRollback={(prev) => setConvos(cs => cs.map(c => c.id === activeConvoId ? { ...c, unread: prev || 0 } : c))} />;
   }
@@ -636,6 +639,8 @@ function ChatThread({
   socket,
   incomingCallId,
   incomingCallerName,
+  incomingVideo,
+  autoAcceptCall,
   onBack,
   onReadOptimistic,
   onReadRollback
@@ -806,24 +811,28 @@ const s = makeStyles(palette);
     },
   }), [country, user?.country_code, user?.id, convoId]);
 
+  // Returns true only when the item actually landed in a durable
+  // queue — the caller must not show queued:true on a refused or
+  // failed enqueue (full queue, storage error, no scoped key).
   const queueForRetry = useCallback(async (item) => {
     if (screenQueue) {
       const queued = await screenQueue.queue.enqueue({
         ...item, reply_to: item.reply_to?.id || null,
       }).catch(() => null);
-      if (queued) return;
+      if (queued) return true;
     }
-    if (!outboxKey) return; // fail closed: never write an unscoped queue
+    if (!outboxKey) return false; // fail closed: never write an unscoped queue
     try {
       const parsed = safeParse(await AsyncStorage.getItem(outboxKey), []);
       const existing = Array.isArray(parsed)
         ? parsed.filter(x => x && typeof x === "object") : [];
       // S21: never slice(-50) — refuse new instead of dropping oldest.
       const deduped = existing.filter(x => x.client_message_id !== item.client_message_id);
-      if (deduped.length >= 50) return;
+      if (deduped.length >= 50) return false;
       const next = [...deduped, item];
       await AsyncStorage.setItem(outboxKey, JSON.stringify(next));
-    } catch (_) {}
+      return true;
+    } catch (_) { return false; }
   }, [outboxKey, screenQueue]);
 
   const flushOutbox = useCallback(async () => {
@@ -988,8 +997,23 @@ const s = makeStyles(palette);
         ]);
         const callRow = recOf(callData).call || {};
         if (!active || callRow.state !== "ringing" || callRow.caller_id !== other.id) return;
-        const recovered = { type: "call_invite", from: callRow.caller_id, convo_id: convoId, call_id: incomingCallId, data: { caller_name: incomingCallerName || other.name || "Shaary", video: callRow.kind === "video" } };
-        setIncomingCallAccepted(false);
+        const isVideo = callRow.kind === "video" || incomingVideo === true;
+        const recovered = { type: "call_invite", from: callRow.caller_id, convo_id: convoId, call_id: incomingCallId, data: { caller_name: incomingCallerName || other.name || "Shaary", video: isVideo } };
+        setCallVideo(isVideo);
+        // Answered on the system CallKit/ConnectionService UI
+        // before this thread mounted: accept server-side now
+        // instead of re-ringing in-app. Failure leaves the
+        // normal ringing UI for a manual accept.
+        let accepted = false;
+        if (autoAcceptCall === true) {
+          try {
+            await api.post(`/voice/calls/${encId(incomingCallId)}/respond`,
+              { action: "accept" });
+            accepted = active;
+          } catch (_) { accepted = false; }
+        }
+        if (!active) return;
+        setIncomingCallAccepted(accepted);
         setIncomingCall(recovered);
         setActiveCallSignal(recovered);
         setNativeCallSignals((Array.isArray(data?.signals) ? data.signals : [])
@@ -1004,7 +1028,7 @@ const s = makeStyles(palette);
               callerName: incomingCallerName || other.name || t("مكالمة صوتية"),
               handle: "Shaary",
               payload: { to: callRow.caller_id, convo_id: convoId, call_id: incomingCallId },
-              hasVideo: callRow.kind === "video",
+              hasVideo: isVideo,
               labels: nativeCallLabels,
             });
           } catch (_) {}
@@ -1013,7 +1037,7 @@ const s = makeStyles(palette);
       } catch (_) {}
     })();
     return () => { active = false; };
-  }, [convoId, incomingCallId, incomingCallerName, incomingRingtone, isSystemCallId, nativeCallLabels, other.id, other.name, t, wsSend]);
+  }, [autoAcceptCall, convoId, incomingCallId, incomingCallerName, incomingRingtone, incomingVideo, isSystemCallId, nativeCallLabels, other.id, other.name, t, wsSend]);
 
   // Capture an incoming call offer while the native call UI is opening.
   useEffect(() => {
@@ -1357,8 +1381,8 @@ const s = makeStyles(palette);
         return;
       }
       const retryItem = { client_message_id: tempId, receiver_id: other.id, listing_id: listing?.id || null, text, reply_to: optimistic.reply_to, created_at: optimistic.created_at };
-      await queueForRetry(retryItem);
-      setMessages(m => m.map(msg => msg.id === tempId ? { ...msg, failed: true, pending: false, queued: true } : msg));
+      const queuedForRetry = await queueForRetry(retryItem);
+      setMessages(m => m.map(msg => msg.id === tempId ? { ...msg, failed: true, pending: false, queued: queuedForRetry === true } : msg));
     }
   };
   const sendImage = async () => {
@@ -2065,7 +2089,7 @@ const s = makeStyles(palette);
                                             await api.post(`/chat/messages/${encId(mid)}/react`, { emoji: em });
                                             // Optimistic local update — patch the matching message
                                             setMessages(prev => prev.map(m => m.id === mid ? { ...m, reactions: _toggleReactionLocal(m.reactions, em, user?.id) } : m));
-                                        } catch (_) {}
+                                        } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الإجراء")); }
                                     }}
                                     style={s.reactBtn}
                                     testID={`msg-react-${em}`}
@@ -2089,7 +2113,7 @@ const s = makeStyles(palette);
                         </TouchableOpacity> : null}
                         {longPressMsg.text ? <TouchableOpacity onPress={() => { const m = longPressMsg; setLongPressMsg(null); translateMsg(m); }} style={s.lpRow} testID="msg-action-translate" accessibilityRole="button"><Copy size={18} color={palette.text} /><Text style={s.lpText}>{t("ترجمة")}</Text></TouchableOpacity> : null}
                         {longPressMsg.sender_id === user?.id && longPressMsg.text && Date.now() - new Date(longPressMsg.ts || longPressMsg.created_at).getTime() < 15 * 60 * 1000 ? <TouchableOpacity onPress={() => { setEditing(longPressMsg); setReplyTo(null); setInput(longPressMsg.text || ""); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-edit" accessibilityRole="button"><Pencil size={18} color={palette.text} /><Text style={s.lpText}>{t("تعديل")}</Text></TouchableOpacity> : null}
-                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { const { data } = await api.post(`/chat/messages/${encId(message.id)}/star`); setMessages(prev => prev.map(m => m.id === message.id ? { ...m, starred_by: data.starred ? [...new Set([...(m.starred_by || []), user.id])] : (m.starred_by || []).filter(id => id !== user.id) } : m)); } catch (_) {} }} style={s.lpRow} testID="msg-action-star" accessibilityRole="button"><Star size={18} color={palette.text} /><Text style={s.lpText}>{(longPressMsg.starred_by || []).includes(user?.id) ? t("إلغاء التمييز") : t("تمييز بنجمة")}</Text></TouchableOpacity>
+                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { const { data } = await api.post(`/chat/messages/${encId(message.id)}/star`); setMessages(prev => prev.map(m => m.id === message.id ? { ...m, starred_by: data.starred ? [...new Set([...(m.starred_by || []), user.id])] : (m.starred_by || []).filter(id => id !== user.id) } : m)); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الإجراء")); } }} style={s.lpRow} testID="msg-action-star" accessibilityRole="button"><Star size={18} color={palette.text} /><Text style={s.lpText}>{(longPressMsg.starred_by || []).includes(user?.id) ? t("إلغاء التمييز") : t("تمييز بنجمة")}</Text></TouchableOpacity>
                         {!String(longPressMsg.id).startsWith("tmp_") ? <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); togglePin(message); }} style={s.lpRow} testID="msg-action-pin" accessibilityRole="button"><Pin size={18} color={palette.text} /><Text style={s.lpText}>{pinnedMsgs.some(x => x.id === longPressMsg.id) ? t("إلغاء تثبيت الرسالة") : t("تثبيت الرسالة")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${encId(message.id)}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { showFeedback(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me" accessibilityRole="button"><Trash2 size={18} color={palette.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
                         {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${encId(message.id)}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { showFeedback(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all" accessibilityRole="button"><Trash2 size={18} color={palette.danger} /><Text style={[s.lpText, { color: palette.danger }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}

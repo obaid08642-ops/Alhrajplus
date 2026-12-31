@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Sparkles, Send, X, Loader2, Bot } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { useI18n, tr } from "@/contexts/I18nContext";
@@ -356,6 +356,7 @@ export default function AIAssistantWidget() {
                                 <div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("المساعد الذكي")}</div>
                                 <div className="font-arabic-body text-[12px] text-[var(--text-muted)]">{tr("اسألني عن أي شيء في شاري")}</div>
                             </div>
+                            <Link to="/support" data-testid="ai-support-link" onClick={() => setOpen(false)} className="text-[12px] font-arabic-body text-[var(--primary-text)] font-bold min-h-[48px] px-3 py-1 rounded-md inline-flex items-center">{tr("الدعم البشري")}</Link>
                             {messages.length > 0 && (
                                 <button type="button" data-testid="ai-reset-btn" onClick={reset} className="text-[12px] font-arabic-body text-[var(--text-muted)] hover:text-[var(--text)] min-h-[48px] px-3 py-1 rounded-md">{tr("جلسة جديدة")}</button>
                             )}

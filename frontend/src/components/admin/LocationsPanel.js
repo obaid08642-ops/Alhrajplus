@@ -325,7 +325,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                             placeholder={tr("ابحث في كل مستويات الدولة...")}
                             className="flex-1 bg-transparent outline-none text-sm font-arabic-body text-[var(--text)]"
                         />
-                        {q && <button type="button" onClick={() => setQ("")} className="p-0.5 min-h-[48px] min-w-[48px] inline-flex items-center justify-center"><X className="w-3.5 h-3.5" /></button>}
+                        {q && <button type="button" onClick={() => setQ("")} aria-label={tr("مسح")} className="p-0.5 min-h-[48px] min-w-[48px] inline-flex items-center justify-center"><X className="w-3.5 h-3.5" /></button>}
                     </div>
                     <select aria-label={tr("المستوى")} data-testid="locations-level" value={level} onChange={(e) => setLevel(LEVELS.includes(e.target.value) ? e.target.value : "")} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] font-arabic">
                         <option value="">{tr("كل المستويات")}</option>

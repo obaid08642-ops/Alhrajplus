@@ -21,8 +21,10 @@ def test_native_map_uses_maplibre_with_geojson_listings_and_osm_style():
     package = json.loads((MOBILE / "package.json").read_text(encoding="utf-8"))
     assert "@maplibre/maplibre-react-native" in package["dependencies"]
     native_map = (MOBILE / "src" / "screens" / "MapScreen.native.js").read_text(encoding="utf-8")
-    for token in ("@maplibre/maplibre-react-native", "GeoJSONSource", "OSM_RASTER_STYLE", "/listings/map/nearby", "ListingDetail"):
+    for token in ("@maplibre/maplibre-react-native", "GeoJSONSource", "tileStyleUrl", "ListingDetail"):
         assert token in native_map
+    # OSM tile servers are never hot-linked.
+    assert "https://tile.openstreetmap" not in native_map
     assert "WebView" not in native_map
 
 

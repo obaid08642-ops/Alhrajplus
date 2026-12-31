@@ -625,7 +625,7 @@ export default function IntentLandingPage(props) {
                     ) : safeLoadError || gridEmptyButCounted ? (
                         <div data-testid="intent-load-error" className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--danger)]/30">
                             <p className="text-[var(--danger)] font-arabic-body mb-4">{tr("تعذر تحميل البيانات")}</p>
-                            <button data-testid="intent-retry" onClick={() => setReloadTick((t) => (safeInt(t, 1000000) % 1000000) + 1)}
+                            <button type="button" data-testid="intent-retry" onClick={() => setReloadTick((t) => (safeInt(t, 1000000) % 1000000) + 1)}
                                 className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">
                                 {tr("إعادة المحاولة")}
                             </button>
@@ -651,7 +651,7 @@ export default function IntentLandingPage(props) {
                             </div>
                             {safeHasMore && (
                                 <div className="mt-6 text-center">
-                                    <button data-testid="intent-load-more" onClick={loadMore} disabled={safeLoadingMore}
+                                    <button type="button" data-testid="intent-load-more" onClick={loadMore} disabled={safeLoadingMore}
                                         className="bg-[var(--surface)] border border-[var(--border)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)]">
                                         {tr("عرض المزيد")}
                                     </button>

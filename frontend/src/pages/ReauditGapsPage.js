@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
@@ -69,7 +70,7 @@ function Section({ title, children, testId }) {
 const inputCls = "w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]";
 const btnCls = "rounded-xl bg-[var(--primary)] text-[var(--on-primary)] px-4 py-2 text-sm font-bold disabled:opacity-50";
 
-export default function ReauditGapsPage() {
+export default function ReauditGapsPage({ embedded = false } = {}) {
     const { user } = useAuth();
     const { country } = useCountry();
     const [error, setError] = useState("");
@@ -354,9 +355,17 @@ export default function ReauditGapsPage() {
         } catch (e) { fail(e); } finally { end("createCollection"); }
     };
 
+    const Wrapper = embedded ? "div" : "main";
+    const Heading = embedded ? "h2" : "h1";
     return (
-        <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24 space-y-4">
-            <h1 className="font-arabic font-black text-xl text-[var(--text)]">{tr("أدوات البائع والبحث")}</h1>
+        <Wrapper className={embedded ? "space-y-4" : "max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24 space-y-4"}>
+            <Heading className="font-arabic font-black text-xl text-[var(--text)]">{tr("أدوات البائع والبحث")}</Heading>
+            {!embedded && (
+                <nav data-testid="seller-hub-tabs" className="flex gap-2" aria-label={tr("لوحة البائع وأدواته")}>
+                    <Link to="/seller-dashboard" data-testid="seller-dashboard-tab" className="rounded-full px-4 py-2 text-sm font-arabic font-bold border bg-[var(--surface)] border-[var(--border)] text-[var(--text)]">{tr("لوحة البائع")}</Link>
+                    <Link to="/seller-tools" data-testid="seller-tools-tab" aria-current="page" className="rounded-full px-4 py-2 text-sm font-arabic font-bold border bg-[var(--primary)] text-[var(--primary-fg)] border-transparent">{tr("أدوات البائع والبحث")}</Link>
+                </nav>
+            )}
             {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
             {notice ? <p className="text-sm text-[var(--success)]">{notice}</p> : null}
 
@@ -614,6 +623,6 @@ export default function ReauditGapsPage() {
                     <button key={c.id} type="button" className={btnCls} onClick={() => joinCollection(c.id)}>{c.title}</button>
                 ))}
             </Section>
-        </main>
+        </Wrapper>
     );
 }

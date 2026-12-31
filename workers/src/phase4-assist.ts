@@ -590,9 +590,12 @@ async function aiAssistant(
       accept.startsWith(code) || accept.includes(`,${code}`) ||
       accept.includes(` ${code}`)) ?? 'ar';
   }
+  // Guest identity: only Cloudflare's header is trustworthy;
+  // x-forwarded-for is client-spoofable and rotating it minted
+  // unlimited guest quota buckets. Without cf-connecting-ip all
+  // guests share one fail-closed bucket (rate-limit.ts policy).
   const actorId = actor !== null ? actor.user.id
     : `guest:${(request.headers.get('cf-connecting-ip') ||
-        (request.headers.get('x-forwarded-for') || '').split(',')[0] ||
         'unknown').trim().slice(0, 64)}`;
   let reply = '';
   let sources: ToolSource[] = [];

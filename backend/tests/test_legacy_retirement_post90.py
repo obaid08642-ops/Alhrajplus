@@ -90,13 +90,12 @@ def test_health_smoke_still_ok():
 def test_allowlist_has_no_retired_entries():
     allowlist = (Path(__file__).resolve().parents[2]
                  / "tools" / "wiring_allowlist.json")
-    routes = json.loads(allowlist.read_text())["routes"]
+    data = json.loads(allowlist.read_text())
+    # Current shape: unwired/broken_known maps keyed by path.
+    routes = set(data.get("unwired") or {}) | set(
+        data.get("broken_known") or {})
     for method, path in RETIRED:
-        assert f"{method} {path}" not in routes
-    # Ratchet: 77 before retirement, 67 after. +3 deliberate,
-    # justified pre-existing non-client surfaces allowlisted in
-    # the same integration pass (legacy Cloudinary signature for
-    # old app versions, media storage status diagnostics, cron
-    # counters hook) = 70. Shrinking is fine; regrowing past 70
-    # needs another deliberate, justified entry.
+        assert path not in routes
+    # Ratchet: shrinking is fine; regrowing past 70 needs another
+    # deliberate, justified entry.
     assert len(routes) <= 70

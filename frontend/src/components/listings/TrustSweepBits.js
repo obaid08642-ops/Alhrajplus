@@ -6,6 +6,7 @@ import api, { formatApiError } from "@/lib/api";
 import { uploadSignedFile } from "@/lib/signedUpload";
 import { compressImageFile } from "@/lib/mediaCompression";
 import { tr } from "@/contexts/I18nContext";
+import { isOcrProviderUnavailable } from "@/lib/privacyAck";
 import {
     VERIFICATION_LEVEL_LABELS, VERIFICATION_STATUS_LABELS,
     labelOf, possessionFresh,
@@ -227,7 +228,12 @@ export function PossessionAction({ listing }) {
             setOpen(false);
             window.location.reload();
         } catch (err) {
-            toast.error(formatApiError(err.response?.data?.detail)
+            // OCR-required mode without a wired provider is an
+            // honest server 501: say OCR is not enabled and no
+            // badge was granted, never a generic failure.
+            toast.error(isOcrProviderUnavailable(err)
+                ? tr("التحقق الآلي من رمز الصورة (OCR) غير مفعّل حاليًا — لم تُمنح الشارة. حاول لاحقًا أو تواصل مع الدعم.")
+                : formatApiError(err.response?.data?.detail)
                 || tr("تعذر إكمال التحدي"));
         } finally { busyRef.current = false; setBusy(false); }
     };

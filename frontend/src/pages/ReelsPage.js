@@ -224,7 +224,7 @@ export default function ReelsPage() {
         try {
             const { data } = await api.post(`/favorites/${encodeURIComponent(id)}/toggle`);
             setFavs((f) => ({ ...f, [id]: isObj(data) && data.favorited === true }));
-        } catch (_) {}
+        } catch (_) { toast.error(tr("تعذر تحديث المفضلة، حاول مرة أخرى")); }
     };
 
     const messageSeller = (l) => {
@@ -285,7 +285,7 @@ export default function ReelsPage() {
             <div className="text-center max-w-md px-4">
                 <Clapperboard className="w-16 h-16 text-[var(--danger)] mx-auto mb-3" strokeWidth={1.7} />
                 <p className="font-arabic font-bold text-[var(--text)] mb-4">{loadError}</p>
-                <button onClick={() => loadReels()} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
+                <button type="button" onClick={() => loadReels()} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
             </div>
         </div>
     );
@@ -305,7 +305,7 @@ export default function ReelsPage() {
     return (
         <main data-testid="reels-viewer" className="fixed inset-0 z-[70] h-[100dvh] w-full overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]" role="main" aria-label={tr("فيديوهات الإعلانات")}>
             {/* The viewer intentionally covers the app chrome. Controls use the device safe-area so they are never hidden behind a notch or browser UI. */}
-            <button data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute start-3 z-30 w-11 h-11 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center text-[var(--on-media)] focus:outline-none focus:ring-2 focus:ring-[var(--border)]">
+            <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute start-3 z-30 w-11 h-11 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center text-[var(--on-media)] focus:outline-none focus:ring-2 focus:ring-[var(--border)]">
                 <ArrowLeft className="w-5 h-5" />
             </button>
             <Link to="/post?video=1" data-testid="reels-upload-btn" aria-label={tr("ارفع ستوري فيديو")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute end-3 z-30 flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 rounded-full shadow-lg hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-[var(--border)]">
@@ -330,7 +330,7 @@ export default function ReelsPage() {
                                 : 0;
                             setProgress((p) => ({ ...p, [i]: ratio }));
                         }} onEnded={() => i < reels.length - 1 ? goTo(i + 1) : goTo(0)} onError={() => setLoadError(tr("تعذر تشغيل الفيديو"))} aria-label={l.title || tr("فيديو")} className="w-full h-full object-cover"><track kind="captions" src={captionTrackSrc(l.captions_url)} srcLang="ar" label={tr("العربية")} default /></video>
-                        <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] inset-x-4 z-20 flex gap-1" aria-label={tr("تقدم الفيديوهات")}>{reels.map((_, bar) => <button key={bar} onClick={() => goTo(bar)} className="h-1 flex-1 rounded-full bg-[var(--media-overlay)] overflow-hidden" aria-label={`${tr("فيديو")} ${bar + 1}`}><span className="block h-full bg-[var(--surface)]" style={{ width: `${bar < active ? 100 : bar === active ? (progress[active] || 0) * 100 : 0}%` }} /></button>)}</div>
+                        <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] inset-x-4 z-20 flex gap-1" aria-label={tr("تقدم الفيديوهات")}>{reels.map((_, bar) => <button type="button" key={bar} onClick={() => goTo(bar)} className="h-1 flex-1 rounded-full bg-[var(--media-overlay)] overflow-hidden" aria-label={`${tr("فيديو")} ${bar + 1}`}><span className="block h-full bg-[var(--surface)]" style={{ width: `${bar < active ? 100 : bar === active ? (progress[active] || 0) * 100 : 0}%` }} /></button>)}</div>
                         {/* Overlay info */}
                         <div className="absolute inset-x-0 bottom-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[var(--media-overlay)]">
                             <Link to={`/listing/${encodeURIComponent(l.id)}`} className="block text-[var(--on-media)] mb-3">
@@ -352,7 +352,7 @@ export default function ReelsPage() {
                                 >
                                     {tr("عرض الإعلان")}
                                 </Link>
-                                <button
+                                <button type="button"
                                     onClick={() => messageSeller(l)}
                                     data-testid={`reel-contact-${l.id}`}
                                     className="flex-1 text-center bg-[var(--accent)] hover:opacity-90 text-[var(--on-lime)] py-3 rounded-2xl font-arabic font-black text-sm shadow-lg shadow-[var(--accent)]/30 active:scale-95 transition-all"
@@ -363,15 +363,15 @@ export default function ReelsPage() {
                         </div>
                         {/* Right action bar */}
                         <div className="absolute end-3 bottom-36 flex flex-col gap-4 text-[var(--on-media)]" style={{ bottom: "max(9rem, calc(env(safe-area-inset-bottom) + 8rem))" }}>
-                            <button data-testid={`reel-fav-${l.id}`} onClick={() => toggleFav(l)} className="flex flex-col items-center gap-1"><div className={`w-11 h-11 rounded-full backdrop-blur flex items-center justify-center ${favs[l.id] ? "bg-[var(--danger)]" : "bg-[var(--media-overlay)]"}`}><Heart className={`w-5 h-5 ${favs[l.id] ? "fill-[var(--on-media)]" : ""}`} /></div><span className="text-[11px]">{tr("مفضلة")}</span></button>
-                            <button data-testid={`reel-msg-${l.id}`} onClick={() => messageSeller(l)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><MessageCircle className="w-5 h-5" /></div><span className="text-[11px]">{tr("رسالة")}</span></button>
-                            <button data-testid={`reel-share-${l.id}`} onClick={() => shareReel(l)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><Share2 className="w-5 h-5" /></div><span className="text-[11px]">{tr("شارك")}</span></button>
-                            <button data-testid={`reel-report-${l.id}`} onClick={() => user ? setReportFor(reportFor === l.id ? null : l.id) : nav(loginUrlFor("/reels"))} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><Flag className="w-5 h-5" /></div><span className="text-[11px]">{tr("إبلاغ")}</span></button>
-                            <button data-testid={`reel-block-${l.id}`} onClick={() => blockSeller(l)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><Ban className="w-5 h-5" /></div><span className="text-[11px]">{tr("حظر")}</span></button>
+                            <button type="button" data-testid={`reel-fav-${l.id}`} onClick={() => toggleFav(l)} className="flex flex-col items-center gap-1"><div className={`w-11 h-11 rounded-full backdrop-blur flex items-center justify-center ${favs[l.id] ? "bg-[var(--danger)]" : "bg-[var(--media-overlay)]"}`}><Heart className={`w-5 h-5 ${favs[l.id] ? "fill-[var(--on-media)]" : ""}`} /></div><span className="text-[11px]">{tr("مفضلة")}</span></button>
+                            <button type="button" data-testid={`reel-msg-${l.id}`} onClick={() => messageSeller(l)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><MessageCircle className="w-5 h-5" /></div><span className="text-[11px]">{tr("رسالة")}</span></button>
+                            <button type="button" data-testid={`reel-share-${l.id}`} onClick={() => shareReel(l)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><Share2 className="w-5 h-5" /></div><span className="text-[11px]">{tr("شارك")}</span></button>
+                            <button type="button" data-testid={`reel-report-${l.id}`} onClick={() => user ? setReportFor(reportFor === l.id ? null : l.id) : nav(loginUrlFor("/reels"))} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><Flag className="w-5 h-5" /></div><span className="text-[11px]">{tr("إبلاغ")}</span></button>
+                            <button type="button" data-testid={`reel-block-${l.id}`} onClick={() => blockSeller(l)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><Ban className="w-5 h-5" /></div><span className="text-[11px]">{tr("حظر")}</span></button>
                             {reportFor === l.id && (
                                 <div className="absolute end-14 bottom-0 w-48 rounded-2xl bg-[var(--media-overlay)] backdrop-blur p-2 flex flex-col gap-1" data-testid={`reel-report-menu-${l.id}`}>
                                     {REEL_REPORT_REASONS.map((reason) => (
-                                        <button key={reason} data-testid={`reel-report-${l.id}-${reason}`}
+                                        <button type="button" key={reason} data-testid={`reel-report-${l.id}-${reason}`}
                                             onClick={() => { setReportReason(reason); setReportDialogFor(l.id); setReportFor(null); }}
                                             className="text-start text-xs font-arabic px-3 py-2 rounded-xl hover:bg-[var(--media-overlay)]">
                                             {tr(REPORT_REASON_LABELS[reason] || reason)}
@@ -379,10 +379,10 @@ export default function ReelsPage() {
                                     ))}
                                 </div>
                             )}
-                            <button onClick={() => goTo(active - 1)} disabled={active === 0} className="flex flex-col items-center gap-1 disabled:opacity-35" aria-label={tr("السابق")}><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><ChevronUp className="w-5 h-5" /></div></button>
-                            <button onClick={() => setPaused((v) => !v)} className="flex flex-col items-center gap-1" aria-label={paused ? tr("تشغيل") : tr("إيقاف مؤقت")}><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center">{paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}</div></button>
-                            <button onClick={() => setMuted(!muted)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center">{muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}</div></button>
-                            <button onClick={() => goTo(active + 1)} disabled={active === reels.length - 1} className="flex flex-col items-center gap-1 disabled:opacity-35" aria-label={tr("التالي")}><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><ChevronDown className="w-5 h-5" /></div></button>
+                            <button type="button" onClick={() => goTo(active - 1)} disabled={active === 0} className="flex flex-col items-center gap-1 disabled:opacity-35" aria-label={tr("السابق")}><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><ChevronUp className="w-5 h-5" /></div></button>
+                            <button type="button" onClick={() => setPaused((v) => !v)} className="flex flex-col items-center gap-1" aria-label={paused ? tr("تشغيل") : tr("إيقاف مؤقت")}><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center">{paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}</div></button>
+                            <button type="button" onClick={() => setMuted(!muted)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center">{muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}</div></button>
+                            <button type="button" onClick={() => goTo(active + 1)} disabled={active === reels.length - 1} className="flex flex-col items-center gap-1 disabled:opacity-35" aria-label={tr("التالي")}><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><ChevronDown className="w-5 h-5" /></div></button>
                         </div>
                     </div>
                 ))}

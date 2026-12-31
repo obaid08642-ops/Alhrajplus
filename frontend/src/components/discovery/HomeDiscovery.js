@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Flame, Sparkles, History, Clapperboard } from "lucide-react";
 import api from "@/lib/api";
+import { toast } from "sonner";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
@@ -168,12 +169,12 @@ export function RecentSection() {
     const [cleared, setCleared] = useState(false);
     if (!user || cleared) return null;
     const clear = async () => {
-        try { await api.delete("/listings/recent"); } catch (_) {}
-        setCleared(true);
+        try { await api.delete("/listings/recent"); setCleared(true); }
+        catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
     };
     const stop = async () => {
-        try { await api.put("/listings/recent/preference", { enabled: false }); } catch (_) {}
-        setCleared(true);
+        try { await api.put("/listings/recent/preference", { enabled: false }); setCleared(true); }
+        catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
     };
     const action = (
         <span className="ms-auto flex gap-2">

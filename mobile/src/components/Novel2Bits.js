@@ -181,6 +181,8 @@ export function Novel2Hub(props) {
     const user = safeGet(pr, "user");
     const countryCode = strOf(safeGet(pr, "countryCode"), 8);
     const initialListingId = strOf(safeGet(pr, "initialListingId"), 128);
+    const dealReceiptId = strOf(safeGet(pr, "dealReceiptId"), 128);
+    const dealReceiptCode = strOf(safeGet(pr, "dealReceiptCode"), 128);
     const tr = makeTr(hookI18n());
     const t = tr;
     const fail = useFail();
@@ -211,6 +213,24 @@ export function Novel2Hub(props) {
     useEffect(() => {
         if (initialListingId) loadListing(initialListingId, true);
     }, [initialListingId, loadListing]);
+    // Deep link shaary://deal-receipt/{id}?code=... names only the
+    // receipt: resolve its listing from my receipts so the panel
+    // (which filters by listing) actually shows it, code prefilled.
+    useEffect(() => {
+        if (!dealReceiptId || initialListingId || !user) return;
+        let alive = true;
+        reqOf("get", "/deal-receipts/mine").then((res) => {
+            if (!alive) return;
+            const items = safeGet(safeGet(res, "data"), "items");
+            const rows = safeIsArray(items) ? items : [];
+            const found = rows.find((r) => r && typeof r === "object"
+                && strOf(safeGet(r, "id"), 128) === dealReceiptId);
+            const lid = found ? strOf(safeGet(found, "listing_id"), 128) : "";
+            if (lid) { setListingId(lid); loadListing(lid, true); }
+        }).catch(() => {});
+        return () => { alive = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [dealReceiptId, initialListingId, user]);
     const titleText = t("أدوات الصفقة الآمنة");
     const bodyText = t("أدخل معرّف الإعلان لاستخدام إيصال QR وقائمة الفحص وتصويت السعر وحرارة الطلب والتفاوض المنظم");
     const idLabel = t("معرّف الإعلان");
@@ -263,7 +283,8 @@ export function Novel2Hub(props) {
                     <HeatPanel listing={listing} />
                     <HagglePanel listing={listing} user={user} />
                     <DealReceiptPanel listing={listing}
-                        user={user} />
+                        user={user} dealReceiptId={dealReceiptId}
+                        dealReceiptCode={dealReceiptCode} />
                     <InspectionPanel listing={listing} user={user} />
                     <HeatTopPanel city={strOf(safeGet(listing, "city"), 128)}
                         countryCode={countryCode} />
@@ -645,6 +666,19 @@ function DealReceiptPanel(props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     useEffect(() => { load(); }, [load]);
+    const deepReceiptId = strOf(safeGet(pr, "dealReceiptId"), 128);
+    const deepReceiptCode = strOf(safeGet(pr, "dealReceiptCode"), 128);
+    useEffect(() => {
+        // Prefill only: confirming still needs the explicit tap
+        // (price/condition/consent are the counterparty's call).
+        if (deepReceiptId && deepReceiptCode) {
+            setCodesRaw((prev) => (recOf(prev)[deepReceiptId]
+                ? prev
+                : { ...spreadOf(recOf(prev)),
+                    [deepReceiptId]: deepReceiptCode.slice(0, 64) }));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [deepReceiptId, deepReceiptCode]);
     const cleanPrice = clampOf(price, 0, 1000000000000);
     const issue = async () => {
         if (cleanPrice == null || !busyGuard(busyRef)) return;

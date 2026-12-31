@@ -9,12 +9,23 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const notif = read("mobile/src/notifications.js");
 // Token rotation listener exists, is session-gated and logout-safe.
 assert.ok(notif.includes("addPushTokenListener"), "rotation listener");
-assert.ok(notif.includes("if (!current || current === rotated) return;"),
+assert.ok(notif.includes("if (!current) return; // signed out: next login registers"),
   "rotation only re-binds an already-registered device");
+// The rotation event carries the RAW device token: it must never be
+// registered as an Expo token; the Expo token is re-fetched and the
+// stored key overwritten only after the backend accepts it.
+assert.ok(!notif.includes("expo_token: rotated"),
+  "raw device token never registered as expo");
+const rotStart = notif.indexOf("addPushTokenListener");
+const rot = notif.slice(rotStart, notif.indexOf("_listenersAttached = true", rotStart));
+assert.ok(rot.indexOf("getExpoPushTokenAsync") > -1
+  && rot.indexOf("getExpoPushTokenAsync") < rot.indexOf('api.post("/push/register"')
+  && rot.indexOf('api.post("/push/register"') < rot.indexOf("AsyncStorage.setItem(PUSH_TOKEN_KEY, expoToken)"),
+  "rotation: re-fetch Expo token, register, then overwrite stored key");
 assert.ok(notif.includes("if (gen !== pushGeneration) return; // logout raced us"),
   "rotation respects logout generation");
-assert.ok(notif.includes('await api.post("/push/register", {\n                    expo_token: rotated,'),
-  "rotated token re-registered with backend");
+assert.ok(rot.includes("expo_token: expoToken"),
+  "rotated Expo token re-registered with backend");
 // Badge cleared when a notification tap opens the app.
 assert.ok(notif.includes("Notifications.setBadgeCountAsync?.(0)"), "badge clear on tap");
 

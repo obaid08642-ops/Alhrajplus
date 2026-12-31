@@ -44,9 +44,27 @@ class Collection:
                        if not isinstance(v, dict))]
         return Cursor(rows)
 
+    def _matches(self, row, query):
+        for k, v in (query or {}).items():
+            if k == "$or":
+                if not any(self._matches(row, c) for c in v):
+                    return False
+            elif isinstance(v, dict):
+                continue
+            elif row.get(k) != v:
+                return False
+        return True
+
     async def find_one(self, query, *_args, **_kwargs):
         for row in self.rows:
-            if all(row.get(k) == v for k, v in query.items() if not isinstance(v, dict)):
+            if self._matches(row, query):
+                return dict(row)
+        return None
+
+    async def find_one_and_update(self, query, update, **_kwargs):
+        for row in self.rows:
+            if self._matches(row, query):
+                row.update(update.get("$set") or {})
                 return dict(row)
         return None
 
@@ -219,9 +237,11 @@ def test_email_verification_alone_does_not_qualify_referral(monkeypatch):
     db.users.rows[0]["referral_code"] = "REF123"
     db.users.rows.append({"id": "invitee", "coins_balance": 0, "country_code": "SA", "email_verified": False, "email": "invitee@example.com"})
     db.referral_events.rows.append({"id": "ref-1", "invitee_id": "invitee", "inviter_code": "REF123", "status": "pending"})
-    db.email_verify_tokens.rows.append({"token": "verify-token", "user_id": "invitee", "email": "invitee@example.com", "expires_at": server.datetime.now(server.timezone.utc) + server.timedelta(hours=1)})
+    import hashlib as _hl
+    db.email_verify_tokens.rows.append({"token_hash": _hl.sha256(b"verify-token").hexdigest(), "user_id": "invitee", "email": "invitee@example.com", "expires_at": server.datetime.now(server.timezone.utc) + server.timedelta(hours=1)})
 
-    result = asyncio.run(server.verify_email("verify-token", object()))
+    result = asyncio.run(server.verify_email(
+        server.VerifyEmailIn(token="verify-token")))
     assert result["success"] is True
     # Verification mints no welcome coins; referral pays only on
     # full qualification (approved listing + 7d), not yet here.
@@ -229,7 +249,8 @@ def test_email_verification_alone_does_not_qualify_referral(monkeypatch):
     assert db.referral_events.rows[0]["status"] == "pending"
     assert db.users.rows[2]["coins_balance"] == 0
     assert db.users.rows[2]["email_verified"] is True
-    assert db.email_verify_tokens.rows == []
+    # Consumed token stays as a tombstone (replay -> token_consumed).
+    assert db.email_verify_tokens.rows[0].get("used_at") is not None
 
 
 # S06 (2026-12-29): economy removed — assertions inverted to

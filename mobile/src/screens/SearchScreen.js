@@ -22,6 +22,7 @@ import { columnsForWidth, cardWidthFor } from "../responsive";
 import { zeroResultActionsMobile } from "../searchRecovery";
 import useRotatingPlaceholder from "../useRotatingPlaceholder";
 import { reportGuestSearchEvent } from "../routeParity";
+import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -138,6 +139,15 @@ export default function SearchScreen({
   const countryCtx = recOf(useCountry()); const country = recOf(countryCtx.current); const dataVersion = countOf(countryCtx.dataVersion);
   const user = recOf(useAuth()).user || null;
   const routeParams = recOf(recOf(route).params); const initialQ = textOf(routeParams.q, 200);
+  // Search-alert resume: the guest's exact filters ride back in
+  // routeParams.filters (bounded JSON, whitelist fields only below).
+  const resumeFilters = (() => {
+    const raw = routeParams.filters;
+    if (typeof raw !== "string" || raw.length > 4000) return {};
+    try { const parsed = JSON.parse(raw); return recOf(parsed); } catch (_) { return {}; }
+  })();
+  const resumeMoney = (v) => (typeof v === "string"
+    && /^\d{1,13}(\.\d{1,2})?$/.test(v) ? v : "");
   const initialCat = idOf(routeParams.category);
   const [q, setQ] = useState(initialQ);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -193,29 +203,29 @@ export default function SearchScreen({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [categories, setCategories] = useState([]);
   const [filtersState, setFilters] = useState({
-    category: initialCat,
+    category: initialCat || idOf(resumeFilters.category),
     // S5 city deep link: slug is a location node id (sa-ruh),
     // not a city name — pass it as location_id or the listings
     // city-name filter matches nothing.
-    city: textOf(routeParams.city, 120),
+    city: textOf(routeParams.city, 120) || textOf(resumeFilters.city, 120),
     location: {},  // canonical-ID cascading selection (2C)
-    locationId: idOf(routeParams.slug) || null,
+    locationId: idOf(routeParams.slug) || idOf(resumeFilters.locationId) || null,
     locationLabel: textOf(routeParams.slug, 120),
-    priceMin: "",
-    priceMax: "",
-    subcategory: "",
-    cf: {},
-    sort: "newest",
+    priceMin: resumeMoney(resumeFilters.priceMin),
+    priceMax: resumeMoney(resumeFilters.priceMax),
+    subcategory: idOf(resumeFilters.subcategory),
+    cf: recOf(resumeFilters.cf),
+    sort: SORT_KEYS.some((o) => o.key === resumeFilters.sort) ? resumeFilters.sort : "newest",
     // Slice C trust filters
-    sellerType: "",
-    verifiedOnly: false,
-    phoneVerifiedOnly: false,
-    confirmedDealsOnly: false,
-    minTrust: "",
-    hasRealPrice: false,
-    photoOnly: false,
-    hasVideo: false,
-    minRating: ""
+    sellerType: ["individual", "trader"].includes(resumeFilters.sellerType) ? resumeFilters.sellerType : "",
+    verifiedOnly: resumeFilters.verifiedOnly === true,
+    phoneVerifiedOnly: resumeFilters.phoneVerifiedOnly === true,
+    confirmedDealsOnly: resumeFilters.confirmedDealsOnly === true,
+    minTrust: ["contact_verified", "established", "trusted"].includes(resumeFilters.minTrust) ? resumeFilters.minTrust : "",
+    hasRealPrice: resumeFilters.hasRealPrice === true,
+    photoOnly: resumeFilters.photoOnly === true,
+    hasVideo: resumeFilters.hasVideo === true,
+    minRating: ["3", "3.5", "4", "4.5"].includes(resumeFilters.minRating) ? resumeFilters.minRating : ""
   });
   const filters = filtersState;
   const debounceRef = useRef(null);
@@ -428,13 +438,52 @@ export default function SearchScreen({
     hasVideo: false, minRating: ""
   };
   const clearFilters = () => { setFilters(EMPTY_FILTERS); runSearch(q, EMPTY_FILTERS); };
+  // Guest search-alert gate: stash the pending action AND carry the
+  // exact query+filters in returnParams, so after sign-in this
+  // screen reopens on the same search and saves the alert once.
+  const gateSearchAlert = () => {
+    const context = {
+      query: textOf(q, 200).trim(),
+      category: idOf(filters.category) || undefined,
+      subcategory: idOf(filters.subcategory) || undefined,
+      city: textOf(filters.city, 120) || undefined,
+      priceMin: resumeMoney(String(filters.priceMin || "")) || undefined,
+      priceMax: resumeMoney(String(filters.priceMax || "")) || undefined,
+      sort: filters.sort,
+    };
+    const pending = createPendingAction("search_alert", context);
+    if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
+    let filtersJson = "";
+    try {
+      filtersJson = JSON.stringify({
+        category: context.category, subcategory: context.subcategory,
+        city: context.city, locationId: idOf(filters.locationId) || undefined,
+        priceMin: context.priceMin, priceMax: context.priceMax,
+        sort: filters.sort, sellerType: filters.sellerType,
+        verifiedOnly: !!filters.verifiedOnly,
+        phoneVerifiedOnly: !!filters.phoneVerifiedOnly,
+        confirmedDealsOnly: !!filters.confirmedDealsOnly,
+        minTrust: filters.minTrust, hasRealPrice: !!filters.hasRealPrice,
+        photoOnly: !!filters.photoOnly, hasVideo: !!filters.hasVideo,
+        minRating: filters.minRating, cf: recOf(filters.cf),
+      });
+      if (filtersJson.length > 4000) filtersJson = "";
+    } catch (_) { filtersJson = ""; }
+    goNav(navigation, "Login", {
+      returnTo: "Search",
+      returnParams: {
+        q: context.query, category: context.category, city: context.city,
+        resume: "search_alert", filters: filtersJson,
+      },
+    });
+  };
   const saveSearch = () => onceAsync("save-search", async () => {
     const hasFilters = activeFiltersCount > 0;
     if (!q.trim() && !hasFilters) {
       showFeedback(t("تنبيه"), t("اكتب عبارة بحث أولاً"));
       return;
     }
-    if (!user) { goNav(navigation, "Login"); return; }
+    if (!user) { gateSearchAlert(); return; }
     try {
       const locIds = recOf((() => { try { return selectionIds(recOf(filters.location)); } catch { return {}; } })());
       await api.post("/search/save", {
@@ -467,6 +516,16 @@ export default function SearchScreen({
       showFeedback(t("خطأ"), t("تعذر الحفظ"));
     }
   });
+  // Resumed search alert: signed in + resume param = save exactly
+  // once for the restored query/filters (guarded ref, never a loop).
+  const resumeAlertDoneRef = useRef(false);
+  useEffect(() => {
+    if (resumeAlertDoneRef.current || !user) return;
+    if (routeParams.resume !== "search_alert") return;
+    resumeAlertDoneRef.current = true;
+    saveSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
   return <View style={{
     flex: 1,
     backgroundColor: palette.bg
@@ -615,7 +674,7 @@ export default function SearchScreen({
                         const onPress = () => {
                           if (action.id === "clear_filters") { clearFilters(); }
                           else if (action.id === "broaden") { setQ(action.query); runSearch(action.query); }
-                          else if (action.id === "save_alert") { if (user) saveSearch(); else goNav(navigation, "Login"); }
+                          else if (action.id === "save_alert") { if (user) saveSearch(); else gateSearchAlert(); }
                           else if (action.id === "buy_request") { if (user) goNav(navigation, "BuyRequests", { prefillTitle: action.query }); else goNav(navigation, "Login"); }
                           else { setQ(""); setFilters(EMPTY_FILTERS); runSearch("", EMPTY_FILTERS); }
                         };

@@ -32,6 +32,13 @@ export const GUEST_GATED_ACTIONS = Object.freeze([
     "bid",
     "apply",
     "viewing",
+    "search_alert",
+    // Journey-remaining: reserve/bundle/rental intent must survive
+    // sign-in exactly like offer/viewing — before this a guest was
+    // dropped back on the listing and had to find the button again.
+    "reserve",
+    "bundle",
+    "rental",
 ]);
 
 // Aliases used by existing screens map onto the canonical actions.
@@ -52,6 +59,14 @@ const ACTION_ALIASES = Object.freeze({
     place_bid: "bid",
     apply_job: "apply",
     propose_viewing: "viewing",
+    save_search: "search_alert",
+    search_save: "search_alert",
+    reserve_listing: "reserve",
+    request_reserve: "reserve",
+    bundle_offer: "bundle",
+    request_bundle: "bundle",
+    rental_request: "rental",
+    request_rental: "rental",
 });
 
 export const PENDING_ACTION_TTL_MS = 30 * 60 * 1000;
@@ -122,6 +137,42 @@ export function loginUrlFor(returnTo) {
         : "/login";
 }
 
+// A typed money amount (bid / price-watch target) carried across
+// sign-in so the guest resumes with their number, not a blank box.
+// Positive decimal string only, bounded; anything else is dropped.
+export function cleanPendingAmount(value) {
+    const raw = typeof value === "number" && Number.isFinite(value)
+        ? String(value) : typeof value === "string" ? value.trim() : "";
+    if (!/^\d{1,13}(\.\d{1,2})?$/.test(raw)) return null;
+    const n = Number(raw);
+    return n > 0 && n <= 1000000000000 ? raw : null;
+}
+function cleanContextText(value, cap) {
+    if (typeof value !== "string") return null;
+    const text = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, cap);
+    return text || null;
+}
+// Search-alert context: the query + headline filters the guest had
+// set when they asked for an alert, so sign-in returns to that exact
+// search instead of a blank one.
+function searchContextOf(ctx) {
+    const out = {};
+    const query = cleanContextText(ctx.query ?? ctx.q, 200);
+    if (query) out.query = query;
+    for (const key of ["category", "subcategory"]) {
+        const v = cleanContextId(ctx[key]);
+        if (v) out[key] = v;
+    }
+    const city = cleanContextText(ctx.city, 120);
+    if (city) out.city = city;
+    for (const key of ["priceMin", "priceMax"]) {
+        const v = cleanPendingAmount(ctx[key]);
+        if (v) out[key] = v;
+    }
+    if (typeof ctx.sort === "string" && /^[a-z_]{1,32}$/.test(ctx.sort)) out.sort = ctx.sort;
+    return out;
+}
+
 function cleanContextId(value) {
     if (typeof value === "number" && Number.isFinite(value)) return String(value);
     if (typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value.trim())) {
@@ -156,9 +207,24 @@ export function buildReturnTo(action, context = {}) {
         case "watch":
         case "bid":
         case "apply":
-        case "viewing": {
+        case "viewing":
+        case "reserve":
+        case "bundle":
+        case "rental": {
             const act = normalizeGuestAction(action);
-            return listingId ? `/listing/${listingId}?resume=${act}` : "/";
+            if (!listingId) return "/";
+            const amount = (act === "bid" || act === "watch")
+                ? cleanPendingAmount(ctx.amount) : null;
+            return `/listing/${listingId}?resume=${act}`
+                + (amount ? `&amount=${encodeURIComponent(amount)}` : "");
+        }
+        case "search_alert": {
+            const search = searchContextOf(ctx);
+            const params = new URLSearchParams({ resume: "search_alert" });
+            if (search.query) params.set("q", search.query);
+            if (search.category) params.set("category", search.category);
+            if (search.city) params.set("city", search.city);
+            return `/search?${params.toString()}`;
         }
         default: return "/";
     }
@@ -197,10 +263,13 @@ export function createPendingAction(action, context = {}, now = Date.now()) {
     const normalized = normalizeGuestAction(action);
     if (!normalized || !GUEST_GATED_ACTIONS.includes(normalized)) return null;
     const ctx = context && typeof context === "object" ? context : {};
+    const amount = cleanPendingAmount(ctx.amount);
     return {
         action: normalized,
         returnTo: buildReturnTo(normalized, ctx),
         listingId: cleanContextId(ctx.listingId ?? ctx.listing_id),
+        ...(amount ? { amount } : {}),
+        ...(normalized === "search_alert" ? searchContextOf(ctx) : {}),
         created_at: Number.isFinite(now) ? now : Date.now(),
     };
 }
@@ -215,10 +284,13 @@ export function resolvePendingAction(pending, user, now = Date.now()) {
     const createdAt = Number.isFinite(pending.created_at) ? pending.created_at : null;
     const at = Number.isFinite(now) ? now : Date.now();
     if (createdAt === null || at - createdAt > PENDING_ACTION_TTL_MS || createdAt > at) return null;
+    const amount = cleanPendingAmount(pending.amount);
     return {
         action: normalized,
         returnTo: sanitizeReturnTo(pending.returnTo) || buildReturnTo(normalized, pending),
         listingId: cleanContextId(pending.listingId ?? pending.listing_id),
+        ...(amount ? { amount } : {}),
+        ...(normalized === "search_alert" ? searchContextOf(pending) : {}),
     };
 }
 
@@ -249,8 +321,24 @@ export function pendingActionRoute(pending, user, now = Date.now()) {
     const resolved = resolvePendingAction(pending, user, now);
     if (!resolved) return null;
     if (resolved.action === "publish") return { name: "Post", params: {} };
+    if (resolved.action === "search_alert") {
+        const { query, category, subcategory, city, priceMin, priceMax, sort } = resolved;
+        return { name: "Search", params: {
+            resume: "search_alert",
+            ...(query ? { q: query } : {}),
+            ...(category ? { category } : {}),
+            ...(subcategory ? { subcategory } : {}),
+            ...(city ? { city } : {}),
+            ...(priceMin ? { priceMin } : {}),
+            ...(priceMax ? { priceMax } : {}),
+            ...(sort ? { sort } : {}),
+        } };
+    }
     if (resolved.listingId) {
-        return { name: "ListingDetail", params: { id: resolved.listingId } };
+        return { name: "ListingDetail", params: {
+            id: resolved.listingId, resume: resolved.action,
+            ...(resolved.amount ? { amount: resolved.amount } : {}),
+        } };
     }
     if (resolved.action === "contact") return { name: "Main", params: { screen: "ChatTab" } };
     return null;

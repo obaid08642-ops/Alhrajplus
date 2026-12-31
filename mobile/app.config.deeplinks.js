@@ -28,6 +28,42 @@ const EXACT_SECTIONS = [
 ];
 const COUNTRY_EXACT_SECTIONS = ["deals"];
 
+// Custom-scheme hosts: shaary://{host}/... puts the first segment in
+// the host slot, so every first segment the resolver/linking config
+// owns needs its own Android intent-filter host or the link never
+// reaches the app. This mirrors DEEP_LINK_SECTIONS in
+// mobile/src/deepLink.js plus the extra first segments registered in
+// mobile/App.js linking screens (store/free/entities/entity/
+// buying-agent/ban-appeal) and the country codes themselves
+// (shaary://eg/listing/...). Only "listing" and "auth" were claimed
+// before, so shaary://chat-thread/..., shaary://seller/...,
+// shaary://eg/... etc. silently opened nothing on Android. Keep in
+// sync with deepLink.js DEEP_LINK_SECTIONS + App.js screens; the
+// release guard fails when a section there has no scheme host here.
+// https App Links stay limited to the public sets above: account
+// pages are claimed on the custom scheme only, never as App Links.
+const SCHEME_HOSTS = [
+  "listing", "category", "city", "verify-email", "market", "model",
+  "jobs", "seller", "company", "deals", "post", "login", "register",
+  "forgot-password", "reset-password", "search", "map",
+  "notifications", "auctions", "reels", "chat", "chat-thread",
+  "profile", "categories", "guides", "compare", "trust",
+  "trust-transparency", "terms", "privacy", "about", "contact",
+  "safety", "favorites", "watchlist", "my-listings",
+  "seller-dashboard", "my-reports", "viewings", "adjacent",
+  "seller-tools", "hidden-listings", "verify-seller", "offers",
+  "buy-requests", "support", "my-cars", "my-applications",
+  "car-report", "market-report", "settings", "price-alerts",
+  "saved-searches", "following", "phone-verification", "coins",
+  "calls", "ai", "page",
+  // App.js linking screens not in DEEP_LINK_SECTIONS:
+  "store", "free", "entities", "entity", "buying-agent", "ban-appeal",
+  // QR deal-receipt links: shaary://deal-receipt/{id}?code=...
+  "deal-receipt",
+  // Country-prefixed custom-scheme links: shaary://{cc}/listing/...
+  ...COUNTRIES,
+];
+
 // Pre-rename hosts stay claimed so old shared https links still open
 // the app (mobile/src/siteConfig.js OWN_HOSTS recognises them too).
 // app.config.js overrides app.json associatedDomains/intentFilters
@@ -42,6 +78,12 @@ function hostsFromEnv(env = process.env) {
   if (typeof raw !== "string" || !raw.trim()) return [...DEFAULT_HOSTS, ...LEGACY_HOSTS];
   let u; try { u = new URL(raw.trim()); } catch { return [...DEFAULT_HOSTS, ...LEGACY_HOSTS]; }
   if (u.protocol !== "https:" || !u.host) return [...DEFAULT_HOSTS, ...LEGACY_HOSTS];
+  // Placeholder hosts from a copied .env.example must never become
+  // claimed Universal/App Link domains in a shipped build.
+  const hostname = u.hostname.toLowerCase();
+  if (hostname === "example.com" || hostname.endsWith(".example.com")) {
+    return [...DEFAULT_HOSTS, ...LEGACY_HOSTS];
+  }
   const apex = u.host.startsWith("www.") ? u.host.slice(4) : u.host;
   return [...new Set([u.host, apex, `www.${apex}`, ...LEGACY_HOSTS])];
 }
@@ -54,8 +96,11 @@ function intentFilters(env) {
   const filters = [{
     action: "VIEW", autoVerify: false, category: ["BROWSABLE", "DEFAULT"],
     data: [
-      { scheme: "shaary", host: "listing" }, { scheme: "shaary", host: "auth", pathPrefix: "/callback" },
-      { scheme: "harajplus", host: "listing" }, { scheme: "harajplus", host: "auth", pathPrefix: "/callback" },
+      ...["shaary", "harajplus"].flatMap((scheme) => [
+        ...SCHEME_HOSTS.map((host) => ({ scheme, host })),
+        // OAuth return stays pinned to the exact callback path.
+        { scheme, host: "auth", pathPrefix: "/callback" },
+      ]),
     ],
   }];
   const hosts = hostsFromEnv(env);
@@ -82,4 +127,4 @@ function intentFilters(env) {
   return filters;
 }
 
-module.exports = { hostsFromEnv, associatedDomains, intentFilters, COUNTRIES, SECTIONS, EXACT_SECTIONS, COUNTRY_EXACT_SECTIONS, LEGACY_HOSTS, DEFAULT_HOSTS };
+module.exports = { hostsFromEnv, associatedDomains, intentFilters, COUNTRIES, SECTIONS, EXACT_SECTIONS, COUNTRY_EXACT_SECTIONS, SCHEME_HOSTS, LEGACY_HOSTS, DEFAULT_HOSTS };

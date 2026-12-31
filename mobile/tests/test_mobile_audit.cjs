@@ -41,8 +41,12 @@ function loadPure(p, stubs = {}) {
   const mobileJs = walk("mobile/src").filter(f => f.endsWith(".js")).map(read).join("\n") + read("mobile/App.js");
   assert.ok(!mobileJs.includes('Dimensions.get("window")'), "no module-load dimension snapshots");
   assert.ok(read("mobile/src/listingFlags.js").includes("/favorites/check-batch"), "batch favorite check (already on origin/main)");
-  for (const a of ["terms", "privacy", "about", "contact", "safety", "trust-transparency", "verify-email"])
-    assert.ok(read("mobile/App.js").includes(`"${a}"`), `deep link ${a}`);
+  // Journey merge: terms/privacy/about/contact/safety/trust-transparency
+  // are canonicalised in deepLink.js onto StaticPage/Trust (alias route
+  // names removed); verify-email stays a linking-config path in App.js.
+  for (const a of ["terms", "privacy", "about", "contact", "safety", "trust-transparency"])
+    assert.ok(read("mobile/src/deepLink.js").includes(`"${a}"`), `deep link ${a}`);
+  assert.ok(read("mobile/App.js").includes('"verify-email"'), "deep link verify-email");
   assert.ok(read("mobile/src/screens/AuthScreens.js").includes('textContentType="password"'));
   assert.ok(read("mobile/src/screens/AuthScreens.js").includes('autoComplete="one-time-code"'));
   // BAR_HEIGHT 68 = owner-approved identity brief (batch 2, 2026-12-30);

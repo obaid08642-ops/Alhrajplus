@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3, UserPlus, UserCheck, Share2 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import api, { formatApiError } from "@/lib/api";
+import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import PriceDisplay from "@/components/listings/PriceDisplay";
@@ -173,7 +174,7 @@ export default function SellerStorefrontPage() {
             if (data?.followers != null) {
                 setSeller((prev) => prev ? { ...prev, followers: Math.floor(safeNum(data.followers)) } : prev);
             }
-        } catch (_) {} finally { setFollowBusy(false); }
+        } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { setFollowBusy(false); }
     };
     // Task D: other ads must be reachable beyond the first page —
     // backend caps a page at 20, so page with skip until total.
@@ -189,7 +190,7 @@ export default function SellerStorefrontPage() {
             setItems((prev) => [...prev, ...next.filter(
                 (n) => !prev.some((p) => p.id === n.id))]);
             setTotal((prev) => Math.floor(safeNum(data?.total)) || prev);
-        } catch (_) {} finally { setLoadingMore(false); }
+        } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { setLoadingMore(false); }
     };
     const submitRating = async () => {
         if (rateBusy) return;
@@ -214,7 +215,7 @@ export default function SellerStorefrontPage() {
     if (!seller && loadError === "error") return (
         <><NoIndexSEO /><div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 font-arabic" role="alert" data-testid="seller-storefront-error">
             <p className="text-[var(--text-muted)]">{tr("تعذر تحميل البيانات")}</p>
-            <button onClick={load} data-testid="seller-storefront-retry" className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-bold text-sm">{tr("إعادة المحاولة")}</button>
+            <button type="button" onClick={load} data-testid="seller-storefront-retry" className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-bold text-sm">{tr("إعادة المحاولة")}</button>
         </div></>
     );
     if (!seller) return <><NoIndexSEO /><div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]" data-testid="seller-storefront-not-found">{tr("البائع غير موجود")}</div></>;
@@ -333,7 +334,7 @@ export default function SellerStorefrontPage() {
                         <div className="flex gap-1" role="radiogroup" aria-label={tr("قيّم البائع")}>
                             {[1, 2, 3, 4, 5].map((n) => (
                                 <button key={n} type="button" role="radio" aria-checked={stars === n}
-                                    data-testid={`rate-star-${n}`} onClick={() => setStars(n)}
+                                    data-testid={`rate-star-${n}`} aria-label={`${tr("قيّم البائع")} ${n} / 5`} onClick={() => setStars(n)}
                                     className={`min-w-[44px] min-h-[44px] grid place-items-center ${n <= stars ? "text-[var(--warning)]" : "text-[var(--text-muted)]"}`}><Star aria-hidden="true" className={`w-6 h-6 ${n <= stars ? "fill-[var(--warning)]" : ""}`} /></button>))}
                         </div>
                         <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500}
@@ -345,7 +346,7 @@ export default function SellerStorefrontPage() {
                         {rateMsg && <p role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{rateMsg}</p>}
                     </div>)}
             </section>
-            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{total || items.length} {tr("إعلان")}</span></div><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${encodeURIComponent(item.id)}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={optimizeImage(item.images[0], { w: 480 })} srcSet={buildSrcSet(item.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={item.title || ""} width={480} height={360} className="w-full h-full object-cover" loading="lazy" decoding="async" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div role="status" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center"><p className="text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات نشطة")}</p><Link to="/" className="mt-4 inline-block rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold text-sm">{tr("العودة للرئيسية")}</Link></div>}{items.length < total && <div className="mt-4 text-center"><button onClick={loadMore} disabled={loadingMore} data-testid="seller-listings-more" className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">{loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}</button></div>}</section>
+            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{total || items.length} {tr("إعلان")}</span></div><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${encodeURIComponent(item.id)}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={optimizeImage(item.images[0], { w: 480 })} srcSet={buildSrcSet(item.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={item.title || ""} width={480} height={360} className="w-full h-full object-cover" loading="lazy" decoding="async" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div role="status" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center"><p className="text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات نشطة")}</p><Link to="/" className="mt-4 inline-block rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold text-sm">{tr("العودة للرئيسية")}</Link></div>}{items.length < total && <div className="mt-4 text-center"><button type="button" onClick={loadMore} disabled={loadingMore} data-testid="seller-listings-more" className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">{loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}</button></div>}</section>
         </main>
     );
 }

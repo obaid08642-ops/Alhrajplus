@@ -6,8 +6,11 @@
 // is guarded so unit tests / web / a stale native binary degrade to
 // "unknown" instead of crashing — never to a false "online".
 //
-// State: { online: true|false|null, type: string|null }
+// State: { online: true|false|null, type: string|null,
+//          cellularGeneration: "2g"|"3g"|"4g"|"5g"|null }
 // online=null means unknown (no NetInfo); UI must not claim offline.
+// cellularGeneration is NetInfo's details.cellularGeneration verbatim
+// (whitelisted): a 4g/5g phone must never be classified as 3g/weak.
 
 let NetInfo = null;
 try {
@@ -32,7 +35,7 @@ export function normalizeNetState(state) {
   let isArray = false;
   try { isArray = Array.isArray(state); } catch (_) { isArray = true; }
   if (!state || typeof state !== "object" || isArray) {
-    return { online: null, type: null };
+    return { online: null, type: null, cellularGeneration: null };
   }
   const connected = safeGet(state, "isConnected");
   const reachable = safeGet(state, "isInternetReachable");
@@ -47,7 +50,15 @@ export function normalizeNetState(state) {
     rawType.length <= MAX_TYPE_CHARS
     && !/[\s\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(rawType)
     ? rawType : null;
-  return { online, type };
+  // NetInfo: details.cellularGeneration is "2g"|"3g"|"4g"|"5g" on
+  // cellular, absent otherwise. Whitelist only; anything else is
+  // unknown (null), never a fabricated generation.
+  const details = safeGet(state, "details");
+  const rawGen = details && typeof details === "object" && !Array.isArray(details)
+    ? safeGet(details, "cellularGeneration") : null;
+  const cellularGeneration = ["2g", "3g", "4g", "5g"].includes(rawGen)
+    ? rawGen : null;
+  return { online, type, cellularGeneration };
 }
 
 export function hasNetInfo() {
@@ -73,7 +84,7 @@ export function subscribeConnectivity(listener, netInfo = NetInfo) {
       if (!active) return;
       let normalized;
       try { normalized = normalizeNetState(state); }
-      catch (_) { normalized = { online: null, type: null }; }
+      catch (_) { normalized = { online: null, type: null, cellularGeneration: null }; }
       try { listener(normalized); } catch (_) {}
     });
   } catch (_) {
@@ -96,7 +107,7 @@ export function subscribeConnectivity(listener, netInfo = NetInfo) {
 
 export async function fetchConnectivity(netInfo = NetInfo, options) {
   if (!netInfo || typeof safeGet(netInfo, "fetch") !== "function") {
-    return { online: null, type: null };
+    return { online: null, type: null, cellularGeneration: null };
   }
   const rawTimeout = options && typeof options === "object"
     ? safeGet(options, "timeoutMs") : undefined;
@@ -113,7 +124,7 @@ export async function fetchConnectivity(netInfo = NetInfo, options) {
     ]);
     return normalizeNetState(state);
   } catch (_) {
-    return { online: null, type: null };
+    return { online: null, type: null, cellularGeneration: null };
   } finally {
     if (timer) clearTimeout(timer);
   }

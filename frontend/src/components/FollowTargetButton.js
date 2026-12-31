@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { BellRing, BellOff } from "lucide-react";
 import api from "@/lib/api";
+import { toast } from "sonner";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -42,7 +43,7 @@ export default function FollowTargetButton({ kind, target, label }) {
                 : await api.post(base); // base is the literal follow path above
             setFollowing(data?.following === true);
             if (typeof data?.followers === "number") setFollowers(data.followers);
-        } catch (_) { /* state stays honest */ } finally { setBusy(false); }
+        } catch (_) { /* state stays honest, failure is shown */ toast.error(tr("تعذر تنفيذ الإجراء")); } finally { setBusy(false); }
     };
     return (
         <button type="button" onClick={toggle} disabled={busy}

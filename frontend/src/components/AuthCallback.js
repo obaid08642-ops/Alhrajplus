@@ -159,7 +159,7 @@ export default function AuthCallback() {
                     <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-4">
                         {tr(callbackErrorKey(errorMsg))}
                     </p>
-                    <button
+                    <button type="button"
                         onClick={() => nav("/login", { replace: true })}
                         data-testid="auth-callback-retry"
                         className="w-full py-3 rounded-2xl bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic"

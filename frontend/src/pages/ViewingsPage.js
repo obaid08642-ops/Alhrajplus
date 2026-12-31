@@ -117,6 +117,7 @@ export default function ViewingsPage() {
     const nav = useNavigate();
     const { id: focusId } = useParams();
     const [items, setItems] = useState(null);
+    const [loadError, setLoadError] = useState("");
     const [filter, setFilter] = useState("");
     const [busyId, setBusyId] = useState("");
     const [tips, setTips] = useState(null);
@@ -132,6 +133,7 @@ export default function ViewingsPage() {
     const load = useCallback(() => {
         if (!user) return;
         const seq = ++seqRef.current;
+        setLoadError("");
         const cc = safeCountry(activeCountry);
         const status = FILTER_VALUES.has(filter) && filter ? filter : undefined;
         api.get("/viewings/mine", {
@@ -142,8 +144,13 @@ export default function ViewingsPage() {
             const data = field(res, "data");
             setItems(cleanRows(Array.isArray(field(data, "items"))
                 ? field(data, "items") : data, cleanViewing, 50));
-        }).catch(() => {
-            if (seqRef.current === seq) setItems([]);
+        }).catch((e) => {
+            // P3: a failed load is an error with retry, never a
+            // false "no viewings yet" empty state.
+            if (seqRef.current === seq) {
+                setItems([]);
+                setLoadError(errorText(e, tr("تعذر تحميل البيانات")));
+            }
         });
     }, [user, filter, activeCountry]);
 
@@ -243,7 +250,17 @@ export default function ViewingsPage() {
                     {tr("جاري التحميل...")}
                 </p>
             )}
-            {items?.length === 0 && (
+            {loadError && (
+                <div role="alert" data-testid="viewings-error"
+                    className="mt-6 bg-[var(--surface)] border border-[var(--danger)]/40 rounded-3xl p-6 text-center space-y-3">
+                    <p className="text-sm font-arabic-body text-[var(--danger)]">{loadError}</p>
+                    <button type="button" onClick={load}
+                        data-testid="viewings-retry" className={primaryBtn}>
+                        {tr("إعادة المحاولة")}
+                    </button>
+                </div>
+            )}
+            {!loadError && items?.length === 0 && (
                 <div data-testid="viewings-empty"
                     className="mt-6 bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 text-center space-y-2">
                     <p className="font-arabic font-bold text-[var(--text)]">
@@ -252,6 +269,10 @@ export default function ViewingsPage() {
                     <p className="text-sm font-arabic-body text-[var(--text-muted)]">
                         {tr("من صفحة أي إعلان اختر «اقترح موعد معاينة» لمقابلة البائع في مكان عام.")}
                     </p>
+                    <Link to="/search" data-testid="viewings-empty-cta"
+                        className={`${primaryBtn} inline-block`}>
+                        {tr("استكشف الإعلانات")}
+                    </Link>
                 </div>
             )}
 

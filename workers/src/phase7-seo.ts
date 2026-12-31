@@ -15,6 +15,7 @@ import { dbForCountry, isSupportedCountry, SUPPORTED_COUNTRIES, normalizeArabic 
 import { extractKeywords, cleanAttrs } from './seo-keywords.mjs';
 import { catalogPayload, carModels, phoneModels, legacyMapPayload } from './groupc.mjs';
 import { enqueueJobWake } from './queue-messages.ts';
+import { mediaPublicUrl } from './media.mjs';
 
 type Row = Record<string, unknown>;
 export const PHASE7_ROUTES = [
@@ -276,8 +277,9 @@ async function textResponse(request: Request, c: Ctx, body: string, type: string
     headers: { 'content-type': type, ...cacheHead(c, etag) },
   });
 }
-function page(c: Ctx, title: string, desc: string, path: string, inner: string, jsonLd?: unknown, noindex = false, extraHead = ''): string {
+function page(c: Ctx, title: string, desc: string, path: string, inner: string, jsonLd?: unknown, noindex = false, extraHead = '', ogImage?: string, ogType = 'website'): string {
   const url = canon(c, path);
+  const shareImage = ogImage && /^https:\/\/[^\s"'<>]+$/.test(ogImage) ? ogImage : `${c.base}/og-image.png`;
   const dir = c.lang === 'ar' ? 'rtl' : 'ltr';
   return `<!doctype html><html lang="${c.lang}" dir="${dir}"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title.slice(0, 300))}</title>` +
@@ -291,13 +293,13 @@ function page(c: Ctx, title: string, desc: string, path: string, inner: string, 
     `<link rel="alternate" hreflang="ar-${c.country}" href="${esc(url)}">` +
     `<link rel="alternate" hreflang="x-default" href="${esc(url)}">` +
     `<meta property="og:title" content="${esc(title.slice(0, 300))}"><meta property="og:description" content="${esc(desc.slice(0, 300))}">` +
-    `<meta property="og:url" content="${esc(url)}"><meta property="og:type" content="website">` +
+    `<meta property="og:url" content="${esc(url)}"><meta property="og:type" content="${esc(ogType)}">` +
     `<meta property="og:locale" content="ar_${c.country}">` +
-    `<meta property="og:image" content="${esc(c.base)}/og-image.png">` +
+    `<meta property="og:image" content="${esc(shareImage)}">` +
     `<meta name="twitter:card" content="summary_large_image">` +
     `<meta name="twitter:title" content="${esc(title.slice(0, 300))}">` +
     `<meta name="twitter:description" content="${esc(desc.slice(0, 300))}">` +
-    `<meta name="twitter:image" content="${esc(c.base)}/og-image.png">` +
+    `<meta name="twitter:image" content="${esc(shareImage)}">` +
     extraHead +
     (jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}</script>` : '') +
     `</head><body><main>${inner}</main></body></html>`;
@@ -356,6 +358,26 @@ async function findListing(db: D1Database, c: Ctx, ref: string): Promise<Row | n
     .bind(c.country, Date.now(), ref, ref).first<Row>();
   const clean = cleanListing(row, c.country);
   return clean && (clean.id === ref || clean.slug === ref) ? clean : null;
+}
+// Real listing photos for the crawlable page / structured data /
+// share image. Same source and honesty rules as the detail API:
+// ready media of this listing in this country only, public URL only
+// when the media base is configured, never a fabricated URL.
+async function listingImages(env: Env, db: D1Database, c: Ctx, listingId: unknown): Promise<string[]> {
+  try {
+    const media = await db.prepare(
+      'SELECT r2_key FROM media_assets WHERE listing_id = ? ' +
+      "AND country_code = ? AND status = 'ready' AND deleted_at IS NULL " +
+      "AND kind = 'image' ORDER BY sort_order ASC, created_at ASC LIMIT 20",
+    ).bind(listingId, c.country).all<Row>();
+    const urls: string[] = [];
+    for (const m of rowsOf(media)) {
+      const url = mediaPublicUrl(env as unknown as Record<string, unknown>,
+        typeof m.r2_key === 'string' ? m.r2_key : '', c.country);
+      if (typeof url === 'string' && url && !urls.includes(url)) urls.push(url);
+    }
+    return urls;
+  } catch { return []; }
 }
 async function categoryRow(db: D1Database, c: Ctx, key: string): Promise<Row | null> {
   if (!slugOk(key)) return null;
@@ -752,11 +774,16 @@ export function priceTrendSeries(
 }
 
 const xmlEsc = esc;
-function urlset(urls: Array<{ loc: string; lastmod?: number | null }>): string {
-  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+function urlset(urls: Array<{ loc: string; lastmod?: number | null; images?: string[] }>): string {
+  const hasImages = urls.some((u) => u.images?.length);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"' +
+    (hasImages ? ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' : '') + '>' +
     urls.map((u) => { const lm = safeDate(u.lastmod);
       return `<url><loc>${xmlEsc(u.loc)}</loc>` +
-      (lm ? `<lastmod>${new Date(lm).toISOString()}</lastmod>` : '') + '</url>'; }).join('') +
+      (lm ? `<lastmod>${new Date(lm).toISOString()}</lastmod>` : '') +
+      (u.images ?? []).slice(0, 5).map((img) =>
+        `<image:image><image:loc>${xmlEsc(img)}</image:loc></image:image>`).join('') +
+      '</url>'; }).join('') +
     '</urlset>';
 }
 const PAGE_SIZE = 1000;
@@ -841,7 +868,7 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   }
   return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8');
 }
-async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: string): Promise<Response> {
+async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: string, env?: Env): Promise<Response> {
   if (!c.db) return dbNotConfigured();
   if (!/^[1-9]\d{0,5}$/.test(pageRaw)) return notFoundPage();
   const pageNo = Number(pageRaw);
@@ -934,11 +961,36 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
   const results = rowsOf(await c.db.prepare(
     `SELECT id, slug, updated_at FROM listings l WHERE l.country_code = ? AND ${ACTIVE} ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?`,
   ).bind(c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
+  // Image sitemap entries: ready photos of exactly this page's
+  // listings, one batched query, public URLs only when configured.
+  const imagesByListing = new Map<string, string[]>();
+  if (env && results.length) {
+    try {
+      const media = rowsOf(await c.db.prepare(
+        'SELECT m.listing_id AS listing_id, m.r2_key AS r2_key FROM media_assets m ' +
+        "WHERE m.country_code = ? AND m.status = 'ready' AND m.deleted_at IS NULL " +
+        "AND m.kind = 'image' AND m.listing_id IN (" +
+        `SELECT id FROM listings l WHERE l.country_code = ? AND ${ACTIVE} ` +
+        'ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?) ' +
+        'ORDER BY m.listing_id, m.sort_order ASC, m.created_at ASC',
+      ).bind(c.country, c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
+      for (const m of media) {
+        const id = String(m.listing_id ?? '');
+        const url = mediaPublicUrl(env as unknown as Record<string, unknown>,
+          typeof m.r2_key === 'string' ? m.r2_key : '', c.country);
+        if (!id || typeof url !== 'string' || !url) continue;
+        const list = imagesByListing.get(id) ?? [];
+        if (list.length < 5 && !list.includes(url)) list.push(url);
+        imagesByListing.set(id, list);
+      }
+    } catch { /* sitemap stays valid without image entries */ }
+  }
   return textResponse(request, c, urlset(results
     .filter((r) => refOk(r.slug ?? r.id))
     .map((r) => ({
       loc: canon(c, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`),
       lastmod: safeDate(r.updated_at),
+      images: imagesByListing.get(String(r.id)) ?? [],
     }))), 'application/xml; charset=utf-8');
 }
 function robotsBody(c: Ctx): string {
@@ -1016,8 +1068,8 @@ function seasonForDate(now: Date): Row {
 const DEEP_LINK_ROUTES = [
   { web: '/listing/:id', app_screen: 'ListingDetail', app_path: 'listing/:id', ios_component: '/listing/*' },
   { web: '/category/:categoryKey', app_screen: 'CategoryListings', app_path: 'category/:categoryKey', ios_component: '/category/*' },
-  { web: '/city/:slug/:categoryKey', app_screen: 'CityCategory', app_path: 'city/:slug/:categoryKey', ios_component: '/city/*' },
-  { web: '/city/:slug', app_screen: 'CitySearch', app_path: 'city/:slug', ios_component: '/city/*' },
+  { web: '/city/:slug/:categoryKey', app_screen: 'CategoryListings', app_path: 'city/:slug/:categoryKey', ios_component: '/city/*' },
+  { web: '/city/:slug', app_screen: 'Search', app_path: 'city/:slug', ios_component: '/city/*' },
   { web: '/seller/:sellerId', app_screen: 'SellerProfile', app_path: 'seller/:sellerId', ios_component: '/seller/*' },
   { web: '/company/:employerId', app_screen: 'Company', app_path: 'company/:employerId', ios_component: '/company/*' },
   { web: '/deals', app_screen: 'Deals', app_path: 'deals', ios_component: '/deals' },
@@ -1119,14 +1171,18 @@ async function htmlListing(request: Request, c: Ctx, ref: string, env: Env): Pro
         `<dt>${esc(a.key)}</dt><dd>${esc(a.value)}</dd>`).join('') + '</dl>' : '';
   const relatedHtml = related.length
     ? `<nav aria-label="related"><h2>إعلانات مشابهة</h2>${cardsHtml(c, related)}</nav>` : '';
+  const images = await listingImages(env, c.db, c, r.id);
+  const imagesHtml = images.length
+    ? '<figure>' + images.map((u, i) =>
+        `<img src="${esc(u)}" alt="${esc(r.title)}${i ? ` ${i + 1}` : ''}" loading="${i ? 'lazy' : 'eager'}">`).join('') + '</figure>' : '';
   const inner = `<nav aria-label="breadcrumb">${crumbs}</nav>` +
-    `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p>` +
+    `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p>` + imagesHtml +
     `<p>${esc(r.description)}</p><p>${esc(r.category_name ?? '')} — ${esc(r.city_name ?? '')}</p>` +
     attrsHtml + relatedHtml;
   const allKeywords = [...kw.ar, ...kw.en];
   const ld = { '@context': 'https://schema.org', '@graph': [
     { '@type': 'Product', name: r.title, description: r.description,
-      url: canon(c, path), image: `${c.base}/og-image.png`,
+      url: canon(c, path), image: images.length ? images : `${c.base}/og-image.png`,
       sku: String(r.id), category: r.category_name ?? undefined,
       keywords: allKeywords.length ? allKeywords.join(', ') : undefined,
       inLanguage: 'ar',
@@ -1169,7 +1225,12 @@ async function htmlListing(request: Request, c: Ctx, ref: string, env: Env): Pro
       ? `<meta name="apple-itunes-app" content="app-id=${esc(appStoreId)}, app-argument=${esc(canon(c, path))}">` +
         `<meta property="al:ios:url" content="shaary://${c.country.toLowerCase()}${esc(path)}">` +
         `<meta property="al:ios:app_store_id" content="${esc(appStoreId)}">` : '');
-  return htmlResponse(request, c, page(c, kw.seoTitleAr, kw.metaDescriptionAr, path, inner, ld, false, extraHead));
+  const priceMeta = safeInt(r.price_minor, 0, 1000000000000) !== null &&
+      typeof r.currency_code === 'string' && (r.price_type === 'fixed' || r.price_type === 'free')
+    ? `<meta property="product:price:amount" content="${minorToMajor(r.price_minor as number, r.currency_code as string)}">` +
+      `<meta property="product:price:currency" content="${esc(r.currency_code)}">` : '';
+  return htmlResponse(request, c, page(c, kw.seoTitleAr, kw.metaDescriptionAr, path, inner, ld, false,
+    extraHead + priceMeta, images[0], 'product'));
 }
 async function htmlListingList(request: Request, c: Ctx, title: string, path: string,
   where: string, binds: unknown[]): Promise<Response> {
@@ -2125,7 +2186,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   m = seg(/^\/(?:api\/)?sitemaps\/(listings|landings|listings-index|sellers)\/(\d+)\.xml$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return sitemapPart(request, c, m[0], m[1]);
+    return sitemapPart(request, c, m[0], m[1], env);
   }
   if (/^\/(api\/)?feed\.(xml|atom)$/.test(path)) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);

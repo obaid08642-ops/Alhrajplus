@@ -5,6 +5,15 @@
 // device: placeholder identifiers, invented fingerprints, unjustified
 // permissions, over-limit store text, false marketing claims, bundle
 // id drift, OTA enabled without its real prerequisites.
+//
+// The guard checks the EFFECTIVE config (app.config.js output, what
+// prebuild/EAS actually consume) wherever possible, not only the
+// static app.json it merges: intentFilters, associatedDomains,
+// plugins, updates and extra only exist in final form there. app.json
+// is still read for raw placeholder scanning and drift against the
+// effective values. Plugin mods that run inside prebuild (writing
+// Info.plist/AndroidManifest) are not simulated here; their inputs
+// (plugin props) are checked instead.
 // Owner/platform gaps that are honestly absent (no EAS projectId yet,
 // no Play fingerprint, no store ids) are reported as BLOCKED lines;
 // pass --strict-release at submission time to make them fail too.
@@ -49,18 +58,69 @@ function checkReleaseConfig() {
   const pkg = readJson("package.json");
   const config = require(path.join(ROOT, "app.config.js"))({ config: {} });
 
-  // 1) No placeholder identifiers anywhere in release config.
+  // 1) No placeholder identifiers anywhere in release config,
+  //    including the effective config a build would bake and the
+  //    values (not comments) in .env.example.
   for (const rel of ["app.json", "eas.json", "store-metadata.json"]) {
     const text = fs.readFileSync(path.join(ROOT, rel), "utf8");
     if (/REPLACE_WITH|example\.com|YOUR_[A-Z_]+_HERE/.test(text)) {
       failures.push(`${rel}: placeholder identifier present`);
     }
   }
+  if (/REPLACE_WITH|example\.com|YOUR_[A-Z_]+_HERE/.test(JSON.stringify(config))) {
+    failures.push("effective app.config.js output: placeholder identifier present");
+  }
+  const envExample = fs.readFileSync(path.join(ROOT, ".env.example"), "utf8");
+  const envExampleKeys = new Set();
+  for (const line of envExample.split("\n")) {
+    const m = line.match(/^([A-Z][A-Z0-9_]*)=(.*)$/);
+    if (!m) continue;
+    envExampleKeys.add(m[1]);
+    if (/example\.com|REPLACE_WITH/.test(m[2])) {
+      failures.push(`.env.example ${m[1]}: placeholder value would bake into a build`);
+    }
+  }
+  // Every EXPO_PUBLIC_* the code/eas profiles read must be documented
+  // in .env.example, or the next builder invents it.
+  const usedEnv = new Set();
+  const scanEnv = (rel) => {
+    const text = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    for (const m of text.matchAll(/EXPO_PUBLIC_[A-Z_]+/g)) usedEnv.add(m[0]);
+  };
+  scanEnv("app.config.js"); scanEnv("app.config.deeplinks.js");
+  scanEnv("eas.json"); scanEnv("App.js");
+  const walkSrc = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walkSrc(full);
+      else if (/\.jsx?$/.test(e.name)) {
+        const text = fs.readFileSync(full, "utf8");
+        for (const m of text.matchAll(/EXPO_PUBLIC_[A-Z_]+/g)) usedEnv.add(m[0]);
+      }
+    }
+  };
+  walkSrc(path.join(ROOT, "src"));
+  for (const key of usedEnv) {
+    if (!envExampleKeys.has(key)) {
+      failures.push(`.env.example missing documented variable ${key}`);
+    }
+  }
+  // Review-account credentials live in store consoles only, never in
+  // the repo docs (a plaintext pair shipped in DEPLOY_MOBILE.md once).
+  const deploy = fs.readFileSync(path.join(ROOT, "DEPLOY_MOBILE.md"), "utf8");
+  if (/^\s*-\s*(Email|Password)\s*:\s*\S/m.test(deploy)) {
+    failures.push("DEPLOY_MOBILE.md carries a plaintext credential line; store consoles only");
+  }
 
   // 2) Bundle/package id is one decision, consistent everywhere.
-  const bundleId = app.ios?.bundleIdentifier;
-  if (!bundleId || app.android?.package !== bundleId) {
-    failures.push("ios.bundleIdentifier != android.package");
+  //    Effective config is authoritative; app.json must not drift.
+  const bundleId = config.ios?.bundleIdentifier;
+  if (!bundleId || config.android?.package !== bundleId) {
+    failures.push("effective ios.bundleIdentifier != android.package");
+  }
+  if (app.ios?.bundleIdentifier !== bundleId
+    || app.android?.package !== bundleId) {
+    failures.push("app.json bundle/package drifted from effective config");
   }
   if (meta.application_id !== bundleId) {
     failures.push("store-metadata application_id != bundle id");
@@ -78,12 +138,13 @@ function checkReleaseConfig() {
   }
 
   // 3) Permissions justified; privacy manifest complete + no tracking.
-  for (const perm of app.android?.permissions || []) {
+  //    All from the effective config.
+  for (const perm of config.android?.permissions || []) {
     if (!PERMISSION_JUSTIFICATIONS[perm]) {
       failures.push(`android permission without justification: ${perm}`);
     }
   }
-  const pm = app.ios?.privacyManifests || {};
+  const pm = config.ios?.privacyManifests || {};
   if (pm.NSPrivacyTracking !== false) {
     failures.push("privacy manifest must declare NSPrivacyTracking=false");
   }
@@ -96,14 +157,133 @@ function checkReleaseConfig() {
       failures.push(`collected type claims tracking: ${entry.NSPrivacyCollectedDataType}`);
     }
   }
+  // Honest collection, matching actual use: display name on the
+  // account, precise location (listing pin + live chat share, sent
+  // authenticated) and recorded audio (uploaded voice messages) are
+  // collected linked to the user; omitting them under-declares.
+  const collected = new Map((pm.NSPrivacyCollectedDataTypes || [])
+    .map((e) => [e.NSPrivacyCollectedDataType, e]));
+  for (const type of ["Name", "PreciseLocation", "AudioData"]) {
+    const entry = collected.get(`NSPrivacyCollectedDataType${type}`);
+    if (!entry) {
+      failures.push(`privacy manifest missing NSPrivacyCollectedDataType${type}`);
+    } else if (entry.NSPrivacyCollectedDataTypeLinked !== true) {
+      failures.push(`privacy manifest ${type} must be linked (account-bound use)`);
+    }
+  }
   for (const key of ["NSLocationWhenInUseUsageDescription",
     "NSCameraUsageDescription", "NSPhotoLibraryUsageDescription",
     "NSMicrophoneUsageDescription", "NSFaceIDUsageDescription"]) {
-    if (!app.ios?.infoPlist?.[key]) failures.push(`infoPlist missing ${key}`);
+    if (!config.ios?.infoPlist?.[key]) failures.push(`infoPlist missing ${key}`);
   }
-  const bg = app.ios?.infoPlist?.UIBackgroundModes || [];
-  for (const mode of ["audio", "voip", "remote-notification"]) {
+  const bg = config.ios?.infoPlist?.UIBackgroundModes || [];
+  for (const mode of ["audio", "remote-notification"]) {
     if (!bg.includes(mode)) failures.push(`UIBackgroundModes missing ${mode}`);
+  }
+  // "voip" without a native PushKit module is an unused background
+  // mode and an App Store rejection risk: forbidden until PushKit
+  // lands (then re-add it in that same change).
+  const hasPushKit = Object.keys(pkg.dependencies || {})
+    .some((d) => /pushkit|voip-push/i.test(d));
+  if (bg.includes("voip") && !hasPushKit) {
+    failures.push("UIBackgroundModes voip declared without a PushKit native module");
+  }
+  if (!hasPushKit) {
+    blocked.push("VoIP PushKit: native module + APNs VoIP credentials absent; voip background mode intentionally undeclared");
+  }
+
+  // 3b) Effective plugin props: Arabic purpose strings explicit, and
+  //     each plugin claims only what it uses (expo-camera is QR-scan
+  //     only, so it must not claim the microphone on Android; the mic
+  //     belongs to calls/voice messages/video capture).
+  const pluginProps = new Map();
+  for (const plugin of config.plugins || []) {
+    const name = Array.isArray(plugin) ? plugin[0] : plugin;
+    if (typeof name === "string") {
+      pluginProps.set(name, Array.isArray(plugin) ? (plugin[1] || {}) : {});
+    }
+  }
+  const ARABIC = /[\u0600-\u06FF]/;
+  const expectArabic = (plugin, prop) => {
+    const value = pluginProps.get(plugin)?.[prop];
+    if (typeof value !== "string" || !ARABIC.test(value)) {
+      failures.push(`${plugin} ${prop} must be an explicit Arabic purpose string`);
+    }
+  };
+  if (pluginProps.get("expo-camera")?.recordAudioAndroid !== false) {
+    failures.push("expo-camera recordAudioAndroid must be false (QR scan only, no mic)");
+  }
+  expectArabic("expo-camera", "cameraPermission");
+  expectArabic("expo-image-picker", "photosPermission");
+  expectArabic("expo-image-picker", "cameraPermission");
+  expectArabic("expo-image-picker", "microphonePermission");
+  expectArabic("expo-audio", "microphonePermission");
+  if (pluginProps.get("expo-audio")?.enableBackgroundRecording !== false) {
+    failures.push("expo-audio enableBackgroundRecording must be explicit false");
+  }
+  expectArabic("expo-location", "locationWhenInUsePermission");
+  const locProps = pluginProps.get("expo-location") || {};
+  if (locProps.locationAlwaysAndWhenInUsePermission !== false
+    || locProps.isIosBackgroundLocationEnabled !== false
+    || locProps.isAndroidBackgroundLocationEnabled !== false) {
+    failures.push("expo-location must not claim always/background location (foreground only)");
+  }
+  // Sign in with Apple is a mandatory capability while the effective
+  // config enables it; the plugin must be present to match.
+  if (config.ios?.usesAppleSignIn && !pluginProps.has("expo-apple-authentication")) {
+    failures.push("usesAppleSignIn=true without expo-apple-authentication plugin");
+  }
+
+  // 3c) Effective Android intent filters: every first segment the
+  //     deep-link resolver owns must be a claimed shaary:// host, or
+  //     the link never reaches the app; https App Links stay public.
+  const filters = config.android?.intentFilters || [];
+  const schemeHosts = new Set();
+  const httpsPrefixes = new Set();
+  let authCallback = false;
+  for (const f of filters) {
+    for (const d of f.data || []) {
+      if (d.scheme === "shaary" && d.host) schemeHosts.add(d.host);
+      if (d.scheme === "shaary" && d.host === "auth"
+        && d.pathPrefix === "/callback") authCallback = true;
+      if (d.scheme === "https" && d.pathPrefix) httpsPrefixes.add(d.pathPrefix);
+    }
+  }
+  const deepLinkSrc = fs.readFileSync(
+    path.join(ROOT, "src", "deepLink.js"), "utf8");
+  const sectionsBlock = deepLinkSrc.match(
+    /DEEP_LINK_SECTIONS = \[([\s\S]*?)\];/);
+  const sections = sectionsBlock
+    ? [...sectionsBlock[1].matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1])
+    : [];
+  if (sections.length === 0) {
+    failures.push("could not parse DEEP_LINK_SECTIONS from src/deepLink.js");
+  }
+  for (const section of sections) {
+    if (!schemeHosts.has(section)) {
+      failures.push(`intentFilters missing shaary://${section} host (resolver owns it)`);
+    }
+  }
+  for (const cc of ["sa", "ae", "kw", "qa", "bh", "om", "eg"]) {
+    if (!schemeHosts.has(cc)) {
+      failures.push(`intentFilters missing shaary://${cc}/ country host`);
+    }
+  }
+  if (!authCallback) {
+    failures.push("intentFilters missing shaary://auth/callback");
+  }
+  for (const p of ["/login", "/post", "/chat", "/notifications"]) {
+    if (httpsPrefixes.has(p)) {
+      failures.push(`https App Links must not claim account page ${p}`);
+    }
+  }
+
+  // 3d) Babel: babel-preset-expo (SDK 54) registers the worklets
+  //     plugin itself; an explicit copy duplicates it and breaks the
+  //     worklets-last rule when other plugins follow.
+  const babel = fs.readFileSync(path.join(ROOT, "babel.config.js"), "utf8");
+  if (/["']react-native-worklets\/plugin["']/.test(babel)) {
+    failures.push("babel.config.js duplicates react-native-worklets/plugin (preset registers it)");
   }
 
   // 4) Push/OTA/crash honesty: absent projectId = blocked, never faked;

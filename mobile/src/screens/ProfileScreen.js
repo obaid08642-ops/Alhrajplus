@@ -352,35 +352,38 @@ export default function ProfileScreen() {
 
             {/* Menu list */}
             <View style={[s.menuCard, shadowCard]}>
+                <MenuSection label={t("نشاطي والبيع والشراء")} testID="profile-menu-section-activity" />
                 <MenuRow icon={Sparkles} label={t("العملات المكتسبة والدعوات")} onPress={() => go("Coins")} testID="menu-coins" />
                 <MenuRow icon={LayoutDashboard} label={t("لوحة البائع")} onPress={() => go("SellerDashboard")} testID="menu-seller-dashboard" />
                 <MenuRow icon={Flag} label={t("بلاغاتي")} onPress={() => go("MyReports")} testID="menu-my-reports" />
                 <MenuRow icon={CalendarClock} label={t("مواعيد المعاينة")} onPress={() => go("Viewings")} testID="menu-viewings" />
                 <MenuRow icon={CalendarClock} label={t("الحزم والحجز والإيجار والمقايضة")} onPress={() => go("Adjacent")} testID="menu-adjacent" />
-                <MenuRow icon={Sparkles} label={t("القسم المجاني — عطاء وإعادة استخدام")} onPress={() => go("FreeSection")} testID="menu-free-section" />
-                <MenuRow icon={LayoutDashboard} label={t("المعارض والوكالات — مجانًا")} onPress={() => go("Entities")} testID="menu-entities" />
-                <MenuRow icon={CalendarClock} label={t("مركز الثقة — التقييم الأعمى والجدية والتوثيق")} onPress={() => go("Trust")} testID="menu-trust" />
-                <MenuRow icon={BookOpen} label={t("أدلة الشراء الآمن")} onPress={() => go("Guides")} testID="menu-guides" />
-                <MenuRow icon={Settings} label={t("أدوات البائع والبحث")} onPress={() => go("SellerTools")} testID="menu-seller-tools" />
-                <MenuRow icon={Flag} label={t("الإعلانات المخفية")} onPress={() => go("HiddenListings")} testID="menu-hidden-listings" />
-                <MenuRow icon={Shield} label={t("التحقق من البائع")} onPress={() => go("VerifySeller")} testID="menu-verify-seller" />
-                <MenuRow icon={Sparkles} label={t("وكيل الشراء")} onPress={() => go("BuyingAgent")} testID="menu-buying-agent" />
-                <MenuRow icon={BookOpen} label={t("مقارنة منصات الإعلانات المبوبة")} onPress={() => go("Compare")} testID="menu-compare" />
-                <MenuRow icon={BookOpen} label={t("تقرير أسعار السوق")} onPress={() => go("MarketReport")} testID="menu-market-report" />
                 <MenuRow icon={Flag} label={t("طلبات الشراء")} onPress={() => go("BuyRequests")} testID="menu-buy-requests" />
                 <MenuRow icon={FileText} label={t("تقديماتي")} onPress={() => go("MyApplications")} testID="menu-my-applications" />
                 <MenuRow icon={Settings} label={t("ملف سيارتي")} onPress={() => go("MyCars")} testID="menu-my-cars" />
+                <MenuSection label={t("حسابي والأمان")} testID="profile-menu-section-account" />
                 <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => go("Notifications")} />
                 <MenuRow icon={User} label={t("إعدادات الحساب")} onPress={() => go("AccountSettings")} testID="menu-account-settings" />
                 <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => go("Settings")} />
                 <MenuRow icon={UsersIcon} label={t("متابعاتي")} onPress={() => go("Following")} />
-                <MenuRow icon={Bell} label={t("قائمة المتابعة")} onPress={() => go("Watchlist")} testID="profile-watchlist" />
+                <MenuRow icon={Flag} label={t("الإعلانات المخفية")} onPress={() => go("HiddenListings")} testID="menu-hidden-listings" />
+                <MenuRow icon={Sparkles} label={t("القسم المجاني — عطاء وإعادة استخدام")} onPress={() => go("FreeSection")} testID="menu-free-section" />
+                <MenuRow icon={LayoutDashboard} label={t("المعارض والوكالات — مجانًا")} onPress={() => go("Entities")} testID="menu-entities" />
+                <MenuRow icon={Settings} label={t("إعدادات واجهة المتجر")} onPress={() => go("StorefrontSettings")} testID="profile-storefront" />
+                <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => go("Notifications")} />
                 <MenuRow icon={Bell} label={t("تنبيهات الأسعار")} onPress={() => go("PriceAlerts")} testID="profile-price-alerts" />
+                <MenuRow icon={Bell} label={t("قائمة المتابعة")} onPress={() => go("Watchlist")} testID="profile-watchlist" />
+                <MenuRow icon={CalendarClock} label={t("مركز الثقة — التقييم الأعمى والجدية والتوثيق")} onPress={() => go("Trust")} testID="menu-trust" />
+                <MenuRow icon={Shield} label={t("التحقق من البائع")} onPress={() => go("VerifySeller")} testID="menu-verify-seller" />
+                <MenuRow icon={Mail} label={t("الدعم والمساعدة")} onPress={() => go("Support")} testID="profile-support" />
+                <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => go("Settings")} />
                 <MenuRow icon={Shield} label={t("جلسات تسجيل الدخول")} onPress={() => go("Sessions")} testID="profile-sessions" />
                 <MenuRow icon={Shield} label={t("التحقق بخطوتين")} onPress={() => go("MfaSecurity")} testID="profile-mfa" />
                 <MenuRow icon={Smartphone} label={t("سجل المكالمات الصوتية")} onPress={() => go("CallHistory")} testID="profile-call-history" />
-                <MenuRow icon={Settings} label={t("إعدادات واجهة المتجر")} onPress={() => go("StorefrontSettings")} testID="profile-storefront" />
-                <MenuRow icon={Mail} label={t("الدعم والمساعدة")} onPress={() => go("Support")} testID="profile-support" />
+                <MenuRow icon={BookOpen} label={t("أدلة الشراء الآمن")} onPress={() => go("Guides")} testID="menu-guides" />
+                <MenuRow icon={Sparkles} label={t("وكيل الشراء")} onPress={() => go("BuyingAgent")} testID="menu-buying-agent" />
+                <MenuRow icon={BookOpen} label={t("مقارنة منصات الإعلانات المبوبة")} onPress={() => go("Compare")} testID="menu-compare" />
+                <MenuRow icon={BookOpen} label={t("تقرير أسعار السوق")} onPress={() => go("MarketReport")} testID="menu-market-report" />
                 {field(user, "email_verified") !== true && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال بريد التحقق")} accessibilityState={{ disabled: verifyBusy, busy: verifyBusy }} onPress={resendVerification} activeOpacity={0.65} disabled={verifyBusy} style={[s.menuRow, s.menuRowBorder]} testID="profile-resend-verification">
                     <Mail size={18} color={palette.primary} />
                     <Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
@@ -394,6 +397,7 @@ export default function ProfileScreen() {
                     </Text>
                     {phoneBusy ? <ActivityIndicator size="small" color={palette.primary} /> : (I18nManager.isRTL ? <ChevronLeft size={14} color={palette.textMuted} /> : <ChevronRight size={14} color={palette.textMuted} />)}
                 </TouchableOpacity>
+                <MenuSection label={t("المساعدة والمعلومات")} testID="profile-menu-section-help" />
                 <MenuRow icon={Info} label={t("عن التطبيق")} onPress={() => go("StaticPage", {
         slug: "about"
       })} />
@@ -405,9 +409,6 @@ export default function ProfileScreen() {
       })} />
                 <MenuRow icon={Shield} label={t("سياسة الخصوصية")} onPress={() => go("StaticPage", {
         slug: "privacy"
-      })} />
-                <MenuRow icon={Mail} label={t("تواصل معنا")} onPress={() => go("StaticPage", {
-        slug: "contact"
       })} />
                 <MenuRow icon={LogOut} label={t("تسجيل الخروج")} tint={palette.danger} danger onPress={onLogout} last />
             </View>
@@ -518,6 +519,12 @@ function QuickTile(props) {
             </View>
             <Text style={s.tileLabel}>{label}</Text>
         </TouchableOpacity>;
+}
+function MenuSection(props) {
+  const palette = paletteOf(field(safeHookValue(useThemeMode), "palette")); const s = makeStyles(palette);
+  const label = textOf(field(props, "label"), 300);
+  const testID = textOf(field(props, "testID"), 100) || undefined;
+  return <View style={s.menuSection} testID={testID} accessibilityRole="header"><Text style={s.menuSectionLabel}>{label}</Text></View>;
 }
 function MenuRow(props) {
   const palette = paletteOf(field(safeHookValue(useThemeMode), "palette")); const s = makeStyles(palette);
@@ -760,6 +767,17 @@ const makeStyles = (palette) => StyleSheet.create({
     fontSize: 13.5,
     fontWeight: "700",
     color: palette.text
+  },
+  menuSection: {
+    paddingHorizontal: 14,
+    paddingTop: 16,
+    paddingBottom: 6,
+    backgroundColor: palette.surfaceElevated
+  },
+  menuSectionLabel: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: palette.textMuted
   },
   versionText: {
     textAlign: "center",

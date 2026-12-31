@@ -123,7 +123,8 @@ def test_rank_fastest_measured_first_unknown_last():
     assert [i["id"] for i in out] == ["b", "a", "d", "c"]
 
 
-# Earned-coins featuring ranks first, speed inside each tier.
+# S06: legacy is_boosted markers never rank in this retired
+# module; earned-boost tiering lives in Workers responder-rank.
 def test_rank_boosted_first_and_bad_medians():
     items = [
         {"id": "a", "user_id": "fast", "created_at": "2026-12-24T09:00"},
@@ -131,7 +132,7 @@ def test_rank_boosted_first_and_bad_medians():
          "created_at": "2026-12-24T08:00"},
     ]
     out = rr.rank_listings(items, {"fast": (10, 9), "slow": (900, 9)})
-    assert [i["id"] for i in out] == ["b", "a"]
+    assert [i["id"] for i in out] == ["a", "b"]
     assert rr.clean_median(float("nan"), 9) is None
     assert rr.clean_median(10, 2) is None
     assert rr.clean_median(True, 9) is None

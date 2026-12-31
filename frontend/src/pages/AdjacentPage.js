@@ -403,33 +403,33 @@ export default function AdjacentPage() {
                             actions={<>
                                 {item.status === "pending"
                                     && item.role === "seller" && (<>
-                                    <button className={btnPrimary}
+                                    <button type="button" className={btnPrimary}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "accept" }))}>
                                         {tr("قبول الحزمة")}</button>
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => counterBundle(item)}>
                                         {tr("عرض مضاد")}</button>
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "reject" }))}>
                                         {tr("رفض")}</button>
                                 </>)}
                                 {item.status === "countered"
                                     && item.role === "buyer" && (<>
-                                    <button className={btnPrimary}
+                                    <button type="button" className={btnPrimary}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "accept" }))}>
                                         {tr("قبول العرض المضاد")}</button>
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "reject" }))}>
                                         {tr("رفض")}</button>
                                 </>)}
                                 {["pending", "countered"].includes(item.status)
                                     && item.role === "buyer" && (
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "cancel" }))}>
                                         {tr("إلغاء العرض")}</button>
@@ -453,29 +453,29 @@ export default function AdjacentPage() {
                                     {tr("عرض الإعلان")}</Link>
                                 {item.status === "requested"
                                     && item.role === "seller" && (<>
-                                    <button className={btnPrimary}
+                                    <button type="button" className={btnPrimary}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "accept" }))}>
                                         {tr("قبول الحجز")}</button>
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "reject" }))}>
                                         {tr("رفض")}</button>
                                 </>)}
                                 {item.status === "reserved"
                                     && item.role === "seller" && (<>
-                                    <button className={btnPrimary}
+                                    <button type="button" className={btnPrimary}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "complete" }))}>
                                         {tr("اكتملت الصفقة")}</button>
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "release" }))}>
                                         {tr("تحرير الحجز")}</button>
                                 </>)}
                                 {["requested", "reserved"].includes(item.status)
                                     && item.role === "buyer" && (
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "cancel" }))}>
                                         {tr("إلغاء الحجز")}</button>
@@ -498,11 +498,11 @@ export default function AdjacentPage() {
                                     {tr("عرض الإعلان")}</Link>
                                 {item.status === "requested"
                                     && item.role === "owner" && (<>
-                                    <button className={btnPrimary}
+                                    <button type="button" className={btnPrimary}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/rental-requests/${item.id}/respond`, { action: "accept" }))}>
                                         {tr("قبول الإيجار")}</button>
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/rental-requests/${item.id}/respond`, { action: "reject" }))}>
                                         {tr("رفض")}</button>
@@ -510,7 +510,7 @@ export default function AdjacentPage() {
                                 {["requested", "accepted"].includes(item.status)
                                     && (item.role === "renter"
                                         || item.status === "accepted") && (
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/rental-requests/${item.id}/respond`, { action: "cancel" }))}>
                                         {tr("إلغاء")}</button>
@@ -543,7 +543,7 @@ export default function AdjacentPage() {
                                         {["accepted", "handover_pending"]
                                             .includes(item.status)
                                             && !item.handover?.mine_confirmed && (
-                                            <button className={btnPrimary}
+                                            <button type="button" className={btnPrimary}
                                                 disabled={busyId === item.id}
                                                 onClick={() => photoStep(item, "handover")}>
                                                 {tr("تأكيد التسليم بالصور")}</button>
@@ -551,7 +551,7 @@ export default function AdjacentPage() {
                                         {["active", "return_pending"]
                                             .includes(item.status)
                                             && !item.return?.mine_confirmed && (
-                                            <button className={btnPrimary}
+                                            <button type="button" className={btnPrimary}
                                                 disabled={busyId === item.id}
                                                 onClick={() => photoStep(item, "return")}>
                                                 {tr("تأكيد الإرجاع بالصور")}</button>
@@ -571,20 +571,20 @@ export default function AdjacentPage() {
                                     {tr("عرض الإعلان")}</Link>
                                 {item.status === "pending"
                                     && item.initiator_id !== userId && (<>
-                                    <button className={btnPrimary}
+                                    <button type="button" className={btnPrimary}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/deal-confirmations/${item.id}/respond`, { action: "confirm",
                                               final_price: item.final_price,
                                               consent_public: true }))}>
                                         {tr("تأكيد نفس السعر")}</button>
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/deal-confirmations/${item.id}/respond`, { action: "reject" }))}>
                                         {tr("رفض")}</button>
                                 </>)}
                                 {item.status === "pending"
                                     && item.initiator_id === userId && (
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(`/deal-confirmations/${item.id}/respond`, { action: "cancel" }))}>
                                         {tr("إلغاء التأكيد")}</button>
@@ -617,7 +617,7 @@ export default function AdjacentPage() {
                                     {c.name_ar || c.name_en || c.key}</option>
                             ))}
                         </select>
-                        <button className={btnPrimary}>{tr("عرض")}</button>
+                        <button type="submit" className={btnPrimary}>{tr("عرض")}</button>
                     </form>
                     {history && (history.available ? (
                         <p className="text-sm text-[var(--text-muted)] mt-3">
@@ -654,7 +654,7 @@ export default function AdjacentPage() {
                                 <p className="text-sm text-[var(--text-muted)]">
                                     {vacation.message}</p>
                             )}
-                            <button className={btnPrimary}
+                            <button type="button" className={btnPrimary}
                                 disabled={busyId === "vacation"}
                                 onClick={endVacation}>
                                 {tr("إنهاء الإجازة الآن واستئناف الإعلانات")}
@@ -683,7 +683,7 @@ export default function AdjacentPage() {
                                     className="w-5 h-5" />
                                 {tr("إيقاف الإشعارات غير الأساسية أثناء الإجازة")}
                             </label>
-                            <button className={btnPrimary}
+                            <button type="submit" className={btnPrimary}
                                 disabled={busyId === "vacation"}>
                                 {tr("تفعيل وضع الإجازة")}
                             </button>
@@ -722,7 +722,7 @@ export default function AdjacentPage() {
                                         {c.name_ar || c.name_en || c.key}</option>
                                 ))}
                             </select>
-                            <button className={btnPrimary}>
+                            <button type="submit" className={btnPrimary}>
                                 {tr("ابحث عن مطابقات")}</button>
                         </form>
                         {matchItems && (matchItems.length === 0 ? (

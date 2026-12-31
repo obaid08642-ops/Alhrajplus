@@ -114,6 +114,8 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
   coins_spent_upgrade: { ar: ['تمت ترقية إعلانك', 'استخدمت {amount} عملة مكتسبة لترقية إعلانك'], en: ['Your listing was upgraded', 'You used {amount} earned coins to upgrade your listing'], ur: ['آپ کا اشتہار اپ گریڈ ہوا', 'آپ نے {amount} کمائے گئے سکے استعمال کیے'], hi: ['आपका विज्ञापन अपग्रेड हुआ', 'आपने {amount} कमाए सिक्के उपयोग किए'], bn: ['আপনার বিজ্ঞাপন আপগ্রেড হয়েছে', 'আপনি {amount} অর্জিত কয়েন ব্যবহার করেছেন'], fr: ['Votre annonce a été améliorée', 'Vous avez utilisé {amount} pièces gagnées'] },
   coins_expiring_soon: { ar: ['عملاتك تقترب من الانتهاء', 'لديك {amount} عملة ستنتهي قريبًا — استخدمها لترقية إعلاناتك قبل انتهائها'], en: ['Your coins expire soon', 'You have {amount} coins expiring soon — use them to upgrade your listings'], ur: ['آپ کے سکے جلد ختم ہوں گے', 'آپ کے پاس {amount} سکے ہیں جو جلد ختم ہوں گے'], hi: ['आपके सिक्के जल्द समाप्त होंगे', 'आपके पास {amount} सिक्के जल्द समाप्त होंगे'], bn: ['আপনার কয়েন শীঘ্রই শেষ হবে', 'আপনার {amount} কয়েন শীঘ্রই শেষ হবে'], fr: ['Vos pièces expirent bientôt', 'Vous avez {amount} pièces qui expirent bientôt'] },
   coins_expired: { ar: ['انتهت عملات', 'انتهت {amount} عملة من رصيدك لعدم استخدامها في الوقت المحدد'], en: ['Coins expired', '{amount} coins expired unused from your balance'], ur: ['سکے ختم ہو گئے', 'آپ کے {amount} سکے استعمال کے بغیر ختم ہو گئے'], hi: ['सिक्के समाप्त हुए', 'आपके {amount} सिक्के बिना उपयोग समाप्त हुए'], bn: ['কয়েন শেষ হয়েছে', 'আপনার {amount} কয়েন অব্যবহৃত শেষ হয়েছে'], fr: ['Pièces expirées', '{amount} pièces ont expiré sans être utilisées'] },
+  coins_clawback: { ar: ['استُرجعت عملات دعوة', 'استُرجعت {amount} عملة من رصيدك لأن حسابًا دعوته حُظر أو حُذف بعد تأهله'], en: ['Invite coins taken back', '{amount} coins were taken back because an account you invited was banned or deleted after qualifying'], ur: ['دعوتی سکے واپس لیے گئے', '{amount} سکے واپس لیے گئے کیونکہ آپ کا مدعو اکاؤنٹ اہل ہونے کے بعد بند یا حذف ہوا'], hi: ['आमंत्रण कॉइन वापस लिए गए', '{amount} कॉइन वापस लिए गए क्योंकि आपका आमंत्रित खाता योग्य होने के बाद प्रतिबंधित या हटाया गया'], bn: ['আমন্ত্রণ কয়েন ফেরত নেওয়া হয়েছে', '{amount} কয়েন ফেরত নেওয়া হয়েছে কারণ আপনার আমন্ত্রিত অ্যাকাউন্ট যোগ্য হওয়ার পর নিষিদ্ধ বা মুছে ফেলা হয়েছে'], fr: ['Pièces d’invitation reprises', '{amount} pièces ont été reprises car un compte invité a été banni ou supprimé après sa qualification'] },
+  coins_clawback_reversed: { ar: ['أُعيدت عملات الدعوة', 'أُعيدت {amount} عملة إلى رصيدك بعد رفع الحظر عن حساب دعوته'], en: ['Invite coins restored', '{amount} coins were restored after the invited account was unbanned'], ur: ['دعوتی سکے بحال ہوئے', '{amount} سکے بحال ہوئے کیونکہ مدعو اکاؤنٹ کی پابندی ختم ہوئی'], hi: ['आमंत्रण कॉइन बहाल हुए', '{amount} कॉइन बहाल हुए क्योंकि आमंत्रित खाते का प्रतिबंध हटा'], bn: ['আমন্ত্রণ কয়েন ফিরিয়ে দেওয়া হয়েছে', '{amount} কয়েন ফিরিয়ে দেওয়া হয়েছে কারণ আমন্ত্রিত অ্যাকাউন্টের নিষেধাজ্ঞা উঠেছে'], fr: ['Pièces d’invitation restaurées', '{amount} pièces ont été restaurées après la levée du bannissement du compte invité'] },
   referral_review_rejected: { ar: ['لم تُحتسب دعوة', 'راجعت الإدارة إحدى دعواتك ولم تُحتسب — لم يتأثر حسابك'], en: ['An invite was not counted', 'An invite was reviewed and not counted — your account is unaffected'], ur: ['ایک دعوت شمار نہیں ہوئی', 'ایک دعوت کا جائزہ لیا گیا اور شمار نہیں ہوئی'], hi: ['एक आमंत्रण नहीं गिना गया', 'एक आमंत्रण की समीक्षा हुई और नहीं गिना गया'], bn: ['একটি আমন্ত্রণ গণনা হয়নি', 'একটি আমন্ত্রণ পর্যালোচনা করে গণনা হয়নি'], fr: ['Une invitation non comptée', 'Une invitation a été examinée et non comptée'] },
   chat_message: { ar: ['رسالة جديدة', 'لديك رسالة جديدة'], en: ['New message', 'You have a new message'], ur: ['نیا پیغام', 'آپ کے پاس نیا پیغام ہے'], hi: ['नया संदेश', 'आपके पास नया संदेश है'], bn: ['নতুন বার্তা', 'আপনার নতুন বার্তা আছে'], fr: ['Nouveau message', 'Vous avez un nouveau message'] },
   incoming_call: { ar: ['مكالمة واردة', 'لديك مكالمة واردة الآن'], en: ['Incoming call', 'You have an incoming call now'], ur: ['آنے والی کال', 'آپ کو ابھی کال آ رہی ہے'], hi: ['आने वाली कॉल', 'आपको अभी कॉल आ रही है'], bn: ['ইনকামিং কল', 'আপনার এখন একটি কল আসছে'], fr: ['Appel entrant', 'Vous recevez un appel maintenant'] },
@@ -184,6 +186,7 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
   // passed by the phase5-admin hook; reason lives on my-listings).
   listing_approved: { ar: ['تم اعتماد إعلانك', 'إعلان «{title}» أصبح ظاهرًا للمشترين الآن'], en: ['Your listing was approved', '“{title}” is now visible to buyers'], ur: ['آپ کا اشتہار منظور ہو گیا', '«{title}» اب خریداروں کو نظر آ رہا ہے'], hi: ['आपका विज्ञापन स्वीकृत हुआ', '“{title}” अब खरीदारों को दिख रहा है'], bn: ['আপনার বিজ্ঞাপন অনুমোদিত হয়েছে', '«{title}» এখন ক্রেতাদের কাছে দৃশ্যমান'], fr: ['Votre annonce a été approuvée', '« {title} » est maintenant visible par les acheteurs'] },
   listing_rejected: { ar: ['لم يُعتمد إعلانك', 'إعلان «{title}» لم يُعتمد — افتح إعلاناتي لمعرفة السبب وتعديله ثم إعادة نشره'], en: ['Your listing was not approved', '“{title}” was not approved — open My listings to see the reason, edit it and publish again'], ur: ['آپ کا اشتہار منظور نہیں ہوا', '«{title}» منظور نہیں ہوا — وجہ دیکھنے، ترمیم اور دوبارہ شائع کرنے کے لیے میرے اشتہارات کھولیں'], hi: ['आपका विज्ञापन स्वीकृत नहीं हुआ', '“{title}” स्वीकृत नहीं हुआ — कारण देखने, बदलने और फिर प्रकाशित करने के लिए मेरे विज्ञापन खोलें'], bn: ['আপনার বিজ্ঞাপন অনুমোদিত হয়নি', '«{title}» অনুমোদিত হয়নি — কারণ দেখতে, বদলাতে ও আবার প্রকাশ করতে আমার বিজ্ঞাপন খুলুন'], fr: ['Votre annonce n’a pas été approuvée', '« {title} » n’a pas été approuvée — ouvrez Mes annonces pour voir la raison, la modifier et republier'] },
+  listing_hidden: { ar: ['أُخفي إعلانك مؤقتًا', 'إعلان «{title}» أخفته الإدارة مؤقتًا — افتح إعلاناتي لمعرفة السبب وتقديم اعتراض'], en: ['Your listing was hidden', '“{title}” was temporarily hidden by moderation — open My listings for the reason and to appeal'], ur: ['آپ کا اشتہار عارضی طور پر چھپایا گیا', '«{title}» انتظامیہ نے عارضی طور پر چھپایا — وجہ اور اپیل کے لیے میرے اشتہارات کھولیں'], hi: ['आपका विज्ञापन अस्थायी रूप से छिपाया गया', '“{title}” मॉडरेशन द्वारा अस्थायी रूप से छिपाया गया — कारण और अपील के लिए मेरे विज्ञापन खोलें'], bn: ['আপনার বিজ্ঞাপন সাময়িকভাবে লুকানো হয়েছে', '«{title}» মডারেশন সাময়িকভাবে লুকিয়েছে — কারণ ও আপিলের জন্য আমার বিজ্ঞাপন খুলুন'], fr: ['Votre annonce a été masquée', '« {title} » a été temporairement masquée par la modération — ouvrez Mes annonces pour le motif et faire appel'] },
   listing_removed: { ar: ['تمت إزالة إعلانك', 'إعلان «{title}» أزالته الإدارة ولم يعد ظاهرًا — افتح إعلاناتي لمعرفة التفاصيل'], en: ['Your listing was removed', '“{title}” was removed by the administration and is no longer visible — open My listings for details'], ur: ['آپ کا اشتہار ہٹا دیا گیا', '«{title}» انتظامیہ نے ہٹا دیا اور اب نظر نہیں آ رہا — تفصیلات کے لیے میرے اشتہارات کھولیں'], hi: ['आपका विज्ञापन हटाया गया', '“{title}” प्रशासन ने हटाया और अब नहीं दिख रहा — विवरण के लिए मेरे विज्ञापन खोलें'], bn: ['আপনার বিজ্ঞাপন সরানো হয়েছে', '«{title}» প্রশাসন সরিয়েছে এবং আর দৃশ্যমান নয় — বিবরণের জন্য আমার বিজ্ঞাপন খুলুন'], fr: ['Votre annonce a été retirée', '« {title} » a été retirée par l’administration et n’est plus visible — ouvrez Mes annonces pour les détails'] },
   // i18n-data: 6-lang templates for the silent-event kinds wired
   // 2026-12-29 (Q&A/comments, admin appeal/report/question/
@@ -508,6 +511,7 @@ const REMOVED_DEEP_LINK_RE =
 const ALLOWED_COIN_KINDS = new Set([
   'coins_earned_referral', 'coins_spent_upgrade',
   'coins_expiring_soon', 'coins_expired', 'referral_review_rejected',
+  'coins_clawback', 'coins_clawback_reversed',
 ]);
 const REMOVED_KIND_RE =
   /(wallet|boost|showcase|stake|wager|affiliate|topup|checkout|payment|subscription|mission)/i;
@@ -666,7 +670,8 @@ async function getPrefs(db: D1Database, userId: string): Promise<Row | null> {
 const KIND_PREF_KEYS: Record<string, string> = {
   chat_message: 'messages',
   listing_approved: 'listing_status', listing_rejected: 'listing_status',
-  listing_removed: 'listing_status', listing_expiring: 'listing_status',
+  listing_removed: 'listing_status', listing_hidden: 'listing_status',
+  listing_expiring: 'listing_status',
   listing_expired: 'listing_status', appeal_approved: 'listing_status',
   appeal_rejected: 'listing_status',
   auction_outbid: 'deals', auction_won: 'deals', auction_ended: 'deals',
@@ -2167,6 +2172,14 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
         if (distinct.length !== 1 || distinct[0]! < 1) return bad('limit_invalid');
         limit = Math.min(distinct[0]!, 100);
       }
+      const rawOffsets = url.searchParams.getAll('offset');
+      let offset = 0;
+      if (rawOffsets.length > 0) {
+        if (rawOffsets.some((v) => !/^\d{1,9}$/.test(v))) return bad('offset_invalid');
+        const distinctOffsets = [...new Set(rawOffsets.map((v) => Number(v)))];
+        if (distinctOffsets.length !== 1) return bad('offset_invalid');
+        offset = Math.min(distinctOffsets[0]!, 100000);
+      }
       const unreadValues = [...url.searchParams.getAll('unread'),
         ...url.searchParams.getAll('unread_only')];
       if (unreadValues.some((v) => !['1', 'true', '0', 'false'].includes(v))) {
@@ -2176,18 +2189,42 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       if (unreadOnly && (unreadValues.includes('0') || unreadValues.includes('false'))) {
         return bad('unread_invalid');
       }
+      // Cursor pagination beyond the first 100 (journey-remaining):
+      // cursor = "<created_at>.<id>" of the last row of the previous
+      // page, matching ORDER BY created_at DESC, id DESC. Additive —
+      // no cursor keeps the exact legacy first-page contract.
+      const rawCursors = url.searchParams.getAll('cursor');
+      let cursorTs: number | null = null;
+      let cursorId: string | null = null;
+      if (rawCursors.length > 0) {
+        if (rawCursors.length !== 1) return bad('cursor_invalid');
+        const m = /^(\d{1,16})\.(.+)$/.exec(rawCursors[0]!);
+        cursorTs = m ? validTs(Number(m[1])) : null;
+        cursorId = m ? cleanId(m[2]) : null;
+        if (cursorTs === null || cursorId === null) return bad('cursor_invalid');
+      }
+      // Legacy offset paging stays honoured alongside the cursor
+      // (cursor merge dropped OFFSET, silently ignoring ?offset=).
       const rows: unknown = await db.prepare(
-        `SELECT * FROM notifications WHERE user_id = ? AND country_code = ? ${unreadOnly ? 'AND read_at IS NULL' : ''} ORDER BY created_at DESC, id DESC LIMIT ?`,
-      ).bind(user.id, country, limit).all<Row>();
+        `SELECT * FROM notifications WHERE user_id = ? AND country_code = ? ${unreadOnly ? 'AND read_at IS NULL' : ''} ${cursorTs !== null ? 'AND (created_at < ? OR (created_at = ? AND id < ?))' : ''} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+      ).bind(...(cursorTs !== null
+        ? [user.id, country, cursorTs, cursorTs, cursorId, limit + 1, offset]
+        : [user.id, country, limit + 1, offset])).all<Row>();
       const prefs = await getPrefs(db, user.id).catch(() => null);
       const locale = prefs &&
         (LOCALES as readonly string[]).includes(prefs.locale as string)
         ? prefs.locale as string : 'ar';
-      const items = isPlainObject(rows) && Array.isArray(rows.results)
-        ? rows.results.map((r) => notifView(r as Row, user.id, country, locale))
-          .filter((x): x is Row => x !== null).slice(0, limit)
-        : [];
-      return jsonNoStore({ items, notifications: items, count: items.length });
+      const rawRows = isPlainObject(rows) && Array.isArray(rows.results)
+        ? rows.results : [];
+      const hasMore = rawRows.length > limit;
+      const items = rawRows.map((r) => notifView(r as Row, user.id, country, locale))
+        .filter((x): x is Row => x !== null).slice(0, limit);
+      const last = items[items.length - 1];
+      const nextCursor = hasMore && last && validTs(last.created_at) !== null
+        && cleanId(last.id) !== null
+        ? `${last.created_at}.${last.id}` : null;
+      return jsonNoStore({ items, notifications: items, count: items.length,
+        limit, offset, has_more: nextCursor !== null, next_cursor: nextCursor });
     }
     if (pathname === '/api/notifications/unread-count') {
       const row: unknown = await db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND country_code = ? AND read_at IS NULL')

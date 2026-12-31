@@ -176,15 +176,18 @@ async function resumeOrHome(navigation, user, routeParams) {
   // Explicit returnTo wins over the stashed pending action. Only
   // allowlisted account screens may be resumed (never auth/admin or
   // an arbitrary route name from params); params stay a plain copy.
-  const RETURN_TO_SCREENS = ["Post", "Offers", "Trust", "TrustTransparency",
+  const RETURN_TO_SCREENS = ["Post", "Offers", "Trust",
     "BuyRequests", "Support", "Favorites", "Watchlist", "MyListings",
     "SellerDashboard", "MyReports", "Viewings", "Adjacent", "SellerTools",
     "HiddenListings", "VerifySeller", "Notifications",
     "SavedSearches", "Following", "PriceAlerts", "MyApplications",
     "MyCars", "ListingDetail", "Chat", "Settings", "Main",
     "PhoneVerification", "MfaSecurity", "NotifSettings", "Sessions", "AccountSettings",
-    "CallHistory", "StorefrontSettings", "SellerProfile", "Coins"];
-  const returnToName = textOf(field(safeRouteParams, "returnTo"), 80);
+    "CallHistory", "StorefrontSettings", "SellerProfile", "Coins", "Search"];
+  // Legacy alias from before the journey merge: TrustTransparency
+  // is the same screen as Trust.
+  const returnToRaw = textOf(field(safeRouteParams, "returnTo"), 80);
+  const returnToName = returnToRaw === "TrustTransparency" ? "Trust" : returnToRaw;
   if (RETURN_TO_SCREENS.includes(returnToName)) {
     route = { name: returnToName, params: paramsOf(field(safeRouteParams, "returnParams")) };
   }
@@ -545,6 +548,16 @@ export function LoginScreen(props) {
       if (aliveRef.current) setBusy(false);
     }
   };
+  // Journey-remaining: a complete 6-digit code submits itself.
+  const otpAutoRef = useRef("");
+  useEffect(() => {
+    if (!otpSent || busy) return;
+    if (!/^\d{6}$/.test(textOf(otpCode, 12))) { otpAutoRef.current = ""; return; }
+    if (otpAutoRef.current === otpCode) return;
+    otpAutoRef.current = otpCode;
+    submitOtp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otpCode, otpSent]);
   const resendOtp = async () => {
     if (busyRef.current || otpCooldown > 0) return;
     const safeEmail = textOf(email, 254).trim();
@@ -694,6 +707,7 @@ export function RegisterScreen(props) {
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
+  const [optionalOpen, setOptionalOpen] = useState(false);
   useEffect(() => {
     if (otpCooldown <= 0) return undefined;
     const timer = setTimeout(() => setOtpCooldown((v) => Math.max(0, v - 1)), 1000);
@@ -904,7 +918,8 @@ export function RegisterScreen(props) {
                             </TouchableOpacity>
                         ))}
                     </View>
-                    <TextInput placeholder={t("المدينة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.city} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), city: textOf(v, 100) }))} autoComplete="address-level2" accessibilityLabel={t("المدينة (اختياري)")} style={styles.input} testID="register-city-input" />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")} accessibilityState={{ expanded: optionalOpen || !!initialRef }} onPress={() => setOptionalOpen(!(optionalOpen || !!initialRef))} style={styles.linkWrap} testID="register-optional-toggle"><Text style={styles.linkText}>{(optionalOpen || !!initialRef) ? t("إخفاء التفاصيل الاختيارية") : t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</Text></TouchableOpacity>
+                    {(optionalOpen || !!initialRef) && <TextInput placeholder={t("المدينة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.city} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), city: textOf(v, 100) }))} autoComplete="address-level2" accessibilityLabel={t("المدينة (اختياري)")} style={styles.input} testID="register-city-input" />}
                     {passwordAvailable && <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={palette.textMuted} value={form.password} maxLength={256} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), password: textOf(v, 256) }))} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="register-password-input" />}
                     {!passwordAvailable && emailOtpAvailable && otpSent && <>
                         <Text style={styles.enableBioText} testID="register-otp-destination">{t("أرسلنا رمزًا إلى")} {maskEmail(form.email)}</Text>
@@ -913,9 +928,10 @@ export function RegisterScreen(props) {
                             <Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text>
                         </TouchableOpacity>
                     </>}
+                    {(optionalOpen || !!initialRef) && <>
                     <TextInput placeholder={t("رقم الجوال (اختياري)") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={palette.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال (اختياري)")} style={styles.input} testID="register-phone-input" />
 
-                    <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.referral_code} maxLength={64} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 64).trim() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" />
+                    <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.referral_code} maxLength={64} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 64).trim() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" /></>}
 
                     {(passwordAvailable || emailOtpAvailable) && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="register-submit">
                         <Text style={styles.btnText}>{busy ? "..." : (!passwordAvailable && emailOtpAvailable && !otpSent ? t("إرسال رمز إنشاء الحساب إلى بريدي") : t("إنشاء حساب"))}</Text>

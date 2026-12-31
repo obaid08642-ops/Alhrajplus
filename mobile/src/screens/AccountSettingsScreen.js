@@ -79,6 +79,10 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
     const [deleteCode, setDeleteCode] = useState("");
     const [deleteAwaiting, setDeleteAwaiting] = useState("");
     const [mfaEnabled, setMfaEnabled] = useState(false);
+    // P3 web parity: blocked-users list (GET /blocks, DELETE
+    // /blocks/{id}) — same contract as the web privacy panel.
+    const [blocked, setBlocked] = useState(null);
+    const [blockedError, setBlockedError] = useState("");
 
     useEffect(() => {
         if (user?.name) setName(String(user.name).slice(0, 100));
@@ -101,9 +105,28 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
         }
     }, []);
 
+    const loadBlocked = useCallback(async () => {
+        setBlockedError("");
+        try {
+            const { data } = await api.get("/blocks");
+            const rows = Array.isArray(data?.items) ? data.items
+                : Array.isArray(data?.blocked) ? data.blocked
+                : Array.isArray(data) ? data : [];
+            if (aliveRef.current) {
+                setBlocked(rows.slice(0, 200).map((r) => ({
+                    id: String(r?.user_id || r?.id || r?.blocked_id || "").slice(0, 128),
+                    name: String(r?.name || r?.display_name || "").slice(0, 80),
+                })).filter((r) => r.id));
+            }
+        } catch (_) {
+            if (aliveRef.current) { setBlocked([]); setBlockedError("load"); }
+        }
+    }, []);
+
     useEffect(() => {
         if (!user) return;
         loadIdentities();
+        loadBlocked();
         api.get("/auth/providers")
             .then(({ data }) => {
                 if (!aliveRef.current) return;
@@ -182,6 +205,13 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
             if (aliveRef.current) setBusy("");
         }
     };
+
+    const unblock = (row) => run(`unblock-${row.id}`, async () => {
+        await api.delete(`/blocks/${encodeURIComponent(row.id)}`);
+        if (aliveRef.current) {
+            setBlocked((list) => (list || []).filter((x) => x.id !== row.id));
+        }
+    }, t("تم إلغاء الحظر"));
 
     const saveName = () => run("name", async () => {
         const clean = name.trim();
@@ -655,6 +685,34 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                         </TouchableOpacity>
                     ))}
                 </View>
+            </Section>
+
+            <Section title={t("المستخدمون المحظورون")}>
+                {blocked === null && !blockedError ? (
+                    <Text style={styles.body} testID="blocked-loading">{t("جاري التحميل...")}</Text>
+                ) : blockedError ? (
+                    <View testID="blocked-error">
+                        <Text style={styles.body}>{t("تعذر تحميل البيانات")}</Text>
+                        <TouchableOpacity style={styles.ghostBtn} onPress={loadBlocked}
+                            testID="blocked-retry" accessibilityRole="button"
+                            accessibilityLabel={t("إعادة المحاولة")}>
+                            <Text style={styles.ghostText}>{t("إعادة المحاولة")}</Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : blocked.length === 0 ? (
+                    <Text style={styles.body} testID="blocked-empty">{t("لا يوجد مستخدمون محظورون.")}</Text>
+                ) : blocked.map((row) => (
+                    <View key={row.id} style={styles.row} testID={`blocked-${row.id}`}>
+                        <Text style={styles.body}>{row.name || t("مستخدم")}</Text>
+                        <TouchableOpacity style={styles.ghostBtn}
+                            onPress={() => unblock(row)}
+                            disabled={busy === `unblock-${row.id}`}
+                            testID={`unblock-${row.id}`} accessibilityRole="button"
+                            accessibilityLabel={t("إلغاء الحظر")}>
+                            <Text style={styles.ghostText}>{t("إلغاء الحظر")}</Text>
+                        </TouchableOpacity>
+                    </View>
+                ))}
             </Section>
 
             <Section title={t("بياناتي وحذف الحساب")}>

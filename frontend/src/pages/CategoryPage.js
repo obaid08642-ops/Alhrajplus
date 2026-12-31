@@ -417,9 +417,9 @@ export default function CategoryPage() {
 
             {/* Subcategories chips */}
             <div className="flex gap-2 overflow-x-auto no-scrollbar mb-4 pb-2">
-                <button data-testid="sub-all" onClick={() => updateFilter("subcategory", "")} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[13px] font-arabic font-bold border ${!safeFilters.subcategory ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>{tr("الكل")}</button>
+                <button type="button" data-testid="sub-all" onClick={() => updateFilter("subcategory", "")} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[13px] font-arabic font-bold border ${!safeFilters.subcategory ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>{tr("الكل")}</button>
                 {safeCategory.subcategories.map((s) => (
-                    <button key={s.key} data-testid={`sub-${s.key}`} onClick={() => updateFilter("subcategory", s.key)} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[13px] font-arabic font-bold border ${safeFilters.subcategory === s.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
+                    <button type="button" key={s.key} data-testid={`sub-${s.key}`} onClick={() => updateFilter("subcategory", s.key)} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[13px] font-arabic font-bold border ${safeFilters.subcategory === s.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
                         <PremiumCategoryIcon categoryKey={categoryKey} subcategoryKey={s.key} size={16} className="text-[var(--primary-text)]" />
                         <span>{pickName(s)}</span>
                     </button>
@@ -471,7 +471,7 @@ export default function CategoryPage() {
             {safeLoadError && safeListings.length > 0 && (
                 <div data-testid="category-load-error" className="mb-4 rounded-2xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 p-3 text-sm text-[var(--danger)] font-arabic-body flex items-center justify-between gap-3">
                     <span>{tr("تعذر تحميل البيانات")}</span>
-                    <button data-testid="category-retry" onClick={() => setReloadTick((t) => (safeInt(t, 1000000) % 1000000) + 1)} className="font-bold underline shrink-0">{tr("إعادة المحاولة")}</button>
+                    <button type="button" data-testid="category-retry" onClick={() => setReloadTick((t) => (safeInt(t, 1000000) % 1000000) + 1)} className="font-bold underline shrink-0">{tr("إعادة المحاولة")}</button>
                 </div>
             )}
 
@@ -496,7 +496,7 @@ export default function CategoryPage() {
                 </div>
                 {safeHasMore && (
                     <div className="mt-6 text-center" ref={loadMoreSentinelRef}>
-                        <button data-testid="category-load-more" onClick={loadMore} disabled={safeLoadingMore}
+                        <button type="button" data-testid="category-load-more" onClick={loadMore} disabled={safeLoadingMore}
                             className="bg-[var(--surface)] border border-[var(--border)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] disabled:opacity-50">
                             {tr("عرض المزيد")}
                         </button>

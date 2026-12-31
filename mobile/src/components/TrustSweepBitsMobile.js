@@ -13,6 +13,7 @@ import {
     BadgeCheck, Camera, Tag, ShieldCheck, X,
 } from "lucide-react-native";
 import api, { formatApiError } from "../api";
+import { isOcrProviderUnavailable } from "../privacyAck";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
 // --- watch-0512 hardening helpers (correct-data behaviour preserved) ---
@@ -266,7 +267,11 @@ export function PossessionActionMobile({ listing }) { const { palette } = useThe
             showFeedback(t("ظهرت شارة الحيازة الحديثة على إعلانك"));
             setOpen(false);
         } catch (e) {
-            showFeedback(formatApiError(detailOf(e))
+            // Honest server 501 when OCR is required but no
+            // provider is wired: no badge was granted.
+            showFeedback(isOcrProviderUnavailable(e)
+                ? t("التحقق الآلي من رمز الصورة (OCR) غير مفعّل حاليًا — لم تُمنح الشارة. حاول لاحقًا أو تواصل مع الدعم.")
+                : formatApiError(detailOf(e))
                 || t("تعذر إكمال التحدي"));
         } finally { setBusy(false); }
     };

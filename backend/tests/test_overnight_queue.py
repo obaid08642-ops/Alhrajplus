@@ -74,8 +74,7 @@ def test_licence_queue_contract_in_server():
     assert "number_hash" not in queue_src
     # Reject is recorded distinctly from pending; new declaration
     # clears the review outcome.
-    assert '"status": "approved" if body.verified else "rejected"' \
-        in SERVER
+    assert '"status": "rejected", "by": user["id"]' in SERVER
     assert SERVER.count('"licence_review": None') >= 2
 
 

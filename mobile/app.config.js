@@ -53,6 +53,37 @@ function crashDsn(env = process.env) {
   return /^https:\/\/[0-9a-f]{16,}@[a-z0-9.-]+\/\d+$/i.test(raw) ? raw : "";
 }
 
+// Placeholder hosts (example.com and subdomains, e.g. a copied
+// .env.example value like your-backend.example.com) must never bake
+// into a build as a backend or store URL: the app would ship pointing
+// at a domain that serves nothing. Such values are dropped to the
+// honest fallback (real default backend / empty store URL).
+function isPlaceholderUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return false;
+  try {
+    const host = new URL(raw.trim()).hostname.toLowerCase();
+    return host === "example.com" || host.endsWith(".example.com");
+  } catch {
+    return /(^|[/.@])example\.com(?::\d+)?(?:\/|$)/i.test(raw.trim());
+  }
+}
+function cleanUrl(raw, fallback = "") {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  return value && !isPlaceholderUrl(value) ? value : fallback;
+}
+function backendUrl(env = process.env) {
+  const raw = typeof env.EXPO_PUBLIC_BACKEND_URL === "string"
+    ? env.EXPO_PUBLIC_BACKEND_URL.trim() : "";
+  // Same retired-Render guard as mobile/src/api.js, plus placeholders:
+  // a stale/placeholder EXPO_PUBLIC_BACKEND_URL must not bake a dead
+  // backend into extra.backendUrl.
+  if (!raw || isPlaceholderUrl(raw)
+    || /\.onrender\.com(?::\d+)?(?:\/|$)/.test(raw)) {
+    return base.expo.extra.backendUrl;
+  }
+  return raw;
+}
+
 module.exports = ({ config }) => {
   const projectId = easProjectId();
   return {
@@ -93,27 +124,25 @@ module.exports = ({ config }) => {
       // project: push registration checks this and skips honestly.
       ...(projectId ? { eas: { projectId } } : { eas: {} }),
       crashReportingDsn: crashDsn(),
-      // Same retired-Render guard as mobile/src/api.js: a stale
-      // EXPO_PUBLIC_BACKEND_URL must not bake the old backend into
-      // extra.backendUrl; api.js then falls through to api.shaary.net.
-      backendUrl: /\.onrender\.com(?::\d+)?(?:\/|$)/.test(process.env.EXPO_PUBLIC_BACKEND_URL || "")
-        ? base.expo.extra.backendUrl
-        : process.env.EXPO_PUBLIC_BACKEND_URL || base.expo.extra.backendUrl,
-      appStoreUrl: process.env.EXPO_PUBLIC_APPSTORE_URL || "",
-      playStoreUrl: process.env.EXPO_PUBLIC_PLAYSTORE_URL || "",
-      appGalleryUrl: process.env.EXPO_PUBLIC_APPGALLERY_URL || "",
+      backendUrl: backendUrl(),
+      appStoreUrl: cleanUrl(process.env.EXPO_PUBLIC_APPSTORE_URL),
+      playStoreUrl: cleanUrl(process.env.EXPO_PUBLIC_PLAYSTORE_URL),
+      appGalleryUrl: cleanUrl(process.env.EXPO_PUBLIC_APPGALLERY_URL),
     },
   };
 };
 module.exports.easProjectId = easProjectId;
 module.exports.otaConfig = otaConfig;
 module.exports.crashDsn = crashDsn;
+module.exports.isPlaceholderUrl = isPlaceholderUrl;
+module.exports.cleanUrl = cleanUrl;
+module.exports.backendUrl = backendUrl;
 
 // Build-time variables (all optional; absent = feature honestly off):
 // EXPO_PUBLIC_EAS_PROJECT_ID  real EAS project UUID (owner: eas init)
 // EXPO_PUBLIC_OTA_ENABLED=1   only with projectId + expo-updates installed
 // EXPO_PUBLIC_SENTRY_DSN      real crash-reporting DSN (owner account)
 // EXPO_PUBLIC_SITE_URL        defaults to https://www.shaary.net
-// EXPO_PUBLIC_BACKEND_URL
+// EXPO_PUBLIC_BACKEND_URL     placeholder/retired hosts rejected
 // EXPO_PUBLIC_APPSTORE_URL / EXPO_PUBLIC_PLAYSTORE_URL /
 // EXPO_PUBLIC_APPGALLERY_URL  empty until the store listings are live

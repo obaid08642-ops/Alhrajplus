@@ -125,7 +125,7 @@ const fmtDate = (iso) => {
     try { return new Date(clean).toLocaleString(); } catch (_) { return ""; }
 };
 
-export default function TrustPage() {
+export default function TrustPage({ initialTab } = {}) {
     let user = null, loading = true, rawCountry = null, params = null, setParams = () => {};
     try { const auth = useAuth(); user = isObj(auth?.user) ? auth.user : null; loading = auth?.loading === true; } catch (_) {}
     rawCountry = useCountry()?.country;
@@ -134,8 +134,13 @@ export default function TrustPage() {
     [params, setParams] = useSearchParams();
     let rawTab = null;
     try { rawTab = params?.get("tab"); } catch (_) { rawTab = null; }
-    const tab = TABS.some(([k]) => k === rawTab) ? rawTab : "ratings";
+    // /trust-transparency alias passes initialTab so it opens the
+    // public transparency tab instead of duplicating /trust and
+    // bouncing guests to login (defect-hunt 2026-12-31).
+    const tab = TABS.some(([k]) => k === rawTab) ? rawTab
+        : TABS.some(([k]) => k === initialTab) ? initialTab : "ratings";
     const [data, setData] = useState(null);
+    const [loadError, setLoadError] = useState(false);
     const [myBadges, setMyBadges] = useState(null);
     const [deals, setDeals] = useState([]);
     const [busyId, setBusyId] = useState("");
@@ -158,6 +163,7 @@ export default function TrustPage() {
     const load = useCallback(() => {
         const seq = ++seqRef.current;
         setData(null);
+        setLoadError(false);
         const done = (value) => {
             if (seqRef.current === seq) setData(value);
         };
@@ -165,7 +171,7 @@ export default function TrustPage() {
             api.get("/trust/transparency", {
                 params: { country_code: activeCountry || undefined },
             }).then((res) => { let cleaned = null; try { cleaned = cleanTrustData(tab, res?.data); } catch (_) {} done(cleaned || emptyTrustData(tab)); })
-                .catch(() => done(emptyTrustData(tab)));
+                .catch(() => { if (seqRef.current === seq) setLoadError(true); done(emptyTrustData(tab)); });
             return;
         }
         if (!user) { done(emptyTrustData(tab)); return; }
@@ -176,7 +182,7 @@ export default function TrustPage() {
             "seller-offers": "/seller-offers/mine",
         }[tab];
         api.get(endpoint).then((res) => { let cleaned = null; try { cleaned = cleanTrustData(tab, res?.data); } catch (_) {} done(cleaned || emptyTrustData(tab)); })
-            .catch(() => done(emptyTrustData(tab)));
+            .catch(() => { if (seqRef.current === seq) setLoadError(true); done(emptyTrustData(tab)); });
         if (tab === "verification") {
             api.get("/trust/badges/me")
                 .then((res) => {
@@ -340,6 +346,17 @@ export default function TrustPage() {
                 ))}
             </div>
 
+            {loadError && (
+                <div role="alert" data-testid="trust-error"
+                    className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--danger)]/40 bg-[var(--surface)] p-4">
+                    <p className="flex-1 text-sm text-[var(--danger)]">{tr("تعذر تحميل البيانات")}</p>
+                    <button type="button" onClick={load} data-testid="trust-retry"
+                        className="rounded-xl px-4 py-2 text-sm font-black bg-[var(--primary)] text-[var(--primary-fg)]">
+                        {tr("إعادة المحاولة")}
+                    </button>
+                </div>
+            )}
+
             {data === null && tab !== "ratings" ? (
                 <p className="text-sm text-[var(--text-muted)]">
                     {tr("جارٍ التحميل...")}</p>
@@ -364,7 +381,7 @@ export default function TrustPage() {
                                             : tr("بانتظار تأكيد التسليم")}
                                         actions={<>
                                             {deal.delivery?.state !== "delivered" && (<>
-                                                <button className={btnPrimary}
+                                                <button type="button" className={btnPrimary}
                                                     disabled={busyId === deal.id}
                                                     onClick={() => mintPin(deal)}>
                                                     {tr("إنشاء رمز تسليم")}</button>
@@ -377,7 +394,7 @@ export default function TrustPage() {
                                                         placeholder="000000"
                                                         aria-label={tr("رمز التسليم")}
                                                         className="w-28 bg-[var(--surface-elevated)] rounded-xl px-3 py-2 border border-[var(--border)] text-[var(--text)]" />
-                                                    <button className={btn}
+                                                    <button type="button" className={btn}
                                                         disabled={busyId === deal.id
                                                             || !/^\d{6}$/.test(safeStr(pinInputs[deal.id], 6).trim())}
                                                         onClick={() => confirmDelivery(deal)}>
@@ -411,7 +428,7 @@ export default function TrustPage() {
                                         <Card key={item.deal_id}
                                             title={item.listing_title}
                                             actions={
-                                                <button className={btnPrimary}
+                                                <button type="button" className={btnPrimary}
                                                     disabled={busyId === item.deal_id || !form.stars}
                                                     onClick={() => submitRating(item)}>
                                                     {tr("إرسال التقييم المخفي")}</button>
@@ -530,7 +547,7 @@ export default function TrustPage() {
                                 actions={!event.excluded_by_appeal
                                     && event.appeal_status !== "pending"
                                     && event.weight < 0 ? (
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === event.key}
                                         onClick={() => appealEvent(event)}>
                                         {tr("اعتراض على هذا الحدث")}</button>
@@ -626,7 +643,7 @@ export default function TrustPage() {
                                     (f) => ({ ...(isObj(f) ? f : {}), expires_at: safeDateOnly(e.target.value) }))}
                                 className={inputCls} />
                         </label>
-                        <button className={btnPrimary}
+                        <button type="submit" className={btnPrimary}
                             disabled={busyId === "licence"}>
                             {tr("تسجيل الترخيص كمُعلن")}</button>
                         <button type="button" disabled={busyId === "licence"}
@@ -639,9 +656,15 @@ export default function TrustPage() {
 
             {tab === "seller-offers" && data && (
                 <div className="space-y-3">
-                    {(data.items || []).length === 0 ? (
-                        <p className="text-sm text-[var(--text-muted)]">
-                            {tr("لا عروض خاصة من بائعين بعد — تصلك عندما يرسل بائع عرضًا للمهتمين بإعلانه")}</p>
+                    {(data.items || []).length === 0 && !loadError ? (
+                        <div className="space-y-3" data-testid="trust-offers-empty">
+                            <p className="text-sm text-[var(--text-muted)]">
+                                {tr("لا عروض خاصة من بائعين بعد — تصلك عندما يرسل بائع عرضًا للمهتمين بإعلانه")}</p>
+                            <Link to="/search" data-testid="trust-offers-empty-cta"
+                                className="inline-block rounded-xl px-4 py-2 text-sm font-black bg-[var(--primary)] text-[var(--primary-fg)]">
+                                {tr("استكشف الإعلانات")}
+                            </Link>
+                        </div>
                     ) : data.items.map((item) => (
                         <Card key={item.id} title={item.listing_title}
                             status={tr(labelOf(
@@ -653,14 +676,22 @@ export default function TrustPage() {
                                     {tr("عرض الإعلان")}</Link>
                                 {item.status === "pending"
                                     && item.role === "buyer" && (<>
-                                    <button className={btnPrimary}
+                                    <button type="button" className={btnPrimary}
                                         disabled={busyId === item.id}
-                                        onClick={() => act(item.id, () => api.post(
-                                            `/seller-offers/${item.id}/respond`,
-                                            { action: "accept" }),
-                                            "قُبل العرض — اتفقا على التسليم والدفع خارج المنصة")}>
+                                        onClick={async () => {
+                                            // P4: confirm before accepting.
+                                            const summaryText = `${tr("قبول هذا العرض؟")}\n`
+                                                + `${item.listing_title || ""}\n`
+                                                + `${Number(item.amount).toLocaleString()} ${item.currency_code || ""}\n`
+                                                + `${tr("سيُحجز الإعلان مؤقتًا وتُفتح محادثة مع الطرف الآخر — الدفع خارج المنصة")}`;
+                                            if (!await confirmDialog(summaryText)) return;
+                                            act(item.id, () => api.post(
+                                                `/seller-offers/${item.id}/respond`,
+                                                { action: "accept" }),
+                                                "قُبل العرض — اتفقا على التسليم والدفع خارج المنصة");
+                                        }}>
                                         {tr("قبول العرض")}</button>
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(
                                             `/seller-offers/${item.id}/respond`,
@@ -669,7 +700,7 @@ export default function TrustPage() {
                                 </>)}
                                 {item.status === "pending"
                                     && item.role === "seller" && (
-                                    <button className={btn}
+                                    <button type="button" className={btn}
                                         disabled={busyId === item.id}
                                         onClick={() => act(item.id, () => api.post(
                                             `/seller-offers/${item.id}/respond`,

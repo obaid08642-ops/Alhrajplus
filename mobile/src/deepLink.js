@@ -36,7 +36,7 @@ export const SUPPORTED_COUNTRIES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 // survived a country prefix; /eg/deals etc. opened nothing.
 export const DEEP_LINK_SECTIONS = [
   "listing", "category", "city", "verify-email", "market", "model", "jobs",
-  "seller", "company", "deals", "post", "login", "register",
+  "seller", "store", "company", "deals", "post", "login", "register",
   "forgot-password", "reset-password", "search", "map",
   "notifications", "auctions", "reels", "chat", "chat-thread",
   "profile", "categories", "guides", "compare", "trust",
@@ -46,7 +46,7 @@ export const DEEP_LINK_SECTIONS = [
   "verify-seller", "offers", "buy-requests", "support", "my-cars",
   "my-applications", "car-report", "market-report", "settings",
   "price-alerts", "saved-searches", "following", "phone-verification", "coins",
-  "calls", "ai", "page",
+  "calls", "ai", "page", "deal-receipt",
 ];
 
 const REF_RE = /^[^\s/?#<>"'`:\\]{1,128}$/;
@@ -155,17 +155,53 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
     return { ok: true, screen: "BuyRequests", country,
       params: { ...(refOk(request) ? { request } : {}), country } };
   }
+  // shaary://chat/{convoId} (legacy backend/notification form):
+  // open that exact thread. Bare chat (tab) stays with the linking
+  // config's ChatTab matcher.
+  if (kind === "chat" && segments.length === 2 && refOk(a)) {
+    const callId = url.searchParams.get("call_id") || "";
+    const to = url.searchParams.get("to") || "";
+    return { ok: true, screen: "Chat", country,
+      params: { convo: a, country,
+        ...(refOk(to) ? { to } : {}),
+        ...(refOk(callId) ? { call_id: callId } : {}),
+        ...(url.searchParams.get("video") === "1" ? { video: true } : {}) } };
+  }
+  // shaary://deal-receipt/{id}?code={code} (QR payload): deal-tools
+  // tab with receipt + code prefilled; confirming stays manual.
+  if (kind === "deal-receipt" && segments.length === 2 && refOk(a)) {
+    const code = url.searchParams.get("code") || "";
+    return { ok: true, screen: "Adjacent", country,
+      params: { tab: "dealtools", dealReceiptId: a, country,
+        ...(refOk(code) ? { dealReceiptCode: code } : {}) } };
+  }
   if (kind === "listing" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "ListingDetail", params: { id: a, country }, country };
   }
   if (kind === "category" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "CategoryListings", params: { categoryKey: a, country }, country };
   }
+  // Journey merge (2026-12-31): alias route names CitySearch /
+  // CityCategory / Storefront / TrustTransparency / Terms / Privacy /
+  // About / Contact / Safety were removed from the navigator; every
+  // URL below lands on the one canonical screen with the same params
+  // the alias used to receive (Search reads slug, CategoryListings
+  // reads slug+categoryKey, SellerProfile reads storeSlug,
+  // StaticPage reads slug).
   if (kind === "city" && segments.length === 2 && refOk(a)) {
-    return { ok: true, screen: "CitySearch", params: { slug: a, country }, country };
+    return { ok: true, screen: "Search", params: { slug: a, country }, country };
   }
   if (kind === "city" && segments.length === 3 && refOk(a) && refOk(b)) {
-    return { ok: true, screen: "CityCategory", params: { slug: a, categoryKey: b, country }, country };
+    return { ok: true, screen: "CategoryListings", params: { slug: a, categoryKey: b, country }, country };
+  }
+  if (kind === "store" && segments.length === 2 && refOk(a)) {
+    return { ok: true, screen: "SellerProfile", params: { storeSlug: a, country }, country };
+  }
+  if (kind === "trust-transparency" && segments.length === 1) {
+    return { ok: true, screen: "Trust", params: { tab: "transparency", country }, country };
+  }
+  if (["terms", "privacy", "about", "contact", "safety"].includes(kind) && segments.length === 1) {
+    return { ok: true, screen: "StaticPage", params: { slug: kind, country }, country };
   }
   return { ok: false, reason: "unknown_path" };
 }

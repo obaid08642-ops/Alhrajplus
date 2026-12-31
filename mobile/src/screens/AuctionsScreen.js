@@ -1,11 +1,12 @@
 // AuctionsScreen — mirrors web /app/frontend/src/pages/AuctionsPage.js
 import { useEffect, useState, useCallback, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
+import { bidSummary, confirmWith } from "../bidGuard";
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Image, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Plus, WifiOff, BadgeCheck } from "lucide-react-native";
-import api from "../api";
+import api, { formatApiError } from "../api";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
@@ -441,6 +442,15 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
       showFeedback(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${numberTextOf(minRequired)} (${t("زيادة لا تقل عن")} ${numberTextOf(minIncrement)})`);
       return;
     }
+    // P4: summary confirmation + >=10x extra-zero guard.
+    const summary = bidSummary({ amount: val, current: currentAmount, starting: startAmount, minRequired });
+    const summaryText = `${t("المزايدة على")} ${title}\n`
+      + `${t("مبلغ المزايدة")}: ${numberTextOf(val)} ${currency}\n`
+      + `${hasTop ? t("أعلى مزايدة") : t("السعر الابتدائي")}: ${numberTextOf(currentAmount)} ${currency}`;
+    if (!await confirmWith(showFeedback, t, t("أكد المزايدة"), summaryText, t("أكد المزايدة"))) return;
+    if (summary.tenfold && !await confirmWith(showFeedback, t, t("تنبيه"),
+      `${t("تنبيه: مبلغك عشرة أضعاف السعر الحالي أو أكثر — تحقق من صفر زائد")}\n${t("مبلغ المزايدة")}: ${numberTextOf(val)} ${currency}`,
+      t("أكد المزايدة"))) return;
     busyRef.current = true;
     if (aliveRef.current) setBusy(true);
     try {

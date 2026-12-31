@@ -55,6 +55,10 @@ import {
 // Grouped spec sections sit below the description: lazy-load the
 // renderer so the gallery/title/price/quick-facts path stays lean.
 const ListingSpecs = lazy(() => import("@/components/ListingSpecs"));
+// Price history fetches its own endpoint and hides itself unless the
+// listing has >= 2 recorded prices; lazy so it never weighs the
+// gallery/title/price path.
+const PriceHistoryPanel = lazy(() => import("@/components/listings/PriceHistoryPanel"));
 import CarFileTrustBlock from "@/components/CarFileTrustBlock";
 import TradeInPanel from "@/components/TradeInPanel";
 import PriceDisplay, { resolvePriceDisplay as rawResolvePriceDisplay, priceActionsAllowed as rawPriceActionsAllowed } from "@/components/listings/PriceDisplay";
@@ -135,9 +139,10 @@ function getAnalyticsIds() { try { return safePrimitives(rawGetAnalyticsIds()); 
 async function confirmDialog(msg) { try { return (await rawConfirmDialog(safeStr(msg, 1000))) === true; } catch (_) { return false; } }
 async function choiceDialog(msg, choices) { try { const r = await rawChoiceDialog(safeStr(msg, 1000), choices); return typeof r === "string" ? r : null; } catch (_) { return null; } }
 async function promptDialog(msg, initial) { try { const r = await rawPromptDialog(safeStr(msg, 1000), safeStr(initial, 200)); return typeof r === "string" ? safeStr(r, 1000) : null; } catch (_) { return null; } }
-const GUEST_ACTIONS = ["reveal_number","contact","comment","publish","offer","report","favorite","follow","watch","bid","apply","viewing"];
-function guestGate(action, user, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; const cleanCtx = { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId) }; let r = {}; try { const v = rawGuestGate(act, cleanUser(user), cleanCtx); if (isObj(v)) r = v; } catch (_) {} const fallback = cleanCtx.listingId ? `/listing/${cleanCtx.listingId}` : "/"; const target = safeInternalPath(r.returnTo); return { requiresAuth: r.requiresAuth === true || !user, returnTo: target && (target.startsWith("/listing/") || target.startsWith("/chat")) ? target : fallback }; }
-function stashPendingAction(storage, action, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; try { rawStashPendingAction(storage, act, { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId) }); } catch (_) {} }
+const GUEST_ACTIONS = ["reveal_number","contact","comment","publish","offer","report","favorite","follow","watch","bid","apply","viewing","reserve","bundle","rental"];
+const cleanResumeAmount = (v) => (typeof v === "string" && /^\d{1,13}(\.\d{1,2})?$/.test(v.trim()) ? v.trim() : "");
+function guestGate(action, user, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; const cleanCtx = { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId), amount: cleanResumeAmount(ctx && ctx.amount) || undefined }; let r = {}; try { const v = rawGuestGate(act, cleanUser(user), cleanCtx); if (isObj(v)) r = v; } catch (_) {} const fallback = cleanCtx.listingId ? `/listing/${cleanCtx.listingId}` : "/"; const target = safeInternalPath(r.returnTo); return { requiresAuth: r.requiresAuth === true || !user, returnTo: target && (target.startsWith("/listing/") || target.startsWith("/chat")) ? target : fallback }; }
+function stashPendingAction(storage, action, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; try { rawStashPendingAction(storage, act, { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId), amount: cleanResumeAmount(ctx && ctx.amount) || undefined }); } catch (_) {} }
 function cleanComment(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.user_id = safeId(raw.user_id) || safeId(isObj(raw.author) ? raw.author.id : null); } catch (_) { out.user_id = null; } try { out.parent_id = safeId(raw.parent_id); } catch (_) { out.parent_id = null; } try { out.text = safeStr(raw.text, 2000); } catch (_) { out.text = ""; } try { out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { out.client_comment_id = safeStr(raw.client_comment_id, 128); } catch (_) { out.client_comment_id = ""; } try { const a = isObj(raw.author) ? raw.author : {}; out.author = { id: safeId(a.id), name: safeStr(a.name, 200), verified: a.verified === true }; } catch (_) { out.author = { id: null, name: "", verified: false }; } return out; }
 function cleanComments(raw) { return cleanList(raw, cleanComment, 500); }
 function cleanNeighbors(raw) { if (!isObj(raw)) return null; const one = (v) => { const l = cleanListing(v); return l ? { id: l.id, slug: l.slug } : null; }; try { return { previous: one(raw.previous), next: one(raw.next) }; } catch (_) { return null; } }
@@ -331,9 +336,10 @@ export default function ListingDetail() {
     // Guest return-to-action: stash the gated action (OAuth path) and
     // carry its resume target in ?returnTo= (password path), so after
     // sign-in the original action resumes instead of just the page.
-    const goLoginForAction = (action) => {
+    const goLoginForAction = (action, extra = {}) => {
         const act = GUEST_ACTIONS.includes(action) ? action : "contact";
-        const ctx = { listingId: safeIdParam, sellerId: listing ? listing.user_id : null };
+        const ctx = { listingId: safeIdParam, sellerId: listing ? listing.user_id : null,
+            amount: cleanResumeAmount(extra && extra.amount) || undefined };
         try { stashPendingAction(typeof window !== "undefined" ? window.localStorage : null, act, ctx); } catch (_) {}
         const target = guestGate(act, null, ctx).returnTo;
         return nav(`/login?returnTo=${encodeURIComponent(target)}`);
@@ -341,7 +347,7 @@ export default function ListingDetail() {
     useEffect(() => {
         if (!user || !listing) return;
         const resume = new URLSearchParams(location.search).get("resume");
-        if (!["reveal_number","contact","comment","offer","report","favorite","follow","watch","bid","apply","viewing"].includes(resume)) return;
+        if (!["reveal_number","contact","comment","offer","report","favorite","follow","watch","bid","apply","viewing","reserve","bundle","rental"].includes(resume)) return;
         const resumeKey = `${listing.id}:${resume}`;
         if (resumeDoneRef.current === resumeKey) return;
         resumeDoneRef.current = resumeKey;
@@ -713,6 +719,12 @@ export default function ListingDetail() {
         offer: () => { setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); },
         report: () => { setReportMessage(""); setShowReport(true); },
         viewing: () => setShowViewing(true),
+        // Reserve/bundle/rental modals live in AdjacentBits; resume
+        // replays the exact button the guest tapped (single seller
+        // block render, so the testid is unique on the page).
+        reserve: () => { const el = document.querySelector('[data-testid="reserve-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
+        bundle: () => { const el = document.querySelector('[data-testid="bundle-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
+        rental: () => { const el = document.querySelector('[data-testid="rental-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
         apply: () => setShowApply(true),
         bid: () => { try { document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" }); const el = document.querySelector('[data-testid="auction-bid-amount"]'); if (el) setTimeout(() => { try { el.focus(); } catch (_) {} }, 450); } catch (_) {} },
         favorite: async () => { try { const { data } = await api.get(`/favorites/${listing.id}/check`); if (isObj(data) && data.favorited === true) { setFav(true); return; } } catch (_) {} toggleFav(); },
@@ -793,7 +805,7 @@ export default function ListingDetail() {
                     <SellerResponseTimeLine data={sellerResponseTime} />
                 </div>
                 {!isOwner && user && (
-                    <button data-testid={`follow-seller-btn-${variant}`} onClick={toggleFollow} className={`shrink-0 text-xs font-arabic font-bold px-4 min-h-11 rounded-full transition-all ${following ? "bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border)]" : "bg-[var(--primary)] text-[var(--primary-fg)] hover:bg-[var(--primary-hover)]"}`}>
+                    <button type="button" data-testid={`follow-seller-btn-${variant}`} onClick={toggleFollow} className={`shrink-0 text-xs font-arabic font-bold px-4 min-h-11 rounded-full transition-all ${following ? "bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border)]" : "bg-[var(--primary)] text-[var(--primary-fg)] hover:bg-[var(--primary-hover)]"}`}>
                         {following ? tr("متابَع") : tr("متابعة")}
                     </button>
                 )}
@@ -814,7 +826,7 @@ export default function ListingDetail() {
                             <Phone className="w-4 h-4" /> {showPhone === true && phone ? normalizePhone(phone, phoneCc) : tr("اتصال مباشر")}
                         </button>
                         {!showPhone && (
-                            <button data-testid={variant === "desktop" ? "show-phone-btn" : "show-phone-btn-mobile"} onClick={() => revealPhone()} disabled={revealBusy === true} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
+                            <button type="button" data-testid={variant === "desktop" ? "show-phone-btn" : "show-phone-btn-mobile"} onClick={() => revealPhone()} disabled={revealBusy === true} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
                                 <Eye className="w-3.5 h-3.5" /> {tr("إظهار رقم الجوال")}
                             </button>
                         )}
@@ -827,32 +839,32 @@ export default function ListingDetail() {
                     </>
                 )}
                 {!isOwner && canPriceActions && modeOf(listing) === "standard" && !isReserved(listing) && (
-                    <button data-testid={`make-offer-btn-${variant}`} onClick={() => { if (!user) return goLoginForAction("offer"); setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); }} className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
+                    <button type="button" data-testid={`make-offer-btn-${variant}`} onClick={() => { if (!user) return goLoginForAction("offer"); setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); }} className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
                         <Tag className="w-4 h-4" /> {tr("قدم عرض سعر")}
                     </button>
                 )}
-                <button data-testid={variant === "desktop" ? "chat-with-seller-btn" : "chat-with-seller-btn-mobile"} onClick={startChat} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
+                <button type="button" data-testid={variant === "desktop" ? "chat-with-seller-btn" : "chat-with-seller-btn-mobile"} onClick={startChat} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
                     <MessageCircle className="w-4 h-4" /> {isSeekerListing(listing) ? tr("تواصل") : isJobListing(listing) ? tr("تواصل مع جهة التوظيف") : t("chat_inapp")}
                 </button>
                 {!isOwner && !isJobListing(listing) && (
-                    <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return goLoginForAction("viewing"); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
+                    <button type="button" data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return goLoginForAction("viewing"); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
                         <CalendarClock className="w-4 h-4 text-[var(--primary-text)]" /> {tr("اقترح موعد معاينة")}
                     </button>
                 )}
                 {!isOwner && modeOf(listing) === "standard" && !isAuction && listing.status === "active" && !isReserved(listing) && !isJobListing(listing) && (
-                    <ReserveAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
+                    <ReserveAction listing={listing} user={user} onLogin={() => goLoginForAction("reserve")} />
                 )}
                 {!isOwner && modeOf(listing) === "standard" && listing.status === "active" && (
-                    <BundleAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
+                    <BundleAction listing={listing} user={user} onLogin={() => goLoginForAction("bundle")} />
                 )}
                 {!isOwner && modeOf(listing) === "rental" && listing.status === "active" && (
-                    <RentalAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
+                    <RentalAction listing={listing} user={user} onLogin={() => goLoginForAction("rental")} />
                 )}
                 {modeOf(listing) === "standard" && ["active", "paused", "sold"].includes(listing.status) && (
                     <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
                 )}
                 {!isOwner && (
-                    <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { goLoginForAction("report"); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--danger)]/10 dark:hover:bg-[var(--danger)]/20 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
+                    <button type="button" data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { goLoginForAction("report"); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--danger)]/10 dark:hover:bg-[var(--danger)]/20 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
                         <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
                     </button>
                 )}
@@ -882,14 +894,14 @@ export default function ListingDetail() {
                     <span className="text-xs font-arabic font-bold text-[var(--text)] me-auto flex items-center gap-1">
                         <Sparkles className="w-3.5 h-3.5 text-[var(--primary-text)]" /> {tr("هذا إعلانك — تحكم به")}
                     </span>
-                    <button data-testid="edit-listing-btn" onClick={handleEdit} className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button type="button" data-testid="edit-listing-btn" onClick={handleEdit} className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <Edit3 className="w-3 h-3" /> {tr("تعديل")}
                     </button>
-                    <button data-testid="republish-btn" onClick={handleRepublish} className="bg-[var(--success)] hover:opacity-90 text-[var(--on-success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button type="button" data-testid="republish-btn" onClick={handleRepublish} className="bg-[var(--success)] hover:opacity-90 text-[var(--on-success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <RefreshCw className="w-3 h-3" /> {tr("تجديد النشر")}
                     </button>
                     {listing.status === "active" && (
-                        <button data-testid="upgrade-listing-detail-btn" onClick={() => setShowUpgrade(true)} className="bg-[var(--warning)] hover:bg-[var(--warning)] text-[var(--on-warning)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                        <button type="button" data-testid="upgrade-listing-detail-btn" onClick={() => setShowUpgrade(true)} className="bg-[var(--warning)] hover:bg-[var(--warning)] text-[var(--on-warning)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                             <Sparkles className="w-3 h-3" /> {featuredState(listing).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}
                         </button>
                     )}
@@ -897,23 +909,23 @@ export default function ListingDetail() {
                         <span data-testid="listing-featured-until" className="bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic">{coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString(lang === "ar" ? "ar-SA" : "en-US", { dateStyle: "medium", timeStyle: "short" }) })}</span>
                     )}
                     <span data-testid="free-fair-exposure" className="bg-[var(--success)]/15 text-[var(--success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3 h-3" />{tr("ظهور مجاني عادل — الترتيب بالصلة والحداثة")}</span>
-                    <button data-testid="pause-resume-btn" onClick={handlePauseToggle} className={`${listing.status === "paused" ? "bg-[var(--success)] text-[var(--on-success)]" : "bg-[var(--warning)]/15 text-[var(--warning)] hover:bg-[var(--warning)]/25"} rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1`}>
+                    <button type="button" data-testid="pause-resume-btn" onClick={handlePauseToggle} className={`${listing.status === "paused" ? "bg-[var(--success)] text-[var(--on-success)]" : "bg-[var(--warning)]/15 text-[var(--warning)] hover:bg-[var(--warning)]/25"} rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1`}>
                         {listing.status === "paused" ? <><Play className="w-3 h-3" /> {tr("استئناف")}</> : <><Pause className="w-3 h-3" /> {tr("إيقاف مؤقت")}</>}
                     </button>
                     {!isJobListing(listing) && (
-                    <button data-testid="mark-sold-btn" onClick={handleMarkSold} className="bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button type="button" data-testid="mark-sold-btn" onClick={handleMarkSold} className="bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3" /> {tr("تم البيع")}
                     </button>
                     )}
                     <PossessionAction listing={listing} />
                     <OfferToInterestedAction listing={listing} />
-                    <button data-testid="archive-listing-btn" onClick={handleArchiveToggle} className="bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button type="button" data-testid="archive-listing-btn" onClick={handleArchiveToggle} className="bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         {listing.status === "archived" || listing.is_archived === true ? tr("استعادة من الأرشيف") : tr("أرشفة")}
                     </button>
-                    <button data-testid="copy-listing-btn" onClick={handleCopy} className="bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button type="button" data-testid="copy-listing-btn" onClick={handleCopy} className="bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         {tr("نسخ الإعلان")}
                     </button>
-                    <button data-testid="delete-listing-btn" onClick={handleDelete} className="bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button type="button" data-testid="delete-listing-btn" onClick={handleDelete} className="bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <Trash2 className="w-3 h-3" /> {tr("حذف")}
                     </button>
                 </div>
@@ -964,13 +976,13 @@ export default function ListingDetail() {
                                 {listing.category ? <Link data-testid="listing-category-link" to={`/category/${encodeURIComponent(listing.category)}${listing.country_code ? `?country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="bg-[var(--media-overlay)] text-[var(--on-media)] text-xs px-2 py-1 rounded-full font-arabic backdrop-blur hover:bg-[var(--media-overlay)]">{pickName(cat) || listing.category}</Link> : <span className="bg-[var(--media-overlay)] text-[var(--on-media)] text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{pickName(cat)}</span>}
                             </div>
                             {images.length > 0 && (
-                                <button data-testid="open-viewer-btn" onClick={(e) => { e.stopPropagation(); setShowViewer(true); }} className="absolute top-3 end-3 bg-[var(--media-overlay)] text-[var(--on-media)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur hover:bg-[var(--media-overlay)]">
+                                <button type="button" data-testid="open-viewer-btn" onClick={(e) => { e.stopPropagation(); setShowViewer(true); }} className="absolute top-3 end-3 bg-[var(--media-overlay)] text-[var(--on-media)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur hover:bg-[var(--media-overlay)]">
                                     <Maximize2 className="w-3 h-3" /> {tr("عرض كامل")}
                                 </button>
                             )}
                             {/* Show the real 3D viewer only when the listing has a GLB/GLTF URL. */}
                             {listing.custom_fields.model_3d_url && (
-                                <button data-testid="open-model3d-btn" onClick={(e) => { e.stopPropagation(); setShow3D(true); }} className="absolute top-3 start-3 bg-[var(--primary)] text-[var(--on-primary)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur shadow-lg"><Box className="w-3.5 h-3.5" /> {tr("عرض 3D")}</button>
+                                <button type="button" data-testid="open-model3d-btn" onClick={(e) => { e.stopPropagation(); setShow3D(true); }} className="absolute top-3 start-3 bg-[var(--primary)] text-[var(--on-primary)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur shadow-lg"><Box className="w-3.5 h-3.5" /> {tr("عرض 3D")}</button>
                             )}
                             {images.length > 0 && <div data-testid="listing-image-counter" className="absolute bottom-3 end-3 bg-[var(--media-overlay)] text-[var(--on-media)] text-[13px] px-3 py-1 rounded-full font-arabic backdrop-blur">{safeActiveImg + 1} / {images.length}</div>}
                             {images.length > 1 && (<>
@@ -981,7 +993,7 @@ export default function ListingDetail() {
                         {images.length > 1 && (
                             <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar">
                                 {images.map((img, i) => (
-                                    <button key={i} data-testid={`img-thumb-${i}`} onClick={() => setActiveImg(i)} className={`shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 ${safeActiveImg === i ? "border-[var(--primary)]" : "border-transparent"}`}>
+                                    <button type="button" key={i} data-testid={`img-thumb-${i}`} aria-label={`${tr("صورة")} ${i + 1} / ${images.length}`} aria-current={safeActiveImg === i ? "true" : undefined} onClick={() => setActiveImg(i)} className={`shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 ${safeActiveImg === i ? "border-[var(--primary)]" : "border-transparent"}`}>
                                         <img src={optimizeImage(img, { w: 160 })} alt={listing.title || ""} loading="lazy" decoding="async" width={64} height={64} className="w-full h-full object-cover" />
                                     </button>
                                 ))}
@@ -997,14 +1009,14 @@ export default function ListingDetail() {
                         <div className="flex items-start justify-between gap-3 mb-3">
                             <h1 className="font-heading font-bold text-[24px] leading-snug text-[var(--text)] flex-1">{listing.title}</h1>
                             <div className="flex items-center gap-2 shrink-0">
-                            <button data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`min-w-11 min-h-11 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-[var(--danger)]/10 text-[var(--notify)]" : "bg-[var(--surface-sunken)] text-[var(--text-muted)]"}`} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
+                            <button type="button" data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`min-w-11 min-h-11 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-[var(--danger)]/10 text-[var(--notify)]" : "bg-[var(--surface-sunken)] text-[var(--text-muted)]"}`} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
                             <button type="button" data-testid="compare-btn" aria-pressed={compareList.includes(listing.id)}
                                 onClick={() => setCompareList(toggleCompareId(listing.id).ids)}
                                 className={`min-h-11 px-3 rounded-full flex items-center gap-1 text-[13px] font-arabic font-bold transition-colors ${compareList.includes(listing.id) ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}
                                 aria-label={tr("أضف للمقارنة")} title={tr("أضف للمقارنة")}>
                                 <Scale className="w-4 h-4" />{compareList.length}/4
                             </button>
-                            <button data-testid="share-btn" onClick={async () => {
+                            <button type="button" data-testid="share-btn" onClick={async () => {
                                 if (!claimAction("share")) return;
                                 const origin = typeof window !== "undefined" && window.location ? safeUrl(window.location.origin) : "";
                                 // S17 canonical share URL: /{cc}/listings/{slug}
@@ -1077,13 +1089,15 @@ export default function ListingDetail() {
 
                     {/* Auction inside the page (4D-4): bid without leaving */}
                     {isAuction && (
-                        <AuctionPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => goLoginForAction("bid")} />
+                        <AuctionPanel listing={listing} user={user} isOwner={isOwner}
+                            initialAmount={cleanResumeAmount(new URLSearchParams(location.search).get("amount"))}
+                            onLogin={(amount, action) => goLoginForAction(action || "bid", { amount })} />
                     )}
                     {isOwner && !isAuction && listing.status === "active" && !isJobListing(listing) && (
                         <CreateAuctionPanel listing={listing} />
                     )}
                     {isAuction && (
-                        <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => goLoginForAction("bid")} />
+                        <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={(amount, action) => goLoginForAction(action || "bid", { amount })} />
                     )}
                 </div>
 
@@ -1104,11 +1118,19 @@ export default function ListingDetail() {
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3">{tr("الوصف")}</h2>
                             <p className={`text-sm sm:text-base text-[var(--text)] font-arabic-body whitespace-pre-wrap leading-relaxed ${!descExpanded && listing.description.length > 420 ? "line-clamp-4" : ""}`}>{listing.description}</p>
                             {listing.description.length > 420 && (
-                                <button data-testid="description-toggle" onClick={() => setDescExpanded((v) => !v)} className="mt-2 text-sm font-arabic font-bold text-[var(--primary-text)] hover:underline">
+                                <button type="button" data-testid="description-toggle" onClick={() => setDescExpanded((v) => !v)} className="mt-2 text-sm font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                     {descExpanded ? tr("عرض أقل") : tr("عرض المزيد")}
                                 </button>
                             )}
                         </div>
+                    )}
+
+                    {/* Price history: self-hiding unless >= 2 recorded
+                        prices; jobs carry salary, not a price series. */}
+                    {!isJobListing(listing) && (
+                        <Suspense fallback={null}>
+                            <PriceHistoryPanel listingId={listing.id} />
+                        </Suspense>
                     )}
 
                     {isJobListing(listing) && (
@@ -1215,13 +1237,13 @@ export default function ListingDetail() {
                     {/* Public comments */}
                     <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]">
                         <div className="flex items-center justify-between mb-4"><h2 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("التعليقات")}</h2><span className="text-xs text-[var(--text-muted)] font-latin">{Number.isInteger(commentsTotal) ? commentsTotal : comments.length}</span></div>
-                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{safeReplyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {safeReplyTo.author.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary-text)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={safeCommentText} onChange={(e) => setCommentText(safeStr(e.target.value, 1000))} maxLength={1000} placeholder={safeReplyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy === true || !safeCommentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy === true ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{safeStr(commentError, 300) && <div className="mb-3 text-xs text-[var(--danger)] font-arabic-body flex justify-between gap-2"><span>{safeStr(commentError, 300)}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
+                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{safeReplyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {safeReplyTo.author.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary-text)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={safeCommentText} onChange={(e) => setCommentText(safeStr(e.target.value, 1000))} maxLength={1000} placeholder={safeReplyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button type="submit" data-testid="listing-comment-submit" disabled={commentBusy === true || !safeCommentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy === true ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{safeStr(commentError, 300) && <div className="mb-3 text-xs text-[var(--danger)] font-arabic-body flex justify-between gap-2"><span>{safeStr(commentError, 300)}</span><button type="button" onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button type="button" onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
                         {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.map((comment) => {
                             const parent = comment.parent_id ? comments.find((c) => c.id === comment.parent_id) : null;
                             return <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${comment.parent_id ? "ms-4 border-s-2 border-[var(--primary)]/30" : ""} ${safeId(new URLSearchParams(location.search).get("comment")) === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}>{comment.parent_id && <p className="text-[11px] text-[var(--text-muted)] font-arabic mb-1">{tr("رد على")} {parent ? (parent.author.name || tr("مستخدم")) : tr("تعليق سابق")}</p>}<CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} onModerate={moderateComment} /></div>;
                         })}</div>}
                         {Number.isInteger(commentsTotal) && comments.length < commentsTotal && (
-                            <button data-testid="comments-load-more" onClick={loadMoreComments} disabled={commentsBusy} className="mt-4 w-full rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm disabled:opacity-50">
+                            <button type="button" data-testid="comments-load-more" onClick={loadMoreComments} disabled={commentsBusy} className="mt-4 w-full rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm disabled:opacity-50">
                                 {commentsBusy ? tr("جارٍ التحميل...") : `${tr("تحميل المزيد من التعليقات")} (${comments.length}/${commentsTotal})`}
                             </button>
                         )}
@@ -1262,7 +1284,7 @@ export default function ListingDetail() {
                         <input aria-label={tr("قيمة العرض")} ref={offerAmountRef} required type="number" min="1" step="0.01" value={safeOfferAmount} onChange={(e) => setOfferAmount(strictPrice(e.target.value))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3" placeholder={listing.price ? String(listing.price) : "0"} />
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("رسالة اختيارية")}</label>
                         <textarea aria-label={tr("اكتب رسالة للبائع...")} rows={3} value={safeOfferMessage} onChange={(e) => setOfferMessage(safeStr(e.target.value, 1000))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-4" placeholder={tr("اكتب رسالة للبائع...")} />
-                        <button disabled={offerSaving === true} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60">{offerSaving === true ? tr("جارٍ الإرسال...") : tr("إرسال العرض")}</button>
+                        <button type="submit" disabled={offerSaving === true} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60">{offerSaving === true ? tr("جارٍ الإرسال...") : tr("إرسال العرض")}</button>
                     </form>
                 </div>
             )}
@@ -1276,7 +1298,7 @@ export default function ListingDetail() {
             {!isOwner && listing.seller && listing.seller.id && !keyboardOpen && (
                 <div data-testid="listing-sticky-cta" className="fixed inset-x-0 bottom-0 z-40 bg-[var(--surface)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-lg">
                     <div className="max-w-7xl mx-auto px-[14px] py-3 flex items-stretch gap-2" style={{ paddingBottom: "calc(var(--safe-bottom) + 12px)" }}>
-                        <button data-testid="listing-sticky-favorite-btn" onClick={toggleFav} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")} className={`shrink-0 w-12 rounded-full min-h-12 flex items-center justify-center border transition-colors ${fav ? "bg-[var(--danger)]/10 text-[var(--notify)] border-[var(--danger)]/40" : "bg-[var(--surface-sunken)] text-[var(--text-muted)] border-[var(--border)]"}`}>
+                        <button type="button" data-testid="listing-sticky-favorite-btn" onClick={toggleFav} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")} className={`shrink-0 w-12 rounded-full min-h-12 flex items-center justify-center border transition-colors ${fav ? "bg-[var(--danger)]/10 text-[var(--notify)] border-[var(--danger)]/40" : "bg-[var(--surface-sunken)] text-[var(--text-muted)] border-[var(--border)]"}`}>
                             <Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} />
                         </button>
                         {(hasPhone || phone) && !isAuction && (
@@ -1290,7 +1312,7 @@ export default function ListingDetail() {
                             </button>
                         )}
                         {isJobListing(listing) && !isSeekerListing(listing) ? (
-                            <button
+                            <button type="button"
                                 data-testid="listing-sticky-apply-btn"
                                 onClick={() => { if (!user) { goLoginForAction("apply"); return; } setShowApply(true); }}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
@@ -1298,7 +1320,7 @@ export default function ListingDetail() {
                                 <Send className="w-5 h-5" /> {tr("قدّم الآن")}
                             </button>
                         ) : isAuction ? (
-                            <button
+                            <button type="button"
                                 data-testid="listing-sticky-bid-btn"
                                 onClick={() => document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" })}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--accent)]/40 active:scale-[0.98] transition-all"
@@ -1306,7 +1328,7 @@ export default function ListingDetail() {
                                 <Gavel className="w-5 h-5" /> {tr("مزايدة الآن")}
                             </button>
                         ) : (
-                            <button
+                            <button type="button"
                                 data-testid="listing-sticky-contact-btn"
                                 onClick={startChat}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"

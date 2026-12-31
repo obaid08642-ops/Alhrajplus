@@ -237,9 +237,18 @@ def test_profile_country_switch_clears_stale_city_and_rejects_invalid_pair(monke
     monkeypatch.setattr(server, "db", fake_db)
     user = {"id": "u-profile", "country_code": "SA", "city": "الرياض"}
 
+    # S10/U-120: country_code is the BROWSE preference; it never
+    # rewrites the account country or wipes the stored city.
     switched = asyncio.run(server.update_me(server.MeUpdateIn(country_code="EG"), _Req(), user))
-    assert switched["country_code"] == "EG"
-    assert switched["city"] == ""
+    assert switched["country_code"] == "SA"
+    assert switched["browse_country_code"] == "EG"
+    assert switched["city"] == "الرياض"
+    # Moving the account needs the explicit confirmed transfer.
+    moved = asyncio.run(server.update_me(server.MeUpdateIn(
+        account_country_code="EG", confirm_country_transfer=True),
+        _Req(), user))
+    assert moved["country_code"] == "EG"
+    assert moved["city"] == ""
 
     with pytest.raises(HTTPException) as invalid_pair:
         asyncio.run(server.update_me(server.MeUpdateIn(country_code="SA", city="الإسكندرية"), _Req(), user))

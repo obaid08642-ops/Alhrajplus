@@ -33,6 +33,13 @@ export const GUEST_GATED_ACTIONS = Object.freeze([
     "bid",
     "apply",
     "viewing",
+    "search_alert",
+    // Journey-remaining: reserve/bundle/rental intent must survive
+    // sign-in exactly like offer/viewing — before this a guest was
+    // dropped back on the listing and had to find the button again.
+    "reserve",
+    "bundle",
+    "rental",
 ]);
 
 // Aliases used by existing screens map onto the canonical actions.
@@ -55,6 +62,14 @@ const ACTION_ALIASES = Object.freeze({
     place_bid: "bid",
     apply_job: "apply",
     propose_viewing: "viewing",
+    save_search: "search_alert",
+    search_save: "search_alert",
+    reserve_listing: "reserve",
+    request_reserve: "reserve",
+    bundle_offer: "bundle",
+    request_bundle: "bundle",
+    rental_request: "rental",
+    request_rental: "rental",
 });
 
 export const PENDING_ACTION_TTL_MS = 30 * 60 * 1000;
@@ -148,6 +163,41 @@ function cleanContextId(value) {
     }
     return null;
 }
+// A typed money amount (bid / price-watch target) carried across
+// sign-in so the guest resumes with their number, not a blank box.
+export function cleanPendingAmount(value) {
+    const raw = typeof value === "number" && Number.isFinite(value)
+        ? String(value)
+        : typeof value === "string" && value.length <= 32 ? value.trim() : "";
+    if (!/^\d{1,13}(\.\d{1,2})?$/.test(raw)) return null;
+    const n = Number(raw);
+    return n > 0 && n <= 1000000000000 ? raw : null;
+}
+function cleanContextText(value, cap) {
+    if (typeof value !== "string" || value.length > 1024) return null;
+    const text = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, cap);
+    return text || null;
+}
+// Search-alert context: query + headline filters, so sign-in returns
+// to that exact search instead of a blank one.
+function searchContextOf(ctx) {
+    const out = {};
+    const query = cleanContextText(field(ctx, "query") ?? field(ctx, "q"), 200);
+    if (query) out.query = query;
+    for (const key of ["category", "subcategory"]) {
+        const v = cleanContextId(field(ctx, key));
+        if (v) out[key] = v;
+    }
+    const city = cleanContextText(field(ctx, "city"), 120);
+    if (city) out.city = city;
+    for (const key of ["priceMin", "priceMax"]) {
+        const v = cleanPendingAmount(field(ctx, key));
+        if (v) out[key] = v;
+    }
+    const sort = field(ctx, "sort");
+    if (typeof sort === "string" && /^[a-z_]{1,32}$/.test(sort)) out.sort = sort;
+    return out;
+}
 // Context objects: records only, every read guarded.
 const ctxOf = (context) => (context && typeof context === "object"
     && !Array.isArray(context) ? context : {});
@@ -178,9 +228,24 @@ export function buildReturnTo(action, context = {}) {
         case "watch":
         case "bid":
         case "apply":
-        case "viewing": {
+        case "viewing":
+        case "reserve":
+        case "bundle":
+        case "rental": {
             const act = normalizeGuestAction(action);
-            return listingId ? `/listing/${listingId}?resume=${act}` : "/";
+            if (!listingId) return "/";
+            const amount = (act === "bid" || act === "watch")
+                ? cleanPendingAmount(field(ctx, "amount")) : null;
+            return `/listing/${listingId}?resume=${act}`
+                + (amount ? `&amount=${encodeURIComponent(amount)}` : "");
+        }
+        case "search_alert": {
+            const search = searchContextOf(ctx);
+            const params = new URLSearchParams({ resume: "search_alert" });
+            if (search.query) params.set("q", search.query);
+            if (search.category) params.set("category", search.category);
+            if (search.city) params.set("city", search.city);
+            return `/search?${params.toString()}`;
         }
         default: return "/";
     }
@@ -219,11 +284,14 @@ export function createPendingAction(action, context = {}, now = Date.now()) {
     const normalized = normalizeGuestAction(action);
     if (!normalized || !GUEST_GATED_ACTIONS.includes(normalized)) return null;
     const ctx = ctxOf(context);
+    const amount = cleanPendingAmount(field(ctx, "amount"));
     return {
         action: normalized,
         returnTo: buildReturnTo(normalized, ctx),
         listingId: cleanContextId(field(ctx, "listingId") ?? field(ctx, "listing_id")),
         sellerId: cleanContextId(field(ctx, "sellerId") ?? field(ctx, "seller_id")),
+        ...(amount ? { amount } : {}),
+        ...(normalized === "search_alert" ? searchContextOf(ctx) : {}),
         created_at: saneNow(now),
     };
 }
@@ -240,12 +308,15 @@ export function resolvePendingAction(pending, user, now = Date.now()) {
         && Number.isFinite(rawCreated) && rawCreated > 0 ? rawCreated : null;
     const at = saneNow(now);
     if (createdAt === null || at - createdAt > PENDING_ACTION_TTL_MS || createdAt > at) return null;
+    const amount = cleanPendingAmount(field(pending, "amount"));
     return {
         action: normalized,
         returnTo: sanitizeReturnTo(field(pending, "returnTo"))
             || buildReturnTo(normalized, pending),
         listingId: cleanContextId(field(pending, "listingId") ?? field(pending, "listing_id")),
         sellerId: cleanContextId(field(pending, "sellerId") ?? field(pending, "seller_id")),
+        ...(amount ? { amount } : {}),
+        ...(normalized === "search_alert" ? searchContextOf(pending) : {}),
     };
 }
 
@@ -257,7 +328,8 @@ export const PENDING_ACTION_KEY = "hp_pending_guest_action";
 // written by the stash side or an already-parsed object; anything else
 // (corrupt JSON, arrays, primitives) is null so resume fails closed.
 const PENDING_FIELDS = ["action", "returnTo", "listingId", "listing_id",
-    "sellerId", "seller_id", "created_at"];
+    "sellerId", "seller_id", "created_at", "amount", "query", "q",
+    "category", "subcategory", "city", "priceMin", "priceMax", "sort"];
 function pickPendingFields(obj) {
     // Only the known stash fields survive: an unbounded/hostile object
     // (thousands of keys, nested payloads) must not ride into resume.
@@ -305,10 +377,24 @@ export function pendingActionRoute(pending, user, now = Date.now()) {
             },
         };
     }
+    if (resolved.action === "search_alert") {
+        const { query, category, subcategory, city, priceMin, priceMax, sort } = resolved;
+        return { name: "Search", params: {
+            resume: "search_alert",
+            ...(query ? { q: query } : {}),
+            ...(category ? { category } : {}),
+            ...(subcategory ? { subcategory } : {}),
+            ...(city ? { city } : {}),
+            ...(priceMin ? { priceMin } : {}),
+            ...(priceMax ? { priceMax } : {}),
+            ...(sort ? { sort } : {}),
+        } };
+    }
     if (resolved.listingId) {
         return {
             name: "ListingDetail",
-            params: { id: resolved.listingId, resume: resolved.action },
+            params: { id: resolved.listingId, resume: resolved.action,
+                ...(resolved.amount ? { amount: resolved.amount } : {}) },
         };
     }
     if (resolved.action === "contact") return { name: "Main", params: { screen: "ChatTab" } };

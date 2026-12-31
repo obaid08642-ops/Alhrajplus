@@ -80,9 +80,12 @@ export function createScreenQueue(opts = {}) {
 
     // A throwing connectivity probe means "treat as offline": the message
     // is queued, never lost, and flush reports offline instead of rejecting.
-    function onlineNow() {
+    async function onlineNow() {
         if (typeof isOnline !== "function") return true;
-        try { return Boolean(isOnline()); } catch (_) { return false; }
+        // Await the probe: ChatScreen passes an async isOnline, and
+        // Boolean(Promise) is always true — an offline device was
+        // reported online and flush attempted live sends.
+        try { return Boolean(await isOnline()); } catch (_) { return false; }
     }
     // remaining: -1 means the queue size could not be read (storage error).
     async function safeSize() {
@@ -94,7 +97,7 @@ export function createScreenQueue(opts = {}) {
 
     async function flush() {
         if (flushing) return { sent: 0, remaining: await safeSize(), skipped: "busy" };
-        if (!onlineNow()) {
+        if (!(await onlineNow())) {
             return { sent: 0, remaining: await safeSize(), skipped: "offline" };
         }
         flushing = true;
@@ -157,7 +160,7 @@ export function createScreenQueue(opts = {}) {
             const prior = inflight.get(fields.client_message_id);
             if (prior) return prior;
             const attempt = (async () => {
-                if (onlineNow()) {
+                if (await onlineNow()) {
                     try {
                         const ok = await send({ ...fields });
                         if (ok) return { delivered: true, queued: false };

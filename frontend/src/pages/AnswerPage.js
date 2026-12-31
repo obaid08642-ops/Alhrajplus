@@ -371,7 +371,7 @@ export default function AnswerPage() {
                         <p className="text-[var(--danger)] font-arabic-body mb-4">
                             {tr("تعذر تحميل البيانات")}
                         </p>
-                        <button data-testid="answer-retry"
+                        <button type="button" data-testid="answer-retry"
                             onClick={() => setReloadTick((t) => t + 1)}
                             className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">
                             {tr("إعادة المحاولة")}

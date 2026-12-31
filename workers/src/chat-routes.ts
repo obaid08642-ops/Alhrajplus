@@ -2737,7 +2737,8 @@ async function handleAuctionLifecycle(
         m.r2_key, country)
       : null)
     .filter((u): u is string => typeof u === 'string' && !!u);
-  if (imageUrls.length) {
+  {
+    // Provenance always (not only when photos exist).
     let attrs: Record<string, unknown> = {};
     try {
       const parsedAttrs: unknown = JSON.parse(
@@ -2747,7 +2748,7 @@ async function handleAuctionLifecycle(
         attrs = parsedAttrs as Record<string, unknown>;
       }
     } catch { attrs = {}; }
-    attrs.images = imageUrls;
+    if (imageUrls.length) attrs.images = imageUrls;
     attrs.relisted_from_listing_id = listingId;
     statements.push(actor.db.prepare(
       'UPDATE listings SET attrs_json = ? WHERE id = ? AND country_code = ?',
@@ -2759,6 +2760,22 @@ async function handleAuctionLifecycle(
   }
   expectChanges(batch[0], [1]);
   expectChanges(batch[1], [1]);
+  // Unified relist pipeline (2026-12-31): an auction relist is a
+  // publication like copy/republish, so it enters the same
+  // moderation/AI/auto-approve pipeline instead of sitting in
+  // pending_review untouched.
+  {
+    const { runPublishPipeline } = await import('./listings-routes.ts');
+    await runPublishPipeline(env, actor.db, {
+      id: newListingId, country, sellerId: actor.user.id,
+      title: typeof listing.title === 'string' ? listing.title : '',
+      description: typeof listing.description === 'string'
+        ? listing.description : '',
+      status: 'pending_review',
+      riskLevel: null, flagsJson: null,
+      contentChecked: false, priorFlagsJson: null,
+    });
+  }
   const row = firstRow(await actor.db.prepare(
     'SELECT * FROM auctions WHERE id = ? AND country_code = ?',
   ).bind(newAuctionId, country).first());

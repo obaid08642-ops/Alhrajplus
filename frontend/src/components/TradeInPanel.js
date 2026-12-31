@@ -60,7 +60,7 @@ export default function TradeInPanel({ listing, user, onLogin }) {
                     </p>
                 </div>
                 {!open && (
-                    <button data-testid="trade-in-open" onClick={() => setOpen(true)}
+                    <button type="button" data-testid="trade-in-open" onClick={() => setOpen(true)}
                         className="shrink-0 bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-bold font-arabic">
                         {tr("طلب استبدال")}
                     </button>
@@ -84,7 +84,7 @@ export default function TradeInPanel({ listing, user, onLogin }) {
                         aria-label={tr("رسالة اختيارية للبائع")}
                         placeholder={tr("رسالة اختيارية للبائع")}
                         className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
-                    <button data-testid="trade-in-submit" disabled={busy}
+                    <button type="submit" data-testid="trade-in-submit" disabled={busy}
                         className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-arabic font-bold text-sm disabled:opacity-50">
                         {busy ? tr("جارٍ الإرسال...") : tr("إرسال طلب الاستبدال")}
                     </button>

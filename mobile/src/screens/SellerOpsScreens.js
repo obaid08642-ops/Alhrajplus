@@ -312,6 +312,9 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
             <ScreenHead icon={LayoutDashboard} title={t("لوحة البائع")}
                 sub={`${t("البيانات مرتبطة بالدولة المختارة")}: ${country || ""}`}
                 busy={busy} onRefresh={load} t={t} />
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("أدوات البائع والبحث")} testID="seller-tools-tab" onPress={() => go("SellerTools")} style={{ alignSelf: "flex-start", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: safePalette.border, backgroundColor: safePalette.surface }}>
+                <Text style={{ color: safePalette.primary, fontWeight: "800" }}>{t("أدوات البائع والبحث")}</Text>
+            </TouchableOpacity>
             {!!error && (
                 <View accessibilityLiveRegion="polite" style={s.errorBox}>
                     <Text style={[s.errorText, { flex: 1 }]}>{error}</Text>

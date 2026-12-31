@@ -117,7 +117,7 @@ export function ConfirmedAvailableBadge({ at, className = "" }) {
 }
 
 /** Rejection reason + appeal state/form for one own listing. */
-export function AppealBlock({ listing, onDone }) {
+export function AppealBlock({ listing, onDone, autoOpen = false }) {
     const fmt = useDateFmt();
     const lid = isRecord(listing) ? safeId(listing.id) : "";
     const [open, setOpen] = useState(false);
@@ -127,9 +127,11 @@ export function AppealBlock({ listing, onDone }) {
     const [sent, setSent] = useState(false);
     const busyRef = useRef(false);
     useEffect(() => {
-        setOpen(false); setMessage(""); setError(""); setSent(false);
-    }, [lid]);
-    if (!lid || !isRejectedListing(listing)) return null;
+        setOpen(autoOpen === true); setMessage(""); setError(""); setSent(false);
+    }, [lid, autoOpen]);
+    const removed = !isRejectedListing(listing)
+        && listing && listing.status === "deleted";
+    if (!lid || (!isRejectedListing(listing) && !removed)) return null;
     const reasonKey = labelKey(REJECTION_REASON_LABELS, safeText(listing.rejection_reason_code, 64));
     const appealKey = labelKey(APPEAL_STATUS_LABELS,
         sent ? "pending" : safeText(listing.appeal_status, 64));
@@ -159,7 +161,7 @@ export function AppealBlock({ listing, onDone }) {
             className="rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger)]/5 p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
                 <span className={`${chip} bg-[var(--danger)]/15 text-[var(--danger)]`}>
-                    <TriangleAlert className="w-3 h-3" />{tr("مرفوض")}
+                    <TriangleAlert className="w-3 h-3" />{removed ? tr("أُزيل الإعلان") : tr("مرفوض")}
                 </span>
                 {reasonKey && <span className="text-xs font-arabic font-bold text-[var(--text)]">{tr("سبب الرفض")}: {tr(reasonKey)}</span>}
                 {rejectedAt && <span className="text-xs text-[var(--text-muted)] font-arabic-body">{rejectedAt}</span>}
@@ -180,7 +182,7 @@ export function AppealBlock({ listing, onDone }) {
                 <button type="button" data-testid={`appeal-open-${lid}`}
                     onClick={() => setOpen(true)}
                     className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 min-h-[48px] text-xs font-arabic font-bold">
-                    {tr("استئناف قرار الرفض")}
+                    {removed ? tr("استئناف قرار الإزالة") : tr("استئناف قرار الرفض")}
                 </button>
             )}
             {open && (

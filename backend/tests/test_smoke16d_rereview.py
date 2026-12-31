@@ -8,6 +8,7 @@ fencing, seller-banned missing-id guard, live-location scrub gating,
 coverage non-HEAD qualifier.
 """
 import asyncio
+import hashlib
 import pathlib
 import time
 from datetime import datetime, timedelta, timezone
@@ -184,6 +185,13 @@ class _Coll:
         return SimpleNamespace(matched_count=0, modified_count=0,
                                upserted_id=None)
 
+    async def find_one_and_update(self, query, update, **kw):
+        for d in self.docs:
+            if _match(d, query):
+                self._apply(d, update)
+                return dict(d)
+        return None
+
     async def update_many(self, query, update):
         n = 0
         for d in self.docs:
@@ -277,7 +285,12 @@ def test_email_change_password_step_up_revokes_others(monkeypatch):
         _req("sid-cur"), dict(user)))
     assert out["email"] == "new@example.com"
     assert out["email_verified"] is False
-    assert db.email_verify_tokens.docs == []
+    # A fresh verification token is issued for the new address,
+    # stored only as a hash bound to that address.
+    assert len(db.email_verify_tokens.docs) == 1
+    _tok = db.email_verify_tokens.docs[0]
+    assert "token" not in _tok and _tok["token_hash"]
+    assert _tok["email"] == "new@example.com"
     sessions = {s["id"]: s for s in db.auth_sessions.docs}
     assert sessions["sid-cur"]["revoked_at"] is None
     assert sessions["sid-other"]["revoked_at"] is not None
@@ -329,23 +342,24 @@ def test_verify_token_binds_email(monkeypatch):
         users=_Coll([{"id": "u1", "email": "new@example.com",
                       "email_verified": False}]),
         email_verify_tokens=_Coll([
-            {"token": "old", "user_id": "u1",
-             "email": "old@example.com",
+            {"token_hash": hashlib.sha256(b"old").hexdigest(),
+             "user_id": "u1", "email": "old@example.com",
              "expires_at": now + timedelta(hours=1)},
-            {"token": "unbound", "user_id": "u1",
+            {"token_hash": hashlib.sha256(b"unbound").hexdigest(),
+             "user_id": "u1",
              "expires_at": now + timedelta(hours=1)},
-            {"token": "bound", "user_id": "u1",
-             "email": "new@example.com",
+            {"token_hash": hashlib.sha256(b"bound").hexdigest(),
+             "user_id": "u1", "email": "new@example.com",
              "expires_at": now + timedelta(hours=1)}]),
         referral_events=_Coll(),
     )
     monkeypatch.setattr(server, "db", db)
     for tok in ("old", "unbound"):
         with pytest.raises(HTTPException) as exc:
-            run(server.verify_email(tok, None, Response()))
+            run(server.verify_email(server.VerifyEmailIn(token=tok)))
         assert exc.value.status_code == 400
     assert db.users.docs[0]["email_verified"] is False
-    out = run(server.verify_email("bound", None, Response()))
+    out = run(server.verify_email(server.VerifyEmailIn(token="bound")))
     assert out["success"] is True
     assert db.users.docs[0]["email_verified"] is True
 

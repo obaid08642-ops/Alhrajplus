@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
+import { confirmWith } from "../bidGuard";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Modal, KeyboardAvoidingView, Platform } from "react-native";
 import { Tag, Check, X, RefreshCw, Clock } from "lucide-react-native";
@@ -209,6 +210,13 @@ export default function OffersScreen() {
     return guard(`decide:${String(clean.id)}:${cleanAction}`, async () => {
       safeSet(setBusy, clean.id);
       try {
+        // P4: confirm before accepting (reserves + opens chat).
+        if (cleanAction === "accept") {
+          const summaryText = `${clean.title}\n`
+            + `${clean.amount.toLocaleString()} ${clean.currency}\n`
+            + `${t("سيُحجز الإعلان مؤقتًا وتُفتح محادثة مع الطرف الآخر — الدفع خارج المنصة")}`;
+          if (!await confirmWith(showFeedback, t, t("قبول هذا العرض؟"), summaryText, t("قبول"))) return false;
+        }
         const confirmFlags = {};
         if (cleanAction === "counter" && clean.asking > 0 && amountClean > clean.asking) confirmFlags.confirm_above_asking = true;
         if (cleanAction === "counter" && clean.asking > 0 && amountClean * 4 < clean.asking) confirmFlags.confirm_far_below_asking = true;

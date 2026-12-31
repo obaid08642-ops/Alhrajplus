@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
     Eye, Flag, Gauge, Heart, LayoutDashboard, MessageCircle,
@@ -17,6 +17,10 @@ import {
 } from "@/lib/sellerOps";
 import SellerFeaturePanels from "@/components/SellerFeaturePanels";
 import SellerS20Panels from "@/components/SellerS20Panels";
+// Journey merge: the former /seller-tools page is a section of this
+// dashboard (one seller surface instead of dashboard + tools + menu
+// rows for both). Lazy so its chunk loads only with the dashboard.
+const SellerToolsSection = lazy(() => import("@/pages/ReauditGapsPage"));
 
 // Batch 3 slice B: seller dashboard (GET /seller/dashboard) — stats,
 // quality average and the three action lists (expiring, reconfirm-due,
@@ -191,6 +195,15 @@ const cleanDashboard = (d) => {
 
 
 export default function SellerDashboardPage() {
+    // /seller-tools redirects here with #seller-tools: land on the
+    // section, not the dashboard top (ScrollToTop skips hash intent).
+    useEffect(() => {
+        if (typeof window === "undefined" || window.location.hash !== "#seller-tools") return undefined;
+        const t = setTimeout(() => {
+            document.getElementById("seller-tools")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 350);
+        return () => clearTimeout(t);
+    }, []);
     const { user, loading } = useAuth();
     const { country } = useCountry();
     const nav = useNavigate();
@@ -261,6 +274,10 @@ export default function SellerDashboardPage() {
                 </button>
             </div>
 
+            <nav data-testid="seller-hub-tabs" className="flex gap-2 mb-5" aria-label={tr("لوحة البائع وأدواته")}>
+                <Link to="/seller-dashboard" data-testid="seller-dashboard-tab" aria-current="page" className="rounded-full px-4 py-2 text-sm font-arabic font-bold border bg-[var(--primary)] text-[var(--primary-fg)] border-transparent">{tr("لوحة البائع")}</Link>
+                <Link to="/seller-tools" data-testid="seller-tools-tab" aria-current={undefined} className="rounded-full px-4 py-2 text-sm font-arabic font-bold border bg-[var(--surface)] border-[var(--border)] text-[var(--text)]">{tr("أدوات البائع والبحث")}</Link>
+            </nav>
             {error && (
                 <div className="mb-4 rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger)]/5 text-[var(--danger)] p-4 text-sm font-arabic-body flex justify-between gap-3" role="alert">
                     <span>{error}</span>
@@ -420,6 +437,9 @@ export default function SellerDashboardPage() {
                     )}
                 </div>
             )}
+            <section id="seller-tools" data-testid="seller-tools-section" className="mt-5 scroll-mt-24">
+                <Suspense fallback={null}><SellerToolsSection embedded /></Suspense>
+            </section>
         </main>
     );
 }

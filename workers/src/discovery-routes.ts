@@ -21,6 +21,7 @@ import {
   authRequiredBody,
   dbForCountry,
   isSupportedCountry,
+  normalizeArabic,
 } from './logic.mjs';
 import { publicListing, type ListingDbRow } from './listings.mjs';
 import { maskContactInfo } from './jobs.mjs';
@@ -1035,21 +1036,56 @@ async function sellerListings(request: Request, env: Env, url: URL, sellerId: st
     return sellerNotFound();
   }
   const now = Date.now();
+  // Free competitor-parity (2026-12-31): search inside a seller store
+  // (?q=, Arabic-normalized over title_norm/desc_norm, LIKE wildcards
+  // escaped) + category facet counts. Facets reflect the q-filtered
+  // store BEFORE the optional ?category_id= filter (standard facet
+  // semantics), bounded to 50 categories; no new table/migration.
+  const rawQ = singleParam(url, 'q', 'q_invalid');
+  if (rawQ !== null && (rawQ.length > 100 || CONTROL_OR_BIDI_RE.test(rawQ))) {
+    fail(400, 'q_invalid');
+  }
+  const q = rawQ === null ? '' : String(normalizeArabic(rawQ)).trim();
+  const categoryId = singleParam(url, 'category_id', 'category_id_invalid');
+  if (categoryId !== null && !cleanId(categoryId)) {
+    fail(400, 'category_id_invalid');
+  }
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const qSql = q
+    ? " AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')"
+    : '';
+  const qBinds: unknown[] = q ? [like, like] : [];
+  const catSql = categoryId ? ' AND l.category_id = ?' : '';
+  const catBinds: unknown[] = categoryId ? [categoryId] : [];
   const totalRow = firstRow(await db.prepare(
-    "SELECT COUNT(*) AS n FROM listings WHERE country_code = ? AND seller_id = ? " +
-    "AND status = 'active' AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
-  ).bind(country, sellerId, now).first());
+    'SELECT COUNT(*) AS n FROM listings l WHERE l.country_code = ? ' +
+    "AND l.seller_id = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
+    'AND (l.expires_at IS NULL OR l.expires_at > ?)' + qSql + catSql,
+  ).bind(country, sellerId, now, ...qBinds, ...catBinds).first());
   const total = countOf(totalRow);
+  const facetRes: unknown = await db.prepare(
+    'SELECT l.category_id AS category_id, COUNT(*) AS n FROM listings l ' +
+    'WHERE l.country_code = ? AND l.seller_id = ? ' +
+    "AND l.status = 'active' AND l.deleted_at IS NULL " +
+    'AND (l.expires_at IS NULL OR l.expires_at > ?)' + qSql +
+    ' GROUP BY l.category_id ORDER BY n DESC, l.category_id ASC LIMIT 50',
+  ).bind(country, sellerId, now, ...qBinds).all();
+  const categories = rowsOf(facetRes, 50)
+    .filter((r) => cleanId(r.category_id) && typeof r.n === 'number')
+    .map((r) => ({ category_id: r.category_id, count: r.n }));
   const result: unknown = await db.prepare(
     `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
-    `WHERE ${PUBLIC_PREDICATE} AND l.seller_id = ? ` +
-    'ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?',
-  ).bind(country, now, sellerId, limit, skip).all();
+    `WHERE ${PUBLIC_PREDICATE} AND l.seller_id = ?` + qSql + catSql +
+    ' ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?',
+  ).bind(country, now, sellerId, ...qBinds, ...catBinds, limit, skip).all();
   const items = publicItems(result, country, limit);
   // Backend seller listings echo country_code; native country stays.
   return json({
     items, total, country, country_code: country,
     limit, skip, has_more: skip + items.length < total,
+    ...(q ? { q: rawQ } : {}),
+    ...(categoryId ? { category_id: categoryId } : {}),
+    facets: { categories },
   }, 200,
     publicCacheHeaders(country, explicit));
 }

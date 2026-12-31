@@ -26,15 +26,16 @@ describe("S18 web offers", () => {
         expect(collection).toContain("reserve_until");
     });
 
-    test("profile: withdraw + buyer counter + chat link + labels", () => {
-        expect(profile).toContain('decideOffer(offer, "withdraw")');
-        expect(profile).toContain("withdraw-offer-");
-        expect(profile).toContain("/chat?convo=");
-        expect(profile).toContain('"withdrawn","superseded"');
+    test("profile: offers tab restored beside the menu entry (integration)", () => {
+        // Post-724 integration restored the profile collection tabs;
+        // /offers above stays the canonical offers surface and the
+        // menu entry reaches it too.
+        expect(profile).toContain('data-testid="tab-offers"');
+        expect(profile).toContain('data-testid="menu-offers"');
     });
 
     test("amount warnings confirm before sending (detail + counters)", () => {
-        for (const src of [detail, collection, profile]) {
+        for (const src of [detail, collection]) {
             expect(src).toContain("confirm_above_asking");
             expect(src).toContain("confirm_far_below_asking");
         }

@@ -1404,6 +1404,7 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     ['DELETE FROM call_signals WHERE id IN (SELECT cs.id FROM call_signals cs JOIN calls c ON c.id = cs.call_id WHERE (c.state IN (\'rejected\', \'missed\', \'cancelled\', \'ended\', \'failed\') AND COALESCE(c.ended_at, cs.created_at) < ?) OR cs.created_at < ? LIMIT 1000)', [now - 3600_000, now - day]],
     ['DELETE FROM telegram_login_nonces WHERE id IN (SELECT id FROM telegram_login_nonces WHERE expires_at < ? LIMIT 500)', [now - day]],
     ['DELETE FROM native_token_replays WHERE token_hash IN (SELECT token_hash FROM native_token_replays WHERE expires_at < ? LIMIT 500)', [now]],
+    ['DELETE FROM oauth_state_nonces WHERE nonce_hash IN (SELECT nonce_hash FROM oauth_state_nonces WHERE expires_at < ? LIMIT 500)', [now]],
     ['DELETE FROM apple_native_replays WHERE token_hash IN (SELECT token_hash FROM apple_native_replays WHERE expires_at < ? LIMIT 500)', [now]],
     ['DELETE FROM listing_counter_events WHERE id IN (SELECT id FROM listing_counter_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
     ['DELETE FROM search_events WHERE id IN (SELECT id FROM search_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],

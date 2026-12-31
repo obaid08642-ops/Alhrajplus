@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Linking, Image, RefreshControl } from "react-native";
-import api from "../api";
+import api, { formatApiError } from "../api";
 import { withdrawJobApplication } from "../routeParity";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -246,7 +246,7 @@ export function MyApplicationsScreen(props) { const { palette } = useThemeMode()
             </Text>
             {tab === "inbox" && <EmployerProfilePanelMobile />}
             {!!error && <Text accessibilityLiveRegion="polite" style={styles.errorText}>{textOf(error, 500)}</Text>}
-            {!loading && rows.length === 0 && (
+            {!loading && !error && rows.length === 0 && (
                 <Text style={styles.empty}>
                     {tab === "inbox" ? t("لا متقدمون بعد")
                         : t("لم تقدّم على أي وظيفة بعد")}

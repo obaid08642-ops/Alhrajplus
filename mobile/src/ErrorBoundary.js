@@ -71,6 +71,18 @@ function errorStackText(err) {
     }
 }
 
+// Static styles only: the boundary must render even when theme/context
+// state is what broke, so no palette argument and no hook/theme lookup
+// at render time. colorOf() falls back to literals if `colors` is
+// malformed; every value below is a plain string/number.
+const s = StyleSheet.create({
+    wrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: colorOf("bg", "whitesmoke") },
+    title: { fontSize: 18, fontWeight: "900", color: colorOf("text", "black"), textAlign: "center", marginBottom: 12 },
+    body: { fontSize: 12, color: colorOf("textMuted", "dimgray"), textAlign: "center", marginBottom: 24 },
+    btn: { backgroundColor: colorOf("primary", "darkorange"), paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, minHeight: 44, justifyContent: "center" },
+    btnText: { color: colorOf("primaryFg", "black"), fontWeight: "900", fontSize: 14 },
+});
+
 export default class ErrorBoundary extends Component {
     constructor(props) {
         super(props);
@@ -110,11 +122,3 @@ export default class ErrorBoundary extends Component {
         );
     }
 }
-
-const makeStyles_s = (palette) => StyleSheet.create({
-    wrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: colorOf("bg", palette.surface) },
-    title: { fontSize: 18, fontWeight: "900", color: colorOf("text", palette.text), textAlign: "center", marginBottom: 12 },
-    body: { fontSize: 12, color: colorOf("textMuted", palette.textMuted), textAlign: "center", marginBottom: 24 },
-    btn: { backgroundColor: colorOf("primary", palette.text), paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, minHeight: 44, justifyContent: "center" },
-    btnText: { color: palette.onMedia, fontWeight: "900", fontSize: 14 },
-});

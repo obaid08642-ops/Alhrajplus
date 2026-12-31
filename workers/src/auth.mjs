@@ -467,7 +467,7 @@ const PUBLIC_GATE_RULES = [
   ['*', /^\/api\/auth\/(otp|google|apple|snapchat|x|login|register|forgot-password|reset-password|resend-verification|verify-email|refresh)\b/, null],
   ['GET', /^\/api\/listings(\/[^/]+)?\/?$/, null], // browse + detail
   ['GET', /^\/api\/listings\/(recommended|trending|stories|by-slug\/[^/]+|map\/nearby)\/?$/, null],
-  ['GET', /^\/api\/listings\/[^/]+\/(comments|questions|similar|neighbors|share-pack|price-position|valuation|why-we-warn|car-timeline|moving-mode|price-vote|inspection-template)\/?$/, null],
+  ['GET', /^\/api\/listings\/[^/]+\/(comments|questions|similar|neighbors|share-pack|price-position|price-history|valuation|why-we-warn|car-timeline|moving-mode|price-vote|inspection-template)\/?$/, null],
   ['GET', /^\/api\/search\/(suggest|trending|multi-location)\/?$/, null],
   ['POST', /^\/api\/search\/empty\/?$/, null],
   ['GET', /^\/api\/(meta|categories|locations|entities|employers|geo|sold-prices|real-estate|barter|deals|deal-stories)\b/, null],
