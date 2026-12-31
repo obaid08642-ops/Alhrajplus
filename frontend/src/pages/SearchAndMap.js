@@ -17,6 +17,7 @@ import {
 } from "@/lib/locationSelection";
 import TaxonomyFilters, { cfParams as rawCfParams, cfFromSearchParams as rawCfFromSearchParams } from "@/components/TaxonomyFilters";
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
+import { cleanFacets, conditionLabelAr, facetCategoryTarget, CONDITION_VALUES } from "@/lib/searchFacets";
 import { zeroResultRecovery as rawZeroResultRecovery, normalizeRecentSearches as rawNormalizeRecentSearches, pushRecentSearch as rawPushRecentSearch } from "@/lib/searchRecovery";
 import { Search as SearchIcon, Mic, Loader2, BellPlus, LayoutGrid, List, X, SlidersHorizontal } from "lucide-react";
 import { BottomSheet, Chip, EmptyState, ErrorState, ListingCardSkeleton } from "@/components/ui";
@@ -132,6 +133,13 @@ export function SearchPage() {
     const [saveBusy, setSaveBusy] = useState(false);
     const [showFilters, setShowFilters] = useState(false);
     const [total, setTotal] = useState(null);
+    // Facet counts beside the filters (server ?facets=1, first page
+    // only): category/city/condition counts + price range, each
+    // excluding only its own dimension.
+    const [facets, setFacets] = useState(null);
+    const [condition, setCondition] = useState(
+        CONDITION_VALUES.includes(searchParams.get("condition"))
+            ? searchParams.get("condition") : "");
     // Grid/list preference persists on device (batch 3).
     const [viewMode, setViewModeState] = useState(() => {
         try { return window.localStorage.getItem("shaary_view_mode") === "list" ? "list" : "grid"; }
@@ -210,7 +218,7 @@ export function SearchPage() {
         setSubcategoryKey(""); setCfFilters({}); setSellerType("");
         setVerifiedOnly(false); setPhoneVerifiedOnly(false);
         setConfirmedDealsOnly(false); setMinTrust(""); setHasRealPrice(false);
-        setPhotoOnly(false); setHasVideo(false); setMinRating("");
+        setPhotoOnly(false); setHasVideo(false); setMinRating(""); setCondition("");
         setLocationFilter({});
     };
 
@@ -264,7 +272,7 @@ export function SearchPage() {
             try {
                 // Backend caps /listings at 20/page; asking for the cap
                 // makes a full page recognisable for load-more.
-                const params = { q: safeQ.trim() || undefined, country_code: safeCountry(country) || undefined, limit: LISTINGS_PAGE_LIMIT, sort: safeSortBy, view: "card" };
+                const params = { q: safeQ.trim() || undefined, country_code: safeCountry(country) || undefined, limit: LISTINGS_PAGE_LIMIT, sort: safeSortBy, view: "card", facets: 1 };
                 if (safeDaysValue) params.days = safeDaysValue;
                 if (safeCategoryKey) params.category = safeCategoryKey;
                 if (safeCategoryKey && safeSubcategoryKey) params.subcategory = safeSubcategoryKey;
@@ -281,6 +289,7 @@ export function SearchPage() {
                 if (photoOnly === true) params.photo_only = true;
                 if (hasVideo === true) params.has_video = true;
                 if (safeMinRating) params.min_rating = safeMinRating;
+                if (CONDITION_VALUES.includes(condition)) params.condition = condition;
                 // Canonical location filter by ID; the server expands to
                 // descendants and dual-reads legacy name-only listings.
                 const leaf = selectionLeaf(safeLocationFilter);
@@ -296,6 +305,7 @@ export function SearchPage() {
                 lastSearchParamsRef.current = params;
                 setResults(nextItems);
                 setTotal(isObj(data) && Number.isSafeInteger(data.total) && data.total >= 0 ? data.total : null);
+                setFacets(cleanFacets(data));
                 setPage(1);
                 setNextCursor(first.nextCursor);
                 setHasMore(first.hasMore);
@@ -333,7 +343,7 @@ export function SearchPage() {
             } finally { if (seq === searchSeqRef.current) setLoading(false); }
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [safeQ, user, safeSortBy, safeDaysValue, safeMinPrice, safeMaxPrice, safeUserLoc, country, safeLocationFilter, safeCategoryKey, safeSubcategoryKey, safeCfFilters, safeSellerType, verifiedOnly, phoneVerifiedOnly, confirmedDealsOnly, safeMinTrust, hasRealPrice, photoOnly, hasVideo, safeMinRating, retryNonce, rememberSearch, tr]);
+    }, [safeQ, user, safeSortBy, safeDaysValue, safeMinPrice, safeMaxPrice, safeUserLoc, country, safeLocationFilter, safeCategoryKey, safeSubcategoryKey, safeCfFilters, safeSellerType, verifiedOnly, phoneVerifiedOnly, confirmedDealsOnly, safeMinTrust, hasRealPrice, photoOnly, hasVideo, safeMinRating, condition, retryNonce, rememberSearch, tr]);
 
     const loadMoreResults = async () => {
         if (safeLoading || safeLoadingMore || !safeHasMore || loadMoreInflightRef.current) return;
@@ -416,6 +426,7 @@ export function SearchPage() {
         ...(photoOnly === true ? { photo_only: "true" } : {}),
         ...(hasVideo === true ? { has_video: "true" } : {}),
         ...(safeMinRating ? { min_rating: safeMinRating } : {}),
+        ...(CONDITION_VALUES.includes(condition) ? { condition } : {}),
         ...(selectionLeaf(safeLocationFilter)?.id
             ? { location_id: selectionLeaf(safeLocationFilter).id } : {}),
     };
@@ -451,6 +462,7 @@ export function SearchPage() {
         setPhotoOnly(searchParams.get("photo_only") === "true");
         setHasVideo(searchParams.get("has_video") === "true");
         setMinRating(["3","3.5","4","4.5"].includes(searchParams.get("min_rating")) ? searchParams.get("min_rating") : "");
+        setCondition(CONDITION_VALUES.includes(searchParams.get("condition")) ? searchParams.get("condition") : "");
         const locId = safeId(searchParams.get("location_id"));
         if (locId && country) {
             fetchSelectionById(locId, country, lang).then((selection) => {
@@ -572,7 +584,7 @@ export function SearchPage() {
                 {/* Active filter chips: every applied filter is visible
                     and removable in one tap; removal re-runs the search
                     and rewrites the shareable URL. */}
-                {(safeCategoryKey || safeMinPrice || safeMaxPrice || safeSellerType || verifiedOnly || phoneVerifiedOnly || confirmedDealsOnly || safeMinTrust || hasRealPrice || photoOnly || hasVideo || safeMinRating || selectionLeaf(safeLocationFilter)?.id) && (
+                {(safeCategoryKey || safeMinPrice || safeMaxPrice || safeSellerType || verifiedOnly || phoneVerifiedOnly || confirmedDealsOnly || safeMinTrust || hasRealPrice || photoOnly || hasVideo || safeMinRating || CONDITION_VALUES.includes(condition) || selectionLeaf(safeLocationFilter)?.id) && (
                     <div data-testid="active-filter-chips" className="mt-3 flex flex-wrap gap-2">
                         {safeCategoryKey && <Chip selected onClick={() => { setCategoryKey(""); setSubcategoryKey(""); setCfFilters({}); }} data-testid="chip-category">{(safeCategories.find((c) => c.key === safeCategoryKey) || {}).name || safeCategoryKey}<X className="w-4 h-4" /></Chip>}
                         {(safeMinPrice || safeMaxPrice) && <Chip selected onClick={() => { setMinPrice(""); setMaxPrice(""); }} data-testid="chip-price">{safeMinPrice || "0"} - {safeMaxPrice || "∞"}<X className="w-4 h-4" /></Chip>}
@@ -583,11 +595,77 @@ export function SearchPage() {
                         {confirmedDealsOnly === true && <Chip selected onClick={() => setConfirmedDealsOnly(false)} data-testid="chip-confirmed-deals">{tr("لديه صفقة مؤكدة على الأقل")}<X className="w-4 h-4" /></Chip>}
                         {photoOnly === true && <Chip selected onClick={() => setPhotoOnly(false)} data-testid="chip-photo">{tr("إعلانات بصور فقط")}<X className="w-4 h-4" /></Chip>}
                         {hasVideo === true && <Chip selected onClick={() => setHasVideo(false)} data-testid="chip-video">{tr("إعلانات بفيديو فقط")}<X className="w-4 h-4" /></Chip>}
+                        {CONDITION_VALUES.includes(condition) && <Chip selected onClick={() => setCondition("")} data-testid="chip-condition">{tr(conditionLabelAr(condition))}<X className="w-4 h-4" /></Chip>}
                         {hasRealPrice === true && <Chip selected onClick={() => setHasRealPrice(false)} data-testid="chip-real-price">{tr("بأسعار حقيقية فقط")}<X className="w-4 h-4" /></Chip>}
                         <Chip onClick={clearAllFilters} data-testid="chip-clear-all">{tr("مسح كل الفلاتر")}</Chip>
                     </div>
                 )}
             </div>
+            {facets && (facets.categories.length > 0 || facets.cities.length > 0 || facets.conditions.length > 0) && (
+                <div data-testid="search-facets" className="mb-4 space-y-2">
+                    {facets.categories.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("الفئات")}</span>
+                            {facets.categories.slice(0, 8).map((facet) => {
+                                const selected = facet.slug === safeCategoryKey || facet.slug === safeSubcategoryKey;
+                                const name = (lang === "ar" ? facet.name_ar : facet.name_en || facet.name_ar) || facet.slug;
+                                return (
+                                    <button key={facet.slug} type="button" data-testid={`facet-category-${facet.slug}`} aria-pressed={selected}
+                                        className={`min-h-11 px-3 rounded-full border text-xs font-arabic font-bold hover:opacity-90 ${selected ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}
+                                        onClick={() => {
+                                            if (selected) { setCategoryKey(""); setSubcategoryKey(""); setCfFilters({}); return; }
+                                            const target = facetCategoryTarget(facet, safeCategories);
+                                            if (target) { setCategoryKey(target.category); setSubcategoryKey(target.subcategory); setCfFilters({}); }
+                                        }}>
+                                        {name} <span className="opacity-70">({facet.count.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")})</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                    {facets.cities.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("المدن")}</span>
+                            {facets.cities.slice(0, 8).map((facet) => {
+                                const selected = selectionLeaf(safeLocationFilter)?.id === facet.id;
+                                const name = (lang === "ar" ? facet.name_ar : facet.name_en || facet.name_ar) || facet.slug;
+                                return (
+                                    <button key={facet.slug} type="button" data-testid={`facet-city-${facet.slug}`} aria-pressed={selected}
+                                        className={`min-h-11 px-3 rounded-full border text-xs font-arabic font-bold hover:opacity-90 ${selected ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}
+                                        onClick={() => {
+                                            if (selected) { setLocationFilter({}); return; }
+                                            fetchSelectionById(facet.id, country, lang)
+                                                .then((selection) => { if (selection && Object.keys(cleanSelection(selection)).length) setLocationFilter(cleanSelection(selection)); })
+                                                .catch(() => {});
+                                        }}>
+                                        {name} <span className="opacity-70">({facet.count.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")})</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                    {facets.conditions.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("الحالة")}</span>
+                            {facets.conditions.map((facet) => {
+                                const selected = condition === facet.value;
+                                return (
+                                    <button key={facet.value} type="button" data-testid={`facet-condition-${facet.value}`} aria-pressed={selected}
+                                        className={`min-h-11 px-3 rounded-full border text-xs font-arabic font-bold hover:opacity-90 ${selected ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}
+                                        onClick={() => setCondition(selected ? "" : facet.value)}>
+                                        {tr(conditionLabelAr(facet.value))} <span className="opacity-70">({facet.count.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")})</span>
+                                    </button>
+                                );
+                            })}
+                            {facets.price.min_minor !== null && facets.price.max_minor !== null && (
+                                <span data-testid="facet-price-range" className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+                                    {tr("نطاق الأسعار")}: {Math.round(facets.price.min_minor / 100).toLocaleString(lang === "ar" ? "ar-EG" : "en-US")} - {Math.round(facets.price.max_minor / 100).toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
             <BottomSheet open={showFilters} onClose={() => setShowFilters(false)} title={tr("الفلاتر")} snapPoints={[0.92]} initialSnap={0}>
                     <div data-testid="filter-panel" className="space-y-3">
                         <div className="grid grid-cols-2 gap-2">
@@ -596,7 +674,7 @@ export function SearchPage() {
                         </div>
                         {/* Slice C trust filters */}
                         <div data-testid="trust-filters" className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/60 p-3 space-y-2">
-                            <div className="text-xs font-black font-arabic text-[var(--text)]">{tr("فلاتر الثقة")}</div>
+                            <div className="text-xs font-bold font-arabic text-[var(--text)]">{tr("فلاتر الثقة")}</div>
                             <p data-testid="trust-filter-meaning" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr("الهاتف الموثّق يعني إثبات ملكية الرقم، والبائع الموثّق يعني ترخيصًا مُراجَعًا لا تحقق هوية، والصفقة المؤكدة أكّدها الطرفان على المنصة — سجل سابق لا ضمان لصفقتك.")}</p>
                             <div className="grid grid-cols-2 gap-2">
                                 <label className="text-[11px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
@@ -648,6 +726,13 @@ export function SearchPage() {
                                 {safeCategories.filter((c) => c.key !== "all").map((c) => (
                                     <option key={c.key} value={c.key}>{c.name}</option>
                                 ))}
+                            </select>
+                            <select aria-label={tr("الحالة")} data-testid="search-condition" value={CONDITION_VALUES.includes(condition) ? condition : ""} onChange={(e) => setCondition(CONDITION_VALUES.includes(e.target.value) ? e.target.value : "")} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic">
+                                <option value="">{tr("كل الحالات")}</option>
+                                {CONDITION_VALUES.map((value) => {
+                                    const facet = facets?.conditions.find((f) => f.value === value);
+                                    return <option key={value} value={value}>{tr(conditionLabelAr(value))}{facet ? ` (${facet.count})` : ""}</option>;
+                                })}
                             </select>
                             <select aria-label={tr("الفئة الفرعية")} data-testid="search-subcategory" value={safeSubcategoryKey} disabled={!safeCategoryKey} onChange={(e) => setSubcategoryKey(safeKey(e.target.value))} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic disabled:opacity-60">
                                 <option value="">{tr("الكل")}</option>
@@ -863,7 +948,7 @@ export function MapPage() {
     return (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)]">{tr("الإعلانات على الخريطة")} <span className="text-sm text-[var(--text-muted)]">({safeItems.length})</span></h1>
+                <h1 className="font-arabic font-bold text-xl sm:text-2xl text-[var(--text)]">{tr("الإعلانات على الخريطة")} <span className="text-sm text-[var(--text-muted)]">({safeItems.length})</span></h1>
                 <div className="flex flex-wrap items-center gap-2">
                     <input aria-label={tr("بحث في الخريطة...")} data-testid="map-search-input" value={safeQuery} onChange={(e) => setQuery(safeStr(e.target.value, 200))} placeholder={tr("بحث في الخريطة...")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[13px] font-arabic outline-none focus:border-[var(--primary-strong)]" />
                     <select aria-label={tr("الفئة")} data-testid="map-category-filter" value={safeId(categoryId) || ""} onChange={(e) => setCategoryId(safeId(e.target.value) || "")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[13px] font-arabic">

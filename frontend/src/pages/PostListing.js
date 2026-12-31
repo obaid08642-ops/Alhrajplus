@@ -2046,7 +2046,7 @@ export default function PostListing() {
             <div data-testid="ai-review-panel" className="p-3 rounded-2xl bg-[var(--primary)]/10  border border-[var(--primary)]/40  space-y-2">
                 <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-[var(--primary-text)]" />
-                    <span className="font-arabic font-black text-sm text-[var(--text)]">{tr("اقتراحات الذكاء الاصطناعي")}</span>
+                    <span className="font-arabic font-bold text-sm text-[var(--text)]">{tr("اقتراحات الذكاء الاصطناعي")}</span>
                     <button type="button" data-testid="ai-accept-all" onClick={acceptAll}
                         className="ms-auto px-2.5 py-1 rounded-full bg-[var(--primary)] text-[var(--on-primary)] text-[11px] font-arabic font-bold">{tr("قبول الكل")}</button>
                     <button type="button" data-testid="ai-review-dismiss" onClick={() => setAiReview(null)}
@@ -2481,7 +2481,7 @@ export default function PostListing() {
                     <div data-testid="category-summary" className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                             <div className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("التصنيف")}</div>
-                            <div className="font-arabic font-black text-sm text-[var(--text)] truncate">
+                            <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">
                                 {pickName(cat) || tr("اختر الفئة")}
                                 {subNode ? ` › ${pickName(subNode)}` : ""}
                             </div>
@@ -2501,12 +2501,12 @@ export default function PostListing() {
                 ) : (<>
                     {drafts.length > 0 && !form.category && (
                         <details data-testid="draft-resume-details" className="mb-5">
-                            <summary className="font-arabic font-black text-sm text-[var(--text)] cursor-pointer">
+                            <summary className="font-arabic font-bold text-sm text-[var(--text)] cursor-pointer">
                                 {tr("مسوداتك المحفوظة")} ({drafts.length})
                             </summary>
                             <div className="mt-3">
                         <div data-testid="draft-resume-list" className="mb-5 space-y-2">
-                            <div className="font-arabic font-black text-sm text-[var(--text)] flex items-center gap-1.5">
+                            <div className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1.5">
                                 <History className="w-4 h-4 text-[var(--primary-text)]" /> {tr("مسوداتك المحفوظة")}
                             </div>
                             {drafts.map((d) => (
@@ -2636,7 +2636,7 @@ export default function PostListing() {
                     {/* Intent (jobs/services) + subcategory, asked once */}
                     {form.category && (
                         <div className="mt-5 space-y-3" data-testid="stage1-selection">
-                            <div className="font-arabic font-black text-sm text-[var(--text)]">
+                            <div className="font-arabic font-bold text-sm text-[var(--text)]">
                                 {pickName(cat)}
                                 {subNode ? ` › ${pickName(subNode)}` : ""}
                             </div>
@@ -2644,7 +2644,7 @@ export default function PostListing() {
                             {["jobs", "services"].includes(form.category) && (
                                 <div data-testid="intent-panel" tabIndex={-1}
                                     className={`rounded-2xl border-2 p-3 ${fieldErrors.intent ? "border-[var(--danger)]/40" : "border-[var(--border)]"}`}>
-                                    <div className="text-sm font-arabic font-black text-[var(--text)] mb-2">{tr("نية النشر")} *</div>
+                                    <div className="text-sm font-arabic font-bold text-[var(--text)] mb-2">{tr("نية النشر")} *</div>
                                     <div className="grid grid-cols-2 gap-2">
                                         {(form.category === "jobs"
                                             ? [["offer", tr("عرض وظيفة")], ["seeker", tr("باحث عن عمل")]]
@@ -2656,7 +2656,7 @@ export default function PostListing() {
                                                     subcategory: f.subcategory,
                                                     custom_fields: { ...f.custom_fields, post_type: key },
                                                 })); if (form.subcategory) setCategoryOpen(false); }}
-                                                className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${form.custom_fields?.post_type === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                                                className={`rounded-xl py-3 px-3 font-arabic font-bold text-sm border-2 transition-all ${form.custom_fields?.post_type === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
                                                 {label}
                                             </button>
                                         ))}
@@ -2667,7 +2667,7 @@ export default function PostListing() {
                             {cat?.subcategories?.length > 0 && (
                                 <div data-testid="subcategory-panel" tabIndex={-1}
                                     className={`rounded-2xl border-2 p-3 ${fieldErrors.subcategory ? "border-[var(--danger)]/40" : "border-[var(--border)]"}`}>
-                                    <div className="text-sm font-arabic font-black text-[var(--text)] mb-2">{tr("الفئة الفرعية")} *</div>
+                                    <div className="text-sm font-arabic font-bold text-[var(--text)] mb-2">{tr("الفئة الفرعية")} *</div>
                                     {cat.subcategories.length > 8 && (
                                         <input data-testid="subcategory-search" value={subQuery}
                                             onChange={(e) => setSubQuery(safeStr(e && e.target ? e.target.value : "", 200))}
@@ -2717,7 +2717,7 @@ export default function PostListing() {
                         <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--danger)]/10  border border-[var(--danger)]/40 ">
                             <Film className="w-5 h-5 text-[var(--danger)] shrink-0" />
                             <div className="flex-1">
-                                <div className="font-arabic font-black text-sm text-[var(--text)]">{tr("وضع الستوري — فيديو قصير مطلوب")}</div>
+                                <div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("وضع الستوري — فيديو قصير مطلوب")}</div>
                                 <div className="font-arabic-body text-[11px] text-[var(--text-muted)]">{tr("ارفع فيديو + عنوان + سعر + مدينة. لا حاجة لتفاصيل كثيرة.")}</div>
                             </div>
                         </div>
@@ -2726,7 +2726,7 @@ export default function PostListing() {
                         <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--warning)]/10  border border-[var(--warning)]/40 ">
                             <Gavel className="w-5 h-5 text-[var(--warning)] shrink-0" />
                             <div className="flex-1">
-                                <div className="font-arabic font-black text-sm text-[var(--text)]">{tr("وضع المزاد")}</div>
+                                <div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("وضع المزاد")}</div>
                                 <div className="font-arabic-body text-[11px] text-[var(--text-muted)]">{tr("السعر الذي تضعه هنا = السعر الابتدائي للمزايدة.")}</div>
                             </div>
                         </div>
@@ -2735,7 +2735,7 @@ export default function PostListing() {
                         <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--danger)]/10  border border-[var(--danger)]/40 ">
                             <Tag className="w-5 h-5 text-[var(--danger)] shrink-0" />
                             <div className="flex-1">
-                                <div className="font-arabic font-black text-sm text-[var(--text)]">{tr("وضع صفقة اليوم")}</div>
+                                <div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("وضع صفقة اليوم")}</div>
                                 <div className="font-arabic-body text-[11px] text-[var(--text-muted)]">{tr("يظهر إعلانك في قسم صفقات اليوم بسعر منافس — مجاناً وبنفس قواعد الظهور العادل.")}</div>
                             </div>
                         </div>
@@ -2843,7 +2843,7 @@ export default function PostListing() {
                             )}
                             {!isAuction && priceMode === "free" && (
                                 <div data-testid="giveaway-box" className="rounded-2xl border border-[var(--success)]/40 bg-[var(--success)]/10 p-3 mb-2">
-                                    <p className="text-xs font-arabic font-black text-[var(--text)]">
+                                    <p className="text-xs font-arabic font-bold text-[var(--text)]">
                                         {tr("عطاء بسعر صفر مقصود — سيظهر في القسم المجاني")}
                                     </p>
                                     <div className="flex flex-wrap gap-2 mt-2">
@@ -3159,7 +3159,7 @@ export default function PostListing() {
 {!["jobs", "services", "auctions"].includes(form.category)
                         && (priceMoreOpen || form.listing_mode !== "standard" || Boolean(form.min_offer_amount) || Boolean(form.short_video && form.short_video.enabled)) && (
                         <div data-testid="price-more-panel" className="mt-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
-                            <label className="block text-sm font-black text-[var(--text)] mb-2">
+                            <label className="block text-sm font-bold text-[var(--text)] mb-2">
                                 {tr("نوع الإعلان")}
                                 <select value={form.listing_mode || "standard"}
                                     onChange={(e) => setForm((f) => ({

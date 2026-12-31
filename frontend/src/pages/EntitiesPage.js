@@ -19,7 +19,7 @@ function EntityCard({ entity }) {
         <Link to={`/entity/${encodeURIComponent(entity.slug || entity.id)}`}
             data-testid={`entity-card-${entity.id}`}
             className="block bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-4 hover:border-[var(--primary)]">
-            <span className="text-[11px] font-arabic font-black rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
+            <span className="text-[11px] font-arabic font-bold rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
                 {tr(ENTITY_KIND_LABELS[entity.kind] || entity.kind)} · {tr("مجاني")}
             </span>
             <h3 className="font-arabic font-black text-[var(--text)] mt-2">{entity.name}</h3>
@@ -100,7 +100,7 @@ export function EntitiesPage() {
                         {fill(tr("دعوة للانضمام إلى {name}"), { name: e.name })}
                     </span>
                     <button type="button" onClick={() => respond(e, "accept")}
-                        className="min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">{tr("قبول")}</button>
+                        className="min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">{tr("قبول")}</button>
                     <button type="button" onClick={() => respond(e, "decline")}
                         className="min-h-12 px-4 rounded-full border border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">{tr("رفض")}</button>
                 </div>
@@ -144,14 +144,14 @@ export function EntitiesPage() {
                 ? <div className="mt-3 space-y-2" role="alert" data-testid="entities-error">
                     <p className="font-arabic-body text-[var(--danger)]">{tr("تعذر تحميل البيانات")}</p>
                     <button type="button" onClick={load} data-testid="entities-retry"
-                        className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">{tr("إعادة المحاولة")}</button>
+                        className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
                 </div>
                 : items.length === 0
                 ? <div className="mt-3 space-y-2" data-testid="entities-empty">
                     <p className="font-arabic-body text-[var(--text-muted)]">{tr("لا كيانات بعد في دولتك")}</p>
                     <button type="button" data-testid="entities-empty-cta"
                         onClick={() => document.getElementById("entity-create-name")?.focus()}
-                        className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">{tr("أنشئ كيانك مجانًا")}</button>
+                        className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">{tr("أنشئ كيانك مجانًا")}</button>
                 </div>
                 : <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-2">
                     {items.map((e) => <EntityCard key={e.id} entity={e} />)}
@@ -195,7 +195,7 @@ export function EntityPage() {
             <div className="flex flex-wrap justify-center gap-2">
                 <button type="button" data-testid="entity-retry"
                     onClick={() => { setError(false); load(); }}
-                    className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">{tr("إعادة المحاولة")}</button>
+                    className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
                 <Link to="/entities" data-testid="entity-not-found-cta"
                     className="min-h-12 inline-flex items-center px-5 rounded-full border border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">{tr("كل الكيانات في دولتك")}</Link>
             </div>
@@ -231,7 +231,7 @@ export function EntityPage() {
 
     return (
         <main className="max-w-6xl mx-auto px-4 py-6" data-testid="entity-page">
-            <span className="text-[11px] font-arabic font-black rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
+            <span className="text-[11px] font-arabic font-bold rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
                 {tr(ENTITY_KIND_LABELS[entity.kind] || entity.kind)} · {tr("مجاني بلا اشتراك")}
             </span>
             <h1 className="text-2xl font-arabic font-black text-[var(--text)] mt-2">{entity.name}</h1>
@@ -259,7 +259,7 @@ export function EntityPage() {
                             onClick={() => act(() => api.patch(
                                 `/seller-entities/${encodeURIComponent(entity.id)}`,
                                 { ...editForm, country_code: cc }), tr("تم"))}
-                            className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">
+                            className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                             {tr("حفظ")}
                         </button>
                         {isOwner && (
@@ -328,7 +328,7 @@ export function EntityPage() {
                             `/seller-entities/${encodeURIComponent(entity.id)}/members`,
                             { user_id: inviteId.trim(), role: "member", country_code: cc }),
                             tr("تم إرسال الدعوة"))}
-                        className="min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">
+                        className="min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                         {tr("دعوة عضو")}
                     </button>
                 </div>

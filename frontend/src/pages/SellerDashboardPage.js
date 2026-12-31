@@ -6,7 +6,6 @@ import {
 } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
 import {
     AppealBlock, ReconfirmPrompt, useDateFmt,
@@ -205,7 +204,6 @@ export default function SellerDashboardPage() {
         return () => clearTimeout(t);
     }, []);
     const { user, loading } = useAuth();
-    const { country } = useCountry();
     const nav = useNavigate();
     const fmt = useDateFmt();
     const [data, setData] = useState(null);
@@ -214,7 +212,9 @@ export default function SellerDashboardPage() {
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
     const seqRef = useRef(0);
-    const cc = safeCountry(country);
+    // Seller tools are account-scoped: display/deps use the account
+    // country, never the browsing market.
+    const cc = safeCountry(user?.country_code);
 
     useEffect(() => {
         if (!loading && !user) nav(`/login?returnTo=${encodeURIComponent("/seller-dashboard")}`);

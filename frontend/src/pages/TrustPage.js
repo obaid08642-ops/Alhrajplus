@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ShieldCheck, Star } from "lucide-react";
+import { Icon } from "../components/ui";
 import { toast as rawToast } from "sonner";
 import api, { formatApiError as rawFormatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -95,18 +95,18 @@ const TABS = [
     ["transparency", "شفافية الثقة"], // i18n-data: tr() key
 ];
 
-const btn = "rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-black text-[var(--text)] min-h-11 disabled:opacity-60";
-const btnPrimary = "rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 text-sm font-black min-h-11 disabled:opacity-60";
+const btn = "rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-bold text-[var(--text)] min-h-11 disabled:opacity-60";
+const btnPrimary = "rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 text-sm font-bold min-h-11 disabled:opacity-60";
 const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]";
 
 function Card({ title, status, children, actions }) {
     return (
         <article className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
             <div className="flex flex-wrap items-center gap-2 mb-2">
-                <h3 className="flex-1 min-w-0 font-black text-sm text-[var(--text)] line-clamp-1">
+                <h3 className="flex-1 min-w-0 font-bold text-sm text-[var(--text)] line-clamp-1">
                     {safeStr(title, 500)}</h3>
                 {status && (
-                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[11px] font-black">
+                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[11px] font-bold">
                         {safeStr(status, 200)}</span>
                 )}
             </div>
@@ -328,7 +328,7 @@ export default function TrustPage({ initialTab } = {}) {
     return (
         <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24 font-arabic">
             <h1 className="flex items-center gap-2 text-xl font-black text-[var(--text)] mb-1">
-                <ShieldCheck className="w-6 h-6 text-[var(--primary-text)]" />
+                <Icon name="shield" className="w-6 h-6 text-[var(--primary-text)]" />
                 {tr("مركز الثقة")}
             </h1>
             <p className="text-sm text-[var(--text-muted)] mb-4">
@@ -340,7 +340,7 @@ export default function TrustPage({ initialTab } = {}) {
                     <button key={key} type="button" role="tab"
                         aria-selected={tab === key}
                         onClick={() => setParams({ tab: key })}
-                        className={`shrink-0 rounded-full px-4 py-2 text-sm font-black min-h-11 ${tab === key ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border border-[var(--border)] text-[var(--text)]"}`}>
+                        className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold min-h-11 ${tab === key ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border border-[var(--border)] text-[var(--text)]"}`}>
                         {tr(label)}
                     </button>
                 ))}
@@ -351,7 +351,7 @@ export default function TrustPage({ initialTab } = {}) {
                     className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--danger)]/40 bg-[var(--surface)] p-4">
                     <p className="flex-1 text-sm text-[var(--danger)]">{tr("تعذر تحميل البيانات")}</p>
                     <button type="button" onClick={load} data-testid="trust-retry"
-                        className="rounded-xl px-4 py-2 text-sm font-black bg-[var(--primary)] text-[var(--primary-fg)]">
+                        className="rounded-xl px-4 py-2 text-sm font-bold bg-[var(--primary)] text-[var(--primary-fg)]">
                         {tr("إعادة المحاولة")}
                     </button>
                 </div>
@@ -443,7 +443,7 @@ export default function TrustPage({ initialTab } = {}) {
                                                         onClick={() => setRatingForms(
                                                             (p) => ({ ...(isObj(p) ? p : {}), [item.deal_id]: { ...form, stars: n } }))}
                                                         className="min-w-11 min-h-11 flex items-center justify-center">
-                                                        <Star className={`w-6 h-6 ${n <= (form.stars || 0) ? "text-[var(--warning)] fill-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
+                                                        <Icon name="star" className={`w-6 h-6 ${n <= (form.stars || 0) ? "text-[var(--warning)] fill-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
                                                     </button>
                                                 ))}
                                             </div>
@@ -484,7 +484,7 @@ export default function TrustPage({ initialTab } = {}) {
                                             ? tr("تقييمك للطرف الآخر")
                                             : tr("تقييم الطرف الآخر لك")}
                                             {item.stars != null
-                                                ? <>{" · "}{item.stars}{" "}<Star aria-hidden="true" className="inline w-3.5 h-3.5 align-[-2px] fill-[var(--warning)] text-[var(--warning)]" /></> : ""}</p>
+                                                ? <>{" · "}{item.stars}{" "}<Icon name="star" aria-hidden="true" className="inline w-3.5 h-3.5 align-[-2px] fill-[var(--warning)] text-[var(--warning)]" /></> : ""}</p>
                                         {item.comment && <p>{item.comment}</p>}
                                         {item.created_at && (
                                             <p className="font-latin text-xs">
@@ -500,7 +500,7 @@ export default function TrustPage({ initialTab } = {}) {
                                                         disabled={busyId === item.id}
                                                         onClick={() => editOwnRating(item, n)}
                                                         className="min-w-11 min-h-11 flex items-center justify-center">
-                                                        <Star className={`w-5 h-5 ${item.stars != null && n <= item.stars ? "text-[var(--warning)] fill-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
+                                                        <Icon name="star" className={`w-5 h-5 ${item.stars != null && n <= item.stars ? "text-[var(--warning)] fill-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
                                                     </button>
                                                 ))}
                                                 <button type="button" className={btn}
@@ -661,7 +661,7 @@ export default function TrustPage({ initialTab } = {}) {
                             <p className="text-sm text-[var(--text-muted)]">
                                 {tr("لا عروض خاصة من بائعين بعد — تصلك عندما يرسل بائع عرضًا للمهتمين بإعلانه")}</p>
                             <Link to="/search" data-testid="trust-offers-empty-cta"
-                                className="inline-block rounded-xl px-4 py-2 text-sm font-black bg-[var(--primary)] text-[var(--primary-fg)]">
+                                className="inline-block rounded-xl px-4 py-2 text-sm font-bold bg-[var(--primary)] text-[var(--primary-fg)]">
                                 {tr("استكشف الإعلانات")}
                             </Link>
                         </div>

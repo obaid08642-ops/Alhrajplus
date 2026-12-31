@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Flag, RefreshCw } from "lucide-react";
+import { Icon } from "../components/ui";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
@@ -143,7 +143,7 @@ export default function MyReportsPage() {
             <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center shrink-0">
-                        <Flag className="w-5 h-5" />
+                        <Icon name="flag" className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
                         <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] truncate">{tr("بلاغاتي")}</h1>
@@ -154,7 +154,7 @@ export default function MyReportsPage() {
                 </div>
                 <button type="button" onClick={() => load(0)} disabled={busy} aria-label={tr("تحديث")}
                     className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] disabled:opacity-50">
-                    <RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} />
+                    <Icon name="refresh" className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} />
                 </button>
             </div>
 
@@ -169,7 +169,7 @@ export default function MyReportsPage() {
                 <div className="py-20 text-center text-[var(--text-muted)] font-arabic-body">{tr("جاري التحميل...")}</div>
             ) : rows.length === 0 && !error ? (
                 <div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]">
-                    <Flag className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
+                    <Icon name="flag" className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
                     <p className="font-arabic font-bold text-[var(--text)]">{tr("لا بلاغات بعد")}</p>
                     <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1">
                         {tr("عند الإبلاغ عن إعلان أو مستخدم ستظهر حالة البلاغ هنا خطوة بخطوة.")}

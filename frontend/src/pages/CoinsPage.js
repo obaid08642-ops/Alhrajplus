@@ -151,7 +151,7 @@ export default function CoinsPage() {
         {referral?.code && (
           <div className="flex items-center gap-2 mb-2">
             <span className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("كود الدعوة")}</span>
-            <span className="font-mono font-black text-sm text-[var(--primary-text)]" data-testid="referral-code">{referral.code}</span>
+            <span className="font-mono font-bold text-sm text-[var(--primary-text)]" data-testid="referral-code">{referral.code}</span>
           </div>
         )}
         <div className="flex items-center gap-2">

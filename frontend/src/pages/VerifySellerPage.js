@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
-import { ShieldCheck, ShieldAlert, Search } from "lucide-react";
+import { Icon } from "../components/ui";
 
 /**
  * Verify-a-seller by phone (batch 5): a buyer about to meet a stranger can
@@ -71,7 +71,7 @@ export default function VerifySellerPage() {
         <main className="max-w-2xl mx-auto px-3 sm:px-6 py-6 pb-28">
             <div className="flex items-center gap-3 mb-2">
                 <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center">
-                    <ShieldCheck className="w-5 h-5" />
+                    <Icon name="shield" className="w-5 h-5" />
                 </div>
                 <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)]">{t("التحقق من البائع")}</h1>
             </div>
@@ -85,7 +85,7 @@ export default function VerifySellerPage() {
                     className="field text-left"
                 />
                 <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold disabled:opacity-50">
-                    <Search className="w-4 h-4" />{busy ? t("loading") : t("تحقق الآن")}
+                    <Icon name="search" className="w-4 h-4" />{busy ? t("loading") : t("تحقق الآن")}
                 </button>
             </form>
 
@@ -94,7 +94,7 @@ export default function VerifySellerPage() {
             {result && (result.found ? (
                 <div data-testid="verify-result-found" className="mt-5 rounded-3xl border border-[var(--success)]/40 bg-[var(--success)]/10 p-5">
                     <div className="flex items-center gap-2 font-arabic font-black text-[var(--text)]">
-                        <ShieldCheck className="w-5 h-5 text-[var(--success)]" />
+                        <Icon name="shield" className="w-5 h-5 text-[var(--success)]" />
                         {result.phone_verified ? t("حساب مسجل وموثّق") : t("حساب مسجل — الجوال غير موثّق")}
                     </div>
                     <div className="mt-3 text-sm text-[var(--text-muted)] font-arabic-body flex flex-wrap gap-x-4 gap-y-1">
@@ -105,7 +105,7 @@ export default function VerifySellerPage() {
             ) : (
                 <div data-testid="verify-result-missing" className="mt-5 rounded-3xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-5">
                     <div className="flex items-center gap-2 font-arabic font-black text-[var(--text)]">
-                        <ShieldAlert className="w-5 h-5 text-[var(--warning)]" />
+                        <Icon name="shieldAlert" className="w-5 h-5 text-[var(--warning)]" />
                         {t("لا يوجد حساب مسجل بهذا الرقم")}
                     </div>
                     <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{t("disclaimer_text")}</p>

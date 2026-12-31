@@ -4,7 +4,7 @@ import api from "@/lib/api";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import PriceDisplay from "@/components/listings/PriceDisplay";
-import { BadgeCheck, Briefcase, MapPin, MessageCircle } from "lucide-react";
+import { Icon } from "../components/ui";
 import { PageSEO } from "@/components/SEO";
 import { NoIndexSEO } from "@/components/NoIndexSEO";
 
@@ -154,18 +154,18 @@ export default function CompanyPage() {
                             {company.employer_type && <span>{fieldLabel("employer_type", company.employer_type)}</span>}
                             {company.sector && <span>{sectorLabel(company.sector)}</span>}
                             {company.company_size && <span>{tr("حجم الشركة")}: {fieldLabel("company_size", company.company_size)}</span>}
-                            {company.city && <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{company.city}</span>}
-                            <span className="inline-flex items-center gap-1"><Briefcase className="w-3.5 h-3.5" />{company.active_jobs_count} {tr("وظيفة مفتوحة")}</span>
+                            {company.city && <span className="inline-flex items-center gap-1"><Icon name="pin" className="w-3.5 h-3.5" />{company.city}</span>}
+                            <span className="inline-flex items-center gap-1"><Icon name="briefcase" className="w-3.5 h-3.5" />{company.active_jobs_count} {tr("وظيفة مفتوحة")}</span>
                         </div>
                         {company.account_verified && (
                             <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)]">
-                                <BadgeCheck className="w-4 h-4" />
+                                <Icon name="badgeCheck" className="w-4 h-4" />
                                 {tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}
                             </div>
                         )}
                     </div>
                     <Link to={`/chat?to=${encodeURIComponent(company.id)}`} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
-                        <MessageCircle className="w-4 h-4" />{tr("تواصل")}
+                        <Icon name="chat" className="w-4 h-4" />{tr("تواصل")}
                     </Link>
                 </div>
                 {company.about && <p className="max-w-3xl mt-5 text-sm leading-7 text-[var(--text-muted)] font-arabic-body whitespace-pre-wrap">{company.about}</p>}

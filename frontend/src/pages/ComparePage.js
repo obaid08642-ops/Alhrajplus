@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
+import { toast } from "sonner";
 import { PageSEO } from "@/components/SEO";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildUtmUrl, shareIntents } from "@/lib/shareLinks";
@@ -189,9 +190,12 @@ function ListingCompare({ ids, country }) {
                                 className="mt-4 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 text-sm font-arabic font-bold"
                                 onClick={() => {
                                     if (navigator.share) {
-                                        navigator.share({ title: tr("مقارنة إعلانات"), url: shareUrl }).catch(() => {});
+                                        navigator.share({ title: tr("مقارنة إعلانات"), url: shareUrl })
+                                            .catch((e) => { if (e?.name !== "AbortError") toast.error(tr("تعذر تنفيذ الإجراء")); });
                                     } else if (navigator.clipboard) {
-                                        navigator.clipboard.writeText(shareUrl).catch(() => {});
+                                        navigator.clipboard.writeText(shareUrl)
+                                            .then(() => toast.success(tr("تم نسخ رابط الإعلان")))
+                                            .catch(() => toast.error(tr("تعذر تنفيذ الإجراء")));
                                     }
                                 }}>
                                 {tr("مشاركة المقارنة")}

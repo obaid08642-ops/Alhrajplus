@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3, UserPlus, UserCheck, Share2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3, UserPlus, UserCheck, Share2, Search } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import api, { formatApiError } from "@/lib/api";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { tr } from "@/contexts/I18nContext";
+import { tr, useI18n } from "@/contexts/I18nContext";
 import PriceDisplay from "@/components/listings/PriceDisplay";
 import TrustBadge, { TrustEarnedChips, TrustMeaning } from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
@@ -89,12 +89,40 @@ function cleanItems(raw) {
     return out;
 }
 
+function cleanFacets(raw) {
+    const rows = isObj(raw) && Array.isArray(raw.categories) ? raw.categories : [];
+    const out = [], seen = new Set();
+    for (const r of rows.slice(0, 50)) {
+        if (!isObj(r)) continue;
+        const id = safeId(r.category_id);
+        const count = Math.floor(safeNum(r.count));
+        if (!id || seen.has(id) || count <= 0) continue;
+        seen.add(id); out.push({ category_id: id, count });
+    }
+    return out;
+}
+
 export default function SellerStorefrontPage() {
     const params = useParams();
+    // Country isolation: a /{cc}/store/{slug} canonical URL (sitemap,
+    // store-share) names its country. Resolve the store IN that
+    // country, never in the visitor's stored browsing country —
+    // otherwise an EG-browsing visitor opening an SA store link got
+    // 404, or the EG store that happens to share the slug rendered
+    // under the SA URL. Explicit country_code wins over the api
+    // interceptor's stored-country default.
+    const { pathname } = useLocation();
+    const urlCountry = (() => {
+        const seg = String(pathname || "").split("/").filter(Boolean)[0] || "";
+        return /^(sa|ae|kw|qa|bh|om|eg)$/.test(seg) ? seg.toUpperCase() : "";
+    })();
+    const countryParams = useMemo(
+        () => (urlCountry ? { country_code: urlCountry } : {}), [urlCountry]);
     const storeSlug = params.storeSlug || "";
     const [resolvedId, setResolvedId] = useState(params.sellerId || "");
     const sellerId = resolvedId;
     const { user } = useAuth();
+    const { lang } = useI18n();
     const [ratings, setRatings] = useState([]);
     const [ratingAgg, setRatingAgg] = useState({ count: 0, average: null });
     const [rateListingId, setRateListingId] = useState("");
@@ -113,33 +141,75 @@ export default function SellerStorefrontPage() {
     const [followers, setFollowers] = useState(null);
     const [followBusy, setFollowBusy] = useState(false);
     const sellerRef = useRef(null);
+    // In-store search + category facets (GET /sellers/{id}/listings
+    // ?q=&category_id=, facets.categories in the same response).
+    const [storeQuery, setStoreQuery] = useState("");
+    const [appliedQuery, setAppliedQuery] = useState("");
+    const [facetCategory, setFacetCategory] = useState("");
+    const [facets, setFacets] = useState([]);
+    const [catNames, setCatNames] = useState({});
+    const [storeTotal, setStoreTotal] = useState(0);
+    const [ratingItems, setRatingItems] = useState([]);
+    const [searching, setSearching] = useState(false);
+    const searchSeqRef = useRef(0);
     useEffect(() => {
         if (!storeSlug) return undefined;
         let active = true;
-        api.get(`/stores/${encodeURIComponent(storeSlug)}`)
+        api.get(`/stores/${encodeURIComponent(storeSlug)}`, { params: countryParams })
             .then(({ data }) => { if (active && data?.seller_id) setResolvedId(String(data.seller_id)); })
             .catch(() => { if (active) { setLoadError("not_found"); setLoading(false); } });
         return () => { active = false; };
-    }, [storeSlug]);
+    }, [storeSlug, countryParams]);
     const load = useCallback(() => {
         if (!sellerId) return () => {};
         let active = true;
         sellerRef.current = sellerId;
+        searchSeqRef.current += 1;
+        setStoreQuery(""); setAppliedQuery(""); setFacetCategory("");
         const encId = encodeURIComponent(safeStr(String(sellerId ?? ""), 128));
         setLoading(true); setLoadError(null);
-        Promise.all([api.get(`/sellers/${encId}`), api.get(`/sellers/${encId}/listings`, { params: { limit: 20 } }),
-                     api.get(`/sellers/${encId}/seriousness`).catch(() => null),
-                     api.get(`/sellers/${encId}/ratings`, { params: { limit: 20 } }).catch(() => null)])
+        Promise.all([api.get(`/sellers/${encId}`, { params: countryParams }), api.get(`/sellers/${encId}/listings`, { params: { limit: 20, ...countryParams } }),
+                     api.get(`/sellers/${encId}/seriousness`, { params: countryParams }).catch(() => null),
+                     api.get(`/sellers/${encId}/ratings`, { params: { limit: 20, ...countryParams } }).catch(() => null)])
             .then(([s, l, ser, r]) => { if (active) {
                 const rp = normRatingsPage(r?.data); setRatings(rp.items); setRatingAgg(rp.aggregate);
                 setSeller(cleanSeller(s?.data, ser?.data));
-                setItems(cleanItems(l?.data?.items));
-                setTotal(Math.floor(safeNum(l?.data?.total))); } })
+                const firstItems = cleanItems(l?.data?.items);
+                setItems(firstItems); setRatingItems(firstItems);
+                setFacets(cleanFacets(l?.data?.facets));
+                setTotal(Math.floor(safeNum(l?.data?.total)));
+                setStoreTotal(Math.floor(safeNum(l?.data?.total))); } })
             .catch((e) => { if (active) { setSeller(null); let st = 0; try { st = e?.response?.status; } catch (_) {} setLoadError(st === 404 ? "not_found" : "error"); } })
             .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
-    }, [sellerId]);
+    }, [sellerId, countryParams]);
     useEffect(() => load(), [load]);
+    useEffect(() => {
+        const cc = seller?.country_code;
+        if (!cc || !facets.length) return undefined;
+        let active = true;
+        api.get("/meta/categories", { params: { lang, country_code: cc } })
+            .then(({ data }) => {
+                if (!active) return;
+                const rows = Array.isArray(data) ? data
+                    : Array.isArray(data?.items) ? data.items : [];
+                const names = {};
+                const walk = (list, depth) => {
+                    for (const c of (Array.isArray(list) ? list : []).slice(0, 200)) {
+                        if (!isObj(c)) continue;
+                        const label = safeStr(c.label || c.name_ar || c.name, 200);
+                        for (const key of [c.key, c.id, c.slug]) {
+                            const id = safeId(key);
+                            if (id && label && !names[id]) names[id] = label;
+                        }
+                        if (depth < 2) walk(c.subcategories, depth + 1);
+                    }
+                };
+                walk(rows, 0);
+                setCatNames(names);
+            }).catch(() => {});
+        return () => { active = false; };
+    }, [seller?.country_code, facets.length, lang]);
     useEffect(() => {
         let active = true;
         if (!user || !sellerId || String(user.id) === String(sellerId)) { setFollowing(false); return undefined; }
@@ -152,7 +222,7 @@ export default function SellerStorefrontPage() {
         if (!sellerId) return undefined;
         let active = true;
         api.get(`/sellers/${encodeURIComponent(safeStr(String(sellerId), 128))}/followers`,
-            { params: { limit: 20 } })
+            { params: { limit: 20, ...countryParams } })
             .then(({ data }) => {
                 if (!active) return;
                 const rows = Array.isArray(data?.items) ? data.items : [];
@@ -163,7 +233,7 @@ export default function SellerStorefrontPage() {
             })
             .catch(() => { if (active) setFollowers(null); });
         return () => { active = false; };
-    }, [sellerId]);
+    }, [sellerId, countryParams]);
     const toggleFollow = async () => {
         if (followBusy || !seller) return;
         if (!user) { window.location.href = `/login?returnTo=${encodeURIComponent(window.location.pathname)}`; return; }
@@ -178,13 +248,50 @@ export default function SellerStorefrontPage() {
     };
     // Task D: other ads must be reachable beyond the first page —
     // backend caps a page at 20, so page with skip until total.
+    const fetchFiltered = async (q, categoryId) => {
+        const seq = ++searchSeqRef.current;
+        const forSeller = sellerId;
+        setSearching(true);
+        try {
+            const params = { limit: 20, ...countryParams };
+            if (q) params.q = q;
+            if (categoryId) params.category_id = categoryId;
+            const { data } = await api.get(
+                `/sellers/${encodeURIComponent(safeStr(String(sellerId ?? ""), 128))}/listings`,
+                { params });
+            if (searchSeqRef.current !== seq || sellerRef.current !== forSeller) return;
+            setItems(cleanItems(data?.items));
+            setTotal(Math.floor(safeNum(data?.total)));
+            setFacets(cleanFacets(data?.facets));
+            if (!q && !categoryId) setStoreTotal(Math.floor(safeNum(data?.total)));
+        } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
+        finally { if (searchSeqRef.current === seq) setSearching(false); }
+    };
+    const submitStoreSearch = (e) => {
+        e?.preventDefault?.();
+        const q = safeStr(storeQuery, 100).trim();
+        setAppliedQuery(q);
+        fetchFiltered(q, facetCategory);
+    };
+    const pickFacet = (categoryId) => {
+        const next = facetCategory === categoryId ? "" : categoryId;
+        setFacetCategory(next);
+        fetchFiltered(appliedQuery, next);
+    };
+    const clearStoreSearch = () => {
+        setStoreQuery(""); setAppliedQuery(""); setFacetCategory("");
+        fetchFiltered("", "");
+    };
     const loadMore = async () => {
         if (loadingMore) return;
         const forSeller = sellerId;
         setLoadingMore(true);
         try {
+            const params = { limit: 20, skip: items.length };
+            if (appliedQuery) params.q = appliedQuery;
+            if (facetCategory) params.category_id = facetCategory;
             const { data } = await api.get(`/sellers/${encodeURIComponent(safeStr(String(sellerId ?? ""), 128))}/listings`,
-                { params: { limit: 20, skip: items.length } });
+                { params: { ...params, ...countryParams } });
             if (sellerRef.current !== forSeller) return;
             const next = cleanItems(data?.items);
             setItems((prev) => [...prev, ...next.filter(
@@ -197,7 +304,7 @@ export default function SellerStorefrontPage() {
         const encId = encodeURIComponent(safeStr(String(sellerId ?? ""), 128));
         setRateBusy(true); setRateMsg("");
         try {
-            const payload = ratingPayload({ listingId: rateListingId || items[0]?.id,
+            const payload = ratingPayload({ listingId: rateListingId || ratingItems[0]?.id,
                 stars: Math.max(1, Math.min(5, Math.round(safeNum(stars, 5)) || 1)),
                 body: safeStr(comment, 1000) });
             if (!payload) { setRateMsg(tr("تعذر تنفيذ الإجراء")); return; }
@@ -251,21 +358,21 @@ export default function SellerStorefrontPage() {
                         <div className="w-24 h-24 rounded-3xl bg-[var(--surface)] border-4 border-[var(--surface)] shadow-lg overflow-hidden flex items-center justify-center text-3xl font-black text-[var(--primary-text)]">
                             {seller.store_logo || seller.avatar_url ? <img src={seller.store_logo || seller.avatar_url} alt={title || ""} loading="lazy" decoding="async" width={96} height={96} className="w-full h-full object-cover" /> : (seller.name || "U")[0]}
                         </div>
-                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <span data-testid="seller-verified-badge" role="img" aria-label={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} title={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}><BadgeCheck className="w-5 h-5 text-[var(--success)]" /></span>}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers ?? "—"} {tr("متابع")}</span>{seller.created_at && <span>{tr("عضو منذ")} {new Date(seller.created_at).getFullYear()}</span>}<span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-[var(--warning)] text-[var(--warning)]" />{seller.rating_avg ?? "—"} ({seller.rating_count ?? "—"})</span></div></div>
+                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-bold text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <span data-testid="seller-verified-badge" role="img" aria-label={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} title={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}><BadgeCheck className="w-5 h-5 text-[var(--success)]" /></span>}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers ?? "—"} {tr("متابع")}</span>{seller.created_at && <span>{tr("عضو منذ")} {new Date(seller.created_at).getFullYear()}</span>}<span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-[var(--warning)] text-[var(--warning)]" />{seller.rating_avg ?? "—"} ({seller.rating_count ?? "—"})</span></div></div>
                         <Link to={`/chat?to=${encodeURIComponent(seller.id || "")}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link>{(!user || String(user.id) !== String(seller.id)) && <button type="button" onClick={toggleFollow} disabled={followBusy} data-testid="seller-follow-toggle" aria-pressed={following} className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm disabled:opacity-50">{following ? <UserCheck className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}{following ? tr("متابَع") : tr("متابعة")}</button>}<BlockToggleButton userId={seller.id} /><ReportUserButton userId={seller.id} userName={title || ""} />
                     </div>
                     {seller.seller_trust?.badge === true && <div className="mt-4"><TrustEarnedChips trust={seller.seller_trust} />{!(Array.isArray(seller.seller_trust.earned) && seller.seller_trust.earned.length) && <TrustMeaning trust={seller.seller_trust} />}</div>}
                     {seller.verification?.levels && (
                         <div className="mt-4 flex flex-wrap gap-2 font-arabic">
                             {seller.verification.levels.map((level) => (
-                                <span key={level.key} className={`rounded-full px-3 py-1 text-[11px] font-black ${level.status === "verified" ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                                <span key={level.key} className={`rounded-full px-3 py-1 text-[11px] font-bold ${level.status === "verified" ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                                     {tr(labelOf(VERIFICATION_LEVEL_LABELS, level.key) || level.key)}
                                     {": "}
                                     {tr(labelOf(VERIFICATION_STATUS_LABELS, level.status) || level.status)}
                                 </span>
                             ))}
                             {seller.seriousness?.available && (
-                                <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-3 py-1 text-[11px] font-black">
+                                <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-3 py-1 text-[11px] font-bold">
                                     {tr("سجل الجدية")}: {seller.seriousness.score}/100
                                     {" · "}
                                     {tr(labelOf(SERIOUSNESS_LEVEL_LABELS, seller.seriousness.level) || "")}
@@ -283,10 +390,10 @@ export default function SellerStorefrontPage() {
                 </div>
             </div>
             <BlockStatusBanner userId={seller.id} />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={total || items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers ?? "—"} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg ?? "—"} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={storeTotal || items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers ?? "—"} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg ?? "—"} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
             {followers && followers.length > 0 && (
                 <section data-testid="seller-followers" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4">
-                    <h2 className="font-arabic font-black text-xl text-[var(--text)] mb-2">{tr("المتابعون")}</h2>
+                    <h2 className="font-arabic font-bold text-xl text-[var(--text)] mb-2">{tr("المتابعون")}</h2>
                     <ul className="flex flex-wrap gap-2">
                         {followers.map((f) => (
                             <li key={f.id} className="rounded-full bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--text)]">
@@ -306,8 +413,11 @@ export default function SellerStorefrontPage() {
                     <button type="button" data-testid="store-share-btn"
                         onClick={() => {
                             const url = window.location.href;
-                            if (navigator.share) navigator.share({ title, url }).catch(() => {});
-                            else if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+                            if (navigator.share) navigator.share({ title, url })
+                                .catch((e) => { if (e?.name !== "AbortError") toast.error(tr("تعذر تنفيذ الإجراء")); });
+                            else if (navigator.clipboard) navigator.clipboard.writeText(url)
+                                .then(() => toast.success(tr("تم نسخ رابط الإعلان")))
+                                .catch(() => toast.error(tr("تعذر تنفيذ الإجراء")));
                         }}
                         className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                         <Share2 className="w-4 h-4" />{tr("مشاركة / نسخ الرابط")}
@@ -315,7 +425,7 @@ export default function SellerStorefrontPage() {
                 </div>
             </section>
             <section data-testid="seller-ratings" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
-                <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("التقييمات")}{ratingAgg.average !== null && <span className="text-sm font-latin"> {ratingAgg.average} ({ratingAgg.count})</span>}</h2>
+                <h2 className="font-arabic font-bold text-xl text-[var(--text)]">{tr("التقييمات")}{ratingAgg.average !== null && <span className="text-sm font-latin"> {ratingAgg.average} ({ratingAgg.count})</span>}</h2>
                 {ratings.length === 0
                     ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تقييمات بعد")}</p>
                     : ratings.map((r) => (
@@ -323,13 +433,13 @@ export default function SellerStorefrontPage() {
                             <p className="font-arabic font-bold text-sm text-[var(--text)]">{r.buyer?.display_name || tr("مستخدم")} <span className="inline-flex align-middle text-[var(--warning)]" role="img" aria-label={`${r.stars}/5`}>{Array.from({ length: Math.max(0, Math.min(5, r.stars || 0)) }).map((_, i) => <Star key={i} aria-hidden="true" className="w-3.5 h-3.5 fill-[var(--warning)]" />)}</span></p>
                             {r.body && <p className="text-sm text-[var(--text-muted)] font-arabic-body">{r.body}</p>}
                         </div>))}
-                {!!user && user.id !== seller.id && items.length > 0 && (
+                {!!user && user.id !== seller.id && ratingItems.length > 0 && (
                     <div className="space-y-2">
                         <p className="font-arabic font-bold text-sm text-[var(--text)]">{tr("قيّم البائع")}</p>
-                        <select value={rateListingId || items[0]?.id || ""} onChange={(e) => setRateListingId(e.target.value)}
+                        <select value={rateListingId || ratingItems[0]?.id || ""} onChange={(e) => setRateListingId(e.target.value)}
                             aria-label={tr("قيّم البائع")} data-testid="rating-listing-picker"
                             className="w-full min-h-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm font-arabic-body text-[var(--text)]">
-                            {items.map((it) => <option key={it.id} value={it.id}>{it.title || it.id}</option>)}
+                            {ratingItems.map((it) => <option key={it.id} value={it.id}>{it.title || it.id}</option>)}
                         </select>
                         <div className="flex gap-1" role="radiogroup" aria-label={tr("قيّم البائع")}>
                             {[1, 2, 3, 4, 5].map((n) => (
@@ -346,9 +456,46 @@ export default function SellerStorefrontPage() {
                         {rateMsg && <p role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{rateMsg}</p>}
                     </div>)}
             </section>
-            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{total || items.length} {tr("إعلان")}</span></div><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${encodeURIComponent(item.id)}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={optimizeImage(item.images[0], { w: 480 })} srcSet={buildSrcSet(item.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={item.title || ""} width={480} height={360} className="w-full h-full object-cover" loading="lazy" decoding="async" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div role="status" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center"><p className="text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات نشطة")}</p><Link to="/" className="mt-4 inline-block rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold text-sm">{tr("العودة للرئيسية")}</Link></div>}{items.length < total && <div className="mt-4 text-center"><button type="button" onClick={loadMore} disabled={loadingMore} data-testid="seller-listings-more" className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">{loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}</button></div>}</section>
+            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-bold text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{total || items.length} {tr("إعلان")}</span></div>
+            <form onSubmit={submitStoreSearch} className="flex gap-2 mb-3" data-testid="seller-store-search">
+                <div className="relative flex-1">
+                    <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[var(--text-muted)]" aria-hidden="true" />
+                    <input value={storeQuery} onChange={(e) => setStoreQuery(e.target.value.slice(0, 100))}
+                        placeholder={tr("ابحث في إعلانات هذا البائع")} aria-label={tr("ابحث في إعلانات هذا البائع")}
+                        data-testid="seller-store-search-input" maxLength={100}
+                        className="w-full min-h-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface)] ps-9 pe-3 text-sm font-arabic-body text-[var(--text)]" />
+                </div>
+                <button type="submit" disabled={searching} data-testid="seller-store-search-submit"
+                    className="min-h-[48px] px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50 hover:bg-[var(--primary-hover)]">
+                    {searching ? tr("جاري التحميل...") : tr("بحث")}
+                </button>
+                {(appliedQuery || facetCategory) && (
+                    <button type="button" onClick={clearStoreSearch} data-testid="seller-store-search-clear"
+                        className="min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm hover:bg-[var(--surface-elevated)]">
+                        {tr("مسح البحث")}
+                    </button>)}
+            </form>
+            {facets.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-4" data-testid="seller-store-facets" role="group" aria-label={tr("كل الفئات")}>
+                    <button type="button" aria-pressed={!facetCategory}
+                        data-testid="seller-facet-all"
+                        className={`min-h-[44px] px-3 rounded-full border text-xs font-arabic font-bold hover:opacity-90 ${!facetCategory ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}
+                        onClick={() => pickFacet("")}>
+                        {tr("كل الفئات")} ({facets.reduce((n, f) => n + f.count, 0)})
+                    </button>
+                    {facets.map((f) => (
+                        <button key={f.category_id} type="button"
+                            aria-pressed={facetCategory === f.category_id}
+                            data-testid={`seller-facet-${f.category_id}`}
+                            className={`min-h-[44px] px-3 rounded-full border text-xs font-arabic font-bold hover:opacity-90 ${facetCategory === f.category_id ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}
+                            onClick={() => pickFacet(f.category_id)}>
+                            {catNames[f.category_id] || f.category_id} ({f.count})
+                        </button>))}
+                </div>)}<div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${encodeURIComponent(item.id)}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={optimizeImage(item.images[0], { w: 480 })} srcSet={buildSrcSet(item.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={item.title || ""} width={480} height={360} className="w-full h-full object-cover" loading="lazy" decoding="async" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div role="status" data-testid="seller-store-empty" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center"><p className="text-[var(--text-muted)] font-arabic-body">{(appliedQuery || facetCategory) ? tr("لا نتائج مطابقة") : tr("لا توجد إعلانات نشطة")}</p>{(appliedQuery || facetCategory)
+                    ? <button type="button" onClick={clearStoreSearch} data-testid="seller-store-empty-clear" className="mt-4 inline-block rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold text-sm hover:bg-[var(--primary-hover)]">{tr("مسح البحث")}</button>
+                    : <Link to="/" className="mt-4 inline-block rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold text-sm">{tr("العودة للرئيسية")}</Link>}</div>}{items.length < total && <div className="mt-4 text-center"><button type="button" onClick={loadMore} disabled={loadingMore} data-testid="seller-listings-more" className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50 hover:bg-[var(--primary-hover)]">{loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}</button></div>}</section>
         </main>
     );
 }
 
-function StoreStat({ label, value, icon }) { return <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 flex items-center gap-3"><div className="w-9 h-9 rounded-xl bg-[var(--primary)]/10 text-[var(--primary-text)] flex items-center justify-center">{icon}</div><div><div className="font-black font-latin text-lg text-[var(--text)]">{value}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body">{label}</div></div></div>; }
+function StoreStat({ label, value, icon }) { return <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 flex items-center gap-3"><div className="w-9 h-9 rounded-xl bg-[var(--primary)]/10 text-[var(--primary-text)] flex items-center justify-center">{icon}</div><div><div className="font-bold font-latin text-lg text-[var(--text)]">{value}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body">{label}</div></div></div>; }

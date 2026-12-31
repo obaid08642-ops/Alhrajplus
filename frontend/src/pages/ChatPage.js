@@ -452,7 +452,7 @@ const Bubble = (props) => {
                 </a>
             )}
             {translation && (
-                <div className="mt-1 pt-1 border-t border-[var(--brand-black)]/10 text-[12px] italic flex gap-1">
+                <div className="mt-1 pt-1 border-t border-[var(--brand-black)]/10 text-[13px] italic flex gap-1">
                     <Languages className="w-3 h-3 mt-0.5" /> {translation}
                 </div>
             )}
@@ -708,7 +708,7 @@ export default function ChatPage() {
         if (!user || !queueConvoId || typeof window === "undefined") return undefined;
         const screenQueue = createScreenQueue({
             storage: window.localStorage,
-            countryCode: safeCountry(country) || safeCountry(user.country_code) || undefined,
+            countryCode: safeCountry(user.country_code) || undefined, // account country: queue must not strand on browse switch
             convoId: queueConvoId,
             userId: user.id,
             isOnline: () => navigator.onLine,

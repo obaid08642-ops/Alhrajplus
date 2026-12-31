@@ -139,7 +139,7 @@ function getAnalyticsIds() { try { return safePrimitives(rawGetAnalyticsIds()); 
 async function confirmDialog(msg) { try { return (await rawConfirmDialog(safeStr(msg, 1000))) === true; } catch (_) { return false; } }
 async function choiceDialog(msg, choices) { try { const r = await rawChoiceDialog(safeStr(msg, 1000), choices); return typeof r === "string" ? r : null; } catch (_) { return null; } }
 async function promptDialog(msg, initial) { try { const r = await rawPromptDialog(safeStr(msg, 1000), safeStr(initial, 200)); return typeof r === "string" ? safeStr(r, 1000) : null; } catch (_) { return null; } }
-const GUEST_ACTIONS = ["reveal_number","contact","comment","publish","offer","report","favorite","follow","watch","bid","apply","viewing","reserve","bundle","rental"];
+const GUEST_ACTIONS = ["reveal_number","contact","comment","publish","offer","report","favorite","follow","watch","bid","apply","viewing","reserve","bundle","rental","deal_confirm"];
 const cleanResumeAmount = (v) => (typeof v === "string" && /^\d{1,13}(\.\d{1,2})?$/.test(v.trim()) ? v.trim() : "");
 function guestGate(action, user, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; const cleanCtx = { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId), amount: cleanResumeAmount(ctx && ctx.amount) || undefined }; let r = {}; try { const v = rawGuestGate(act, cleanUser(user), cleanCtx); if (isObj(v)) r = v; } catch (_) {} const fallback = cleanCtx.listingId ? `/listing/${cleanCtx.listingId}` : "/"; const target = safeInternalPath(r.returnTo); return { requiresAuth: r.requiresAuth === true || !user, returnTo: target && (target.startsWith("/listing/") || target.startsWith("/chat")) ? target : fallback }; }
 function stashPendingAction(storage, action, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; try { rawStashPendingAction(storage, act, { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId), amount: cleanResumeAmount(ctx && ctx.amount) || undefined }); } catch (_) {} }
@@ -347,7 +347,7 @@ export default function ListingDetail() {
     useEffect(() => {
         if (!user || !listing) return;
         const resume = new URLSearchParams(location.search).get("resume");
-        if (!["reveal_number","contact","comment","offer","report","favorite","follow","watch","bid","apply","viewing","reserve","bundle","rental"].includes(resume)) return;
+        if (!["reveal_number","contact","comment","offer","report","favorite","follow","watch","bid","apply","viewing","reserve","bundle","rental","deal_confirm"].includes(resume)) return;
         const resumeKey = `${listing.id}:${resume}`;
         if (resumeDoneRef.current === resumeKey) return;
         resumeDoneRef.current = resumeKey;
@@ -725,6 +725,7 @@ export default function ListingDetail() {
         reserve: () => { const el = document.querySelector('[data-testid="reserve-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
         bundle: () => { const el = document.querySelector('[data-testid="bundle-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
         rental: () => { const el = document.querySelector('[data-testid="rental-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
+        deal_confirm: () => { const el = document.querySelector('[data-testid="deal-confirm-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
         apply: () => setShowApply(true),
         bid: () => { try { document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" }); const el = document.querySelector('[data-testid="auction-bid-amount"]'); if (el) setTimeout(() => { try { el.focus(); } catch (_) {} }, 450); } catch (_) {} },
         favorite: async () => { try { const { data } = await api.get(`/favorites/${listing.id}/check`); if (isObj(data) && data.favorited === true) { setFav(true); return; } } catch (_) {} toggleFav(); },
@@ -861,7 +862,7 @@ export default function ListingDetail() {
                     <RentalAction listing={listing} user={user} onLogin={() => goLoginForAction("rental")} />
                 )}
                 {modeOf(listing) === "standard" && ["active", "paused", "sold"].includes(listing.status) && (
-                    <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
+                    <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => goLoginForAction("deal_confirm")} />
                 )}
                 {!isOwner && (
                     <button type="button" data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { goLoginForAction("report"); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--danger)]/10 dark:hover:bg-[var(--danger)]/20 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
@@ -1054,7 +1055,7 @@ export default function ListingDetail() {
                                         await navigator.clipboard.writeText(url);
                                         toast.success(tr("تم نسخ رابط الإعلان"));
                                     }
-                                } catch (_) {}
+                                } catch (e) { if (e?.name !== "AbortError") toast.error(tr("تعذر تنفيذ الإجراء")); }
                                 finally { releaseAction("share"); }
                             }} className="px-3 min-h-11 rounded-full bg-[var(--surface-sunken)] flex items-center justify-center gap-2 text-[var(--text-muted)] font-arabic-body text-sm font-bold whitespace-nowrap" title={tr("مشاركة الإعلان")}><Share2 className="w-4 h-4" /><span>{tr("مشاركة الإعلان")}</span></button>
                             </div>
@@ -1282,7 +1283,7 @@ export default function ListingDetail() {
                 <div className="fixed inset-0 z-[70] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدم عرض سعر")}>
                     <form onSubmit={submitOffer} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                         <div className="flex items-center justify-between mb-4">
-                            <div><h2 className="font-black text-lg text-[var(--text)]">{tr("قدم عرض سعر")}</h2><p className="text-xs text-[var(--text-muted)] mt-1">{listing.title}</p></div>
+                            <div><h2 className="font-bold text-lg text-[var(--text)]">{tr("قدم عرض سعر")}</h2><p className="text-xs text-[var(--text-muted)] mt-1">{listing.title}</p></div>
                             <button type="button" onClick={() => setShowOffer(false)} className="text-[var(--text-muted)] text-xl" aria-label={tr("إغلاق")}>×</button>
                         </div>
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("قيمة العرض")}</label>
