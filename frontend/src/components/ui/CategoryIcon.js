@@ -100,6 +100,46 @@ const SHAPES = {
         <circle cx="24" cy="24" r="12" fill={P} />
         <path d="M24 17v7l5 3" fill="none" stroke={WHITE_STROKE} strokeWidth="3" strokeLinecap="round" />
     </>),
+    laptop: (<>
+        <rect x="11" y="10" width="26" height="20" rx="3" fill={P} />
+        <rect x="14.5" y="13.5" width="19" height="13" rx="2" fill={T} />
+        <path d="M7 34h34l-2.6 5H9.6z" fill={B} />
+        <circle cx="24" cy="20" r="3.4" fill={P} />
+    </>),
+    utensils: (<>
+        <path d="M15 6v9a4 4 0 0 0 4 4v23a2.5 2.5 0 0 1-5 0V19a4 4 0 0 1-4-4V6h3v8h2V6h3v8h2V6z" fill={P} transform="translate(-3 0)" />
+        <path d="M33 6c4 5 5 11 2.6 16H32v20a2.5 2.5 0 0 1-5 0V6z" fill={T} />
+    </>),
+    ticket: (<>
+        <path d="M7 15a3 3 0 0 1 3-3h28a3 3 0 0 1 3 3v5a5 5 0 0 0 0 10v3a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3v-3a5 5 0 0 0 0-10z" fill={P} />
+        <path d="M30 14v20" stroke={T} strokeWidth="3" strokeDasharray="3.5 4" strokeLinecap="round" />
+        <path d="m17 18 1.8 3.7L23 22.3l-3 2.9.7 4.1L17 27.4l-3.7 1.9.7-4.1-3-2.9 4.2-.6z" fill={T} />
+    </>),
+    building: (<>
+        <path d="M13 42V12a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v30z" fill={P} />
+        <path d="M32 42V22h7a2 2 0 0 1 2 2v18z" fill={T} />
+        <rect x="18" y="15" width="4.5" height="4.5" rx="1.2" fill={T} /><rect x="25" y="15" width="4.5" height="4.5" rx="1.2" fill={T} />
+        <rect x="18" y="23" width="4.5" height="4.5" rx="1.2" fill={T} /><rect x="25" y="23" width="4.5" height="4.5" rx="1.2" fill={T} />
+        <rect x="20.5" y="33" width="5" height="9" rx="2.5" fill={B} />
+    </>),
+    forklift: (<>
+        <path d="M8 32V18h11l4 8h7v6z" fill={P} />
+        <rect x="12" y="21" width="7" height="7" rx="2" fill={T} />
+        <rect x="34" y="9" width="3.6" height="27" rx="1.8" fill={B} />
+        <path d="M37.6 36h7v3.4h-7z" fill={T} />
+        <rect x="38" y="14" width="7" height="9" rx="2" fill={T} />
+        <circle cx="15" cy="37" r="4.4" fill={B} /><circle cx="28" cy="37" r="4.4" fill={B} />
+        <circle cx="15" cy="37" r="1.8" fill={T} /><circle cx="28" cy="37" r="1.8" fill={T} />
+    </>),
+    heartPulse: (<>
+        <path d="M24 41S7 30.5 7 18.6A8.6 8.6 0 0 1 24 13a8.6 8.6 0 0 1 17 5.6C41 30.5 24 41 24 41z" fill={P} />
+        <path d="M11 24h8l3-6 4.5 11 3-5H37" fill="none" stroke={T} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+    </>),
+    gavel: (<>
+        <rect x="21" y="5" width="17" height="8" rx="3" fill={P} transform="rotate(38 29 9)" />
+        <path d="M26 15l11 15a3.4 3.4 0 1 1-5.4 4L21 19z" fill={T} />
+        <rect x="7" y="38" width="24" height="4.6" rx="2.3" fill={B} />
+    </>),
     all: (<>
         <rect x="8" y="8" width="14" height="14" rx="5" fill={P} />
         <rect x="26" y="8" width="14" height="14" rx="5" fill={T} />
@@ -111,13 +151,13 @@ export const CATEGORY_ICON_KEYS = Object.keys(SHAPES);
 // Backend taxonomy key -> shape in this replaceable set. Unknown keys
 // fall back to the "all" grid; never an emoji or a generic outline icon.
 const CATEGORY_SHAPES = {
-    cars: "car", realestate: "home", phones: "phone", electronics: "tv",
+    cars: "car", realestate: "home", phones: "phone", electronics: "laptop",
     furniture: "sofa", personal: "shirt", jobs: "briefcase",
-    pets: "paw", livestock: "paw", services: "wrench", equipment: "wrench",
+    pets: "paw", livestock: "paw", services: "wrench", equipment: "forklift",
     games: "gamepad", kids: "baby", books: "book", books_courses: "book",
-    sports: "dumbbell", garden: "leaf", food: "leaf",
-    beauty_health: "gem", business: "briefcase", tickets_events: "watch",
-    auctions: "gem", all: "all",
+    sports: "dumbbell", garden: "leaf", food: "utensils",
+    beauty_health: "heartPulse", business: "building", tickets_events: "ticket",
+    auctions: "gavel", all: "all",
 };
 export function categoryShapeFor(key) {
     return CATEGORY_SHAPES[key] || "all";
@@ -138,10 +178,16 @@ export function CategoryIcon({ category = "all", size = 64, label, style }) {
                   display: "inline-flex", alignItems: "center",
                   justifyContent: "center", width: size, height: size,
                   borderRadius: "var(--radius-category)",
-                  background: "var(--category-bg)", flex: "0 0 auto", ...style,
+                  background: "var(--category-bg)", flex: "0 0 auto",
+                  border: "1px solid color-mix(in srgb, var(--primary) 14%, transparent)",
+                  boxShadow: "inset 0 1px 0 color-mix(in srgb, var(--surface) 65%, transparent), 0 6px 16px -8px color-mix(in srgb, var(--primary) 45%, transparent)",
+                  ...style,
               }}>
-            <svg width={size * 0.72} height={size * 0.72} viewBox="0 0 48 48"
-                 aria-hidden="true">{shape}</svg>
+            <svg width={size * 0.76} height={size * 0.76} viewBox="0 0 48 48"
+                 aria-hidden="true">
+                <ellipse cx="24" cy="44" rx="13" ry="2.4" fill="var(--primary)" opacity="0.14" />
+                {shape}
+            </svg>
         </span>
     );
 }

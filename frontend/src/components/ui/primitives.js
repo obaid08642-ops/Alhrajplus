@@ -1,7 +1,7 @@
 // Shared primitives (batch 1): Button / Input / Select / Chips /
 // Tabs / Header / NotifyBadge. Identity tokens only; every target
 // >=44px; focus ring is the strong double ring from index.css.
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useId, useRef, useState } from "react";
 import { Icon } from "./Icon";
 
 const reducedMotion = () =>
@@ -41,37 +41,47 @@ const BUTTON_VARIANTS = {
     ghost: { background: "transparent", color: "var(--primary-text)", border: "2px solid transparent" },
 };
 
-export function Button({ variant = "primary", loading = false, disabled,
-                         icon, children, style, type = "button", ...rest }) {
+const BUTTON_SIZES = {
+    sm: { minHeight: 44, padding: "0 16px", fontSize: "var(--font-size-small)" },
+    md: { minHeight: 48, padding: "0 22px", fontSize: "var(--font-size-body)" },
+    lg: { minHeight: 52, padding: "0 28px", fontSize: "var(--font-size-body)" },
+};
+
+export function Button({ variant = "primary", size = "md", loading = false, disabled,
+                         icon, children, style, className, type = "button", ...rest }) {
     const isDisabled = disabled || loading;
+    const sz = BUTTON_SIZES[size] || BUTTON_SIZES.md;
     return (
         <button type={type} disabled={isDisabled} aria-busy={loading || undefined}
+                data-variant={variant}
+                className={className ? `shaary-btn ${className}` : "shaary-btn"}
                 style={{
                     ...BUTTON_VARIANTS[variant] || BUTTON_VARIANTS.primary,
-                    minHeight: 48, minWidth: 44, padding: "0 22px",
+                    minHeight: sz.minHeight, minWidth: 44, padding: sz.padding,
                     borderRadius: "var(--radius-pill)",
                     fontFamily: "var(--font-body)", fontWeight: 700,
-                    fontSize: "var(--font-size-body)", cursor: isDisabled ? "not-allowed" : "pointer",
-                    opacity: isDisabled ? 0.55 : 1,
+                    fontSize: sz.fontSize, cursor: isDisabled ? "not-allowed" : "pointer",
+                    opacity: isDisabled ? "var(--state-disabled-opacity)" : 1,
                     display: "inline-flex", alignItems: "center",
                     justifyContent: "center", gap: 8,
-                    transition: reducedMotion() ? "none" : "transform 160ms ease, filter 160ms ease",
+                    boxShadow: variant === "ghost" || isDisabled ? "none"
+                        : "inset 0 1px 0 color-mix(in srgb, var(--surface) 35%, transparent), 0 8px 20px -10px color-mix(in srgb, var(--primary) 65%, transparent)",
+                    letterSpacing: "0.1px",
+                    transition: reducedMotion() ? "none" : "transform 160ms ease, filter 160ms ease, box-shadow 160ms ease",
                     ...style,
                 }} {...rest}>
             {loading
-                ? <span aria-hidden="true" style={{
-                      width: 18, height: 18, borderRadius: "50%",
+                ? <span aria-hidden="true" className="shaary-spinner" style={{
+                      width: 18, height: 18, borderRadius: "50%", flex: "0 0 auto",
                       border: "3px solid currentColor", borderTopColor: "transparent",
-                      animation: reducedMotion() ? "none" : "shaary-spin 0.8s linear infinite",
                   }} />
                 : icon ? <Icon name={icon} size={20} /> : null}
             {children}
-            <style>{"@keyframes shaary-spin{to{transform:rotate(360deg)}}"}</style>
         </button>
     );
 }
 
-function FieldShell({ label, error, hint, htmlFor, children }) {
+function FieldShell({ label, error, hint, htmlFor, messageId, children }) {
     return (
         <label htmlFor={htmlFor} style={{ display: "block" }}>
             {label ? (
@@ -83,13 +93,13 @@ function FieldShell({ label, error, hint, htmlFor, children }) {
             ) : null}
             {children}
             {error ? (
-                <span role="alert" style={{
+                <span id={messageId} role="alert" style={{
                     display: "block", marginTop: 6,
                     fontSize: "var(--font-size-small)", color: "var(--danger)",
                     fontFamily: "var(--font-body)",
                 }}>{error}</span>
             ) : hint ? (
-                <span style={{
+                <span id={messageId} style={{
                     display: "block", marginTop: 6,
                     fontSize: "var(--font-size-small)", color: "var(--text-muted)",
                     fontFamily: "var(--font-body)",
@@ -111,31 +121,43 @@ const fieldStyle = (focused, error) => ({
     outline: "none",
 });
 
-export function Input({ label, error, hint, id, style, ...rest }) {
+export function Input({ label, error, hint, id, style, disabled, ...rest }) {
     const [focused, setFocused] = useState(false);
-    const inputId = id || (label ? `in-${label}` : undefined);
+    const autoId = useId();
+    const inputId = id || autoId;
+    const messageId = (error || hint) ? `${inputId}-msg` : undefined;
     return (
-        <FieldShell label={label} error={error} hint={hint} htmlFor={inputId}>
+        <FieldShell label={label} error={error} hint={hint} htmlFor={inputId}
+                    messageId={messageId}>
             <input id={inputId} aria-label={label} aria-invalid={!!error}
+                   aria-describedby={messageId} disabled={disabled}
                    onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
                    onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
-                   style={{ ...fieldStyle(focused, error), ...style }} {...rest} />
+                   style={{ ...fieldStyle(focused && !disabled, error),
+                            opacity: disabled ? "var(--state-disabled-opacity)" : 1,
+                            ...style }} {...rest} />
         </FieldShell>
     );
 }
 
-export function Select({ label, error, hint, id, options = [], style, ...rest }) {
+export function Select({ label, error, hint, id, options = [], style, disabled, ...rest }) {
     const [focused, setFocused] = useState(false);
-    const selectId = id || (label ? `sel-${label}` : undefined);
+    const autoId = useId();
+    const selectId = id || autoId;
+    const messageId = (error || hint) ? `${selectId}-msg` : undefined;
     return (
-        <FieldShell label={label} error={error} hint={hint} htmlFor={selectId}>
+        <FieldShell label={label} error={error} hint={hint} htmlFor={selectId}
+                    messageId={messageId}>
             <span style={{ position: "relative", display: "block" }}>
                 <select id={selectId} aria-label={label} aria-invalid={!!error}
+                        aria-describedby={messageId} disabled={disabled}
                         onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
                         onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
                         style={{
-                            ...fieldStyle(focused, error), appearance: "none",
-                            paddingInlineEnd: 44, ...style,
+                            ...fieldStyle(focused && !disabled, error),
+                            appearance: "none", paddingInlineEnd: 44,
+                            opacity: disabled ? "var(--state-disabled-opacity)" : 1,
+                            ...style,
                         }} {...rest}>
                     {options.map((o) => (
                         <option key={String(o.value)} value={o.value}>{o.label}</option>
@@ -151,17 +173,21 @@ export function Select({ label, error, hint, id, options = [], style, ...rest })
     );
 }
 
-export function Chip({ selected, count, children, style, ...rest }) {
+export function Chip({ selected, count, children, style, disabled, className, ...rest }) {
     return (
-        <button type="button" aria-pressed={!!selected}
+        <button type="button" aria-pressed={!!selected} disabled={disabled}
+                className={className ? `shaary-chip hover:opacity-90 ${className}` : "shaary-chip hover:opacity-90"}
                 style={{
                     minHeight: 44, padding: "0 16px",
+                    opacity: disabled ? "var(--state-disabled-opacity)" : 1,
                     borderRadius: "var(--radius-pill)",
                     background: selected ? "var(--primary)" : "var(--surface)",
                     color: selected ? "var(--on-primary)" : "var(--text)",
                     border: `2px solid ${selected ? "transparent" : "var(--border)"}`,
+                    boxShadow: selected ? "0 6px 16px -8px color-mix(in srgb, var(--primary) 70%, transparent)" : "0 2px 8px -4px color-mix(in srgb, var(--brand-black) 18%, transparent)",
                     fontFamily: "var(--font-body)", fontWeight: 700,
-                    fontSize: "var(--font-size-small)", cursor: "pointer",
+                    fontSize: "var(--font-size-small)",
+                    cursor: disabled ? "not-allowed" : "pointer",
                     display: "inline-flex", alignItems: "center", gap: 6,
                     ...style,
                 }} {...rest}>
@@ -182,6 +208,7 @@ export function NotifyBadge({ count, style }) {
             borderRadius: "var(--radius-pill)", background: "var(--notify)",
             color: "var(--on-notify)", fontFamily: "var(--font-body)",
             fontWeight: 700, fontSize: "var(--font-size-label)",
+            fontVariantNumeric: "tabular-nums",
             display: "inline-flex", alignItems: "center", justifyContent: "center",
             ...style,
         }}>{label}</span>
@@ -197,12 +224,20 @@ export function Tabs({ tabs = [], value, onChange, ariaLabel, style }) {
             && document.documentElement.dir === "rtl";
         const idx = tabs.findIndex((t) => t.value === value);
         let next = idx;
-        if (e.key === "Home") next = 0;
-        else if (e.key === "End") next = tabs.length - 1;
+        if (e.key === "Home") next = tabs.findIndex((t) => !t.disabled);
+        else if (e.key === "End") {
+            next = tabs.length - 1;
+            while (next > 0 && tabs[next].disabled) next -= 1;
+        }
         else {
             const dir = (e.key === "ArrowRight") !== rtl ? 1 : -1;
-            next = (idx + dir + tabs.length) % tabs.length;
+            next = idx;
+            for (let step = 0; step < tabs.length; step += 1) {
+                next = (next + dir + tabs.length) % tabs.length;
+                if (!tabs[next].disabled) break;
+            }
         }
+        if (next < 0 || tabs[next].disabled) return;
         onChange?.(tabs[next].value);
         listRef.current?.querySelectorAll('[role="tab"]')[next]?.focus();
     };
@@ -217,7 +252,8 @@ export function Tabs({ tabs = [], value, onChange, ariaLabel, style }) {
                 const active = t.value === value;
                 return (
                     <button key={String(t.value)} type="button" role="tab"
-                            aria-selected={active} tabIndex={active ? 0 : -1}
+                            className="shaary-tab" disabled={!!t.disabled}
+                            aria-selected={active} tabIndex={active && !t.disabled ? 0 : -1}
                             onKeyDown={onKeyDown}
                             onClick={() => onChange?.(t.value)}
                             style={{
@@ -229,7 +265,8 @@ export function Tabs({ tabs = [], value, onChange, ariaLabel, style }) {
                                 fontSize: "var(--font-size-small)", cursor: "pointer",
                                 display: "inline-flex", alignItems: "center",
                                 justifyContent: "center", gap: 6,
-                                boxShadow: active ? "0 2px 8px var(--media-overlay)" : "none",
+                                boxShadow: active ? "var(--shadow-card)" : "none",
+                                opacity: t.disabled ? "var(--state-disabled-opacity)" : 1,
                             }}>
                         {t.icon ? <Icon name={t.icon} size={18} /> : null}
                         {t.label}

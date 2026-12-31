@@ -99,8 +99,9 @@ export default function SellerFeaturePanels({ country, userId }) {
     useEffect(() => {
         let alive = true;
         setDrops(null);
-        apiGet("/users/me/price-drop-schedules",
-            { params: { country_code: safeCountry || undefined } })
+        // Account surfaces: no browsing-country param (server 409s
+        // when it differs from the account country).
+        apiGet("/users/me/price-drop-schedules")
             .then((res) => { if (alive) setDrops(safeRows(isRecord(res?.data) ? res.data.items : null)); })
             .catch(() => { if (alive) setDrops([]); });
         loadShares();
@@ -115,8 +116,7 @@ export default function SellerFeaturePanels({ country, userId }) {
         // stay on screen under the newly picked listing while loading.
         setOffers(null);
         setProfile(null);
-        apiGet(`/listings/${encodeURIComponent(safeListingId)}/offers`,
-            { params: { country_code: safeCountry || undefined } })
+        apiGet(`/listings/${encodeURIComponent(safeListingId)}/offers`)
             .then((res) => { if (alive) setOffers(safeRows(res?.data)); })
             .catch((e) => {
                 if (!alive) return;

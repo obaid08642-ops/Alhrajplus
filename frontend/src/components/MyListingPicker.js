@@ -31,9 +31,9 @@ export default function MyListingPicker({ value, onChange, countryCode }) {
         // must degrade to "no picker", never crash the seller tool or
         // leave an unhandled rejection behind.
         try {
-            Promise.resolve(api.get("/listings/me/mine", {
-                params: cleanCountry ? { country_code: cleanCountry } : {},
-            })).then((res) => {
+            // Account surface: server scopes by account country and
+            // refuses a differing browsing country (409) -- never send it.
+            Promise.resolve(api.get("/listings/me/mine")).then((res) => {
                 if (alive) setMine(rowsOfMine(res && typeof res === "object" ? res.data : null));
             }).catch(() => { if (alive) setMine([]); });
         } catch { if (alive) setMine([]); }

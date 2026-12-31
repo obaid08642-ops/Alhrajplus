@@ -100,7 +100,7 @@ const syncUiLanguage = () => {
 };
 
 const sessionStore = () => {
-    try { return sessionStore(); } catch (_) { return null; }
+    try { return window.sessionStorage; } catch (_) { return null; }
 };
 
 const AuthCtx = createContext(null);

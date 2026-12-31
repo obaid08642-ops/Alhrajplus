@@ -23,10 +23,14 @@ export default function BottomNav() {
     const { user } = useAuth();
     const [unread, setUnread] = useState(0);
     const [aiOpen, setAiOpen] = useState(false);
+    const [chatActive, setChatActive] = useState(false);
     const [keyboardOpen, setKeyboardOpen] = useState(false);
 
     useEffect(() => {
-        const update = () => setAiOpen(document.body.classList.contains("ai-panel-open"));
+        const update = () => {
+            setAiOpen(document.body.classList.contains("ai-panel-open"));
+            setChatActive(document.body.classList.contains("chat-active"));
+        };
         update();
         const obs = new MutationObserver(update);
         obs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
@@ -80,7 +84,9 @@ export default function BottomNav() {
     }, [user]);
 
     const onReels = pathname.startsWith("/reels");
-    const onChat = pathname.startsWith("/chat");
+    // Chat list keeps the bar (it is a top-level tab); only an open
+    // thread (body.chat-active) hides it for the composer.
+    const onChat = pathname.startsWith("/chat") && chatActive;
     const onListing = /^\/listing\/[^/]+/.test(pathname);
     const onAuction = /^\/auctions?\/[^/]+/.test(pathname);
     if (onReels || onChat || onListing || onAuction || aiOpen || keyboardOpen) return null;

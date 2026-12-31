@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { TriangleAlert } from "lucide-react";
-import { tokenStore } from "@/lib/api";
+import api, { tokenStore } from "@/lib/api";
 import { consumeOAuthPendingDestination } from "@/lib/oauthPending";
 import { PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction, loginUrlFor } from "@/lib/guestGate";
 import { callbackErrorKey } from "@/lib/authErrors";
@@ -122,9 +122,20 @@ export default function AuthCallback() {
             window.history.replaceState({}, "", "/");
         } catch (_) {}
 
-        // 4. Fetch user profile to confirm token works, then redirect
+        // 4. Plant the session cookies on THIS origin: the OAuth
+        // callback ran on api.shaary.net, so its cookies are host-only
+        // there and the refresh token in the fragment was discarded —
+        // the session died on reload / after the 1h access token and
+        // Messages answered error + reconnecting forever. Exchanging
+        // the refresh token through the same-origin /api proxy sets
+        // HttpOnly cookies the site can actually send.
+        // 5. Fetch user profile to confirm token works, then redirect
         (async () => {
             try {
+                if (rt) {
+                    try { await api.post("/auth/refresh", { refresh_token: rt }); }
+                    catch (_) { /* access token still works this page */ }
+                }
                 const signedIn = await refresh();
                 // Resume a stashed guest action (chat contact etc.)
                 // exactly once; expired/malformed stashes land home.

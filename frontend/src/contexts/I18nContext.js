@@ -168,7 +168,7 @@ const TRANSLATIONS = {
         site_name: "شاري", tagline: "بيع و اشتري أي شيء",
         nav_home: "الرئيسية", nav_search: "بحث", nav_post: "إعلان", nav_messages: "الرسائل", nav_profile: "حسابي",
         cta_post: "أنشر إعلانك", cta_explore: "تصفّح الأقسام",
-        sec_categories: "الأقسام", sec_categories_sub: "اختر الفئة قبل النشر",
+        sec_categories: "الفئات", sec_categories_sub: "اختر الفئة قبل النشر",
         sec_nearby: "قريب منك", sec_nearby_sub: "إعلانات في مدينتك ومدن قريبة",
         sec_stories: "قصص حية",
         login: "تسجيل الدخول", register: "إنشاء حساب", logout: "خروج",
