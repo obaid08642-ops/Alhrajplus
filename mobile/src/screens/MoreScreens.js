@@ -5,9 +5,9 @@
 import { useEffect, useState, useCallback } from "react";
 import { showFeedback } from "../feedbackStore";
 import { SUPPORT_EMAIL, CONTACT_EMAIL } from "../siteConfig";
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Linking, Share } from "react-native";
+import { View, Text, FlatList, TouchableOpacity, Pressable, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Linking, Share } from "react-native";
 import api, { formatApiError } from "../api";
-import { theme, shadow } from "../theme";
+import { theme, shadow, state as stateTokens } from "../theme";
 import { useI18n, stripStatusEmoji } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
@@ -16,7 +16,7 @@ import ListingCard from "../components/ListingCard";
 import LocationPicker, { selectionIds } from "../components/LocationPicker";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
 import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList, Mail } from "lucide-react-native";
-import { routeFromUrl, onNotificationReceived } from "../notifications";
+import { routeFromUrl, onNotificationReceived, getPushPermissionState } from "../notifications";
 import { resolveIntentKeys, intentHeading } from "../intentResolve";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -865,12 +865,12 @@ const makeStyles_s = (palette) => StyleSheet.create({
     backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border,
     borderRadius: 16, padding: 14, marginTop: 14, gap: 10
   },
-  enableBioText: { color: palette.text, fontSize: 14, fontWeight: "800", lineHeight: 21 },
+  enableBioText: { color: palette.text, fontSize: 14, fontWeight: "700", lineHeight: 21 },
   enableBioNo: {
     borderWidth: 1, borderColor: palette.danger, borderRadius: 14,
     paddingVertical: 12, alignItems: "center"
   },
-  enableBioNoText: { color: palette.danger, fontWeight: "900", fontSize: 14 },
+  enableBioNoText: { color: palette.danger, fontWeight: "700", fontSize: 14 },
   input: {
     borderWidth: 1, borderColor: palette.border, borderRadius: 14,
     paddingHorizontal: 13, paddingVertical: 12, fontSize: 15, color: palette.text,
@@ -881,7 +881,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     paddingVertical: 13, alignItems: "center"
   },
   btnDisabled: { opacity: 0.55 },
-  btnText: { color: palette.onMedia, fontWeight: "900", fontSize: 14 },
+  btnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
   errorText: { color: palette.danger, fontSize: 13, fontWeight: "700", marginTop: 10, lineHeight: 19 }
 });
 
@@ -947,9 +947,7 @@ export function SavedSearchesScreen({
             <FlatList data={items} keyExtractor={it => idOf(recOf(it).id)} renderItem={({
       item
     }) => <View style={s.menuItem}>
-                        <TouchableOpacity onPress={async () => { try { if (!idOf(item.id)) return; const res = await api.get(`/search/saved/${encId(item.id)}/run`); const data = recOf(recOf(res).data); goNav(navigation, "SavedSearchResults", { title: textOf(item.q, 200), items: rowsOf(data.items), total: countOf(data.total) }); } catch (_) {} }} style={{
-        flex: 1
-      }}>
+                        <Pressable onPress={async () => { try { if (!idOf(item.id)) return; const res = await api.get(`/search/saved/${encId(item.id)}/run`); const data = recOf(recOf(res).data); goNav(navigation, "SavedSearchResults", { title: textOf(item.q, 200), items: rowsOf(data.items), total: countOf(data.total) }); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); } }} style={({ pressed }) => [{ flex: 1 }, pressed && { opacity: stateTokens.pressedOpacity }]}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Search size={17} color={safeColors.primary} /><Text style={s.menuLabel}>{textOf(item.q, 200) || t("بحث بالفلاتر")}</Text></View>
                             <Text style={{ fontSize: 11, color: safeColors.textMuted, textAlign: "right" }}>{(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("التنبيهات متوقفة") : t("تنبيهات مفعلة")}</Text>
                             {[item.category, item.subcategory, item.city,
@@ -965,9 +963,9 @@ export function SavedSearchesScreen({
                                 ? `${item.min_price != null ? countOf(item.min_price) : 0}–${item.max_price != null ? countOf(item.max_price) : "∞"}` : "",
                               ...Object.entries(recOf(item.filters)).filter(([, v]) => v !== false && v != null && v !== "").map(([k, v]) => `${textOf(k, 40)}: ${textOf(String(v), 60)}`)
                             ].filter(Boolean).join(" · ")}</Text> : null}
-                        </TouchableOpacity>
+                        </Pressable>
                         <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: item.alerts_enabled === false || mutedSearches.has(idOf(item.id)) }} accessibilityLabel={(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("إلغاء كتم إشعارات هذا البحث") : t("كتم إشعارات هذا البحث")} onPress={() => toggleMute(item)} testID={`saved-mute-${item.id}`} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, backgroundColor: palette.surfaceElevated }}>
-                          <Text style={{ fontSize: 11, fontWeight: "800", color: palette.text }}>{(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("إلغاء كتم إشعارات هذا البحث") : t("كتم إشعارات هذا البحث")}</Text>
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: palette.text }}>{(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("إلغاء كتم إشعارات هذا البحث") : t("كتم إشعارات هذا البحث")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث المحفوظ")} onPress={() => del(item.id)} testID={`saved-del-${item.id}`}>
                             <Trash2 size={18} color={safeColors.danger} style={{ margin: 6 }} />
@@ -1065,9 +1063,9 @@ export function FollowingScreen({
             <View testID="category-follow-picker" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 16, paddingVertical: 8 }}>
               {allCats.map(c => {
                 const isFollowed = data.categories.some(x => x.category === c.key);
-                return <TouchableOpacity key={c.key} disabled={isFollowed} accessibilityRole="button" accessibilityLabel={`${t("متابعة تصنيف")} ${c.name_ar || c.key}`} testID={`follow-category-${c.key}`} onPress={async () => { try { await api.post(`/follow/category/${encId(c.key)}`); setData(d => ({ ...recOf(d), categories: rowsOf([...arrOf(recOf(d).categories), { category: idOf(c.key) }], "category") })); } catch (_) {} }} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.border, backgroundColor: isFollowed ? palette.primary : palette.surface }}>
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: isFollowed ? palette.surface : palette.text }}>{c.name_ar || c.key}{isFollowed ? "" : ` · ${t("متابعة")}`}</Text>
-                </TouchableOpacity>;
+                return <Pressable key={c.key} disabled={isFollowed} accessibilityRole="button" accessibilityState={{ disabled: isFollowed }} accessibilityLabel={`${t("متابعة تصنيف")} ${c.name_ar || c.key}`} testID={`follow-category-${c.key}`} onPress={async () => { try { await api.post(`/follow/category/${encId(c.key)}`); setData(d => ({ ...recOf(d), categories: rowsOf([...arrOf(recOf(d).categories), { category: idOf(c.key) }], "category") })); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); } }} style={({ pressed }) => [{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.border, backgroundColor: isFollowed ? palette.primary : palette.surface }, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: isFollowed ? palette.surface : palette.text }}>{c.name_ar || c.key}{isFollowed ? "" : ` · ${t("متابعة")}`}</Text>
+                </Pressable>;
               })}
             </View>
             {data.categories.length === 0 ? <Text style={{
@@ -1090,7 +1088,7 @@ export function FollowingScreen({
             ...d,
             categories: d.categories.filter(x => x.category !== c.category)
           }));
-        } catch (_) {}
+        } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); }
       }}>
                             <Trash2 size={18} color={safeColors.danger} style={{ margin: 6 }} />
                         </TouchableOpacity>
@@ -1114,7 +1112,7 @@ export function FollowingScreen({
         sellerId: s2.seller_id
       })} testID={`following-seller-${s2.seller_id}`}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><User size={17} color={palette.primary} /><Text style={s.menuLabel}>{displayName}</Text></View>
-                        </TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => { try { await api.post(`/sellers/${encId(s2.seller_id)}/follow`); setData(d => ({ ...d, sellers: d.sellers.filter(x => x.seller_id !== s2.seller_id) })); } catch (_) {} }} testID={`following-seller-unfollow-${s2.seller_id}`}><Trash2 size={18} color={palette.danger} style={{ margin: 6 }} /></TouchableOpacity></View>;
+                        </TouchableOpacity><Pressable accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => { try { await api.post(`/sellers/${encId(s2.seller_id)}/follow`); setData(d => ({ ...d, sellers: d.sellers.filter(x => x.seller_id !== s2.seller_id) })); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); } }} testID={`following-seller-unfollow-${s2.seller_id}`} style={({ pressed }) => pressed ? { opacity: stateTokens.pressedOpacity } : null}><Trash2 size={18} color={palette.danger} style={{ margin: 6 }} /></Pressable></View>;
     })}
             <Text style={{
       paddingHorizontal: 16,
@@ -1134,7 +1132,7 @@ export function FollowingScreen({
                         try {
                             const { data: res } = await api.post(`/follow/location/${encId(locId)}`);
                             setData(d => ({ ...d, locations: rowsOf([...arrOf(d.locations), { location_id: locId, name: textOf(recOf(res).name, 120) }], "location_id") }));
-                        } catch (_) {}
+                        } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); }
                     }}
                     style={{ marginTop: 8, padding: 11, borderRadius: 12, backgroundColor: palette.primary, alignItems: "center" }}>
                     <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("متابعة هذه المدينة")}</Text>
@@ -1152,7 +1150,7 @@ export function FollowingScreen({
         try {
           await api.delete(`/follow/location/${encId(loc.location_id)}`);
           setData(d => ({ ...d, locations: (d.locations || []).filter(x => x.location_id !== loc.location_id) }));
-        } catch (_) {}
+        } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); }
       }}>
                             <Trash2 size={18} color={safeColors.danger} style={{ margin: 6 }} />
                         </TouchableOpacity>
@@ -1168,7 +1166,7 @@ export function FollowingScreen({
           }));
           setFollowOffset(followOffset + 50);
           setFollowTotal(countOf(recOf(more).total));
-        } catch (_) {}
+        } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); }
       }} style={{ margin: 16, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: palette.border, alignItems: "center" }}>
                 <Text style={{ fontWeight: "800", color: palette.text }}>{t("عرض المزيد")}</Text>
             </TouchableOpacity>}
@@ -1187,6 +1185,14 @@ export function NotifSettingsScreen({ navigation }) {
   const [prefs, setPrefs] = useState({});
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [pushHardDenied, setPushHardDenied] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    getPushPermissionState().then((perm) => {
+      if (alive) setPushHardDenied(perm.status === "denied" && perm.canAskAgain === false);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const load = useCallback(() => {
     if (!user) { setLoaded(true); return; }
     setLoaded(false);
@@ -1260,7 +1266,7 @@ export function NotifSettingsScreen({ navigation }) {
       </View>
     </View>;
   };
-  const ROWS = [["notifications_enabled", Bell, t("كل الإشعارات")], ["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")], ["deals", Sparkles, t("صفقات اليوم والمزادات")], ["jobs", FileText, t("تحديثات الوظائف")], ["email_notifications", Mail, t("إشعارات البريد الإلكتروني")]];
+  const ROWS = [["notifications_enabled", Bell, t("كل الإشعارات")], ["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")], ["deals", Sparkles, t("صفقات اليوم والمزادات")], ["jobs", FileText, t("تحديثات الوظائف")], ["stale_listing_alerts", Bell, t("تنبيه الإعلان الراكد")], ["email_notifications", Mail, t("إشعارات البريد الإلكتروني")]];
   if (!user) return (<View testID="notif-settings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="notif-settings-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "NotifSettings" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
@@ -1310,6 +1316,9 @@ export function NotifSettingsScreen({ navigation }) {
                 {quietRow("quiet_start", t("ساعات الهدوء من"))}
                 {quietRow("quiet_end", t("ساعات الهدوء إلى"))}
             </View>
+            {pushHardDenied && <Pressable testID="notif-open-device-settings" accessibilityRole="button" accessibilityLabel={t("الإعدادات")} onPress={() => { Linking.openSettings().catch(() => {}); }} style={({ pressed }) => [{ marginHorizontal: 16, marginTop: 12, padding: 14, borderRadius: 12, backgroundColor: palette.primary, alignItems: "center" }, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                <Text style={{ color: palette.onPrimary, fontWeight: "700" }}>{t("الإشعارات مرفوضة من إعدادات الجهاز")} — {t("الإعدادات")}</Text>
+            </Pressable>}
             <Text style={{ padding: 16, fontSize: 12, color: palette.textMuted || palette.text, textAlign: "right" }}>{t("تتأجل إشعارات الجهاز في هذه الساعات وتصل بعدها. المكالمات الواردة لا تتأجل.")}</Text>
         </ScrollView>;
 }

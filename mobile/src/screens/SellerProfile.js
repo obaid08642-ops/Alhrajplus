@@ -4,10 +4,10 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
-import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Modal, KeyboardAvoidingView, Platform, Image, Share } from "react-native";
+import { View, Text, ScrollView, FlatList, TouchableOpacity, Pressable, StyleSheet, ActivityIndicator, TextInput, Modal, KeyboardAvoidingView, Platform, Image, Share } from "react-native";
 import api from "../api";
 import { SITE_URL } from "../siteConfig";
-import { theme } from "../theme";
+import { theme, state as stateTokens } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
@@ -40,7 +40,7 @@ const themeRadius=tryCall(()=>({...asObj(safeGet(asObj(theme),"radius"))}),{});
 const platformOS=str(tryCall(()=>Platform.OS,""),16);
 const safeLabel=(labels,key)=>str(tryCall(()=>labelOf(labels,str(key,64)),""),200);
 const safeThumb=(url)=>str(tryCall(()=>thumbUrl(str(url,2000),300),""),2000);
-const cleanSeller=(raw)=>{const o=asObj(raw);if(!o)return null;const ver=asObj(safeGet(o,"verification"))||{};const levelsRaw=safeGet(ver,"levels");const levels=[];if(Array.isArray(levelsRaw))for(let i=0;i<levelsRaw.length&&levels.length<20;i++){let r;try{r=levelsRaw[i];}catch(_){continue;}const ro=asObj(r);if(ro)levels.push({key:str(safeGet(ro,"key"),64),status:str(safeGet(ro,"status"),64),number_masked:str(safeGet(ro,"number_masked"),64)});}const ser=asObj(safeGet(o,"seriousness"))||{};const created=str(safeGet(o,"created_at"),64);const yr=created?tryCall(()=>new Date(created).getFullYear(),NaN):NaN;return{name:str(safeGet(o,"name"),200),store_name:str(safeGet(o,"store_name"),200),store_logo:str(safeGet(o,"store_logo"),2000),avatar_url:str(safeGet(o,"avatar_url"),2000),verified:safeGet(o,"verified")===true,store_description:str(safeGet(o,"store_description"),2000),bio:str(safeGet(o,"bio"),2000),store_slug:str(safeGet(o,"store_slug"),120),city:str(safeGet(o,"city"),120),created_at:created,created_year:Number.isFinite(yr)&&yr>=1970&&yr<=2100?yr:null,rating_avg:safeGet(o,"rating_avg")==null?null:clampNum(safeGet(o,"rating_avg"),0,5,0),rating_count:safeGet(o,"rating_count")==null?null:clampNum(safeGet(o,"rating_count"),0,1000000000,0),followers:safeGet(o,"followers")==null?null:clampNum(safeGet(o,"followers"),0,1000000000,0),store_cover:str(safeGet(o,"store_cover"),2000),business_hours:asObj(safeGet(o,"business_hours")),verification:{levels},seriousness:{available:safeGet(ser,"available")===true,score:clampNum(safeGet(ser,"score"),0,100,0),level:str(safeGet(ser,"level"),64)}};};
+const cleanSeller=(raw)=>{const o=asObj(raw);if(!o)return null;const ver=asObj(safeGet(o,"verification"))||{};const levelsRaw=safeGet(ver,"levels");const levels=[];if(Array.isArray(levelsRaw))for(let i=0;i<levelsRaw.length&&levels.length<20;i++){let r;try{r=levelsRaw[i];}catch(_){continue;}const ro=asObj(r);if(ro)levels.push({key:str(safeGet(ro,"key"),64),status:str(safeGet(ro,"status"),64),number_masked:str(safeGet(ro,"number_masked"),64)});}const ser=asObj(safeGet(o,"seriousness"))||{};const created=str(safeGet(o,"created_at"),64);const yr=created?tryCall(()=>new Date(created).getFullYear(),NaN):NaN;return{name:str(safeGet(o,"name"),200),store_name:str(safeGet(o,"store_name"),200),store_logo:str(safeGet(o,"store_logo"),2000),avatar_url:str(safeGet(o,"avatar_url"),2000),verified:safeGet(o,"verified")===true,store_description:str(safeGet(o,"store_description"),2000),bio:str(safeGet(o,"bio"),2000),store_slug:str(safeGet(o,"store_slug"),120),city:str(safeGet(o,"city"),120),country_code:str(safeGet(o,"country_code"),8),created_at:created,created_year:Number.isFinite(yr)&&yr>=1970&&yr<=2100?yr:null,rating_avg:safeGet(o,"rating_avg")==null?null:clampNum(safeGet(o,"rating_avg"),0,5,0),rating_count:safeGet(o,"rating_count")==null?null:clampNum(safeGet(o,"rating_count"),0,1000000000,0),followers:safeGet(o,"followers")==null?null:clampNum(safeGet(o,"followers"),0,1000000000,0),store_cover:str(safeGet(o,"store_cover"),2000),business_hours:asObj(safeGet(o,"business_hours")),verification:{levels},seriousness:{available:safeGet(ser,"available")===true,score:clampNum(safeGet(ser,"score"),0,100,0),level:str(safeGet(ser,"level"),64)}};};
 const cleanListings=(v)=>{if(!Array.isArray(v))return[];const out=[];const seen=new Set();for(let i=0;i<v.length&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const o=asObj(raw);if(!o)continue;const id=idVal(safeGet(o,"id"));if(id===null||seen.has(String(id)))continue;seen.add(String(id));const copy=tryCall(()=>({...o}),{id});out.push({...copy,id,title:str(safeGet(o,"title"),300)});}return out;};
 export default function SellerProfileScreen(props) { 
   const route=asObj(safeGet(asObj(props),"route"));
@@ -77,6 +77,15 @@ export default function SellerProfileScreen(props) {
   const [starsRaw,setStars]=useState(5);
   const [commentRaw,setComment]=useState("");
   const [loadStateRaw,setLoadState]=useState("loading");
+  // In-store search + category facets (same endpoint as web).
+  const [storeQueryRaw,setStoreQuery]=useState("");
+  const [appliedQueryRaw,setAppliedQuery]=useState("");
+  const [facetCategoryRaw,setFacetCategory]=useState("");
+  const [facetsRaw,setFacets]=useState([]);
+  const [catNamesRaw,setCatNames]=useState({});
+  const [storeTotalRaw,setStoreTotal]=useState(0);
+  const [searchingRaw,setSearching]=useState(false);
+  const searchSeqRef=useRef(0);
   const loadSeqRef=useRef(0);
   const followRef=useRef(false);
   const moreRef=useRef(false);
@@ -96,6 +105,17 @@ export default function SellerProfileScreen(props) {
   const stars=Math.round(clampNum(starsRaw,1,5,5));
   const comment=str(commentRaw,2000);
   const loadState=["loading","ready","not_found","error"].includes(loadStateRaw)?loadStateRaw:"error";
+  const storeQuery=str(storeQueryRaw,100);
+  const appliedQuery=str(appliedQueryRaw,100);
+  const facetCategory=str(facetCategoryRaw,64);
+  const facets=(Array.isArray(facetsRaw)?facetsRaw:[]).slice(0,50)
+    .map((f)=>{const o=asObj(f)||{};const cid=idVal(safeGet(o,"category_id"));
+      const n=Math.round(clampNum(safeGet(o,"count"),0,1000000000,0));
+      return cid!==null&&n>0?{category_id:String(cid),count:n}:null;})
+    .filter(Boolean);
+  const catNames=asObj(catNamesRaw)||{};
+  const storeTotal=Math.round(clampNum(storeTotalRaw,0,1000000000,0));
+  const searching=searchingRaw===true;
   const userId=idVal(safeGet(user,"id"));
   const retryText=t("إعادة المحاولة");
   const followText=following?t("متابَع"):t("متابعة");
@@ -115,6 +135,8 @@ export default function SellerProfileScreen(props) {
   const load=useCallback(async()=>{
     if(sellerId===null){setLoadState("not_found");setLoading(false);return false;}
     const seq=++loadSeqRef.current;
+    searchSeqRef.current+=1;
+    setStoreQuery("");setAppliedQuery("");setFacetCategory("");
     setLoading(true);setLoadState("loading");
     try{
       const res=await callApi(()=>api.get(`/sellers/${sellerId}`));
@@ -138,6 +160,8 @@ export default function SellerProfileScreen(props) {
       const data=asObj(safeGet(lRes.value,"data"))||{};
       setListings(cleanListings(safeGet(data,"items")));
       setListingTotal(Math.round(clampNum(safeGet(data,"total"),0,1000000000,0)));
+      setStoreTotal(Math.round(clampNum(safeGet(data,"total"),0,1000000000,0)));
+      setFacets(safeGet(asObj(safeGet(data,"facets")),"categories")||[]);
     }
     if(rRes.status==="fulfilled"){const rp=normRatingsPage(safeGet(rRes.value,"data"));setRatings(rp.items);setRatingAgg(rp.aggregate);}
     if(userId!==null){
@@ -148,6 +172,32 @@ export default function SellerProfileScreen(props) {
     return true;
   },[sellerId,userId]);
   useEffect(()=>{load();},[load]);
+  const sellerCountry=seller?str(seller.country_code,8):"";
+  useEffect(()=>{
+    if(!sellerCountry||!facets.length)return undefined;
+    let active=true;
+    callApi(()=>api.get("/meta/categories",{params:{country_code:sellerCountry}}))
+      .then((res)=>{
+        if(!active)return;
+        const data=safeGet(res,"data");
+        const rows=Array.isArray(data)?data:(Array.isArray(safeGet(data,"items"))?safeGet(data,"items"):[]);
+        const names={};
+        const walk=(list,depth)=>{
+          for(const c of (Array.isArray(list)?list:[]).slice(0,200)){
+            const o=asObj(c);if(!o)continue;
+            const label=str(safeGet(o,"label")||safeGet(o,"name_ar")||safeGet(o,"name"),200);
+            for(const key of ["key","id","slug"]){
+              const cid=idVal(safeGet(o,key));
+              if(cid!==null&&label&&!names[String(cid)])names[String(cid)]=label;
+            }
+            if(depth<2)walk(safeGet(o,"subcategories"),depth+1);
+          }
+        };
+        walk(rows,0);setCatNames(names);
+      }).catch(()=>{});
+    return ()=>{active=false;};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[sellerCountry,facets.length]);
   const toggleFollow=async()=>{
     if(!user){goLogin();return false;}
     if(followRef.current||sellerId===null)return false;
@@ -161,11 +211,45 @@ export default function SellerProfileScreen(props) {
     }catch(_){safeAlert(t("خطأ"),t("حدث خطأ. حاول مرة أخرى."));return false;}
     finally{followRef.current=false;}
   };
+  const fetchFiltered=async(q,categoryId)=>{
+    if(sellerId===null)return false;
+    const seq=++searchSeqRef.current;
+    setSearching(true);
+    try{
+      const params={limit:20};
+      if(q)params.q=q;
+      if(categoryId)params.category_id=categoryId;
+      const res=await callApi(()=>api.get(`/sellers/${sellerId}/listings`,{params}));
+      if(seq!==searchSeqRef.current)return false;
+      const data=asObj(safeGet(res,"data"))||{};
+      setListings(cleanListings(safeGet(data,"items")));
+      setListingTotal(Math.round(clampNum(safeGet(data,"total"),0,1000000000,0)));
+      setFacets(safeGet(asObj(safeGet(data,"facets")),"categories")||[]);
+      if(!q&&!categoryId)setStoreTotal(Math.round(clampNum(safeGet(data,"total"),0,1000000000,0)));
+      return true;
+    }catch(_){safeAlert(t("خطأ"),t("حدث خطأ. حاول مرة أخرى."));return false;}
+    finally{if(seq===searchSeqRef.current)setSearching(false);}
+  };
+  const submitStoreSearch=()=>{
+    const q=storeQuery.trim().slice(0,100);
+    setAppliedQuery(q);fetchFiltered(q,facetCategory);
+  };
+  const pickFacet=(categoryId)=>{
+    const next=facetCategory===categoryId?"":categoryId;
+    setFacetCategory(next);fetchFiltered(appliedQuery,next);
+  };
+  const clearStoreSearch=()=>{
+    setStoreQuery("");setAppliedQuery("");setFacetCategory("");
+    fetchFiltered("","");
+  };
   const loadMoreListings=async()=>{
     if(moreRef.current||sellerId===null)return false;
     moreRef.current=true;setLoadingMore(true);
     try{
-      const res=await callApi(()=>api.get(`/sellers/${sellerId}/listings`,{params:{limit:20,skip:listings.length}}));
+      const moreParams={limit:20,skip:listings.length};
+      if(appliedQuery)moreParams.q=appliedQuery;
+      if(facetCategory)moreParams.category_id=facetCategory;
+      const res=await callApi(()=>api.get(`/sellers/${sellerId}/listings`,{params:moreParams}));
       const data=asObj(safeGet(res,"data"))||{};
       const next=cleanListings(safeGet(data,"items"));
       setListings(cleanListings([...listings,...next]).slice(0,100));
@@ -261,7 +345,7 @@ export default function SellerProfileScreen(props) {
                     <View style={s.stat}><Text style={s.statNum}>{seller.rating_avg || "—"}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}><Star size={11} color={themeColors.textMuted} /><Text style={s.statLbl}>{t("التقييم")}</Text></View></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.rating_count || 0}</Text><Text style={s.statLbl}>{t("تقييمات")}</Text></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.followers ?? "—"}</Text><Text style={s.statLbl}>{t("متابعون")}</Text></View>
-                    <View style={s.stat}><Text style={s.statNum}>{listingTotal || listings.length}</Text><Text style={s.statLbl}>{t("إعلانات")}</Text></View>
+                    <View style={s.stat}><Text style={s.statNum}>{storeTotal || listings.length}</Text><Text style={s.statLbl}>{t("إعلانات")}</Text></View>
                 </View>
                 {(!user || userId !== sellerId) && <View style={s.actionRow}>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={followText} accessibilityState={{selected:following}} onPress={toggleFollow} style={[s.actionBtn, following && s.actionBtnActive]} testID="mobile-follow-btn">
@@ -312,6 +396,41 @@ export default function SellerProfileScreen(props) {
               </View>
             )}
             <Text style={s.sectionTitle}>{t("إعلانات البائع")}</Text>
+            <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, marginBottom: 8 }} testID="seller-store-search">
+                <TextInput value={storeQuery} onChangeText={(v)=>setStoreQuery(str(v,100))}
+                    placeholder={t("ابحث في إعلانات هذا البائع")} placeholderTextColor={themeColors.textMuted}
+                    accessibilityLabel={t("ابحث في إعلانات هذا البائع")} maxLength={100}
+                    returnKeyType="search" onSubmitEditing={submitStoreSearch}
+                    style={[s.input, { flex: 1, marginBottom: 0 }]} testID="seller-store-search-input" />
+                <Pressable accessibilityRole="button" accessibilityLabel={t("بحث")}
+                    accessibilityState={{disabled:searching,busy:searching}} disabled={searching}
+                    onPress={submitStoreSearch} testID="seller-store-search-submit"
+                    style={({ pressed }) => [s.actionBtn, { justifyContent: "center", backgroundColor: themeColors.primary }, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                    <Text style={[s.actionText, { color: themeColors.primaryFg }]}>{searching?t("جاري التحميل..."):t("بحث")}</Text>
+                </Pressable>
+                {(appliedQuery||facetCategory)?<Pressable accessibilityRole="button" accessibilityLabel={t("مسح البحث")}
+                    onPress={clearStoreSearch} testID="seller-store-search-clear"
+                    style={({ pressed }) => [s.actionBtn, { justifyContent: "center" }, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                    <Text style={s.actionText}>{t("مسح البحث")}</Text>
+                </Pressable>:null}
+            </View>
+            {facets.length>0&&<ScrollView horizontal showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8, paddingHorizontal: 12, marginBottom: 8 }}
+                testID="seller-store-facets">
+                <Pressable accessibilityRole="button" accessibilityLabel={t("كل الفئات")}
+                    accessibilityState={{selected:!facetCategory}} onPress={()=>pickFacet("")}
+                    testID="seller-facet-all"
+                    style={({ pressed }) => [s.actionBtn, !facetCategory&&{ backgroundColor: themeColors.primary }, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                    <Text style={[s.actionText, !facetCategory&&{ color: themeColors.primaryFg }]}>{t("كل الفئات")} ({facets.reduce((n,f)=>n+f.count,0)})</Text>
+                </Pressable>
+                {facets.map((f)=><Pressable key={f.category_id} accessibilityRole="button"
+                    accessibilityLabel={str(catNames[f.category_id],200)||f.category_id}
+                    accessibilityState={{selected:facetCategory===f.category_id}}
+                    onPress={()=>pickFacet(f.category_id)} testID={`seller-facet-${f.category_id}`}
+                    style={({ pressed }) => [s.actionBtn, facetCategory===f.category_id&&{ backgroundColor: themeColors.primary }, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                    <Text style={[s.actionText, facetCategory===f.category_id&&{ color: themeColors.primaryFg }]}>{str(catNames[f.category_id],200)||f.category_id} ({f.count})</Text>
+                </Pressable>)}
+            </ScrollView>}
             <FlatList data={listings} keyExtractor={item => String(item.id)} numColumns={2} scrollEnabled={false} contentContainerStyle={{
       paddingHorizontal: 8
     }} renderItem={({
@@ -321,7 +440,7 @@ export default function SellerProfileScreen(props) {
       padding: 4
     }}>
                         <ListingCard listing={item} />
-                    </View>} ListEmptyComponent={<Text style={s.muted}>{t("لا توجد بيانات")}</Text>} />
+                    </View>} ListEmptyComponent={<Text style={s.muted} testID="seller-store-empty">{(appliedQuery||facetCategory)?t("لا نتائج مطابقة"):t("لا توجد بيانات")}</Text>} />
             {listings.length < listingTotal && <TouchableOpacity accessibilityRole="button" accessibilityLabel={moreText} accessibilityState={{disabled:loadingMore,busy:loadingMore}} onPress={loadMoreListings} disabled={loadingMore} testID="seller-listings-more" style={[s.actionBtn, { alignSelf: "center", marginTop: 8 }]}><Text style={s.actionText}>{loadingMore ? loadingMoreText : moreText}</Text></TouchableOpacity>}
 
             <Text style={s.sectionTitle}>{t("التقييمات")}{ratingAgg.average!==null&&ratingAgg.average!==undefined?` ${ratingAgg.average} (${ratingAgg.count||0})`:""}</Text>

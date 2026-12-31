@@ -67,6 +67,10 @@ function WorkflowScreen(props) {
   const s = makeStyles_s(palette);
   const buy = kind === "buy";
   const prefillTitle = buy ? str(safeGet(safeGet(safeGet(p, "route"), "params"), "prefillTitle"), 200).trim() : "";
+  // AI-assistant escalation lands here with a transcript prefill;
+  // the user reviews/edits and sends the ticket themselves.
+  const prefillSubject = !buy ? str(safeGet(safeGet(safeGet(p, "route"), "params"), "prefillSubject"), 200).trim() : "";
+  const prefillMessage = !buy ? str(safeGet(safeGet(safeGet(p, "route"), "params"), "prefillMessage"), 1800).trim() : "";
   const [rows, setRows] = useState([]);
   const [tab, setTab] = useState("mine");
   const [cats, setCats] = useState([]);
@@ -75,7 +79,15 @@ function WorkflowScreen(props) {
   const [notice, setNotice] = useState("");
   const [loadError, setLoadError] = useState("");
   const [optionalOpen, setOptionalOpen] = useState(false);
-  const [form, setForm] = useState(buy ? { title: prefillTitle, category: "", subcategory: "", keywords: "", condition: "", alerts_enabled: true, city: "", location: {}, region_id: null, city_id: null, district_id: null, location_id: null, description: "", budget_min: "", budget_max: "" } : { subject: "", message: "", category: "general", priority: "normal" });
+  const [form, setForm] = useState(buy ? { title: prefillTitle, category: "", subcategory: "", keywords: "", condition: "", alerts_enabled: true, city: "", location: {}, region_id: null, city_id: null, district_id: null, location_id: null, description: "", budget_min: "", budget_max: "" } : { subject: prefillSubject, message: prefillMessage, category: "general", priority: "normal" });
+  const prefillAppliedRef = useRef(prefillMessage);
+  useEffect(() => {
+    // Screen already mounted when escalation navigates to it:
+    // apply a NEW prefill once, never clobber later typing.
+    if (buy || !prefillMessage || prefillAppliedRef.current === prefillMessage) return;
+    prefillAppliedRef.current = prefillMessage;
+    setForm((x) => ({ ...cleanForm(x, buy), subject: prefillSubject || cleanForm(x, buy).subject, message: prefillMessage }));
+  }, [buy, prefillSubject, prefillMessage]);
   const busyRef = useRef(false);
   const loadRef = useRef(false);
   const navRef = useRef(0);
@@ -90,7 +102,7 @@ function WorkflowScreen(props) {
   const loginText = t("تسجيل الدخول");
   const retryText = t("إعادة المحاولة");
   const navigate = (route, params) => { const now = Date.now(); if (now - navRef.current < 800) return; navRef.current = now; tryCall(() => { const navFn = safeGet(navigation, "navigate"); if (typeof navFn !== "function") return; const r = params === undefined ? navFn.call(navigation, route) : navFn.call(navigation, route, params); const c = safeGet(r, "catch"); if (typeof c === "function") c.call(r, () => {}); }, undefined); };
-  const guestLogin = () => navigate("Login", { returnTo: buy ? "BuyRequests" : "Support" });
+  const guestLogin = () => navigate("Login", { returnTo: buy ? "BuyRequests" : "Support", ...(!buy && prefillMessage ? { returnParams: { prefillSubject, prefillMessage } } : {}) });
   const openTicket = (item) => { const clean = cleanRow(item); if (!clean || clean.id === "") return; navigate("SupportTicketDetail", { ticketId: clean.id }); };
   const keyOf = (x, i) => { const clean = cleanRow(x); return clean && clean.id !== "" ? String(clean.id) : "row-" + (typeof i === "number" ? i : 0); };
   const set = (key, value) => { if (!FORM_KEYS.includes(key)) return; setForm((x) => ({ ...cleanForm(x, buy), [key]: str(value, key === "description" || key === "message" ? 2000 : 300) })); };
@@ -154,5 +166,5 @@ function WorkflowScreen(props) {
           </> : <><Field value={formClean.subject} onChangeText={(v) => set("subject", v)} placeholder={t("موضوع التذكرة")} /><Field value={formClean.message} onChangeText={(v) => set("message", v)} placeholder={t("اكتب رسالتك")} multiline /></>}{!(buy && tab === "market") && <TouchableOpacity accessibilityRole="button" accessibilityLabel={submitText} accessibilityState={{ disabled: busyClean, busy: busyClean }} disabled={busyClean} onPress={submit} style={[s.button, { backgroundColor: palette.primary }]}><Text style={s.buttonText}>{busyClean ? t("جاري الحفظ...") : submitText}</Text></TouchableOpacity>}{noticeClean ? <Text accessibilityRole="alert" style={[s.notice, { color: palette.text }]}>{noticeClean}</Text> : null}{!(buy && tab === "market") && <Text style={[s.section, { color: palette.text }]}>{t(buy ? "طلباتي السابقة" : "السجلات السابقة")}</Text>}</View>} renderItem={({ item: rawItem }) => { const item = cleanRow(rawItem) || { id: "", title: "", subject: "", description: "", message: "", status: "" }; const card = <><View style={s.cardHeader}><Text style={[s.cardTitle, { color: palette.text }]}>{item.title || item.subject}</Text><Text style={[s.status, { color: palette.primary }]}>{{ open: t("مفتوحة"), waiting_user: t("بانتظار ردك"), waiting_support: t("بانتظار الدعم"), closed: t("مغلقة") }[item.status] || item.status}</Text></View><Text style={[s.cardBody, { color: palette.muted }]}>{item.description || item.message}</Text>{!buy && <Text style={[s.cardBody, { color: palette.primary, fontWeight: "800" }]}>{t("عرض التفاصيل والردود")}</Text>}</>; return buy ? <View testID={`buy-request-${item.id}`} style={[s.card, { backgroundColor: palette.surface, borderColor: String(safeGet(safeGet(safeGet(p, "route"), "params"), "request") || "") === String(item.id) ? palette.primary : palette.border, borderWidth: String(safeGet(safeGet(safeGet(p, "route"), "params"), "request") || "") === String(item.id) ? 2 : 1 }]}>{card}<WantedMatchesMobile request={item} navigation={navigation} onChanged={load} /></View> : <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.title || item.subject} onPress={() => openTicket(item)} style={[s.card, { backgroundColor: palette.surface, borderColor: palette.border }]} testID={`support-ticket-${item.id}`}>{card}</TouchableOpacity>; }} ListEmptyComponent={loadingClean ? <ActivityIndicator color={palette.primary} /> : loadErrorClean ? <View><Text accessibilityRole="alert" style={[s.empty, { color: palette.danger }]}>{loadErrorClean}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={retryText} onPress={load} testID="workflow-retry"><Text style={[s.empty, { color: palette.primary, fontWeight: "900", paddingTop: 0 }]}>{retryText}</Text></TouchableOpacity></View> : <Text style={[s.empty, { color: palette.muted }]}>{t("لا توجد بيانات بعد")}</Text>} /></KeyboardAvoidingView></SafeAreaView>;
 }
 export function BuyRequestsScreen(props) { const p = asObj(props) || {}; return <WorkflowScreen kind="buy" navigation={safeGet(p, "navigation")} route={safeGet(p, "route")} />; }
-export function SupportTicketsScreen(props) { const p = asObj(props) || {}; return <WorkflowScreen kind="support" navigation={safeGet(p, "navigation")} />; }
+export function SupportTicketsScreen(props) { const p = asObj(props) || {}; return <WorkflowScreen kind="support" navigation={safeGet(p, "navigation")} route={safeGet(p, "route")} />; }
 const makeStyles_s = (palette) => StyleSheet.create({ root: { flex: 1 }, flex: { flex: 1 }, content: { padding: 16, paddingBottom: 40 }, title: { fontSize: 25, fontWeight: "900", marginBottom: 4 }, caption: { fontSize: 13, marginBottom: 14 }, field: { flex: 1, minHeight: 46, borderWidth: 1, borderRadius: 14, paddingHorizontal: 13, marginBottom: 10, fontSize: 15 }, multiline: { minHeight: 92, paddingTop: 12, textAlignVertical: "top" }, row: { flexDirection: "row", gap: 8 }, button: { borderRadius: 15, paddingVertical: 14, alignItems: "center", marginTop: 3 }, buttonText: { color: palette.onMedia, fontWeight: "800", fontSize: 15 }, notice: { marginTop: 10, textAlign: "center" }, section: { marginTop: 24, marginBottom: 10, fontSize: 17, fontWeight: "800" }, card: { borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 }, cardHeader: { flexDirection: "row", justifyContent: "space-between", gap: 10 }, cardTitle: { flex: 1, fontSize: 16, fontWeight: "800" }, status: { fontSize: 12, fontWeight: "800" }, cardBody: { marginTop: 7, lineHeight: 20 }, empty: { textAlign: "center", padding: 30 }, chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 }, chip: { borderWidth: 1, borderColor: palette.borderStrong, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, marginBottom: 8 }, chipText: { fontSize: 13, fontWeight: "700" }, gate: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 } });

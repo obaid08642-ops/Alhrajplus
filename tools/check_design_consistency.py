@@ -41,19 +41,27 @@ ROOT = Path(__file__).resolve().parents[1]
 # Baselines measured on origin/main f0bcf198 (#726) + the systemic
 # fixes in this slice. Ratchet only: never raise these.
 BASELINES = {
-    "web_buttons_no_hover": 783,      # of 853 <button>
-    "web_text_default_scale": 2189,   # text-xs/sm/base
-    "web_rounded_offtoken": 1578,     # rounded, -sm..-3xl
-    "web_font_black": 337,
-    "web_lucide_direct_files": 116,
+    "web_buttons_no_hover": 780,      # of ~850 <button> (was 783; -1 guard fix 2026-12-31)
+    # 2026-12-31 rebind: tailwind.config.js maps xs/sm/base/lg/xl/2xl
+    # to the brief scale 11/13/15/19/19/24 and the rounded scale to
+    # the identity radius set, so the old class-name counts (2189 /
+    # 1578) now resolve on-token. These two metrics therefore count
+    # only what still resolves off-scale: display text-3xl+ and
+    # arbitrary text-[Npx]/rounded-[Npx] outside the token sets.
+    # structural() asserts the config bindings so the rebind cannot
+    # silently revert while the counts stay low.
+    "web_text_offscale": 24,          # text-3xl+ display sizes
+    "web_rounded_offtoken": 0,        # arbitrary rounded-[Npx] off-set
+    "web_font_black": 196,            # was 337; small text -> bold
+    "web_lucide_direct_files": 69,    # was 116; 47 files via ui/Icon
     "web_glow_shadow": 7,             # shadow-[var(--primary|accent)]
     "web_bg_black_overlay": 2,        # bg-black/50|60 vs --overlay
-    "web_emoji_code": 28,             # outside i18n dictionaries
-    "mob_fontsize_offscale": 435,     # not 11/13/15/19/24 (hero >24 ok)
+    "web_emoji_code": 27,             # outside i18n dictionaries
+    "mob_fontsize_offscale": 434,     # not 11/13/15/19/24 (hero >24 ok; -1 guard fix)
     "mob_radius_offtoken": 115,       # not 12/16/20/22/24/28/32/999
     "mob_icon_offscale": 138,         # not 16/18/20/24/28/32/36/40/44/48
-    "mob_weight_800_900": 563,
-    "mob_touchable_opacity": 750,
+    "mob_weight_800_900": 325,  # was 563; <=15px -> 700 (-1 guard fix)
+    "mob_touchable_opacity": 739,  # -9 guard fix: new surfaces on Pressable
     "mob_lucide_direct_files": 59,
 }
 
@@ -80,10 +88,14 @@ def metrics(root: Path = ROOT) -> dict[str, int]:
     return {
         "web_buttons_no_hover":
             sum(1 for b in buttons if "hover:" not in b),
-        "web_text_default_scale":
-            len(re.findall(r"\btext-(?:xs|sm|base)\b", wt)),
+        "web_text_offscale":
+            len(re.findall(r"\btext-(?:3xl|4xl|5xl|6xl|7xl)\b", wt))
+            + sum(1 for v in re.findall(r"text-\[(\d+)px\]", wt)
+                  if int(v) not in (11, 13, 15, 19, 24)),
         "web_rounded_offtoken":
-            len(re.findall(r"\brounded(?:-(?:sm|md|lg|xl|2xl|3xl|full))?(?![-\w\[])", wt)),
+            sum(1 for v in
+                re.findall(r"rounded(?:-[a-z]{1,2})?-\[(\d+)px\]", wt)
+                if int(v) not in (12, 16, 20, 22, 24, 28, 32, 999)),
         "web_font_black": len(re.findall(r"\bfont-black\b", wt)),
         "web_lucide_direct_files":
             sum(1 for t in web.values() if 'from "lucide-react"' in t),
@@ -165,6 +177,21 @@ def structural(root: Path = ROOT) -> list[str]:
     if "<style>" in web_prim:
         problems.append(
             "web ui/primitives injects a per-instance <style> again")
+
+    tw = read("frontend/tailwind.config.js")
+    for needle, label in [
+        ("xs: ['11px'", "text-xs rebound to 11px label"),
+        ("sm: ['13px'", "text-sm rebound to 13px small"),
+        ("base: ['15px'", "text-base rebound to 15px body"),
+        ("lg: ['19px'", "text-lg rebound to 19px h2"),
+        ("'2xl': ['24px'", "text-2xl rebound to 24px h1"),
+        ("DEFAULT: '12px'", "bare rounded rebound to 12px"),
+        ("'2xl': '20px'", "rounded-2xl rebound to card radius"),
+        ("'3xl': '28px'", "rounded-3xl rebound to sheet radius"),
+        ("full: '999px'", "rounded-full rebound to pill"),
+    ]:
+        if needle not in tw:
+            problems.append(f"frontend/tailwind.config.js missing {label}")
 
     mob_theme = read("mobile/src/theme.js")
     for needle, label in [

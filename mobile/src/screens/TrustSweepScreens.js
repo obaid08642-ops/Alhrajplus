@@ -715,7 +715,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderColor: palette.border, borderRadius: safeRadius.lg,
         padding: 14, marginTop: 12,
     },
-    title: { fontSize: 15, fontWeight: "900", color: palette.text },
+    title: { fontSize: 15, fontWeight: "700", color: palette.text },
     body: {
         fontSize: 13, color: palette.textMuted, marginTop: 4,
         lineHeight: 19,
@@ -737,7 +737,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         paddingHorizontal: 16, marginTop: 8, minHeight: 44,
     },
     actionText: {
-        fontSize: 14, fontWeight: "800", color: palette.text,
+        fontSize: 14, fontWeight: "700", color: palette.text,
     },
     primaryBtn: {
         backgroundColor: palette.primary, borderRadius: safeRadius.md,
@@ -745,7 +745,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         minHeight: 48,
     },
     primaryBtnText: {
-        color: palette.primaryFg, fontSize: 15, fontWeight: "900",
+        color: palette.primaryFg, fontSize: 15, fontWeight: "700",
     },
     chipsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
@@ -760,6 +760,6 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: palette.primary,
         borderColor: palette.primary,
     },
-    chipText: { fontSize: 13, fontWeight: "800", color: palette.text },
+    chipText: { fontSize: 13, fontWeight: "700", color: palette.text },
     chipTextActive: { color: palette.primaryFg },
 });

@@ -175,3 +175,16 @@ time) for already-active priced listings. Re-runnable: a second
 run adds nothing. Next free number is `0075`. Apply 0074 before
 deploying code that reads it; `GET /api/listings/{id}/price-history`
 answers `503 price_history_not_migrated` on a pre-0074 D1.
+
+## Update 2026-12-31 (country isolation gaps II)
+`0076_country_isolation_gaps2.sql` adds 74 BEFORE INSERT/UPDATE
+isolation triggers (37 table/parent pairs) for user-owned tables
+added after the 0030 sweep that had `country_code` + FKs to
+country-scoped parents but no trigger (watches, price_alerts,
+recent_views, favorite folders/items, compare_sets, giveaway
+claims, seller entities/members, share_opens, and peers). Staff
+cross-country columns/tables stay unconstrained per 0030. Apply
+after 0075, before deploying code that relies on the guarantee;
+app writes already carry the actor's own country, so no code
+change is required for the migration itself. `0077_interests_stale_alerts.sql` adds onboarding interests and
+stale-listing seller nudges. Next free number is `0078`.

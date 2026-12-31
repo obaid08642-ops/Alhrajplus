@@ -105,6 +105,7 @@ const DELETE_STATEMENTS = [
   'DELETE FROM recent_view_prefs WHERE user_id = ?',
   'DELETE FROM compare_sets WHERE user_id = ?',
   'DELETE FROM location_follows WHERE follower_id = ?',
+  'DELETE FROM user_interests WHERE user_id = ?',
   'DELETE FROM s15_alert_queue WHERE recipient_id = ?',
   'DELETE FROM hidden_listings WHERE user_id = ?',
   'DELETE FROM saved_searches WHERE user_id = ?',
