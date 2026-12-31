@@ -7,6 +7,7 @@ import { useAuctionLive } from "@/hooks/useAuctionLive";
 import { confirmDialog } from "@/lib/appDialog";
 import { bidSummary } from "@/lib/bidGuard";
 import { REPORT_REASONS, REPORT_REASON_LABELS, normalizeReportReason } from "@/lib/reportReasons";
+import AnimatedNumber, { animatedNumberLocales } from "@/components/ui/AnimatedNumber";
 
 // Server prices in true ISO minor units (*_minor; x1000 for
 // KWD/BHD/OMR) with major aliases; the UI works in major units.
@@ -271,7 +272,9 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                         {ended ? tr("السعر النهائي") : topAmount ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}
                     </div>
                     <div data-testid="auction-current-bid" className="font-latin font-black text-3xl text-[var(--accent)]">
-                        {fmt(current)} <span className="text-xs font-arabic">{currency}</span>
+                        <AnimatedNumber value={current} eager
+                            locales={animatedNumberLocales(lang)} />{" "}
+                        <span className="text-xs font-arabic">{currency}</span>
                     </div>
                     {starting > 0 && topAmount > 0 && (
                         <div className="text-[11px] text-[var(--text-muted)] font-arabic-body">{tr("بدأ من")} {fmt(starting)} {currency}</div>
@@ -279,7 +282,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                 </div>
                 <div className="text-end space-y-1">
                     <div data-testid="auction-bid-count" className="flex items-center gap-1 text-sm font-arabic font-bold text-[var(--text)] justify-end">
-                        <Users className="w-4 h-4" /> {bidCount} {tr("مزايدة")}
+                        <Users className="w-4 h-4" /> <AnimatedNumber value={bidCount} eager locales={animatedNumberLocales(lang)} /> {tr("مزايدة")}
                     </div>
                     <AuctionCountdown iso={endAt} ended={ended} />
                 </div>

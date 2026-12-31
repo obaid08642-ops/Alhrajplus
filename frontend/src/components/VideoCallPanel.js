@@ -46,7 +46,7 @@ function DockButton({ testId, label, onClick, active, danger, accept, disabled, 
             disabled={disabled || !safeHandler(onClick)}
             aria-label={safeText(label)} aria-pressed={active === undefined ? undefined : Boolean(active)}
             title={safeText(label)}
-            className={`flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-full shadow-xl transition-all duration-200 hover:scale-105 active:scale-95 disabled:opacity-40 ${tone}`}>
+            className={`flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-full shadow-xl transition-all duration-200 hover:scale-105 active:scale-[0.97] disabled:opacity-40 ${tone}`}>
             {children}
             <span className="max-w-[52px] truncate text-[11px] font-semibold leading-none">{safeText(label)}</span>
         </button>

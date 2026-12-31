@@ -1,5 +1,6 @@
 import { useI18n, tr } from "@/contexts/I18nContext";
-import { currencyLabelFor } from "../../lib/currency";
+import { currencyCodeFor, currencyExponent, currencyLabelFor } from "../../lib/currency";
+import AnimatedNumber, { animatedNumberLocales } from "@/components/ui/AnimatedNumber";
 
 /**
  * Single honest price renderer (Phase 4 slices 4D-1/4D-2).
@@ -66,7 +67,7 @@ export function resolvePriceDisplay(listing) {
     if (!mode && (cf.negotiable === true || cf.negotiable === "yes")) {
         mode = "negotiable";
     }
-    const base = { currency, mode, isJob, isService, postType, amount: null, amountMax: null, period: null };
+    const base = { currency, currencyCode: currencyCodeFor(listing), mode, isJob, isService, postType, amount: null, amountMax: null, period: null };
 
     if (isJob) {
         const min = num(cf.salary_min) ?? num(cf.expected_salary_min)
@@ -118,8 +119,12 @@ const LABEL_KINDS = {
 export default function PriceDisplay({ listing, size = "card", className = "" }) {
     const { lang } = useI18n();
     const r = resolvePriceDisplay(listing);
-    const locale = lang === "ar" ? "ar-SA" : lang === "fr" ? "fr-FR" : lang === "tr" ? "tr-TR" : "en-US";
-    const fmt = (n) => Number(n).toLocaleString(locale);
+    // Latin digits + grouping (86,500) per identity; NumberFlow
+    // cannot render RTL locales, and the currency label is a
+    // sibling, so the number itself is always an LTR island.
+    const locales = animatedNumberLocales(lang);
+    const maxFraction = currencyExponent(r.currencyCode) ?? 2;
+    const formatOptions = { minimumFractionDigits: 0, maximumFractionDigits: maxFraction };
     const detail = size === "detail";
     const amountCls = detail
         ? "font-heading font-bold text-[24px] text-[var(--text)]"
@@ -151,7 +156,13 @@ export default function PriceDisplay({ listing, size = "card", className = "" })
         <span data-testid="price-display" data-price-kind={r.kind} className={`inline-flex items-baseline gap-1 flex-wrap ${className}`}>
             {r.kind === "service_from" && <span className={subCls}>{tr("يبدأ من")}</span>}
             <span className={amountCls}>
-                {fmt(r.amount)}{r.amountMax ? ` – ${fmt(r.amountMax)}` : ""}
+                <AnimatedNumber value={r.amount} locales={locales}
+                    formatOptions={formatOptions} eager={detail} />
+                {r.amountMax ? (
+                    <>{" – "}<AnimatedNumber value={r.amountMax}
+                        locales={locales} formatOptions={formatOptions}
+                        eager={detail} /></>
+                ) : ""}
             </span>
             {r.currency && <span className={subCls}>{r.currency}</span>}
             {r.period && <span className={subCls}>/ {tr(r.period)}</span>}

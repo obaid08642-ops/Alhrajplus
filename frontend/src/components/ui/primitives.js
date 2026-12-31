@@ -68,7 +68,7 @@ export function Button({ variant = "primary", size = "md", loading = false, disa
                     boxShadow: variant === "ghost" || isDisabled ? "none"
                         : "inset 0 1px 0 color-mix(in srgb, var(--surface) 35%, transparent), 0 8px 20px -10px color-mix(in srgb, var(--primary) 65%, transparent)",
                     letterSpacing: "0.1px",
-                    transition: reducedMotion() ? "none" : "transform 160ms ease, filter 160ms ease, box-shadow 160ms ease",
+                    transition: reducedMotion() ? "none" : "transform var(--motion-press) ease, filter 160ms ease, box-shadow 160ms ease",
                     ...style,
                 }} {...rest}>
             {loading

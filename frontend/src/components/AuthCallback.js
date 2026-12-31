@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { Icon } from "../components/ui";
-import api, { tokenStore } from "@/lib/api";
+import { tokenStore, plantSessionCookies } from "@/lib/api";
 import { consumeOAuthPendingDestination } from "@/lib/oauthPending";
 import { PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction, loginUrlFor } from "@/lib/guestGate";
 import { callbackErrorKey } from "@/lib/authErrors";
@@ -133,8 +133,10 @@ export default function AuthCallback() {
         (async () => {
             try {
                 if (rt) {
-                    try { await api.post("/auth/refresh", { refresh_token: rt }); }
-                    catch (_) { /* access token still works this page */ }
+                    // Failure leaves only the 1h memory access; the
+                    // helper retries the concurrent-rotation case
+                    // cookie-only instead of swallowing it silently.
+                    await plantSessionCookies(rt);
                 }
                 const signedIn = await refresh();
                 // Resume a stashed guest action (chat contact etc.)
