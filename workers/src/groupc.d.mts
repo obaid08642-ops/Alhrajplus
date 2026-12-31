@@ -208,4 +208,24 @@ export declare function catalogPayload(
     country?: string;
   },
 ): Record<string, unknown> | null;
+export declare function optionRowsToEntries(
+  rows: unknown,
+  country: string,
+  lang?: string,
+): Array<Record<string, unknown>>;
+export declare function optionSetKeysForCatalog(
+  name: string,
+  brand?: string | null,
+  model?: string | null,
+): string[];
+export declare function catalogPayloadFromRows(
+  name: string,
+  rowsBySet: Record<string, unknown>,
+  options?: {
+    lang?: string;
+    brand?: string | null;
+    model?: string | null;
+    country?: string;
+  },
+): Record<string, unknown> | null;
 export declare function legacyMapPayload(): Record<string, unknown>;
