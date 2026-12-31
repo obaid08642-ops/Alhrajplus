@@ -110,6 +110,11 @@ export default function BanAppealPage() {
                         className="field min-h-32 w-full"
                         data-testid="ban-appeal-reason"
                     />
+                    {reason.trim().length < 10 && (
+                        <p data-testid="ban-appeal-hint" className="text-xs text-[var(--text-muted)] font-arabic-body">
+                            {t("اكتب 10 أحرف على الأقل لتفعيل الإرسال")} ({reason.trim().length}/10)
+                        </p>
+                    )}
                     <button type="submit" disabled={busy || reason.trim().length < 10}
                         className="min-h-12 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold disabled:opacity-50"
                         data-testid="ban-appeal-submit">

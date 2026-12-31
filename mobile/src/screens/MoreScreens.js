@@ -5,7 +5,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { showFeedback } from "../feedbackStore";
 import { SUPPORT_EMAIL, CONTACT_EMAIL } from "../siteConfig";
-import { View, Text, FlatList, TouchableOpacity, Pressable, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Linking, Share } from "react-native";
+import { View, Text, FlatList, TouchableOpacity, Pressable, StyleSheet, ScrollView, ActivityIndicator, TextInput, Linking, Share } from "react-native";
 import api, { formatApiError } from "../api";
 import { theme, shadow, state as stateTokens } from "../theme";
 import { useI18n, stripStatusEmoji } from "../I18nContext";
@@ -14,6 +14,7 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import LocationPicker, { selectionIds } from "../components/LocationPicker";
+import { OptionSheet } from "../components/ui/primitives";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
 import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList, Mail } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived, getPushPermissionState } from "../notifications";
@@ -452,34 +453,29 @@ export function SettingsScreen({
                     <Trash2 size={17} color={palette.notify} /><Text style={[s.menuLabel, { color: palette.notify }]}>{t("طلب حذف الحساب")}</Text>
                 </TouchableOpacity>}
             </View>
-            {/* Language picker modal */}
-            <Modal visible={langOpen} transparent animationType="fade" onRequestClose={() => setLangOpen(false)}>
-                <TouchableOpacity activeOpacity={1} onPress={() => setLangOpen(false)} style={s.modalBg}>
-                    <View style={s.sheet}>
-                        <Text style={s.sheetTitle}>{t("اختر اللغة")}</Text>
-                        {supported.map((code) => (
-                            <TouchableOpacity key={code} style={[s.sheetRow, code === lang && s.sheetRowActive]} onPress={() => { setLang(code); setLangOpen(false); }} testID={`lang-opt-${code}`}>
-                                <Text style={[s.sheetRowText, code === lang && { color: safeColors.primary, fontWeight: "900" }]}>{labelOf(LANG_LABELS, code, t("اللغة"))}</Text>
-                            </TouchableOpacity>
-                        ))}
-                    </View>
-                </TouchableOpacity>
-            </Modal>
-            {/* Country picker modal */}
-            <Modal visible={countryOpen} transparent animationType="fade" onRequestClose={() => setCountryOpen(false)}>
-                <TouchableOpacity activeOpacity={1} onPress={() => setCountryOpen(false)} style={s.modalBg}>
-                    <View style={s.sheet}>
-                        <Text style={s.sheetTitle}>{t("اختر دولة التصفح")}</Text>
-                        <ScrollView style={{ maxHeight: 360 }}>
-                            {countries.map((c) => (
-                                <TouchableOpacity key={idOf(c.code)} style={[s.sheetRow, idOf(c.code) === idOf(country.code) && s.sheetRowActive]} onPress={async () => { await setCountry(idOf(c.code)); setCountryOpen(false); }} testID={`country-opt-${idOf(c.code)}`}>
-                                    <Text style={[s.sheetRowText, idOf(c.code) === idOf(country.code) && { color: safeColors.primary, fontWeight: "900" }]}>{textOf(c.flag, 8)} {textOf(c.name_ar || c.name, 80)}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </ScrollView>
-                    </View>
-                </TouchableOpacity>
-            </Modal>
+            {/* Language/country pickers: the one shared option sheet
+                (search, check on current, backdrop never wraps list). */}
+            <OptionSheet open={langOpen} onClose={() => setLangOpen(false)}
+                title={t("اختر اللغة")}
+                labels={{ close: t("إغلاق"), search: t("ابحث..."), empty: t("لا توجد نتائج") }}
+                options={supported.map((code) => ({
+                  key: code, label: labelOf(LANG_LABELS, code, t("اللغة")),
+                  testID: `lang-opt-${code}`,
+                }))}
+                selectedKey={lang}
+                onPick={(o) => setLang(o.key)} />
+            <OptionSheet open={countryOpen} onClose={() => setCountryOpen(false)}
+                title={t("اختر دولة التصفح")}
+                labels={{ close: t("إغلاق"), search: t("ابحث..."), empty: t("لا توجد نتائج") }}
+                options={countries.map((c) => ({
+                  key: idOf(c.code),
+                  label: textOf(c.name_ar || c.name, 80),
+                  icon: textOf(c.flag, 8)
+                    ? <Text style={{ fontSize: 20 }}>{textOf(c.flag, 8)}</Text> : null,
+                  testID: `country-opt-${idOf(c.code)}`,
+                })).filter((o) => o.key)}
+                selectedKey={idOf(country.code)}
+                onPick={async (o) => { await setCountry(o.key); }} />
         </ScrollView>;
 }
 

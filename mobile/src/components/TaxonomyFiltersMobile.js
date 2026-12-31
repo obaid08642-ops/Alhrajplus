@@ -7,8 +7,8 @@
 // dual-reads legacy Arabic stored values. Labels arrive localized +
 // dialect-scoped from the server payload.
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Modal, FlatList, TextInput } from "react-native";
-import { X } from "lucide-react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, Modal, FlatList, TextInput, ActivityIndicator } from "react-native";
+import { X, ChevronDown, Check } from "lucide-react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
@@ -171,6 +171,12 @@ function fetchCatalog(rawName, rawLang, rawCountry) {
       catalogCache.delete(catalogCache.keys().next().value);
     }
     catalogCache.set(cacheKey, pending);
+    // Never cache a failed catalog for the session (dead picker).
+    pending.then((data) => {
+      if (!data && catalogCache.get(cacheKey) === pending) {
+        catalogCache.delete(cacheKey);
+      }
+    });
   }
   return catalogCache.get(cacheKey);
 }
@@ -197,6 +203,8 @@ export default function TaxonomyFiltersMobile(props) {
   const [models, setModels] = useState([]);
   const [picker, setPicker] = useState(null); // {field, options}
   const [pickerQuery, setPickerQuery] = useState("");
+  const [catalogState, setCatalogState] = useState({});
+  const [retryNonce, setRetryNonce] = useState(0);
   const emitChange = (patch) => {
     try {
       const r = typeof onChange === "function" ? onChange(patch) : null;
@@ -236,8 +244,13 @@ export default function TaxonomyFiltersMobile(props) {
   useEffect(() => {
     let alive = true;
     catalogNames.forEach((name) => {
+      safeCall(() => setCatalogState((prev) => ({ ...prev, [name]: "loading" })));
       fetchCatalog(name, lang, countryCode).then((data) => {
-        if (!alive || !data) return;
+        if (!alive) return;
+        safeCall(() => setCatalogState((prev) => ({
+          ...prev, [name]: data ? "ready" : "error",
+        })));
+        if (!data) return;
         safeCall(() => setCatalogs((prev) => {
           try {
             const base = isRecord(prev) ? prev : {};
@@ -247,7 +260,7 @@ export default function TaxonomyFiltersMobile(props) {
       }).catch(() => {});
     });
     return () => { alive = false; };
-  }, [catalogNames.join(","), lang, countryCode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [catalogNames.join(","), lang, countryCode, retryNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const categoryKey = keyOf(safeGet(category, "key"));
   const cascadeCatalog = categoryKey === "cars" ? "cars"
@@ -459,23 +472,34 @@ export default function TaxonomyFiltersMobile(props) {
     const selectedLabel = selected ? selected.label : "";
     const disabled = fieldKey === "model" && !!cascadeCatalog && !brandValue;
     const allLabel = t("الكل");
+    const catalogName = keyOf(safeGet(field, "catalog"));
+    const loadState = !detail.length && catalogName
+      ? catalogState[catalogName] : null;
     return (
       <View key={fieldKey} style={[s.cell, disabled && { opacity: 0.6 }]} testID={`filter-${fieldKey}`}>
         <Text style={s.label}>{label}</Text>
         <TouchableOpacity
           testID={`filter-${fieldKey}-picker`}
-          disabled={disabled || !detail.length}
+          disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel={`${label}: ${selectedLabel || allLabel}`.slice(0, 500)}
-          accessibilityState={{ disabled: disabled || !detail.length }}
+          accessibilityState={{ disabled }}
           onPress={() => {
             safeCall(() => setPickerQuery(""));
-            safeCall(() => setPicker({ field, options: detail }));
+            safeCall(() => setPicker({ field, options: detail, loadState }));
           }}
           style={s.pickerBtn}
         >
-          <Text style={s.pickerText} numberOfLines={1}>{selectedLabel || allLabel}</Text>
+          <Text style={[s.pickerText, { flex: 1 }]} numberOfLines={1}>{selectedLabel || allLabel}</Text>
+          {loadState === "loading"
+            ? <ActivityIndicator size="small" color={palette.primary} />
+            : <ChevronDown size={18} color={palette.textMuted} />}
         </TouchableOpacity>
+        {disabled ? (
+          <Text style={s.hintText}>{t("اختر الماركة أولًا")}</Text>
+        ) : loadState === "error" ? (
+          <Text style={[s.hintText, { color: palette.danger }]}>{t("تعذر تحميل الخيارات")}</Text>
+        ) : null}
       </View>
     );
   };
@@ -518,6 +542,9 @@ export default function TaxonomyFiltersMobile(props) {
       <Modal visible={!!picker} animationType="slide" transparent
         onRequestClose={() => safeCall(() => setPicker(null))}>
         <View style={s.modalBg}>
+          <Pressable accessibilityRole="button" accessibilityLabel={closeLabel}
+            onPress={() => safeCall(() => setPicker(null))}
+            style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
           <View style={[s.modalSheet, { paddingBottom: bottomInset }]}>
             <View style={{ alignSelf: "center", width: 44, height: 5, borderRadius: 999, backgroundColor: palette.borderStrong, marginTop: 10 }} />
             <View style={s.modalHead}>
@@ -542,20 +569,49 @@ export default function TaxonomyFiltersMobile(props) {
             <FlatList
               data={[{ key: "", label: t("الكل") }, ...pickerOptions]}
               keyExtractor={(item, i) => `${scalarText(safeGet(item, "key"), 128)}-${i}`}
+              ListEmptyComponent={(
+                <View style={{ paddingVertical: 28, alignItems: "center", gap: 10 }}>
+                  {safeGet(picker, "loadState") === "loading" ? (
+                    <><ActivityIndicator color={palette.primary} />
+                    <Text style={s.hintText}>{t("جاري التحميل...")}</Text></>
+                  ) : safeGet(picker, "loadState") === "error" ? (
+                    <><Text style={[s.hintText, { color: palette.danger }]}>{t("تعذر تحميل الخيارات")}</Text>
+                    <TouchableOpacity accessibilityRole="button" testID="filter-picker-retry"
+                      accessibilityLabel={t("إعادة المحاولة")}
+                      onPress={() => {
+                        safeCall(() => setCatalogState({}));
+                        safeCall(() => setRetryNonce((n) => n + 1));
+                        safeCall(() => setPicker(null));
+                      }}
+                      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 16 }}>
+                      <Text style={{ color: palette.primary, fontWeight: "800" }}>{t("إعادة المحاولة")}</Text>
+                    </TouchableOpacity></>
+                  ) : (
+                    <Text style={s.hintText}>{t("لا توجد نتائج")}</Text>
+                  )}
+                </View>
+              )}
               renderItem={({ item }) => {
                 const itemKey = scalarText(safeGet(item, "key"), 128);
                 const itemLabel = textOf(safeGet(item, "label"), 200) || itemKey;
+                const pickerKey = keyOf(safeGet(pickerField, "key"));
+                const currentRaw = pickerKey ? safeGet(values, pickerKey) : "";
+                const isSelected = scalarText(
+                  Array.isArray(currentRaw) ? safeSlice(currentRaw, 1)[0] : currentRaw, 128) === itemKey;
                 return (
                   <TouchableOpacity
                     testID={`filter-picker-option-${itemKey || "all"}`}
-                    style={s.pickerRow}
+                    style={[s.pickerRow, isSelected && { backgroundColor: palette.primaryTintBg }]}
                     accessibilityRole="button" accessibilityLabel={itemLabel}
+                    accessibilityState={{ selected: isSelected }}
                     onPress={() => {
                       if (pickerField) setField(pickerField, itemKey);
                       safeCall(() => setPicker(null));
                     }}
                   >
-                    <Text style={s.pickerRowText}>{itemLabel}</Text>
+                    <Text style={[s.pickerRowText, { flex: 1 },
+                      isSelected && { color: palette.primaryText, fontWeight: "800" }]}>{itemLabel}</Text>
+                    {isSelected ? <Check size={18} color={palette.primaryText} /> : null}
                   </TouchableOpacity>
                 );
               }}
@@ -581,8 +637,10 @@ const makeStyles = (palette) => StyleSheet.create({
   dash: { color: palette.textMuted, fontSize: 14 },
   pickerBtn: {
     backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999,
-    paddingHorizontal: 16, minHeight: 52, justifyContent: "center",
+    paddingHorizontal: 16, minHeight: 52, flexDirection: "row",
+    alignItems: "center", gap: 6,
   },
+  hintText: { fontSize: 12, color: palette.textMuted, marginTop: 4 },
   pickerText: { fontSize: 13, fontWeight: "700", color: palette.text },
   tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 },
   tag: {
@@ -607,7 +665,8 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.surfaceElevated, alignItems: "center", justifyContent: "center",
   },
   pickerRow: {
-    paddingHorizontal: 18, minHeight: 52, justifyContent: "center",
+    paddingHorizontal: 18, minHeight: 52, flexDirection: "row",
+    alignItems: "center", gap: 8,
     borderBottomWidth: 1, borderColor: palette.border,
   },
   pickerRowText: { fontSize: 14, fontWeight: "600", color: palette.text },

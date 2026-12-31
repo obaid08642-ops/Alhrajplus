@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
 import { bidSummary, confirmWith } from "../bidGuard";
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Image, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Pressable, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Image, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Plus, WifiOff, BadgeCheck } from "lucide-react-native";
@@ -426,6 +426,12 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
     || textOf(field(state, "currency_code"), 50)
     || textOf(field(listing, "currency"), 50) || t("ر.س");
   const minRequired = currentAmount + minIncrement;
+  // Prefill the minimum valid bid: confirming is one tap, editing
+  // is optional (never a disabled CTA waiting for typing).
+  useEffect(() => {
+    setAmount((prev) => (prev ? prev : String(minRequired)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const submit = async () => {
     if (busyRef.current) return; // double-tap submit guard
     if (!listingId) { showFeedback(t("تنبيه"), t("تعذر إيداع المزايدة")); return; }
@@ -468,6 +474,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
   };
   return <Modal animationType="slide" transparent visible onRequestClose={onClose}>
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalBg}>
+                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <View style={[styles.modalSheet, {
         paddingBottom: Math.max(finiteOf(field(insets, "bottom"), 0), 16)
       }]}>
@@ -501,7 +508,22 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
                             </View>
                         </View>
                         <Text style={styles.label}>{t("مبلغ المزايدة")} <Text style={styles.muted}>({t("الحد الأدنى")}: {numberTextOf(minRequired)})</Text></Text>
-                        <TextInput accessibilityLabel={t("مبلغ المزايدة")} value={amount} onChangeText={(v) => setAmount(textOf(v, 30))} keyboardType="numeric" placeholder={String(minRequired)} placeholderTextColor={palette.textMuted} style={styles.bidInput} />
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                            {[minRequired, minRequired + minIncrement,
+                              Math.ceil(minRequired * 1.1)].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
+                              <TouchableOpacity key={v} accessibilityRole="button"
+                                  accessibilityState={{ selected: Number(amount) === v }}
+                                  accessibilityLabel={numberTextOf(v)}
+                                  onPress={() => setAmount(String(v))}
+                                  testID={`bid-quick-${v}`}
+                                  style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 999, justifyContent: "center",
+                                    borderWidth: 1, borderColor: Number(amount) === v ? palette.primary : palette.border,
+                                    backgroundColor: Number(amount) === v ? palette.primaryTintBg : palette.surface }}>
+                                  <Text style={{ fontWeight: "800", color: palette.text }}>{numberTextOf(v)}</Text>
+                              </TouchableOpacity>
+                            ))}
+                        </View>
+                        <TextInput accessibilityLabel={t("مبلغ المزايدة")} value={amount} onChangeText={(v) => setAmount(textOf(v, 30))} keyboardType="numeric" placeholder={String(minRequired)} placeholderTextColor={palette.textMuted} style={styles.bidInput} returnKeyType="go" onSubmitEditing={submit} />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("أكد المزايدة")} accessibilityState={{ disabled: busy || !amount.trim(), busy }} onPress={submit} disabled={busy || !amount.trim()} style={[styles.submitBtn, (busy || !amount) && {
             opacity: 0.5
           }]}>

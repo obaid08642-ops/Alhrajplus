@@ -111,7 +111,8 @@ function labelFor(country, level) {
 }
 
 function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
-    parent: rawParent, lang: rawLang, onPick, onClear, disabled: rawDisabled }) {
+    parent: rawParent, lang: rawLang, onPick, onClear, disabled: rawDisabled,
+    disabledReason, autoOpen }) {
     const country = safeCountry(rawCountry);
     const level = safeLevel(rawLevel) || "adm1";
     const value = normNode(rawValue, level);
@@ -124,6 +125,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
     const [q, setQ] = useState("");
     const [loading, setLoading] = useState(false);
     const [fetchError, setFetchError] = useState(false);
+    const [retryNonce, setRetryNonce] = useState(0);
     const wrapRef = useRef(null);
     const searchRef = useFocusOnMount(open);
 
@@ -150,6 +152,13 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
         setOpen(false); setQ(""); setOptions([]);
         setLoading(false); setFetchError(false);
     }, [country, level, parentId, lang]);
+
+    // Cascade advance: picking a parent opens the next level's list
+    // instead of leaving a closed dropdown to discover.
+    useEffect(() => {
+        if (autoOpen && !disabled && !value) setOpen(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [autoOpen, parentId]);
 
     // Server-side search-in-list: q is debounced and matched against
     // names+aliases on the backend, so long district/village lists stay
@@ -185,7 +194,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
             }
         }, q ? 300 : 0);
         return () => { cancelled = true; clearTimeout(timer); };
-    }, [open, q, lang, level, country, parentId]);
+    }, [open, q, lang, level, country, parentId, retryNonce]);
 
     const label = labelFor(country, level);
     return (
@@ -204,7 +213,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                     <span className="flex items-center gap-2 min-w-0 flex-1 text-start">
                         <MapPin className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
                         <span className={`truncate ${value ? "text-[var(--text)] font-bold" : "text-[var(--text-muted)]"}`}>
-                            {value ? nodeLabel(value, lang) : tr("اختر")}
+                            {value ? nodeLabel(value, lang) : disabled && disabledReason ? disabledReason : tr("اختر")}
                         </span>
                     </span>
                     <ChevronDown className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
@@ -253,7 +262,12 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                             </div>
                         ) : fetchError ? (
                             <div className="px-3 py-4 text-center text-xs text-[var(--danger)] font-arabic-body">
-                                {tr("خطأ في الاتصال")}
+                                <p>{tr("خطأ في الاتصال")}</p>
+                                <button type="button" data-testid={`location-picker-${level}-retry`}
+                                    className="mt-1 min-h-11 px-3 font-arabic font-bold text-[var(--primary-text)] hover:underline"
+                                    onClick={() => setRetryNonce((n) => n + 1)}>
+                                    {tr("إعادة المحاولة")}
+                                </button>
                             </div>
                         ) : options.length === 0 ? (
                             <div className="px-3 py-6 text-center text-xs text-[var(--text-muted)] font-arabic-body">
@@ -304,6 +318,8 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
     const [cityLoading, setCityLoading] = useState(false);
     const [cityError, setCityError] = useState(false);
     const [cascadeOpen, setCascadeOpen] = useState(false);
+    const [advanceLevel, setAdvanceLevel] = useState("");
+    const [cityRetryNonce, setCityRetryNonce] = useState(0);
     let levels;
     try { levels = normLevels(levelsForCountry(country)); }
     catch (_) { levels = ["adm1", "adm2"]; }
@@ -354,7 +370,7 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
             }
         }, 300);
         return () => { cancelled = true; clearTimeout(timer); };
-    }, [cityFirst, cityQ, country, lang]);
+    }, [cityFirst, cityQ, country, lang, cityRetryNonce]);
 
     const handlePick = async (rawLevel, rawItem) => {
         const item = normNode(rawItem, rawLevel);
@@ -369,6 +385,7 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
         for (let j = idx; j < levels.length; j++) delete next[levels[j]];
         next[level] = item;
         emit(next);
+        setAdvanceLevel(levels[idx + 1] || "");
         // Normalize through the canonical path: fills ancestors when the
         // picked node came from a widened level, and refreshes names in
         // the current language.
@@ -413,17 +430,30 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
                         <SearchIcon className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
                         <input data-testid="location-city-search" value={cityQ}
                             maxLength={100}
+                            onKeyDown={(e) => { if (e.key === "Escape") { setCityQ(""); setCityOptions([]); } }}
                             onChange={(e) => setCityQ(normQuery(e?.target?.value))}
                             placeholder={tr("اكتب اسم المدينة أو الحي…")}
                             aria-label={tr("ابحث عن المدينة أو الحي")}
                             className="w-full min-h-[48px] bg-[var(--surface)] rounded-full ps-10 pe-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary-strong)] font-arabic-body" />
                     </div>
+                    {cityQ.trim().length === 1 && (
+                        <p data-testid="location-city-hint" className="mt-1.5 text-xs text-[var(--text-muted)] font-arabic-body">
+                            {tr("اكتب حرفين على الأقل للبحث")}
+                        </p>
+                    )}
                     {cityQ.trim().length >= 2 && (
                         <div data-testid="location-city-results" className="mt-1 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] overflow-hidden max-h-56 overflow-y-auto">
                             {cityLoading ? (
                                 <div className="px-3 py-3 text-xs text-[var(--text-muted)] font-arabic-body">{tr("جاري التحميل...")}</div>
                             ) : cityError ? (
-                                <div className="px-3 py-3 text-xs text-[var(--danger)] font-arabic-body">{tr("خطأ في الاتصال")}</div>
+                                <div className="px-3 py-3 text-xs text-[var(--danger)] font-arabic-body flex items-center justify-between gap-2">
+                                    <span>{tr("خطأ في الاتصال")}</span>
+                                    <button type="button" data-testid="location-city-retry"
+                                        className="min-h-11 px-2 font-arabic font-bold text-[var(--primary-text)] hover:underline"
+                                        onClick={() => setCityRetryNonce((n) => n + 1)}>
+                                        {tr("إعادة المحاولة")}
+                                    </button>
+                                </div>
                             ) : cityOptions.length === 0 ? (
                                 <div className="px-3 py-3 text-xs text-[var(--text-muted)] font-arabic-body">{tr("لا توجد نتائج")}</div>
                             ) : cityOptions.map((it) => (
@@ -477,6 +507,9 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
                             parent={parent}
                             lang={lang}
                             disabled={disabled}
+                            disabledReason={disabled
+                                ? `${tr("اختر")} ${labelFor(country, levels[i - 1])} ${tr("أولاً")}` : ""}
+                            autoOpen={advanceLevel === lvl}
                             onPick={(item) => handlePick(lvl, item)}
                             onClear={() => handleClear(lvl)}
                         />

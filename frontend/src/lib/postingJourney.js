@@ -273,3 +273,42 @@ export function makeClientId(prefix) {
         .replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "id";
     return `${safe}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+// Error visibility (owner complaint: red errors before any attempt):
+// a field error is shown only after a publish/next attempt, or after
+// the seller touched that field and left it. Untouched fields stay
+// neutral no matter what validation already knows.
+export function visibleFieldErrors(errors, gate) {
+    const src = isRecord(errors) ? errors : {};
+    const g = isRecord(gate) ? gate : {};
+    const attempted = field(g, "attempted") === true;
+    const touchedRaw = field(g, "touched");
+    const touched = new Set((Array.isArray(touchedRaw) ? touchedRaw : [])
+        .slice(0, 512).filter((k) => typeof k === "string" && k.length <= 128));
+    const out = {};
+    for (const key of Object.keys(src).slice(0, 512)) {
+        const msg = field(src, key);
+        if (typeof msg !== "string" || !msg) continue;
+        if (attempted || touched.has(key)) out[key] = msg;
+    }
+    return out;
+}
+
+// Auto-advance target after a discrete spec choice (brand, model,
+// condition...): the next still-empty required field in form order,
+// wrapping to an earlier empty required field only when none follow.
+// Returns "" when every required field is filled (caller moves on to
+// title/price). Pure so web/mobile advance identically.
+export function nextEmptyRequiredFieldKey(fields, values, afterKey) {
+    const list = (Array.isArray(fields) ? fields : []).slice(0, 512)
+        .filter((f) => isRecord(f) && typeof field(f, "key") === "string"
+            && field(f, "key") && field(f, "required") === true);
+    const vals = isRecord(values) ? values : {};
+    const empty = (f) => isEmptyValue(field(vals, field(f, "key")));
+    const idx = list.findIndex((f) => field(f, "key") === afterKey);
+    const ordered = idx >= 0
+        ? [...list.slice(idx + 1), ...list.slice(0, idx)]
+        : list;
+    const hit = ordered.find(empty);
+    return hit ? field(hit, "key") : "";
+}

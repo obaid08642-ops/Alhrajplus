@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView } from "react-native";
 import { ShieldCheck, Smartphone, ArrowLeft } from "lucide-react-native";
@@ -41,7 +41,10 @@ export default function PhoneVerificationScreen() {
   const [error, setError] = useState("");
   const [last4, setLast4] = useState("");
   const [channel, setChannel] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const busyRef = useRef(false);
+  const codeRef = useRef(null);
+  const autoRef = useRef("");
   const phoneClean = str(phone, 32);
   const codeClean = str(code, 10).replace(/\D/g, "").slice(0, 10);
   const stageClean = stage === "confirm" || stage === "verified" ? stage : "entry";
@@ -70,12 +73,29 @@ export default function PhoneVerificationScreen() {
       setLast4(str(safeGet(data, "phone_last4"), 4).replace(/\D/g, "").slice(0, 4));
       setChannel(safeGet(data, "channel") === "telegram_contact" ? "telegram_contact" : "sms_otp");
       setStage("confirm");
+      setCooldown(60);
+      setTimeout(() => codeRef.current?.focus(), 250);
       return true;
     } catch (e) {
       setError(phoneChannelRefusal(e) ? t(PHONE_NO_CHANNEL_REFUSAL_KEY) : detailText(e, t("تعذر إرسال رمز التحقق")));
       return false;
     } finally { busyRef.current = false; setBusy(false); }
   };
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const id = setTimeout(() => setCooldown((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [cooldown]);
+  // A complete 6-digit code confirms itself (once per distinct code).
+  useEffect(() => {
+    if (stageClean !== "confirm" || channel === "telegram_contact" || busyClean) return;
+    if (!/^\d{6}$/.test(codeClean)) { autoRef.current = ""; return; }
+    if (autoRef.current === codeClean) return;
+    autoRef.current = codeClean;
+    confirm();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codeClean, stageClean, channel]);
 
   const confirm = async () => {
     if (busyRef.current) return false;
@@ -112,11 +132,12 @@ export default function PhoneVerificationScreen() {
     <Text testID="phone-proof-note" style={[s.note, { color: palette.textMuted, marginTop: 0, marginBottom: 18 }]}>{t(PHONE_PROOF_KEY)} {t(PHONE_TELEGRAM_UNAVAILABLE_KEY)} {t(PHONE_MEANING_KEY)}</Text>
     {stageClean === "verified" ? <View style={[s.success, { backgroundColor: palette.successBg }]}><ShieldCheck size={20} color={palette.success} /><View style={{ flex: 1 }}><Text style={s.successTitle}>{t("تم توثيق الهاتف")}</Text><Text style={s.successSub}>{verifiedPhone}</Text></View></View> : <>
       <Text style={[s.label, { color: palette.text }]}>{t("رقم الهاتف")}</Text>
-      <View style={[s.inputWrap, { backgroundColor: palette.surface, borderColor: palette.border }]}><Smartphone size={19} color={safeColors.primary} /><TextInput testID="phone-verification-phone" accessibilityLabel={t("أدخل رقمك بدون مسافات")} accessibilityState={{ disabled: busyClean || stageClean === "confirm" }} value={phoneClean} onChangeText={onPhoneChange} keyboardType="phone-pad" placeholder={t("أدخل رقمك بدون مسافات")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text }]} textAlign="left" editable={!busyClean && stageClean !== "confirm"} /></View>
+      <View style={[s.inputWrap, { backgroundColor: palette.surface, borderColor: palette.border }]}><Smartphone size={19} color={safeColors.primary} /><TextInput testID="phone-verification-phone" accessibilityLabel={t("أدخل رقمك بدون مسافات")} accessibilityState={{ disabled: busyClean || stageClean === "confirm" }} value={phoneClean} onChangeText={onPhoneChange} keyboardType="phone-pad" placeholder={t("أدخل رقمك بدون مسافات")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text }]} textAlign="left" editable={!busyClean && stageClean !== "confirm"} autoComplete="tel" textContentType="telephoneNumber" returnKeyType="send" onSubmitEditing={start} /></View>
       {stageClean === "confirm" && channel === "telegram_contact" && <Text testID="phone-telegram-pending" style={[s.note, { color: palette.textMuted }]}>{t(PHONE_TELEGRAM_PENDING_KEY)}</Text>}
-      {stageClean === "confirm" && channel !== "telegram_contact" && <><Text style={[s.label, { color: palette.text }]}>{t("رمز التحقق")}{last4Clean ? ` ••••${last4Clean}` : ""}</Text><TextInput testID="phone-verification-code" accessibilityLabel={t("رمز التحقق")} accessibilityState={{ disabled: busyClean }} value={codeClean} onChangeText={onCodeChange} keyboardType="number-pad" maxLength={10} placeholder="123456" placeholderTextColor={palette.textMuted} style={[s.codeInput, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]} textAlign="center" /></>}
+      {stageClean === "confirm" && channel !== "telegram_contact" && <><Text style={[s.label, { color: palette.text }]}>{t("رمز التحقق")}{last4Clean ? ` ••••${last4Clean}` : ""}</Text><TextInput ref={codeRef} testID="phone-verification-code" accessibilityLabel={t("رمز التحقق")} accessibilityState={{ disabled: busyClean }} value={codeClean} onChangeText={onCodeChange} keyboardType="number-pad" maxLength={10} placeholder="123456" placeholderTextColor={palette.textMuted} style={[s.codeInput, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]} textAlign="center" autoComplete="one-time-code" textContentType="oneTimeCode" autoFocus returnKeyType="go" onSubmitEditing={confirm} /></>}
       {!!errorClean && <Text testID="phone-verification-error" accessibilityRole="alert" style={s.error}>{errorClean}</Text>}
       <TouchableOpacity testID="phone-verification-submit" accessibilityRole="button" accessibilityLabel={stageClean === "confirm" ? t("تأكيد الرمز") : t("إرسال رمز التحقق")} accessibilityState={{ disabled: busyClean, busy: busyClean }} onPress={stageClean === "confirm" ? confirm : start} disabled={busyClean} style={[s.submit, { backgroundColor: safeColors.primary }, busyClean && { opacity: .6 }]}>{busyClean ? <ActivityIndicator color={palette.onMedia} /> : <><Text style={s.submitText}>{stageClean === "confirm" ? t("تأكيد الرمز") : t("إرسال رمز التحقق")}</Text><ArrowLeft size={18} color={palette.onMedia} /></>}</TouchableOpacity>
+      {stageClean === "confirm" && channel !== "telegram_contact" && <TouchableOpacity testID="phone-verification-resend" accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busyClean || cooldown > 0 }} disabled={busyClean || cooldown > 0} onPress={() => { setCode(""); autoRef.current = ""; start(); }} style={s.link}><Text style={{ color: cooldown > 0 ? palette.textMuted : safeColors.primary, fontWeight: "800" }}>{cooldown > 0 ? `${t("إعادة إرسال الرمز")} (${cooldown})` : t("إعادة إرسال الرمز")}</Text></TouchableOpacity>}
       {stageClean === "confirm" && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تغيير الرقم")} onPress={changeNumber} style={s.link}><Text style={{ color: safeColors.primary, fontWeight: "800" }}>{t("تغيير الرقم")}</Text></TouchableOpacity>}
     </>}
     <Text style={[s.note, { color: palette.textMuted }]}>{t(PHONE_NO_CHANNEL_REFUSAL_KEY)}</Text>
@@ -124,5 +145,5 @@ export default function PhoneVerificationScreen() {
 }
 
 const makeStyles_s = (palette) => StyleSheet.create({
-  wrap: { flexGrow: 1, padding: 22, paddingTop: 42 }, icon: { width: 64, height: 64, borderRadius: 22, alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 16 }, title: { fontSize: 23, fontWeight: "900", textAlign: "center" }, subtitle: { fontSize: 13, lineHeight: 21, textAlign: "center", marginTop: 9, marginBottom: 26 }, label: { fontSize: 14, fontWeight: "800", textAlign: "right", marginBottom: 8 }, inputWrap: { borderWidth: 1, borderRadius: 15, paddingHorizontal: 13, alignItems: "center", flexDirection: "row", marginBottom: 17 }, input: { flex: 1, height: 50, fontSize: 16, marginStart: 10 }, codeInput: { borderWidth: 1, borderRadius: 15, height: 56, fontSize: 22, fontWeight: "900", letterSpacing: 7, marginBottom: 16 }, submit: { minHeight: 52, borderRadius: 15, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, marginTop: 4 }, submitText: { color: palette.onMedia, fontWeight: "900", fontSize: 15 }, error: { color: palette.danger, fontSize: 13, textAlign: "right", marginBottom: 12 }, link: { alignSelf: "center", padding: 14 }, note: { fontSize: 11, lineHeight: 18, textAlign: "center", marginTop: 20 }, success: { borderRadius: 16, padding: 15, flexDirection: "row", alignItems: "center", gap: 11 }, successTitle: { color: palette.success, fontSize: 14, fontWeight: "900" }, successSub: { color: palette.success, fontSize: 12, marginTop: 3 },
+  wrap: { flexGrow: 1, padding: 22, paddingTop: 42 }, icon: { width: 64, height: 64, borderRadius: 22, alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 16 }, title: { fontSize: 23, fontWeight: "900", textAlign: "center" }, subtitle: { fontSize: 13, lineHeight: 21, textAlign: "center", marginTop: 9, marginBottom: 26 }, label: { fontSize: 14, fontWeight: "800", textAlign: "right", marginBottom: 8 }, inputWrap: { borderWidth: 1, borderRadius: 15, paddingHorizontal: 13, alignItems: "center", flexDirection: "row", marginBottom: 17 }, input: { flex: 1, height: 50, fontSize: 16, marginStart: 10 }, codeInput: { borderWidth: 1, borderRadius: 15, height: 56, fontSize: 22, fontWeight: "900", letterSpacing: 7, marginBottom: 16 }, submit: { minHeight: 52, borderRadius: 15, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, marginTop: 4 }, submitText: { color: palette.onMedia, fontWeight: "900", fontSize: 15 }, error: { color: palette.danger, fontSize: 13, textAlign: "right", marginBottom: 12 }, link: { alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 14 }, note: { fontSize: 11, lineHeight: 18, textAlign: "center", marginTop: 20 }, success: { borderRadius: 16, padding: 15, flexDirection: "row", alignItems: "center", gap: 11 }, successTitle: { color: palette.success, fontSize: 14, fontWeight: "900" }, successSub: { color: palette.success, fontSize: 12, marginTop: 3 },
 });

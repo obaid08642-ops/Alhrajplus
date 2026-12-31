@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { showFeedback } from "../feedbackStore";
-import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Share, FlatList, useWindowDimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Pressable, Linking, Share, FlatList, useWindowDimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
 import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, MoreHorizontal, Tag, Box, CalendarClock, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -1188,11 +1188,12 @@ export default function ListingDetailScreen({
                 onDone={() => goNav(navigation, "Viewings")} />
             <Modal visible={priceAlertOpen} transparent animationType="fade" onRequestClose={() => setPriceAlertOpen(false)}>
                 <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.priceModalBg}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={() => setPriceAlertOpen(false)} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={styles.priceModalSheet}>
                         <Text style={styles.priceModalTitle}>{t("تنبيه انخفاض السعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
                         <View style={styles.priceModalInputWrap}>
-                            <TextInput value={priceAlertVal} onChangeText={v => setPriceAlertVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-price-alert-input" maxLength={2000} />
+                            <TextInput value={priceAlertVal} onChangeText={v => setPriceAlertVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-price-alert-input" maxLength={2000} autoFocus returnKeyType="go" onSubmitEditing={submitWatchPrice} accessibilityLabel={t("تنبيه انخفاض السعر")} />
                             <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
                         </View>
                         <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
@@ -1209,14 +1210,15 @@ export default function ListingDetailScreen({
 
             <Modal visible={offerOpen} transparent animationType="fade" onRequestClose={() => setOfferOpen(false)}>
                 <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.priceModalBg}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={() => setOfferOpen(false)} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={styles.priceModalSheet}>
                         <Text style={styles.priceModalTitle}>{t("قدم عرض سعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
                         <View style={styles.priceModalInputWrap}>
-                            <TextInput value={offerVal} onChangeText={v => setOfferVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-offer-input" maxLength={2000} />
+                            <TextInput value={offerVal} onChangeText={v => setOfferVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-offer-input" maxLength={2000} autoFocus returnKeyType="next" accessibilityLabel={t("قدم عرض سعر")} />
                             <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
                         </View>
-                        <TextInput value={offerMessage} onChangeText={v => setOfferMessage(String(v || "").slice(0, 1000))} multiline maxLength={1000} placeholder={t("اكتب رسالة للبائع...")} accessibilityLabel={t("رسالة اختيارية")} testID="mobile-offer-message" style={[styles.priceModalInput, { marginTop: 10, minHeight: 64, textAlignVertical: "top" }]} />
+                        <TextInput value={offerMessage} onChangeText={v => setOfferMessage(String(v || "").slice(0, 1000))} multiline maxLength={1000} placeholder={t("رسالة اختيارية")} accessibilityLabel={t("رسالة اختيارية")} testID="mobile-offer-message" style={[styles.priceModalInput, { marginTop: 10, minHeight: 64, textAlignVertical: "top" }]} />
                         <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
                             <TouchableOpacity onPress={() => setOfferOpen(false)} style={[styles.priceModalBtn, styles.priceModalBtnCancel]} accessibilityRole="button">
                                 <Text style={styles.priceModalBtnTextCancel}>{t("إلغاء")}</Text>

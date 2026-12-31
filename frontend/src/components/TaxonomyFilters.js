@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/ui";
 import { applicableFields, fetchCatalog, isFieldVisible, storedCountry } from "@/components/TaxonomyFields";
+import { advanceToTestId, localizedNodeLabel } from "@/lib/formUx";
 
 /**
  * Generated search filters (Phase 1 slice 1G).
@@ -55,7 +56,7 @@ const safeRange = (v) => {
     if (max !== "") out.max = max;
     return out;
 };
-const safeOptions = (v) => {
+const safeOptions = (v, lang = "ar") => {
     if (!Array.isArray(v)) return [];
     const out = []; const seen = new Set();
     for (const row of v.slice(0, 2000)) {
@@ -64,7 +65,7 @@ const safeOptions = (v) => {
         if (!key || seen.has(key)) continue;
         seen.add(key);
         out.push({ ...row, key,
-            label: safeText(row.label) || safeText(row.label_ar) || key,
+            label: localizedNodeLabel(row, lang) || key,
             label_ar: safeText(row.label_ar) });
         if (out.length >= MAX_OPTIONS) break;
     }
@@ -198,7 +199,7 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
         try { pending = fetchCatalog(cascadeCatalog, lang, { brand: brandValue }); }
         catch (_) { setModels([]); return undefined; }
         Promise.resolve(pending).then((data) => {
-            if (!cancelled) setModels(safeOptions(isRecord(data) ? data.entries : null));
+            if (!cancelled) setModels(safeOptions(isRecord(data) ? data.entries : null, lang));
         }).catch(() => { if (!cancelled) setModels([]); });
         return () => { cancelled = true; };
     }, [cascadeCatalog, brandValue, lang]);
@@ -220,30 +221,33 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
         }
         if (field.key === "brand" && cascadeCatalog) delete patch.model;
         onChange(patch);
+        if (field.key === "brand" && cascadeCatalog && patch.brand) {
+            advanceToTestId("filter-model", { delay: 120 });
+        }
     };
 
     const catalogOptions = (field) => {
         if (!isRecord(field)) return [];
-        if (field.key === "model" && cascadeCatalog) return safeOptions(models);
+        if (field.key === "model" && cascadeCatalog) return safeOptions(models, lang);
         let cc = "";
         try { cc = safeText(storedCountry(), 8); } catch (_) { cc = ""; }
         const data = catalogs[`${safeText(field.catalog, 64)}|${lang}|${cc}`];
-        if (!isRecord(data)) return safeOptions(field.options_detail);
+        if (!isRecord(data)) return safeOptions(field.options_detail, lang);
         if (isRecord(data.groups)) {
             const group = typeof subcategory === "string" ? data.groups[subcategory] : null;
-            if (Array.isArray(group)) return safeOptions(group);
+            if (Array.isArray(group)) return safeOptions(group, lang);
             return safeOptions(Object.values(data.groups).slice(0, MAX_FIELDS)
-                .flatMap((rows) => (Array.isArray(rows) ? rows.slice(0, MAX_OPTIONS) : [])));
+                .flatMap((rows) => (Array.isArray(rows) ? rows.slice(0, MAX_OPTIONS) : [])), lang);
         }
-        const entries = safeOptions(data.entries);
-        return entries.length ? entries : safeOptions(field.options_detail);
+        const entries = safeOptions(data.entries, lang);
+        return entries.length ? entries : safeOptions(field.options_detail, lang);
     };
 
     const chipLabel = (field) => {
         const v = values[field.key];
-        const label = safeText(field.label) || safeText(field.label_ar) || field.key;
+        const label = localizedNodeLabel(field, lang) || field.key;
         const detail = field.field_type === "catalog" ? catalogOptions(field)
-            : safeOptions(field.options_detail);
+            : safeOptions(field.options_detail, lang);
         const nameOf = (key) => {
             const scalar = safeScalar(key);
             return detail.find((d) => d.key === scalar)?.label || scalar;
@@ -287,6 +291,9 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
                         value={values[field.key]}
                         options={field.field_type === "catalog" ? catalogOptions(field) : null}
                         disabled={field.key === "model" && cascadeCatalog && !brandValue}
+                        disabledReason={field.key === "model" && cascadeCatalog && !brandValue
+                            ? tr("اختر الماركة أولاً") : ""}
+                        lang={lang}
                         tr={tr}
                         onChange={(next) => setField(field, next)}
                     />
@@ -296,10 +303,10 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
     );
 }
 
-function FilterCell({ field: fieldProp, value, options, disabled, tr: trProp, onChange }) {
+function FilterCell({ field: fieldProp, value, options, disabled, disabledReason, lang, tr: trProp, onChange }) {
     const tr = safeTr(trProp);
     const field = isRecord(fieldProp) ? fieldProp : {};
-    const label = safeText(field.label) || safeText(field.label_ar) || safeFieldKey(field.key);
+    const label = localizedNodeLabel(field, lang) || safeFieldKey(field.key);
     const ftype = safeText(field.field_type || field.type, 32);
     const testid = `filter-${field.key}`;
     const labelEl = (
@@ -326,12 +333,13 @@ function FilterCell({ field: fieldProp, value, options, disabled, tr: trProp, on
             <div className="col-span-2" data-testid={testid}>
                 {labelEl}
                 <div className="flex flex-wrap gap-1.5">
-                    {safeOptions(field.options_detail).map((d) => {
+                    {safeOptions(field.options_detail, lang).map((d) => {
                         const isActive = selected.includes(d.key);
                         return (
                             <button
                                 key={d.key}
                                 type="button"
+                                aria-pressed={isActive}
                                 onClick={() => onChange(isActive
                                     ? selected.filter((v) => String(v) !== String(d.key))
                                     : [...selected, d.key])}
@@ -396,7 +404,7 @@ function FilterCell({ field: fieldProp, value, options, disabled, tr: trProp, on
     }
 
     // select / catalog / boolean: single-choice dropdown, "" = all.
-    const detail = ftype === "catalog" ? safeOptions(options) : safeOptions(field.options_detail);
+    const detail = ftype === "catalog" ? safeOptions(options, lang) : safeOptions(field.options_detail, lang);
     const current = Array.isArray(value) ? (safeValueList(value)[0] || "") : safeScalar(value);
     return (
         <label className={`block ${disabled ? "opacity-60" : ""}`}>
@@ -406,15 +414,27 @@ function FilterCell({ field: fieldProp, value, options, disabled, tr: trProp, on
                 value={current}
                 onChange={(e) => { if (typeof onChange === "function") onChange(e.target.value); }}
                 data-testid={testid}
+                aria-label={label}
                 className={inputCls}
             >
                 <option value="">{tr("الكل")}</option>
+                {current && !detail.some((d) => d.key === current) && (
+                    <option value={current}>{current}</option>
+                )}
                 {detail.map((d) => (
                     <option key={d.key} value={String(d.key)}>
                         {d.label}
                     </option>
                 ))}
             </select>
+            {(disabled && disabledReason) || !detail.length ? (
+                <span className="block text-xs text-[var(--text-muted)] font-arabic-body mt-1"
+                    data-testid={`${testid}-hint`}>
+                    {disabled && disabledReason
+                        ? disabledReason
+                        : tr("لا توجد خيارات متاحة حاليًا")}
+                </span>
+            ) : null}
         </label>
     );
 }

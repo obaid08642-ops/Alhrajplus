@@ -45,8 +45,14 @@ describe("design consistency 2026-12-31", () => {
     });
 
     test("fields wire label, error and describedby with stable ids", () => {
-        const html = renderToString(
+        // Error is not red before touch; showError (submit attempt)
+        // reveals it with the stable describedby wiring.
+        const untouched = renderToString(
             <Input label="السعر" error="مطلوب" />);
+        expect(untouched).not.toContain('aria-invalid="true"');
+        expect(untouched).not.toContain("مطلوب");
+        const html = renderToString(
+            <Input label="السعر" error="مطلوب" showError />);
         const id = /id="([^"]+)"/.exec(html)[1];
         expect(html).toContain(`aria-describedby="${id}-msg"`);
         expect(html).toContain(`id="${id}-msg"`);

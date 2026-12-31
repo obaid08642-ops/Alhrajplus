@@ -451,11 +451,12 @@ export default function SellerProfileScreen(props) {
 
             <Modal visible={showRate} transparent animationType="fade" onRequestClose={closeRate}>
                 <KeyboardAvoidingView behavior={platformOS === "ios" ? "padding" : undefined} style={s.modalBg}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeRate} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={s.modalCard}>
                         <Text style={s.modalTitle}>{t("قيّم البائع")}</Text>
                         {listings.slice(0,5).map(it=><TouchableOpacity key={String(it.id)} accessibilityRole="button" accessibilityState={{selected:String(rateListingId)===String(it.id)}} onPress={()=>setRateListing(it.id)} testID={`mobile-rating-listing-${it.id}`} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderRadius:12,marginBottom:6,backgroundColor:String(rateListingId)===String(it.id)?themeColors.primary:themeColors.surfaceElevated}}><Text numberOfLines={1} style={{color:String(rateListingId)===String(it.id)?themeColors.primaryFg:themeColors.text,fontWeight:"800"}}>{it.title||String(it.id)}</Text></TouchableOpacity>)}
                         <View style={s.starsRow}>
-                            {[1, 2, 3, 4, 5].map(n => <TouchableOpacity accessibilityRole="button" accessibilityLabel={String(n)} accessibilityState={{selected:n===stars}} key={n} onPress={() => onStarsChange(n)}>
+                            {[1, 2, 3, 4, 5].map(n => <TouchableOpacity accessibilityRole="button" accessibilityLabel={String(n)} accessibilityState={{selected:n===stars}} key={n} onPress={() => onStarsChange(n)} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
                                     <Star size={28} color={n <= stars ? themeColors.warning : themeColors.textMuted} fill={n <= stars ? themeColors.warning : "transparent"} />
                                 </TouchableOpacity>)}
                         </View>

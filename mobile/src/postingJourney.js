@@ -190,6 +190,7 @@ export function valueValidForField(field, value) {
   if (rawDetail && !Array.isArray(rawDetail)) return false;
   const detail = (Array.isArray(rawDetail) ? rawDetail.slice(0, 500) : [])
     .filter(d => isRecord(d) && (typeof fieldOf(d, "key") === "string"
+      || typeof fieldOf(d, "key") === "boolean"
       || (typeof fieldOf(d, "key") === "number" && Number.isFinite(fieldOf(d, "key")))));
   if (Array.isArray(rawDetail) && rawDetail.length && !detail.length) return false;
   if (!detail.length) {
@@ -205,7 +206,7 @@ export function valueValidForField(field, value) {
     return true;
   }
   const known = new Set(detail.map(d => String(fieldOf(d, "key"))));
-  const knownValue = v => (typeof v === "string"
+  const knownValue = v => (typeof v === "string" || typeof v === "boolean"
     || (typeof v === "number" && Number.isFinite(v))) && known.has(String(v));
   if (Array.isArray(value)) return value.length <= 500 && value.every(knownValue);
   return knownValue(value);
@@ -471,6 +472,19 @@ export function suggestedTitle(form, cat, sub, labels = {}) {
     }
     return "";
   };
+  // Identity values are stable keys; the one suggested title uses
+  // their localized option labels (brand + model + condition).
+  const labelled = (key) => {
+    const v = cf[key];
+    if (v === undefined || v === null || v === "") return "";
+    const field = fieldsOf(cat).find(f => fieldOf(f, "key") === key);
+    const detail = fieldOf(field, "options_detail");
+    const hit = (Array.isArray(detail) ? detail : [])
+      .find(d => isRecord(d) && String(fieldOf(d, "key")) === String(v));
+    if (hit) return capStr(strOf(fieldOf(hit, "label"))
+      || strOf(fieldOf(hit, "label_ar")) || raw(key), 200);
+    return raw(key);
+  };
   const category = normKey(fieldOf(form, "category"));
   const parts = [];
   if (category === "realestate") {
@@ -480,7 +494,8 @@ export function suggestedTitle(form, cat, sub, labels = {}) {
   } else if (category === "jobs") {
     parts.push(raw("job_title"), nameOf(sub));
   } else if (["cars", "phones", "electronics", "equipment"].includes(category)) {
-    parts.push(raw("brand"), raw("model"), raw("trim"), raw("year"), raw("storage"));
+    parts.push(labelled("brand"), labelled("model"), labelled("trim"),
+      raw("year"), labelled("storage"), labelled("condition"));
   } else {
     parts.push(nameOf(sub), raw("brand"), raw("model"),
       raw("item_type", "furniture_type", "equipment_type", "sport_type"));
@@ -574,4 +589,195 @@ export function sellerTypeDefault(user) {
     return "dealer";
   }
   return "individual";
+}
+
+// ---------------------------------------------------------------------------
+// Post-restructure (owner complaint mirror): dropdowns that actually
+// work, errors only after a publish attempt, basics visible with
+// optional folded, and selection advancing to the next section.
+//
+// Root cause of the dead dropdowns: boolean taxonomy fields ship
+// options_detail keys as real booleans (true/false), which the spec
+// renderer drops (string/number keys only), so every boolean spec
+// collapsed to a free-text box. Catalog/select fields whose options
+// arrive in the legacy `options` array (or not at all) had the same
+// failure mode: an empty picker or a silent text box. Normalising the
+// category payload once, here, fixes every picker without touching
+// the renderer: boolean keys become "true"/"false" for display and
+// coerceTaxonomyPatch turns them back into real booleans for storage,
+// legacy options become options_detail, and a picker field with no
+// options and no catalog becomes an explicit free-text field — never
+// an empty dropdown. Optional primary specs past the basics cap fold
+// into "more details" so the first screen shows basics only.
+
+const PICKER_TYPES = new Set(["select", "multi", "catalog", "boolean"]);
+export const IDENTITY_FIELD_KEYS = Object.freeze(["brand", "model", "condition"]);
+const fieldTypeOf = f => normKey(fieldOf(f, "field_type")) || normKey(fieldOf(f, "type"));
+
+export function normalizePickerOptions(field, labels = {}) {
+  const safeLabels = snapRecord(labels);
+  const yesLabel = strOf(safeLabels.yes) || "Yes";
+  const noLabel = strOf(safeLabels.no) || "No";
+  const labelFor = (entry, key) => {
+    const labelsRec = snapRecord(fieldOf(entry, "labels"));
+    return capStr(strOf(fieldOf(entry, "label")) || strOf(fieldOf(entry, "label_ar"))
+      || strOf(labelsRec.ar) || strOf(fieldOf(entry, "label_en"))
+      || strOf(labelsRec.en) || strOf(fieldOf(entry, "name"))
+      || strOf(fieldOf(entry, "name_ar"))
+      || (key === "true" ? yesLabel : key === "false" ? noLabel : String(key)), 200);
+  };
+  const out = [];
+  const seen = new Set();
+  const push = (rawKey, entry) => {
+    const key = typeof rawKey === "boolean" ? String(rawKey)
+      : (typeof rawKey === "number" && Number.isFinite(rawKey)) ? rawKey
+      : (typeof rawKey === "string" && rawKey.trim()) ? rawKey.trim().slice(0, 200) : null;
+    if (key === null || seen.has(String(key))) return;
+    seen.add(String(key));
+    const label = labelFor(entry, key);
+    out.push(Object.freeze({
+      key, label, label_ar: capStr(strOf(fieldOf(entry, "label_ar")) || label, 200),
+    }));
+  };
+  const detail = fieldOf(field, "options_detail");
+  for (const entry of (Array.isArray(detail) ? detail.slice(0, 1000) : [])) {
+    if (isRecord(entry)) push(fieldOf(entry, "key"), entry);
+    else push(entry, null);
+  }
+  if (!out.length) {
+    const legacy = fieldOf(field, "options");
+    for (const entry of (Array.isArray(legacy) ? legacy.slice(0, 1000) : [])) {
+      if (isRecord(entry)) push(fieldOf(entry, "key") ?? fieldOf(entry, "value"), entry);
+      else push(entry, null);
+    }
+  }
+  if (!out.length && fieldTypeOf(field) === "boolean") {
+    push(true, null);
+    push(false, null);
+  }
+  return Object.freeze(out.slice(0, 1000));
+}
+
+function prepareField(field, labels, primaryState) {
+  if (!isRecord(field)) return field;
+  const type = fieldTypeOf(field);
+  const options = PICKER_TYPES.has(type) ? normalizePickerOptions(field, labels) : null;
+  const hasCatalog = Boolean(strOf(fieldOf(field, "catalog")));
+  const next = { ...snapRecord(field, 100) };
+  if (options && options.length) {
+    next.options_detail = options;
+    next.options = Object.freeze(options.map(o => o.key));
+  }
+  // No options and no catalog to fetch them from: free-text fallback,
+  // explicitly — the renderer must never open an empty picker.
+  if (PICKER_TYPES.has(type) && !(options && options.length) && !hasCatalog) {
+    next.field_type = "text";
+    next.type = "text";
+    next.picker_fallback = "free_text";
+  }
+  // Design §3 identity only: brand/model/condition plus whatever the
+  // server requires stay visible; every other spec — optional primary
+  // included — folds into "more details" instead of posing as basic.
+  if (normKey(fieldOf(field, "prominence")) === "primary"
+      && !fieldOf(field, "required")
+      && !IDENTITY_FIELD_KEYS.includes(normKey(fieldOf(field, "key")))) {
+    next.prominence = "secondary";
+  }
+  const variants = fieldOf(field, "variants");
+  if (Array.isArray(variants) && variants.length) {
+    next.variants = Object.freeze(variants.slice(0, 50)
+      .map(v => prepareField(v, labels, { seen: 0, cap: primaryState.cap })));
+  }
+  return Object.freeze(next);
+}
+
+export function preparePostingCategories(categories, options = {}) {
+  const opts = snapRecord(options);
+  const labels = { yes: opts.yesLabel, no: opts.noLabel };
+  const capRaw = numOf(opts.primaryCap);
+  const cap = capRaw !== null && capRaw >= 1 ? Math.min(30, Math.trunc(capRaw)) : 8;
+  return Object.freeze((Array.isArray(categories) ? categories.slice(0, 200) : [])
+    .filter(isRecord)
+    .map(cat => {
+      const primaryState = { seen: 0, cap };
+      const fields = fieldsOf(cat).map(f => prepareField(f, labels, primaryState));
+      return Object.freeze({
+        ...snapRecord(cat, 100),
+        name: capStr(strOf(fieldOf(cat, "name")) || strOf(fieldOf(cat, "name_ar"))
+          || strOf(fieldOf(cat, "key")), 200),
+        fields: Object.freeze(fields),
+      });
+    }));
+}
+
+// Picker display values for boolean specs are "true"/"false" strings;
+// storage keeps real booleans exactly as the server taxonomy defines.
+export function coerceTaxonomyPatch(category, patch) {
+  const safePatch = snapRecord(patch, 100);
+  const booleanKeys = new Set();
+  const collect = fields => {
+    for (const f of fields) {
+      if (fieldTypeOf(f) === "boolean") booleanKeys.add(fieldOf(f, "key"));
+      const variants = fieldOf(f, "variants");
+      if (Array.isArray(variants)) collect(variants.filter(isRecord).slice(0, 50));
+    }
+  };
+  collect(fieldsOf(category));
+  const out = {};
+  for (const [key, value] of Object.entries(safePatch)) {
+    if (DANGEROUS_KEYS.has(key)) continue;
+    out[key] = booleanKeys.has(key) && (value === "true" || value === "false")
+      ? value === "true" : value;
+  }
+  return out;
+}
+
+// Errors are publish-attempt feedback, never opening-screen scolding:
+// before the first attempt the form shows no field errors at all.
+export function visibleFieldErrors(errors, publishAttempted, touchedKeys = []) {
+  if (!isRecord(errors)) return Object.freeze({});
+  const touched = new Set((Array.isArray(touchedKeys) ? touchedKeys : [])
+    .filter(k => typeof k === "string").slice(0, 100));
+  const out = {};
+  for (const [key, value] of Object.entries(snapRecord(errors, 100))) {
+    if (typeof value !== "string" || !value) continue;
+    // Design §9: red only after a publish attempt, or after leaving
+    // a field the seller actually touched — never on page open.
+    if (publishAttempted || touched.has(key)) out[key] = value;
+  }
+  return Object.freeze(out);
+}
+
+// Selection advances the one-screen journey: each pick names the next
+// section the ScrollView should bring into view (null = stay put,
+// e.g. a spec pick whose neighbour field is already on screen).
+export function nextPostingSection(event, context = {}) {
+  const ctx = snapRecord(context);
+  const needsIntent = ctx.category === "jobs" || ctx.category === "services";
+  switch (event) {
+    case "photos_skip":
+      return "category";
+    case "category":
+      if (needsIntent && !ctx.hasIntent) return "intent";
+      if (ctx.hasSubcategories && !ctx.hasSubcategory) return "subcategory";
+      return "taxonomy";
+    case "intent":
+      if (ctx.hasSubcategories && !ctx.hasSubcategory) return "subcategory";
+      return "taxonomy";
+    case "subcategory":
+      if (needsIntent && !ctx.hasIntent) return "intent";
+      return "taxonomy";
+    case "spec":
+      // Identity pick: advance to the next missing spec, or to the
+      // title once the required identity is complete.
+      return ctx.specsComplete ? "title" : "taxonomy";
+    case "specs_complete":
+      return "title";
+    case "price_mode":
+      return ctx.mode === "on_request" || ctx.mode === "free" ? "location" : null;
+    case "location":
+      return ctx.hasCity ? "contact" : null;
+    default:
+      return null;
+  }
 }

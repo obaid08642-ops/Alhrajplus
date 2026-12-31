@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import {
-    View, Text, TextInput, TouchableOpacity, StyleSheet, Modal,
+    View, Text, TextInput, TouchableOpacity, Pressable, StyleSheet, Modal,
     ScrollView, Platform, ActivityIndicator, Share,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -710,6 +710,7 @@ export function ViewingProposeModal(props) { const { palette } = useThemeMode();
         <Modal visible={visible} transparent animationType="slide"
             onRequestClose={closeOf}>
             <View style={s.modalBg}>
+                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeOf} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <ScrollView style={s.modalSheet}
                     contentContainerStyle={{ padding: 18, gap: 10 }}>
                     <View style={[s.titleRow, { justifyContent: "space-between" }]}>

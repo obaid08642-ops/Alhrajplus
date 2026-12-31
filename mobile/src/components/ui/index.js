@@ -2,8 +2,9 @@
 export { Icon, ICON_NAMES } from "./Icon";
 export { CategoryIcon, categoryShapeFor } from "./CategoryIcon";
 export {
-    Button, Input, Select, Chip, Tabs, Header, ShaaryMark, NotifyBadge,
-    useOptimisticToggle, useReducedMotion,
+    Button, Input, Select, OptionSheet, CollapsibleSection, Chip, Tabs, Header,
+    ShaaryMark, NotifyBadge, useOptimisticToggle, useReducedMotion,
+    useVisibleError,
 } from "./primitives";
 export {
     BottomSheet, Dialog, Toast, ToastViewport, useToasts, FeedbackHost, Skeleton,

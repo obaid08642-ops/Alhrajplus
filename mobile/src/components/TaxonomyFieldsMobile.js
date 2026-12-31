@@ -6,20 +6,15 @@
 // lists live here; stored custom_fields values are stable keys. Legacy
 // Arabic stored values (edit flow) match by label_ar and display selected.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Modal, FlatList, TextInput } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Platform } from "react-native";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { Select } from "./ui/primitives";
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
 import { ChevronUp, ChevronDown } from "lucide-react-native";
 import { useThemeMode } from "../ThemeContext";
-// FlatList perf defaults — defined once at module scope.
-const FLAT_PERF = {
-  initialNumToRender: 8,
-  maxToRenderPerBatch: 8,
-  windowSize: 7,
-  removeClippedSubviews: true
-};
 
 // --- watch-0427 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -259,9 +254,18 @@ function fetchCatalog(name, lang, countryCode) {
   const cacheKey = `${safeName}:${safeLang}:${safeCountry}`;
   if (!catalogCache.has(cacheKey)) {
     if (catalogCache.size >= 64) catalogCache.delete(catalogCache.keys().next().value);
-    catalogCache.set(cacheKey, api.get(`/meta/catalog/${encodeURIComponent(safeName)}`, { params: { lang: safeLang } })
+    const request = api.get(`/meta/catalog/${encodeURIComponent(safeName)}`, { params: { lang: safeLang } })
       .then((res) => recOrNull(recOf(res).data))
-      .catch(() => null));
+      .catch(() => null);
+    catalogCache.set(cacheKey, request);
+    // A failed catalog must never be cached for the session: that
+    // left every picker fed by it permanently dead. Evict on null
+    // so the next open/retry refetches.
+    request.then((data) => {
+      if (!data && catalogCache.get(cacheKey) === request) {
+        catalogCache.delete(cacheKey);
+      }
+    });
   }
   return catalogCache.get(cacheKey);
 }
@@ -291,6 +295,14 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
   const [phoneModels, setPhoneModels] = useState([]);
   const [phonePalette, setPhonePalette] = useState([]);
   const [moreOpen, setMoreOpen] = useState(false);
+  // Picker load states: a select whose options are still loading or
+  // failed to load says so (with retry) instead of looking dead.
+  const [catalogState, setCatalogState] = useState({});
+  const [cascadeState, setCascadeState] = useState({});
+  const [retryNonce, setRetryNonce] = useState(0);
+  // Cascade advance: picking brand/model auto-opens the dependent
+  // picker (model/trim) once its options arrive.
+  const [autoOpenKey, setAutoOpenKey] = useState("");
 
   const fields = useMemo(() => fieldsOf(category && category.fields)
     .map(f => resolveFieldVariant(f, subcategory))
@@ -310,12 +322,19 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
   useEffect(() => {
     let alive = true;
     catalogNames.forEach(name => {
+      setCatalogState(prev => (prev[name] === "ready" ? prev : { ...prev, [name]: "loading" }));
       fetchCatalog(name, lang, country && country.code).then(data => {
-        if (alive && data) setCatalogs(prev => (prev[name] === data ? prev : { ...prev, [name]: data }));
+        if (!alive) return;
+        if (data) {
+          setCatalogs(prev => (prev[name] === data ? prev : { ...prev, [name]: data }));
+          setCatalogState(prev => ({ ...prev, [name]: "ready" }));
+        } else {
+          setCatalogState(prev => ({ ...prev, [name]: "error" }));
+        }
       });
     });
     return () => { alive = false; };
-  }, [catalogNames.join(","), lang, country && country.code]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [catalogNames.join(","), lang, country && country.code, retryNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const brandValue = fieldValue(cf, "brand");
   const modelValue = fieldValue(cf, "model");
@@ -327,33 +346,33 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
     if (!isCars || !textOf(brandValue, 128)) { setCarModels([]); return () => { alive = false; }; }
     api.get("/meta/car-models", { params: { brand: textOf(brandValue, 128) } })
       .then((res) => { if (alive) setCarModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
-      .catch(() => { if (alive) setCarModels([]); });
+      .catch(() => { if (alive) { setCarModels([]); setCascadeState(prev => ({ ...prev, model: "error" })); } });
     return () => { alive = false; };
-  }, [isCars, brandValue]);
+  }, [isCars, brandValue, retryNonce]);
   useEffect(() => { // alive/sequence race guard
     let alive = true;
     if (!isCars || !textOf(brandValue, 128) || !textOf(modelValue, 128)) { setCarTrims([]); return () => { alive = false; }; }
     api.get("/meta/car-trims", { params: { brand: textOf(brandValue, 128), model: textOf(modelValue, 128) } })
       .then((res) => { if (alive) setCarTrims(arrOf(recOf(recOf(res).data).trims).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
-      .catch(() => { if (alive) setCarTrims([]); });
+      .catch(() => { if (alive) { setCarTrims([]); setCascadeState(prev => ({ ...prev, trim: "error" })); } });
     return () => { alive = false; };
-  }, [isCars, brandValue, modelValue]);
+  }, [isCars, brandValue, modelValue, retryNonce]);
   useEffect(() => { // alive/sequence race guard
     let alive = true;
     if (!isPhones || !textOf(brandValue, 128)) { setPhoneModels([]); return () => { alive = false; }; }
     api.get("/meta/phone-models", { params: { brand: textOf(brandValue, 128) } })
       .then((res) => { if (alive) setPhoneModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
-      .catch(() => { if (alive) setPhoneModels([]); });
+      .catch(() => { if (alive) { setPhoneModels([]); setCascadeState(prev => ({ ...prev, model: "error" })); } });
     return () => { alive = false; };
-  }, [isPhones, brandValue]);
+  }, [isPhones, brandValue, retryNonce]);
   useEffect(() => { // alive/sequence race guard
     let alive = true;
     if (!isPhones || !textOf(brandValue, 128) || !textOf(modelValue, 128)) { setPhonePalette([]); return () => { alive = false; }; }
     api.get("/meta/phone-variants", { params: { brand: textOf(brandValue, 128), model: textOf(modelValue, 128) } })
       .then((res) => { if (alive) setPhonePalette(arrOf(recOf(recOf(res).data).color).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
-      .catch(() => { if (alive) setPhonePalette([]); });
+      .catch(() => { if (alive) { setPhonePalette([]); setCascadeState(prev => ({ ...prev, color: "error" })); } });
     return () => { alive = false; };
-  }, [isPhones, brandValue, modelValue]);
+  }, [isPhones, brandValue, modelValue, retryNonce]);
 
   // suggest_from honoured generally (closure item 6): prefill + sync
   // while untouched, never overwrite a user edit. service_area defaults
@@ -430,6 +449,18 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
       Object.assign(patch, { trim: "", car_trim: "", storage: "", phone_storage: "", color: "", phone_color: "" });
     }
     onChange(patch);
+    // Advance: brand -> model, model -> trim (cars). The dependent
+    // picker opens itself when its options land; picking nothing
+    // there just closes it, no value is forced.
+    if (safeNext && safeField.key === "brand" && (isCars || isPhones)) {
+      setCascadeState(prev => ({ ...prev, model: "loading" }));
+      setAutoOpenKey("model");
+    } else if (safeNext && safeField.key === "model" && isCars) {
+      setCascadeState(prev => ({ ...prev, trim: "loading" }));
+      setAutoOpenKey("trim");
+    } else if (safeField.key === autoOpenKey) {
+      setAutoOpenKey("");
+    }
   };
 
   const optionsFor = (rawField) => {
@@ -466,6 +497,35 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
     return optionsOf(field.options_detail);
   };
 
+  // Load state for one picker: catalog-backed and cascade-backed
+  // selects report loading/error so the sheet can say so + retry,
+  // instead of rendering as a dead field or free text.
+  const pickerStateFor = (field, options) => {
+    if (options.length) return {};
+    const catalogName = idOf(field.catalog);
+    if (catalogName && catalogName !== "cars" && catalogName !== "phones") {
+      const st = catalogState[catalogName];
+      if (st === "error") return { loadError: t("تعذر تحميل الخيارات") };
+      if (st === "loading" || !st) return { loading: true };
+      return { loadError: t("لا توجد خيارات متاحة الآن") };
+    }
+    if ((field.key === "model" || field.key === "trim" || field.key === "color")
+        && (isCars || isPhones)) {
+      const st = cascadeState[field.key];
+      if (st === "error") return { loadError: t("تعذر تحميل الخيارات") };
+      if (st === "loading") return { loading: true };
+    }
+    return {};
+  };
+  const pickerLabels = {
+    close: t("إغلاق"), search: t("ابحث..."), empty: t("لا توجد نتائج"),
+    loading: t("جاري التحميل..."), retry: t("إعادة المحاولة"),
+  };
+  const retryPickers = () => {
+    setCatalogState({}); setCascadeState({});
+    setRetryNonce(n => n + 1);
+  };
+
   const renderField = (rawField) => {
     const field = recOf(rawField);
     if (!idOf(field.key)) return null;
@@ -488,8 +548,10 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
               keyboardType="numeric" placeholder={t("إلى")} placeholderTextColor={palette.textMuted}
               style={[s.input, { flex: 1 }]} testID="post-field-salary_max" />
             <View style={{ flex: 1 }}>
-              <PickerCell value={periodHit ? periodHit.label : ""}
-                selectedKey={periodHit?.key} options={periodOpts}
+              <Select hideLabel label={t("فترة الراتب")} valueLabel={periodHit ? periodHit.label : ""}
+                placeholder={t("اختر")} selectedKey={periodHit?.key} options={periodOpts}
+                labels={pickerLabels} {...pickerStateFor(period || {}, periodOpts)}
+                onRetry={retryPickers} testID="post-field-salary_period"
                 onChange={o => { if (recOf(o).key !== undefined) onChange({ salary_period: recOf(o).key }); }} />
             </View>
           </View>
@@ -507,8 +569,12 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
           <Text style={s.label}>{`${textOf(field.label || field.label_ar || field.key, 160)}${field.required ? " *" : ""}${currency ? ` (${currency})` : ""}`}</Text>
           <View style={s.row}>
             <View style={{ flex: 1 }}>
-              <PickerCell value={hit ? hit.label : ""} selectedKey={hit?.key}
-                options={opts} onChange={o => { if (recOf(o).key !== undefined) onChange({ pricing_type: recOf(o).key }); }} />
+              <Select hideLabel label={textOf(field.label || field.label_ar || field.key, 160)}
+                valueLabel={hit ? hit.label : ""} placeholder={t("اختر")}
+                selectedKey={hit?.key} options={opts} labels={pickerLabels}
+                {...pickerStateFor(field, opts)} onRetry={retryPickers}
+                testID="post-field-pricing_type"
+                onChange={o => { if (recOf(o).key !== undefined) onChange({ pricing_type: recOf(o).key }); }} />
             </View>
             <TextInput accessibilityLabel={t("الأجر")} value={isEmpty(cf.rate) ? "" : String(cf.rate)}
               onChangeText={v => onChange({ rate: numericTextOf(v) })} maxLength={24}
@@ -566,23 +632,46 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
 
     const options = optionsFor(field);
     const isPicker = type === "select" || type === "boolean" || type === "catalog" ||
-      (options.length > 0 && (field.key === "year" || field.key === "color" || field.key === "model" || field.key === "trim"));
-    if (isPicker && options.length) {
+      field.key === "year" || field.key === "color" || field.key === "model" || field.key === "trim";
+    if (isPicker) {
+      // A select stays a select even while its options load or fail:
+      // the old fallback to a free-text input (or a silently disabled
+      // box) is exactly "the dropdown doesn't work".
       const hit = matchOption(options, raw);
-      const disabled = (field.key === "model" && (isCars || isPhones) && !brandValue) ||
-        (field.key === "trim" && isCars && !modelValue) ||
-        (field.key === "color" && isPhones && !modelValue);
+      const needsBrand = field.key === "model" && (isCars || isPhones) && !brandValue;
+      const needsModel = ((field.key === "trim" && isCars)
+        || (field.key === "color" && isPhones)) && !modelValue;
+      const disabled = needsBrand || needsModel;
       return (
-        <Cell key={field.key} label={label}>
-          <PickerCell
-            value={hit ? textOf(hit.label, 160) : (isEmpty(raw) ? "" : textOf(raw, 160))}
-            selectedKey={hit?.key}
-            options={options}
+        <View key={field.key} style={s.cell}>
+          <Select label={label}
+            valueLabel={hit ? textOf(hit.label, 160) : (isEmpty(raw) ? "" : textOf(raw, 160))}
+            placeholder={t("اختر")} selectedKey={hit?.key} options={options}
             disabled={disabled}
+            disabledReason={needsBrand ? t("اختر الماركة أولًا")
+              : needsModel ? t("اختر الموديل أولًا") : undefined}
+            labels={pickerLabels} {...pickerStateFor(field, options)}
+            onRetry={retryPickers}
+            autoOpen={autoOpenKey === field.key && !disabled}
+            error={fieldError || undefined} errorVisible={!!fieldError}
+            clearLabel={!field.required && !isEmpty(raw) ? t("مسح") : undefined}
+            onClear={() => setField(field, "")}
+            testID={`post-field-${idOf(field.key)}`}
             onChange={o => { if (recOf(o).key !== undefined) setField(field, recOf(o).key); }}
           />
-          {!!fieldError && <Text style={s.errorText}>{fieldError}</Text>}
-        </Cell>
+        </View>
+      );
+    }
+
+    if (type === "date" || type === "datetime") {
+      return (
+        <View key={field.key} style={s.cell}>
+          <DateFieldCell label={label} value={isEmpty(raw) ? "" : textOf(raw, 40)}
+            withTime={type === "datetime"} t={t}
+            error={fieldError || undefined}
+            testID={`post-field-${idOf(field.key)}`}
+            onChange={v => setField(field, v)} />
+        </View>
       );
     }
 
@@ -595,7 +684,7 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
           accessibilityLabel={label}
           onChangeText={v => setField(field, type === "number" ? numericTextOf(v) : textOf(v, multiline ? 1000 : type === "url" ? 2048 : 500))}
           keyboardType={type === "number" ? "numeric" : type === "url" ? "url" : "default"}
-          placeholder={type === "date" ? "YYYY-MM-DD" : type === "datetime" ? "YYYY-MM-DD HH:mm" : textOf(field.placeholder, 160)}
+          placeholder={textOf(field.placeholder, 160)}
           placeholderTextColor={palette.textMuted}
           style={[s.input, multiline && { height: 80, textAlignVertical: "top" }]}
           multiline={multiline}
@@ -683,57 +772,51 @@ function Cell(props) { const { palette } = useThemeMode(); const s = makeStyles_
   );
 }
 
-function PickerCell(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
-  const t = tOf(recOf(useI18n()).t);
-  const safeProps = recOf(props);
-  const value = textOf(safeProps.value, 160);
-  const selectedKey = safeProps.selectedKey;
-  const options = optionsOf(safeProps.options);
-  const onChange = typeof safeProps.onChange === "function" ? safeProps.onChange : null;
-  const disabled = safeProps.disabled === true;
+/** Date/datetime fields get the native picker, never a
+ *  "YYYY-MM-DD" typing test. Stored shape is unchanged. */
+function DateFieldCell({ label, value, withTime, onChange, t, error, testID }) {
+  const { palette } = useThemeMode();
+  const s = makeStyles_s(palette);
   const [open, setOpen] = useState(false);
-  const pickRef = useRef(0);
-  const valid = !disabled && options.length > 0;
+  const parsed = value ? new Date(String(value).replace(" ", "T")) : null;
+  const valid = parsed && !Number.isNaN(parsed.getTime());
+  const shown = valid
+    ? parsed.toLocaleDateString() + (withTime
+        ? ` ${parsed.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "")
+    : "";
+  const format = (d) => {
+    const pad = (n) => String(n).padStart(2, "0");
+    const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return withTime ? `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}` : day;
+  };
   return (
-    <>
-      <TouchableOpacity accessibilityRole="button" disabled={!valid} accessibilityState={{ disabled: !valid, expanded: open }}
-        accessibilityLabel={value || undefined}
-        onPress={() => setOpen(true)} style={[s.input, !valid && { opacity: 0.5 }]}>
-        <Text style={value ? s.txt : s.ph}>{value || "—"}</Text>
+    <View>
+      <Text style={s.label}>{label}</Text>
+      <TouchableOpacity accessibilityRole="button" testID={testID}
+        accessibilityLabel={`${label}: ${shown || t("اختر التاريخ")}`}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(true)} style={s.input}>
+        <Text style={shown ? s.txt : s.ph}>{shown || t("اختر التاريخ")}</Text>
       </TouchableOpacity>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} activeOpacity={1} onPress={() => setOpen(false)} style={s.backdrop}>
-          <View style={s.sheet}>
-            <FlatList
-              data={options}
-              keyExtractor={(o, i) => `${textOf(recOf(o).key, 128)}-${i}`}
-              renderItem={({ item }) => {
-                const safeItem = recOf(item);
-                return (
-                <TouchableOpacity accessibilityRole="button"
-                  accessibilityState={{ selected: safeItem.key === selectedKey }}
-                  accessibilityLabel={textOf(safeItem.label, 160)}
-                  onPress={() => { // double-tap pick guard
-                    const now = Date.now();
-                    if (now - pickRef.current < 500) return;
-                    pickRef.current = now;
-                    if (onChange && safeItem.key !== undefined) { try { onChange(safeItem); } catch {} }
-                    setOpen(false);
-                  }}
-                  style={s.item}
-                >
-                  <Text style={[s.itemTxt, safeItem.key === selectedKey && { color: palette.primary, fontWeight: "800" }]}>
-                    {textOf(safeItem.label, 160)}
-                  </Text>
-                </TouchableOpacity>
-                );
-              }}
-              {...FLAT_PERF}
-            />
-          </View>
+      {!!error && <Text style={s.errorText}>{error}</Text>}
+      {open ? (
+        <DateTimePicker value={valid ? parsed : new Date()}
+          mode={withTime ? "datetime" : "date"}
+          display={Platform.OS === "ios" ? "spinner" : "default"}
+          onChange={(event, date) => {
+            if (Platform.OS !== "ios") setOpen(false);
+            if (event?.type === "dismissed") { setOpen(false); return; }
+            if (date) onChange(format(date));
+            if (Platform.OS === "ios" && !withTime) setOpen(false);
+          }} />
+      ) : null}
+      {open && Platform.OS === "ios" ? (
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تم")}
+          onPress={() => setOpen(false)} style={[s.moreBtn, { marginTop: 8 }]}>
+          <Text style={s.moreTxt}>{t("تم")}</Text>
         </TouchableOpacity>
-      </Modal>
-    </>
+      ) : null}
+    </View>
   );
 }
 
@@ -746,29 +829,29 @@ const makeStyles_s = (palette) => StyleSheet.create({
     borderColor: palette.border,
     marginBottom: 14,
   },
-  title: { fontSize: 12.5, fontWeight: "700", color: palette.text, marginBottom: 10 },
+  title: { fontSize: 16, fontWeight: "800", color: palette.text, marginBottom: 12 },
   moreBtn: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     backgroundColor: palette.surfaceElevated, borderWidth: 1,
     borderColor: palette.border, borderRadius: 16,
-    paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8,
+    paddingHorizontal: 14, minHeight: 52, marginBottom: 8,
   },
-  moreTxt: { color: palette.text, fontSize: 12, fontWeight: "700" },
+  moreTxt: { color: palette.text, fontSize: 14, fontWeight: "700" },
   row: { flexDirection: "row", gap: 8, marginBottom: 8 },
   cell: { flex: 1 },
   fullCell: { flex: 1 },
-  label: { fontSize: 11, color: palette.textMuted, marginBottom: 4, fontWeight: "700" },
+  label: { fontSize: 13, color: palette.text, marginBottom: 6, fontWeight: "700" },
   input: {
     backgroundColor: palette.surfaceElevated,
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius: 16,
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
     paddingVertical: 10,
-    minHeight: 44,
+    minHeight: 52,
     justifyContent: "center",
     color: palette.text,
-    fontSize: 13,
+    fontSize: 15,
   },
   txt: { color: palette.text, fontSize: 13 },
   ph: { color: palette.textMuted, fontSize: 13 },
@@ -777,32 +860,13 @@ const makeStyles_s = (palette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    minHeight: 44,
+    justifyContent: "center",
     backgroundColor: palette.surfaceElevated,
   },
   chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
-  chipText: { color: palette.text, fontSize: 11.5, fontWeight: "700" },
+  chipText: { color: palette.text, fontSize: 13, fontWeight: "700" },
   chipTextActive: { color: palette.onMedia },
-  backdrop: {
-    flex: 1,
-    backgroundColor: palette.mediaOverlay,
-    justifyContent: "center",
-    alignItems: "stretch",
-    paddingHorizontal: 20,
-  },
-  sheet: {
-    backgroundColor: palette.surface,
-    borderRadius: 18,
-    maxHeight: "70%",
-    paddingVertical: 8,
-  },
-  item: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-  },
-  itemTxt: { color: palette.text, fontSize: 14 },
-  errorText: { color: palette.danger || palette.danger, fontSize: 11, marginTop: 4 },
+  errorText: { color: palette.danger, fontSize: 13, marginTop: 6 },
 });

@@ -19,7 +19,7 @@ import { Icon } from "./Icon";
 
 const SPRING = { damping: 22, stiffness: 240, mass: 0.9, useNativeDriver: false };
 
-export function BottomSheet({ open, onClose, title, children,
+export function BottomSheet({ open, onClose, title, children, closeLabel,
                               snapPoints = [0.5, 0.92], initialSnap = 0 }) {
     const { palette } = useThemeMode();
     const insets = useSafeAreaInsets();
@@ -69,13 +69,16 @@ export function BottomSheet({ open, onClose, title, children,
     return (
         <Modal transparent visible animationType={reduced ? "none" : "fade"}
                onRequestClose={onClose}>
-            <Pressable accessibilityLabel="close" onPress={onClose}
-                       style={{
-                           flex: 1, backgroundColor: palette.mediaOverlay,
-                           justifyContent: "flex-end",
-                       }}>
+            <View style={{ flex: 1, justifyContent: "flex-end" }}>
+                {/* Backdrop is a sibling, never a touchable wrapping
+                    the sheet: taps/scrolls inside must not close it. */}
+                <Pressable accessibilityRole="button"
+                           accessibilityLabel={closeLabel || "إغلاق"}
+                           onPress={onClose}
+                           style={{ position: "absolute", top: 0, bottom: 0,
+                                    start: 0, end: 0,
+                                    backgroundColor: palette.mediaOverlay }} />
                 <Animated.View
-                    onStartShouldSetResponder={() => true}
                     style={{
                         height, maxHeight: vh * 0.96,
                         backgroundColor: palette.surface, ...shadow.cardLarge,
@@ -88,26 +91,39 @@ export function BottomSheet({ open, onClose, title, children,
                             backgroundColor: palette.borderStrong,
                             alignSelf: "center",
                         }} />
-                        {title ? (
-                            <Text style={{
-                                paddingHorizontal: PAGE_MARGIN, paddingTop: 10,
-                                color: palette.text,
-                                fontFamily: font.headingFamily,
-                                fontWeight: "700", fontSize: 19,
-                            }}>{title}</Text>
-                        ) : null}
+                        <View style={{ flexDirection: "row", alignItems: "center",
+                                       paddingHorizontal: PAGE_MARGIN, paddingTop: 6 }}>
+                            {title ? (
+                                <Text accessibilityRole="header" style={{
+                                    flex: 1, color: palette.text,
+                                    fontFamily: font.headingFamily,
+                                    fontWeight: "700", fontSize: 19,
+                                }}>{title}</Text>
+                            ) : <View style={{ flex: 1 }} />}
+                            <Pressable accessibilityRole="button"
+                                       accessibilityLabel={closeLabel || "إغلاق"}
+                                       onPress={onClose}
+                                       style={({ pressed }) => ({
+                                           width: 44, height: 44, borderRadius: 999,
+                                           alignItems: "center", justifyContent: "center",
+                                           backgroundColor: palette.surfaceSunken,
+                                           opacity: pressed ? stateTokens.pressedOpacity : 1,
+                                       })}>
+                                <Icon name="close" size={18} color={palette.text} />
+                            </Pressable>
+                        </View>
                     </View>
                     <ScrollView contentContainerStyle={{
                         paddingHorizontal: PAGE_MARGIN, paddingVertical: 12,
                         paddingBottom: 24,
                     }}>{children}</ScrollView>
                 </Animated.View>
-            </Pressable>
+            </View>
         </Modal>
     );
 }
 
-export function Dialog({ open, onClose, title, children, actions, testID }) {
+export function Dialog({ open, onClose, title, children, actions, testID, closeLabel }) {
     const { palette } = useThemeMode();
     const insets = useSafeAreaInsets();
     const reduced = useReducedMotion();
@@ -115,14 +131,18 @@ export function Dialog({ open, onClose, title, children, actions, testID }) {
     return (
         <Modal transparent visible animationType={reduced ? "none" : "fade"}
                onRequestClose={onClose}>
-            <Pressable accessibilityLabel="close" onPress={onClose}
-                       style={{
-                           flex: 1, backgroundColor: palette.mediaOverlay,
-                           alignItems: "center", justifyContent: "center",
+            <View style={{
+                           flex: 1, alignItems: "center", justifyContent: "center",
                            padding: 20, paddingTop: 20 + insets.top,
                            paddingBottom: 20 + insets.bottom,
                        }}>
-                <View testID={testID} onStartShouldSetResponder={() => true} style={{
+                <Pressable accessibilityRole="button"
+                           accessibilityLabel={closeLabel || "إغلاق"}
+                           onPress={onClose}
+                           style={{ position: "absolute", top: 0, bottom: 0,
+                                    start: 0, end: 0,
+                                    backgroundColor: palette.mediaOverlay }} />
+                <View testID={testID} style={{
                     width: "100%", maxWidth: 420, borderRadius: 20,
                     backgroundColor: palette.surface, padding: 22,
                     ...shadow.cardLarge,
@@ -146,7 +166,7 @@ export function Dialog({ open, onClose, title, children, actions, testID }) {
                         }}>{actions}</View>
                     ) : null}
                 </View>
-            </Pressable>
+            </View>
         </Modal>
     );
 }
@@ -187,7 +207,7 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
                     }}>{actionLabel}</Text>
                 </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="close"
+            <Pressable accessibilityRole="button" accessibilityLabel="إغلاق"
                        onPress={onDismiss}
                        style={({ pressed }) => ({
                            minWidth: 44, minHeight: 44, alignItems: "center",

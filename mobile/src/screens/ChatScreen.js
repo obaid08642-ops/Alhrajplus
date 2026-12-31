@@ -2238,7 +2238,8 @@ const s = makeStyles(palette);
 
             {/* Long-press action sheet — Reactions row at top + Reply / Forward / Copy */}
             {longPressMsg && <Modal visible transparent animationType="fade" onRequestClose={() => setLongPressMsg(null)}>
-                <TouchableOpacity activeOpacity={1} onPress={() => setLongPressMsg(null)} style={s.lpBg} accessibilityRole="button">
+                <View style={s.lpBg}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={() => setLongPressMsg(null)} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={s.lpSheet}>
                         {/* Emoji reactions strip — WhatsApp-style */}
                         <View style={s.reactRow}>
@@ -2282,7 +2283,7 @@ const s = makeStyles(palette);
                         {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${encId(message.id)}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { showFeedback(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all" accessibilityRole="button"><Trash2 size={18} color={palette.danger} /><Text style={[s.lpText, { color: palette.danger }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); setReportDialog({ kind: "message", id: message.id, preview: message.text || "" }); }} style={s.lpRow} testID="msg-action-report" accessibilityRole="button"><Flag size={18} color={palette.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
                     </View>
-                </TouchableOpacity>
+                </View>
             </Modal>}
 
             {/* Image preview before send */}
@@ -2342,7 +2343,8 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
         }
     };
     return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-        <TouchableOpacity activeOpacity={1} onPress={onClose} style={s.lpBg} accessibilityRole="button">
+        <View style={s.lpBg}>
+            <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
             <View style={[s.lpSheet, { maxHeight: "70%" }]}>
                 <Text style={s.fwdTitle}>{t("إعادة توجيه إلى")}</Text>
                 {loading ? <ActivityIndicator color={palette.primary} style={{ padding: 20 }} /> :
@@ -2354,7 +2356,7 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
                     </TouchableOpacity>
                   )} />}
             </View>
-        </TouchableOpacity>
+        </View>
     </Modal>;
 }
 
@@ -3268,8 +3270,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: 999
   },
   reactBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 6
+    width: 48, height: 48, alignItems: "center", justifyContent: "center"
   },
   reactEmoji: {
     fontSize: 26

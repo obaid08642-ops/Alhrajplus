@@ -477,6 +477,18 @@ h1, h2, h3 { text-wrap: balance; }
 }
 .group:hover .category-icon-premium { transform: translateY(-1px) scale(1.04); }
 
+/* Form-field floor 44px on every pointer type: a dropdown/input
+   that is 32px tall on desktop reads as cramped/broken next to the
+   48px fields around it. Buttons keep the coarse-pointer floor
+   below so dense admin tables stay scannable with a mouse. */
+:where(select, textarea,
+       input:not([type="checkbox"]):not([type="radio"])
+            :not([type="file"]):not([type="range"])
+            :not([type="color"]):not([type="hidden"])) {
+    min-height: 44px;
+}
+:where(summary) { min-height: 44px; }
+
 /* Touch-target floor 44px (coarse pointers). Guard:
    tools/check_touch_targets.py */
 @media (pointer: coarse) {
@@ -489,7 +501,7 @@ h1, h2, h3 { text-wrap: balance; }
     :where(button, [role="button"]):has(> svg:only-child) { min-width: 44px; }
     :where(button, [role="button"]).absolute { min-height: 0; min-width: 0; }
     :where(button, [role="button"]).absolute::after {
-        content: ""; position: absolute; inset: -6px; border-radius: inherit;
+        content: ""; position: absolute; inset: -10px; border-radius: inherit;
     }
 }
 

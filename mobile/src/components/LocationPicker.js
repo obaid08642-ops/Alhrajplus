@@ -27,7 +27,7 @@
 //                                 name-only legacy values → selection
 import { useEffect, useMemo, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
-import { View, Text, TouchableOpacity, Modal, TextInput, FlatList, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, Pressable, Modal, TextInput, FlatList, ActivityIndicator, StyleSheet } from "react-native";
 import { ChevronDown, X, Search as SearchIcon, MapPin, Check, TriangleAlert } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
@@ -379,6 +379,7 @@ export default function LocationPicker(props) {
   const country = strOf(safeGet(pr, "country"), 8) || "SA";
   const value = safeGet(pr, "value");
   const onChange = safeGet(pr, "onChange");
+  const onComplete = safeGet(pr, "onComplete");
   // One search box by default everywhere (web mirror); cascade is
   // correction-only behind its toggle, never shown alongside search.
   const cityFirst = safeGet(pr, "cityFirst") !== false;
@@ -546,7 +547,18 @@ export default function LocationPicker(props) {
     }
     next[cleanItem.level || cleanLvl] = cleanItem;
     emitChange(next);
-    setOpenLevel(null);
+    // Advance: open the next level immediately instead of closing
+    // and making the user hunt for the next field. A widened row
+    // (deeper than the level picked from) completes the cascade.
+    const pickedLevel = cleanItem.level || cleanLvl;
+    const pickedIdx = levels.indexOf(pickedLevel);
+    const nextLevel = pickedIdx >= 0 ? levels[pickedIdx + 1] : null;
+    if (nextLevel && pickedLevel === cleanLvl) {
+      setOpenLevel(nextLevel);
+    } else {
+      setOpenLevel(null);
+      callbackOf(onComplete, undefined, next);
+    }
   };
 
   const handleCityPick = async (item) => {
@@ -556,7 +568,11 @@ export default function LocationPicker(props) {
     setCityOptions([]);
     try {
       const sel2 = await fetchSelectionById(cleanItem.id, country, lang);
-      if (Object.keys(sel2).length) { emitChange(sel2); return; }
+      if (Object.keys(sel2).length) {
+        emitChange(sel2);
+        callbackOf(onComplete, undefined, sel2);
+        return;
+      }
     } catch { /* fall through to local pick */ }
     finally { busyDone(pickRef); }
     handlePick(cleanItem.level || "adm2", cleanItem);
@@ -565,6 +581,7 @@ export default function LocationPicker(props) {
   const onCityQueryChange = (text) => {
     const cleanText = strOf(text, 200);
     setCityQ(cleanText);
+    setFetchError("");
     try {
         if (cityDebounceRef.current) {
             clearTimeout(cityDebounceRef.current);
@@ -585,6 +602,7 @@ export default function LocationPicker(props) {
             setCityOptions(cleanRows(safeGet(res, "data"), 30));
           } catch {
             setCityOptions([]);
+            setFetchError(connErrorText);
           } finally {
             setCityLoading(false);
           }
@@ -635,8 +653,8 @@ export default function LocationPicker(props) {
           {cityQ.trim().length >= 2 && (
             <View testID="location-city-results">
               {cityOptions.length === 0 && !cityLoading ? (
-                <Text style={styles.empty} accessibilityRole="text"
-                    accessibilityLabel={noResultsText}>{noResultsText}</Text>
+                <Text style={[styles.empty, fetchError && { color: palette.danger }]} accessibilityRole="text"
+                    accessibilityLabel={fetchError ? connErrorText : noResultsText}>{fetchError ? connErrorText : noResultsText}</Text>
               ) : cityOptions.map((item) => (
                 <TouchableOpacity key={item.id} onPress={() => handleCityPick(item)}
                   accessibilityRole="button"
@@ -671,7 +689,7 @@ export default function LocationPicker(props) {
             accessibilityRole="button"
             accessibilityLabel={cascadeToggleText}
             accessibilityState={{ expanded: cascadeOpen }}>
-            <Text style={{ fontSize: 12, fontWeight: "700", color: palette.primary, paddingVertical: 6 }}
+            <Text style={{ fontSize: 13, fontWeight: "700", color: palette.primary, paddingVertical: 14 }}
               accessibilityRole="text" accessibilityLabel={cascadeToggleText}>
               {cascadeToggleText}
             </Text>
@@ -732,12 +750,15 @@ export default function LocationPicker(props) {
 
       <Modal visible={!!openLevel} animationType="slide" transparent onRequestClose={closeModal}>
         <View style={styles.modalBg}>
+          <Pressable accessibilityRole="button" accessibilityLabel={closeLabel}
+            onPress={closeModal}
+            style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
           <View style={styles.sheet}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle} accessibilityRole="header"
                 accessibilityLabel={labelFor(t, country, openLevel || "adm2")}>{labelFor(t, country, openLevel || "adm2")}</Text>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel={closeLabel}
-                accessibilityState={{ disabled: false }}
+                accessibilityState={{ disabled: false }} style={styles.closeBtn}
                 onPress={closeModal} testID="location-picker-close">
                 <X size={22} color={palette.text} />
               </TouchableOpacity>
@@ -791,8 +812,14 @@ export default function LocationPicker(props) {
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
                       <TriangleAlert size={14} color={palette.danger} />
                       <Text style={{ fontSize: 12, color: palette.danger, textAlign: "center" }}
-                      accessibilityRole="alert" accessibilityLabel={connErrorText}>{connErrorText}: {fetchError}</Text>
+                      accessibilityRole="alert" accessibilityLabel={connErrorText}>{connErrorText}</Text>
                     </View>
+                    <TouchableOpacity accessibilityRole="button" testID="location-picker-retry"
+                      accessibilityLabel={t("إعادة المحاولة")}
+                      onPress={() => openLevel && fetchChildren(openLevel, query)}
+                      style={styles.retryBtn}>
+                      <Text style={{ color: palette.primary, fontWeight: "700", fontSize: 14 }}>{t("إعادة المحاولة")}</Text>
+                    </TouchableOpacity>
                   </View>
                 ) : (
                   <Text style={styles.empty} accessibilityRole="text"
@@ -809,18 +836,20 @@ export default function LocationPicker(props) {
 
 const makeStyles = (palette) => StyleSheet.create({
   row: { marginBottom: 10 },
-  label: { fontSize: 12, color: palette.textMuted, marginBottom: 4, textAlign: "right" },
+  label: { fontSize: 13, fontWeight: "700", color: palette.text, marginBottom: 6, textAlign: "right" },
+  closeBtn: { width: 44, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: palette.surfaceCard },
+  retryBtn: { minHeight: 44, alignSelf: "center", justifyContent: "center", paddingHorizontal: 16, marginTop: 8 },
   chipRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   chip: {
     flex: 1, flexDirection: "row", alignItems: "center", gap: 8,
     backgroundColor: palette.surfaceCard, borderRadius: 14,
-    paddingHorizontal: 12, paddingVertical: 12,
+    paddingHorizontal: 14, minHeight: 52,
     borderWidth: 1, borderColor: palette.border,
   },
   chipDisabled: { opacity: 0.45 },
   chipText: { flex: 1, fontSize: 14, color: palette.text, textAlign: "right" },
   clearBtn: {
-    width: 38, height: 44, alignItems: "center", justifyContent: "center",
+    width: 44, height: 44, alignItems: "center", justifyContent: "center",
     backgroundColor: palette.surfaceCard, borderRadius: 14,
     borderWidth: 1, borderColor: palette.border,
   },
@@ -834,13 +863,13 @@ const makeStyles = (palette) => StyleSheet.create({
   search: {
     flexDirection: "row", alignItems: "center", gap: 8,
     backgroundColor: palette.surfaceCard, borderRadius: 14,
-    paddingHorizontal: 12, paddingVertical: 10, marginBottom: 10,
+    paddingHorizontal: 14, minHeight: 52, marginBottom: 10,
     borderWidth: 1, borderColor: palette.border,
   },
-  searchInput: { flex: 1, fontSize: 14, color: palette.text, paddingVertical: 0, textAlign: "right" },
+  searchInput: { flex: 1, fontSize: 15, minHeight: 44, color: palette.text, paddingVertical: 0, textAlign: "right" },
   option: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    paddingVertical: 14, paddingHorizontal: 6,
+    minHeight: 52, paddingHorizontal: 6,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border,
   },
   optionText: { fontSize: 15, color: palette.text, flex: 1, textAlign: "right" },

@@ -54,16 +54,17 @@ function CountryPickerDialog() {
 
     if (!showPicker) return null;
 
-    const submit = async () => {
+    const submit = async (codeArg) => {
+        const chosen = typeof codeArg === "string" ? codeArg : selected;
         // A rejected save used to escape as an unhandled rejection with
         // the modal silently staying open; surface it and keep the
         // selection so the user can retry. Guard double-submit too:
         // `disabled` alone does not stop a queued second click handler.
-        if (saving || !safeCountries.some((c) => c.code === selected)) return;
+        if (saving || !safeCountries.some((c) => c.code === chosen)) return;
         setSaving(true);
         setError("");
         try {
-            await setCountry(selected);
+            await setCountry(chosen);
             dismissPicker();
         } catch (_) {
             setError(tr("تعذر حفظ التفضيل — حاول مجدداً"));
@@ -101,7 +102,7 @@ function CountryPickerDialog() {
                             key={c.code}
                             data-testid={`country-opt-${c.code}`}
                             aria-pressed={selected === c.code}
-                            onClick={() => setSelected(c.code)}
+                            onClick={() => { setSelected(c.code); submit(c.code); }}
                             className={`flex items-center gap-2 p-3 rounded-xl border text-start transition-all ${
                                 selected === c.code
                                     ? "border-[var(--primary)] bg-[var(--primary)]/10"
@@ -118,7 +119,7 @@ function CountryPickerDialog() {
                 <button
                     type="button"
                     data-testid="country-picker-submit"
-                    onClick={submit}
+                    onClick={() => submit()}
                     disabled={saving || !selected}
                     className="w-full py-3 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-bold font-arabic disabled:opacity-60"
                 >

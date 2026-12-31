@@ -538,8 +538,11 @@ export function SearchPage() {
 
     return (
         <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 pb-28">
-            <div data-testid="search-sticky-bar" className="bg-[var(--surface)] rounded-[20px] p-3.5 border border-[var(--border)] mb-4 sticky z-30 shadow-sm" style={{ top: "calc(var(--safe-top) + 72px)" }}>
-                <div className="flex items-center min-h-[52px] bg-[var(--surface)] rounded-full px-4 border-2 border-[var(--border-strong)] focus-within:border-[var(--primary-strong)]">
+            {/* Only the search row sticks (competitor pattern): recent
+                searches, filter pills and active chips scroll away so
+                results get the screen instead of a tall sticky card. */}
+            <div data-testid="search-sticky-bar" className="bg-[var(--surface)] rounded-[20px] p-3.5 border border-[var(--border)] mb-4 shadow-sm">
+                <div className="flex items-center min-h-[52px] bg-[var(--surface)] rounded-full px-4 border-2 border-[var(--border-strong)] focus-within:border-[var(--primary-strong)] sticky z-30 shadow-sm" style={{ top: "calc(var(--safe-top) + 72px)" }}>
                     <SearchIcon className="w-4 h-4 text-[var(--text-muted)]" />
                     <input aria-label={t("search_placeholder")} data-testid="search-page-input" value={safeQ} onChange={(e) => setQ(safeStr(e.target.value, 200))} onKeyDown={(e) => e.key === "Enter" && setRetryNonce((n) => n + 1)} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
                     {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`me-2 p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary-text)] ${voiceActive ? "animate-pulse text-[var(--danger)]" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
