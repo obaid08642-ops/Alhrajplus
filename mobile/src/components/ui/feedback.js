@@ -12,6 +12,8 @@ import { useThemeMode } from "../../ThemeContext";
 import { font, PAGE_MARGIN, shadow, state as stateTokens } from "../../theme";
 import { hapticSelection, hapticSuccess } from "../../haptics";
 import { Button, useReducedMotion } from "./primitives";
+import { useSheetEntrance } from "./motion";
+import Reanimated from "react-native-reanimated";
 import {
     subscribeFeedback, dismissToast, pressDialogButton, dismissDialog,
 } from "../../feedbackStore";
@@ -30,6 +32,7 @@ export function BottomSheet({ open, onClose, title, children, closeLabel,
     const vhRef = useRef(vh);
     vhRef.current = vh;
     const startH = useRef(snapPoints[initialSnap] * vh);
+    const { backdropStyle, sheetStyle } = useSheetEntrance(open);
 
     const settle = useCallback((fraction) => {
         if (reduced) { height.setValue(fraction * vh); return; }
@@ -67,17 +70,23 @@ export function BottomSheet({ open, onClose, title, children, closeLabel,
 
     if (!open) return null;
     return (
-        <Modal transparent visible animationType={reduced ? "none" : "fade"}
+        <Modal transparent visible animationType="none"
                onRequestClose={onClose}>
             <View style={{ flex: 1, justifyContent: "flex-end" }}>
                 {/* Backdrop is a sibling, never a touchable wrapping
-                    the sheet: taps/scrolls inside must not close it. */}
-                <Pressable accessibilityRole="button"
-                           accessibilityLabel={closeLabel || "إغلاق"}
-                           onPress={onClose}
-                           style={{ position: "absolute", top: 0, bottom: 0,
+                    the sheet: taps/scrolls inside must not close it.
+                    Entrance: 320ms cubic-bezier(.32,.72,0,1). */}
+                <Reanimated.View style={[{ position: "absolute", top: 0, bottom: 0,
                                     start: 0, end: 0,
-                                    backgroundColor: palette.mediaOverlay }} />
+                                    backgroundColor: palette.mediaOverlay }, backdropStyle]}>
+                    <Pressable accessibilityRole="button"
+                               accessibilityLabel={closeLabel || "إغلاق"}
+                               onPress={onClose} style={{ flex: 1 }} />
+                </Reanimated.View>
+                {/* Outer Reanimated view carries the entrance
+                    travel; inner RN Animated view keeps the
+                    drag-height value (never mix the two). */}
+                <Reanimated.View style={sheetStyle}>
                 <Animated.View
                     style={{
                         height, maxHeight: vh * 0.96,
@@ -118,6 +127,7 @@ export function BottomSheet({ open, onClose, title, children, closeLabel,
                         paddingBottom: 24,
                     }}>{children}</ScrollView>
                 </Animated.View>
+                </Reanimated.View>
             </View>
         </Modal>
     );

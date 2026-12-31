@@ -10,6 +10,7 @@ import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import PriceDisplay, { priceInfo } from "./PriceDisplay";
+import { PressableScale, StaggerView } from "./ui/motion";
 import { ConditionBadgeRowMobile } from "./ConditionBlockMobile";
 import { DecisionNumbersLineMobile } from "./DecisionNumbersMobile";
 import { CardStatsLineMobile, GiveawayBadgeMobile } from "./CardStatsMobile";
@@ -140,6 +141,7 @@ export function SellerTypeBadgeMobile(props) {
 function ListingCard(props) {
   const listing = plainCopyOf(field(props, "listing"));
   const wide = field(props, "wide") === true || field(props, "layout") === "list";
+  const staggerIndex = field(props, "index");
   const palette = { ...colors, ...(field(safeHookValue(useThemeMode), "palette") || {}) };
   const styles = makeStyles(palette);
   const highlightQuery = cardTextOf(field(props, "highlightQuery"), 100);
@@ -237,7 +239,7 @@ function ListingCard(props) {
                     <HighlightedText text={title} query={highlightQuery} style={styles.textCoverTitle} />
                 </View>;
   if (wide) {
-    return <TouchableOpacity activeOpacity={0.9} onPress={open} style={[styles.wide, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={title || t("إعلان")} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
+    return <StaggerView index={staggerIndex}><PressableScale onPress={open} style={[styles.wide, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={title || t("إعلان")} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
                 <View style={styles.wideImgBox}>
                     {img ? <Image source={{
           uri: thumbUrl(img, 600)
@@ -270,9 +272,9 @@ function ListingCard(props) {
                         </View>
                     </View>
                 </View>
-            </TouchableOpacity>;
+            </PressableScale></StaggerView>;
   }
-  return <TouchableOpacity activeOpacity={0.85} onPress={open} style={[styles.card, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={title || t("إعلان")} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
+  return <StaggerView index={staggerIndex} style={{ flex: 1 }}><PressableScale onPress={open} style={[styles.card, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={title || t("إعلان")} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
             <View style={styles.imgBox}>
                 {img ? <Image source={{
           uri: thumbUrl(img, 600)
@@ -325,7 +327,7 @@ function ListingCard(props) {
                     <SellerTypeBadgeMobile sellerType={listing.seller_type} />
                 </View>
             </View>
-        </TouchableOpacity>;
+        </PressableScale></StaggerView>;
 }
 const makeStyles = (palette) => StyleSheet.create({
   card: {

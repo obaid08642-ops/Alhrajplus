@@ -14,7 +14,8 @@
 // change. Until then a slim job card honestly degrades to the
 // after-interview label and a slim service card to on-request wording —
 // never to a fabricated amount and never to the sale label.
-import { Text, StyleSheet } from "react-native";
+import { Text, StyleSheet, View } from "react-native";
+import { AnimatedNumber } from "./ui/motion";
 import { useI18n } from "../I18nContext";
 import { colors, font } from "../theme";
 import { useThemeMode } from "../ThemeContext";
@@ -199,16 +200,49 @@ export default function PriceDisplay(props = {}) {
   const info = priceInfo(listing);
   const label = priceLabel(listing, t);
   const muted = !info.hasPrice && info.kind !== "free";
+  const textStyle = [
+    size === "detail" ? styles.detail : styles.card,
+    muted && styles.muted,
+    muted && size !== "detail" && styles.mutedCard,
+    info.kind === "free" && styles.free,
+    color ? { color } : null,
+  ];
+  // Numeric kinds roll digit-by-digit when the amount changes
+  // (card refresh, detail update); words stay text. The container
+  // carries the full label for screen readers.
+  if (info.hasPrice && info.amount) {
+    const cur = info.currency || t("ر.س");
+    const periodMap = info.kind === "salary" ? SALARY_PERIOD_KEYS : SERVICE_PERIOD_KEYS;
+    const periodKey = info.period
+      && Object.prototype.hasOwnProperty.call(periodMap, info.period)
+      ? periodMap[info.period] : null;
+    return (
+      <View testID={testID || `price-${info.kind}`} accessible
+            accessibilityLabel={label}
+            style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        {info.kind === "service_from"
+          ? <Text style={textStyle}>{t("يبدأ من")}</Text> : null}
+        <AnimatedNumber value={info.amount} style={StyleSheet.flatten(textStyle)}
+                        accessibilityLabel={label} />
+        {info.amountMax ? (
+          <>
+            <Text style={textStyle}>–</Text>
+            <AnimatedNumber value={info.amountMax}
+                            style={StyleSheet.flatten(textStyle)}
+                            accessibilityLabel={label} />
+          </>
+        ) : null}
+        <Text style={textStyle}>{cur}</Text>
+        {periodKey ? <Text style={textStyle}>{t(periodKey)}</Text> : null}
+        {info.kind === "negotiable"
+          ? <Text style={textStyle}>· {t("قابل للتفاوض")}</Text> : null}
+      </View>
+    );
+  }
   return (
     <Text
       testID={testID || `price-${info.kind}`}
-      style={[
-        size === "detail" ? styles.detail : styles.card,
-        muted && styles.muted,
-        muted && size !== "detail" && styles.mutedCard,
-        info.kind === "free" && styles.free,
-        color ? { color } : null,
-      ]}
+      style={textStyle}
       numberOfLines={1}
     >
       {label}

@@ -197,8 +197,9 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
     postAtRef.current = now;
     try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)?.catch(() => {}); } catch (_) {}
     try { fabAnimRef.current?.stop?.(); } catch (_) {}
+    // Approved press motion: scale .97 in 120ms, spring return.
     fabAnimRef.current = Animated.sequence([
-      Animated.spring(fabPress, { toValue: 0.86, useNativeDriver: true, speed: 50, bounciness: 0 }),
+      Animated.timing(fabPress, { toValue: 0.97, duration: 120, useNativeDriver: true }),
       Animated.spring(fabPress, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 10 }),
     ]);
     fabAnimRef.current.start();

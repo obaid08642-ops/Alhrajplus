@@ -3,9 +3,11 @@
 // targets, safe-area header, haptics (user can switch off).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    AccessibilityInfo, ActivityIndicator, FlatList, Modal, Pressable,
+    ActivityIndicator, FlatList, Modal, Pressable, StyleSheet,
     Text, TextInput, View,
 } from "react-native";
+import Animated from "react-native-reanimated";
+import { PressableScale, useReducedMotion, useSheetEntrance } from "./motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Circle, Rect } from "react-native-svg";
 import { useThemeMode } from "../../ThemeContext";
@@ -13,19 +15,7 @@ import { font, PAGE_MARGIN, TOUCH_MIN, state as stateTokens, shadow } from "../.
 import { hapticSelection, hapticTap } from "../../haptics";
 import { Icon } from "./Icon";
 
-export function useReducedMotion() {
-    const [reduced, setReduced] = useState(false);
-    useEffect(() => {
-        let alive = true;
-        AccessibilityInfo.isReduceMotionEnabled?.()
-            .then((v) => { if (alive) setReduced(!!v); })
-            .catch(() => {});
-        const sub = AccessibilityInfo.addEventListener?.(
-            "reduceMotionChanged", (v) => setReduced(!!v));
-        return () => { alive = false; sub?.remove?.(); };
-    }, []);
-    return reduced;
-}
+export { useReducedMotion };
 
 /** Optimistic toggle with rollback (favorite/bookmark/follow). */
 export function useOptimisticToggle(initial, commit, onError) {
@@ -71,13 +61,16 @@ export function Button({ variant = "primary", size = "md", loading, disabled, ic
     };
     const v = variants[variant] || variants.primary;
     const isDisabled = disabled || loading;
+    const [pressed, setPressed] = useState(false);
     return (
-        <Pressable testID={testID} accessibilityRole="button"
+        <PressableScale testID={testID} accessibilityRole="button"
                    accessibilityLabel={accessibilityLabel || (typeof children === "string" ? children : undefined)}
                    accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
                    disabled={isDisabled}
+                   onPressIn={() => setPressed(true)}
+                   onPressOut={() => setPressed(false)}
                    onPress={(e) => { hapticTap(); onPress?.(e); }}
-                   style={({ pressed }) => ({
+                   style={{
                        minHeight: sz.minHeight, minWidth: TOUCH_MIN,
                        paddingHorizontal: sz.paddingHorizontal,
                        borderRadius: 999, backgroundColor: v.bg,
@@ -87,9 +80,8 @@ export function Button({ variant = "primary", size = "md", loading, disabled, ic
                        opacity: isDisabled ? stateTokens.disabledOpacity
                            : pressed ? stateTokens.pressedOpacity : 1,
                        ...(variant === "ghost" || isDisabled ? null : shadow.card),
-                       transform: [{ scale: pressed && !isDisabled ? stateTokens.pressedScale : 1 }],
-                       ...style,
-                   })}>
+                       ...StyleSheet.flatten(style),
+                   }}>
             {loading
                 ? <ActivityIndicator color={v.fg} />
                 : icon ? <Icon name={icon} size={20} color={v.fg} /> : null}
@@ -99,7 +91,7 @@ export function Button({ variant = "primary", size = "md", loading, disabled, ic
                     fontWeight: "700", fontSize: sz.fontSize,
                 }}>{children}</Text>
             ) : children}
-        </Pressable>
+        </PressableScale>
     );
 }
 
@@ -187,6 +179,7 @@ export function OptionSheet({ open, onClose, title, options = [],
     const insets = useSafeAreaInsets();
     const [query, setQuery] = useState("");
     useEffect(() => { if (open) setQuery(""); }, [open ]);
+    const { backdropStyle, sheetStyle } = useSheetEntrance(open);
     if (!open) return null;
     const q = query.trim().toLowerCase();
     const rows = (Array.isArray(options) ? options : []).filter((o) => o
@@ -202,19 +195,20 @@ export function OptionSheet({ open, onClose, title, options = [],
         retry: labels.retry || "إعادة المحاولة",
     };
     return (
-        <Modal transparent visible animationType="slide" onRequestClose={onClose}>
+        <Modal transparent visible animationType="none" onRequestClose={onClose}>
             <View style={{ flex: 1, justifyContent: "flex-end" }}>
-                <Pressable accessibilityRole="button" accessibilityLabel={L.close}
-                           onPress={onClose}
-                           style={{ position: "absolute", top: 0, bottom: 0,
+                <Animated.View style={[{ position: "absolute", top: 0, bottom: 0,
                                     start: 0, end: 0,
-                                    backgroundColor: palette.mediaOverlay }} />
-                <View testID={testID} style={{
+                                    backgroundColor: palette.mediaOverlay }, backdropStyle]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={L.close}
+                               onPress={onClose} style={{ flex: 1 }} />
+                </Animated.View>
+                <Animated.View testID={testID} style={[{
                     backgroundColor: palette.surface,
                     borderTopStartRadius: 24, borderTopEndRadius: 24,
                     maxHeight: "82%", paddingBottom: Math.max(insets.bottom, 12),
                     ...shadow.cardLarge,
-                }}>
+                }, sheetStyle]}>
                     <View style={{ alignSelf: "center", width: 44, height: 5,
                                    borderRadius: 999, marginTop: 10,
                                    backgroundColor: palette.borderStrong }} />
@@ -343,7 +337,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                 );
                             }} />
                     )}
-                </View>
+                </Animated.View>
             </View>
         </Modal>
     );
@@ -395,6 +389,7 @@ export function Select({ label, error, hint, valueLabel, placeholder,
                            borderColor: visibleError ? palette.danger : palette.borderStrong,
                            opacity: disabled ? stateTokens.disabledOpacity
                                : pressed ? stateTokens.pressedOpacity : 1,
+                           transform: [{ scale: pressed && !disabled ? stateTokens.pressedScale : 1 }],
                            ...style,
                        })}>
                 <Text numberOfLines={1} style={{
@@ -489,11 +484,14 @@ export function NotifyBadge({ count, style }) {
 
 export function Chip({ selected, count, children, onPress, style, testID, disabled }) {
     const { palette } = useThemeMode();
+    const [pressed, setPressed] = useState(false);
     return (
-        <Pressable testID={testID} accessibilityRole="button" disabled={disabled}
+        <PressableScale testID={testID} accessibilityRole="button" disabled={disabled}
                    accessibilityState={{ selected: !!selected, disabled: !!disabled }}
+                   onPressIn={() => setPressed(true)}
+                   onPressOut={() => setPressed(false)}
                    onPress={() => { hapticSelection(); onPress?.(); }}
-                   style={({ pressed }) => ({
+                   style={{
                        minHeight: TOUCH_MIN, paddingHorizontal: 16,
                        borderRadius: 999, flexDirection: "row",
                        alignItems: "center", gap: 6,
@@ -502,16 +500,15 @@ export function Chip({ selected, count, children, onPress, style, testID, disabl
                        borderColor: selected ? "transparent" : palette.border,
                        opacity: disabled ? stateTokens.disabledOpacity
                            : pressed ? stateTokens.pressedOpacity : 1,
-                       transform: [{ scale: pressed && !disabled ? stateTokens.pressedScale : 1 }],
-                       ...style,
-                   })}>
+                       ...StyleSheet.flatten(style),
+                   }}>
             <Text style={{
                 color: selected ? palette.onPrimary : palette.text,
                 fontFamily: font.bodyBoldFamily, fontWeight: "700",
                 fontSize: 13,
             }}>{children}</Text>
             {count != null ? <NotifyBadge count={count} /> : null}
-        </Pressable>
+        </PressableScale>
     );
 }
 
@@ -537,6 +534,7 @@ export function Tabs({ tabs = [], value, onChange, style }) {
                                    backgroundColor: active ? palette.surface : "transparent",
                                    opacity: t.disabled ? stateTokens.disabledOpacity
                                        : pressed ? stateTokens.pressedOpacity : 1,
+                                   transform: [{ scale: pressed && !t.disabled ? stateTokens.pressedScale : 1 }],
                                    ...(active ? shadow.soft : null),
                                })}>
                         {t.icon ? (

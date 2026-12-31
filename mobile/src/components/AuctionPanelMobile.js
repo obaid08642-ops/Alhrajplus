@@ -13,6 +13,7 @@ import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
 import ReportDialogMobile from "./ReportDialogMobile";
 import { useThemeMode } from "../ThemeContext";
+import { AnimatedNumber } from "./ui/motion";
 
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -488,9 +489,13 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
           <Text style={styles.muted}>
             {ended ? t("السعر النهائي") : topAmount ? t("أعلى مزايدة") : t("السعر الابتدائي")}
           </Text>
-          <Text style={styles.current} testID="auction-current-bid">
-            {fmt(current)} <Text style={styles.currency}>{t(currency)}</Text>
-          </Text>
+          <View testID="auction-current-bid" accessible
+                accessibilityLabel={`${fmt(current)} ${t(currency)}`}
+                style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <AnimatedNumber value={current} format={fmt} style={styles.current}
+                            accessibilityLabel={`${fmt(current)} ${t(currency)}`} />
+            <Text style={[styles.currency, { color: field(safeColors, "accent") }]}>{t(currency)}</Text>
+          </View>
           {starting > 0 && topAmount > 0 && (
             <Text style={styles.muted}>{t("بدأ من")} {fmt(starting)} {t(currency)}</Text>
           )}
@@ -498,7 +503,13 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
         <View style={{ alignItems: "flex-end", gap: 4 }}>
           <View style={styles.countRow}>
             <Users size={14} color={field(safeColors, "textMuted")} />
-            <Text style={styles.countText} testID="auction-bid-count">{bidCount} {t("مزايدة")}</Text>
+            <View testID="auction-bid-count" accessible
+                  accessibilityLabel={`${bidCount} ${t("مزايدة")}`}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <AnimatedNumber value={bidCount} style={styles.countText}
+                              accessibilityLabel={`${bidCount} ${t("مزايدة")}`} />
+              <Text style={styles.countText}>{t("مزايدة")}</Text>
+            </View>
           </View>
           {!ended && <AuctionCountdown iso={endAt} />}
         </View>
@@ -700,7 +711,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: field(safeColors, "border"),
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 11,
+    minHeight: 48,
     fontSize: 15,
     fontWeight: "800",
     color: field(safeColors, "text"),
@@ -708,6 +719,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   bidBtn: {
     backgroundColor: field(safeColors, "primary"),
     borderRadius: 12,
+    minHeight: 48,
     paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -716,6 +728,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   buyNowBtn: {
     backgroundColor: field(safeColors, "accent"),
     borderRadius: 12,
+    minHeight: 48,
     paddingVertical: 12,
     marginTop: 8,
     flexDirection: "row",
@@ -728,6 +741,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: field(safeColors, "border"),
     borderRadius: 12,
+    minHeight: 44,
     paddingVertical: 10,
     marginTop: 8,
     alignItems: "center",
