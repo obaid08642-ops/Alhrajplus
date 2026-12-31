@@ -40,6 +40,7 @@ ALLOW = [
     ("tools/check_old_brand.py", ""),         # this guard itself
     ("scripts/mongo_backup.sh", "alhraj-"),   # old backup discovery
     ("workers/loadtest/lib/guard.js", "alhraj"),  # load denylist
+    ("mobile/src/screens/ChatScreen.js", "alhrajplus-call-ringtone"),  # binary rename pending owner channel
 ]
 
 
