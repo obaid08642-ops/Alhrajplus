@@ -684,6 +684,7 @@ function Cell(props) { const { palette } = useThemeMode(); const s = makeStyles_
 }
 
 function PickerCell(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
+  const t = tOf(recOf(useI18n()).t);
   const safeProps = recOf(props);
   const value = textOf(safeProps.value, 160);
   const selectedKey = safeProps.selectedKey;
@@ -701,7 +702,7 @@ function PickerCell(props) { const { palette } = useThemeMode(); const s = makeS
         <Text style={value ? s.txt : s.ph}>{value || "—"}</Text>
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <TouchableOpacity accessibilityRole="button" activeOpacity={1} onPress={() => setOpen(false)} style={s.backdrop}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} activeOpacity={1} onPress={() => setOpen(false)} style={s.backdrop}>
           <View style={s.sheet}>
             <FlatList
               data={options}
