@@ -27,6 +27,15 @@
 # connect adds api.shaary.net (HTTP+WS chat/auctions),
 # *.r2.cloudflarestorage.com (presigned direct upload PUT),
 # PostHog, GA and the Cloudflare beacon.
+# script-src: 'unsafe-inline' below is a BUILD-TIME placeholder only --
+# scripts/csp-inline-hashes.mjs (postbuild) replaces it in
+# build/_headers with sha256 hashes of the exact inline GA/GSC/Bing
+# loader bodies (they carry %REACT_APP_*% values, so hashes cannot be
+# committed). All other former inline scripts are external files now.
+# style-src keeps 'unsafe-inline': 163 React style={{}} props plus
+# runtime-injected <style> elements (sonner, maplibre, model-viewer)
+# cannot be hashed/nonce'd from a static header; splitting
+# style-src-elem would break those libraries. Measured 2026-12-31.
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://us.i.posthog.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://media.shaary.net https://res.cloudinary.com https://*.tile.openstreetmap.org https://lh3.googleusercontent.com https://pbs.twimg.com https://*.sc-cdn.net https://www.googletagmanager.com https://www.google-analytics.com; media-src 'self' blob: https://media.shaary.net https://res.cloudinary.com; connect-src 'self' https://api.shaary.net wss://api.shaary.net https://*.r2.cloudflarestorage.com https://us.i.posthog.com https://us-assets.i.posthog.com https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://cloudflareinsights.com https://static.cloudflareinsights.com; frame-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'
 
 # CRA hashed assets are content-addressed: cache forever (mirrors vercel.json).
@@ -56,4 +65,16 @@
 /manifest.webmanifest
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 /sw.js
+  Cache-Control: no-cache
+
+# Boot/analytics/voice-call assets extracted from inline scripts for
+# CSP (2026-12-31): not content-hashed, revalidate every load like
+# sw.js so a fix propagates immediately (304s are cheap).
+/boot.js
+  Cache-Control: no-cache
+/posthog-loader.js
+  Cache-Control: no-cache
+/voice-call.js
+  Cache-Control: no-cache
+/voice-call.css
   Cache-Control: no-cache

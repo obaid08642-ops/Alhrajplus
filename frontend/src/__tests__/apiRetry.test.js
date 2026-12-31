@@ -175,9 +175,15 @@ describe("integration via fake adapter", () => {
         const promise = api.get("/listings", { signal: ctrl.signal });
         setTimeout(() => ctrl.abort(), 30);
         await expect(promise).rejects.toMatchObject({ code: "ERR_CANCELED" });
-        expect(Date.now() - started).toBeLessThan(2000);
+        // Discriminator is the 5s Retry-After: if abort did not interrupt
+        // the backoff sleep, rejection could not arrive before ~5000ms
+        // (and would surface the 503, not ERR_CANCELED, with a 2nd call).
+        // 4000 keeps that proof while tolerating CPU-starved parallel
+        // Jest workers, where the 30ms abort timer itself fired at
+        // 2819ms under full-suite load (2026-12-31).
+        expect(Date.now() - started).toBeLessThan(4000);
         expect(calls).toHaveLength(1);
-    });
+    }, 15000);
 
     test("401 refresh replay still works and does not consume retry budget", async () => {
         handler = (config) => {

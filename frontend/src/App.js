@@ -30,6 +30,10 @@ const Footer = lazy(() => import("@/components/layout/Footer"));
 // Name onboarding: renders null unless a logged-in user has no display
 // name (email-OTP/social signup), so lazy keeps it off the entry chunk.
 const NameOnboardingGate = lazy(() => import("@/components/NameOnboardingGate"));
+// Interest picker + keyboard shortcuts: lazy, render nothing for
+// returning users / until a shortcut key is pressed.
+const InterestsOnboarding = lazy(() => import("@/components/InterestsOnboarding"));
+const KeyboardShortcuts = lazy(() => import("@/components/KeyboardShortcuts"));
 const BottomNav = lazy(() => import("@/components/layout/BottomNav"));
 // Speed budget (entry gzip ceiling): these render null for the
 // overwhelmingly common first paint, so they must not sit in the
@@ -239,13 +243,15 @@ function AuthRoute({ children }) {
     return children;
 }
 
-// S21: global sync coordinator follows the signed-in account +
-// browsing country (the same scope chat queues are keyed by).
+// S21: global sync coordinator follows the signed-in account
+// (account country scope, same as chat queues).
 function SyncBridge() {
     const { user } = useAuth();
-    const { country } = useCountry();
     const userId = user && typeof user === "object" ? user.id : null;
-    const cc = (typeof country === "string" ? country : country && country.code) || (user && user.country_code) || null;
+    // Sync identity is the ACCOUNT country: queued chat/draft work
+    // belongs to the account, and keying it by the browsing market
+    // stranded it whenever browsing switched away.
+    const cc = (user && user.country_code) || null;
     useEffect(() => {
         // The sync engine (outbox + chat offline queue + signed
         // upload + media blobs) is signed-in-only machinery: load
@@ -324,6 +330,8 @@ function Layout({ children, hideNav = false }) {
             {!hideNav && <TopBar />}
             {!hideNav && <BackBar />}
             <Suspense fallback={null}><NameOnboardingGate /></Suspense>
+            <Suspense fallback={null}><InterestsOnboarding /></Suspense>
+            <Suspense fallback={null}><KeyboardShortcuts /></Suspense>
             <div id="main-content" tabIndex={-1} className="outline-none">
                 {children}
             </div>
@@ -352,8 +360,12 @@ function AppRouter() {
     // Egypt sitemap home / deals card looked broken. Sync once per
     // pathname so a manual country switch afterwards is not overridden.
     useEffect(() => {
-        const m = /^\/(sa|ae|kw|qa|bh|om|eg)(?:\/|$)/.exec(location.pathname || "");
-        if (m) { try { setCountry(m[1].toUpperCase(), { skipServer: true }); } catch (_) {} }
+        const m = /^\/(sa|ae|kw|qa|bh|om|eg)(?:\/(deals|register|login|listing|category)(?:\/|$)|\/?$)/.exec(location.pathname || "");
+        // Public surfaces only, visit-only "link" source: a shared
+        // foreign link must not permanently pin the browsing market,
+        // and account routes (/{cc}/profile|settings|post) must
+        // never move browsing at all.
+        if (m) { try { setCountry(m[1].toUpperCase(), { source: "link" }); } catch (_) {} }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [location.pathname]);
     // Subscribe to i18n: many pages/panels call the imported tr() without
@@ -508,7 +520,7 @@ function AppRouter() {
             <Route path="/about" element={<Layout><AboutPage /></Layout>} />
             <Route path="/contact" element={<Layout><ContactPage /></Layout>} />
             <Route path="/safety" element={<Layout><SafetyPage /></Layout>} />
-            <Route path="*" element={<><NoIndexSEO /><Layout><main className="mx-auto max-w-xl px-4 py-20 text-center" data-testid="not-found"><p className="text-5xl font-black text-[var(--text)]">404</p><h1 className="mt-3 text-xl font-bold text-[var(--text)]">{tr("الصفحة غير موجودة")}</h1><Link to="/" className="mt-6 inline-block rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-bold text-[var(--primary-fg)]">{tr("العودة للرئيسية")}</Link></main></Layout></>} />
+            <Route path="*" element={<><NoIndexSEO /><Layout><main className="mx-auto max-w-xl px-4 py-20 text-center" data-testid="not-found"><p className="text-5xl font-bold text-[var(--text)]">404</p><h1 className="mt-3 text-xl font-bold text-[var(--text)]">{tr("الصفحة غير موجودة")}</h1><Link to="/" className="mt-6 inline-block rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-bold text-[var(--primary-fg)]">{tr("العودة للرئيسية")}</Link></main></Layout></>} />
         </Routes>
         </Suspense>
     );

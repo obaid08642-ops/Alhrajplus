@@ -2,8 +2,8 @@
  "generated_by": "tools/route_table_index.py (S24/U-101)",
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
-  "routes": 629,
-  "tables": 177,
+  "routes": 630,
+  "tables": 178,
   "orphans": 0
  },
  "routes": [
@@ -5860,6 +5860,17 @@
    ]
   },
   {
+   "path": "/api/users/me/interests",
+   "methods": [
+    "GET"
+   ],
+   "item": "U-022",
+   "owner": "account",
+   "sources": [
+    "social-routes.ts"
+   ]
+  },
+  {
    "path": "/api/users/me/job-applicants",
    "methods": [
     "GET"
@@ -7681,6 +7692,13 @@
    "owner": "account",
    "retention": "account",
    "created_in": "0009_phase2_groupa.sql"
+  },
+  {
+   "table": "user_interests",
+   "item": "U-022",
+   "owner": "account",
+   "retention": "account",
+   "created_in": "0077_interests_stale_alerts.sql"
   },
   {
    "table": "user_last_search",
