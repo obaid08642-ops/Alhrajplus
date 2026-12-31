@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Bookmark, Heart, List, RefreshCw, Search, Tag, Users, BellRing, Trash2, Check, X, RotateCcw, ExternalLink, Eye, EyeOff } from "lucide-react";
 import api from "@/lib/api";
@@ -10,6 +10,11 @@ import TrustBadge, { TrustMeaning, TRUST_TIER_LABELS, TRUST_CRITERION_LABELS } f
 import { AppealBlock, QualitySummary, ReconfirmPrompt } from "@/components/seller/SellerOpsBits";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 import { demandPrefillQuery } from "@/lib/searchRecovery";
+import CollectionTabs from "@/components/account/CollectionTabs";
+import { featuredState } from "@/lib/earnedCoins";
+// Earned-coins upgrade moved here from the duplicate profile tab so
+// /my-listings is the one canonical place to manage a listing.
+const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgradeDialog"));
 
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -113,6 +118,7 @@ export default function AccountCollectionPage() {
   // S17 lifecycle views for my listings: live / archived / deleted
   // (deleted = inside the 30-day restore window).
   const [mineView, setMineView] = useState("live");
+  const [upgradeListing, setUpgradeListing] = useState(null);
   const PAGE_SIZE = 24;
 
   const endpoint = useMemo(() => ({ favorites: "/favorites", watches: "/watches", mine: "/listings/me/mine", offers: "/offers/mine", following: "/following", saved: "/search/saved", hidden: "/hidden-listings" }[config.key]), [config.key]);
@@ -202,11 +208,42 @@ export default function AccountCollectionPage() {
       if (!await confirmDialog(t("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"))) return;
       confirmFlags.confirm_far_below_asking = true;
     }
+    // P4: accepting an offer reserves the listing and opens a
+    // chat — confirm the amount first, never one-tap.
+    if (action === "accept") {
+      const amountText = safeNum(offer.amount).toLocaleString();
+      const summaryText = `${t("قبول هذا العرض؟")}\n`
+        + `${safeStr(offer?.listing?.title, 200)}\n`
+        + `${amountText} ${safeStr(offer.currency, 10)}\n`
+        + `${t("سيُحجز الإعلان مؤقتًا وتُفتح محادثة مع الطرف الآخر — الدفع خارج المنصة")}`;
+      if (!await confirmDialog(summaryText)) return;
+    }
     await api.patch(`/listing-offers/${offerId}`, { action, counter_amount, client_action_id: randomKey(), ...confirmFlags });
   }, load); };
   // Zero-result demand capture: /saved-searches?q=... offers a
   // one-tap alert for exactly those words (country-scoped).
   const prefillQ = config.key === "saved" ? demandPrefillQuery(location?.search) : "";
+  // listing_removed/rejected notification: /my-listings?appeal=<id>
+  // lands on that listing with its appeal form open. A removed
+  // listing lives in the deleted view, a rejected one in live — if
+  // the live page has no such row, switch views once.
+  const appealId = config.key === "mine"
+    ? safeId(new URLSearchParams(safeStr(location?.search, 500)).get("appeal")) : null;
+  const appealViewTriedRef = useRef(false);
+  useEffect(() => {
+    if (!appealId || busy || appealViewTriedRef.current) return;
+    if (rows.some((r) => r.id === appealId)) {
+      try {
+        document.querySelector(`[data-testid="appeal-block-${appealId}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch (_) {}
+      return;
+    }
+    if (mineView === "live" && pageInfo.total <= rows.length) {
+      appealViewTriedRef.current = true;
+      setMineView("deleted");
+    }
+  }, [appealId, busy, rows, mineView, pageInfo.total]);
   const savePrefillAlert = () => {
     if (!prefillQ) return undefined;
     return perform("save-prefill-alert", async () => {
@@ -221,18 +258,24 @@ export default function AccountCollectionPage() {
   }); };
 
   const empty = <div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]"><Search className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" /><p className="font-arabic font-bold text-[var(--text)]">{t("لا توجد بيانات بعد")}</p><Link to="/" className="inline-flex mt-4 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">{t("استكشف الإعلانات")}</Link></div>;
-  const Action = ({ id, onClick, children, danger = false }) => <button disabled={actionBusy === id} onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${danger ? "bg-[var(--danger-bg)] text-[var(--danger)]" : "bg-[var(--primary)]/10 text-[var(--primary-text)]"}`}>{children}</button>;
+  const Action = ({ id, onClick, children, danger = false }) => <button type="button" disabled={actionBusy === id} onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${danger ? "bg-[var(--danger-bg)] text-[var(--danger)]" : "bg-[var(--primary)]/10 text-[var(--primary-text)]"}`}>{children}</button>;
 
   if (authLoading) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-20 text-center text-[var(--text-muted)] font-arabic-body" role="status" aria-live="polite">{t("جاري التحميل...")}</main>;
-  if (!user) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-20 text-center" data-testid="collection-guest"><div className="mx-auto w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center mb-4"><Icon className="w-5 h-5" /></div><h1 className="font-arabic font-black text-xl text-[var(--text)]">{t(config.title)}</h1><p className="text-sm text-[var(--text-muted)] font-arabic-body mt-2 mb-5">{t("سجّل دخولك لإدارة إعلاناتك ومحفظتك")}</p><Link to={`/login?returnTo=${encodeURIComponent(pathname && pathname.startsWith("/") && !pathname.startsWith("//") ? pathname : "/favorites")}`} data-testid="collection-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{t("تسجيل الدخول")}</Link></main>;
+  if (!user) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-20 text-center" data-testid="collection-guest"><div className="mx-auto w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center mb-4"><Icon className="w-5 h-5" /></div><h1 className="font-arabic font-black text-xl text-[var(--text)] mb-5">{t(config.title)}</h1><Link to={`/login?returnTo=${encodeURIComponent(pathname && pathname.startsWith("/") && !pathname.startsWith("//") ? pathname : "/favorites")}`} data-testid="collection-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{t("تسجيل الدخول")}</Link></main>;
   return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-28">
-    <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-3 min-w-0"><div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center shrink-0"><Icon className="w-5 h-5" /></div><div className="min-w-0"><h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] truncate">{t(config.title)}</h1><p className="text-xs text-[var(--text-muted)] font-arabic-body">{t("البيانات مرتبطة بالدولة المختارة")}: {country}</p></div></div><button onClick={load} disabled={busy} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] disabled:opacity-50" aria-label={t("تحديث")}><RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /></button></div>
-    {error && <div className="mb-4 rounded-2xl border border-[var(--danger)]/50 bg-[var(--danger-bg)] text-[var(--danger)] p-4 text-sm font-arabic-body flex justify-between gap-3"><span>{error}</span><button onClick={load} className="underline font-bold shrink-0">{t("إعادة المحاولة")}</button></div>}
+    <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-3 min-w-0"><div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center shrink-0"><Icon className="w-5 h-5" /></div><div className="min-w-0"><h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] truncate">{t(config.title)}</h1><p className="text-xs text-[var(--text-muted)] font-arabic-body">{t("البيانات مرتبطة بالدولة المختارة")}: {country}</p></div></div><button type="button" onClick={load} disabled={busy} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] disabled:opacity-50" aria-label={t("تحديث")}><RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /></button></div>
+    <CollectionTabs active={pathname} />
+    {upgradeListing && (
+      <Suspense fallback={null}>
+        <EarnedCoinsUpgradeDialog listing={upgradeListing} onClose={() => setUpgradeListing(null)} onDone={load} />
+      </Suspense>
+    )}
+    {error && <div className="mb-4 rounded-2xl border border-[var(--danger)]/50 bg-[var(--danger-bg)] text-[var(--danger)] p-4 text-sm font-arabic-body flex justify-between gap-3"><span>{error}</span><button type="button" onClick={load} className="underline font-bold shrink-0">{t("إعادة المحاولة")}</button></div>}
     {config.key === "mine" && <MyTrustPanel t={t} />}
     {config.key === "mine" && (
       <div data-testid="mine-lifecycle-tabs" className="flex gap-2 mb-4">
         {[["live", "إعلاناتي"], ["archived", "الأرشيف"], ["deleted", "المحذوفة"]].map /* i18n-data: label keys, translated at render via t() */(([key, label]) => (
-          <button key={key} data-testid={`mine-tab-${key}`} onClick={() => setMineView(key)}
+          <button type="button" key={key} data-testid={`mine-tab-${key}`} onClick={() => setMineView(key)}
             className={`rounded-full px-4 py-2 text-xs font-arabic font-bold ${mineView === key ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "bg-[var(--surface)] border border-[var(--border)] text-[var(--text)]"}`}>
             {t(label)}
           </button>
@@ -242,11 +285,11 @@ export default function AccountCollectionPage() {
     {config.key === "mine" && mineView === "deleted" && (
       <p className="mb-4 text-xs font-arabic-body text-[var(--text-muted)]">{t("الإعلانات المحذوفة قابلة للاستعادة خلال 30 يوماً من الحذف، ثم تُحذف نهائياً مع وسائطها.")}</p>
     )}
-    {prefillQ && !rows.some((r) => safeStr(r.q, 500).trim().toLowerCase() === prefillQ.toLowerCase()) && <div data-testid="saved-prefill-alert" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3"><p className="font-arabic font-bold text-sm text-[var(--text)]">{t("نبّهني عند توفر إعلان مطابق")}: {prefillQ}</p><button disabled={actionBusy === "save-prefill-alert"} onClick={savePrefillAlert} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)] disabled:opacity-50"><BellRing className="w-4 h-4" />{t("حفظ البحث")}</button></div>}
-    {busy ? <div className="py-20 text-center text-[var(--text-muted)] font-arabic-body">{t("جاري التحميل...")}</div> : config.key === "following" ? <Following data={following} country={country} Action={Action} perform={perform} t={t} reload={load} /> : rows.length === 0 ? empty : <CollectionRows kind={config.key} rows={rows} Action={Action} perform={perform} decide={decide} runSearch={runSearch} country={country} t={t} reload={load} mutedSearches={mutedSearches} reconfirmDue={reconfirmDue} mineView={mineView} />}
+    {prefillQ && !rows.some((r) => safeStr(r.q, 500).trim().toLowerCase() === prefillQ.toLowerCase()) && <div data-testid="saved-prefill-alert" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3"><p className="font-arabic font-bold text-sm text-[var(--text)]">{t("نبّهني عند توفر إعلان مطابق")}: {prefillQ}</p><button type="button" disabled={actionBusy === "save-prefill-alert"} onClick={savePrefillAlert} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)] disabled:opacity-50"><BellRing className="w-4 h-4" />{t("حفظ البحث")}</button></div>}
+    {busy ? <div className="py-20 text-center text-[var(--text-muted)] font-arabic-body">{t("جاري التحميل...")}</div> : config.key === "following" ? <Following data={following} country={country} Action={Action} perform={perform} t={t} reload={load} /> : rows.length === 0 ? empty : <CollectionRows kind={config.key} rows={rows} Action={Action} perform={perform} decide={decide} runSearch={runSearch} country={country} t={t} reload={load} mutedSearches={mutedSearches} reconfirmDue={reconfirmDue} mineView={mineView} onUpgrade={setUpgradeListing} appealId={appealId} />}
     {!busy && hasMore && (
       <div className="mt-6 text-center">
-        <button onClick={loadMore} data-testid="collection-load-more"
+        <button type="button" onClick={loadMore} data-testid="collection-load-more"
           className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-2.5 font-arabic font-bold text-sm text-[var(--text)]">
           {t("عرض المزيد")}
         </button>
@@ -259,16 +302,19 @@ export default function AccountCollectionPage() {
   </main>;
 }
 
-function CollectionRows({ kind, rows: rawRows, Action, perform, decide, runSearch, country, t, reload, mutedSearches, reconfirmDue, mineView }) {
+function CollectionRows({ kind, rows: rawRows, Action, perform, decide, runSearch, country, t, reload, mutedSearches, reconfirmDue, mineView, onUpgrade, appealId }) {
   const rows = cleanRows(rawRows, kind);
   if (["favorites", "watches", "mine", "hidden"].includes(kind)) {
-    return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{rows.map((row) => { const listing = row.listing || row; const id = listing.id || row.listing_id; return <div key={id} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"><ListingCard listing={listing} showHide={kind !== "hidden"} />{kind === "favorites" && <div className="p-3 pt-0"><Action id={`fav-${id}`} danger onClick={() => perform(`fav-${id}`, () => api.delete(`/favorites/${id}`), reload)}><Heart className="w-3.5 h-3.5" />{t("إزالة من المفضلة")}</Action></div>}{kind === "hidden" && <div className="p-3 pt-0"><Action id={`unhide-${id}`} onClick={() => perform(`unhide-${id}`, () => api.delete(`/hidden-listings/${id}`), reload)}><Eye className="w-3.5 h-3.5" />{t("إظهار الإعلان")}</Action></div>}{kind === "watches" && <div className="p-3 pt-0 flex items-center justify-between gap-2"><span className="text-xs text-[var(--text-muted)] font-arabic-body">{row.target_price ? `${t("تنبيه عند")} ${safeNum(row.target_price).toLocaleString()}` : t("متابعة الإعلان")}</span><Action id={`watch-${id}`} danger onClick={() => perform(`watch-${id}`, () => api.delete(`/watches/${id}`), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>}{kind === "mine" && (listing.quality_score != null || listing.moderation === "rejected" || listing.status === "rejected" || reconfirmDue?.[id]) && <div className="p-3 pt-0 space-y-2"><QualitySummary score={listing.quality_score} grade={listing.quality_grade} tips={listing.quality_tips} /><AppealBlock listing={listing} onDone={reload} />{reconfirmDue?.[id] && <ReconfirmPrompt item={reconfirmDue[id]} onDone={reload} />}</div>}{kind === "mine" && <div className="p-3 pt-0 flex flex-wrap items-center gap-2">
+    return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{rows.map((row) => { const listing = row.listing || row; const id = listing.id || row.listing_id; return <div key={id} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"><ListingCard listing={listing} showHide={kind !== "hidden"} />{kind === "favorites" && <div className="p-3 pt-0"><Action id={`fav-${id}`} danger onClick={() => perform(`fav-${id}`, () => api.delete(`/favorites/${id}`), reload)}><Heart className="w-3.5 h-3.5" />{t("إزالة من المفضلة")}</Action></div>}{kind === "hidden" && <div className="p-3 pt-0"><Action id={`unhide-${id}`} onClick={() => perform(`unhide-${id}`, () => api.delete(`/hidden-listings/${id}`), reload)}><Eye className="w-3.5 h-3.5" />{t("إظهار الإعلان")}</Action></div>}{kind === "watches" && <div className="p-3 pt-0 flex items-center justify-between gap-2"><span className="text-xs text-[var(--text-muted)] font-arabic-body">{row.target_price ? `${t("تنبيه عند")} ${safeNum(row.target_price).toLocaleString()}` : t("متابعة الإعلان")}</span><Action id={`watch-${id}`} danger onClick={() => perform(`watch-${id}`, () => api.delete(`/watches/${id}`), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>}{kind === "mine" && (listing.quality_score != null || listing.moderation === "rejected" || listing.status === "rejected" || listing.status === "deleted" || id === appealId || reconfirmDue?.[id]) && <div className="p-3 pt-0 space-y-2"><QualitySummary score={listing.quality_score} grade={listing.quality_grade} tips={listing.quality_tips} /><AppealBlock listing={listing} onDone={reload} autoOpen={id === appealId} />{reconfirmDue?.[id] && <ReconfirmPrompt item={reconfirmDue[id]} onDone={reload} />}</div>}{kind === "mine" && <div className="p-3 pt-0 flex flex-wrap items-center gap-2">
         {mineView === "archived" || listing.status === "archived"
           ? <Action id={`restore-${id}`} onClick={() => perform(`restore-${id}`, () => api.post(`/listings/${id}/restore`), reload)}>{t("استعادة من الأرشيف")}</Action>
           : mineView === "deleted"
             ? <Action id={`restore-${id}`} onClick={() => perform(`restore-${id}`, () => api.post(`/listings/${id}/restore`), reload)}>{t("استعادة الإعلان")}</Action>
             : <Action id={`archive-${id}`} onClick={() => perform(`archive-${id}`, () => api.post(`/listings/${id}/archive`), reload)}>{t("أرشفة")}</Action>}
         {mineView !== "deleted" && <Action id={`copy-${id}`} onClick={() => perform(`copy-${id}`, () => api.post(`/listings/${id}/copy`), reload)}>{t("نسخ الإعلان")}</Action>}
+        {mineView !== "deleted" && <Link to={`/post?edit=${encodeURIComponent(id)}`} data-testid={`edit-listing-${id}`} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary-text)]">{t("تعديل")}</Link>}
+        {mineView !== "deleted" && listing.status === "active" && <button type="button" data-testid={`upgrade-listing-${id}`} onClick={() => onUpgrade?.(listing)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--warning)] text-[var(--on-warning)]">{featuredState(listing).featured ? t("إعلان مميز بالعملات المكتسبة") : t("ترقية الإعلان بالعملات المكتسبة")}</button>}
+        {mineView !== "deleted" && <Action id={`del-${id}`} danger onClick={() => perform(`del-${id}`, async () => { if (!await confirmDialog(t("متأكد من حذف الإعلان؟"))) return; await api.delete(`/listings/${id}`); }, reload)}>{t("حذف الإعلان")}</Action>}
         {mineView === "deleted" && listing.restore_until ? <span className="text-xs font-arabic-body text-[var(--text-muted)]">{t("قابل للاستعادة حتى")} {new Date(listing.restore_until).toLocaleDateString()}</span> : null}
       </div>}{kind === "mine" && ["active", "expired"].includes(listing.status) && <div className="p-3 pt-0 flex flex-wrap items-center gap-2">{listing.status === "active" && !reconfirmDue?.[id] && <Action id={`avail-${id}`} onClick={() => perform(`avail-${id}`, () => api.post(`/listings/${id}/confirm-availability`), reload)}><Check className="w-3.5 h-3.5" />{t("تأكيد التوفر")}</Action>}<Action id={`renew-${id}`} onClick={() => perform(`renew-${id}`, () => api.post(`/listings/${id}/renew`, {}), reload)}><RotateCcw className="w-3.5 h-3.5" />{t("تجديد الإعلان")}</Action>{listing.days_left != null && listing.status === "active" && <span data-testid={`expiry-${id}`} className={`text-xs font-arabic-body ${listing.days_left <= 3 ? "text-[var(--warning)] font-bold" : "text-[var(--text-muted)]"}`}>{t("ينتهي خلال")} {listing.days_left} {t("يوم")}</span>}{listing.status === "expired" && <span className="text-xs font-arabic-body text-[var(--danger)] font-bold">{t("انتهى — جدّده ليظهر مجددًا")}</span>}</div>}</div>; })}</div>;
   }
@@ -300,7 +346,7 @@ function Following({ data, country: rawCountry, Action, perform, t, reload }) {
   const followed = new Set(cats.map((c) => c.category));
   const picker = allCats.length ? <section data-testid="category-follow-picker"><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("متابعة تصنيف")}</h2><div className="flex flex-wrap gap-2">{allCats.map((c) => followed.has(c.key)
     ? <span key={c.key} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 min-h-11 text-xs font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{c.name_ar || c.key}</span>
-    : <button key={c.key} type="button" data-testid={`follow-category-${c.key}`} onClick={() => perform(`follow-cat-${c.key}`, () => api.post(`/follow/category/${encodeURIComponent(c.key)}`, null, { params: { country_code: country } }), reload)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 min-h-11 text-xs font-arabic font-bold border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">{c.name_ar || c.key} · {t("متابعة")}</button>)}</div></section> : null;
+    : <button type="button" key={c.key} type="button" data-testid={`follow-category-${c.key}`} onClick={() => perform(`follow-cat-${c.key}`, () => api.post(`/follow/category/${encodeURIComponent(c.key)}`, null, { params: { country_code: country } }), reload)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 min-h-11 text-xs font-arabic font-bold border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">{c.name_ar || c.key} · {t("متابعة")}</button>)}</div></section> : null;
   if (!cats.length && !sellers.length && !locations.length) return <div className="space-y-6">{picker}<div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]"><Users className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" /><p className="font-arabic font-bold text-[var(--text)]">{t("لا توجد متابعات بعد")}</p></div></div>;
   return <div className="space-y-6">{picker}<section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("التصنيفات")}</h2><div className="space-y-2">{cats.map((row) => <div key={row.category} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/?category=${encodeURIComponent(row.category)}`} className="font-arabic font-bold text-[var(--text)]">{row.category}</Link><Action id={`cat-${row.category}`} danger onClick={() => perform(`cat-${row.category}`, () => api.delete(`/follow/category/${encodeURIComponent(row.category)}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section><section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("البائعون")}</h2><div className="space-y-2">{sellers.map((row) => <div key={row.seller_id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/seller/${row.seller_id}`} className="flex items-center gap-3 min-w-0"><div className="w-11 h-11 rounded-full bg-[var(--primary)]/10 overflow-hidden flex items-center justify-center text-[var(--primary-text)] font-bold">{safeUrl(row.seller?.avatar_url) ? <img src={safeUrl(row.seller.avatar_url)} alt={safeStr(row.seller?.name, 200)} loading="lazy" decoding="async" width={40} height={40} className="w-full h-full object-cover" /> : String(safeStr(row.seller?.name, 200) || t("بائع")).slice(0, 1)}</div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{safeStr(row.seller?.name, 200) || t("بائع")}</p><p className="text-xs text-[var(--text-muted)]">{row.seller?.verified ? t("موثّق") : t("بائع")}{row.seller?.seller_trust?.score != null ? ` · ${t("درجة الموثوقية")} ${safeNum(row.seller.seller_trust.score, 100)}` : ""}</p></div></Link><Action id={`seller-${row.seller_id}`} danger onClick={() => perform(`seller-${row.seller_id}`, () => api.delete(`/sellers/${row.seller_id}/follow`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section><section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("المناطق والمدن")}</h2><div className="space-y-2">{locations.map((row) => <div key={row.location_id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><span className="font-arabic font-bold text-[var(--text)]">{row.name_ar || row.slug || row.location_id}</span><Action id={`loc-${row.location_id}`} danger onClick={() => perform(`loc-${row.location_id}`, () => api.delete(`/follow/location/${encodeURIComponent(row.location_id)}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}{locations.length === 0 && <p className="text-xs text-[var(--text-muted)] font-arabic-body">{t("تابع مدينة أو منطقة من صفحة التصنيف ليصلك جديدها")}</p>}</div></section></div>;
 }
@@ -388,7 +434,7 @@ function FavoriteFolders({ t, country, rows, perform, Action }) {
         <input value={name} onChange={(e) => setName(e.target.value.slice(0, 80))}
           placeholder={t("اسم المجلد")} aria-label={t("اسم المجلد")}
           className="field flex-1" />
-        <button onClick={create} disabled={!name.trim()}
+        <button type="button" onClick={create} disabled={!name.trim()}
           className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 font-arabic font-bold text-sm disabled:opacity-50">
           {t("إنشاء مجلد")}
         </button>
@@ -397,7 +443,7 @@ function FavoriteFolders({ t, country, rows, perform, Action }) {
         {folders.map((folder) => (
           <div key={folder.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <button onClick={() => openFolder(folder)}
+              <button type="button" onClick={() => openFolder(folder)}
                 className="font-arabic font-bold text-[var(--text)]">
                 {folder.name} ({folder.item_count})
               </button>

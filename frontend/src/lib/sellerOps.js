@@ -196,13 +196,14 @@ export function isRejectedListing(listing) {
             || codeOf(field(listing, "status")) === "rejected");
 }
 
-/** Appeal is once per rejection: offered only on a rejected listing
- *  with no appeal recorded yet. */
+/** Appeal is once per rejection/removal: offered only on a rejected
+ *  or admin-removed (deleted) listing with no appeal recorded yet. */
 export function isAppealable(listing) {
     // Only a genuinely absent appeal status offers the appeal; a
     // malformed recorded value (0/false/{}) must not re-offer it.
     const appeal = field(listing, "appeal_status");
-    return isRejectedListing(listing)
+    return (isRejectedListing(listing)
+        || codeOf(field(listing, "status")) === "deleted")
         && (appeal == null
             || (typeof appeal === "string" && appeal.trim() === ""));
 }

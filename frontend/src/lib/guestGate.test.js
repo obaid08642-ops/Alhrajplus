@@ -127,7 +127,7 @@ describe("guestGate resume-after-login consumers", () => {
   test("pendingActionRoute maps resumed actions to mobile screens", () => {
     const contact = createPendingAction("contact", { listingId: "lst_9" }, 1000);
     expect(pendingActionRoute(contact, member, 2000))
-      .toEqual({ name: "ListingDetail", params: { id: "lst_9" } });
+      .toEqual({ name: "ListingDetail", params: { id: "lst_9", resume: "contact" } });
     const publish = createPendingAction("publish", {}, 1000);
     expect(pendingActionRoute(publish, member, 2000))
       .toEqual({ name: "Post", params: {} });
@@ -162,6 +162,35 @@ describe("journey-other: every gated listing action resumes", () => {
       expect(resolvePendingAction(pending, member, 2000).returnTo)
         .toBe(`/listing/lst_9?resume=${action}`);
     }
+  });
+  test("bid/watch amount survives sign-in in returnTo, pending, and route", () => {
+    for (const action of ["bid", "watch"]) {
+      expect(buildReturnTo(action, { listingId: "lst_9", amount: "1500.50" }))
+        .toBe(`/listing/lst_9?resume=${action}&amount=1500.50`);
+      const pending = createPendingAction(action, { listingId: "lst_9", amount: "1500.50" }, 1000);
+      expect(pending.amount).toBe("1500.50");
+      expect(resolvePendingAction(pending, member, 2000).amount).toBe("1500.50");
+      expect(pendingActionRoute(pending, member, 2000).params)
+        .toEqual({ id: "lst_9", resume: action, amount: "1500.50" });
+    }
+    // Malformed amounts never ride across the sign-in boundary.
+    for (const bad of ["-5", "1e9", "abc", "1.234", "", null, {}]) {
+      expect(buildReturnTo("bid", { listingId: "lst_9", amount: bad }))
+        .toBe("/listing/lst_9?resume=bid");
+    }
+  });
+  test("search alert resumes with query + filter context", () => {
+    const ctx = { query: "iphone 15", category: "phones", city: "الرياض",
+      priceMin: "1000", priceMax: "3000", sort: "price_asc" };
+    expect(guestGate("save_search", guest, ctx).action).toBe("search_alert");
+    expect(buildReturnTo("search_alert", ctx))
+      .toContain("/search?resume=search_alert");
+    expect(buildReturnTo("search_alert", ctx)).toContain("q=iphone+15");
+    const pending = createPendingAction("search_alert", ctx, 1000);
+    const route = pendingActionRoute(pending, member, 2000);
+    expect(route.name).toBe("Search");
+    expect(route.params).toMatchObject({ resume: "search_alert", q: "iphone 15",
+      category: "phones", priceMin: "1000", priceMax: "3000", sort: "price_asc" });
   });
   test("aliases map onto the new canonical actions", () => {
     expect(guestGate("make_offer", guest, { listingId: "lst_9" }).action).toBe("offer");

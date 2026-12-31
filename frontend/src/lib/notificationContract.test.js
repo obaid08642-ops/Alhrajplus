@@ -20,6 +20,6 @@ describe("notificationUrl backend contract", () => {
     expect(notificationUrl({ kind: "chat_message", params: { conversation_id: "c1", from_user_id: "u2" } }))
       .toBe("/chat?to=u2&convo=c1");
     expect(notificationUrl({ kind: "listing_offer", params: { listing_id: "l2" } }))
-      .toBe("/listing/l2");
+      .toBe("/offers");
   });
 });

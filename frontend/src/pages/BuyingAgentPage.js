@@ -34,6 +34,11 @@ export default function BuyingAgentPage() {
     const [draft, setDraft] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    // P3: remember which action failed so retry repeats exactly it,
+    // and whether a search ran so zero results show an empty state
+    // instead of silently showing nothing.
+    const [failedAction, setFailedAction] = useState("");
+    const [searched, setSearched] = useState(false);
 
     const disclosure = isRecord(parsed?.disclosure) ? parsed.disclosure : null;
     const disclosureText = disclosure
@@ -44,14 +49,14 @@ export default function BuyingAgentPage() {
 
     const parse = async () => {
         if (busy || !text.trim()) return;
-        setBusy(true); setError("");
+        setBusy(true); setError(""); setFailedAction("");
         try {
             const { data } = await api.post("/ai/buying-agent/parse",
                 { text: text.trim(), country_code: country || undefined });
             if (!isRecord(data) || !isRecord(data.filters)) throw new Error("bad");
             setParsed(data);
             setFilters({ ...data.filters });
-            setResults([]); setSelected([]); setComparison([]); setDraft("");
+            setResults([]); setSelected([]); setComparison([]); setDraft(""); setSearched(false);
             const sector = clean(data.sector, 32);
             if (["cars", "jobs", "realestate"].includes(sector)) {
                 const panel = await api.get(`/ai/buying-agent/sectors/${sector}`,
@@ -59,14 +64,14 @@ export default function BuyingAgentPage() {
                     .then((r) => r.data).catch(() => null);
                 setSectorPanel(isRecord(panel) ? panel : null);
             } else setSectorPanel(null);
-        } catch (_) {
+        } catch (_) { setFailedAction("parse");
             setError(tr("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى."));
         } finally { setBusy(false); }
     };
 
     const search = async () => {
         if (busy || !filters) return;
-        setBusy(true); setError("");
+        setBusy(true); setError(""); setFailedAction("");
         try {
             const edited = {
                 ...filters,
@@ -83,7 +88,8 @@ export default function BuyingAgentPage() {
             const items = listOf(res.data?.items, 24);
             setResults(items);
             setSelected([]); setComparison([]);
-        } catch (_) {
+            setSearched(true);
+        } catch (_) { setFailedAction("search");
             setError(tr("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى."));
         } finally { setBusy(false); }
     };
@@ -96,21 +102,21 @@ export default function BuyingAgentPage() {
 
     const compare = async () => {
         if (busy || selected.length < 2) return;
-        setBusy(true); setError("");
+        setBusy(true); setError(""); setFailedAction("");
         try {
             const { data } = await api.post("/ai/buying-agent/compare", {
                 listing_ids: selected, filters: filters || {},
                 country_code: country || undefined,
             });
             setComparison(listOf(data?.items, 4));
-        } catch (_) {
+        } catch (_) { setFailedAction("compare");
             setError(tr("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى."));
         } finally { setBusy(false); }
     };
 
     const makeDraft = async (item) => {
         if (busy) return;
-        setBusy(true); setError("");
+        setBusy(true); setError(""); setFailedAction("");
         try {
             const { data } = await api.post("/ai/buying-agent/draft-message", {
                 listing_title: clean(item.title, 160),
@@ -118,7 +124,7 @@ export default function BuyingAgentPage() {
                 filters: filters || {}, country_code: country || undefined,
             });
             setDraft(clean(data?.draft_ar, 2000));
-        } catch (_) {
+        } catch (_) { setFailedAction("draft");
             setError(tr("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى."));
         } finally { setBusy(false); }
     };
@@ -146,7 +152,16 @@ export default function BuyingAgentPage() {
                 className="mt-3 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 text-sm font-arabic font-bold disabled:opacity-50">
                 {busy ? tr("جاري التحميل…") : tr("حوّل الوصف إلى فلاتر")}
             </button>
-            {error && <p role="alert" className="mt-3 text-sm text-[var(--warning)]">{error}</p>}
+            {error && (
+                <div role="alert" data-testid="buying-agent-error" className="mt-3 flex flex-wrap items-center gap-3">
+                    <p className="text-sm text-[var(--warning)]">{error}</p>
+                    {failedAction !== "draft" && <button type="button" disabled={busy} data-testid="buying-agent-retry"
+                        onClick={() => ({ parse, search, compare })[failedAction]?.()}
+                        className="rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--text)] disabled:opacity-50">
+                        {tr("إعادة المحاولة")}
+                    </button>}
+                </div>
+            )}
             {warnings.map((w, i) => (
                 <p key={i} role="note" className="mt-2 text-sm font-arabic-body text-[var(--warning)]">
                     {clean(lang === "ar" ? w.label_ar : w.label_en, 400)}
@@ -259,6 +274,16 @@ export default function BuyingAgentPage() {
                         </p>
                     ))}
                 </section>
+            )}
+
+            {searched && !busy && results.length === 0 && (
+                <div className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center space-y-3" data-testid="buying-agent-empty">
+                    <p className="text-sm font-arabic-body text-[var(--text-muted)]">{tr("لا نتائج — جرّب كلمة أخرى")}</p>
+                    <Link to="/search" data-testid="buying-agent-empty-cta"
+                        className="inline-block rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 text-sm font-arabic font-bold">
+                        {tr("استكشف الإعلانات")}
+                    </Link>
+                </div>
             )}
 
             {results.length > 0 && (

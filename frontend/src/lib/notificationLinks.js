@@ -1,22 +1,35 @@
 const LISTING_TYPES = new Set([
-  "listing_approved", "listing_rejected", "price_drop", "listing_offer",
-  "listing_offer_update", "auction", "auction_outbid", "auction_won",
+  "listing_approved", "price_drop",
+  "auction", "auction_outbid", "auction_won",
   "auction_ended", "auction_sold", "auction_bid", "comment",
   "comment_reply", "listing_expired", "listing_expiring", "listing_sold",
   "new_listing", "moderation_flagged", "ai_moderation_flagged",
-  "seller_offer_update", "listing_question", "question_answered",
+  "listing_question", "question_answered",
   "question_rejected", "listing_comment", "comment_rejected", "job_application", "job_application_update",
   "comment_new", "listing_question_new", "listing_question_answered",
   "listing_question_answer", "category_new_listing", "category_new",
-  "price_alert", "saved_search_match", "wanted_match", "haggle_counter",
-  "haggle_declined", "offer_accepted", "offer_rejected", "offer_counter",
-  "offer_auto_rejected", "auction_buy_now", "auction_buy_now_seller",
+  "price_alert", "saved_search_match", "wanted_match",
+  "auction_buy_now", "auction_buy_now_seller",
   "auction_buy_now_loser", "listing_appeal_decided", "listing_stale_price",
   "listing_reconfirm_due", "listing_reconfirm_expired",
   "price_drop_schedule", "viewed_bought_found", "car_document_expiring",
   "car_document_expired", "car_document_expiry", "job_application_new",
   "job_application_status",
 ]);
+
+// Canonical-surface types: a stored legacy deep_link (listing page,
+// /adjacent, /my-listings, /post, /notifications) must NOT win over
+// the one surface that owns the job — viewing/offer/appeal/draft/
+// digest notifications land there with their context id.
+const VIEWING_TYPES = new Set(["viewing", "viewing_proposed",
+  "viewing_accepted", "viewing_declined", "viewing_cancelled",
+  "viewing_completed", "viewing_reminder"]);
+const OFFER_TYPES = new Set(["listing_offer", "listing_offer_update",
+  "offer_accepted", "offer_rejected", "offer_counter",
+  "offer_auto_rejected", "seller_offer", "seller_offer_update",
+  "follower_offer", "haggle_counter", "haggle_declined"]);
+const DIGEST_TYPES = new Set(["digest", "daily_digest",
+  "periodic_digest", "price_drop_digest"]);
 
 import { SITE_URL, OWN_HOSTS } from "./siteConfig";
 
@@ -170,6 +183,50 @@ export function notificationUrl(notification) {
     readGuarded(data, "entity") === "support_ticket"
       ? readGuarded(data, "entity_id") : null,
   );
+  const paramsEarly = recOfParams(notification);
+  const listingIdEarly = firstId(
+    readGuarded(data, "listing_id"), readGuarded(data, "listingId"),
+    readGuarded(data, "ad_id"), readGuarded(notification, "listing_id"),
+    readGuarded(paramsEarly, "listing_id"),
+    ["listing", "listing_draft"].includes(readGuarded(data, "entity"))
+      && type !== "abandoned_draft"
+      ? readGuarded(data, "entity_id") : null,
+  );
+  if (VIEWING_TYPES.has(type)) {
+    const viewingId = firstId(
+      readGuarded(data, "viewing_id"), readGuarded(data, "viewingId"),
+      readGuarded(notification, "viewing_id"),
+      readGuarded(paramsEarly, "viewing_id"),
+      readGuarded(data, "entity") === "viewing"
+        ? readGuarded(data, "entity_id") : null,
+      explicit.startsWith("/viewings/")
+        ? explicit.slice("/viewings/".length).split(/[/?#]/)[0] : null,
+    );
+    return viewingId ? `/viewings/${encodeURIComponent(viewingId)}` : "/viewings";
+  }
+  if (OFFER_TYPES.has(type)) return "/offers";
+  if (type === "listing_removed" || type === "listing_rejected") {
+    // Appeal surface: my-listings opens that listing's appeal form.
+    return listingIdEarly
+      ? `/my-listings?appeal=${encodeURIComponent(listingIdEarly)}`
+      : "/my-listings";
+  }
+  if (type === "abandoned_draft") {
+    const draftId = firstId(
+      readGuarded(data, "draft_id"), readGuarded(data, "draftId"),
+      readGuarded(notification, "draft_id"),
+      readGuarded(paramsEarly, "draft_id"),
+      readGuarded(data, "entity") === "listing_draft"
+        ? readGuarded(data, "entity_id") : null,
+      explicit.startsWith("/post?")
+        ? new URLSearchParams(explicit.slice("/post?".length)).get("draft") : null,
+    );
+    return draftId ? `/post?draft=${encodeURIComponent(draftId)}` : "/post";
+  }
+  if (DIGEST_TYPES.has(type)) {
+    // A digest tap must never loop back into /notifications itself.
+    return explicit && explicit !== "/notifications" ? explicit : "/";
+  }
   if (explicit) {
     // S13: a support tap opens THAT ticket, never the list. Legacy
     // payloads stored '/support' while carrying ticket_id in data.
@@ -241,7 +298,7 @@ export function notificationUrl(notification) {
     const commentQuery = isComment && commentId ? `?focus=comments&comment=${encodeURIComponent(commentId)}` : "";
     return `/listing/${encodeURIComponent(listingId)}${commentQuery}${isComment ? "#comments" : ""}`;
   }
-  if (["deal_confirmation", "deal_rating", "seller_offer",
+  if (["deal_confirmation", "deal_rating",
        "seriousness_appeal", "licence"].includes(type)) {
     return "/trust";
   }
@@ -254,7 +311,7 @@ export function notificationUrl(notification) {
   }
   if (["bundle_offer", "bundle_update", "reservation",
        "reservation_update", "rental_request", "rental_update",
-       "vacation", "viewing", "delivery_pin",
+       "vacation", "delivery_pin",
        "delivery_confirmed", "blind_rating_submitted",
        "blind_rating_revealed", "deal_receipt",
        "inspection_checklist"].includes(type)) {
@@ -290,19 +347,18 @@ export function notificationUrl(notification) {
        "seriousness_appeal", "listing_appeal_new"].includes(type)) {
     return "/trust";
   }
-  if (["viewing_proposed", "viewing_accepted", "viewing_declined",
-       "viewing_cancelled", "viewing_completed", "viewing_reminder",
-       "vacation_resumed"].includes(type)) return "/adjacent";
+  if (type === "vacation_resumed") return "/adjacent";
   if (["coins_earned_referral", "coins_spent_upgrade",
        "coins_expiring_soon", "coins_expired",
        "referral_review_rejected"].includes(type)) return "/coins";
-  if (["abandoned_draft", "publish_prompt"].includes(type)) return "/post";
-  if (["abandoned_search", "reengage", "periodic_digest",
-       "daily_digest", "digest"].includes(type)) return "/notifications";
+  if (type === "publish_prompt") return "/post";
+  if (type === "abandoned_search") {
+    return query ? `/search?q=${encodeURIComponent(query)}` : "/search";
+  }
+  if (type === "reengage") return "/";
   if (type === "report_status_update" || type === "report_resolved") {
     return "/my-reports";
   }
-  if (type === "listing_removed") return "/my-listings";
   if (type === "admin_broadcast" && explicit) return explicit;
   return "/notifications";
 }

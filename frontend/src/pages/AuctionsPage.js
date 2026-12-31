@@ -11,6 +11,8 @@ import { useAuctionLive } from "@/hooks/useAuctionLive";
 import useFocusTrap from "@/hooks/useFocusTrap";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 import { PageSEO } from "@/components/SEO";
+import { confirmDialog } from "@/lib/appDialog";
+import { bidSummary } from "@/lib/bidGuard";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
@@ -279,7 +281,10 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
         if (submittingRef.current || busy) return;
         if (!listing.id) return;
         if (!user) {
-            navigate(loginUrlFor(listing.id ? `/listing/${listing.id}` : "/auctions"));
+            const typed = typeof amount === "string" && /^\d{1,13}(\.\d{1,2})?$/.test(amount.trim()) ? amount.trim() : "";
+            navigate(loginUrlFor(listing.id
+                ? `/listing/${listing.id}?resume=bid${typed ? `&amount=${encodeURIComponent(typed)}` : ""}`
+                : "/auctions"));
             return;
         }
         // Client-side validation mirrors backend enforcement so users see the
@@ -290,6 +295,19 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
             setErr(`${tr("الحد الأدنى للمزايدة")}: ${minRequired.toLocaleString()} (${tr("زيادة لا تقل عن")} ${minIncrement.toLocaleString()})`);
             return;
         }
+        // P4: confirm a summary of the bid before placing it, with
+        // a second explicit confirmation at >=10x the current price
+        // (extra-zero typo guard).
+        const summary = bidSummary({ amount: val, current: currentAmount, minRequired });
+        const currency = safeCurrencyLabel(listing);
+        const summaryText = `${tr("المزايدة على")} ${listing.title}\n`
+            + `${tr("مبلغ المزايدة")}: ${val.toLocaleString()} ${currency}\n`
+            + `${top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}: ${currentAmount.toLocaleString()} ${currency}\n`
+            + `${tr("متابعة؟")}`;
+        if (!await confirmDialog(summaryText)) return;
+        if (summary.tenfold && !await confirmDialog(
+            `${tr("تنبيه: مبلغك عشرة أضعاف السعر الحالي أو أكثر — تحقق من صفر زائد")}\n`
+            + `${tr("مبلغ المزايدة")}: ${val.toLocaleString()} ${currency}\n${tr("متابعة؟")}`)) return;
         setErr(""); submittingRef.current = true; setBusy(true);
         try {
             // Unique per attempt: a retry after an error is a new
