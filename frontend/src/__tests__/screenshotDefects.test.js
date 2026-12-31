@@ -55,7 +55,10 @@ describe("home sections load independently", () => {
   test("categories are not coupled to listings via Promise.all", () => {
     expect(home).not.toContain("Promise.all([");
     expect(home).toContain('data-testid="categories-loading"');
-    expect(home).toContain("if (safeCats.length === 0) return null;");
+    // Empty-without-error stays hidden; a failed request is a visible
+    // retryable state (2026-12-31: silent null made categories "absent").
+    expect(home).toContain("if (error !== true) return null;");
+    expect(home).toContain('data-testid="categories-error"');
   });
 });
 
