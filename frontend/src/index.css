@@ -140,12 +140,12 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --radius-category: 22px;
         --radius-pill: 999px;
         --page-margin: 14px;
-        --touch-min: 44px;
+        --touch-min: 48px;
         --state-disabled-opacity: 0.55;
         --state-pressed-opacity: 0.88;
-        --icon-sm: 16px;
-        --icon-md: 20px;
-        --icon-lg: 24px;
+        --icon-sm: 18px;
+        --icon-md: 22px;
+        --icon-lg: 26px;
         --icon-stroke: 1.8;
         --shadow-card: 0 6px 20px rgba(22, 22, 22, 0.08);
         --shadow-raised: 0 12px 32px -12px rgba(22, 22, 22, 0.28);
@@ -154,13 +154,13 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --font-heading: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
         --font-body: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
         --font-ui: var(--font-body);
-        --font-size-h1: 24px;
-        --font-size-h2: 19px;
-        --font-size-body: 15px;
-        --font-size-small: 13px;
-        --font-size-caption: 13px;
-        --font-size-label: 11px;
-        --font-size-min: 11px;
+        --font-size-h1: 26px;
+        --font-size-h2: 20px;
+        --font-size-body: 16px;
+        --font-size-small: 14px;
+        --font-size-caption: 14px;
+        --font-size-label: 12px;
+        --font-size-min: 12px;
         --motion-standard: 220ms;
         --motion-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
         --motion-press: 120ms;
@@ -261,12 +261,12 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --radius-category: 22px;
         --radius-pill: 999px;
         --page-margin: 14px;
-        --touch-min: 44px;
+        --touch-min: 48px;
         --state-disabled-opacity: 0.55;
         --state-pressed-opacity: 0.88;
-        --icon-sm: 16px;
-        --icon-md: 20px;
-        --icon-lg: 24px;
+        --icon-sm: 18px;
+        --icon-md: 22px;
+        --icon-lg: 26px;
         --icon-stroke: 1.8;
         --shadow-card: 0 6px 20px rgba(0, 0, 0, 0.35);
         --shadow-raised: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
@@ -275,13 +275,13 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --font-heading: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
         --font-body: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
         --font-ui: var(--font-body);
-        --font-size-h1: 24px;
-        --font-size-h2: 19px;
-        --font-size-body: 15px;
-        --font-size-small: 13px;
-        --font-size-caption: 13px;
-        --font-size-label: 11px;
-        --font-size-min: 11px;
+        --font-size-h1: 26px;
+        --font-size-h2: 20px;
+        --font-size-body: 16px;
+        --font-size-small: 14px;
+        --font-size-caption: 14px;
+        --font-size-label: 12px;
+        --font-size-min: 12px;
         --motion-standard: 220ms;
         --motion-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
         --motion-press: 120ms;
@@ -508,22 +508,22 @@ h1, h2, h3 { text-wrap: balance; }
 /* Touch-target floor 44px (coarse pointers). Guard:
    tools/check_touch_targets.py */
 @media (pointer: coarse) {
-    :where(button, [role="button"], select, textarea,
-           input:not([type="checkbox"]):not([type="radio"])
-                :not([type="file"]):not([type="range"])
-                :not([type="color"]):not([type="hidden"])) {
-        min-height: 44px;
+    button, [role="button"], select, textarea,
+    input:not([type="checkbox"]):not([type="radio"])
+        :not([type="file"]):not([type="range"])
+        :not([type="color"]):not([type="hidden"]) {
+        min-height: 48px;
     }
     /* Links were outside the floor: story-viewer / chip / footer
        links rendered 36-40px tall on touch. Inline text links
        ignore min-height, so prose is untouched; block/flex links
        (the tappable ones) reach 44px. */
-    :where(a[href]) { min-height: 44px; }
+    a[href] { min-height: 48px; }
     /* Checkbox/radio boxes stay 20-24px visually; their label is
        the target, so the label row reaches 44px. */
     :where(label:has(> input[type="checkbox"]),
-           label:has(> input[type="radio"])) { min-height: 44px; }
-    :where(button, [role="button"]):has(> svg:only-child) { min-width: 44px; }
+           label:has(> input[type="radio"])) { min-height: 48px; }
+    :where(button, [role="button"]):has(> svg:only-child) { min-width: 48px; }
     :where(button, [role="button"]).absolute { min-height: 0; min-width: 0; }
     :where(button, [role="button"]).absolute::after {
         content: ""; position: absolute; inset: -10px; border-radius: inherit;
@@ -578,14 +578,158 @@ h1, h2, h3 { text-wrap: balance; }
    (brief fallback) so labels never sit on busy content. */
 .shaary-bottom-bar {
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 1px solid color-mix(in srgb, var(--surface) 55%, var(--border-strong));
     border-radius: 30px;
-    box-shadow: var(--shadow-raised);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 72%, transparent),
+        inset 0 -1px 0 color-mix(in srgb, var(--brand-black) 7%, transparent),
+        var(--shadow-raised);
 }
 @supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
     .shaary-bottom-bar {
         background: color-mix(in srgb, var(--surface) 82%, transparent);
-        -webkit-backdrop-filter: blur(16px);
-        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px) saturate(1.45);
+        backdrop-filter: blur(16px) saturate(1.45);
     }
 }
+/* Readability wins over glass: users who ask the OS for less
+   transparency / more contrast get the solid surface back. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .shaary-bottom-bar, .glass {
+        background: var(--surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+/* ---- Liquid motion (owner request 2027-01-01) -------------------
+   Applied only where it helps a fast classifieds marketplace:
+   tab pill glide, toggle squash, search expand, skeleton handoff,
+   origin-aware menus, button-to-progress, hold-to-confirm (danger
+   only) and liquid heart. Magnetic buttons and velocity tilt are
+   deliberately NOT implemented: on touch-first listing grids they
+   move targets away from the finger, cost pointer-tracking work on
+   every card, and fight reduced-motion/vestibular comfort.
+   Transform/opacity only (compositor-friendly); every animation
+   below is disabled under prefers-reduced-motion. */
+.shaary-tab-pill {
+    position: absolute; top: 50%; left: 0; height: 56px;
+    border-radius: 999px; pointer-events: none; z-index: 0;
+    background: var(--nav-active-bg);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 65%, transparent);
+    transform: translate3d(var(--pill-x, 0px), -50%, 0);
+    width: var(--pill-w, 0px);
+    transition: transform 340ms cubic-bezier(0.34, 1.25, 0.64, 1),
+        width 340ms cubic-bezier(0.34, 1.25, 0.64, 1), opacity 160ms ease;
+    will-change: transform, width;
+}
+.shaary-tabs-pill {
+    position: absolute; top: 4px; bottom: 4px; left: 0;
+    border-radius: 999px; pointer-events: none;
+    background: var(--surface); box-shadow: var(--shadow-card);
+    transform: translate3d(var(--pill-x, 0px), 0, 0);
+    width: var(--pill-w, 0px);
+    transition: transform 300ms cubic-bezier(0.34, 1.25, 0.64, 1),
+        width 300ms cubic-bezier(0.34, 1.25, 0.64, 1);
+}
+/* Toggle squash: the knob stretches toward its travel direction
+   while pressed, then settles; chips squash anisotropically. */
+.shaary-switch-track { transition: background-color 200ms ease; }
+.shaary-switch-knob {
+    transition: inset-inline-start 240ms cubic-bezier(0.34, 1.35, 0.64, 1),
+        transform 140ms ease;
+}
+.shaary-switch:active .shaary-switch-knob { transform: scaleX(1.35) scaleY(0.82); }
+.shaary-chip:active:not(:disabled),
+.shaary-toggle-squash:active:not(:disabled) { transform: scaleX(0.94) scaleY(1.06); }
+/* Search expand: desktop field grows into the header slack on
+   focus; mobile is already full-width, so only the ring/shadow
+   deepen (no layout shift under the user's finger). */
+.shaary-search-expand {
+    transition: max-width 300ms cubic-bezier(0.32, 0.72, 0, 1),
+        box-shadow 200ms ease, border-color 200ms ease;
+}
+@media (min-width: 1024px) {
+    .shaary-search-expand:focus-within { max-width: 760px; }
+}
+/* Origin-aware menu: grows out of its trigger edge, not the
+   viewport centre, so cause and effect stay visually linked. */
+@keyframes shaaryOriginMenu {
+    from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.shaary-origin-menu {
+    transform-origin: top center;
+    animation: shaaryOriginMenu 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.shaary-origin-menu[data-origin="top-start"] { transform-origin: top right; }
+[dir="ltr"] .shaary-origin-menu[data-origin="top-start"] { transform-origin: top left; }
+/* Skeleton handoff: shimmer is a moving highlight (transform on a
+   pseudo layer), and real content fades/slides the last few px so
+   the swap reads as one surface resolving, not a hard cut. */
+@keyframes shaarySkelShimmer {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+}
+.shaary-skeleton { position: relative; overflow: hidden; }
+.shaary-skeleton::after {
+    content: ""; position: absolute; inset: 0;
+    background: color-mix(in srgb, var(--skeleton-highlight) 72%, transparent);
+    animation: shaarySkelShimmer 1.4s ease-in-out infinite;
+}
+@keyframes shaaryHandoffIn {
+    from { opacity: 0; transform: translateY(6px) scale(0.995); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.shaary-content-handoff { animation: shaaryHandoffIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+/* Button to progress: indeterminate bar pinned to the button's
+   bottom edge while publishing/sending; width is transform-only. */
+@keyframes shaaryBtnProgress {
+    0% { transform: translateX(-110%) scaleX(0.35); }
+    55% { transform: translateX(35%) scaleX(0.65); }
+    100% { transform: translateX(115%) scaleX(0.35); }
+}
+.shaary-btn-progress { position: relative; overflow: hidden; }
+.shaary-btn-progress::after {
+    content: ""; position: absolute; inset-inline: 10px; bottom: 5px;
+    height: 3px; border-radius: 999px; transform-origin: center;
+    background: var(--lime);
+    animation: shaaryBtnProgress 1.15s ease-in-out infinite;
+}
+/* Hold to confirm: fill is driven by JS progress (functional even
+   under reduced motion); only the sheen is decorative. */
+.shaary-hold-fill {
+    position: absolute; inset: 0; transform-origin: left center;
+    background: color-mix(in srgb, var(--danger) 26%, transparent);
+    pointer-events: none;
+}
+[dir="rtl"] .shaary-hold-fill { transform-origin: right center; }
+/* Liquid heart: squash-stretch pop with a soft ring, once, on
+   favouriting only (unfavouriting stays quiet). */
+@keyframes shaaryLiquidHeart {
+    0% { transform: scale(0.55, 1.25); }
+    45% { transform: scale(1.28, 0.82); }
+    70% { transform: scale(0.94, 1.08); }
+    100% { transform: scale(1, 1); }
+}
+@keyframes shaaryHeartRing {
+    from { opacity: 0.55; transform: scale(0.55); }
+    to { opacity: 0; transform: scale(1.9); }
+}
+.shaary-liquid-heart { display: inline-flex; animation: shaaryLiquidHeart 420ms cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+.shaary-heart-ring {
+    position: absolute; inset: 8px; border-radius: 999px;
+    border: 2px solid var(--notify); pointer-events: none;
+    animation: shaaryHeartRing 460ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+    .shaary-tab-pill, .shaary-tabs-pill, .shaary-search-expand,
+    .shaary-switch-knob, .shaary-switch-track { transition: none; }
+    .shaary-origin-menu, .shaary-content-handoff,
+    .shaary-liquid-heart, .shaary-heart-ring { animation: none; }
+    .shaary-skeleton::after { animation: none; opacity: 0; }
+    .shaary-btn-progress::after { animation: none; transform: none; opacity: 0.9; }
+    .shaary-switch:active .shaary-switch-knob,
+    .shaary-chip:active:not(:disabled),
+    .shaary-toggle-squash:active:not(:disabled) { transform: none; }
+}
+

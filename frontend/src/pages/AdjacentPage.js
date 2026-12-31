@@ -116,7 +116,7 @@ function Card({ title, status, children, actions }) {
                 <h3 className="flex-1 min-w-0 font-bold text-sm text-[var(--text)] line-clamp-1">
                     {safeStr(title, 500)}</h3>
                 {status && (
-                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[11px] font-bold">
+                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[12px] font-bold">
                         {safeStr(status, 200)}</span>
                 )}
             </div>
@@ -734,7 +734,7 @@ export default function AdjacentPage() {
                                 {matchItems.map((item) => (
                                     <div key={item.id}>
                                         <ListingCard listing={item} />
-                                        <p className="text-[11px] text-[var(--text-muted)] mt-1">
+                                        <p className="text-[12px] text-[var(--text-muted)] mt-1">
                                             {(item.match_reasons || [])
                                                 .map((r) => tr(labelOf(
                                                     MATCH_REASON_LABELS, r) || ""))
