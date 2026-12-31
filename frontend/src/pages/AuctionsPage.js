@@ -122,7 +122,7 @@ export default function AuctionsPage() {
                 </div>
                 <div className="relative mt-4 flex flex-wrap gap-2">
                     <span className="inline-flex items-center gap-1.5 bg-[var(--surface)] rounded-full px-3 py-1.5 border border-[var(--accent)]/40 text-xs font-arabic font-bold text-[var(--text)]">
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" /> {tr("مزايدة فورية")}
+                        <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" /> {tr("مزايدة فورية")}
                     </span>
                     <span className="inline-flex items-center gap-1.5 bg-[var(--surface)] rounded-full px-3 py-1.5 border border-[var(--primary)]/40 text-xs font-arabic font-bold text-[var(--text)]">
                         <Users className="w-3.5 h-3.5 text-[var(--primary-text)]" /> {tr("مشاركة من الدولة المختارة")}
@@ -194,7 +194,7 @@ function AuctionCard({ listing: rawListing, onBid }) {
                 <div className="flex items-end justify-between gap-2 mt-auto pt-2 border-t border-[var(--border)] flex-wrap">
                     <div className="min-w-0">
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
-                        <div className="font-latin font-bold text-lg text-[var(--accent)] truncate"><AnimatedNumber value={currentPrice} eager /> <span className="text-xs text-[var(--text-muted)]">{safeCurrencyLabel(listing)}</span></div>
+                        <div className="font-latin font-bold text-lg text-[var(--accent-text)] truncate"><AnimatedNumber value={currentPrice} eager /> <span className="text-xs text-[var(--text-muted)]">{safeCurrencyLabel(listing)}</span></div>
                     </div>
                     <button type="button" data-testid={`bid-btn-${listing.id}`} onClick={onBid} className="shrink-0 min-h-[44px] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-5 text-xs font-bold font-arabic flex items-center gap-1.5">
                         <Gavel className="w-3 h-3" /> {tr("زايد الآن")}
@@ -233,6 +233,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
     const { user } = useAuth();
     const navigate = useNavigate();
     const [bids, setBids] = useState([]);
+    const [bidsError, setBidsError] = useState(false);
     const [amount, setAmount] = useState("");
     const amountTouchedRef = useRef(false);
     const [busy, setBusy] = useState(false);
@@ -264,7 +265,8 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
 
     useEffect(() => {
         if (!listing.id) { setBids([]); return; }
-        api.get(`/auctions/${listing.id}/bids`).then((res) => { try { setBids(cleanBidList(res?.data, listing.currency_code || listing.country_code)); } catch (_) { setBids([]); } }).catch(() => setBids([]));
+        setBidsError(false);
+        api.get(`/auctions/${listing.id}/bids`).then((res) => { try { setBids(cleanBidList(res?.data, listing.currency_code || listing.country_code)); } catch (_) { setBidsError(true); } }).catch(() => setBidsError(true));
     }, [listing.id, listing.currency_code, listing.country_code]);
 
     // Whenever a new live event arrives, refresh the history list so names appear.
@@ -342,7 +344,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
                     <div className="bg-[var(--surface-elevated)] rounded-xl p-3 flex items-center justify-between">
                         <div>
                             <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
-                            <div className="font-latin font-bold text-2xl text-[var(--accent)]"><AnimatedNumber value={safeNum(top?.amount || listing.price)} eager /> <span className="text-xs">{safeCurrencyLabel(listing)}</span></div>
+                            <div className="font-latin font-bold text-2xl text-[var(--accent-text)]"><AnimatedNumber value={safeNum(top?.amount || listing.price)} eager /> <span className="text-xs">{safeCurrencyLabel(listing)}</span></div>
                         </div>
                         <div className="text-end">
                             <div className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("عدد المزايدات")}</div>
@@ -359,6 +361,9 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
                         </button>
                     </form>
 
+                    {bidsError && bids.length === 0 && (
+                        <p role="alert" data-testid="bid-history-error" className="text-xs font-arabic-body text-[var(--danger)]">{tr("تعذر تحميل البيانات")}</p>
+                    )}
                     {bids.length > 0 && (
                         <div>
                             <div className="text-xs font-arabic font-bold text-[var(--text)] mb-2">{tr("تاريخ المزايدات")}</div>

@@ -1977,7 +1977,7 @@ export default function ChatPage() {
                                     {[tr("هل ما زال هذا الإعلان متاحًا؟"), tr("شكراً لك!")].map((q) => (
                                         <button key={q} type="button" data-testid="chat-quick-reply"
                                             onClick={() => { setInput(q); persistDraft(q); if (inputRef.current) inputRef.current.focus(); }}
-                                            className="shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-bold text-[var(--text)] min-h-9">
+                                            className="shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-bold text-[var(--text)] min-h-11">
                                             {q}
                                         </button>
                                     ))}

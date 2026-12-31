@@ -227,11 +227,11 @@ function SocialLoginButtons({ cap }) {
         try { window.location.href = url; } catch (_) { fail(); }
     };
     const startGoogleLogin = () => startOAuth("google", "/auth/google/start",
-        tr("Google OAuth غير مُعد على الخادم. تواصل مع الدعم."), tr("تعذر بدء تسجيل الدخول بـ Google"));
+        tr("تعذر بدء تسجيل الدخول بـ Google"), tr("تعذر بدء تسجيل الدخول بـ Google"));
     const startX = () => startOAuth("x", "/auth/x/start",
-        tr("تعذر بدء تسجيل الدخول بـ X — تأكد من إعدادات Developer Portal"));
+        tr("تعذر إتمام تسجيل الدخول"));
     const startSnap = () => startOAuth("snapchat", "/auth/snapchat/start",
-        tr("تعذر بدء تسجيل الدخول بـ Snapchat. تأكد من إعدادات Snap Developer Portal."));
+        tr("تعذر إتمام تسجيل الدخول"));
     const { loginWithTelegram } = useAuth();
     const nav = useSafeNavigate();
     const [searchParams] = useSafeSearchParams();
@@ -272,7 +272,7 @@ function SocialLoginButtons({ cap }) {
         }
     };
     const startApple = () => startOAuth("apple", "/auth/apple/start",
-        tr("Apple Sign In غير مُعد على الخادم. تواصل مع الدعم."), tr("تعذر بدء تسجيل الدخول بـ Apple"));
+        tr("تعذر بدء تسجيل الدخول بـ Apple"), tr("تعذر بدء تسجيل الدخول بـ Apple"));
     if (!anySocial(safeProviders)) return null;
     return (
         <div className="space-y-2">

@@ -105,7 +105,7 @@ export default function DealsPage() {
     });
     return (
         <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 pb-28">
-            <PageSEO title={tr("صفقات اليوم الذهبية")}
+            <PageSEO title={tr("صفقات اليوم")}
                 description={tr("أفضل الأسعار تحت متوسط السوق — صفقات اليوم على شاري، بيع وشراء مباشر بدون وسيط")}
                 path={cc ? `/${cc}/deals` : "/deals"}
                 alternates={["sa", "ae", "kw", "qa", "bh", "om", "eg"].map((c) => ({ lang: `ar-${c.toUpperCase()}`, path: `/${c}/deals` }))} />
