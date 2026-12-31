@@ -45,7 +45,7 @@ export default function ThemePanel() {
         setBusy(true); setMsg("");
         try {
             await api.post("/admin/theme", safeTheme(theme));
-            setMsg(tr("تم الحفظ ✅ يرجى تحديث الصفحة لرؤية التغييرات"));
+            setMsg(tr("تم الحفظ يرجى تحديث الصفحة لرؤية التغييرات"));
         } catch (_) { setMsg(tr("فشل الحفظ")); } finally { busyRef.current = false; setBusy(false); }
     };
     return (

@@ -3,11 +3,12 @@ import { Search, Mic, Clock, TrendingUp, X, Loader2, Flame, Plus } from "lucide-
 import { ShaaryMark } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import { loginUrlFor } from "@/lib/guestGate";
-import { formatAuthError } from "@/lib/authErrors";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import api from "@/lib/api";
-import HighlightedText from "@/lib/highlight";
+// Search-suggestion highlighting only renders inside the open
+// suggestions dropdown: lazy so it stays out of the entry chunk.
+const HighlightedText = lazy(() => import("@/lib/highlight"));
 
 // NotificationBell renders null for guests, so keep its chunk (and its
 // socket/sound/link deps) out of the guest first-paint bundle: load it
@@ -60,7 +61,6 @@ function normHistory(data) {
     }
     return out;
 }
-const errText = (e, fallback) => formatAuthError(e, tr, fallback);
 
 export default function TopBar() {
     const { user } = useAuth();
@@ -277,7 +277,7 @@ export default function TopBar() {
                                             className="flex min-h-[48px] w-full items-center gap-2 truncate px-4 py-2 text-start text-sm text-[var(--text)] hover:bg-[var(--primary-tint-bg)]"
                                         >
                                             <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                                            <HighlightedText text={s} query={searchVal} className="truncate" />
+                                            <Suspense fallback={<span className="truncate">{s}</span>}><HighlightedText text={s} query={searchVal} className="truncate" /></Suspense>
                                         </button>
                                     ))}
                                 </div>

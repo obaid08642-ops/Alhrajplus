@@ -217,7 +217,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
             )}
             {!error && !loading && items.length === 0 && (
                 <div className="p-8 text-center text-[var(--text-muted)] bg-[var(--surface)] border border-[var(--border)] rounded-2xl font-arabic-body" data-testid="admin-questions-empty">
-                    {tr("لا توجد أسئلة أو إجابات بانتظار المراجعة ✅")}
+                    {tr("لا توجد أسئلة أو إجابات بانتظار المراجعة")}
                 </div>
             )}
 

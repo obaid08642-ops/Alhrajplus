@@ -1,9 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import api, { formatApiError, tokenStore } from "@/lib/api";
-import { unsubscribeWebPush } from "@/lib/webPush";
 import { syncProfileLanguage } from "@/contexts/I18nContext";
 import { classifySessionError, readCachedUser, writeCachedUser, clearCachedUser } from "@/lib/authSession";
-import { purgePrivateDataOnLogout } from "@/lib/syncWiring";
 
 const isRecord = (v) => {
     try { return !!v && typeof v === "object" && !Array.isArray(v); }
@@ -422,15 +420,17 @@ export function AuthProvider({ children }) {
         const promise = (async () => {
             genRef.current += 1;
             fetchSeqRef.current += 1;
+            // Web-push + sync-engine chunks load on demand (logout
+            // only) so they stay out of the guest entry bundle.
             // Unregister web push first, while still authenticated, so this
             // browser stops receiving the previous account's notifications.
-            try { await withTimeout(unsubscribeWebPush(), 3000); } catch (_) {}
+            try { await withTimeout(import("@/lib/webPush").then((m) => m.unsubscribeWebPush()), 3000); } catch (_) {}
             try { await withTimeout(api.post("/auth/logout"), 5000); } catch (_) {}
             try { tokenStore.clear(); } catch (_) {}
             clearCachedUser(sessionStore());
             // S21 shared device: outbox/dead/chat queues/draft
             // snapshots/media blobs must not survive logout.
-            try { await withTimeout(purgePrivateDataOnLogout(), 3000); } catch (_) {}
+            try { await withTimeout(import("@/lib/syncWiring").then((m) => m.purgePrivateDataOnLogout()), 3000); } catch (_) {}
             // Invalidate any auth flight started DURING this logout too:
             // its late response must not resurrect a session (or a token)
             // after logout has already cleared both.
