@@ -217,12 +217,21 @@ function toRegion(box, img) {
 
 function isSkin(r, g, b) {
   if (r < 60 || g < 40 || b < 20) return false;
-  if (!(r > g && r > b)) return false;
   if (Math.max(r, g, b) - Math.min(r, g, b) < 15) return false;
   // Chai & Ngan YCbCr skin cluster (widely used classical range).
   const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
   const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-  return cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173;
+  if (r > g && r > b && cb >= 77 && cb <= 127 &&
+      cr >= 133 && cr <= 173) return true;
+  // Colour-cast tolerance (measured 2026-12-31 on synthetic
+  // scenes): strong blue/green light pushes skin out of the
+  // cluster above (b can exceed r). A widened cluster plus a
+  // red-share floor keeps sky/foliage/concrete out: those fail
+  // r >= g - 12 or the red share, skin under cast does not.
+  const sum = r + g + b;
+  return r >= 70 && r >= g - 12 && r >= b - 28 &&
+    sum > 0 && r / sum >= 0.30 &&
+    cb >= 72 && cb <= 140 && cr >= 126 && cr <= 176;
 }
 
 /**
@@ -293,11 +302,17 @@ function detectFaces(img) {
     }
     const skinMeanY = n ? sumY / n : 160;
 
+    const eyes = hasEyePair(img, box, skinMeanY);
+    // A skin-coloured rectangle (wood panel, cardboard) fills
+    // its bounding box almost completely; a head is ellipse-like
+    // (fill ~0.78) unless cropped so tight the eyes show. Without
+    // an eye pair, near-total fill is an object, not a face.
+    if (!eyes && fill > 0.92) continue;
     let confidence = 0.35;
     if (fill >= 0.6) confidence += 0.1;
     if (aspect >= 0.6 && aspect <= 1.35) confidence += 0.1;
     if (areaFrac >= 0.01) confidence += 0.05;
-    if (hasEyePair(img, box, skinMeanY)) confidence += 0.35;
+    if (eyes) confidence += 0.35;
     if (confidence < 0.5) continue;
     candidates.push({ ...box, confidence });
   }
@@ -331,10 +346,11 @@ function edgeDensity(img, box) {
 
 /**
  * Count digit-like blobs of the opposite polarity inside a plate
- * candidate and check they sit on a shared baseline. Returns the
- * aligned blob count, or 0 when the layout is not digit-like.
+ * candidate and check their layout: one shared baseline (wide
+ * plates, tolerating tilt) or two stacked rows (square two-row
+ * plates). Returns { count, rows }, count 0 when not digit-like.
  */
-function digitBlobCount(img, box, brightPlate) {
+function digitLayout(img, box, brightPlate) {
   const bboxArea = box.bw * box.bh;
   const blobs = componentsIn(img, box, (x, y) => {
     const v = img.gray[y * img.w + x];
@@ -343,16 +359,37 @@ function digitBlobCount(img, box, brightPlate) {
     c.area >= bboxArea * 0.004 && c.area <= bboxArea * 0.16 &&
     c.bh >= box.bh * 0.25 && c.bh <= box.bh * 0.95 &&
     c.bw >= box.bw * 0.015 && c.bw <= box.bw * 0.35 &&
+    // Character-shaped, not grille bars: real digits (even a
+    // tilted "1") are wider relative to height than slats.
+    c.bw / c.bh >= 0.22 &&
     // Interior blobs only: a blob touching the candidate border
     // is usually background leaking in, not a character.
     c.minX > box.minX && c.maxX < box.maxX &&
     c.minY > box.minY && c.maxY < box.maxY);
-  if (blobs.length < 3 || blobs.length > 14) return 0;
+  if (blobs.length < 3 || blobs.length > 14) {
+    return { count: 0, rows: 0 };
+  }
   const cys = blobs.map((b) => b.cy).sort((a, b) => a - b);
   const medianCy = cys[Math.floor(cys.length / 2)];
+  // 0.30 tolerates a tilted plate (digit centres walk diagonally
+  // across the bbox); a flat plate's digits sit far tighter.
   const aligned = blobs.filter(
-    (b) => Math.abs(b.cy - medianCy) <= box.bh * 0.22).length;
-  return aligned >= Math.ceil(blobs.length * 0.7) ? aligned : 0;
+    (b) => Math.abs(b.cy - medianCy) <= box.bh * 0.30).length;
+  if (aligned >= Math.ceil(blobs.length * 0.7)) {
+    return { count: aligned, rows: 1 };
+  }
+  // Two-row layout: cluster centres into two bands split at the
+  // largest vertical gap; each band needs >= 2 digits and the
+  // bands must be clearly separated.
+  let split = -1;
+  let gap = 0;
+  for (let i = 1; i < cys.length; i += 1) {
+    if (cys[i] - cys[i - 1] > gap) { gap = cys[i] - cys[i - 1]; split = i; }
+  }
+  if (split >= 2 && cys.length - split >= 2 && gap >= box.bh * 0.18) {
+    return { count: blobs.length, rows: 2 };
+  }
+  return { count: 0, rows: 0 };
 }
 
 function detectPlates(img) {
@@ -374,13 +411,22 @@ function detectPlates(img) {
     for (const box of components(mask, w, h)) {
       if (box.bw < 28 || box.bh < 9) continue;
       const aspect = box.bw / box.bh;
-      if (aspect < 1.8 || aspect > 5.5) continue;
+      if (aspect < 0.85 || aspect > 5.5) continue;
       const areaFrac = (box.bw * box.bh) / (w * h);
       if (areaFrac > 0.4) continue;
       const fill = box.area / (box.bw * box.bh);
-      if (fill < 0.5 || fill > 0.99) continue;
-      const digits = digitBlobCount(img, box, pass.bright);
+      // A tilted plate's axis-aligned bbox is mostly background
+      // (fill ~0.37 at 15 degrees), so low fill is allowed only
+      // with a strong digit layout proving the rectangle inside.
+      if (fill < 0.34 || fill > 0.99) continue;
+      const layout = digitLayout(img, box, pass.bright);
+      const digits = layout.count;
       if (digits < 3) continue;
+      if (fill < 0.5 && digits < 4) continue;
+      // Near-square candidates are only plates when the digits
+      // form two rows; a single row in a square box is a sign
+      // or window, not a plate.
+      if (aspect < 1.8 && layout.rows !== 2) continue;
       const density = edgeDensity(img, box);
       if (density < 0.02 || density > 0.65) continue;
 

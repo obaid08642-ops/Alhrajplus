@@ -139,6 +139,8 @@ export interface PublicListing {
   condition: string | null;
   status: string;
   attrs: Record<string, unknown>;
+  captions_url: string | null;
+  video_captions: (string | null)[];
   lat: number | null;
   lng: number | null;
   view_count: number;

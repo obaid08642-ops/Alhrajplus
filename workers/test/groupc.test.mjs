@@ -534,6 +534,20 @@ test('locations: get/path/locate/detect, foreign 404, malformed coords 400', asy
   body = await res.json();
   assert.equal(body.country, 'SA');
   assert.equal(body.ip, null);
+  // Same contract as /api/geo/detect-country: one detect shape.
+  assert.equal(body.detected, true);
+  assert.equal(body.raw_country, 'SA');
+  assert.equal(body.source, 'cloudflare_cf');
+  // Unsupported cf country -> null (client falls through), and a
+  // spoofed cf-ipcountry header is never trusted over request.cf.
+  const frReq = req('/api/locations/detect-country', { headers: { 'cf-ipcountry': 'EG' } });
+  Object.defineProperty(frReq, 'cf', { value: { country: 'FR' } });
+  res = await handleGroupCRoute(frReq, envWith(db), new URL(frReq.url));
+  body = await res.json();
+  assert.equal(body.country, null);
+  const noCfReq = req('/api/locations/detect-country', { headers: { 'cf-ipcountry': 'EG' } });
+  res = await handleGroupCRoute(noCfReq, envWith(db), new URL(noCfReq.url));
+  assert.equal((await res.json()).country, null);
 });
 
 test('search: empty records + suggests, multi-location isolated, log dedupe + PII', async () => {

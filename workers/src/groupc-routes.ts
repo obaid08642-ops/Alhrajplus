@@ -83,6 +83,7 @@ import {
   type LocationRow,
 } from './groupc.mjs';
 import { listingQuality, QUALITY_TIP_AR } from './s20-seller.mjs';
+import { geoDetectBody } from './discovery.mjs';
 import { attentionReasons, profileCompleteness } from './seller-ops.mjs';
 
 interface UserRow {
@@ -2093,11 +2094,13 @@ async function locationLocate(request: Request, env: Env, url: URL): Promise<Res
 
 function locationDetectCountry(request: Request): Response {
   // Cloudflare cf.country only: no external IP lookup, no IP echo.
+  // Same body as /api/geo/detect-country (detected/raw_country/reason)
+  // so clients need exactly one detect contract; ip:null kept for
+  // legacy readers of this route.
   const cf = (request as unknown as { cf?: { country?: unknown } }).cf;
-  const raw = typeof cf?.country === 'string' ? cf.country.trim().toUpperCase() : '';
-  const country = raw && isSupportedCountry(raw) ? raw : null;
+  const raw = typeof cf?.country === 'string' ? cf.country : undefined;
   return json(
-    { country, source: country ? 'cloudflare_cf' : null, ip: null },
+    { ...geoDetectBody(raw), ip: null },
     200, { 'cache-control': 'private, no-store' },
   );
 }
@@ -2825,8 +2828,9 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
         ? mediaPublicUrl(env as unknown as Record<string, unknown>,
             r.poster_image_key, country)
         : null);
+    const pub = publicListing(r);
     items.push({
-      ...publicListing(r),
+      ...pub,
       category: cleanText(r.category_slug, 80) ? r.category_slug : null,
       city: cleanText(r.city_name, 200) ? r.city_name : null,
       videos: [videoUrl],
@@ -2839,6 +2843,7 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
         media_id: r.video_media_id, url: videoUrl,
         poster_url: posterUrl, duration_ms: r.video_duration_ms,
         max_duration_ms: maxDurationMs,
+        captions_url: pub.captions_url ?? null,
       },
     });
   }

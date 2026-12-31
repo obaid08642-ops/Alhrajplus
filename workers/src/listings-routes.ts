@@ -76,6 +76,7 @@ import {
 } from './media.mjs';
 import { firstResponseMinutes, responseTimeSummary } from './groupc.mjs';
 import { listingQuality, QUALITY_TIP_AR } from './s20-seller.mjs';
+import { applyCaptionsToAttrs } from './captions.mjs';
 import {
   diversify, haversineKm, scoreSimilarWithinTier, similarReasons,
 } from './recommendations.mjs';
@@ -4062,6 +4063,10 @@ async function createListing(request: Request, env: Env): Promise<Response> {
   const identifiers = await extractIdentifiers(
     body, isPlainObj(value.attrs) ? value.attrs : {}, {}, false);
   if (identifiers.error) return identifiers.error;
+  const captionsGate = applyCaptionsToAttrs(body, identifiers.attrs);
+  if (captionsGate.error) {
+    return errorJson(422, captionsGate.error, captionsGate.error);
+  }
   if (giveawayGate.giveaway) identifiers.attrs.price_mode = 'free';
   // S17: category attrs contract + platform-media-only, enforced
   // server-side before anything is stored.
@@ -4351,6 +4356,10 @@ async function editListing(
     await storedIdentifiers(actor.db, id, existing.country_code),
     true);
   if (identifiers.error) return identifiers.error;
+  const captionsGate = applyCaptionsToAttrs(body, identifiers.attrs);
+  if (captionsGate.error) {
+    return errorJson(422, captionsGate.error, captionsGate.error);
+  }
   // S17: attrs contract re-checked when the edit touches attrs or
   // category (a title-only edit of a legacy listing is not held
   // hostage to a schema that gained required fields since).
@@ -5901,7 +5910,15 @@ async function locationChildren(
       }
       if (score >= 0) scored.push({ row, score });
     }
+    // Same-name tiebreak by level: a city (adm2) is what most users
+    // mean, then district (adm3), then EG village (city), then the
+    // region (adm1) — otherwise sort_order buried the city under
+    // same-named districts in the one-box picker.
+    const levelRank = (level: unknown): number =>
+      level === 'adm2' ? 0 : level === 'adm3' ? 1
+        : level === 'city' || level === 'district' ? 2 : 3;
     scored.sort((a, b) => b.score - a.score ||
+      (levelRank(a.row.level) - levelRank(b.row.level)) ||
       (Number(a.row.sort_order ?? 0) - Number(b.row.sort_order ?? 0)) ||
       String(a.row.id).localeCompare(String(b.row.id)));
     matched = scored.map((x) => x.row);
@@ -5913,6 +5930,8 @@ async function locationChildren(
     parent_id: row.parent_id, level: row.level, slug: row.slug,
     name_ar: row.name_ar, name_en: row.name_en, lat: row.lat,
     lng: row.lng, sort_order: row.sort_order,
+    // Short labels for picker rows (city name, not governorate title).
+    name_short_ar: row.name_short_ar, name_short_en: row.name_short_en,
   }));
   const last = items[items.length - 1];
   const nextCursor = matched.length > limit && last
