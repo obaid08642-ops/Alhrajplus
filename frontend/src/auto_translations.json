@@ -4633,13 +4633,6 @@
     "bn": "অবস্থা",
     "fr": "État"
   },
-  "الحراج": {
-    "en": "Haraj",
-    "ur": "الحراج",
-    "hi": "हरज",
-    "bn": "হারাজ",
-    "fr": "Le marché"
-  },
   "الدمام": {
     "en": "Dammam",
     "ur": "دمام",
@@ -6459,13 +6452,6 @@
     "hi": "AI द्वारा छवि विश्लेषण विफल रहा।",
     "bn": "কৃত্রিম বুদ্ধিমত্তা দ্বারা ছবি বিশ্লেষণ ব্যর্থ হয়েছে।",
     "fr": "Échec de l'analyse d'image par l'intelligence artificielle."
-  },
-  "حراج, بيع, شراء, السعودية, الخليج": {
-    "en": "Haraj, sell, buy, Saudi Arabia, Gulf",
-    "ur": "حراج, فروخت, خرید, سعودی عرب, خلیج",
-    "hi": "हरज, बेचना, खरीदना, सऊदी अरब, खाड़ी",
-    "bn": "হারাগ, বিক্রি, কেনা, সৌদি আরব, উপসাগর",
-    "fr": "Haraj, vente, achat, Arabie Saoudite, Golfe"
   },
   "أكبر سوق رقمي للخليج العربي": {
     "en": "The largest digital marketplace for the Arabian Gulf",
