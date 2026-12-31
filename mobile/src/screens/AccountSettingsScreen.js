@@ -49,6 +49,10 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
     const user = auth.user && typeof auth.user === "object" ? auth.user : null;
     const { country: browseCountry, setCountry, moveAccountCountry } = useCountry();
     const aliveRef = useRef(true);
+    const pwNextRef = useRef(null);
+    const pwConfirmRef = useRef(null);
+    const emailCodeAutoRef = useRef("");
+    const confirmEmailRef = useRef(null);
     useEffect(() => () => { aliveRef.current = false; }, []);
 
     const [name, setName] = useState("");
@@ -181,6 +185,17 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [!!user]);
 
+    // A complete 6-digit code confirms itself, once per code.
+    // Declared before the guest early-return (hooks order).
+    useEffect(() => {
+        if (!emailCodeSent || busy) return;
+        if (!/^\d{6}$/.test(emailCode)) { emailCodeAutoRef.current = ""; return; }
+        if (emailCodeAutoRef.current === emailCode) return;
+        emailCodeAutoRef.current = emailCode;
+        confirmEmailRef.current?.();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [emailCode, emailCodeSent]);
+
     if (!user) {
         return (
             <View style={styles.guestWrap} testID="account-settings-guest">
@@ -266,6 +281,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
         await auth.refresh();
         await loadIdentities();
     }, t("تم تغيير البريد الإلكتروني."));
+    confirmEmailRef.current = confirmEmailChange;
 
     const hasPasswordIdentity = Array.isArray(identities) &&
         identities.some((i) => i && i.provider === "password");
@@ -555,6 +571,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                     maxLength={100} style={styles.input}
                     accessibilityLabel={t("الاسم الكامل")} placeholder={t("الاسم الكامل")}
                     testID="account-name-input"
+                    returnKeyType="done" onSubmitEditing={saveName}
                 />
                 <TouchableOpacity style={styles.btn} onPress={saveName} disabled={!!busy} testID="account-name-save" accessibilityRole="button">
                     <Text style={styles.btnText}>{busy === "name" ? "..." : t("حفظ الاسم")}</Text>
@@ -578,6 +595,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                     accessibilityLabel={t("البريد الإلكتروني الجديد")}
                     placeholder={t("البريد الإلكتروني الجديد")}
                     testID="account-new-email"
+                    returnKeyType="send" onSubmitEditing={sendEmailCode}
                 />
                 {!emailCodeSent ? (
                     <TouchableOpacity style={styles.btn} onPress={sendEmailCode} disabled={!!busy} testID="account-email-send-code" accessibilityRole="button">
@@ -593,6 +611,8 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")}
                             placeholder={t("رمز التحقق المرسل إلى بريدك")}
                             testID="account-email-code"
+                            autoFocus returnKeyType="go"
+                            onSubmitEditing={confirmEmailChange}
                         />
                         <TouchableOpacity style={styles.btn} onPress={confirmEmailChange} disabled={!!busy} testID="account-email-confirm" accessibilityRole="button">
                             <Text style={styles.btnText}>{t("تأكيد تغيير البريد")}</Text>
@@ -622,6 +642,8 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             accessibilityLabel={t("كلمة المرور الحالية")}
                             placeholder={t("كلمة المرور الحالية")}
                             testID="account-password-current"
+                            returnKeyType="next"
+                            onSubmitEditing={() => pwNextRef.current?.focus()}
                         />
                         <TextInput
                             value={pwNext}
@@ -631,6 +653,8 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             accessibilityLabel={t("كلمة المرور الجديدة")}
                             placeholder={t("كلمة المرور الجديدة")}
                             testID="account-password-new"
+                            ref={pwNextRef} returnKeyType="next"
+                            onSubmitEditing={() => pwConfirmRef.current?.focus()}
                         />
                         <TextInput
                             value={pwConfirm}
@@ -640,6 +664,8 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             accessibilityLabel={t("تأكيد كلمة المرور")}
                             placeholder={t("تأكيد كلمة المرور")}
                             testID="account-password-confirm"
+                            ref={pwConfirmRef} returnKeyType="go"
+                            onSubmitEditing={changePasswordInApp}
                         />
                         <TouchableOpacity style={styles.ghostBtn} onPress={changePasswordInApp} disabled={!!busy} testID="account-password-submit" accessibilityRole="button">
                             <Text style={styles.ghostText}>{t("تغيير كلمة المرور")}</Text>
@@ -680,6 +706,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             testID={`account-unlink-${identity.provider}`}
                             accessibilityRole="button"
                             accessibilityLabel={t("فك الارتباط")}
+                            style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
                         >
                             <Text style={[styles.dangerText, (identities || []).length <= 1 && styles.disabledText]}>
                                 {t("فك الارتباط")}
@@ -942,16 +969,16 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     input: {
         backgroundColor: palette.surfaceElevated, borderRadius: theme.radius.md,
         borderWidth: 1, borderColor: palette.border, paddingHorizontal: 14,
-        paddingVertical: 12, fontSize: 14, color: palette.text,
+        minHeight: 52, fontSize: 15, color: palette.text,
         marginBottom: 10, textAlign: "right",
     },
     btn: {
-        backgroundColor: palette.primary, paddingVertical: 13,
+        backgroundColor: palette.primary, minHeight: 52, justifyContent: "center",
         borderRadius: theme.radius.md, alignItems: "center", marginBottom: 8,
     },
     btnText: { color: palette.primaryFg, fontWeight: "700", fontSize: 14 },
     ghostBtn: {
-        borderWidth: 1, borderColor: palette.border, paddingVertical: 12,
+        borderWidth: 1, borderColor: palette.border, minHeight: 52, justifyContent: "center",
         borderRadius: theme.radius.md, alignItems: "center", marginBottom: 8,
     },
     ghostText: { color: palette.primary, fontWeight: "700", fontSize: 14 },

@@ -251,10 +251,11 @@ export default function AIAssistantScreen(props) {
             {/* History list / delete */}
             <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={closeHistory}>
                 <View style={styles.historyBg}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeHistory} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={[styles.historySheet, { backgroundColor: safeGet(palette,"surface") }]}>
                         <View style={styles.historyHead}>
                             <Text accessibilityRole="header" style={[styles.historyTitle, { color: safeGet(palette,"text") }]}>{t("سجل محادثات المساعد")}</Text>
-                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={closeHistory} hitSlop={12} testID="ai-history-close">
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={closeHistory} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} testID="ai-history-close">
                                 <X size={18} color={safeGet(palette,"textMuted")} />
                             </TouchableOpacity>
                         </View>
