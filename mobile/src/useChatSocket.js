@@ -6,6 +6,7 @@
  * BACKEND_URL by swapping the scheme: https → wss, http → ws.
  */
 import { useEffect, useRef, useState, useCallback } from "react";
+import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import api, { BACKEND_URL } from "./api";
@@ -30,6 +31,21 @@ async function readToken() {
     return AsyncStorage.getItem(TOKEN_KEY).catch(() => undefined);
 }
 
+// Access tokens expire while the 30-day refresh token stays valid.
+// REST recovers via the api.js 401 interceptor, but the socket used to
+// retry forever with the same expired token (permanent "reconnecting").
+// Decode exp locally; when expired/near expiry, one authenticated REST
+// call forces the interceptor refresh before we read the token again.
+function tokenExpiresSoon(token) {
+    try {
+        const part = String(token).split(".")[1];
+        if (!part || typeof atob !== "function") return false;
+        const json = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
+        const exp = JSON.parse(json)?.exp;
+        return typeof exp === "number" && exp * 1000 < Date.now() + 60000;
+    } catch (_) { return false; }
+}
+
 export function useChatSocket(conversationId) {
     // Workers ChatDO is per-conversation: no conversation_id = 400
     // and a socket that never delivers. Thread callers pass it.
@@ -45,6 +61,9 @@ export function useChatSocket(conversationId) {
     const aliveRef = useRef(true);
     const connectingRef = useRef(false);
     const [connected, setConnected] = useState(false);
+    const [reconnecting, setReconnecting] = useState(false);
+    const everConnectedRef = useRef(false);
+    const lastFrameAtRef = useRef(0);
 
     const dispatch = useCallback((event) => {
         // Server frames are untrusted: null/array/scalar frames and
@@ -66,8 +85,15 @@ export function useChatSocket(conversationId) {
         if (!aliveRef.current || connectingRef.current || !convoId) return;
         connectingRef.current = true;
         try {
-        const token = await readToken();
+        let token = await readToken();
         if (!aliveRef.current) return; // unmounted while reading token
+        if (typeof token === "string" && token && tokenExpiresSoon(token)) {
+            // Force the REST 401->refresh path, then re-read storage.
+            try { await api.get("/auth/me"); } catch (_) {}
+            if (!aliveRef.current) return;
+            token = await readToken();
+            if (!aliveRef.current) return;
+        }
         if (token === undefined) { scheduleRetry(); return; }
         // A malformed stored token (spaces/control/huge) is not a
         // credential; never put it in a socket URL.
@@ -84,6 +110,9 @@ export function useChatSocket(conversationId) {
         ws.onopen = () => {
             if (!isCurrent()) { try { ws.close(); } catch (_) {} return; }
             setConnected(true);
+            setReconnecting(false);
+            everConnectedRef.current = true;
+            lastFrameAtRef.current = Date.now();
             reconnect.current = 0;
             // Flush only control events that are safe to replay after a
             // reconnect. Message bodies are persisted through REST with a
@@ -97,17 +126,27 @@ export function useChatSocket(conversationId) {
             });
             if (pingTimer.current) clearInterval(pingTimer.current);
             pingTimer.current = setInterval(() => {
+                // Half-open socket (network switch, NAT drop): pings go
+                // nowhere and no close event ever fires, so the UI sat
+                // "connected" forever. The DO acks every ping; >70s
+                // without any frame means dead — close to trigger retry.
+                if (Date.now() - lastFrameAtRef.current > 70000) {
+                    try { ws.close(); } catch (_) {}
+                    return;
+                }
                 if (ws.readyState === 1) { try { ws.send(JSON.stringify({ type: "ping" })); } catch (_) {} }
             }, 25000);
         };
         ws.onmessage = (e) => {
             if (!isCurrent() || typeof e?.data !== "string" || e.data.length > 262144) return;
+            lastFrameAtRef.current = Date.now();
             try { dispatch(JSON.parse(e.data)); } catch (_) {}
         };
         ws.onclose = () => {
             if (!isCurrent()) return; // stale socket: live one unaffected
             wsRef.current = null;
             setConnected(false);
+            if (everConnectedRef.current) setReconnecting(true);
             if (pingTimer.current) { clearInterval(pingTimer.current); pingTimer.current = null; }
             scheduleRetry();
         };
@@ -118,13 +157,29 @@ export function useChatSocket(conversationId) {
 
     const scheduleRetry = useCallback(() => {
         if (!aliveRef.current || retryTimer.current) return;
-        const a = Math.min(reconnect.current + 1, 6);
-        reconnect.current = a;
+        // Bounded: a dead session / blocked upgrade must not retry
+        // forever; REST polling covers the thread meanwhile.
+        if (reconnect.current >= 10) { setReconnecting(false); return; }
+        reconnect.current += 1;
+        const a = Math.min(reconnect.current, 6);
         retryTimer.current = setTimeout(() => { retryTimer.current = null; connect(); }, Math.min(1000 * 2 ** a, 30000));
+    }, [connect]);
+
+    // Returning to foreground: reconnect NOW instead of waiting out a
+    // backoff timer scheduled while backgrounded (timers throttle).
+    useEffect(() => {
+        const sub = AppState.addEventListener("change", (state) => {
+            if (state !== "active" || !aliveRef.current || wsRef.current) return;
+            if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+            reconnect.current = 0;
+            connect();
+        });
+        return () => { try { sub.remove(); } catch (_) {} };
     }, [connect]);
 
     useEffect(() => {
         aliveRef.current = true;
+        reconnect.current = 0;
         connect();
         return () => {
             aliveRef.current = false;
@@ -205,5 +260,5 @@ export function useChatSocket(conversationId) {
         };
     }, []);
 
-    return { send, connected, subscribe };
+    return { send, connected, reconnecting, subscribe };
 }

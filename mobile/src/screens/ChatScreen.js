@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useCallback, useMemo, useLayoutEffect } fr
 import { showFeedback } from "../feedbackStore";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useI18n } from "../I18nContext";
-import { View, Text, FlatList, TextInput, TouchableOpacity, Image, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated, Share } from "react-native";
+import { View, Text, FlatList, TextInput, TouchableOpacity, Pressable, Image, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated, Share, I18nManager } from "react-native";
+import StandaloneFloatingTabBar from "../components/StandaloneFloatingTabBar";
 
 // FlatList perf defaults — defined once at module scope (same values as
 // MoreScreens/OtherScreens FLAT_PERF).
@@ -30,7 +31,7 @@ import { randomUUID } from "expo-crypto";
 import AudioModuleDefault from "expo-audio/build/AudioModule";
 import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from "expo-audio";
 const AudioRecorder = AudioModuleDefault?.AudioRecorder;
-import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, Video, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag, Star, Pencil, Pin, BellOff, Archive, FileText } from "lucide-react-native";
+import { Send, Camera, MapPin, Mic, Search, ChevronLeft, ChevronRight, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, Video, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag, Star, Pencil, Pin, BellOff, Archive, FileText } from "lucide-react-native";
 import api, { formatApiError, BACKEND_URL } from "../api";
 import {
   CHAT_TEXT_MAX, normalizeConversations, openConversationBody,
@@ -281,6 +282,17 @@ const s = makeStyles(palette);
   
   const route = recOf(useRoute());
   const nav = recOf(useNavigation());
+  // Mounted twice: ChatTab (bottom bar present) and stack "Chat"
+  // (headerShown:false, no bottom bar). The stack list view used to
+  // offer NO back button and NO bottom bar — after closing a thread
+  // the user was trapped. Stack mode gets both below.
+  const isStackChat = textOf(route.name, 80) === "Chat";
+  const goBackOrHome = () => {
+    try {
+      if (typeof nav.canGoBack === "function" && nav.canGoBack()) nav.goBack();
+      else if (typeof nav.reset === "function") nav.reset({ index: 0, routes: [{ name: "Main", params: { screen: "ChatTab" } }] });
+    } catch (_) {}
+  };
     const user = recOf(useAuth()).user || null;
   const chatSocket = useChatSocket();
   const insets = insetsOf(useSafeAreaInsets());
@@ -407,7 +419,14 @@ const s = makeStyles(palette);
       { text: t("إلغاء"), style: "cancel" },
     ]);
   };
-  const onConvosFocus = useCallback(() => { loadConvos(); }, [loadConvos]);
+  const onConvosFocus = useCallback(() => {
+    loadConvos();
+    // Inbox socket cannot connect (per-conversation DO), so poll
+    // while focused — web parity — instead of a stale/error list
+    // that only a manual retry could heal.
+    const timer = setInterval(loadConvos, 8000);
+    return () => clearInterval(timer);
+  }, [loadConvos]);
   useFocusEffect(onConvosFocus);
 
   // Keep the inbox live while it is open. The payload is normalized for both
@@ -466,7 +485,8 @@ const s = makeStyles(palette);
             listingId: initialListing?.id || recOf(recOf(route).params).listing_id,
           }));
         const opened = parseOpenConversation(data);
-        if (opened) {
+        if (!opened) throw new Error("open_conversation_failed");
+        {
           setActiveConvoId(opened.conversation_id);
           if (opened.other_name) {
             setActiveOther(prev => prev && prev.id === initialTo
@@ -474,7 +494,13 @@ const s = makeStyles(palette);
               : prev);
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Was swallowed: activeOther stayed set with no convo id, so
+        // the list rendered with the tab bar hidden and no back —
+        // a dead screen. Surface the error and restore the list.
+        showFeedback(t("خطأ"), t("تعذر فتح المحادثة"));
+        setActiveOther(prev => (prev && prev.id === initialTo ? null : prev));
+      }
     })();
     // 2) Enrich profile in the background. If it fails, the seed values stay.
     (async () => {
@@ -502,8 +528,12 @@ const s = makeStyles(palette);
         const { data } = await api.post("/chat/conversations",
           openConversationBody({ receiverId: other.id }));
         const opened = parseOpenConversation(data);
-        if (opened) setActiveConvoId(opened.conversation_id);
-      } catch (_) {}
+        if (!opened) throw new Error("open_conversation_failed");
+        setActiveConvoId(opened.conversation_id);
+      } catch (_) {
+        showFeedback(t("خطأ"), t("تعذر فتح المحادثة"));
+        setActiveOther(prev => (prev && prev.id === other.id ? null : prev));
+      }
     })();
   };
   const closeThread = () => {
@@ -523,7 +553,14 @@ const s = makeStyles(palette);
   // before useCallback/useEffect/useMemo were called, causing the dreaded
   // "rendered fewer hooks than expected" red-screen error on logout.
   if (!user) {
-    return <View style={s.guestWrap} testID="chat-guest">
+    return <View style={{ flex: 1, backgroundColor: palette.bg }}>
+            {isStackChat ? <View style={[s.listHeader, { paddingTop: insets.top + 2 }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={goBackOrHome} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-list-back">
+                    {I18nManager.isRTL ? <ChevronRight size={24} color={palette.text} /> : <ChevronLeft size={24} color={palette.text} />}
+                </Pressable>
+                <Text style={s.listTitle}>{t("الرسائل")}</Text>
+            </View> : null}
+            <View style={s.guestWrap} testID="chat-guest">
                 <View style={s.guestIcon}>
                     <Send size={32} color={palette.primary} />
                 </View>
@@ -532,7 +569,9 @@ const s = makeStyles(palette);
                 <TouchableOpacity onPress={() => { const ctx = { listingId: initialListing?.id || recOf(recOf(route).params).listing_id, sellerId: initialTo }; const gate = guestGate("contact", user, ctx); if (gate.requiresAuth) { const pending = createPendingAction("contact", ctx); if (pending) AsyncStorage.setItem("hp_pending_guest_action", JSON.stringify(pending)).catch(() => {}); } goNav(nav, "Login", { returnTo: "Chat", returnParams: { to: initialTo, listing_id: ctx.listingId } }); }} style={s.guestBtn} testID="chat-guest-login-btn" accessibilityRole="button">
                     <Text style={s.guestBtnText}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
-            </View>;
+            </View>
+            {isStackChat ? <StandaloneFloatingTabBar activeKey="ChatTab" /> : null}
+        </View>;
   }
   if (activeConvoId && activeOther) {
     return <ChatThread convoId={activeConvoId} other={activeOther} listing={activeListing} socket={chatSocket} incomingCallId={initialIncomingCallId} incomingCallerName={initialIncomingCallerName} incomingVideo={initialIncomingVideo} autoAcceptCall={initialAutoAccept} onBack={closeThread}
@@ -547,14 +586,17 @@ const s = makeStyles(palette);
             <View style={[s.listHeader, {
       paddingTop: insets.top + 2
     }]}>
+                {isStackChat ? <Pressable accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={goBackOrHome} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-list-back">
+                    {I18nManager.isRTL ? <ChevronRight size={24} color={palette.text} /> : <ChevronLeft size={24} color={palette.text} />}
+                </Pressable> : null}
                 <Text style={s.listTitle}>{t("الرسائل")}</Text>
-                <TouchableOpacity onPress={toggleStarred} style={{ padding: 8, minHeight: 44, justifyContent: "center" }} hitSlop={8} testID="chat-starred-toggle" accessibilityLabel={t("الرسائل المميزة")} accessibilityRole="button">
+                <Pressable onPress={toggleStarred} style={{ padding: 8, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-starred-toggle" accessibilityLabel={t("الرسائل المميزة")} accessibilityRole="button">
                     <Star size={20} color={starred !== null ? palette.primary : palette.textMuted} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setShowArchived(v => !v)} style={{ padding: 8 }} hitSlop={8} testID="chat-archived-toggle" accessibilityLabel={t("المؤرشفة")} accessibilityRole="button">
+                </Pressable>
+                <TouchableOpacity onPress={() => setShowArchived(v => !v)} style={{ padding: 8, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-archived-toggle" accessibilityLabel={t("المؤرشفة")} accessibilityRole="button">
                     <Archive size={20} color={showArchived ? palette.primary : palette.textMuted} />
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => goNav(nav, "CallHistory")} style={{ padding: 8 }} hitSlop={8} testID="chat-call-history-btn" accessibilityLabel={t("سجل المكالمات الصوتية")} accessibilityRole="button">
+                <TouchableOpacity onPress={() => goNav(nav, "CallHistory")} style={{ padding: 8, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-call-history-btn" accessibilityLabel={t("سجل المكالمات الصوتية")} accessibilityRole="button">
                     <Phone size={20} color={palette.primary} />
                 </TouchableOpacity>
                 <View style={s.searchPillBtn}>
@@ -584,6 +626,7 @@ const s = makeStyles(palette);
       avatar: item.other_avatar,
       verified: item.other_verified
     }, item.id)} />} ItemSeparatorComponent={() => <View style={s.sep} />} />}
+            {isStackChat ? <StandaloneFloatingTabBar activeKey="ChatTab" /> : null}
         </View>;
 }
 
@@ -664,7 +707,7 @@ const s = makeStyles(palette);
   // Per-conversation socket (Workers ChatDO rejects a global one);
   // the parent list socket stays unconnected and polling covers it.
   const threadSocket = useChatSocket(convoId);
-  const socketRec = recOf(threadSocket); const wsSend = fnOf(socketRec.send); const subscribe = fnOf(socketRec.subscribe); const connected = socketRec.connected === true;
+  const socketRec = recOf(threadSocket); const wsSend = fnOf(socketRec.send); const subscribe = fnOf(socketRec.subscribe); const connected = socketRec.connected === true; const reconnecting = socketRec.reconnecting === true;
   const [messages, setMessages] = useState([]);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -1710,9 +1753,9 @@ const s = makeStyles(palette);
       paddingTop: insets.top + 2
     }]}>
                 <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primary }]} />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={onBack} style={s.headBtn} hitSlop={8}>
-                    <ChevronLeft size={24} color={palette.onPrimary} />
-                </TouchableOpacity>
+                <Pressable accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={onBack} style={s.headBtn} hitSlop={8} testID="chat-thread-back">
+                    {I18nManager.isRTL ? <ChevronRight size={24} color={palette.onPrimary} /> : <ChevronLeft size={24} color={palette.onPrimary} />}
+                </Pressable>
                 <View style={s.threadAvatar}>
                     {other.avatar ? <Image source={{
           uri: thumbUrl(other.avatar, 200)
@@ -1802,6 +1845,11 @@ const s = makeStyles(palette);
                     <MoreVertical size={20} color={palette.onPrimary} />
                 </TouchableOpacity>
             </View>
+
+            {reconnecting ? <View testID="chat-reconnecting" accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 6, backgroundColor: palette.warningBg }}>
+                <ActivityIndicator size="small" color={palette.warning} />
+                <Text style={{ color: palette.warning, fontSize: 13, fontWeight: "700" }}>{t("جارٍ إعادة الاتصال")}</Text>
+            </View> : null}
 
             {/* Listing context pill */}
             {listing && <TouchableOpacity onPress={() => listing.id && goNav(nav, "ListingDetail", {
@@ -2796,6 +2844,10 @@ const makeStyles = (palette) => StyleSheet.create({
     gap: 4
   },
   headBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
     padding: 6
   },
   threadAvatar: {

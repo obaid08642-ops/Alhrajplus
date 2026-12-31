@@ -2,9 +2,9 @@
 // Mirrors web /app/frontend/src/pages/SearchPage.js + filter bar from listings.
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { showFeedback } from "../feedbackStore";
-import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, KeyboardAvoidingView, Platform, I18nManager } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Search, X, ChevronLeft, SlidersHorizontal, Check, MapPin, Bookmark, LayoutGrid, List } from "lucide-react-native";
+import { Search, X, ChevronLeft, ChevronRight, SlidersHorizontal, Check, MapPin, Bookmark, LayoutGrid, List } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { EmptyState, ErrorState, ListingCardSkeleton } from "../components/ui";
 import api from "../api";
@@ -535,7 +535,7 @@ export default function SearchScreen({
             <View style={[s.header, {
       paddingTop: insets.top + 2
     }]}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={() => { try { navigation?.goBack?.(); } catch {} }} style={s.headBtn}><ChevronLeft size={24} color={palette.text} /></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} testID="search-back" onPress={() => { try { if (navigation?.canGoBack?.()) navigation.goBack(); else navigation?.reset?.({ index: 0, routes: [{ name: "Main" }] }); } catch {} }} style={s.headBtn}>{I18nManager.isRTL ? <ChevronRight size={24} color={palette.text} /> : <ChevronLeft size={24} color={palette.text} />}</TouchableOpacity>
                 <View style={s.searchPill}>
                     <Search size={15} color={palette.textMuted} />
                     <TextInput value={q} maxLength={200} accessibilityLabel={t("ابحث عن أي شيء...")} onChangeText={v => {

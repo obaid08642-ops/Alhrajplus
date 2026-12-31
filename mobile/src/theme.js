@@ -146,6 +146,22 @@ export const space = (n) => {
 export const PAGE_MARGIN = 14;
 export const TOUCH_MIN = 44;
 
+// Type/icon/state scales (proactive design audit 2026-12-31).
+// Screens hand-roll fontSize (12 x202, 14 x115, 16 x49 off the
+// 11/13/15/19/24 brief scale) and icon sizes (23 distinct values);
+// these named steps are the migration target and the guard in
+// tools/check_design_consistency.py ratchets the off-scale counts
+// so they can only shrink. Values mirror web index.css tokens.
+export const typeScale = { label: 11, small: 13, body: 15, h2: 19, h1: 24 };
+export const iconSize = { sm: 16, md: 20, lg: 24, xl: 28 };
+export const ICON_STROKE = 1.8;
+export const state = {
+    disabledOpacity: 0.55,
+    pressedOpacity: 0.88,
+    pressedScale: 0.985,
+};
+export const borderWidth = { hairline: 1, strong: 2 };
+
 // System fonts (owner decision 2026-12-31): identity ttf binaries
 // never reached the repo, so no fontFamily is named at all —
 // undefined means the platform system font (SF Arabic on iOS,
@@ -224,6 +240,10 @@ export const theme = {
         borderDark: darkColors.border,
     },
     radius,
+    typeScale,
+    iconSize,
+    state,
+    borderWidth,
     font,
     space,
     spacing: space,
@@ -242,6 +262,10 @@ function deepFreeze(value) {
 deepFreeze(colors);
 deepFreeze(darkColors);
 deepFreeze(radius);
+deepFreeze(typeScale);
+deepFreeze(iconSize);
+deepFreeze(state);
+deepFreeze(borderWidth);
 deepFreeze(space);
 deepFreeze(font);
 deepFreeze(shadow);

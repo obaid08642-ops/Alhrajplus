@@ -217,8 +217,8 @@ function AuthHeader(props) {
   const [open, setOpen] = useState(false);
   const navRef = useRef(0);
   const LANG_LABELS = {
-    auto: "تلقائي حسب الجهاز", ar: "العربية 🇸🇦", en: "English 🇬🇧", hi: "हिन्दी 🇮🇳",
-    ur: "اردو 🇵🇰", bn: "বাংলা 🇧🇩", fr: "Français 🇫🇷"
+    auto: "تلقائي حسب الجهاز", ar: "العربية", en: "English", hi: "हिन्दी",
+    ur: "اردو", bn: "বাংলা", fr: "Français"
   }; // i18n-data: language names shown in their own language
   const lang = Object.prototype.hasOwnProperty.call(LANG_LABELS, langRaw) ? langRaw : "auto";
   const supportedRaw = field(i18n, "supported");
