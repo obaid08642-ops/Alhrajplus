@@ -460,7 +460,6 @@
   {
    "path": "/api/admin/fraud/link-reviews",
    "methods": [
-    "'GET'",
     "GET"
    ],
    "item": "U-014",
@@ -919,7 +918,6 @@
   {
    "path": "/api/admin/overview",
    "methods": [
-    "'GET'",
     "GET"
    ],
    "item": "U-014",
@@ -998,7 +996,6 @@
   {
    "path": "/api/admin/reports/market-gap",
    "methods": [
-    "'GET'",
     "GET"
    ],
    "item": "U-014",
