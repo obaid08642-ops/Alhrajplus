@@ -143,13 +143,13 @@ export default function NotificationsPanel() {
         setBusy(true); setMsg("");
         try {
             const r = safePushResult(await subscribeWebPush());
-            if (r.ok) setMsg(tr("✅ تم تفعيل الإشعارات على هذا المتصفح"));
-            else if (r.reason === "denied") setMsg(tr("❌ تم رفض الإذن — فعّلها من إعدادات المتصفح"));
-            else if (r.reason === "unsupported") setMsg(tr("❌ المتصفح لا يدعم Web Push"));
-            else setMsg(tr("❌ تعذّر التفعيل: ") + safeReason(r.reason));
+            if (r.ok) setMsg(tr("تم تفعيل الإشعارات على هذا المتصفح"));
+            else if (r.reason === "denied") setMsg(tr("تم رفض الإذن — فعّلها من إعدادات المتصفح"));
+            else if (r.reason === "unsupported") setMsg(tr("المتصفح لا يدعم Web Push"));
+            else setMsg(tr("تعذّر التفعيل:") + safeReason(r.reason));
             await refreshStatus();
         } catch (err) {
-            setMsg(tr("❌ تعذّر التفعيل: ") + safeReason(err?.message));
+            setMsg(tr("تعذّر التفعيل:") + safeReason(err?.message));
         } finally {
             busyRef.current = false;
             if (mountedRef.current) setBusy(false);
@@ -178,9 +178,9 @@ export default function NotificationsPanel() {
         setBusy(true); setMsg("");
         try {
             const r = safePushResult(await sendTestPush());
-            setMsg(r.ok ? tr("📤 تم إرسال إشعار تجريبي — تحقق خلال ثوانٍ") : tr("❌ تعذّر الإرسال: ") + safeReason(r.reason));
+            setMsg(r.ok ? tr("تم إرسال إشعار تجريبي — تحقق خلال ثوانٍ") : tr("تعذّر الإرسال:") + safeReason(r.reason));
         } catch (err) {
-            setMsg(tr("❌ تعذّر الإرسال: ") + safeReason(err?.message));
+            setMsg(tr("تعذّر الإرسال:") + safeReason(err?.message));
         } finally {
             busyRef.current = false;
             if (mountedRef.current) setBusy(false);

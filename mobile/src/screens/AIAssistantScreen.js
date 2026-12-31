@@ -1,6 +1,7 @@
 // AIAssistantScreen — mirrors web /app/frontend/src/components/AIAssistantWidget.js (as full screen)
 import { useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Modal, ScrollView, Alert } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Modal, ScrollView } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Send, Bot, Sparkles, RotateCcw, History, Trash2, X } from "lucide-react-native";
 import api from "../api";
@@ -18,7 +19,7 @@ const callApi=(fn)=>{try{return Promise.resolve(fn());}catch(e){return Promise.r
 const clampNum=(v,min,max,fb)=>{const n=typeof v==="number"?v:(typeof v==="string"&&v.length<=40&&/^-?\d+(\.\d+)?$/.test(v.trim())?Number(v.trim()):NaN);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fb;};
 const detailText=(e,fb)=>{const d=str(safeGet(safeGet(safeGet(e,"response"),"data"),"detail"),300);return d||fb;};
 const safeT=(ctx)=>{const raw=safeGet(asObj(ctx),"t");return typeof raw==="function"?(k)=>{if(typeof k!=="string"||k.length>500)return "";const v=tryCall(()=>raw(k),k);return typeof v==="string"&&v.trim()&&str(v,500)===v.slice(0,500)?v.slice(0,500):k;}:(k)=>typeof k==="string"&&k.length<=500?k:"";};
-const safeAlert=(...a)=>{tryCall(()=>Alert.alert(...a),undefined);};
+const safeAlert=(...a)=>{tryCall(()=>showFeedback(...a),undefined);};
 const safeNav=(nav,route,params)=>{tryCall(()=>{const fn=safeGet(asObj(nav),"navigate");if(typeof fn==="function"){const r=fn.call(nav,route,params);try{if(r&&typeof r.catch==="function")r.catch(()=>{});}catch(_){}}},undefined);};
 
 const safeColors=tryCall(()=>({...asObj(colors)}),{});

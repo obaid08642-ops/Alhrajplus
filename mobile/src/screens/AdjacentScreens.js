@@ -4,9 +4,10 @@
 // gated history, vacation mode, barter browse/matches. No
 // payments: agreements recorded here, money stays offline.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet,
-    ActivityIndicator, RefreshControl, Alert, TextInput,
+    ActivityIndicator, RefreshControl, TextInput,
 } from "react-native";
 import { Camera, Palmtree, Square, SquareCheck } from "lucide-react-native";
 import api, { formatApiError } from "../api";
@@ -256,10 +257,10 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
         try {
             await run();
             if (!aliveRef.current) return;
-            Alert.alert(t("تم التحديث"));
+            showFeedback(t("تم التحديث"));
             await load();
         } catch (e) {
-            if (aliveRef.current) Alert.alert(errorTextOf(e, t("تعذر التحديث")));
+            if (aliveRef.current) showFeedback(errorTextOf(e, t("تعذر التحديث")));
         } finally {
             busyRef.current.delete(safeId);
             if (aliveRef.current) setBusyId("");
@@ -270,7 +271,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
         if (busyRef.current.has("vacation")) return;
         const days = Math.floor(finiteOf(vacDays, 0));
         if (!days || days < 1 || days > 365) {
-            Alert.alert(t("أدخل عدد أيام صحيحًا"));
+            showFeedback(t("أدخل عدد أيام صحيحًا"));
             return;
         }
         busyRef.current.add("vacation");
@@ -284,9 +285,9 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
             });
             if (!aliveRef.current) return;
             setVacation(recordOrNull(field(res, "data")));
-            Alert.alert(t("فُعّل وضع الإجازة"));
+            showFeedback(t("فُعّل وضع الإجازة"));
         } catch (e) {
-            if (aliveRef.current) Alert.alert(errorTextOf(e, t("تعذر تفعيل وضع الإجازة")));
+            if (aliveRef.current) showFeedback(errorTextOf(e, t("تعذر تفعيل وضع الإجازة")));
         } finally {
             busyRef.current.delete("vacation");
             if (aliveRef.current) setBusyId("");
@@ -301,9 +302,9 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
             const res = await api.delete("/users/me/vacation");
             if (!aliveRef.current) return;
             setVacation(recordOrNull(field(res, "data")));
-            Alert.alert(t("انتهى وضع الإجازة وعادت إعلاناتك"));
+            showFeedback(t("انتهى وضع الإجازة وعادت إعلاناتك"));
         } catch (e) {
-            if (aliveRef.current) Alert.alert(errorTextOf(e, t("تعذر إنهاء وضع الإجازة")));
+            if (aliveRef.current) showFeedback(errorTextOf(e, t("تعذر إنهاء وضع الإجازة")));
         } finally {
             busyRef.current.delete("vacation");
             if (aliveRef.current) setBusyId("");
@@ -313,7 +314,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
     const loadMatches = async () => { // double-tap matches guard
         if (busyRef.current.has("matches")) return;
         if (!textOf(haveCat, 64) || !textOf(wantCat, 64)) {
-            Alert.alert(t("اختر فئتي عندي وأريد بدلًا"));
+            showFeedback(t("اختر فئتي عندي وأريد بدلًا"));
             return;
         }
         busyRef.current.add("matches");
@@ -329,7 +330,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
             }
         } catch (e) {
             if (!aliveRef.current || seqRef.current !== seq) return;
-            Alert.alert(errorTextOf(e, t("تعذر جلب المطابقات")));
+            showFeedback(errorTextOf(e, t("تعذر جلب المطابقات")));
             setMatchItems([]);
         } finally {
             busyRef.current.delete("matches");
@@ -340,7 +341,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
     const loadHistory = async () => { // double-tap history guard
         if (busyRef.current.has("history")) return;
         if (!textOf(historyCat, 64)) {
-            Alert.alert(t("اختر الفئة"));
+            showFeedback(t("اختر الفئة"));
             return;
         }
         busyRef.current.add("history");
@@ -355,7 +356,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
             }
         } catch (e) {
             if (!aliveRef.current || seqRef.current !== seq) return;
-            Alert.alert(errorTextOf(e, t("تعذر جلب سجل الأسعار")));
+            showFeedback(errorTextOf(e, t("تعذر جلب سجل الأسعار")));
             setHistory(null);
         } finally {
             busyRef.current.delete("history");
@@ -371,7 +372,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
             .filter((u) => /^https:\/\/[^\s]{1,2048}$/.test(u)) // empty/non-https url: no send
             .slice(0, 10);
         if (!urls.length) {
-            Alert.alert(t("روابط صور الحالة (رابط في كل سطر)"));
+            showFeedback(t("روابط صور الحالة (رابط في كل سطر)"));
             return;
         }
         act(itemId, () => api.post(

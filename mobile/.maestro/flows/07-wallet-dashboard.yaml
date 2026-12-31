@@ -11,7 +11,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "coins-balance-card"
 - scroll
-- takeScreenshot: wallet
+- takeScreenshot: coins
 - openLink: shaary://seller-dashboard
 - extendedWaitUntil:
     visible:

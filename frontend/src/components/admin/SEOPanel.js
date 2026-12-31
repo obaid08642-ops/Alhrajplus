@@ -39,7 +39,7 @@ export default function SEOPanel() {
         try {
             await api.post("/admin/seo", normSeo(seo));
             dirtyRef.current = false;
-            toast.success(tr("✅ تم حفظ إعدادات SEO"));
+            toast.success(tr("تم حفظ إعدادات SEO"));
         } catch (_) { toast.error(tr("فشل الحفظ")); } finally { busyRef.current = false; setBusy(false); }
     };
     if (!seo) return loadError

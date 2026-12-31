@@ -4,6 +4,7 @@ ControlsPanel.js reads/writes {"value": {...}} per key; SiteBanner.js
 reads GET /site/banner and renders nothing on {}. These routes were
 missing entirely (site_controls.py was never imported by server.py).
 """
+from conftest import all_routes
 import asyncio
 
 import pytest
@@ -109,7 +110,7 @@ def test_public_banner_serves_sanitized_payload(fake_db):
 
 def test_routes_registered_with_admin_dependency():
     by_path = {}
-    for route in server.app.routes:
+    for route in all_routes(server.app):
         path = getattr(route, "path", "")
         if path in ("/api/admin/controls/{key}", "/api/site/banner"):
             deps = [d.call for d in route.dependant.dependencies]

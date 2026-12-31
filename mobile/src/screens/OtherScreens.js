@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { View, Text, FlatList, StyleSheet, SafeAreaView, TouchableOpacity, ActivityIndicator, RefreshControl, Alert } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, FlatList, StyleSheet, SafeAreaView, TouchableOpacity, ActivityIndicator, RefreshControl } from "react-native";
 import { Flame, Bell, Trash2 } from "lucide-react-native";
 import api from "../api";
 import { theme } from "../theme";
@@ -140,7 +141,7 @@ export function WatchlistScreen({ navigation }) {
     busyRef.current = id; setBusy(id);
     try { await api.delete(`/watches/${encodeURIComponent(id)}`);
       setItems(rows => rows.filter(row => safeIdOf(row?.listing_id ?? row?.listing?.id) !== id)); }
-    catch (_) { try { Alert.alert(t("خطأ"), t("تعذر تنفيذ الطلب.")); } catch (_) {} }
+    catch (_) { try { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); } catch (_) {} }
     finally { busyRef.current = ""; setBusy(""); }
   };
   if (!user) return (<View testID="watchlist-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
@@ -207,7 +208,7 @@ export function MyListingsScreen({
     if (!itemId || busyRef.current || !["confirm-availability", "renew", "archive", "restore", "copy"].includes(kind)) return;
     busyRef.current = itemId; setBusyId(itemId);
     try { await api.post(`/listings/${encodeURIComponent(itemId)}/${kind}`, {}); await load(false); }
-    catch (e) { try { Alert.alert(t("خطأ"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail.slice(0, 300) : t("تعذر تنفيذ الطلب.")); } catch (_) {} }
+    catch (e) { try { showFeedback(t("خطأ"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail.slice(0, 300) : t("تعذر تنفيذ الطلب.")); } catch (_) {} }
     finally { busyRef.current = ""; setBusyId(""); }
   }, [load, t]);
   const renderItem = useCallback(({

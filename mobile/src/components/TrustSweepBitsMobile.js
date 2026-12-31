@@ -4,9 +4,10 @@
 // levels, owner possession challenge + offer-to-interested, and
 // the post-form minimum-offer field. No payments anywhere.
 import { useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
     View, Text, TextInput, TouchableOpacity, StyleSheet, Modal,
-    ScrollView, ActivityIndicator, Alert, Image,
+    ScrollView, ActivityIndicator, Image,
 } from "react-native";
 import {
     BadgeCheck, Camera, Tag, ShieldCheck, X,
@@ -248,24 +249,24 @@ export function PossessionActionMobile({ listing }) { const { palette } = useThe
                 `/listings/${encId(listingId)}/possession-challenge`, {});
             setChallenge(recOf(data));
         } catch (e) {
-            Alert.alert(formatApiError(detailOf(e))
+            showFeedback(formatApiError(detailOf(e))
                 || t("تعذر بدء التحدي"));
         } finally { setBusy(false); }
     };
     const complete = async () => {
         if (busy || !tapGuard("trust-possession-complete")) return; // double-tap guard
         if (!urlOf(photoUrl)) {
-            Alert.alert(t("رابط الصورة غير صالح")); return;
+            showFeedback(t("رابط الصورة غير صالح")); return;
         }
         setBusy(true);
         try {
             await api.post(
                 `/listings/${encId(listingId)}/possession-challenge/complete`,
                 { code: textOf(recOf(challenge).code, 64), photo_url: urlOf(photoUrl) });
-            Alert.alert(t("ظهرت شارة الحيازة الحديثة على إعلانك"));
+            showFeedback(t("ظهرت شارة الحيازة الحديثة على إعلانك"));
             setOpen(false);
         } catch (e) {
-            Alert.alert(formatApiError(detailOf(e))
+            showFeedback(formatApiError(detailOf(e))
                 || t("تعذر إكمال التحدي"));
         } finally { setBusy(false); }
     };
@@ -327,11 +328,11 @@ export function OfferToInterestedActionMobile({ listing }) { const { palette } =
                     discount_percent: Math.round(clampOf(percent, 1, 90)),
                     message: textOf(message, 500),
                 });
-            Alert.alert(
+            showFeedback(
                 `${t("أُرسل العرض إلى المهتمين")}: ${countOf(recOf(data).sent)}`);
             setOpen(false);
         } catch (e) {
-            Alert.alert(formatApiError(detailOf(e))
+            showFeedback(formatApiError(detailOf(e))
                 || t("تعذر إرسال العرض"));
         } finally { setBusy(false); }
     };

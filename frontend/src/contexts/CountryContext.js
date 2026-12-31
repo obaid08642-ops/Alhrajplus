@@ -85,6 +85,60 @@ function isSupportedCountry(code) {
     return COUNTRIES.some((item) => item.code === code);
 }
 const SEEN_PICKER_KEY = "hp_country_picker_seen";
+// Combined geo-revalidation + country-auto semantics, one marker set:
+// - Manual choice (hp_country_manual=1, written with source "explicit")
+//   always wins; detection never moves it. A signup/profile choice
+//   stored as source "profile" WITHOUT the auto marker is likewise
+//   sticky (it was chosen, not detected).
+// - Every auto result (IP/device/profile-seed/stored/default) is stored
+//   with hp_country_auto=1 and its source, and is REVALIDATED on every
+//   app start, so travel, a VPN first visit, or a failed first
+//   detection that fell back to SA never pins the wrong country.
+// - Legacy values (no markers at all) are indistinguishable from an old
+//   auto-detection, so they revalidate too; if detection fails they are
+//   kept via the "stored" fallback below, never lost.
+// Resolution order: manual > IP > device locale > profile > stored > SA,
+// accepting only the strict 7 supported countries at every step.
+const SOURCE_KEY = "hp_country_source";
+const MANUAL_KEY = "hp_country_manual";
+const AUTO_KEY = "hp_country_auto";
+const STICKY_SOURCES = new Set(["explicit", "profile"]);
+function storedSource() {
+    try {
+        const raw = localStorage.getItem(SOURCE_KEY);
+        return typeof raw === "string" ? raw : "";
+    } catch (_) { return ""; }
+}
+function isManualChoice() {
+    try {
+        if (localStorage.getItem(MANUAL_KEY) === "1") return true;
+        return STICKY_SOURCES.has(storedSource())
+            && localStorage.getItem(AUTO_KEY) !== "1";
+    } catch (_) { return false; }
+}
+function persistCountry(code, source) {
+    try { localStorage.setItem(STORAGE_KEY, code); } catch (_) {}
+    try { localStorage.setItem(SOURCE_KEY, source); } catch (_) {}
+    try {
+        if (source === "explicit" || source === "manual") {
+            localStorage.setItem(MANUAL_KEY, "1");
+            localStorage.removeItem(AUTO_KEY);
+        } else {
+            localStorage.setItem(AUTO_KEY, "1");
+            localStorage.removeItem(MANUAL_KEY);
+        }
+    } catch (_) {}
+    try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}
+}
+export function resolveCountryChoice({ manual, stored, ip, device, profile } = {}) {
+    const pick = (v) => { const c = normalizeCountryCode(v); return isSupportedCountry(c) ? c : ""; };
+    if (manual && pick(stored)) return { country: pick(stored), source: "manual" };
+    if (pick(ip)) return { country: pick(ip), source: "ip" };
+    if (pick(device)) return { country: pick(device), source: "device" };
+    if (pick(profile)) return { country: pick(profile), source: "profile" };
+    if (pick(stored)) return { country: pick(stored), source: "stored" };
+    return { country: "SA", source: "default" };
+}
 function deviceRegion() {
     // navigator.language is often region-less ("ar"); the languages list
     // usually carries the region ("ar-EG"). Scan it bounded, getter-safe.
@@ -102,7 +156,9 @@ function deviceRegion() {
                 ? new Intl.Locale(locale).region
                 : locale.match(/[-_]([A-Za-z]{2})$/)?.[1];
             const code = typeof region === "string" ? region.toUpperCase() : "";
-            if (/^[A-Z]{2}$/.test(code)) return code;
+            // Unsupported region (fr-FR) must not block a later
+            // supported locale (ar-EG) in the device list.
+            if (isSupportedCountry(code)) return code;
         } catch (_) { /* try the next candidate */ }
     }
     return "";
@@ -141,76 +197,64 @@ export function CountryProvider({ children }) {
         try { stored = normalizeCountryCode(localStorage.getItem(STORAGE_KEY) || ""); } catch (_) {}
         // Only seed when there is no valid stored choice. Never overwrite one.
         if (!isSupportedCountry(stored)) {
-            try { localStorage.setItem(STORAGE_KEY, fromUser); } catch (_) {}
+            persistCountry(fromUser, "profile");
             setCountryState(fromUser);
         }
     }, [user]);
 
-    // Show first-visit picker once, if no country chosen and not previously dismissed.
-    // BUT: before showing the picker, try to auto-detect the country from the
-    // user's IP via /api/geo/detect-country. If detection succeeds and the
-    // country is supported, silently use it (still overridable by the topbar).
+    // Revalidate on every start UNLESS the stored country is a manual
+    // (or signup/profile) choice. IP first: /geo/detect-country is the
+    // Cloudflare cf.country signal; /locations/detect-country is only a
+    // fallback when that call fails or returns nothing usable (same
+    // signal, so no sequential two-call chain on the happy path). Then
+    // device locale, profile, stored, SA default — strict 7 throughout.
+    const detectRanRef = useRef(false);
     useEffect(() => {
-        if (country) return;
+        if (detectRanRef.current) return;
+        detectRanRef.current = true;
+        let stored = "";
+        try { stored = normalizeCountryCode(localStorage.getItem(STORAGE_KEY) || ""); } catch (_) {}
+        if (isManualChoice() && isSupportedCountry(stored)) return;
         let cancelled = false;
         (async () => {
-            // Try Geonames-backed multi-provider detector first (ip-api → ipapi → ipinfo),
-            // then fall back to the legacy /geo/detect-country.
-            let detected = "";
-            // Only a SUPPORTED code ends the chain: an unsupported ISO
-            // code (e.g. UA) from one provider must fall through to the
-            // next source instead of forcing the SA default.
+            let ip = "";
             const fromPayload = (data) => {
                 const code = normalizeCountryCode(safeGet(data, "country"))
                     || normalizeCountryCode(safeGet(data, "country_code"));
                 return isSupportedCountry(code) ? code : "";
             };
-            try {
-                const { data } = await api.get("/locations/detect-country");
-                detected = fromPayload(data);
-            } catch (_) { /* try legacy */ }
-            if (!detected) {
-                try {
-                    const { data } = await api.get("/geo/detect-country");
-                    detected = fromPayload(data);
-                } catch (_) { /* use device locale below */ }
-            }
-            if (!detected) {
-                const region = deviceRegion();
-                if (isSupportedCountry(region)) detected = region;
+            try { ip = fromPayload((await api.get("/geo/detect-country")).data); } catch (_) {}
+            if (!ip) {
+                try { ip = fromPayload((await api.get("/locations/detect-country")).data); } catch (_) {}
             }
             if (cancelled) return;
-            // A valid choice may have landed while detection was in flight
-            // (profile seed on login, or the user picking manually). It wins:
-            // detection must never overwrite an explicit/stored choice.
-            let chosen = "";
-            try { chosen = normalizeCountryCode(localStorage.getItem(STORAGE_KEY) || ""); } catch (_) {}
-            if (isSupportedCountry(chosen)) { setCountryState(chosen); return; }
-            // Only persist countries that the user can actually select. An IP
-            // provider may return a valid ISO code (for example UA) that is not
-            // configured in this marketplace; that must fall back to SA instead
-            // of producing an empty feed for every anonymous visitor.
-            if (detected && isSupportedCountry(detected)) {
-                try { localStorage.setItem(STORAGE_KEY, detected); } catch (_) {}
-                try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}
-                setCountryState(detected);
-                return;
+            // A manual choice may have landed while detection was in
+            // flight. It wins; otherwise refresh `stored` (a profile
+            // seed may have landed) for the fallback chain.
+            try {
+                const chosen = normalizeCountryCode(localStorage.getItem(STORAGE_KEY) || "");
+                if (isManualChoice() && isSupportedCountry(chosen)) {
+                    setCountryState(chosen);
+                    return;
+                }
+                stored = chosen;
+            } catch (_) {}
+            const profile = normalizeCountryCode(safeGet(user, "country_code"));
+            const { country: resolved, source } = resolveCountryChoice({
+                manual: false, stored, ip, device: deviceRegion(), profile,
+            });
+            if (resolved !== stored) {
+                // Country changed under revalidation: drop
+                // previous-country residue like a manual switch.
+                try { purgeCountryResidue(localStorage, [STORAGE_KEY, SEEN_PICKER_KEY, SOURCE_KEY, MANUAL_KEY, AUTO_KEY]); }
+                catch (_) {}
             }
-            detected = "";
-            if (!cancelled) {
-                // Product rule: Saudi Arabia is the deterministic default when
-                // location cannot be resolved. The user can still change it
-                // manually from profile/settings at any time.
-                try { localStorage.setItem(STORAGE_KEY, "SA"); } catch (_) {}
-                try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}
-                setCountryState("SA");
-                setShowPicker(false);
-            }
+            persistCountry(resolved, source);
+            setCountryState(resolved);
+            setShowPicker(false);
         })();
         return () => { cancelled = true; };
-    }, [country]);
-
-
+    }, [user]);
 
     const countryRef = useRef(country);
     // Sync during render (not in an effect) so a setCountry call landing
@@ -225,13 +269,17 @@ export function CountryProvider({ children }) {
         // A malformed or unsupported request is a no-op: never silently
         // move the user to SA.
         if (!isSupportedCountry(c)) return;
-        if (c === countryRef.current) return; // same choice: no re-purge
+        if (c === countryRef.current) {
+            // Same code, but an explicit pick makes it manual/sticky:
+            // revalidation must never move it afterwards.
+            persistCountry(c, "explicit");
+            return;
+        }
         countryRef.current = c;
-        try { purgeCountryResidue(localStorage, [STORAGE_KEY, SEEN_PICKER_KEY]); }
+        try { purgeCountryResidue(localStorage, [STORAGE_KEY, SEEN_PICKER_KEY, SOURCE_KEY, MANUAL_KEY, AUTO_KEY]); }
         catch (_) { /* storage access itself may throw; state still updates */ }
-        try { localStorage.setItem(STORAGE_KEY, c); } catch (_) {}
+        persistCountry(c, "explicit");
         setCountryState(c);
-        try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}
     }, []);
 
     const dismissPicker = useCallback(() => {

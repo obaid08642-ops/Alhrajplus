@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { AlertTriangle, CheckCircle2, Database, Globe2, ListChecks, Mail, RefreshCw, ServerCog, ShieldAlert } from "lucide-react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
@@ -131,7 +132,7 @@ export default function AdminMonitoringPanel() { const { palette } = useThemeMod
     runRef.current = true;
     const release = () => { runRef.current = false; };
     try {
-      Alert.alert(t("تشغيل فحص المراقبة"), t("سيجري فحص API والفهرسة وSchema دون تعديل الإعلانات أو إرسال تنبيه بريد يدوي."), [
+      showFeedback(t("تشغيل فحص المراقبة"), t("سيجري فحص API والفهرسة وSchema دون تعديل الإعلانات أو إرسال تنبيه بريد يدوي."), [
         { text: t("إلغاء"), style: "cancel", onPress: release },
         { text: t("فحص الآن"), onPress: async () => {
           if (aliveRef.current) { setRunning(true); setError(""); }

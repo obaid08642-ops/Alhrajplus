@@ -169,3 +169,66 @@ test('malformed input returns empty regions, never throws', () => {
     });
   }
 });
+
+// --- 2026-12-31 measured improvements (synthetic harness 34/41 ->
+// 40/41; the one remaining false positive is a text road sign,
+// indistinguishable from a plate by this heuristic and acceptable
+// for an advisory flag). ---
+
+test('face under strong blue colour cast is still flagged', () => {
+  const c = canvas(320, 240, [90, 110, 130]);
+  c.ellipse(160, 110, 45, 58, [165, 160, 175]);
+  c.ellipse(143, 98, 6, 4, DARK);
+  c.ellipse(177, 98, 6, 4, DARK);
+  assert.equal(detectPrivacyRegions(c.image()).faces.length, 1);
+});
+
+test('skin-coloured rectangle without eyes is not a face', () => {
+  for (const color of [[165, 115, 70], [190, 150, 105]]) {
+    const c = canvas(320, 240, [95, 100, 105]);
+    c.rect(80, 60, 140, 120, color); // wood panel / cardboard
+    assert.equal(detectPrivacyRegions(c.image()).faces.length, 0);
+  }
+});
+
+test('square two-row plate is flagged', () => {
+  const c = canvas(320, 240, [70, 75, 85]);
+  c.rect(120, 84, 80, 72, [235, 235, 230]);
+  for (let row = 0; row < 2; row += 1) {
+    for (let i = 0; i < 3; i += 1) {
+      c.rect(134 + i * 20, 92 + row * 36, 11, 19, [20, 20, 20]);
+    }
+  }
+  assert.equal(detectPrivacyRegions(c.image()).plates.length, 1);
+});
+
+test('plate tilted 15 degrees is flagged', () => {
+  const c = canvas(320, 240, [70, 75, 85]);
+  const a = 15 * Math.PI / 180;
+  for (let y = 0; y < 240; y += 1) {
+    for (let x = 0; x < 320; x += 1) {
+      const dx = x - 160;
+      const dy = y - 120;
+      const u = dx * Math.cos(a) + dy * Math.sin(a);
+      const v = -dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(u) >= 75 || Math.abs(v) >= 19) continue;
+      let color = [235, 235, 230];
+      for (let d = 0; d < 6; d += 1) {
+        if (Math.abs(u - (-62 + d * 21)) < 6 && Math.abs(v) < 10) {
+          color = [20, 20, 20];
+        }
+      }
+      c.set(x, y, color);
+    }
+  }
+  assert.equal(detectPrivacyRegions(c.image()).plates.length, 1);
+});
+
+test('grille slats are not a plate', () => {
+  const c = canvas(320, 240, [95, 100, 105]);
+  c.rect(60, 90, 200, 60, [40, 40, 45]);
+  for (let i = 0; i < 10; i += 1) {
+    c.rect(70 + i * 19, 95, 8, 50, [200, 200, 200]);
+  }
+  assert.equal(detectPrivacyRegions(c.image()).plates.length, 0);
+});

@@ -4,9 +4,10 @@
 // declaration, seller offers, per-country transparency. No
 // payments: the PIN receipts handover only.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet,
-    ActivityIndicator, RefreshControl, Alert, TextInput,
+    ActivityIndicator, RefreshControl, TextInput,
 } from "react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
@@ -175,11 +176,11 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
         try {
             const result = await run();
             if (!aliveRef.current) return result;
-            if (doneLabel) Alert.alert(t(textOf(doneLabel, 200)));
+            if (doneLabel) showFeedback(t(textOf(doneLabel, 200)));
             await load();
             return result;
         } catch (e) {
-            if (aliveRef.current) Alert.alert(errorTextOf(e, t("تعذر التحديث")));
+            if (aliveRef.current) showFeedback(errorTextOf(e, t("تعذر التحديث")));
             return null;
         } finally { busyRef.current = ""; if (aliveRef.current) setBusyId(""); }
     };
@@ -520,7 +521,7 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                 const exp = textOf(licExpiry, 10).trim();
                                 const validExp = !exp || (/^\d{4}-\d{2}-\d{2}$/.test(exp) && dateTextOf(exp));
                                 if (!validExp || !Object.prototype.hasOwnProperty.call(recOf(LICENCE_TYPE_LABELS), licType)
-                                    || !textOf(licNumber, 64).trim()) { Alert.alert(t("تعذر التحديث")); return; }
+                                    || !textOf(licNumber, 64).trim()) { showFeedback(t("تعذر التحديث")); return; }
                                 act("licence", () =>
                                 api.post("/users/me/licence-declaration",
                                     {

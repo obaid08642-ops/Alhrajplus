@@ -1,6 +1,6 @@
 appId: com.harajplus.app
 ---
-# Auctions + deals + flights surfaces
+# Auctions + deals surfaces
 # tags: guest
 - launchApp
 # Wait for home first: openLink during cold start (auth loading gate,
@@ -21,9 +21,4 @@ appId: com.harajplus.app
 - extendedWaitUntil:
     visible:
       id: "deals-screen"
-    timeout: 60000
-- openLink: shaary://flights
-- extendedWaitUntil:
-    visible:
-      id: "flights-screen"
     timeout: 60000

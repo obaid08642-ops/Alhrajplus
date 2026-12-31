@@ -9,6 +9,7 @@ Workers prices boost_24h 10/24h, feature_1h 15/1h, feature_24h
 flat concurrent limit of 3. Referral-era lots expire after 180d;
 pre-epoch legacy balances are frozen (coins_era_balance).
 """
+from conftest import all_routes
 import asyncio
 import os
 import sys
@@ -302,7 +303,7 @@ def test_renew_always_free_even_with_legacy_config():
 
 
 def test_no_purchase_surfaces(db):
-    paths = {getattr(r, "path", "") for r in server.app.routes}
+    paths = {getattr(r, "path", "") for r in all_routes(server.app)}
     for banned in ("/api/coins/purchase", "/api/coins/buy",
                    "/api/coins/topup", "/api/payments/checkout",
                    "/api/promotions/purchase"):

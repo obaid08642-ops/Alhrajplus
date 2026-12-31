@@ -297,7 +297,7 @@ api.interceptors.request.use(async (config) => {
             config.headers.Authorization = `Bearer ${token}`;
         }
         const ccRaw = await AsyncStorage.getItem("hp_country");
-        const cc = typeof ccRaw === "string" && /^[A-Za-z]{2}$/.test(ccRaw.trim())
+        const cc = typeof ccRaw === "string" && /^(SA|AE|KW|QA|BH|OM|EG)$/i.test(ccRaw.trim())
             ? ccRaw.trim().toUpperCase() : null;
         if (cc && !hasParam(config, "country_code") && !hasParam(config, "country")) {
             setParam(config, "country_code", cc);

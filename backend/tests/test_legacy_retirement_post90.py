@@ -13,6 +13,7 @@ duplicate POST /api/ai/price-suggest (posting UI uses
 Successor routes must stay registered, and the wiring allowlist must
 not regain the retired entries.
 """
+from conftest import all_routes
 import json
 from pathlib import Path
 
@@ -56,7 +57,7 @@ SUCCESSORS = [
 
 def _registered():
     routes = set()
-    for route in server.app.routes:
+    for route in all_routes(server.app):
         for method in getattr(route, "methods", None) or ():
             routes.add((method, route.path))
     return routes

@@ -8,9 +8,9 @@
 // post/edit, listing cards and detail so they never diverge.
 // Unknown codes render nothing invented (labelKey -> null).
 import { useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
-    View, Text, TextInput, TouchableOpacity, StyleSheet, Alert,
-    ActivityIndicator,
+    View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator,
 } from "react-native";
 import { CheckCircle2, Clock, Gauge, TriangleAlert } from "lucide-react-native";
 import api, { formatApiError } from "../api";
@@ -390,7 +390,7 @@ export function ReconfirmPromptMobile(props) { const { palette } = useThemeMode(
             setError(textOf((() => { try { return formatApiError(e); } catch { return ""; } })(), 300) || t("تعذر تنفيذ الإجراء"));
         } finally { setBusy(""); }
     };
-    const confirmSold = () => Alert.alert(
+    const confirmSold = () => showFeedback(
         t("تعليم هذا الإعلان كمباع؟ سيختفي من نتائج البحث."), "",
         [
             { text: t("إلغاء"), style: "cancel" },

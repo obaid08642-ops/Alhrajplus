@@ -16,6 +16,7 @@
 // never copied into a sell draft; full IMEI/VIN are publish-time
 // only and only their last 4 characters persist.
 import type { Env } from './env.ts';
+import { applyCaptionsToAttrs } from './captions.mjs';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import {
   clientCountryMismatch,
@@ -1283,7 +1284,8 @@ async function publishDraft(
   };
   for (const key of ['images', 'videos', 'post_type', 'listing_mode',
     'barter', 'rental_terms', 'short_video', 'min_offer_amount',
-    'min_offer_visibility', 'listing_format']) {
+    'min_offer_visibility', 'listing_format', 'video_captions',
+    'captions_url']) {
     if (payload[key] !== undefined && payload[key] !== null) {
       attrs[key] = payload[key];
     }
@@ -1306,6 +1308,8 @@ async function publishDraft(
     return fail(publishIdentifiers.error, 'identifier_invalid');
   }
   Object.assign(attrs, publishIdentifiers.attrs);
+  const captionsGate = applyCaptionsToAttrs(body, attrs);
+  if (captionsGate.error) return badPayload(captionsGate.error);
   if (typeof body.imei === 'string' && body.imei) {
     attrs.imei_last4 = body.imei.slice(-4);
   }

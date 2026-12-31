@@ -12,7 +12,7 @@ cannot be dropped unnoticed.
 import os
 import re
 
-from conftest import NETWORK_TEST_FILES
+from conftest import NETWORK_TEST_FILES, all_routes
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -58,7 +58,7 @@ def test_post90_retired_surfaces_stay_retired():
     for name in ("geo_search", "geo_districts", "geo_cities",
                  "_geo_overpass_rows", "ai_price_suggest"):
         assert not hasattr(server, name), name
-    paths = {r.path for r in server.app.routes}
+    paths = {r.path for r in all_routes(server.app)}
     assert "/api/geo/search" not in paths
     assert "/api/geo/districts" not in paths
     assert "/api/geo/cities" not in paths

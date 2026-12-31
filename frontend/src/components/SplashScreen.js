@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { tr, useI18n } from "@/contexts/I18nContext";
+import { ShaaryMark } from "@/components/ui";
 
 // Decorative brand splash. It must leave the tree once faded: the old
 // version stayed mounted forever at opacity-0 (fixed, z-[200]), so its
@@ -37,7 +38,7 @@ export default function SplashScreen() {
             <div className="relative flex flex-col items-center gap-5">
                 <div className="relative">
                     <div className="absolute inset-0 bg-[var(--primary)]/40 rounded-full blur-2xl scale-110 motion-safe:animate-pulse"></div>
-                    <img src="/logo-shaary.png" alt="" width={160} height={160} fetchPriority="high" decoding="async" className="relative w-32 h-32 sm:w-40 sm:h-40 object-contain motion-safe:animate-fade-up drop-shadow-2xl" />
+                    <div className="relative motion-safe:animate-fade-up drop-shadow-2xl"><ShaaryMark size={160} /></div>
                 </div>
                 <div className="text-center motion-safe:animate-fade-up" style={{ animationDelay: "0.3s" }}>
                     <div className="flex items-baseline justify-center gap-2">

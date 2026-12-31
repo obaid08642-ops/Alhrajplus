@@ -1,6 +1,7 @@
 // AuctionsScreen — mirrors web /app/frontend/src/pages/AuctionsPage.js
 import { useEffect, useState, useCallback, useRef } from "react";
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Alert, Image, KeyboardAvoidingView, Platform } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Image, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Plus, WifiOff, BadgeCheck } from "lucide-react-native";
@@ -426,7 +427,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
   const minRequired = currentAmount + minIncrement;
   const submit = async () => {
     if (busyRef.current) return; // double-tap submit guard
-    if (!listingId) { Alert.alert(t("تنبيه"), t("تعذر إيداع المزايدة")); return; }
+    if (!listingId) { showFeedback(t("تنبيه"), t("تعذر إيداع المزايدة")); return; }
     if (!user) {
       onClose();
       navigateOf(nav, "Login");
@@ -437,7 +438,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
     const amountMinor = Number.isFinite(val) ? Math.round(val * minorFactor) : NaN;
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0
       || val > 1000000000000 || amountMinor < Math.round(minRequired * minorFactor)) {
-      Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${numberTextOf(minRequired)} (${t("زيادة لا تقل عن")} ${numberTextOf(minIncrement)})`);
+      showFeedback(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${numberTextOf(minRequired)} (${t("زيادة لا تقل عن")} ${numberTextOf(minIncrement)})`);
       return;
     }
     busyRef.current = true;
@@ -449,7 +450,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
       });
       onPlaced();
     } catch (e) {
-      Alert.alert(t("تنبيه"), errorTextOf(e, t("تعذر إيداع المزايدة")));
+      showFeedback(t("تنبيه"), errorTextOf(e, t("تعذر إيداع المزايدة")));
     } finally {
       busyRef.current = false;
       if (aliveRef.current) setBusy(false);

@@ -13,6 +13,7 @@ Discoveries fixed here:
    country is still an indistinguishable 404 (total isolation), and
    an explicit unsupported country fails closed.
 """
+from conftest import all_routes
 import asyncio
 import json
 from datetime import datetime, timedelta, timezone
@@ -231,7 +232,7 @@ def test_reveal_owner_no_audit_no_rate(db):
 
 def test_reveal_route_requires_auth_and_rl_bucket():
     # Guest gate is the route dependency itself (401), not handler code.
-    routes = [r for r in server.app.routes
+    routes = [r for r in all_routes(server.app)
               if getattr(r, "path", "") ==
               "/api/listings/{listing_id}/reveal-contact"]
     assert len(routes) == 1

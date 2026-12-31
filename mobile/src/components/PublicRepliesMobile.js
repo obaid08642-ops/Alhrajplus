@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { CheckCircle2, Eye, EyeOff, Flag, Trash2 } from "lucide-react-native";
 import api from "../api";
 import { theme } from "../theme";
@@ -148,7 +149,7 @@ export default function PublicRepliesMobile(props) { const { palette } = useThem
                 { params: countryCode ? { country_code: countryCode } : {} });
             setQuestionText("");
             setClientId("");
-            if (replyRecordOf(data).status === "pending") Alert.alert(t("تم"), t("تم إرسال سؤالك وهو بانتظار المراجعة"));
+            if (replyRecordOf(data).status === "pending") showFeedback(t("تم"), t("تم إرسال سؤالك وهو بانتظار المراجعة"));
             const page = await load();
             const created = replyRowOf(data);
             if (created && !page.some((q) => q.id === created.id)) {
@@ -169,7 +170,7 @@ export default function PublicRepliesMobile(props) { const { palette } = useThem
         answerRef.current = qid; setAnswerBusy(qid);
         try {
             const { data } = await api.post(`/listing-questions/${encodeURIComponent(qid)}/answer`, { text });
-            if (replyRecordOf(replyRecordOf(data).answer).status === "pending") Alert.alert(t("تم"), t("تم إرسال إجابتك وهي بانتظار المراجعة"));
+            if (replyRecordOf(replyRecordOf(data).answer).status === "pending") showFeedback(t("تم"), t("تم إرسال إجابتك وهي بانتظار المراجعة"));
             setAnswerDrafts((d) => ({ ...d, [qid]: "" }));
             await load();
         } catch (e) {
@@ -188,11 +189,11 @@ export default function PublicRepliesMobile(props) { const { palette } = useThem
     };
     const hide = (q) => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.post(`/listing-questions/${encodeURIComponent(id)}/hide`)); };
     const unhide = (q) => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.post(`/listing-questions/${encodeURIComponent(id)}/unhide`)); };
-    const remove = (q) => Alert.alert(t("حذف السؤال"), t("هل تريد حذف سؤالك؟"), [
+    const remove = (q) => showFeedback(t("حذف السؤال"), t("هل تريد حذف سؤالك؟"), [
         { text: t("إلغاء"), style: "cancel" },
         { text: t("حذف"), style: "destructive", onPress: () => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.delete(`/listing-questions/${encodeURIComponent(id)}`)); } },
     ]);
-    const removeAnswer = (q) => Alert.alert(t("حذف"), t("هل تريد حذف سؤالك؟"), [
+    const removeAnswer = (q) => showFeedback(t("حذف"), t("هل تريد حذف سؤالك؟"), [
         { text: t("إلغاء"), style: "cancel" },
         { text: t("حذف"), style: "destructive", onPress: () => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.delete(`/listing-questions/${encodeURIComponent(id)}/answer`)); } },
     ]);
@@ -217,10 +218,10 @@ export default function PublicRepliesMobile(props) { const { palette } = useThem
                     try {
                         await api.post(`/listing-questions/${encodeURIComponent(target.id)}/report`,
                             { reason, details, target: target.target });
-                        Alert.alert(t("تم"), t("تم استلام بلاغك"));
+                        showFeedback(t("تم"), t("تم استلام بلاغك"));
                     } catch (e) {
                         setError(replyErrorOf(e, t("تعذر إرسال البلاغ")));
-                        Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ"));
+                        showFeedback(t("خطأ"), t("تعذر إرسال البلاغ"));
                         throw e;
                     }
                 }} />

@@ -203,6 +203,22 @@ export function isDerivedHidden(field) {
     return isRecord(field) && HIDDEN_DERIVE_SOURCES.includes(field.derive_from);
 }
 
+// One-page journey: basics ask only what the server requires plus the
+// identity fields that name the item (brand/model/type — they also feed
+// the smart title) and the salary/pricing composites. Every other
+// optional field, however "primary" its prominence, collapses behind
+// "more details" so the first screen stays short; a filled optional
+// field or a validation error re-opens that section (see showMore), so
+// no field or stored value is ever lost or unreachable.
+const BASICS_COMPOSITE_KEYS = ["salary_min", "pricing_type"];
+// Identity-group keys that are not naming fields (plate/company/compat
+// details): optional, so they belong in more-details like the rest.
+const BASICS_IDENTITY_EXCLUDE = new Set([
+    "plate_number", "plate_type", "oem_part_number", "compatible_brand",
+    "compatible_model", "company_name", "company_size", "employer_type",
+    "industry",
+]);
+
 export function groupFieldsByProminence(fields) {
     const primary = [];
     const more = [];
@@ -211,8 +227,11 @@ export function groupFieldsByProminence(fields) {
         // Required + suggest_from (e.g. seller_type from account) is
         // prefilled and correctable in more-details (design §8.3), not a
         // basics ask; a validation error force-opens more-details.
-        if (f.prominence === "primary" || !f.prominence
-            || (f.required && !f.suggest_from)) {
+        if ((f.required && !f.suggest_from)
+            || BASICS_COMPOSITE_KEYS.includes(f.key)
+            || (f.prominence === "primary" && f.group === "identity"
+                && !BASICS_IDENTITY_EXCLUDE.has(f.key))
+            || !f.prominence) {
             primary.push(f);
         } else {
             more.push(f);

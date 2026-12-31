@@ -8,6 +8,7 @@ import {
   LEGACY_VALUE_ALIASES, OPTION_LABEL_KEYS,
 } from './legacy-value-aliases.mjs';
 import { minorToMajor } from './currency.mjs';
+import { captionsFromAttrs } from './captions.mjs';
 
 const ZERO_WIDTH = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -501,6 +502,14 @@ export function publicListing(row) {
       }
     }
     attrs = stripContactAttrs(attrs);
+    // Captions are projected sanitized (captions.mjs): a legacy or
+    // hand-edited attrs row can never push a non-.vtt / credentialed
+    // URL into a player's <track> or the mobile overlay fetch.
+    const caps = captionsFromAttrs(attrs);
+    if (caps.video_captions.length) attrs.video_captions = caps.video_captions;
+    else delete attrs.video_captions;
+    if (caps.captions_url) attrs.captions_url = caps.captions_url;
+    else delete attrs.captions_url;
   } catch {
     attrs = {};
   }
@@ -552,6 +561,8 @@ export function publicListing(row) {
       Number.isFinite(get('archived_at')),
     archived_at: scalar(get('archived_at')),
     attrs,
+    captions_url: attrs.captions_url ?? null,
+    video_captions: attrs.video_captions ?? [],
     // ~110m rounding on every public surface, not just the map: exact
     // seller coordinates are a safety leak. Non-numeric/out-of-range
     // coordinates become null, never coerced or NaN.

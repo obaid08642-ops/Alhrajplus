@@ -12,6 +12,9 @@ import { useThemeMode } from "../../ThemeContext";
 import { font, PAGE_MARGIN } from "../../theme";
 import { hapticSelection, hapticSuccess } from "../../haptics";
 import { Button, useReducedMotion } from "./primitives";
+import {
+    subscribeFeedback, dismissToast, pressDialogButton, dismissDialog,
+} from "../../feedbackStore";
 import { Icon } from "./Icon";
 
 const SPRING = { damping: 22, stiffness: 240, mass: 0.9, useNativeDriver: false };
@@ -104,7 +107,7 @@ export function BottomSheet({ open, onClose, title, children,
     );
 }
 
-export function Dialog({ open, onClose, title, children, actions }) {
+export function Dialog({ open, onClose, title, children, actions, testID }) {
     const { palette } = useThemeMode();
     const insets = useSafeAreaInsets();
     const reduced = useReducedMotion();
@@ -119,7 +122,7 @@ export function Dialog({ open, onClose, title, children, actions }) {
                            padding: 20, paddingTop: 20 + insets.top,
                            paddingBottom: 20 + insets.bottom,
                        }}>
-                <View onStartShouldSetResponder={() => true} style={{
+                <View testID={testID} onStartShouldSetResponder={() => true} style={{
                     width: "100%", maxWidth: 420, borderRadius: 20,
                     backgroundColor: palette.surface, padding: 22,
                 }}>
@@ -148,7 +151,7 @@ export function Dialog({ open, onClose, title, children, actions }) {
 }
 
 export function Toast({ message, tone = "info", actionLabel, onAction,
-                        onDismiss, duration = 4200 }) {
+                        onDismiss, duration = 4200, testID }) {
     const { palette } = useThemeMode();
     useEffect(() => {
         if (!duration) return undefined;
@@ -159,7 +162,7 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
     const iconColor = tone === "success" ? palette.success
         : tone === "danger" ? palette.danger : palette.primary;
     return (
-        <View accessibilityRole="alert" style={{
+        <View testID={testID} accessibilityRole="alert" style={{
             flexDirection: "row", alignItems: "center", gap: 10,
             backgroundColor: palette.brandBlack, borderRadius: 999,
             paddingHorizontal: 16, paddingVertical: 8, maxWidth: 520,
@@ -336,5 +339,44 @@ export function ErrorState({ title, message, retryLabel, onRetry, testID }) {
                     action={retryLabel
                         ? <Button variant="secondary" icon="refresh" onPress={onRetry} testID={testID}>{retryLabel}</Button>
                         : null} />
+    );
+}
+
+/** Global host for showFeedback() (feedbackStore): renders the toast
+ *  stack and the front queued dialog. Mounted once in App.js inside
+ *  the theme/safe-area providers. Confirmations keep every button:
+ *  cancel -> secondary, destructive -> danger, default -> primary;
+ *  >2 choices stack full-width like an action sheet. */
+export function FeedbackHost() {
+    const [fb, setFb] = useState({ toasts: [], dialogs: [] });
+    useEffect(() => subscribeFeedback(setFb), []);
+    const dialog = fb.dialogs[0] || null;
+    const variantOf = (style) => style === "destructive" ? "danger"
+        : style === "cancel" ? "secondary" : "primary";
+    const buttons = dialog ? dialog.buttons.map((b, i) => (
+        <Button key={`${dialog.id}-${i}`} variant={variantOf(b.style)}
+                testID={`feedback-dialog-btn-${i}`}
+                accessibilityLabel={b.text}
+                onPress={() => pressDialogButton(i)}>{b.text}</Button>
+    )) : null;
+    return (
+        <View pointerEvents="box-none" style={{
+            position: "absolute", top: 0, bottom: 0, start: 0, end: 0,
+            zIndex: 120,
+        }}>
+            <ToastViewport
+                toasts={fb.toasts.map((t) => ({ ...t, testID: "feedback-toast" }))}
+                onDismiss={dismissToast} />
+            {dialog ? (
+                <Dialog open testID="feedback-dialog"
+                        onClose={() => dismissDialog()}
+                        title={dialog.title || undefined}
+                        actions={dialog.buttons.length > 2 ? (
+                            <View style={{ width: "100%", gap: 10 }}>{buttons}</View>
+                        ) : buttons}>
+                    {dialog.message || undefined}
+                </Dialog>
+            ) : null}
+        </View>
     );
 }

@@ -6,17 +6,13 @@ import { HelmetProvider } from "react-helmet-async";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { I18nProvider, useI18n, tr } from "@/contexts/I18nContext";
-import { trackEvent, trackSessionHeartbeat } from "@/lib/analytics";
-import { registerPublicWebMcp } from "@/lib/webMcp";
+import { trackEvent, trackSessionHeartbeat, getAnalyticsConsent } from "@/lib/analytics";
 import { adminMfaEnrollmentRequired, canAccessAdminConsole } from "@/lib/accessControl";
 import { CountryProvider, useCountry } from "@/contexts/CountryContext";
-import { startSyncCoordinator, stopSyncCoordinator } from "@/lib/syncWiring";
 import { sanitizeReturnTo } from "@/lib/guestGate";
-import SessionUnknownCard from "@/components/account/SessionUnknownCard";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
 import SplashScreen from "@/components/SplashScreen";
-import AnalyticsConsentBanner from "@/components/AnalyticsConsentBanner";
 import { detectPlatform } from "@/lib/platform";
 // CountryPicker renders null until showPicker (only set by a user click
 // via openPicker), and SmartAppBanner renders null on desktop/unknown —
@@ -34,6 +30,13 @@ const Footer = lazy(() => import("@/components/layout/Footer"));
 // name (email-OTP/social signup), so lazy keeps it off the entry chunk.
 const NameOnboardingGate = lazy(() => import("@/components/NameOnboardingGate"));
 const BottomNav = lazy(() => import("@/components/layout/BottomNav"));
+// Speed budget (entry gzip ceiling): these render null for the
+// overwhelmingly common first paint, so they must not sit in the
+// entry chunk. SessionUnknownCard only shows when the session is
+// unverifiable; AnalyticsConsentBanner only until consent is
+// decided (gated in App below, so returning visitors never fetch it).
+const SessionUnknownCard = lazy(() => import("@/components/account/SessionUnknownCard"));
+const AnalyticsConsentBanner = lazy(() => import("@/components/AnalyticsConsentBanner"));
 import HomePage from "@/pages/HomePage";
 // Auth screens lazy: entry visitors (home/SEO landings) should not pay for them.
 const AuthModule = () => import("@/pages/Auth");
@@ -178,8 +181,19 @@ function AnalyticsRouteTracker() {
 
 function PublicWebMcpBridge() {
     useEffect(() => {
-        const cleanup = registerPublicWebMcp();
-        return typeof cleanup === "function" ? cleanup : undefined;
+        // WebMCP is an early-preview capability present in almost no
+        // browser: only fetch its chunk when the host actually
+        // exposes modelContext, keeping it out of the entry bundle.
+        if (typeof navigator === "undefined" || !navigator.modelContext
+            || typeof navigator.modelContext.provideContext !== "function") return undefined;
+        let cancelled = false;
+        let cleanup;
+        import("@/lib/webMcp").then((m) => {
+            if (cancelled) return;
+            const registered = m.registerPublicWebMcp();
+            if (typeof registered === "function") cleanup = registered;
+        }).catch(() => {});
+        return () => { cancelled = true; if (typeof cleanup === "function") cleanup(); };
     }, []);
     return null;
 }
@@ -223,14 +237,39 @@ function SyncBridge() {
     const userId = user && typeof user === "object" ? user.id : null;
     const cc = (typeof country === "string" ? country : country && country.code) || (user && user.country_code) || null;
     useEffect(() => {
-        if (userId && cc) startSyncCoordinator({ userId, countryCode: cc });
-        else stopSyncCoordinator();
+        // The sync engine (outbox + chat offline queue + signed
+        // upload + media blobs) is signed-in-only machinery: load
+        // its chunk on demand so guests never pay for it in entry.
+        if (!userId || !cc) return undefined;
+        let cancelled = false;
+        let started = false;
+        import("@/lib/syncWiring").then((m) => {
+            if (cancelled) return;
+            started = true;
+            m.startSyncCoordinator({ userId, countryCode: cc });
+        }).catch(() => {});
+        return () => {
+            cancelled = true;
+            if (started) import("@/lib/syncWiring").then((m) => m.stopSyncCoordinator()).catch(() => {});
+        };
     }, [userId, cc]);
     return null;
 }
 
 function Layout({ children, hideNav = false }) {
     const { isRTL } = useI18n();
+    const { user } = useAuth();
+    // OfflineBanner pulls the sync-engine chunk: mount it only for
+    // signed-in users (sync states) or once the browser actually
+    // goes offline, so online guests never fetch that chunk.
+    const [offlineSeen, setOfflineSeen] = useState(
+        () => typeof navigator !== "undefined" && navigator.onLine === false);
+    useEffect(() => {
+        const onOffline = () => setOfflineSeen(true);
+        window.addEventListener("offline", onOffline);
+        return () => window.removeEventListener("offline", onOffline);
+    }, []);
+    const showOfflineBanner = offlineSeen || !!(user && typeof user === "object");
     // Same platforms SmartAppBanner itself shows on; desktop/unknown never
     // mount it, so its chunk is never fetched there.
     const appBannerPlatform = detectPlatform();
@@ -265,7 +304,7 @@ function Layout({ children, hideNav = false }) {
                 className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[100] focus:bg-[var(--primary)] focus:text-[var(--primary-fg)] focus:px-4 focus:py-2 focus:rounded-xl focus:font-bold">
                 {tr("تخطَّ إلى المحتوى")}
             </a>
-            <Suspense fallback={null}><OfflineBanner /></Suspense>
+            {showOfflineBanner && (<Suspense fallback={null}><OfflineBanner /></Suspense>)}
             {!hideNav && (
                 <Suspense fallback={null}><SiteBanner /></Suspense>
             )}
@@ -470,6 +509,7 @@ function App() {
         window.location.hash?.includes("access_token=") ||
         window.location.hash?.includes("session_id=")
     );
+    const [consentUndecided] = useState(() => getAnalyticsConsent() === null);
     const [showSplash, setShowSplash] = useState(() => {
         if (skipSplash) return false;
         // Blocked storage throws on access; splash state must never
@@ -500,7 +540,7 @@ function App() {
                                     <Toaster position="top-center" richColors closeButton />
                                     <ScrollToTop />
                                     <AnalyticsRouteTracker />
-                                    <AnalyticsConsentBanner />
+                                    {consentUndecided && (<Suspense fallback={null}><AnalyticsConsentBanner /></Suspense>)}
                                     <PublicWebMcpBridge />
                                     <AppRouter />
                                     <Suspense fallback={null}>

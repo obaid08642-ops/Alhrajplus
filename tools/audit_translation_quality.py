@@ -9,7 +9,11 @@ Fails on:
   old behaviour),
 * U+FFFD replacement characters anywhere,
 * empty/missing language values,
-* placeholder ({...}) sets that differ from the Arabic source.
+* placeholder ({...}) sets that differ from the Arabic source,
+* Arabic-script fragments inside en/fr/hi/bn values (wrong-language
+  leftovers from machine translation; Urdu legitimately uses the
+  script). Found 2026-12-31: Hindi values carrying Urdu words and
+  Arabic units (كم/كجم/ر.س) inside English/French/Hindi/Bengali.
 
 Usage: python3 tools/audit_translation_quality.py [--report]
 """
@@ -79,6 +83,12 @@ ALLOW_SAME_AS_EN = {
 }
 
 
+ARABIC_SCRIPT = re.compile(r"[\u0600-\u06FF]")
+# Keys whose non-Arabic values legitimately keep an Arabic glyph:
+# "د" is a one-letter currency/minute abbreviation shown as-is.
+ALLOW_ARABIC_SCRIPT = {"د", "اردو 🇵🇰"}  # + Urdu language autonym
+
+
 def audit(table: dict) -> list[str]:
     problems = []
     for key, entry in table.items():
@@ -98,6 +108,10 @@ def audit(table: dict) -> list[str]:
             if set(re.findall(r"\{[^}]+\}", value)) != placeholders:
                 problems.append(
                     f"placeholder mismatch {lang}: {key!r}")
+            if lang != "ur" and key not in ALLOW_ARABIC_SCRIPT \
+                    and ARABIC_SCRIPT.search(value):
+                problems.append(
+                    f"Arabic script in {lang}: {key!r} -> {value!r}")
         english = entry.get("en")
         for lang in LANGS:
             if entry.get(lang) == english and english \
@@ -130,6 +144,12 @@ def audit_mobile() -> list[str]:
             except Exception:
                 continue
         tables[lang] = table
+    for lang in ["en", "fr", "hi", "bn"]:
+        for key, value in tables[lang].items():
+            if key not in ALLOW_ARABIC_SCRIPT \
+                    and ARABIC_SCRIPT.search(value):
+                problems.append(
+                    f"mobile Arabic script in {lang}: {key!r}")
     for key, english in tables["en"].items():
         for lang in LANGS:
             value = tables[lang].get(key)

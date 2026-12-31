@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Modal, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Modal, KeyboardAvoidingView, Platform } from "react-native";
 import { Tag, Check, X, RefreshCw, Clock } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
@@ -169,7 +170,7 @@ export default function OffersScreen() {
   const updateError = t("تعذر تحديث العرض");
   const showError = (detail) => {
     try {
-      const result = Alert.alert(errorTitle, safeStr(detail, 300) || updateError);
+      const result = showFeedback(errorTitle, safeStr(detail, 300) || updateError);
       if (result && typeof result.catch === "function") result.catch(() => {});
     } catch (_) {}
   };
@@ -249,7 +250,7 @@ export default function OffersScreen() {
     if (warning) {
       const confirmed = await new Promise((resolve) => {
         try {
-          Alert.alert(t("عرض مضاد"),
+          showFeedback(t("عرض مضاد"),
             warning === "above"
               ? t("عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟")
               : t("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"),

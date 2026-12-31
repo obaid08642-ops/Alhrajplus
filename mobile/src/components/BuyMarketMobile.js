@@ -2,10 +2,10 @@
 // user's country and respond as a seller, optionally attaching one
 // of my active listings. Mirrors the web market tab.
 import { useCallback, useEffect, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
     View, Text, TextInput, TouchableOpacity, ActivityIndicator,
-    StyleSheet, Alert,
-} from "react-native";
+    StyleSheet, } from "react-native";
 import api, { formatApiError } from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
@@ -58,9 +58,9 @@ export default function BuyMarketMobile({ navigation }) { const { palette } = us
             });
             setDone((d) => ({ ...d, [id]: true }));
             setOpenId(null);
-            Alert.alert(t("تم إرسال ردك لصاحب الطلب"));
+            showFeedback(t("تم إرسال ردك لصاحب الطلب"));
         } catch (e) {
-            Alert.alert(formatApiError(e) || t("تعذر إرسال الرد"));
+            showFeedback(formatApiError(e) || t("تعذر إرسال الرد"));
         } finally { setBusy(false); }
     };
 

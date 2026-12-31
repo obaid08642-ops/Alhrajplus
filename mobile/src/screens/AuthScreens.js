@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { showFeedback } from "../feedbackStore";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Alert, Modal } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Modal } from "react-native";
 import { ChevronLeft, Globe, Fingerprint } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
 import { colors, radius, shadow } from "../theme";
@@ -90,7 +91,7 @@ function errorTextOf(err, fallback) {
   } catch (_) { return fallback; }
 }
 function alertOf(title, message, buttons) {
-  try { Alert.alert(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
+  try { showFeedback(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
 }
 
 const paletteOf = (p) => ({ ...colors, ...recordOf(p) });
@@ -807,7 +808,15 @@ export function RegisterScreen(props) {
     try {
       // The chosen account country also becomes the browse country
       // so OTP auto-create and first screens agree with the account.
+      // Mark it both ways the country resolvers read: a sticky
+      // "profile" source and an explicit manual choice (auto marker
+      // cleared), so revalidation never overrides the account country.
+      // Each write is isolated: one storage failure must not drop
+      // the remaining markers.
       try { await AsyncStorage.setItem("hp_country", safeForm.country_code); } catch (_) {}
+      try { await AsyncStorage.setItem("hp_country_source", "profile"); } catch (_) {}
+      try { await AsyncStorage.setItem("hp_country_manual", "1"); } catch (_) {}
+      try { await AsyncStorage.removeItem("hp_country_auto"); } catch (_) {}
       if (passwordAvailable) {
         if (safeForm.password.length < 8) {
           setErr(t("كلمة المرور قصيرة. استخدم 8 أحرف على الأقل."));

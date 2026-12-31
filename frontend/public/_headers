@@ -53,12 +53,6 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /logo-shaary.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-/logo-shaary-72.png
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-/logo-shaary-320.png
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-/logo-shaary-512.png
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /manifest.webmanifest
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 /sw.js

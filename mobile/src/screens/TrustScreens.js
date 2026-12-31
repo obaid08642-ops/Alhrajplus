@@ -4,10 +4,10 @@
 // guides for the active market). No payments anywhere; a no-show
 // report joins the closed report loop (MyReports).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet,
-    ActivityIndicator, RefreshControl, Linking, Alert,
-} from "react-native";
+    ActivityIndicator, RefreshControl, Linking, } from "react-native";
 import { CalendarClock, MapPin } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius, shadow } from "../theme";
@@ -211,14 +211,14 @@ export function ViewingsScreen(props) { const { palette } = useThemeMode(); cons
             }[path];
             const response = await post();
             const data = field(response, "data");
-            Alert.alert(t(successKey));
+            showFeedback(t(successKey));
             if (path === "report-no-show" && idOf(field(field(data, "report"), "id"))) {
                 navigateOf(navigation, "MyReports");
                 return;
             }
             await load();
         } catch (e) {
-            Alert.alert(errorTextOf(e, t("تعذر تنفيذ الإجراء")));
+            showFeedback(errorTextOf(e, t("تعذر تنفيذ الإجراء")));
             await load();
         } finally {
             busyRef.current.delete(busyKey);

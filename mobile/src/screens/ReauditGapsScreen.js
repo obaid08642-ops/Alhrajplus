@@ -125,6 +125,11 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
     const [sharePack, setSharePack] = useState(null);
     const [entityName, setEntityName] = useState("");
     const [entity, setEntity] = useState(null);
+    const [collectionDetail, setCollectionDetail] = useState(null);
+    const [invitePath, setInvitePath] = useState("");
+    const [importRuns, setImportRuns] = useState([]);
+    const [importReport, setImportReport] = useState(null);
+    const [scheduledRenews, setScheduledRenews] = useState([]);
 
     const load = useCallback(async () => {
         const seq = ++loadSeqRef.current;
@@ -135,10 +140,12 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
             user ? api.get("/collections/mine").catch(() => null) : null,
             user ? api.get("/seller/trade-ins").catch(() => null) : null,
             user ? api.get("/seller/auto-reply").catch(() => null) : null,
+            user ? api.get("/seller/import-runs").catch(() => null) : null,
+            user ? api.get("/seller/scheduled-renews").catch(() => null) : null,
         ]);
         if (!current()) return;
         const dataOf = (r) => field(plainCopyOf(r), "data");
-        const [tr2, a, col, ti, ar] = Array.isArray(results) ? results : [];
+        const [tr2, a, col, ti, ar, ir, sr] = Array.isArray(results) ? results : [];
         if (tr2) setTrend(plainCopyOf(dataOf(tr2)));
         if (a) setAnalytics(plainCopyOf(dataOf(a)));
         if (col) setCollections(itemsOf(dataOf(col)));
@@ -147,6 +154,8 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
             const reply = plainCopyOf(dataOf(ar));
             setAutoReply({ enabled: !!field(reply, "enabled"), template: textOf(field(reply, "template"), 1000) });
         }
+        if (ir) setImportRuns(itemsOf(dataOf(ir)));
+        if (sr) setScheduledRenews(itemsOf(dataOf(sr)));
     }, [country, user]);
     useEffect(() => { load(); }, [load]);
 
@@ -189,6 +198,7 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
                 setNotice(`${t("تم الاستيراد")}: ${numberTextOf(field(result, "created"))} / ${numberTextOf(field(result, "updated"))} / ${numberTextOf(field(result, "deleted"))}`);
                 setPreview(null);
             }
+            load();
         } catch (e) { fail(e); }
     };
     const saveAutoReply = async () => {
@@ -232,6 +242,89 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
             load();
         } catch (e) { fail(e); }
     };
+    const openCollection = async (id) => {
+        setError("");
+        try {
+            const collectionId = idOf(id);
+            if (!collectionId) return; // empty-id: no fetch
+            const r = await api.get(`/collections/${encodeURIComponent(collectionId)}`);
+            const d = plainCopyOf(field(plainCopyOf(r), "data"));
+            if (!aliveRef.current) return;
+            setInvitePath("");
+            setCollectionDetail({
+                id: collectionId,
+                title: textOf(field(d, "title"), 300),
+                is_owner: field(d, "is_owner") === true,
+                member_count: finiteOf(field(d, "member_count"), 0),
+                member_ids: (Array.isArray(field(d, "member_ids")) ? field(d, "member_ids") : [])
+                    .map((m) => idOf(m)).filter(Boolean).slice(0, 100),
+                listings: rowsOf(field(d, "listings")).slice(0, 100),
+            });
+        } catch (e) { fail(e); }
+    };
+    const collectionAction = async (fn, after) => {
+        setError("");
+        try {
+            const collectionId = idOf(field(plainCopyOf(collectionDetail), "id"));
+            if (!collectionId) return;
+            const r = await fn(collectionId);
+            if (after && aliveRef.current) after(r);
+        } catch (e) { fail(e); }
+    };
+    const inviteCollection = () => collectionAction(
+        (cid) => api.post(`/collections/${encodeURIComponent(cid)}/invite`, {}),
+        (r) => {
+            const path = textOf(field(plainCopyOf(field(plainCopyOf(r), "data")), "invite_path"), 500);
+            setInvitePath(path.startsWith("/") && !path.startsWith("//") ? path : "");
+        });
+    const leaveCollection = () => collectionAction(
+        (cid) => api.post(`/collections/${encodeURIComponent(cid)}/leave`, {}),
+        () => { setCollectionDetail(null); setInvitePath(""); load(); });
+    const removeCollectionItem = (listingId) => {
+        const itemId = idOf(listingId);
+        if (!itemId) return;
+        collectionAction(
+            (cid) => api.delete(`/collections/${encodeURIComponent(cid)}/items/${encodeURIComponent(itemId)}`),
+            () => openCollection(field(plainCopyOf(collectionDetail), "id")));
+    };
+    const removeCollectionMember = (memberId) => {
+        const mid = idOf(memberId);
+        if (!mid) return;
+        collectionAction(
+            (cid) => api.delete(`/collections/${encodeURIComponent(cid)}/members/${encodeURIComponent(mid)}`),
+            () => openCollection(field(plainCopyOf(collectionDetail), "id")));
+    };
+    const loadImportReport = async (id) => {
+        setError("");
+        try {
+            const runId = idOf(id);
+            if (!runId) return;
+            const r = await api.get(`/seller/import-runs/${encodeURIComponent(runId)}/report`);
+            const d = plainCopyOf(field(plainCopyOf(r), "data"));
+            if (!aliveRef.current) return;
+            setImportReport({
+                id: runId,
+                total: finiteOf(field(d, "total"), 0),
+                valid: finiteOf(field(d, "valid"), 0),
+                invalid: finiteOf(field(d, "invalid"), 0),
+                created: finiteOf(field(d, "created"), 0),
+                updated: finiteOf(field(d, "updated"), 0),
+                rows: rowsOf(field(d, "rows")).slice(0, 20),
+            });
+        } catch (e) { fail(e); }
+    };
+    const cancelScheduledRenew = async (id) => {
+        setError("");
+        try {
+            const renewId = idOf(id);
+            if (!renewId) return;
+            await api.delete(`/seller/scheduled-renew/${encodeURIComponent(renewId)}`);
+            if (aliveRef.current) {
+                setScheduledRenews((rows) => rowsOf(rows).map((r) =>
+                    (idOf(field(r, "id")) === renewId ? { ...r, status: "cancelled" } : r)));
+            }
+        } catch (e) { fail(e); }
+    };
     const searchPlaces = async () => {
         setError("");
         try {
@@ -266,6 +359,7 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
             if (!targetId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; }
             await api.post("/seller/scheduled-renew", { listing_id: targetId, run_at: new Date(Date.now() + 86400000).toISOString() });
             if (aliveRef.current) setNotice(t("أدوات البائع والبحث"));
+            load();
         } catch (e) { fail(e); }
     };
     const loadEntity = async () => {
@@ -373,9 +467,104 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
             <View style={[s.section, shadowCard]} testID="collections">
                 <Text style={s.title}>{t("مجموعات مشتركة")}</Text>
                 {rowsOf(collections).map((c, cIndex) => (
-                    <Text key={idOf(field(c, "id")) || `collection-${cIndex}`} style={s.body}>{textOf(field(c, "title"), 300)} ({numberTextOf(Array.isArray(field(c, "listings")) ? field(c, "listings").length : 0)})</Text>
+                    <View key={idOf(field(c, "id")) || `collection-${cIndex}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <Text style={[s.body, { flex: 1 }]}>{textOf(field(c, "title"), 300)} ({numberTextOf(Array.isArray(field(c, "listings")) ? field(c, "listings").length : 0)})</Text>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("عرض")} style={[s.btn, { paddingHorizontal: 16 }]} testID={`collection-open-${idOf(field(c, "id"))}`}
+                            onPress={() => once(`collection-open-${idOf(field(c, "id"))}`, () => openCollection(field(c, "id")))}>
+                            <Text style={s.btnText}>{t("عرض")}</Text>
+                        </TouchableOpacity>
+                    </View>
                 ))}
+                {collectionDetail ? (
+                    <View testID="collection-detail" style={{ gap: 8 }}>
+                        <Text style={s.body}>{textOf(field(plainCopyOf(collectionDetail), "title"), 300)} · {numberTextOf(field(plainCopyOf(collectionDetail), "member_count"))}</Text>
+                        {rowsOf(field(plainCopyOf(collectionDetail), "listings")).map((l, lIndex) => (
+                            <View key={idOf(field(l, "id")) || `collection-item-${lIndex}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                                <Text style={[s.body, { flex: 1 }]}>{textOf(field(l, "title"), 300) || idOf(field(l, "id"))}</Text>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} style={[s.btn, { paddingHorizontal: 16 }]} testID={`collection-item-remove-${idOf(field(l, "id"))}`}
+                                    onPress={() => once(`collection-item-${idOf(field(l, "id"))}`, () => removeCollectionItem(field(l, "id")))}>
+                                    <Text style={s.btnText}>{t("إزالة")}</Text>
+                                </TouchableOpacity>
+                            </View>
+                        ))}
+                        {field(plainCopyOf(collectionDetail), "is_owner") === true ? (
+                            <>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("رابط دعوة")} style={s.btn} testID="collection-invite"
+                                    onPress={() => once("collection-invite", inviteCollection)}>
+                                    <Text style={s.btnText}>{t("رابط دعوة")}</Text>
+                                </TouchableOpacity>
+                                {!!invitePath && <Text selectable style={s.body} testID="collection-invite-path">{invitePath}</Text>}
+                                {(Array.isArray(field(plainCopyOf(collectionDetail), "member_ids")) ? field(plainCopyOf(collectionDetail), "member_ids") : []).map((mid) => (
+                                    <View key={mid} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                                        <Text selectable style={[s.muted, { flex: 1 }]}>{mid}</Text>
+                                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة عضو")} style={[s.btn, { paddingHorizontal: 16 }]} testID={`collection-member-remove-${mid}`}
+                                            onPress={() => once(`collection-member-${mid}`, () => removeCollectionMember(mid))}>
+                                            <Text style={s.btnText}>{t("إزالة عضو")}</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                ))}
+                            </>
+                        ) : (
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مغادرة المجموعة")} style={s.btn} testID="collection-leave"
+                                onPress={() => once("collection-leave", leaveCollection)}>
+                                <Text style={s.btnText}>{t("مغادرة المجموعة")}</Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                ) : null}
             </View>
+
+            {user ? (
+                <View style={[s.section, shadowCard]} testID="import-runs">
+                    <Text style={s.title}>{t("استيراد إعلانات جماعي للمعارض")}</Text>
+                    {rowsOf(importRuns).length === 0 ? (
+                        <Text style={s.muted}>{t("لا توجد بيانات بعد")}</Text>
+                    ) : rowsOf(importRuns).map((run, runIndex) => (
+                        <View key={idOf(field(run, "id")) || `import-run-${runIndex}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                            <Text style={[s.body, { flex: 1 }]}>
+                                {textOf(field(run, "mode"), 40)} · {numberTextOf(field(run, "valid"))}/{numberTextOf(field(run, "total"))}
+                                {finiteOf(field(run, "invalid"), 0) ? ` · ${t("غير صالحة")}: ${numberTextOf(field(run, "invalid"))}` : ""}
+                                {textOf(field(run, "created_at"), 64) ? ` · ${textOf(field(run, "created_at"), 64).slice(0, 10)}` : ""}
+                            </Text>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("عرض")} style={[s.btn, { paddingHorizontal: 16 }]} testID={`import-run-open-${idOf(field(run, "id"))}`}
+                                onPress={() => once(`import-report-${idOf(field(run, "id"))}`, () => loadImportReport(field(run, "id")))}>
+                                <Text style={s.btnText}>{t("عرض")}</Text>
+                            </TouchableOpacity>
+                        </View>
+                    ))}
+                    {importReport ? (
+                        <View testID="import-run-report" style={{ gap: 4 }}>
+                            <Text style={s.body}>{t("صفوف صالحة")}: {numberTextOf(field(plainCopyOf(importReport), "valid"))} / {numberTextOf(field(plainCopyOf(importReport), "total"))} · {t("تم الاستيراد")}: {numberTextOf(field(plainCopyOf(importReport), "created"))} / {numberTextOf(field(plainCopyOf(importReport), "updated"))}</Text>
+                            {rowsOf(field(plainCopyOf(importReport), "rows")).filter((r) => Array.isArray(field(r, "errors")) && field(r, "errors").length).map((r, rIndex) => (
+                                <Text key={rIndex} style={s.error}>{textOf(field(r, "external_id"), 80)}: {(Array.isArray(field(r, "errors")) ? field(r, "errors") : []).map((e) => textOf(e, 120)).filter(Boolean).slice(0, 5).join(", ")}</Text>
+                            ))}
+                        </View>
+                    ) : null}
+                </View>
+            ) : null}
+
+            {user ? (
+                <View style={[s.section, shadowCard]} testID="scheduled-renews">
+                    <Text style={s.title}>{t("أدوات البائع والبحث")}</Text>
+                    {rowsOf(scheduledRenews).length === 0 ? (
+                        <Text style={s.muted}>{t("لا توجد بيانات بعد")}</Text>
+                    ) : rowsOf(scheduledRenews).map((row, rowIndex) => (
+                        <View key={idOf(field(row, "id")) || `scheduled-renew-${rowIndex}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                            <Text style={[s.body, { flex: 1 }]}>
+                                {textOf(field(row, "title"), 300) || idOf(field(row, "id"))} · {textOf(field(row, "status"), 40)}
+                                {textOf(field(row, "run_at"), 64) ? ` · ${textOf(field(row, "run_at"), 64).slice(0, 16).replace("T", " ")}` : ""}
+                                {textOf(field(row, "error"), 200) ? ` · ${textOf(field(row, "error"), 200)}` : ""}
+                            </Text>
+                            {textOf(field(row, "status"), 40) === "scheduled" ? (
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء")} style={[s.btn, { paddingHorizontal: 16 }]} testID={`scheduled-renew-cancel-${idOf(field(row, "id"))}`}
+                                    onPress={() => once(`renew-cancel-${idOf(field(row, "id"))}`, () => cancelScheduledRenew(field(row, "id")))}>
+                                    <Text style={s.btnText}>{t("إلغاء")}</Text>
+                                </TouchableOpacity>
+                            ) : null}
+                        </View>
+                    ))}
+                </View>
+            ) : null}
 
             {tradeIns.length ? (
                 <View style={[s.section, shadowCard]} testID="trade-ins">

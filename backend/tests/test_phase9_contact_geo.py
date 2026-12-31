@@ -1,4 +1,5 @@
 """Phase 9 slice A: contact_messages admin queue + legacy geo retirement."""
+from conftest import all_routes
 import asyncio
 
 import pytest
@@ -116,6 +117,6 @@ def test_contact_queue_admin_only_over_http(fake_db):
 
 
 def test_legacy_admin_geo_routes_gone():
-    paths = {r.path for r in server.app.routes}
+    paths = {r.path for r in all_routes(server.app)}
     assert not any(p.startswith("/api/admin/geo") for p in paths)
     assert "/api/admin/contact-messages" in paths

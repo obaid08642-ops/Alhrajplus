@@ -27,7 +27,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "video-call-turn-note"
     optional: true
-- takeScreenshot: groupb-video-call-panel
+- takeScreenshot: video-call-panel
 - tapOn:
     id: "video-call-mute"
     optional: true

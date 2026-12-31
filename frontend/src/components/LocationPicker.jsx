@@ -284,11 +284,15 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
 }
 
 export default function LocationPicker({ country: rawCountry = "SA", value,
-    onChange, className: rawClassName = "", cityFirst: rawCityFirst = false }) {
+    onChange, className: rawClassName = "", cityFirst: rawCityFirst = true }) {
     const { lang: rawLang } = useI18n() || {};
     const lang = safeLang(rawLang);
     const country = safeCountry(rawCountry);
-    const cityFirst = rawCityFirst === true;
+    // One search box is the default everywhere (publish, search,
+    // profile, buy requests): typing a city/district/village name
+    // fills the whole path. The level cascade is correction-only,
+    // behind its toggle — showing both at once duplicated the choice.
+    const cityFirst = rawCityFirst !== false;
     const className = safeText(rawClassName, 200);
     const emit = (next) => {
         if (typeof onChange === "function") onChange(next);
@@ -432,15 +436,31 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
                             ))}
                         </div>
                     )}
+                    {selection.adm2 && (
+                        <div data-testid="location-selected-summary"
+                            className="mt-2 flex items-center gap-2 text-sm font-arabic-body text-[var(--text)]">
+                            <MapPin className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
+                            <span className="truncate font-bold">
+                                {[selection.adm1, selection.adm2, selection.adm3, selection.city]
+                                    .filter(Boolean).map((n) => nodeLabel(n, lang)).join(" ← ")}
+                            </span>
+                            <button type="button" data-testid="location-selected-clear"
+                                aria-label={tr("مسح")}
+                                onClick={() => handleClear("adm1")}
+                                className="min-w-[48px] min-h-[48px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--danger)]">
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                    )}
                     <button type="button" data-testid="location-cascade-toggle"
-                        aria-expanded={cascadeOpen || !selection.adm2}
+                        aria-expanded={cascadeOpen}
                         onClick={() => setCascadeOpen((v) => !v)}
                         className="mt-2 min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--primary-text)] hover:underline">
                         {tr("تصحيح يدوي حسب المنطقة والمدينة والحي")}
                     </button>
                 </div>
             )}
-            {(!cityFirst || cascadeOpen || !selection.adm2) && (
+            {(!cityFirst || cascadeOpen) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {levels.map((lvl, i) => {
                     const parent = i === 0 ? null : selection[levels[i - 1]];

@@ -21,6 +21,18 @@ export const GUEST_GATED_ACTIONS = Object.freeze([
     "contact",
     "comment",
     "reveal_number",
+    // Journey-other: every gated listing action resumes after
+    // sign-in, not only chat/comment/phone. Before this, a guest
+    // tapping offer/report/favorite/follow/watch/bid/apply landed
+    // back on the listing and had to find and tap the action again.
+    "offer",
+    "report",
+    "favorite",
+    "follow",
+    "watch",
+    "bid",
+    "apply",
+    "viewing",
 ]);
 
 // Aliases used by existing screens map onto the canonical actions.
@@ -34,6 +46,15 @@ const ACTION_ALIASES = Object.freeze({
     call: "reveal_number",
     show_phone: "reveal_number",
     add_comment: "comment",
+    make_offer: "offer",
+    report_listing: "report",
+    add_favorite: "favorite",
+    favourite: "favorite",
+    follow_seller: "follow",
+    price_watch: "watch",
+    place_bid: "bid",
+    apply_job: "apply",
+    propose_viewing: "viewing",
 });
 
 export const PENDING_ACTION_TTL_MS = 30 * 60 * 1000;
@@ -150,6 +171,17 @@ export function buildReturnTo(action, context = {}) {
             return listingId ? `/listing/${listingId}?resume=contact` : "/messages";
         case "comment": return listingId ? `/listing/${listingId}?resume=comment#comments` : "/";
         case "reveal_number": return listingId ? `/listing/${listingId}?resume=reveal_number` : "/";
+        case "offer":
+        case "report":
+        case "favorite":
+        case "follow":
+        case "watch":
+        case "bid":
+        case "apply":
+        case "viewing": {
+            const act = normalizeGuestAction(action);
+            return listingId ? `/listing/${listingId}?resume=${act}` : "/";
+        }
         default: return "/";
     }
 }

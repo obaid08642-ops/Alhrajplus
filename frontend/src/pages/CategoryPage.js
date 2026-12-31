@@ -120,6 +120,7 @@ export default function CategoryPage() {
     const effectiveCountry = pinnedCountry || country || "";
     const [landing, setLanding] = useState(null);
     const loadMoreRef = useRef(false);
+    const loadMoreSentinelRef = useRef(null);
     const safeFilters = sanitizeFilters(filters);
     const safeCfFilters = useMemo(() => safeCfObject(cfFilters), [cfFilters]);
     const safeLocationFilter = useMemo(() => safeSelection(locationFilter), [locationFilter]);
@@ -276,6 +277,16 @@ export default function CategoryPage() {
             setLoadError(true);
         } finally { setLoadingMore(false); loadMoreRef.current = false; }
     };
+
+    useEffect(() => {
+        if (!loadMoreSentinelRef.current || !safeHasMore || typeof IntersectionObserver !== "function") return undefined;
+        const io = new IntersectionObserver(
+            (entries) => { try { if (Array.isArray(entries) && entries[0] && entries[0].isIntersecting === true) loadMore(); } catch (_) {} },
+            { rootMargin: "600px" });
+        io.observe(loadMoreSentinelRef.current);
+        return () => io.disconnect();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [safeHasMore, safeLoadingMore, safeListings.length]);
 
     const syncUrl = (nextFilters, nextCf, nextLocation) => {
         const clean = sanitizeFilters(nextFilters);
@@ -484,7 +495,7 @@ export default function CategoryPage() {
                     ))}
                 </div>
                 {safeHasMore && (
-                    <div className="mt-6 text-center">
+                    <div className="mt-6 text-center" ref={loadMoreSentinelRef}>
                         <button data-testid="category-load-more" onClick={loadMore} disabled={safeLoadingMore}
                             className="bg-[var(--surface)] border border-[var(--border)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] disabled:opacity-50">
                             {tr("عرض المزيد")}

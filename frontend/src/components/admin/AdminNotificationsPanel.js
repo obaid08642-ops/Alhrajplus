@@ -95,7 +95,7 @@ export default function AdminNotificationsPanel() {
             if (editId) await api.put(`/admin/notifications/templates/${encodeURIComponent(editId)}`, body);
             else await api.post("/admin/notifications/templates", body);
             await loadTemplates();
-            toast.success(tr("تم حفظ القالب ✅"));
+            toast.success(tr("تم حفظ القالب"));
         } catch (e) { toast.error(errText(e, tr("تعذر حفظ القالب"))); }
         finally { release("save-template"); }
     };
@@ -158,7 +158,7 @@ export default function AdminNotificationsPanel() {
                 await api.patch(`/admin/notifications/schedule/${encodeURIComponent(editId)}`, {
                     ...payload(), send_at: sendDate.toISOString(), recurrence: normRecurrence(recurrence),
                 });
-                toast.success(tr("تم حفظ تعديل الإشعار المجدول ✅"));
+                toast.success(tr("تم حفظ تعديل الإشعار المجدول"));
             } else {
                 await api.post("/admin/notifications/schedule", {
                     ...payload(),
@@ -166,7 +166,7 @@ export default function AdminNotificationsPanel() {
                     recurrence: normRecurrence(recurrence),
                     idempotency_key: `sched-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
                 });
-                toast.success(tr("تم جدولة الإشعار ✅"));
+                toast.success(tr("تم جدولة الإشعار"));
             }
             setSchedAt("");
             resetForm();
@@ -221,7 +221,7 @@ export default function AdminNotificationsPanel() {
         try {
             const { data } = await api.post("/admin/notifications/test");
             const push = isRecord(data) && isRecord(data.push) ? data.push : {};
-            toast.success(`${tr("✅ تم إرسال الإشعار التجريبي إلى حسابك")}\n\nExpo: ${clampInt(push.expo, 0, 1000000, 0)}  •  Web: ${clampInt(push.web, 0, 1000000, 0)}`);
+            toast.success(`${tr("تم إرسال الإشعار التجريبي إلى حسابك")}\n\nExpo: ${clampInt(push.expo, 0, 1000000, 0)}  •  Web: ${clampInt(push.web, 0, 1000000, 0)}`);
         } catch (e) {
             toast.error(errText(e, tr("تعذر إرسال الإشعار التجريبي")));
         } finally { setTesting(false); release("send-test"); }

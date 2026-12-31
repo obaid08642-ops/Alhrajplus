@@ -1,9 +1,10 @@
 // ChatScreen — Premium WhatsApp-grade design with typing/presence/last-seen/read receipts.
 // Two views: conversations list  +  chat thread (selected by recOf(recOf(route).params).to or list tap).
 import { useEffect, useRef, useState, useCallback, useMemo, useLayoutEffect } from "react";
+import { showFeedback } from "../feedbackStore";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useI18n } from "../I18nContext";
-import { View, Text, FlatList, TextInput, TouchableOpacity, Image, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated, Share } from "react-native";
+import { View, Text, FlatList, TextInput, TouchableOpacity, Image, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated, Share } from "react-native";
 
 // FlatList perf defaults — defined once at module scope (same values as
 // MoreScreens/OtherScreens FLAT_PERF).
@@ -37,6 +38,7 @@ import {
   liveLocationBody, parseLiveShareCreated, parseLiveShare,
 } from "../chatContract";
 import { SITE_URL } from "../siteConfig";
+import CaptionOverlay from "../components/CaptionOverlay";
 import { useAuth } from "../AuthContext";
 import { useChatSocket } from "../useChatSocket";
 import { useThemeMode } from "../ThemeContext";
@@ -391,11 +393,11 @@ const s = makeStyles(palette);
     } catch (_) {
       setConvos(prevRows); // rollback
       hapticError();
-      Alert.alert(t("خطأ"), t("تعذر تحديث المحادثة"));
+      showFeedback(t("خطأ"), t("تعذر تحديث المحادثة"));
     }
   };
   const convoLongPress = convo => {
-    Alert.alert(textOf(recOf(convo).other_name, 120) || t("المستخدم"), "", [
+    showFeedback(textOf(recOf(convo).other_name, 120) || t("المستخدم"), "", [
       { text: convo.pinned ? t("إلغاء التثبيت") : t("تثبيت المحادثة"), onPress: () => toggleConvoState(convo, { pinned: !convo.pinned }) },
       { text: convo.muted ? t("إلغاء الكتم") : t("كتم الإشعارات"), onPress: () => toggleConvoState(convo, { muted: !convo.muted }) },
       { text: convo.archived ? t("إلغاء الأرشفة") : t("أرشفة المحادثة"), onPress: () => toggleConvoState(convo, { archived: !convo.archived }) },
@@ -676,12 +678,12 @@ const s = makeStyles(palette);
   };
   const translateMsg = async (m) => {
     if (!m?.text) return;
-    if (translations[m.id]) { Alert.alert(t("ترجمة"), textOf(translations[m.id], 2000)); return; }
+    if (translations[m.id]) { showFeedback(t("ترجمة"), textOf(translations[m.id], 2000)); return; }
     try {
       const { data } = await api.post("/ai/translate", { text: m.text, target_lang: lang });
       setTranslations(prev => ({ ...prev, [m.id]: data.text }));
-      Alert.alert(t("ترجمة"), textOf(recOf(data).text, 2000));
-    } catch (_) { Alert.alert(t("خطأ"), t("تعذرت الترجمة")); }
+      showFeedback(t("ترجمة"), textOf(recOf(data).text, 2000));
+    } catch (_) { showFeedback(t("خطأ"), t("تعذرت الترجمة")); }
   };
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
@@ -762,7 +764,7 @@ const s = makeStyles(palette);
           .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) : next;
       });
     } catch (e) {
-      Alert.alert(t("خطأ"), statusOf(e) === 409
+      showFeedback(t("خطأ"), statusOf(e) === 409
         ? t("الحد الأقصى 5 رسائل مثبتة") : t("تعذر تثبيت الرسالة"));
     }
   };
@@ -941,14 +943,14 @@ const s = makeStyles(palette);
       if (blocked) {
         await api.delete(`/blocks/${encId(other.id)}`);
         setBlocked(false);
-        Alert.alert(t("تم إلغاء حظر المستخدم"));
+        showFeedback(t("تم إلغاء حظر المستخدم"));
       } else {
         await api.post(`/blocks/${encId(other.id)}`);
         setBlocked(true);
-        Alert.alert(t("تم حظر المستخدم"));
+        showFeedback(t("تم حظر المستخدم"));
       }
     } catch (_) {
-      Alert.alert(t("خطأ"), blocked ? t("تعذر إلغاء الحظر") : t("تعذر الحظر"));
+      showFeedback(t("خطأ"), blocked ? t("تعذر إلغاء الحظر") : t("تعذر الحظر"));
     }
   };
 
@@ -1080,7 +1082,7 @@ const s = makeStyles(palette);
         setActiveCallSignal(event);
         setVoiceCallVisible(false);
         setOutgoingCall(null);
-        Alert.alert(t("المكالمة مرفوضة"), t("قام المستخدم برفض المكالمة"));
+        showFeedback(t("المكالمة مرفوضة"), t("قام المستخدم برفض المكالمة"));
       }
     });
     return () => { offInvite?.(); offOffer?.(); offAnswer?.(); offIce?.(); offMute?.(); offVideoToggle?.(); offRenegotiate?.(); offHangup?.(); offReject?.(); };
@@ -1104,7 +1106,7 @@ const s = makeStyles(palette);
         { action: "accept" });
     } catch (_) {
       acceptingCallRef.current = null;
-      Alert.alert(t("خطأ"), t("تعذر قبول المكالمة"));
+      showFeedback(t("خطأ"), t("تعذر قبول المكالمة"));
       return;
     }
     setIncomingCallAccepted(true);
@@ -1303,7 +1305,7 @@ const s = makeStyles(palette);
           setInput(text);
           setChatBlocked({ verdict: blocked, draft: text });
         } else {
-          Alert.alert(t("خطأ"), statusOf(e) === 409 ? t("انتهت مهلة التعديل (15 دقيقة)") : t("تعذر تعديل الرسالة"));
+          showFeedback(t("خطأ"), statusOf(e) === 409 ? t("انتهت مهلة التعديل (15 دقيقة)") : t("تعذر تعديل الرسالة"));
         }
       }
       return;
@@ -1370,7 +1372,7 @@ const s = makeStyles(palette);
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       if (!validateAsset(asset, "image").ok) {
-        Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
+        showFeedback(t("خطأ"), t("تعذر إرسال الصورة"));
         return;
       }
       // Preview before send: nothing uploads until the user confirms.
@@ -1378,7 +1380,7 @@ const s = makeStyles(palette);
       setPendingImage(asset);
       return;
     } catch (_) {
-      Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
+      showFeedback(t("خطأ"), t("تعذر إرسال الصورة"));
     }
   };
   // U-121: camera capture in chat (same preview-before-send as library),
@@ -1388,7 +1390,7 @@ const s = makeStyles(palette);
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert(t("إذن"), t("نحتاج صلاحية الوسائط"), [
+        showFeedback(t("إذن"), t("نحتاج صلاحية الوسائط"), [
           { text: t("إلغاء"), style: "cancel" },
           { text: t("الإعدادات"), onPress: () => { Linking.openSettings().catch(() => {}); } },
         ]);
@@ -1401,13 +1403,13 @@ const s = makeStyles(palette);
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       if (!validateAsset(asset, "image").ok) {
-        Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
+        showFeedback(t("خطأ"), t("تعذر إرسال الصورة"));
         return;
       }
       setImageCaption("");
       setPendingImage(asset);
     } catch (_) {
-      Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
+      showFeedback(t("خطأ"), t("تعذر إرسال الصورة"));
     }
   };
   // Chat video/document: caps mirror workers/src/media.mjs
@@ -1440,7 +1442,7 @@ const s = makeStyles(palette);
     setShowActions(false);
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) { Alert.alert(t("إذن"), t("نحتاج صلاحية الوسائط")); return; }
+      if (!perm.granted) { showFeedback(t("إذن"), t("نحتاج صلاحية الوسائط")); return; }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Videos,
         ...pickerOptions("video"),
@@ -1449,7 +1451,7 @@ const s = makeStyles(palette);
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       if (!validateAsset(asset, "video").ok) {
-        Alert.alert(t("خطأ"), t("فشل الرفع"));
+        showFeedback(t("خطأ"), t("فشل الرفع"));
         return;
       }
       const mime = ["video/mp4", "video/webm", "video/quicktime"].includes(asset.mimeType)
@@ -1457,7 +1459,7 @@ const s = makeStyles(palette);
       await sendChatMedia("video", asset, mime,
         asset.duration ? Math.round(asset.duration) : null);
     } catch (_) {
-      Alert.alert(t("خطأ"), t("فشل الرفع"));
+      showFeedback(t("خطأ"), t("فشل الرفع"));
     }
   };
   const sendDocument = async () => {
@@ -1475,12 +1477,12 @@ const s = makeStyles(palette);
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
         .includes(asset.mimeType) ? asset.mimeType : null;
       if (!mime || (asset.size && asset.size > 10 * 1024 * 1024)) {
-        Alert.alert(t("خطأ"), t("فشل الرفع"));
+        showFeedback(t("خطأ"), t("فشل الرفع"));
         return;
       }
       await sendChatMedia("document", asset, mime, null);
     } catch (_) {
-      Alert.alert(t("خطأ"), t("فشل الرفع"));
+      showFeedback(t("خطأ"), t("فشل الرفع"));
     }
   };
   const confirmSendImage = async () => {
@@ -1493,7 +1495,7 @@ const s = makeStyles(palette);
       // instead of uploading the original with EXIF/GPS intact.
       const resized = await resizeImageAsset(asset);
       if (!resized.ok || !resized.main?.uri) {
-        Alert.alert(t("خطأ"), t("تعذرت معالجة الصورة على الجهاز لحذف بيانات الموقع منها، فتم إيقاف الإرسال حمايةً لخصوصيتك. حدّث التطبيق وحاول مجدداً."));
+        showFeedback(t("خطأ"), t("تعذرت معالجة الصورة على الجهاز لحذف بيانات الموقع منها، فتم إيقاف الإرسال حمايةً لخصوصيتك. حدّث التطبيق وحاول مجدداً."));
         return;
       }
       const uploadUri = resized.main.uri;
@@ -1524,7 +1526,7 @@ const s = makeStyles(palette);
         if (sent) setMessages(m => [...m, sent]);
       }
     } catch (_) {
-      Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
+      showFeedback(t("خطأ"), t("تعذر إرسال الصورة"));
     } finally {
       setUploading(false);
     }
@@ -1533,7 +1535,7 @@ const s = makeStyles(palette);
     setShowActions(false);
     // Static pin (/chat/send with location) vs time-limited live share
     // (POST /chat/location-share, 15 minutes, stoppable from the bubble).
-    Alert.alert(t("مشاركة الموقع"), "", [
+    showFeedback(t("مشاركة الموقع"), "", [
       { text: t("إرسال موقعي الحالي"), onPress: () => shareLocation(false) },
       { text: t("مشاركة موقعي الحي"), onPress: () => shareLocation(true) },
       { text: t("إلغاء"), style: "cancel" },
@@ -1545,7 +1547,7 @@ const s = makeStyles(palette);
         status
       } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert(t("إذن"), t("نحتاج صلاحية الموقع"));
+        showFeedback(t("إذن"), t("نحتاج صلاحية الموقع"));
         return;
       }
       const loc = await Location.getCurrentPositionAsync({});
@@ -1587,7 +1589,7 @@ const s = makeStyles(palette);
         if (sent) setMessages(m => [...m, sent]);
       }
     } catch (_) {
-      Alert.alert(t("خطأ"), t("تعذر إرسال الموقع"));
+      showFeedback(t("خطأ"), t("تعذر إرسال الموقع"));
     }
   };
   // Ensure playback-friendly audio mode on screen mount so voice notes are
@@ -1644,14 +1646,14 @@ const s = makeStyles(palette);
       } else {
         const perm = await requestRecordingPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert(t("إذن"), t("نحتاج صلاحية الميكروفون"));
+          showFeedback(t("إذن"), t("نحتاج صلاحية الميكروفون"));
           return;
         }
         await setAudioModeAsync({
           allowsRecording: true,
           playsInSilentMode: true
         });
-        if (!AudioRecorder) { Alert.alert(t("خطأ"), t("ميكروفون غير متاح")); return; }
+        if (!AudioRecorder) { showFeedback(t("خطأ"), t("ميكروفون غير متاح")); return; }
         const rec = new AudioRecorder(RecordingPresets.HIGH_QUALITY);
         await rec.prepareToRecordAsync();
         rec.record();
@@ -1664,7 +1666,7 @@ const s = makeStyles(palette);
     } catch (_) {
       setRecording(null);
       setUploading(false);
-      Alert.alert(t("خطأ"), t("تعذر التسجيل"));
+      showFeedback(t("خطأ"), t("تعذر التسجيل"));
     }
   };
   const presenceText = presence.online ? t("متصل الآن") : fmtLastSeen(presence.last_seen, t);
@@ -1719,7 +1721,7 @@ const s = makeStyles(palette);
                       if (!realId) throw new Error("call_start_failed");
                       setOutgoingCall({ call_id: realId });
                       setVoiceCallVisible(true);
-                    } catch (err) { Alert.alert(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
+                    } catch (err) { showFeedback(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
                     <Phone size={20} color={palette.onPrimary} />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة فيديو")} onPress={async () => { setCallVideo(true); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]);
@@ -1729,11 +1731,11 @@ const s = makeStyles(palette);
                       if (!realId) throw new Error("call_start_failed");
                       setOutgoingCall({ call_id: realId });
                       setVoiceCallVisible(true);
-                    } catch (err) { Alert.alert(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
+                    } catch (err) { showFeedback(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
                     <Video size={20} color={palette.onPrimary} />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("خيارات")} onPress={() => {
-        Alert.alert(t("خيارات"), `${other.name || t("المستخدم")}`, [{
+        showFeedback(t("خيارات"), `${other.name || t("المستخدم")}`, [{
           text: t("الإبلاغ عن المستخدم"),
           onPress: () => setReportDialog({ kind: "user" })
         }, {
@@ -1743,14 +1745,14 @@ const s = makeStyles(palette);
               const { data: priv } = await api.get("/chat/privacy");
               const cycle = { everyone: "partners", partners: "nobody", nobody: "everyone" };
               const lastSeenLabel = priv.last_seen === "everyone" ? t("الجميع") : priv.last_seen === "nobody" ? t("لا أحد") : t("جهات محادثاتي فقط");
-              Alert.alert(t("خصوصية المحادثة"), "", [
+              showFeedback(t("خصوصية المحادثة"), "", [
                 { text: `${t("آخر ظهور")}: ${lastSeenLabel}`, onPress: () => api.put("/chat/privacy", { last_seen: cycle[priv.last_seen] || "partners" }).catch(() => {}) },
                 { text: `${t("إظهار حالة الاتصال")}: ${priv.online ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { online: !priv.online }).catch(() => {}) },
                 { text: `${t("مؤشرات القراءة")}: ${priv.read_receipts ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { read_receipts: !priv.read_receipts }).catch(() => {}) },
                 { text: `${t("مؤشر الكتابة")}: ${priv.typing ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { typing: !priv.typing }).catch(() => {}) },
                 { text: t("إلغاء"), style: "cancel" },
               ]);
-            } catch (_) { Alert.alert(t("خطأ"), t("تعذر حفظ الخصوصية")); }
+            } catch (_) { showFeedback(t("خطأ"), t("تعذر حفظ الخصوصية")); }
           }
         }, {
           text: blocked ? t("إلغاء حظر المستخدم") : t("حظر المستخدم"),
@@ -1765,7 +1767,7 @@ const s = makeStyles(palette);
               setMessages([]);
               onBack?.();
             } catch (_) {
-              Alert.alert(t("خطأ"), t("تعذر حذف المحادثة"));
+              showFeedback(t("خطأ"), t("تعذر حذف المحادثة"));
             }
           }
         }, {
@@ -1807,7 +1809,7 @@ const s = makeStyles(palette);
                     countryCode={listing.country_code}
                     conversationId={convoId}
                     onClose={() => setShowViewing(false)}
-                    onDone={() => Alert.alert(t("تم إرسال اقتراح المعاينة"))} />
+                    onDone={() => showFeedback(t("تم إرسال اقتراح المعاينة"))} />
             )}
 
             <ChatSafetyNoteMobile />
@@ -1833,9 +1835,9 @@ const s = makeStyles(palette);
                     });
                     if (target.kind === "guardian") setGuardian(null);
                   }
-                  Alert.alert(t("تم"), t("تم استلام بلاغك"));
+                  showFeedback(t("تم"), t("تم استلام بلاغك"));
                 } catch (e) {
-                  Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ"));
+                  showFeedback(t("خطأ"), t("تعذر إرسال البلاغ"));
                   throw e;
                 }
               }} />
@@ -2089,8 +2091,8 @@ const s = makeStyles(palette);
                         {longPressMsg.sender_id === user?.id && longPressMsg.text && Date.now() - new Date(longPressMsg.ts || longPressMsg.created_at).getTime() < 15 * 60 * 1000 ? <TouchableOpacity onPress={() => { setEditing(longPressMsg); setReplyTo(null); setInput(longPressMsg.text || ""); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-edit" accessibilityRole="button"><Pencil size={18} color={palette.text} /><Text style={s.lpText}>{t("تعديل")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { const { data } = await api.post(`/chat/messages/${encId(message.id)}/star`); setMessages(prev => prev.map(m => m.id === message.id ? { ...m, starred_by: data.starred ? [...new Set([...(m.starred_by || []), user.id])] : (m.starred_by || []).filter(id => id !== user.id) } : m)); } catch (_) {} }} style={s.lpRow} testID="msg-action-star" accessibilityRole="button"><Star size={18} color={palette.text} /><Text style={s.lpText}>{(longPressMsg.starred_by || []).includes(user?.id) ? t("إلغاء التمييز") : t("تمييز بنجمة")}</Text></TouchableOpacity>
                         {!String(longPressMsg.id).startsWith("tmp_") ? <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); togglePin(message); }} style={s.lpRow} testID="msg-action-pin" accessibilityRole="button"><Pin size={18} color={palette.text} /><Text style={s.lpText}>{pinnedMsgs.some(x => x.id === longPressMsg.id) ? t("إلغاء تثبيت الرسالة") : t("تثبيت الرسالة")}</Text></TouchableOpacity> : null}
-                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${encId(message.id)}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me" accessibilityRole="button"><Trash2 size={18} color={palette.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
-                        {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${encId(message.id)}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all" accessibilityRole="button"><Trash2 size={18} color={palette.danger} /><Text style={[s.lpText, { color: palette.danger }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
+                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${encId(message.id)}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { showFeedback(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me" accessibilityRole="button"><Trash2 size={18} color={palette.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
+                        {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${encId(message.id)}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { showFeedback(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all" accessibilityRole="button"><Trash2 size={18} color={palette.danger} /><Text style={[s.lpText, { color: palette.danger }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); setReportDialog({ kind: "message", id: message.id, preview: message.text || "" }); }} style={s.lpRow} testID="msg-action-report" accessibilityRole="button"><Flag size={18} color={palette.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
                     </View>
                 </TouchableOpacity>
@@ -2147,9 +2149,9 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
                 forwarded_from_id: src.id
             });
             onForwarded();
-            Alert.alert(t("تمت إعادة التوجيه"));
+            showFeedback(t("تمت إعادة التوجيه"));
         } catch (_) {
-            Alert.alert(t("خطأ"), t("تعذرت إعادة التوجيه"));
+            showFeedback(t("خطأ"), t("تعذرت إعادة التوجيه"));
         }
     };
     return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -2170,13 +2172,17 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
 }
 
 // Inline chat video (expo-video, native controls; tap to play).
-function ChatVideoPlayer({ url, testID }) {
+function ChatVideoPlayer({ url, testID, captionsUrl }) {
   const player = useVideoPlayer(url || null, (p) => { p.loop = false; });
   if (!url) return null;
-  return <VideoView player={player} testID={testID}
-    style={{ width: 240, height: 180, borderRadius: 12 }}
-    contentFit="cover" nativeControls allowsFullscreen
-    allowsPictureInPicture={false} />;
+  return <View style={{ width: 240, height: 180 }}>
+    <VideoView player={player} testID={testID}
+      style={{ width: 240, height: 180, borderRadius: 12 }}
+      contentFit="cover" nativeControls allowsFullscreen
+      allowsPictureInPicture={false} />
+    <CaptionOverlay player={player} captionsUrl={captionsUrl}
+      testID={testID ? `${testID}-captions` : undefined} />
+  </View>;
 }
 
 // =============== Message Bubble ===============
@@ -2362,7 +2368,7 @@ function MessageBubble({
                         <Image source={{
           uri: thumbUrl(url, 660)
         }} style={s.bubbleImg} resizeMode="cover" />
-                    </TouchableOpacity> : isVoice && url ? <VoicePlayer url={url} isMine={isMine} duration_ms={m.voice_duration_ms} /> : isVideo && url ? <ChatVideoPlayer url={url} testID={`video-${m.id}`} /> : isDocument && url ? <TouchableOpacity onPress={() => safeOpen(Linking, url).catch(() => {})} style={s.locationBubble} testID={`document-${m.id}`} accessibilityRole="button" accessibilityLabel={t("مستند")}>
+                    </TouchableOpacity> : isVoice && url ? <VoicePlayer url={url} isMine={isMine} duration_ms={m.voice_duration_ms} /> : isVideo && url ? <ChatVideoPlayer url={url} testID={`video-${m.id}`} captionsUrl={m.media && m.media.captions_url} /> : isDocument && url ? <TouchableOpacity onPress={() => safeOpen(Linking, url).catch(() => {})} style={s.locationBubble} testID={`document-${m.id}`} accessibilityRole="button" accessibilityLabel={t("مستند")}>
                         <FileText size={16} color={isMine ? palette.onBubbleOwn : palette.primaryText} />
                         <Text style={[s.bubbleText, isMine && { color: palette.onBubbleOwn }]}>{t("مستند")}{m.media?.size_bytes ? ` · ${(m.media.size_bytes / 1048576).toFixed(1)} MB` : ""}</Text>
                     </TouchableOpacity> : isLocation && url ? (() => {
@@ -2381,7 +2387,7 @@ function MessageBubble({
                               await api.post(`/chat/location-share/${encId(liveShareId)}/stop`);
                               setShareStopped(true);
                             } catch (_) {
-                              Alert.alert(t("خطأ"), t("تعذر إيقاف مشاركة الموقع"));
+                              showFeedback(t("خطأ"), t("تعذر إيقاف مشاركة الموقع"));
                             } finally { setShareBusy(false); }
                           }} style={{ paddingVertical: 6 }} testID={`live-location-stop-${liveShareId}`} accessibilityRole="button">
                             <Text style={{ color: palette.danger, fontWeight: "900", fontSize: 12 }}>{shareBusy ? t("جاري الحفظ...") : t("إيقاف مشاركة الموقع")}</Text>
@@ -2478,7 +2484,7 @@ function VoicePlayer({
         setPlaying(true);
       }
     } catch (_) {
-      Alert.alert(t("خطأ"), t("تعذر تشغيل الصوت"));
+      showFeedback(t("خطأ"), t("تعذر تشغيل الصوت"));
     }
   };
   useEffect(() => {

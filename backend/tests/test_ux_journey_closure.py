@@ -125,7 +125,11 @@ def test_mobile_jobs_dead_end_fixed():
     # subcategory panel no longer hidden for jobs; validation no longer exempt
     assert 'form.category!=="jobs" && form.category!=="services"' not in src
     assert 'form.category !== "jobs"' not in src.split("collectErrors")[1][:600]
-    assert "اختر نية النشر للمتابعة" in src
+    # One-scroll journey (2026-12-31 merge): the intent panel renders
+    # inline for jobs/services and collectErrors blocks publish
+    # without post_type, instead of the old dead-end prompt.
+    assert 'testID="post-intent-panel"' in src
+    assert "اختر نية النشر أولًا" in src
 
 
 def test_stage1_simplified_both_clients():
@@ -133,7 +137,13 @@ def test_stage1_simplified_both_clients():
     assert 'data-testid="start-media-row"' in web
     assert 'data-testid="format-chips"' in web
     assert 'data-testid="entry-listing"' not in web
-    assert "mediaStrip(false)" in web  # no 3D on stage 1
+    # One-page journey (2026-12-31 merge): no stage split, so the
+    # single media section renders the strip once (summary vs empty
+    # branch) with 3D included; the stage-1 mediaStrip(false) call
+    # must not come back.
+    assert 'data-testid="media-section"' in web
+    assert "mediaStrip(false)" not in web
+    assert web.count("mediaStrip()") == 2
     mob = _read("mobile/src/screens/PostScreen.js")
     assert 'testID="post-start-media-row"' in mob
     assert 'testID="post-format-chips"' in mob

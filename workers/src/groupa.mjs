@@ -7,6 +7,7 @@
 // shapes views, and rejects malformed/huge/boolean inputs instead of
 // coercing them silently.
 import { normalizeArabic } from './logic.mjs';
+import { sanitizeCaptionUrl, sanitizeVideoCaptions } from './captions.mjs';
 import { minorToMajor } from './currency.mjs';
 
 export const MAX_CARS_PER_USER_COUNTRY = 10;
@@ -482,6 +483,8 @@ export const DRAFT_FIELDS = [
   // S32b giveaway block (kind/condition/pickup_only/no_resale_pledge);
   // validated for real at publish by the giveaway gate.
   'giveaway',
+  // Seller-supplied WebVTT caption tracks aligned with videos[].
+  'video_captions', 'captions_url',
 ];
 const DRAFT_STR_CAPS = {
   title: 200, description: 5000, currency: 16, currency_code: 16,
@@ -622,6 +625,17 @@ function sanitizeDraftPayloadImpl(payload) {
       else if (typeof raw === 'number' && Number.isFinite(raw) &&
                raw >= -bound && raw <= bound) value[field] = raw;
       else errors.push(`${field}_invalid`);
+    } else if (field === 'video_captions') {
+      if (raw === null) value[field] = null;
+      else if (Array.isArray(raw) && raw.length <= 5
+          && raw.every((v) => v === null || v === ''
+            || sanitizeCaptionUrl(v))) {
+        value[field] = sanitizeVideoCaptions(raw);
+      } else errors.push('video_captions_invalid');
+    } else if (field === 'captions_url') {
+      if (raw === null || raw === '') value[field] = null;
+      else if (sanitizeCaptionUrl(raw)) value[field] = sanitizeCaptionUrl(raw);
+      else errors.push('captions_url_invalid');
     } else if (field === 'show_phone' || field === 'contact_hidden') {
       const parsed = strictBool(raw);
       if (parsed === undefined) errors.push(`${field}_invalid`);

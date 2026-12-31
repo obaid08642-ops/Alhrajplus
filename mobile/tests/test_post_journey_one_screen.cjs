@@ -1,0 +1,78 @@
+// One-screen posting journey contract: a single scrollable screen,
+// media asked once, required fields never folded, optional folded,
+// publish always reachable, draft step kept for storage compat only.
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const post = fs.readFileSync(
+  path.join(__dirname, "..", "src", "screens", "PostScreen.js"), "utf8");
+const count = (needle) => post.split(needle).length - 1;
+
+// No step gating / step bar / continue / next anywhere in the journey.
+for (const gone of [
+  "post-stage1-continue", "post-progress", "post-next-btn",
+  "post-change-category", "post-category-summary", "setStep",
+  "{step ===",
+]) assert.strictEqual(count(gone), 0, `${gone} must be gone`);
+
+// Category block and details block render in the same scroll view,
+// details revealed inline once a category (or media/edit) exists.
+assert(post.includes("<Step1"), "category block renders");
+assert(post.includes("? <Step2"), "details block renders inline");
+assert(post.includes("post-pick-category-hint"), "pick-category hint");
+assert.strictEqual(count("<ScrollView ref={scrollRef}"), 1,
+  "exactly one journey scroll view");
+
+// Media is asked exactly once (the rich strip: cover/reorder/remove).
+for (const id of ["post-stage1-camera", "post-stage1-gallery",
+  "post-pick-video-btn", "post-ai-entry", "post-ai-video-entry"]) {
+  assert.strictEqual(count(`testID="${id}"`), 1, `${id} exactly once`);
+}
+assert(post.includes("post-image-cover-"), "cover picker kept");
+assert(post.includes("post-image-left-"), "reorder kept");
+
+// Every required surface survives: category, subcategory, intent,
+// taxonomy, title, description, price, location, contact, disclosure.
+for (const id of ["post-category-search", "post-intent-panel",
+  "post-title-input", "post-description-input", "post-price-input",
+  "post-location-summary", "post-contact-summary",
+  "post-publish-btn", "post-preview-btn"]) {
+  assert(post.includes(`testID="${id}"`) || post.includes(`testID={\`${id}`),
+    `${id} kept`);
+}
+assert(post.includes("<TaxonomyFieldsMobile"), "taxonomy fields kept");
+assert(post.includes("errors.subcategory"), "subcategory error kept");
+assert(post.includes("collectErrors"), "validation kept");
+
+// Required disclosure is NOT inside the folded optional block:
+// it renders before the optional toggle in source order.
+const disclosureAt = post.indexOf("<DisclosureFieldMobile");
+const optionalToggleAt = post.indexOf('testID="post-readiness-more-toggle"');
+const optionalBodyAt = post.indexOf("{readinessMoreOpen && <>");
+assert(disclosureAt > 0 && disclosureAt < optionalToggleAt,
+  "disclosure visible before optional fold");
+assert(optionalBodyAt > optionalToggleAt, "optional body after toggle");
+
+// Optional extras stay folded: 3D model, quality, identifier, risk.
+for (const marker of ["post-pick-model-3d-btn", "<QualityScorePanelMobile",
+  "<IdentifierFieldMobile", "<RiskPreviewMobile"]) {
+  assert(post.indexOf(marker) > optionalBodyAt, `${marker} folded optional`);
+}
+// Price extras have their own single fold, outside the optional block.
+const priceMoreAt = post.indexOf('testID="post-price-more-toggle"');
+assert(priceMoreAt > 0 && priceMoreAt < optionalToggleAt,
+  "price extras one fold, not nested");
+
+// Location/contact panels auto-open when their required error fires.
+assert(post.includes("if (errors.location) setLocationOpen(true)"));
+assert(post.includes("if (errors.contact) setContactOpen(true)"));
+
+// Publish bar is not gated on any step; readiness items scroll.
+assert(!post.includes("{step === 2 && <View style={[s.bottomBar"));
+assert(post.includes("post-readiness-item-"), "readiness scroll targets");
+
+// Draft storage step is derived, never UI state.
+assert(post.includes("const step = form.category || editId ? 2 : 1;"));
+
+console.log("PASS post journey one-screen contract");

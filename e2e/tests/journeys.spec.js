@@ -180,6 +180,9 @@ test.describe('post listing', () => {
     const firstCat = page.getByTestId('category-grid').locator('button').first();
     if (await firstCat.count()) await firstCat.click();
     await page.waitForTimeout(600);
+    // One page: description is smart-filled behind additional details.
+    const descDetails = page.getByTestId('description-details');
+    if (await descDetails.count()) await descDetails.locator('summary').click();
     for (const [id, value] of [['post-title', 'إعلان اختبار E2E'], ['post-price', '1000'], ['post-description', 'وصف اختبار كافٍ للنشر']]) {
       const f = page.getByTestId(id);
       if (await f.count()) { await f.first().fill(value); await expect(f.first()).toHaveValue(value); }

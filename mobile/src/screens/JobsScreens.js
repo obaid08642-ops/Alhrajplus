@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert, Linking, Image, RefreshControl } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Linking, Image, RefreshControl } from "react-native";
 import api from "../api";
+import { withdrawJobApplication } from "../routeParity";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
@@ -208,9 +210,9 @@ export function MyApplicationsScreen(props) { const { palette } = useThemeMode()
                 setRows((items) => rowsOf(items).map((r) =>
                     (idOf(field(r, "id")) === rowId ? { ...r, status: nextStatus } : r)));
             }
-            Alert.alert(t("تم"), t("تم تحديث الحالة وإعلام المتقدم"));
+            showFeedback(t("تم"), t("تم تحديث الحالة وإعلام المتقدم"));
         } catch (e) {
-            Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر تحديث الحالة")));
+            showFeedback(t("خطأ"), errorTextOf(e, t("تعذر تحديث الحالة")));
         } finally {
             statusBusyRef.current.delete(busyKey);
             if (aliveRef.current) setStatusBusy("");
@@ -308,6 +310,32 @@ export function MyApplicationsScreen(props) { const { palette } = useThemeMode()
                                 <Text style={styles.actionText}>
                                     {t("السيرة الذاتية")}
                                 </Text>
+                            </TouchableOpacity>
+                        )}
+                        {tab === "mine"
+                            && !["withdrawn", "rejected", "hired"].includes(textOf(field(row, "status"), 50)) && (
+                            <TouchableOpacity style={styles.actionBtn}
+                                accessibilityRole="button"
+                                accessibilityLabel={t("سحب الطلب")}
+                                accessibilityState={{ disabled: statusBusy === `${idOf(field(row, "id"))}:withdraw`, busy: statusBusy === `${idOf(field(row, "id"))}:withdraw` }}
+                                disabled={statusBusy === `${idOf(field(row, "id"))}:withdraw`}
+                                testID="application-withdraw"
+                                onPress={async () => {
+                                    const rowId = idOf(field(row, "id"));
+                                    if (!rowId || statusBusyRef.current.has(`${rowId}:withdraw`)) return;
+                                    statusBusyRef.current.add(`${rowId}:withdraw`);
+                                    if (aliveRef.current) setStatusBusy(`${rowId}:withdraw`);
+                                    try {
+                                        await withdrawJobApplication(api, rowId);
+                                        if (aliveRef.current) setRows((items) => rowsOf(items).map((r) => (idOf(field(r, "id")) === rowId ? { ...r, status: "withdrawn" } : r)));
+                                    } catch (e) {
+                                        showFeedback(t("خطأ"), errorTextOf(e, t("تعذر سحب الطلب")));
+                                    } finally {
+                                        statusBusyRef.current.delete(`${rowId}:withdraw`);
+                                        if (aliveRef.current) setStatusBusy("");
+                                    }
+                                }}>
+                                <Text style={styles.actionText}>{t("سحب الطلب")}</Text>
                             </TouchableOpacity>
                         )}
                         {tab === "inbox"

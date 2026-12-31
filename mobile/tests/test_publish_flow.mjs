@@ -60,9 +60,12 @@ assert(authW.includes("nav(postAuthDestination(returnTo, result))"));
 assert(authW.includes("nav(postAuthDestination(returnTo, signedIn))"));
 assert(!authW.includes("safeNext"), "no duplicate next mechanism");
 
-// --- 3. Story continue gate (both) + duplicate quick chips removed ---
-assert(post.includes("isStoryFormat || !cat?.subcategories?.length"));
-assert(postW.includes("!form.custom_fields?.is_story && cat?.subcategories?.length"));
+// --- 3. Story subcategory exemption + duplicate quick chips removed ---
+// Mobile is one screen now (no continue gate): the exemption lives in
+// collectErrors, which must not demand a subcategory for story format.
+assert(post.includes("&& !form.subcategory && !isStory"));
+assert(!post.includes("post-stage1-continue"), "no continue gate");
+assert(postW.includes("&& !form.subcategory && cf.is_story !== true"), "web story subcategory exemption in collectErrors");
 for (const s of [post, postW]) {
   assert(!s.includes("quick-jobs") && !s.includes("quick-services"),
     "jobs/services already in category grid; duplicate chips removed");

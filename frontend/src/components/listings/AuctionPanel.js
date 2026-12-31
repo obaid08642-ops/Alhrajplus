@@ -1,5 +1,5 @@
 import { currencyLabelFor, majorToMinor, minorToMajor } from "../../lib/currency";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, Wifi, WifiOff, BadgeCheck, Flag, Ban, RotateCcw } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
@@ -99,6 +99,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     const live = useAuctionLive(listing.id, listing.country_code);
     const [bids, setBids] = useState([]);
     const [amount, setAmount] = useState("");
+    const amountTouchedRef = useRef(false);
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
     const [notice, setNotice] = useState("");
@@ -120,6 +121,9 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     const bidCount = live.bidCount || state.bid_count || bids.length;
     const minIncrement = majorOf(state.min_increment, state.min_increment_minor, listing.currency_code || listing.country_code) || 1;
     const minRequired = current + minIncrement;
+    useEffect(() => {
+        if (!amountTouchedRef.current && minRequired > 0) setAmount(String(minRequired));
+    }, [minRequired]);
     const buyNow = majorOf(state.buy_now_price, state.buy_now_price_minor, listing.currency_code || listing.country_code);
     const endAt = relistedEndAt || live.auctionEndAt || state.auction_end_at
         || (Number(state.ends_at) > 0 ? new Date(Number(state.ends_at)).toISOString() : null)
@@ -158,6 +162,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
         setErr(""); setNotice(""); setBusy(true);
         try {
             await api.post(`/auctions/${listing.id}/bid`, { amount_minor: majorToMinor(val, listing.currency_code || listing.country_code), client_bid_id: newClientBidId() });
+            amountTouchedRef.current = false;
             setAmount("");
             setNotice(tr("تم إيداع مزايدتك — أنت الأعلى الآن"));
         } catch (e2) {
@@ -302,7 +307,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                             {tr("مبلغ المزايدة")} <span className="text-[var(--text-muted)] font-arabic-body">({tr("الحد الأدنى")}: {fmt(minRequired)} {currency})</span>
                         </label>
                         <div className="flex gap-2">
-                            <input aria-label={tr("مبلغ المزايدة")} data-testid="auction-bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${minRequired}`} className="flex-1 min-w-0 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                            <input aria-label={tr("مبلغ المزايدة")} data-testid="auction-bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => { amountTouchedRef.current = true; setAmount(e.target.value); }} placeholder={`${minRequired}`} className="flex-1 min-w-0 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
                             <button data-testid="auction-bid-submit" disabled={busy || !amount} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center gap-2">
                                 <Gavel className="w-4 h-4" /> {busy ? tr("جاري الإيداع...") : tr("زايد الآن")}
                             </button>

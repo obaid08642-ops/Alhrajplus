@@ -10,6 +10,7 @@ Nested index: beyond _SITEMAP_NESTED_INDEX_SIZE listing children
 the root index lists /sitemaps/listings-index/{shard}.xml shards;
 pages/shards beyond the real inventory 404 from the cached count.
 """
+from conftest import all_routes
 import asyncio
 from types import SimpleNamespace
 
@@ -317,6 +318,6 @@ def test_sitemap_child_cache_is_bounded(nested, monkeypatch):
 
 
 def test_nested_index_route_registered():
-    route_paths = {route.path for route in server.app.routes}
+    route_paths = {route.path for route in all_routes(server.app)}
     assert "/sitemaps/listings-index/{shard}.xml" in route_paths
     assert "/api/sitemaps/listings-index/{shard}.xml" in route_paths

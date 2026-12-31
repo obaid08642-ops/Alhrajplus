@@ -8,6 +8,7 @@ report; mobile: {} cancel/relist), owner/state rules, country
 isolation, notifications, no auto-ban/hide on report, and that a
 relisted auction accepts fresh bids at the new terms.
 """
+from conftest import all_routes
 import asyncio
 import copy
 from datetime import datetime, timedelta, timezone
@@ -454,7 +455,7 @@ def test_report_rate_limit(env):
 
 # ---------------------------------------------------------------- wiring
 def test_routes_registered_and_templates_exist():
-    paths = {(r.path, m) for r in server.app.routes
+    paths = {(r.path, m) for r in all_routes(server.app)
              for m in (getattr(r, "methods", None) or ())}
     for action in ("cancel", "relist", "report"):
         assert (f"/api/auctions/{{listing_id}}/{action}",

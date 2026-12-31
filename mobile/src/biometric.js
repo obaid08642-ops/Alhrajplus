@@ -1,6 +1,6 @@
 import * as LocalAuthentication from "expo-local-authentication";
+import { showFeedback } from "./feedbackStore";
 import * as SecureStore from "expo-secure-store";
-import { Alert } from "react-native";
 import { tr } from "./I18nContext";
 
 const CRED_KEY = "hp_biometric_creds";
@@ -66,7 +66,7 @@ async function enableBiometricImpl(email, password) {
     const { available } = await isBiometricAvailable();
     if (!available) {
         try {
-        Alert.alert(tr("تعذّر التفعيل"), tr("جهازك لا يدعم البصمة أو لم تُسجّل بصمة/FaceID في الإعدادات."));
+        showFeedback(tr("تعذّر التفعيل"), tr("جهازك لا يدعم البصمة أو لم تُسجّل بصمة/FaceID في الإعدادات."));
         } catch (_) {}
         return false;
     }
@@ -102,7 +102,7 @@ async function enableBiometricImpl(email, password) {
             else await SecureStore.deleteItemAsync(FLAG_KEY);
         } catch (_) {}
         try {
-        Alert.alert(tr("خطأ"), tr("تعذّر حفظ بيانات الدخول بأمان"));
+        showFeedback(tr("خطأ"), tr("تعذّر حفظ بيانات الدخول بأمان"));
         } catch (_) {}
         return false;
     }

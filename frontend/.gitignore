@@ -21,8 +21,3 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-
-# generated at build time by scripts/generate-logo-variants.js
-/public/logo-shaary-72.png
-/public/logo-shaary-320.png
-/public/logo-shaary-512.png

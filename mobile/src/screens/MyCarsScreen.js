@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert, TextInput, Share } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput, Share } from "react-native";
 import api from "../api";
 import { SITE_URL } from "../siteConfig";
 import { theme } from "../theme";
@@ -28,7 +29,7 @@ const callApi=(fn)=>{try{return Promise.resolve(fn());}catch(e){return Promise.r
 const clampNum=(v,min,max,fb)=>{const n=typeof v==="number"?v:(typeof v==="string"&&v.trim()?Number(v):NaN);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fb;};
 const detailText=(e,fb)=>{const d=str(safeGet(safeGet(safeGet(e,"response"),"data"),"detail"),300);return d||fb;};
 const safeT=(ctx)=>{const raw=safeGet(asObj(ctx),"t");return typeof raw==="function"?(k)=>{if(typeof k!=="string")return "";const v=tryCall(()=>raw(k),k);return typeof v==="string"&&v?v:k;}:(k)=>typeof k==="string"?k:"";};
-const safeAlert=(...a)=>{tryCall(()=>Alert.alert(...a),undefined);};
+const safeAlert=(...a)=>{tryCall(()=>showFeedback(...a),undefined);};
 const safeNav=(nav,route,params)=>{tryCall(()=>{const fn=safeGet(asObj(nav),"navigate");if(typeof fn==="function")fn.call(nav,route,params);},undefined);};
 
 const themeColors=tryCall(()=>({...asObj(safeGet(asObj(theme),"colors"))}),{});

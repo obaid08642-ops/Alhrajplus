@@ -12,6 +12,7 @@
 4. Blocks promised "hides their listings" but only messaging was
    enforced; authed search/detail showed the blocked seller.
 """
+from conftest import all_routes
 import asyncio
 import os
 import sys
@@ -35,7 +36,7 @@ def mock_db(monkeypatch):
 
 
 def test_admin_coins_grant_route_registered():
-    paths = {getattr(r, "path", "") for r in server.app.routes}
+    paths = {getattr(r, "path", "") for r in all_routes(server.app)}
     assert "/api/admin/coins/grant" in paths
 
 

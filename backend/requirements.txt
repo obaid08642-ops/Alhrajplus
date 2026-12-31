@@ -17,9 +17,13 @@
 # needs protobuf>=6.31.1; that required dropping the unused,
 # deprecated google-generativeai/google-ai-generativelanguage pair
 # (zero imports; it pinned protobuf<6). defusedxml added for safe
-# XML parsing. starlette stays 0.37.2: its fix (1.3.1) is outside
-# fastapi 0.110.1's starlette<0.38.0 cap, so it needs a fastapi
-# major upgrade with full regression, not a pin bump.
+# XML parsing. starlette 1.3.1 (security fix) with fastapi
+# 0.133.0, the earliest fastapi whose starlette range admits
+# 1.3.1 (0.132.0 and below conflict; verified by resolver).
+# Full backend regression compared against the 0.110.1/0.37.2
+# baseline before this bump (see
+# docs/PHASES5-8-PARTIALS-20261231-AR.md); route-contract tests
+# flatten included routers via tests/conftest.py all_routes().
 aiohappyeyeballs==2.6.1
 aiohttp==3.14.5
 aiosignal==1.4.0
@@ -41,7 +45,7 @@ defusedxml==0.7.1
 distro==1.9.0
 dnspython==2.8.0
 email-validator==2.3.0
-fastapi==0.110.1
+fastapi==0.133.0
 fastuuid==0.14.0
 filelock==3.25.2
 frozenlist==1.8.0
@@ -126,7 +130,7 @@ shellingham==1.5.4
 six==1.17.0
 slowapi==0.1.9
 sniffio==1.3.1
-starlette==0.37.2
+starlette==1.3.1
 tenacity==9.1.4
 tiktoken==0.12.0
 tokenizers==0.22.2

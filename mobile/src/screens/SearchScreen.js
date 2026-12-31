@@ -1,7 +1,8 @@
 // SearchScreen — advanced search with generated taxonomy filters (1G).
 // Mirrors web /app/frontend/src/pages/SearchPage.js + filter bar from listings.
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Search, X, ChevronLeft, SlidersHorizontal, Check, MapPin, Bookmark, LayoutGrid, List } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -20,6 +21,7 @@ import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUni
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { zeroResultActionsMobile } from "../searchRecovery";
 import useRotatingPlaceholder from "../useRotatingPlaceholder";
+import { reportGuestSearchEvent } from "../routeParity";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -311,6 +313,9 @@ export default function SearchScreen({
             city: textOf(filters.city, 120) || undefined,
           }).catch(() => {});
         }
+        // Guest signal parity with web /search/event (session
+        // search-event below only lands for signed-in users).
+        reportGuestSearchEvent(api, query, country?.code);
         if ((query || "").trim().length >= 2) {
           api.post("/users/me/search-event", {
             query: textOf(query, 200).trim(),
@@ -328,7 +333,7 @@ export default function SearchScreen({
       setLoading(false);
       setRefreshing(false);
     }
-  }, [q, buildParams]);
+  }, [q, buildParams, country?.code]);
   const loadMoreResults = useCallback(async () => {
     if (loading || loadingMore || !hasMore || loadMoreInflightRef.current) return;
     const base = lastSearchParamsRef.current;
@@ -426,7 +431,7 @@ export default function SearchScreen({
   const saveSearch = () => onceAsync("save-search", async () => {
     const hasFilters = activeFiltersCount > 0;
     if (!q.trim() && !hasFilters) {
-      Alert.alert(t("تنبيه"), t("اكتب عبارة بحث أولاً"));
+      showFeedback(t("تنبيه"), t("اكتب عبارة بحث أولاً"));
       return;
     }
     if (!user) { goNav(navigation, "Login"); return; }
@@ -457,9 +462,9 @@ export default function SearchScreen({
         sort: SORT_KEYS.some((o) => o.key === filters.sort) ? filters.sort : "newest",
         custom_fields: idOf(filters.category) ? recOf(filters.cf) : {}
       });
-      Alert.alert(t("تم حفظ البحث. سننبهك عند ظهور نتائج جديدة."));
+      showFeedback(t("تم حفظ البحث. سننبهك عند ظهور نتائج جديدة."));
     } catch (e) {
-      Alert.alert(t("خطأ"), t("تعذر الحفظ"));
+      showFeedback(t("خطأ"), t("تعذر الحفظ"));
     }
   });
   return <View style={{

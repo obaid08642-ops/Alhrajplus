@@ -231,6 +231,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
     const navigate = useNavigate();
     const [bids, setBids] = useState([]);
     const [amount, setAmount] = useState("");
+    const amountTouchedRef = useRef(false);
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
     const trapRef = useFocusTrap(onClose);
@@ -268,6 +269,10 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
         if (!liveLastEventAt || !listing.id) return;
         api.get(`/auctions/${listing.id}/bids`).then((res) => { try { setBids(cleanBidList(res?.data)); } catch (_) {} }).catch(() => { });
     }, [liveLastEventAt, listing.id]);
+
+    useEffect(() => {
+        if (!amountTouchedRef.current && minRequired > 0) setAmount(String(minRequired));
+    }, [minRequired]);
 
     const submit = async (e) => {
         e.preventDefault();
@@ -328,7 +333,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
 
                     <form onSubmit={submit} className="space-y-2">
                         <label className="block text-xs font-arabic font-bold text-[var(--text)]">{tr("مبلغ المزايدة ")}<span className="text-[var(--text-muted)] font-arabic-body">(الحد الأدنى: {minRequired.toLocaleString()})</span></label>
-                        <input aria-label={tr("مبلغ المزايدة")} data-testid="bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${minRequired}`} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                        <input aria-label={tr("مبلغ المزايدة")} data-testid="bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => { amountTouchedRef.current = true; setAmount(e.target.value); }} placeholder={`${minRequired}`} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
                         {err && <div className="text-xs text-[var(--danger)] font-arabic-body">{err}</div>}
                         <button type="submit" data-testid="bid-submit" disabled={busy || !amount} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Gavel className="w-4 h-4" /> {busy ? tr("جاري الإيداع...") : tr("أكد المزايدة")}

@@ -7,6 +7,7 @@ widens), state guards on approve/reject, destructive guards,
 audit stamps, rate buckets for expensive public SEO data, geo
 cache bounds/upstream filtering, blank-push and schedule guards.
 """
+from conftest import all_routes
 import asyncio
 import json
 import re
@@ -607,7 +608,7 @@ def test_geo_search_surfaces_retired_post90():
     for name in ("geo_search", "geo_districts", "geo_cities",
                  "_geo_overpass_rows"):
         assert not hasattr(server, name), name
-    paths = {r.path for r in server.app.routes}
+    paths = {r.path for r in all_routes(server.app)}
     assert "/api/geo/search" not in paths
     assert "/api/geo/districts" not in paths
     assert "/api/geo/cities" not in paths

@@ -1,8 +1,9 @@
 // ProfileScreen — rebuilt to match web ProfilePage visual polish.
 // Shows: header card (avatar + name + verified + stats), quick actions grid, full menu list.
 import { useEffect, useState, useCallback, useRef } from "react";
+import { showFeedback } from "../feedbackStore";
 import { useI18n } from "../I18nContext";
-import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, ActivityIndicator, StatusBar, Alert } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, ActivityIndicator, StatusBar } from "react-native";
 import Constants from "expo-constants";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
@@ -91,7 +92,7 @@ function errorTextOf(err, fallback) {
   } catch (_) { return fallback; }
 }
 function alertOf(title, message, buttons) {
-  try { Alert.alert(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
+  try { showFeedback(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
 }
 
 const shadowCard = recordOf(field(shadow, "card"));
