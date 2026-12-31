@@ -74,7 +74,7 @@ export function CreateAuctionPanel({ listing }) {
     return (
         <form onSubmit={submit} data-testid="auction-create-panel" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
             <h2 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 mb-3">
-                <Gavel className="w-5 h-5 text-[var(--accent)]" /> {tr("المزاد")}
+                <Gavel className="w-5 h-5 text-[var(--accent-text)]" /> {tr("المزاد")}
             </h2>
             <div className="flex flex-wrap gap-2">
                 <input aria-label={tr("السعر الابتدائي")} data-testid="auction-create-start" type="number" min="1" value={start}
@@ -256,7 +256,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
         <div id="auction-panel" data-testid="auction-panel" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--accent)]/40">
             <div className="flex items-center justify-between mb-3">
                 <h2 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2">
-                    <Gavel className="w-5 h-5 text-[var(--accent)]" /> {tr("المزاد")}
+                    <Gavel className="w-5 h-5 text-[var(--accent-text)]" /> {tr("المزاد")}
                 </h2>
                 {!ended && (
                     <span data-testid="auction-live-status" className={`inline-flex items-center gap-1 text-[11px] font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-[var(--success)]/15 text-[var(--success)] " : "bg-[var(--warning)]/15 text-[var(--warning)] "}`}>
@@ -271,7 +271,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                     <div className="text-[11px] text-[var(--text-muted)] font-arabic-body">
                         {ended ? tr("السعر النهائي") : topAmount ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}
                     </div>
-                    <div data-testid="auction-current-bid" className="font-latin font-black text-3xl text-[var(--accent)]">
+                    <div data-testid="auction-current-bid" className="font-latin font-black text-3xl text-[var(--accent-text)]">
                         <AnimatedNumber value={current} eager
                             locales={animatedNumberLocales(lang)} />{" "}
                         <span className="text-xs font-arabic">{currency}</span>
@@ -388,7 +388,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                                 <div className="font-arabic-body text-xs text-[var(--text)]">
                                     {b.bidder_name || tr("مستخدم")} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary-text)]" />}
                                     {i === 0 && <span className="text-[var(--primary-text)] font-bold"> {tr("(الأعلى)")}</span>}
-                                    {b.kind === "buy_now" && <span className="text-[var(--accent)] font-bold"> <Zap className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("شراء فوري")}</span>}
+                                    {b.kind === "buy_now" && <span className="text-[var(--accent-text)] font-bold"> <Zap className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("شراء فوري")}</span>}
                                 </div>
                                 <div className="font-latin font-bold text-sm text-[var(--text)]">{fmt(b.amount)} <span className="text-[11px] font-arabic">{currency}</span></div>
                             </div>

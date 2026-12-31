@@ -41,7 +41,11 @@ test("env-guard fail-closed", () => {
 
 test("k6 scripts: staging guard + 2x peak tiers + thresholds", () => {
   const k = read("load/k6-2x-peak.js");
-  assert.match(k, /ALLOW_NON_STAGING/); assert.match(k, /peakRps \* 2/);
+  // S33A: shared hard guard, production refused with NO override
+  // (the old ALLOW_NON_STAGING escape hatch must stay gone).
+  assert.doesNotMatch(k, /ALLOW_NON_STAGING|ALLOW_PROD/);
+  assert.match(k, /assertLoadTarget/);
+  assert.match(k, /peakRps \* 2/);
   assert.match(k, /"100k": 2\.4, "1m": 24, "10m": 240/);
   assert.match(k, /http_req_failed.*0\.01/); assert.match(k, /constant-arrival-rate/);
   assert.match(read("load/k6-ws-chat.js"), /Hibernation/);

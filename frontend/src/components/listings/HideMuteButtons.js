@@ -93,7 +93,7 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
             <button type="button" onClick={toggle} disabled={busy}
                 data-testid={`hide-btn-${listingId}`}
                 aria-label={tr("غير مهتم")} title={tr("غير مهتم")}
-                className="absolute top-16 end-2 w-12 h-12 rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur disabled:opacity-50">
+                className="absolute z-[2] top-16 end-2 w-12 h-12 rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur disabled:opacity-50">
                 <Icon name="eyeOff" aria-hidden="true" className="w-4 h-4 text-[var(--secondary)]" />
             </button>
         );

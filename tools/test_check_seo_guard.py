@@ -346,8 +346,12 @@ SEO_S5 = '''
 ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS = "env"
 IOS_UNIVERSAL_LINK_APP_IDS = "env"
 _PLACEHOLDER = ("example",)
-DEEP_LINK_ROUTES = ("/listing/:id", "/category/:categoryKey",
-                    "/city/:slug", "CityCategory", "CitySearch")
+DEEP_LINK_ROUTES = [
+    {"web": "/listing/:id", "app_screen": "ListingDetail"},
+    {"web": "/category/:categoryKey", "app_screen": "CategoryListings"},
+    {"web": "/city/:slug/:categoryKey", "app_screen": "CategoryListings"},
+    {"web": "/city/:slug", "app_screen": "Search"},
+]
 COMPARISON_REVIEWED_AT = "2026-12-10"
 UTM_SOURCES = ("share",)
 
@@ -430,7 +434,12 @@ def build_tree(root: Path, overrides: dict[str, str] | None = None) -> Path:
         "backend/seo_s5.py": SEO_S5,
         "backend/seo_guides.py": SEO_GUIDES,
         "docs/SEO-S5-ASO-AR.md": "# ASO pack\nStore copy.\n",
-        "mobile/App.js": "CityCategory CitySearch",
+        "mobile/App.js": 'Search: "search" '
+                         'CategoryListings: "category/:categoryKey"',
+        "mobile/src/deepLink.js":
+            'screen: "Search", params: { slug: a, country } '
+            'screen: "CategoryListings", params: { slug: a, '
+            'categoryKey: b, country }',
         "frontend/src/pages/MarketReportPage.js":
             'api.get("/seo/market-report");',
         "frontend/src/pages/GuidePage.js":

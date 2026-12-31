@@ -9,13 +9,30 @@
 // configured=false (see providerFlags in logic.mjs), not crash the Worker.
 // Real secret values are set by the owner via `wrangler secret put` / the
 // secure vault only — never in wrangler.toml, never in chat, never in git.
+//
+// Declared-but-unconsumed audit (2026-12-31, 16/119 names): the
+// following are declared for disposition completeness but NO worker
+// code reads them today, so planting a value changes nothing — do
+// not plant secrets expecting an effect until the consuming slice
+// lands: KYC_DOC_ENCRYPTION_KEY (KYC badge stays off; no doc store),
+// ADMIN_EMAIL/ADMIN_PASSWORD (seed/scripts only),
+// AUTOFILL_USER_MAX_PER_HOUR (autofill cap is code-side), POSSESSION_OCR_TOKEN
+// (OCR provider client unwired; route answers honest 501),
+// SENTRY_TRACES_SAMPLE_RATE (error capture only, no tracing),
+// GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON / BING_WEBMASTER_API_KEY /
+// YANDEX_WEBMASTER_TOKEN/YANDEX_WEBMASTER_USER_ID/
+// YANDEX_WEBMASTER_HOST_ID (IndexNow is the wired submitter),
+// IOS_BUNDLE_ID (APPLE_BUNDLE_ID is the consumed name),
+// CONTACT_EMAIL/SUPPORT_EMAIL (frontend/mobile config),
+// SEO_LANDING_MIN/SEO_LANDING_MIN_SELLERS (landing thresholds are
+// code constants guarded by tools/check_thin_landing.py).
 
 export interface Env {
   // Bindings (wrangler.toml; D1/KV/Queue ids are the real shaary.net
   // account resources wired 2026-12-26; R2 bucket still owner-gated).
-  // DB is optional only for the Phase 0 skeleton: guest browse answers an
-  // honest stub page while the D1 binding is unwired. Make it required and
-  // delete the stub branch when Phase 2 lands.
+  // Optional in the type so malformed-env tests and a misconfigured
+  // deploy fail closed per route (503 db_not_configured) instead of
+  // throwing at the router boundary. Production must bind it.
   DB?: D1Database;
   // Per-country D1 bindings (scale/isolation architecture): when a country
   // outgrows the shared database it gets its own D1 (DB_<CC>) and

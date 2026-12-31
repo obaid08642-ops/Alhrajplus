@@ -1214,7 +1214,7 @@ export default function ListingDetail() {
                     {similar.length > 0 && (
                         <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-4 flex items-center gap-2">
-                                <Sparkles className="w-4 h-4 text-[var(--accent)]" /> {t("similar_listings")}
+                                <Sparkles className="w-4 h-4 text-[var(--accent-text)]" /> {t("similar_listings")}
                                 <span className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("الأقرب إليك أولاً")}</span>
                             </h2>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

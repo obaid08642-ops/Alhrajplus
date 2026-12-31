@@ -8,8 +8,10 @@ test("country normalization fail-closed", () => {
   assert.equal(S.normalizeCountry("eg"), "EG");
   assert.equal(S.normalizeCountry("XX"), null);
   assert.equal(S.normalizeCountry(null), null);
-  assert.equal(queueStorageKey("EG", "c1"), "hp_chat_outbox_eg_c1");
-  assert.equal(queueStorageKey("XX", "c1"), null);
+  assert.equal(queueStorageKey("EG", "c1", "u1"), "hp_chat_outbox_eg_uu1_c1");
+  assert.equal(queueStorageKey("XX", "c1", "u1"), null);
+  // No user id = fail closed: an unattributed queue never flushes.
+  assert.equal(queueStorageKey("EG", "c1"), null);
 });
 
 test("honest TURN status", () => {
@@ -20,7 +22,7 @@ test("honest TURN status", () => {
 
 test("offline queue wiring: failure enqueues same id, flush dedupes", async () => {
   let online = false; const sent = [];
-  const sq = createScreenQueue({ storage: undefined, countryCode: "EG", convoId: "c1",
+  const sq = createScreenQueue({ storage: undefined, countryCode: "EG", convoId: "c1", userId: "u1",
     isOnline: () => online,
     send: async (p) => { sent.push(p.client_message_id); return true; } });
   const r = await sq.sendOrQueue({ receiver_id: "u2", text: "hi", client_message_id: "cm_test123" });
@@ -30,7 +32,8 @@ test("offline queue wiring: failure enqueues same id, flush dedupes", async () =
   online = true;
   const f = await sq.flush();
   assert.equal(f.sent, 1); assert.deepEqual(sent, ["cm_test123"]);
-  assert.equal(createScreenQueue({ countryCode: "XX", convoId: "c", send: async () => true }), null);
+  assert.equal(createScreenQueue({ countryCode: "XX", convoId: "c", userId: "u1", send: async () => true }), null);
+  assert.equal(createScreenQueue({ countryCode: "EG", convoId: "c", send: async () => true }), null);
 });
 
 test("media resize: degraded without native module, WebP plan with it", async () => {

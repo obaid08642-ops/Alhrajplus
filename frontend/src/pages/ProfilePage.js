@@ -228,6 +228,11 @@ export default function ProfilePage() {
     const [stats, setStats] = useState(null);
     const [verification, setVerification] = useState(null);
     const [offers, setOffers] = useState([]);
+    // Per-tab load state: a failed fetch used to render as the empty
+    // state ("you have not posted yet") and the first paint flashed
+    // empty before data arrived. Error is not empty.
+    const [collectionState, setCollectionState] = useState(
+        { listings: "loading", favorites: "loading", offers: "loading" });
     const [offerBusy, setOfferBusy] = useState("");
     const [upgradeListing, setUpgradeListing] = useState(null);
     const isAdmin = canAccessAdmin(user);
@@ -255,13 +260,19 @@ export default function ProfilePage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.id]);
 
-    useEffect(() => {
+    const loadCollections = () => {
         if (!user) return;
-        api.get("/listings/me/mine").then(({ data }) => setMyListings(cleanListings(itemsOf(data)))).catch(() => setMyListings([]));
-        api.get("/favorites").then(({ data }) => setFavorites(cleanListings(itemsOf(data)))).catch(() => setFavorites([]));
+        setCollectionState({ listings: "loading", favorites: "loading", offers: "loading" });
+        const mark = (key, state) => setCollectionState((s) => ({ ...s, [key]: state }));
+        api.get("/listings/me/mine").then(({ data }) => { setMyListings(cleanListings(itemsOf(data))); mark("listings", "ready"); }).catch(() => mark("listings", "error"));
+        api.get("/favorites").then(({ data }) => { setFavorites(cleanListings(itemsOf(data))); mark("favorites", "ready"); }).catch(() => mark("favorites", "error"));
         api.get("/auth/me/stats").then(({ data }) => setStats(cleanStats(data))).catch(() => {});
         api.get("/users/me/verification").then(({ data }) => setVerification(cleanVerification(data))).catch(() => setVerification(null));
-        api.get("/offers/mine").then(({ data }) => setOffers(cleanOffers(itemsOf(data)))).catch(() => setOffers([]));
+        api.get("/offers/mine").then(({ data }) => { setOffers(cleanOffers(itemsOf(data))); mark("offers", "ready"); }).catch(() => mark("offers", "error"));
+    };
+    useEffect(() => {
+        loadCollections();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user]);
 
     const decideOffer = async (offer, action) => {
@@ -477,7 +488,16 @@ export default function ProfilePage() {
                         onDone={(result) => setMyListings((rows) => cleanListings(rows).map((x) => x.id === upgradeListing.id ? { ...x, is_featured: true, featured_until: result.featuredUntil || x.featured_until } : x))} />
                 </Suspense>
             )}
-            {safeTab === "listings" ? (
+            {collectionState[safeTab] === "loading" ? (
+                <div role="status" data-testid="profile-collection-loading" className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)]">
+                    <p className="text-[var(--text-muted)] font-arabic-body">{tr("جاري التحميل...")}</p>
+                </div>
+            ) : collectionState[safeTab] === "error" ? (
+                <div role="alert" data-testid="profile-collection-error" className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--danger)]/40">
+                    <p className="text-[var(--danger)] font-arabic font-bold mb-3">{tr("تعذر تحميل البيانات")}</p>
+                    <button type="button" data-testid="profile-collection-retry" onClick={loadCollections} className="inline-flex min-h-12 items-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
+                </div>
+            ) : safeTab === "listings" ? (
                 safeMyListings.length === 0 ? (
                     <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)]">
                         <p className="text-[var(--text-muted)] font-arabic-body mb-3">{tr("لم تنشر أي إعلان بعد")}</p>
@@ -521,34 +541,35 @@ export default function ProfilePage() {
                 ) : (
                     <div className="space-y-3">
                         {safeOffers.map((offer) => (
-                            <Link key={offer.id} to={offer.listing_id ? `/listing/${offer.listing_id}` : "/profile"} className="flex items-center gap-3 bg-[var(--surface)] rounded-2xl p-3 border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
+                            <article key={offer.id} className="relative flex items-center gap-3 bg-[var(--surface)] rounded-2xl p-3 border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
+                                <Link to={offer.listing_id ? `/listing/${offer.listing_id}` : "/profile"} aria-label={(offer.listing && offer.listing.title) || tr("إعلان غير متاح")} className="absolute inset-0 z-[1] rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]" />
                                 {offer.listing && offer.listing.images[0] ? <img src={offer.listing.images[0]} alt={offer.listing.title || ""} loading="lazy" decoding="async" width={64} height={64} className="w-16 h-16 rounded-xl object-cover" /> : <div className="w-16 h-16 rounded-xl bg-[var(--surface-elevated)] flex items-center justify-center"><Tag className="w-5 h-5 text-[var(--primary-text)]" /></div>}
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{(offer.listing && offer.listing.title) || tr("إعلان غير متاح")}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{offer.is_seller ? tr("عرض وارد") : tr("عرضي")} · {offer.amount.toLocaleString()} {offer.currency || ""}</div>
                                     {offer.expires_at && ["pending", "countered"].includes(offer.status) && <div className="text-[11px] text-[var(--warning)] font-arabic-body">{tr("ينتهي")}: {new Date(offer.expires_at).toLocaleString()}</div>}
                                 </div>
-                                <div className="flex flex-col items-end gap-1.5">
+                                <div className="relative z-[2] flex flex-col items-end gap-1.5">
                                     <span className={`text-[11px] font-arabic font-bold rounded-full px-2 py-1 ${offer.status === "accepted" ? "bg-[var(--success)]/10 text-[var(--success)]" : offer.status === "rejected" || offer.status === "expired" ? "bg-[var(--danger)]/10 text-[var(--danger)]" : "bg-[var(--warning)]/10 text-[var(--warning)]"}`}>{offer.status === "accepted" ? tr("مقبول") : offer.status === "rejected" ? tr("مرفوض") : offer.status === "expired" ? tr("منتهي") : offer.status === "countered" ? tr("عرض مضاد") : offer.status === "withdrawn" ? tr("مسحوب") : offer.status === "superseded" ? tr("أُغلق لقبول عرض آخر") : tr("قيد المراجعة")}</span>
                                     {offer.is_seller && offer.status === "pending" && (
                                         <div className="flex gap-1">
-                                            <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "accept"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>
-                                            <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "counter"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>
-                                            <button type="button" data-testid={`reject-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "reject"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("رفض")}</button>
+                                            <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={() => decideOffer(offer, "accept")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>
+                                            <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={() => decideOffer(offer, "counter")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>
+                                            <button type="button" data-testid={`reject-offer-${offer.id}`} onClick={() => decideOffer(offer, "reject")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("رفض")}</button>
                                         </div>
                                     )}
                                     {!offer.is_seller && ["pending", "countered"].includes(offer.status) && (
                                         <div className="flex gap-1">
-                                            {offer.status === "countered" && <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "accept"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>}
-                                            {offer.status === "countered" && <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "counter"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>}
-                                            <button type="button" data-testid={`withdraw-offer-${offer.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); decideOffer(offer, "withdraw"); }} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("سحب العرض")}</button>
+                                            {offer.status === "countered" && <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={() => decideOffer(offer, "accept")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>}
+                                            {offer.status === "countered" && <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={() => decideOffer(offer, "counter")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>}
+                                            <button type="button" data-testid={`withdraw-offer-${offer.id}`} onClick={() => decideOffer(offer, "withdraw")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("سحب العرض")}</button>
                                         </div>
                                     )}
                                     {offer.status === "accepted" && offer.conversation_id && (
-                                        <Link to={`/chat?convo=${encodeURIComponent(offer.conversation_id)}`} onClick={(e) => e.stopPropagation()} className="text-[11px] bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-full min-h-11 px-3 py-1 inline-flex items-center font-arabic font-bold">{tr("فتح المحادثة")}</Link>
+                                        <Link to={`/chat?convo=${encodeURIComponent(offer.conversation_id)}`} className="text-[11px] bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-full min-h-11 px-3 py-1 inline-flex items-center font-arabic font-bold">{tr("فتح المحادثة")}</Link>
                                     )}
                                 </div>
-                            </Link>
+                            </article>
                         ))}
                     </div>
                 )
@@ -636,7 +657,7 @@ function PhoneEditor(props) {
             </p>
             <div className="flex items-center gap-2">
                 <span className="text-sm font-bold font-latin shrink-0 text-[var(--text-muted)]">{user.country_code === "EG" ? "+20" : user.country_code === "AE" ? "+971" : user.country_code === "KW" ? "+965" : user.country_code === "QA" ? "+974" : user.country_code === "BH" ? "+973" : user.country_code === "OM" ? "+968" : user.country_code === "SA" ? "+966" : ""}</span>
-                <input aria-label={tr("رقم الجوال")} data-testid="profile-phone-input" type="tel" inputMode="numeric" value={safePhoneValue} onChange={(e) => setPhone(safeStr(e.target.value, 20).replace(/[^\d+]/g, ""))} placeholder="5xxxxxxxx" disabled={safeStage === "confirm" || safeBusy} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider disabled:opacity-60" ref={phoneRef} />
+                <input aria-label={tr("رقم الجوال")} data-testid="profile-phone-input" type="tel" autoComplete="tel-national" inputMode="numeric" value={safePhoneValue} onChange={(e) => setPhone(safeStr(e.target.value, 20).replace(/[^\d+]/g, ""))} placeholder="5xxxxxxxx" disabled={safeStage === "confirm" || safeBusy} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider disabled:opacity-60" ref={phoneRef} />
                 {safeStage === "entry" && <button type="button" data-testid="profile-phone-start" onClick={start} disabled={safeBusy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("إرسال الرمز")}</button>}
             </div>
             {safeStage === "confirm" && channel === "telegram_contact" && <p data-testid="phone-telegram-pending" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_TELEGRAM_PENDING_KEY)}</p>}

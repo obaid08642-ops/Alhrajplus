@@ -81,6 +81,20 @@ class WiringGuardTest(unittest.TestCase):
             r = guard.audit(root)
             self.assertEqual(r["web_missing"], [])
 
+    def test_relative_equality_dispatch_is_wired(self):
+        # phase5-admin strips /api/admin/ into p, then dispatches by
+        # equality on the multi-segment tail.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                tmp,
+                "api.get(`/admin/fraud/link-reviews`);"
+                "api.get(`/admin/ghost/route`);",
+                "if (p === 'fraud/link-reviews') return list();"
+                "if (mime === 'image/png') return img();",
+            )
+            r = guard.audit(root)
+            self.assertEqual(r["web_missing"], ["/api/admin/ghost/route"])
+
     def test_comment_literal_does_not_wire_a_route(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_root(

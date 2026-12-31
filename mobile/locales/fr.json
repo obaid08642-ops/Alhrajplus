@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "infoPlist": {
+      "NSLocationWhenInUseUsageDescription": "L'application utilise votre position pour afficher les annonces près de vous",
+      "NSCameraUsageDescription": "L'application utilise l'appareil photo pour ajouter des photos à vos annonces",
+      "NSPhotoLibraryUsageDescription": "L'application utilise votre photothèque pour ajouter des photos à vos annonces",
+      "NSMicrophoneUsageDescription": "L'application utilise le microphone pour les appels vocaux et les messages vocaux",
+      "NSFaceIDUsageDescription": "L'application utilise Face ID pour une connexion sécurisée"
+    }
+  }
+}

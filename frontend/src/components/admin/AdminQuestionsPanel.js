@@ -179,7 +179,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
             <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div>
                     <h2 className="font-arabic font-black text-xl text-[var(--text)] flex items-center gap-2">
-                        <Icon name="help" className="w-5 h-5 text-[var(--accent)]" />{tr("مراجعة الأسئلة والأجوبة")}
+                        <Icon name="help" className="w-5 h-5 text-[var(--accent-text)]" />{tr("مراجعة الأسئلة والأجوبة")}
                     </h2>
                     <p className="text-xs text-[var(--text-muted)]">{tr("أسئلة المشترين وإجابات البائعين بانتظار الاعتماد، الأقدم أولاً")}</p>
                 </div>

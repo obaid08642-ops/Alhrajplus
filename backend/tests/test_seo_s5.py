@@ -63,9 +63,18 @@ def test_deep_link_map_covers_listing_category_city():
     assert status["android_app_links_configured"] is False
     assert status["missing_env"]
     assert "final_domain_blocked" in status
-    mobile = (ROOT / "mobile" / "App.js").read_text(encoding="utf-8")
-    assert 'CityCategory: "city/:slug/:categoryKey"' in mobile
-    assert 'CitySearch: "city/:slug"' in mobile
+    # Journey merge (2026-12-31) removed the CityCategory/CitySearch
+    # alias routes; city URLs land on canonical screens via
+    # mobile/src/deepLink.js parseDeepLink.
+    screens = {r["web"]: r["app_screen"]
+               for r in seo_s5.DEEP_LINK_ROUTES}
+    assert screens["/city/:slug/:categoryKey"] == "CategoryListings"
+    assert screens["/city/:slug"] == "Search"
+    deep_link = (ROOT / "mobile" / "src" / "deepLink.js").read_text(
+        encoding="utf-8")
+    assert 'screen: "Search", params: { slug: a' in deep_link
+    assert ('screen: "CategoryListings", params: { slug: a, '
+            'categoryKey: b') in deep_link
 
 
 def test_utm_convention_rejects_unknown_taxonomy():

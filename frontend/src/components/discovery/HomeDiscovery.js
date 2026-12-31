@@ -285,8 +285,8 @@ export function StoryStrip() {
                         <img src={viewer.image} alt={viewer.title} className="aspect-[3/4] w-full object-cover" />
                         <div className="flex items-center gap-2 p-3">
                             <span className="flex-1 truncate font-arabic font-bold text-[var(--text)]">{viewer.title}</span>
-                            <Link to={`/listing/${encodeURIComponent(viewer.id)}`} data-testid="story-viewer-listing" className="rounded-full bg-[var(--primary)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--primary-fg)] min-h-9 inline-flex items-center">{tr("عرض الإعلان")}</Link>
-                            <button type="button" data-testid="story-viewer-close" onClick={() => setViewer(null)} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--text)] min-h-9">{tr("إغلاق")}</button>
+                            <Link to={`/listing/${encodeURIComponent(viewer.id)}`} data-testid="story-viewer-listing" className="rounded-full bg-[var(--primary)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--primary-fg)] min-h-11 inline-flex items-center">{tr("عرض الإعلان")}</Link>
+                            <button type="button" data-testid="story-viewer-close" onClick={() => setViewer(null)} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--text)] min-h-11">{tr("إغلاق")}</button>
                         </div>
                     </div>
                 </div>

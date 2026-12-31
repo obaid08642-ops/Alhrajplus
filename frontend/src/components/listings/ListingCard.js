@@ -166,12 +166,19 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                                 : null;
 
     return (
-        <Link
-            to={`/listing/${encodeURIComponent(listing.id)}`}
-            onClick={() => { if (listing.id) api.post(`/listings/${encodeURIComponent(listing.id)}/click`).catch(() => {}); }}
-            data-testid={`listing-card-${listing.id}`}
-            className={`${staggerEnter ? "shaary-card-enter " : ""}group bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 cursor-pointer flex ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}
+        <article
+            className={`${staggerEnter ? "shaary-card-enter " : ""}group relative bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 flex ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}
         >
+            {/* Stretched link: the whole card navigates, but the
+                fav/compare/hide/alert buttons are siblings above it
+                (z-[2]), not interactive elements nested in a link. */}
+            <Link
+                to={`/listing/${encodeURIComponent(listing.id)}`}
+                onClick={() => { if (listing.id) api.post(`/listings/${encodeURIComponent(listing.id)}/click`).catch(() => {}); }}
+                data-testid={`listing-card-${listing.id}`}
+                aria-label={listing.title || tr("إعلان")}
+                className="absolute inset-0 z-[1] rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
+            />
             <div className={`relative overflow-hidden select-none ${isList ? "w-32 sm:w-44 shrink-0 aspect-[4/3] self-stretch" : compact ? "aspect-[4/3]" : "aspect-square"}`} style={cover ? { backgroundImage: `url(${lqipUrl(cover)})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
                 {cover ? (
                     <img src={optimizeImage(cover, { w: 480 })} srcSet={buildSrcSet(cover, [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 240px" alt={[listing.title, listing.category_name || listing.category_label, listing.city].filter(Boolean).join(" - ")} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" width={480} height={compact ? 360 : 480} onLoad={(e) => { e.currentTarget.style.opacity = 1; }} style={{ opacity: 0, transition: "opacity 280ms ease-out" }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
@@ -190,10 +197,10 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 )}
                 {showPriceAlert && <PriceAlertCardButton listing={listing} />}
                 {showHide && <HideListingButton listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />}
-                <button type="button" onClick={toggleCompare} data-testid={`compare-btn-${listing.id}`} aria-pressed={inCompare} aria-label={tr("أضف للمقارنة")} className={`absolute top-2 end-16 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center shadow-md backdrop-blur ${inCompare ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface)]/85 hover:bg-[var(--surface)] text-[var(--secondary)]"}`}>
+                <button type="button" onClick={toggleCompare} data-testid={`compare-btn-${listing.id}`} aria-pressed={inCompare} aria-label={tr("أضف للمقارنة")} className={`absolute z-[2] top-2 end-16 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center shadow-md backdrop-blur ${inCompare ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface)]/85 hover:bg-[var(--surface)] text-[var(--secondary)]"}`}>
                     <Icon name="scale" className="w-3.5 h-3.5" />
                 </button>
-                <button type="button" onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur">
+                <button type="button" onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} className="absolute z-[2] top-2 end-2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur">
                     <Icon name="heart" className={`w-5 h-5 ${fav ? "fill-[var(--notify)] text-[var(--notify)]" : "text-[var(--text-muted)]"}`} />
                 </button>
                 {badge && (
@@ -244,7 +251,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     </div>
                 </div>
             </div>
-        </Link>
+        </article>
     );
 }
 

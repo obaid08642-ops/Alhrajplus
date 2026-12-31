@@ -2535,7 +2535,7 @@ module.exports = {
     "نشر طلب الشراء": "Post a purchase request",
     "نشطة": "Active",
     "نظرة عامة": "Overview",
-    "هذه العملية تتطلب تفويض دفع من الخدمة.": "This action requires payment authorization from the service.",
+    "هذه العملية غير متاحة — كل ميزات شاري مجانية ولا توجد مدفوعات داخل المنصة.": "This action is unavailable — every Shaary feature is free and there are no payments inside the platform.",
     "وصل اعتراضك وسيُراجع": "Your objection was received and will be reviewed",
     "ويب فقط حاليًا": "Web only for now",
     "تقليل عدد المسافرين": "Decrease number of travelers",
@@ -3370,4 +3370,6 @@ module.exports = {
     "كلمة المرور 8 أحرف على الأقل": "Password must be at least 8 characters",
     "لا توجد خيارات متاحة الآن": "No options available right now",
     "اسحب صورة مطولًا لترتيبها، أو استخدم الأسهم. الأولى هي الرئيسية": "Long-press and drag a photo to reorder it, or use the arrows. The first is the cover",
+    "سياسة المجانية وعدم الدفع": "Free and No-Payment Policy",
+    "كل ميزات شاري مجانية، والمنصة لا تستلم أموال الصفقات ولا تحتفظ بها، فلا يوجد مبلغ يُسترد عبر المنصة. العملات تُكتسب فقط بالإحالة ودعوة الآخرين، ولا تُشترى ولا تُشحن. أي اتفاق على رد ثمن سلعة يكون مباشرة بين البائع والمشتري.": "Every Shaary feature is free, and the platform never receives or holds deal money, so there is no amount to refund through the platform. Coins are earned only by referral and inviting others; they cannot be bought or topped up. Any agreement to return an item's price is made directly between buyer and seller.",
 };

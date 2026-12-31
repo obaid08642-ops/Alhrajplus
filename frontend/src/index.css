@@ -81,6 +81,9 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --secondary-fg: #FFFFFF;
         --accent: #C6F432;
         --accent-fg: #161616;
+        /* Lime darkened for TEXT/icons on light surfaces: raw lime
+           measures 1.28:1 on white; this is 4.99:1. Fill stays --lime. */
+        --accent-text: #4D7C0F;
         --text: #161616;
         --text-muted: #5F5F66;
         --text-subtle: #5F5F66;
@@ -201,6 +204,7 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --secondary-fg: #161616;
         --accent: #C6F432;
         --accent-fg: #161616;
+        --accent-text: #C6F432;
         --text: #F5F5F7;
         --text-muted: #A1A1A8;
         --text-subtle: #A1A1A8;
@@ -510,6 +514,15 @@ h1, h2, h3 { text-wrap: balance; }
                 :not([type="color"]):not([type="hidden"])) {
         min-height: 44px;
     }
+    /* Links were outside the floor: story-viewer / chip / footer
+       links rendered 36-40px tall on touch. Inline text links
+       ignore min-height, so prose is untouched; block/flex links
+       (the tappable ones) reach 44px. */
+    :where(a[href]) { min-height: 44px; }
+    /* Checkbox/radio boxes stay 20-24px visually; their label is
+       the target, so the label row reaches 44px. */
+    :where(label:has(> input[type="checkbox"]),
+           label:has(> input[type="radio"])) { min-height: 44px; }
     :where(button, [role="button"]):has(> svg:only-child) { min-width: 44px; }
     :where(button, [role="button"]).absolute { min-height: 0; min-width: 0; }
     :where(button, [role="button"]).absolute::after {

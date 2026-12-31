@@ -23,7 +23,7 @@ const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "
 const EXACT_SECTIONS = [
   "deals", "auctions", "reels", "guides", "search", "map", "compare",
   "trust", "trust-transparency", "terms", "privacy", "about",
-  "contact", "safety", "verify-email",
+  "contact", "safety", "refunds", "verify-email",
 ];
 const COUNTRY_EXACT_SECTIONS = ["deals"];
 
@@ -48,7 +48,7 @@ const SCHEME_HOSTS = [
   "notifications", "auctions", "reels", "chat", "chat-thread",
   "profile", "categories", "guides", "compare", "trust",
   "trust-transparency", "terms", "privacy", "about", "contact",
-  "safety", "favorites", "watchlist", "my-listings",
+  "safety", "refunds", "favorites", "watchlist", "my-listings",
   "seller-dashboard", "my-reports", "viewings", "adjacent",
   "seller-tools", "hidden-listings", "verify-seller", "offers",
   "buy-requests", "support", "my-cars", "my-applications",

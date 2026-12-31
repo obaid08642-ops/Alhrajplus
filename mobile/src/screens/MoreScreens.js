@@ -428,6 +428,11 @@ export function SettingsScreen({
                     <Text style={s.menuLabel}>{t("سياسة الخصوصية")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
+        key: "refunds"
+      })} testID="mobile-refunds-settings">
+                    <Text style={s.menuLabel}>{t("سياسة المجانية وعدم الدفع")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "about"
       })}>
                     <Text style={s.menuLabel}>{t("عن التطبيق")}</Text>
@@ -622,6 +627,14 @@ const STATIC_FALLBACK_KEYS = {
   safety: {
     title: "مركز السلامة", // i18n-data
     body: "لا ترسل مالاً أو رمز تحقق، ولا تفتح روابط دفع أو توصيل خارج المنصة." // i18n-data
+  },
+  // /refunds is the free/no-payment policy (web RefundsPage twin):
+  // every feature is free, the platform never holds deal money, so
+  // there is nothing to refund through the platform. Earned coins
+  // come only from referral/inviting others.
+  refunds: {
+    title: "سياسة المجانية وعدم الدفع", // i18n-data
+    body: "كل ميزات شاري مجانية، والمنصة لا تستلم أموال الصفقات ولا تحتفظ بها، فلا يوجد مبلغ يُسترد عبر المنصة. العملات تُكتسب فقط بالإحالة ودعوة الآخرين، ولا تُشترى ولا تُشحن. أي اتفاق على رد ثمن سلعة يكون مباشرة بين البائع والمشتري." // i18n-data
   }
 };
 export function StaticPageScreen({
@@ -640,6 +653,10 @@ export function StaticPageScreen({
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let mounted = true;
+    if (slug === "refunds") {
+      setPage(STATIC_FALLBACK.refunds); setLoading(false);
+      return () => { mounted = false; };
+    }
     api.get(`/static-pages/${encId(slug)}`, { params: { lang: lang === "en" ? "en" : "ar" } }).then((res) => { const data = recOf(recOf(res).data);
       if (mounted) setPage({
         // Server-managed pages may be localized already.  Translating known

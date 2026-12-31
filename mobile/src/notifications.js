@@ -676,7 +676,7 @@ function ensureAndroidChannelsOnce() {
                 // delivery even in Do Not Disturb mode; sound: "default"
                 // explicitly enables audio.
                 await Notifications.setNotificationChannelAsync("default", {
-                    name: "default",
+                    name: "الإشعارات",
                     importance: Notifications.AndroidImportance.MAX,
                     vibrationPattern: [0, 250, 250, 250],
                     lightColor: colors.primary,
@@ -691,7 +691,7 @@ function ensureAndroidChannelsOnce() {
                 // whose channel was never created, so a closed-app call
                 // would never ring. MAX importance + public lockscreen.
                 await Notifications.setNotificationChannelAsync("shaary_calls", {
-                    name: "Voice calls",
+                    name: "المكالمات الصوتية",
                     importance: Notifications.AndroidImportance.MAX,
                     vibrationPattern: [0, 500, 250, 500],
                     lightColor: colors.primary,

@@ -13,6 +13,15 @@ import {
 
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 
+// Empty-but-wired D1: public browse/cache behavior must be proven
+// against a real (empty) database answer, not the retired Phase 0
+// no-DB stub (browse without a binding is 503 since 2026-12-31).
+const emptyDbEnv = { DB: { prepare: () => ({ bind: () => ({
+  all: async () => ({ results: [] }),
+  first: async () => null,
+  run: async () => ({ meta: { changes: 0 } }),
+}) }) } };
+
 test('tiers: listings short, taxonomy long, both s-maxage + SWR + stale-if-error', () => {
   assert.match(CACHE_TIERS.listings, /s-maxage=60/);
   assert.match(CACHE_TIERS.taxonomy, /s-maxage=3600/);
@@ -107,7 +116,7 @@ test('local invalidation keys name the canonical detail variants only', () => {
 });
 
 test('router: public browse carries tier, Cache-Tag and full Vary', async () => {
-  const res = await handleRequest(req('/api/listings?country=sa&limit=5'), {});
+  const res = await handleRequest(req('/api/listings?country=sa&limit=5'), emptyDbEnv);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), CACHE_TIERS.listings);
   assert.equal(res.headers.get('cache-tag'), 'listings-SA');
@@ -119,17 +128,17 @@ test('router: credentialed request never yields a storable public response', asy
     { authorization: 'Bearer token' },
     { cookie: 'hp_access=abc.def.ghi' },
   ]) {
-    const res = await handleRequest(req('/auth.md', { headers }), {});
+    const res = await handleRequest(req('/auth.md', { headers }), emptyDbEnv);
     assert.equal(res.headers.get('cache-control'), 'private, no-store');
     assert.equal(res.headers.get('cache-tag'), null);
   }
   // Anonymous still gets the public tier.
-  const anon = await handleRequest(req('/auth.md'), {});
+  const anon = await handleRequest(req('/auth.md'), emptyDbEnv);
   assert.match(anon.headers.get('cache-control'), /^public, /);
 });
 
 test('router: unmarked response defaults to no-store (no heuristic freshness)', async () => {
-  const res = await handleRequest(req('/api/ai/price-badge/!!!'), {});
+  const res = await handleRequest(req('/api/ai/price-badge/!!!'), emptyDbEnv);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'no-store');
 });
@@ -145,15 +154,15 @@ test('router: normalized key hits across param order and tracking params', async
   };
   try {
     const first = await handleRequest(
-      req('/api/listings?limit=5&country_code=eg&utm_source=fb'), {});
+      req('/api/listings?limit=5&country_code=eg&utm_source=fb'), emptyDbEnv);
     assert.equal(first.headers.get('x-cache'), 'MISS');
     const second = await handleRequest(
-      req('/api/listings?country_code=EG&limit=5'), {});
+      req('/api/listings?country_code=EG&limit=5'), emptyDbEnv);
     assert.equal(second.headers.get('x-cache'), 'HIT');
     assert.equal(second.headers.get('cache-tag'), 'listings-EG');
     // Conflicting duplicate country: never shared, never a hit.
     const conflict = await handleRequest(
-      req('/api/listings?country_code=EG&country_code=SA&limit=5'), {});
+      req('/api/listings?country_code=EG&country_code=SA&limit=5'), emptyDbEnv);
     assert.notEqual(conflict.headers.get('x-cache'), 'HIT');
     // IP country differing from the explicit URL country must not
     // disable sharing (no handler selects a variant by cf-ipcountry;
@@ -161,18 +170,18 @@ test('router: normalized key hits across param order and tracking params', async
     const crossCountry = await handleRequest(
       req('/api/listings?country_code=EG&limit=5', {
         headers: { 'cf-ipcountry': 'US' },
-      }), {});
+      }), emptyDbEnv);
     assert.equal(crossCountry.headers.get('x-cache'), 'HIT');
     // An explicit X-Country-Code contradicting the URL still blocks.
     const headerConflict = await handleRequest(
       req('/api/listings?country_code=EG&limit=5', {
         headers: { 'x-country-code': 'SA' },
-      }), {});
+      }), emptyDbEnv);
     assert.notEqual(headerConflict.headers.get('x-cache'), 'HIT');
     // Credentialed: never reads the shared entry.
     const authed = await handleRequest(req('/api/listings?country_code=EG&limit=5', {
       headers: { authorization: 'Bearer token' },
-    }), {});
+    }), emptyDbEnv);
     assert.equal(authed.headers.get('x-cache'), null);
     assert.equal(authed.headers.get('cache-control'), 'private, no-store');
   } finally {

@@ -1,8 +1,10 @@
 # Shaary Worker — real Cloudflare resources wired 2026-12-26 (shaary.net).
 # D1/KV/Queue ids below are the live account resources (public identifiers,
 # not secrets). Secrets are set with `wrangler secret put <NAME>` (secure
-# vault), NEVER written into this file. Live since 2026-12-26: D1
-# migrations 0001-0045 applied, Worker deployed, api.shaary.net attached.
+# vault), NEVER written into this file. Live since 2026-12-26:
+# Worker deployed, api.shaary.net attached. Which D1 migrations are
+# applied live is NOT recorded here (it changes every slice):
+# verify with `wrangler d1 migrations list` before every apply.
 # R2 enabled 2026-12-27: bucket shaary-media created, media.shaary.net
 # attached, MEDIA binding added live via settings PATCH (code unchanged).
 # Remaining: set provider secrets (incl. R2 S3 presign keys).
@@ -110,9 +112,10 @@ MEDIA_STORAGE_MODE = "r2"
 #   wrangler secret put INDEXNOW_KEY
 # Until then publish events queue as 'unconfigured' and drain later.
 
-# D1 — real database `shaary` (created 2026-12-26, migrations 0001-0045
-# applied live 2026-12-26). New migrations: `wrangler d1 migrations apply
-# shaary --remote`.
+# D1 — real database `shaary` (created 2026-12-26). New migrations:
+# `wrangler d1 migrations apply shaary --remote` after checking
+# `wrangler d1 migrations list shaary --remote` (applied set is a
+# live fact, never assume it from this file).
 [[d1_databases]]
 binding = "DB"
 database_name = "shaary"

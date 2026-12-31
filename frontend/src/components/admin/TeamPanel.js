@@ -264,7 +264,7 @@ export default function TeamPanel({ country = "ALL" }) {
             <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4">
                 <div className="font-arabic font-bold text-sm text-[var(--text)] mb-2 flex items-center gap-2"><UserPlus aria-hidden="true" className="w-4 h-4" />{tr("منح صلاحية فريق")}</div>
                 <div className="flex gap-2 flex-wrap">
-                    <input type="email" maxLength={254} aria-label={tr("البريد الإلكتروني")} data-testid="grant-email" value={email} onChange={(e) => setEmail(cleanText(e.target.value, 254))} placeholder="email@example.com" dir="ltr" className="flex-1 min-w-[220px] min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 font-latin text-sm focus-visible:ring-2 focus-visible:ring-[var(--primary)]" />
+                    <input type="email" autoComplete="off" maxLength={254} aria-label={tr("البريد الإلكتروني")} data-testid="grant-email" value={email} onChange={(e) => setEmail(cleanText(e.target.value, 254))} placeholder="email@example.com" dir="ltr" className="flex-1 min-w-[220px] min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 font-latin text-sm focus-visible:ring-2 focus-visible:ring-[var(--primary)]" />
                     <select aria-label={tr("الدور")} data-testid="grant-role" value={grantRole}
                         onChange={(e) => setGrantRole(["moderator", "admin"].includes(e.target.value) ? e.target.value : "moderator")}
                         className="min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 text-sm font-arabic text-[var(--text)]">

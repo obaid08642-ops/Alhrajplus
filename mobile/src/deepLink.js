@@ -41,7 +41,7 @@ export const DEEP_LINK_SECTIONS = [
   "notifications", "auctions", "reels", "chat", "chat-thread",
   "profile", "categories", "guides", "compare", "trust",
   "trust-transparency", "terms", "privacy", "about", "contact",
-  "safety", "favorites", "watchlist", "my-listings", "seller-dashboard",
+  "safety", "refunds", "favorites", "watchlist", "my-listings", "seller-dashboard",
   "my-reports", "viewings", "adjacent", "seller-tools", "hidden-listings",
   "verify-seller", "offers", "buy-requests", "support", "my-cars",
   "my-applications", "car-report", "market-report", "settings",
@@ -200,7 +200,7 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
   if (kind === "trust-transparency" && segments.length === 1) {
     return { ok: true, screen: "Trust", params: { tab: "transparency", country }, country };
   }
-  if (["terms", "privacy", "about", "contact", "safety"].includes(kind) && segments.length === 1) {
+  if (["terms", "privacy", "about", "contact", "safety", "refunds"].includes(kind) && segments.length === 1) {
     return { ok: true, screen: "StaticPage", params: { slug: kind, country }, country };
   }
   return { ok: false, reason: "unknown_path" };

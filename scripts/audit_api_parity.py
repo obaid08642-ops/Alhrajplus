@@ -9,8 +9,10 @@ broken, and it never failed the process either way.
 
 Now the backend evidence is the union of:
   1. workers/src route evidence -- 'METHOD /api/...' constants,
-     pathname equality / startsWith dispatch, anchored regex
-     dispatch, and /api/... string literals (segment dispatch keeps
+     pathname equality / startsWith dispatch, relative segment
+     equality dispatch (p === 'fraud/link-reviews' after the
+     /api/admin/ prefix is stripped), anchored regex dispatch, and
+     /api/... string literals (segment dispatch keeps
      the full path in a literal or an OWNED set), comments stripped;
   2. workers/contracts/backend-routes.json -- the inventoried route
      list (Python-derived, drift-guarded by check-route-map.mjs),
@@ -118,6 +120,14 @@ def collect_workers(path):
                 relative.add(canon("/" + pat))
         for m in re.finditer(r"['\"]([a-z][a-z0-9-]{1,40})['\"]", text):
             actions.add(m.group(1))
+        # Relative equality dispatch on the stripped segment path:
+        # p === 'fraud/link-reviews' (multi-segment only, so typeof
+        # checks like p === 'string' and MIME literals never count;
+        # the variable must be the segment variable p).
+        for m in re.finditer(
+                r"\bp\s*===\s*['\"]([a-z][a-z0-9_-]*"
+                r"(?:/[a-z0-9_-]+)+)['\"]", text):
+            relative.add(canon("/" + m.group(1)))
     # Bare dispatch roots prove nothing about a specific route.
     prefixes.discard("/api/")
     prefixes.discard("/api/admin/")

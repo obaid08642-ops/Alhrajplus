@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# DEPRECATED one-off codemod (Emergent era): the i18n guard
+# (tools/check_i18n_guard.py) now prevents new untranslated literals,
+# so this should not be needed. Manual-destructive: clean tree +
+# diff review only, never CI. Requires --i-understand-destructive.
 """
 Bulk-wraps hardcoded Arabic strings in frontend JSX files with tr().
 
@@ -7,11 +11,11 @@ NEW STRATEGY:
   - This avoids needing useI18n() in every sub-component.
   - Wrap JSX text nodes and translatable attributes containing Arabic.
 
-Run via:  python3 /app/scripts/wrap_arabic_with_tr.py
+Run via:  python3 scripts/wrap_arabic_with_tr.py --i-understand-destructive
 """
 import os, re
 
-SRC_DIR = "/app/frontend/src"
+SRC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "src")
 EXCLUDE_FILES = {"I18nContext.js", "auto_translations.json"}
 EXCLUDE_DIRS = {"components/ui"}
 
@@ -129,6 +133,13 @@ def main():
                 print(f"  ERROR in {path}: {e}")
     print(f"\nScanned {scanned} files, edited {changed}.")
 
+
+
+import sys as _sys
+if __name__ == "__main__" and "--i-understand-destructive" not in _sys.argv:
+    print("deprecated destructive codemod; re-run with "
+          "--i-understand-destructive on a clean tree")
+    raise SystemExit(2)
 
 if __name__ == "__main__":
     main()

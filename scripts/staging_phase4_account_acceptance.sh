@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Read-only Phase 4 staging acceptance. Credentials come from environment only.
-# Required: PHASE4_TEST_EMAIL, PHASE4_TEST_PASSWORD
+# Required: PHASE4_BASE_URL, PHASE4_TEST_EMAIL, PHASE4_TEST_PASSWORD
+# (no production default for a staging probe)
 set -euo pipefail
 
-base="${PHASE4_BASE_URL:-https://api.shaary.net/api}"
+base="${PHASE4_BASE_URL:?PHASE4_BASE_URL is required}"
 email="${PHASE4_TEST_EMAIL:?PHASE4_TEST_EMAIL is required}"
 password="${PHASE4_TEST_PASSWORD:?PHASE4_TEST_PASSWORD is required}"
 

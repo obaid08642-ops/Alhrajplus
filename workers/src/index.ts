@@ -1,4 +1,4 @@
-// Shaary Workers entry point — Phase 0 skeleton + Phase 2 batch.
+// Shaary Workers entry point — production backend (all phases wired).
 //
 // Malformed-input hardening (2026-12-22): the router is the containment
 // boundary for every route group, so garbage env/request/handler/auth/
@@ -21,20 +21,19 @@
 // remainder groups A (users/me cars/drafts/vacation/storefront),
 // B (listing adjuncts: trending/quality/price-drop/
 // reserve/trade-in/translate) and C (seller/AI/meta/locations/search/
-// car report/short videos). Guest browse is an
-// honest empty stub until the DB binding is wired. Phase 1 auth routes
+// car report/short videos). A missing DB binding answers
+// 503 db_not_configured on every route group, browse included.
+// Phase 1 auth routes
 // (social/native/sessions/me/MFA, phase1-routes.ts) run before Phase 2.
 // Everything else answers an honest 404 not_found (unbuilt /api/* routes
 // included); the only 501 is session_verification for gated routes carrying
 // an Authorization header, until Phase 1 verifies sessions for real — no
-// fake data, no placeholder success. Phases land route groups per the migration
-// plan (1 auth, 2 listings/search, 3 media, 4 chat/auctions/calls,
-// 5 trust/admin, 6 notifications, 7 SEO/snapshots). All 166
-// Phase 2 contract routes are wired (see ../README-RAISE.md for the
-// recount proof); honest boundaries remain inside some routes
-// (AI/translate/OCR providers answer 501 until configured, cron
-// sweepers are not enabled yet). S06: the coin/wallet/boost economy
-// is removed behind an explicit 410 gate; everything is free.
+// fake data, no placeholder success. Honest boundaries remain inside
+// some routes (AI/translate/OCR providers answer 501 until the owner
+// configures them). No payments/wallet ever: removed economy surfaces
+// answer an explicit 410 gate; the only coins are earned by referral
+// and spent on the earner's own listing upgrades; everything else
+// is free.
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
