@@ -212,6 +212,9 @@ test('x + snapchat auth URLs carry PKCE S256 and their scopes, no nonce', async 
   }
   const snap = new URL((await buildAuthorizationUrl({ env: fullEnv, provider: 'snapchat', nowMs: NOW })).url);
   assert.ok(snap.searchParams.get('scope').includes('user.display_name'));
+  // externalId is the identity subject: its scope must be requested
+  // or userinfo returns no subject and Snapchat login always fails.
+  assert.ok(snap.searchParams.get('scope').includes('user.external_id'));
 });
 
 test('apple auth URL: form_post, name+email scope, nonce, no PKCE', async () => {
@@ -754,7 +757,7 @@ test('start: XHR/JSON request returns auth_url+state+browser_binder for every pr
     assert.equal(typeof body.browser_binder, 'string', provider);
     assert.ok(body.browser_binder.length >= 32, provider);
     assert.ok(!body.auth_url.includes(body.browser_binder), provider);
-    assert.ok((res.headers.get('set-cookie') ?? '').includes('oauth_state=' + body.state), provider);
+    assert.ok((res.headers.get('set-cookie') ?? '').includes('oauth_state_' + provider + '=' + body.state), provider);
     const authUrl = new URL(body.auth_url);
     assert.equal(authUrl.searchParams.get('state'), body.state, provider);
   }

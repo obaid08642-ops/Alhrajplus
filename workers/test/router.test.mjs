@@ -24,6 +24,7 @@ test('GET /api/auth/providers: all false when nothing is configured', async () =
   assert.equal(res.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await res.json(), {
     google: false,
+    apple_native: false,
     apple: false,
     x: false,
     snapchat: false,

@@ -8,8 +8,19 @@ test('shaary hosts share Domain=.shaary.net cookies', () => {
   for (const host of ['api.shaary.net', 'www.shaary.net', 'shaary.net']) {
     const cookies = sessionCookies('aaa.bbb', 'ccc.ddd',
       `https://${host}/api/auth/login`, 'https://www.shaary.net');
-    assert.equal(cookies.length, 2);
-    for (const c of cookies) assert.match(c, /Domain=\.shaary\.net/);
+    // 2 shared-domain session cookies + 2 legacy host-only clears:
+    // planting the shared cookie without retiring a pre-widening
+    // host-only twin leaves a duplicate pair the server refuses,
+    // so the session reads logged-out right after login.
+    assert.equal(cookies.length, 4);
+    const planted = cookies.filter((c) => !c.includes('Max-Age=0'));
+    assert.equal(planted.length, 2);
+    for (const c of planted) assert.match(c, /Domain=\.shaary\.net/);
+    const clears = cookies.filter((c) => c.includes('Max-Age=0'));
+    assert.equal(clears.length, 2);
+    for (const c of clears) assert.doesNotMatch(c, /Domain=/);
+    assert.match(clears[0], /^hp_access=; Path=\/api;/);
+    assert.match(clears[1], /^hp_refresh=; Path=\/api\/auth;/);
   }
 });
 

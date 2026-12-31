@@ -9,7 +9,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleRequest } from '../src/index.ts';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 import {
-  cookieValue, sessionCookies, clearSessionCookies, cookieAuthAllowed,
+  cookieValue, cookieDuplicated, sessionCookies, clearSessionCookies,
+  cookieAuthAllowed,
 } from '../src/auth-cookies.mjs';
 
 const KEY = 'test-signing-key-auth-cookies-20261224';
@@ -77,6 +78,9 @@ test('cookie helpers: exactly-one value, scopes, SameSite by site relation', () 
   assert.equal(cookieValue('hp_access=a; hp_access=b', 'hp_access'), null);
   assert.equal(cookieValue('hp_access=has space', 'hp_access'), null);
   assert.equal(cookieValue(null, 'hp_access'), null);
+  assert.equal(cookieDuplicated('hp_access=a; hp_access=b', 'hp_access'), true);
+  assert.equal(cookieDuplicated('hp_access=a; other=b', 'hp_access'), false);
+  assert.equal(cookieDuplicated(null, 'hp_access'), false);
   const same = sessionCookies('aaa.bbb', 'ccc.ddd',
     'https://api.example.com/api/auth/login', 'https://app.example.com');
   assert.match(same[0], /^hp_access=aaa\.bbb; Path=\/api; Max-Age=3600; HttpOnly; SameSite=Lax; Secure$/);
@@ -90,7 +94,12 @@ test('cookie helpers: exactly-one value, scopes, SameSite by site relation', () 
   // callback on api.* plants a session www.* can send (2026-12-31).
   const shaary = sessionCookies('aaa.bbb', 'ccc.ddd',
     'https://api.shaary.net/api/auth/google/callback', 'https://www.shaary.net');
-  assert.ok(shaary.every((c) => c.includes('Domain=.shaary.net')));
+  // Planted pair is Domain-scoped; the same response retires any
+  // legacy host-only twin so the jar never carries duplicates.
+  assert.equal(shaary.length, 4);
+  assert.ok(shaary.slice(0, 2).every((c) => c.includes('Domain=.shaary.net')));
+  assert.ok(shaary.slice(2).every((c) => c.includes('Max-Age=0')
+    && !c.includes('Domain=')));
   const shaaryCleared = clearSessionCookies(
     'https://www.shaary.net/api/auth/logout', null);
   assert.equal(shaaryCleared.length, 4); // shared + legacy host-only
@@ -185,4 +194,38 @@ test('logout clears both session cookies for web clients', async () => {
   const cookies = res.headers.getSetCookie();
   assert.equal(cookies.length, 2);
   assert.ok(cookies.every((c) => c.includes('Max-Age=0')));
+});
+
+test('duplicate refresh jar heals: host-only twin cleared, retry succeeds', async () => {
+  // Owner jar after the Domain widening: legacy host-only hp_refresh
+  // (www, planted by the pre-widening callback exchange) next to the
+  // shared Domain=.shaary.net one. cookieValue refuses the pair, so
+  // the refresh arrives tokenless; the response must retire ONLY the
+  // host-only twins and flag the heal, then the client's single
+  // retry (shared cookie only) rotates normally.
+  const { env, refresh } = await makeEnv();
+  const shaaryReq = (cookie) => new Request(
+    'https://www.shaary.net/api/auth/refresh', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json', 'x-shaary-client': 'web',
+        origin: 'https://www.shaary.net', cookie,
+      },
+      body: '{}',
+    });
+  const dup = await handleRequest(
+    shaaryReq(`hp_refresh=legacy.stale; hp_refresh=${refresh}`), env);
+  assert.equal(dup.status, 400);
+  assert.equal(dup.headers.get('x-shaary-cookie-heal'), '1');
+  const clears = dup.headers.getSetCookie();
+  assert.equal(clears.length, 2);
+  assert.ok(clears.every((c) => c.includes('Max-Age=0')
+    && !c.includes('Domain=')));
+  // Healed jar: only the shared-domain refresh cookie remains.
+  const healed = await handleRequest(shaaryReq(`hp_refresh=${refresh}`), env);
+  assert.equal(healed.status, 200);
+  const planted = healed.headers.getSetCookie();
+  assert.equal(planted.length, 4); // domain pair + host-only clears
+  assert.ok(planted.slice(0, 2).every((c) => c.includes('Domain=.shaary.net')));
+  assert.ok(planted.slice(2).every((c) => c.includes('Max-Age=0')));
 });

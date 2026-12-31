@@ -102,7 +102,14 @@ export const PROVIDER_META = {
     userinfoEndpoint:
       'https://kit.snapchat.com/v1/me?query=' +
       encodeURIComponent('{me{externalId,displayName,bitmoji{avatar}}}'),
+    // user.external_id is REQUIRED here: the userinfo query below
+    // asks for externalId and normalizeProfile uses it as the
+    // identity subject. Without this scope Snapchat returns no
+    // externalId, so every Snapchat login died as
+    // userinfo_no_subject (the legacy backend requested all three;
+    // the Workers port dropped external_id).
     scope:
+      'https://auth.snapchat.com/oauth2/api/user.external_id ' +
       'https://auth.snapchat.com/oauth2/api/user.display_name ' +
       'https://auth.snapchat.com/oauth2/api/user.bitmoji.avatar',
     pkce: true,
@@ -313,7 +320,7 @@ export function sanitizeReturnTo(raw) {
 export function sanitizeMobileRedirect(raw, env = {}) {
   if (typeof raw !== 'string') return null;
   const s = raw.trim();
-  if (s === 'shaary://auth/callback' || s === 'harajplus://auth/callback') return s;
+  if (s === 'shaary://auth/callback') return s;
   const environment = sget(argObj(env), 'ENVIRONMENT');
   if (environment !== 'production' &&
       /^exp:\/\/[A-Za-z0-9.\-_:]+\/--\/auth\/callback$/.test(s)) return s;
@@ -1317,8 +1324,11 @@ export async function handleSocialAuthStart(request, env = {}, provider, deps = 
   // Apple only; the login-CSRF property is unchanged because the
   // cookie value must still equal the presented state and an
   // attacker cannot plant this cookie in a victim browser.
+  // Per-provider cookie name: one shared oauth_state cookie meant
+  // starting a second provider in another tab overwrote the first
+  // flow's binding and its callback failed invalid_state.
   const stateCookie =
-    'oauth_state=' + result.state +
+    'oauth_state_' + result.provider + '=' + result.state +
     '; HttpOnly; Secure; SameSite=' +
     (result.provider === 'apple' ? 'None' : 'Lax') +
     '; Path=/api/auth; Max-Age=600';
@@ -1411,13 +1421,25 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   if (!callbackParams) return errorResponse(400, 'invalid_callback', { provider: p });
   const { params, bodyKeys } = callbackParams;
   const cookieHeader = parts.getHeader('cookie') ?? '';
-  const cookieMatches = cookieHeader.length <= 8192
-    ? [...cookieHeader.matchAll(/(?:^|;\s*)oauth_state=([^;]*)/g)]
-    : [];
-  const cookieState = cookieMatches.length === 1 ? tokenText(cookieMatches[0][1], 8192) : null;
+  // Per-provider cookie (current) or the legacy shared oauth_state
+  // (flows started before the rename, <=10 min). Either cookie was
+  // planted by /start in this browser, so either matching the
+  // presented state proves the binding; a duplicated name is
+  // ambiguous and ignored.
+  const cookieStates = [];
+  if (cookieHeader.length <= 8192) {
+    for (const name of ['oauth_state_' + p, 'oauth_state']) {
+      const matches = [...cookieHeader.matchAll(
+        new RegExp('(?:^|;\\s*)' + name + '=([^;]*)', 'g'))];
+      if (matches.length === 1) {
+        const v = tokenText(matches[0][1], 8192);
+        if (v) cookieStates.push(v);
+      }
+    }
+  }
   const presentedState = params.get('state');
-  const cookieOk = Boolean(cookieState && presentedState &&
-    timingSafeEqualBytes(encoder.encode(cookieState), encoder.encode(presentedState)));
+  const cookieOk = Boolean(presentedState && cookieStates.some((cookieState) =>
+    timingSafeEqualBytes(encoder.encode(cookieState), encoder.encode(presentedState))));
   // XHR-started flows (X button) present the browser_binder the start
   // response issued to that tab instead of relying on the cookie,
   // which may not survive every cross-host hop. Either proof binds
@@ -1454,19 +1476,38 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     if (peek.ok && peek.payload.mobileRedirect) mobileState = peek;
     else return errorResponse(400, 'invalid_state', { provider: p, reason: 'state_cookie_mismatch' });
   }
+  // Once the signed state proves this is a mobile flow, every
+  // outcome (error included) must carry the deep link + echoed
+  // state: the router below redirects browser navigations, and an
+  // error body without mobile_redirect stranded the in-app browser
+  // on the web /auth/callback error page, so openAuthSessionAsync
+  // never returned to the app (cancel/conflict/banned all hung).
+  const fail = (status, code, extra = {}) => errorResponse(status, code, {
+    provider: p, ...extra,
+    ...(mobileState
+      ? { mobile_redirect: mobileState.payload.mobileRedirect,
+          state: presentedState }
+      : {}),
+  });
   if (params.has('error')) {
     const providerError = sanitizedProviderError({ error: params.get('error') });
-    return errorResponse(400, 'provider_error', { provider: p, provider_error: providerError });
+    return fail(400, 'provider_error', { provider_error: providerError });
   }
   const nowMs = resolveNowMs(d);
-  if (nowMs == null) return errorResponse(500, 'internal_error', { provider: p });
+  if (nowMs == null) return fail(500, 'internal_error');
   const stateResult = mobileState ?? await verifyStateToken(params.get('state'), {
     signingKey: sget(e, 'SESSION_SIGNING_KEY'),
     nowMs,
     expectedProvider: p,
   });
   if (!stateResult.ok) {
-    return errorResponse(400, 'invalid_state', { provider: p, reason: stateResult.reason });
+    return fail(400, 'invalid_state', { reason: stateResult.reason });
+  }
+  // Fail fast when persistence is not wired: discovering it after
+  // the nonce claim + code exchange burned both for a 501 the
+  // caller could never retry.
+  if (typeof sget(d, 'findIdentityUser') !== 'function') {
+    return fail(501, 'persistence_not_wired');
   }
   // Single-use claim (0075): burn the state nonce BEFORE exchanging
   // the code, so a replayed state can never reach a second exchange
@@ -1474,7 +1515,7 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   const consumeNonce = sget(d, 'consumeStateNonce');
   if (consumeNonce !== undefined) {
     if (typeof consumeNonce !== 'function') {
-      return errorResponse(503, 'state_store_unavailable', { provider: p });
+      return fail(503, 'state_store_unavailable');
     }
     let claimed = false;
     try {
@@ -1485,11 +1526,10 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
         nowMs,
       }) === true;
     } catch {
-      return errorResponse(503, 'state_store_unavailable', { provider: p });
+      return fail(503, 'state_store_unavailable');
     }
     if (!claimed) {
-      return errorResponse(400, 'invalid_state',
-        { provider: p, reason: 'state_replayed' });
+      return fail(400, 'invalid_state', { reason: 'state_replayed' });
     }
   }
   const fetchRaw = sget(d, 'fetchImpl');
@@ -1503,8 +1543,8 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     fetchImpl,
   });
   if (!exchanged.ok) {
-    return errorResponse(exchanged.status, exchanged.code, {
-      provider: p,
+    return fail(exchanged.status, exchanged.code, {
+      
       ...(exchanged.providerError ? { provider_error: exchanged.providerError } : {}),
     });
   }
@@ -1521,7 +1561,7 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
       jwksCache: sget(d, 'jwksCache') ?? null,
     });
     if (!verified.ok) {
-      return errorResponse(401, 'invalid_id_token', { provider: p, reason: verified.reason });
+      return fail(401, 'invalid_id_token', { reason: verified.reason });
     }
     let appleUser = null;
     if (p === 'apple' && params.has('user')) {
@@ -1538,11 +1578,11 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
       env: e, provider: p, accessToken: exchanged.tokens.accessToken, fetchImpl,
     });
     if (!userinfo.ok) {
-      return errorResponse(userinfo.status, userinfo.code, { provider: p });
+      return fail(userinfo.status, userinfo.code);
     }
     profile = userinfo.profile;
   }
-  if (!profile) return errorResponse(502, 'profile_unavailable', { provider: p });
+  if (!profile) return fail(502, 'profile_unavailable');
 
   const callback = (name) => {
     const fn = sget(d, name);
@@ -1562,12 +1602,12 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
         ? await findUserByEmail(profile.email)
         : null;
   } catch {
-    return errorResponse(500, 'internal_error', { provider: p });
+    return fail(500, 'internal_error');
   }
   // Without lookup callbacks we cannot honestly claim login/link/create:
   // resolution would be guessing against an empty database.
   if (!findIdentityUser || (profile.email && !identityUser && !findUserByEmail)) {
-    return errorResponse(501, 'persistence_not_wired', { provider: p });
+    return fail(501, 'persistence_not_wired');
   }
   const plan = resolveAccountPlan({
     profile,
@@ -1577,15 +1617,15 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   });
 
   if (plan.action === 'conflict') {
-    return errorResponse(409, plan.code, { provider: p });
+    return fail(409, plan.code);
   }
   if (plan.action === 'needs_country') {
-    return errorResponse(400, plan.code, {
-      provider: p, supported_countries: plan.supportedCountries,
+    return fail(400, plan.code, {
+       supported_countries: plan.supportedCountries,
     });
   }
   if (plan.action === 'reject') {
-    return errorResponse(plan.code === 'account_not_active' ? 403 : 400, plan.code, { provider: p });
+    return fail(plan.code === 'account_not_active' ? 403 : 400, plan.code);
   }
 
   let user = null;
@@ -1593,29 +1633,29 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     if (plan.action === 'login') {
       user = identityUser;
     } else if (plan.action === 'link_and_login') {
-      if (!linkIdentity) return errorResponse(501, 'persistence_not_wired', { provider: p });
+      if (!linkIdentity) return fail(501, 'persistence_not_wired');
       await linkIdentity(plan.userId, profile);
       user = emailUser;
     } else if (plan.action === 'create_user') {
-      if (!createUser) return errorResponse(501, 'persistence_not_wired', { provider: p });
+      if (!createUser) return fail(501, 'persistence_not_wired');
       user = await createUser(plan);
     }
   } catch (err) {
     // Unique-index race (concurrent first login): re-resolve once
     // against the winner instead of 500ing or forking an account.
     if (!/unique|constraint/i.test(String(sget(err, 'message') ?? err))) {
-      return errorResponse(500, 'internal_error', { provider: p });
+      return fail(500, 'internal_error');
     }
     let winner;
     try {
       winner = await findIdentityUser(p, profile.subject);
     } catch {
-      return errorResponse(500, 'internal_error', { provider: p });
+      return fail(500, 'internal_error');
     }
     if (!winner || !isObj(winner) || userIdValue(sget(winner, 'id')) == null) {
-      return errorResponse(409, 'identity_conflict', { provider: p });
+      return fail(409, 'identity_conflict');
     }
-    if (!userActive(winner)) return errorResponse(403, 'account_not_active', { provider: p });
+    if (!userActive(winner)) return fail(403, 'account_not_active');
     user = winner;
     plan.action = 'login';
     plan.userId = userIdValue(sget(winner, 'id'));
@@ -1623,20 +1663,30 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   }
   if (!isObj(user) || userIdValue(sget(user, 'id')) == null) {
     // Persistence returned no usable user: never 200 ok with a null id.
-    return errorResponse(500, 'internal_error', { provider: p });
+    return fail(500, 'internal_error');
   }
   let session = null;
   if (sget(d, 'issueSession') !== undefined) {
-    if (!issueSession) return errorResponse(500, 'internal_error', { provider: p });
+    if (!issueSession) return fail(500, 'internal_error');
     try {
       session = await issueSession(user, plan);
     } catch {
-      return errorResponse(500, 'internal_error', { provider: p });
+      return fail(500, 'internal_error');
     }
     if (!session) {
       // Inactive/deleted between resolution and issuance: never 200 ok
       // without a session.
-      return errorResponse(403, 'account_not_active', { provider: p });
+      return fail(403, 'account_not_active');
+    }
+    if (isObj(session) && sget(session, 'ok') === false) {
+      // In-band failure body (e.g. MFA gate 503 mfa_not_configured
+      // embedded by the wiring): surface it as the error it is,
+      // never 200 ok:true with no token and no challenge.
+      const status = sget(session, 'status');
+      return fail(
+        typeof status === 'number' && Number.isInteger(status) &&
+          status >= 400 && status <= 599 ? status : 503,
+        tokenText(sget(session, 'code'), 80) ?? 'session_not_issued');
     }
   }
   // Frontend callback pages (X/Snapchat POST completion) read
@@ -1711,10 +1761,6 @@ export async function handleSocialAuthRequest(request, env = {}, deps = {}) {
   // started -- see frontend AuthCallback), errors as a bounded code.
   // XHR/API callers (no HTML Accept) keep the JSON contract above.
   if (!isBrowserNavigation(parts)) return res;
-  const siteRaw = validHttpsUrl(sget(argObj(env), 'PUBLIC_SITE_URL'), {
-    allowLocalHttp: true, noFragment: true,
-  });
-  if (!siteRaw) return res; // no configured web origin: do not guess one
   let body = null;
   try {
     body = await res.clone().json();
@@ -1724,11 +1770,18 @@ export async function handleSocialAuthRequest(request, env = {}, deps = {}) {
   if (!isObj(body)) return res;
   const mobileRedirect = sanitizeMobileRedirect(sget(body, 'mobile_redirect'),
     { ENVIRONMENT: 'development' });
+  const siteRaw = validHttpsUrl(sget(argObj(env), 'PUBLIC_SITE_URL'), {
+    allowLocalHttp: true, noFragment: true,
+  });
+  // The mobile deep link needs no web origin: gating it on
+  // PUBLIC_SITE_URL stranded app sign-in on a JSON page whenever
+  // that var was absent/invalid. Only the web target needs it.
+  if (!mobileRedirect && !siteRaw) return res;
   const target = mobileRedirect
     ? new URL(mobileRedirect)
     : new URL('/auth/callback', siteRaw);
   const clearCookie =
-    'oauth_state=; HttpOnly; Secure; SameSite=' +
+    'oauth_state_' + provider + '=; HttpOnly; Secure; SameSite=' +
     (provider === 'apple' ? 'None' : 'Lax') + '; Path=/api/auth; Max-Age=0';
   const accessToken = tokenText(sget(body, 'access_token'), 8192);
   const refreshToken = tokenText(sget(body, 'refresh_token'), 8192);

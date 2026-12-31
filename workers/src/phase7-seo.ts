@@ -414,16 +414,14 @@ function compareIds(url: URL): string[] {
 // mirrors comparison_payload/_compare_lang exactly (ar/en branch plus
 // ur/hi/bn/fr i18n branch, unknown lang falls back to ar).
 const COMPARE_DATA_JSON =
-  "{\"platforms\":[{\"key\":\"shaary\",\"name_ar\":\"\\u0627\\u0644\\u062d\\u0631\\u0627\\u062c \\u0628\\u0644\\u" +
-  "0633\",\"name_en\":\"Shaary\",\"source\":null},{\"key\":\"haraj\",\"name_ar\":\"\\u062d\\u0631\\u0627\\u062c\"" +
+  "{\"platforms\":[{\"key\":\"shaary\",\"name_ar\":\"\\u0634\\u0627\\u0631\\u064a\",\"name_en\":\"Shaary\",\"source\":null},{\"key\":\"haraj\",\"name_ar\":\"\\u062d\\u0631\\u0627\\u062c\"" +
   ",\"name_en\":\"Haraj\",\"source\":\"https://haraj.com.sa/en/\"},{\"key\":\"opensooq\",\"name_ar\":\"\\u0627\\u064" +
   "4\\u0633\\u0648\\u0642 \\u0627\\u0644\\u0645\\u0641\\u062a\\u0648\\u062d\",\"name_en\":\"OpenSooq\",\"source\":\"h" +
   "ttps://www.opensooq.com/en\"},{\"key\":\"dubizzle\",\"name_ar\":\"\\u062f\\u0648\\u0628\\u0632\\u0644\",\"name_" +
   "en\":\"dubizzle\",\"source\":\"https://uae.dubizzle.com/\"}],\"rows\":[{\"feature_ar\":\"\\u0625\\u0639\\u0644\\" +
   "u0627\\u0646\\u0627\\u062a \\u0645\\u0628\\u0648\\u0628\\u0629 (\\u0633\\u064a\\u0627\\u0631\\u0627\\u062a\\u06" +
   "0c \\u0639\\u0642\\u0627\\u0631\\u060c \\u0623\\u062c\\u0647\\u0632\\u0629\\u060c \\u0623\\u062b\\u0627\\u062b\\" +
-  "u2026)\",\"feature_en\":\"Classifieds (cars, property, electronics, furniture\\u2026)\",\"values\":{\"alh" +
-  "rajplus\":\"yes\",\"haraj\":\"yes\",\"opensooq\":\"yes\",\"dubizzle\":\"yes\"}},{\"feature_ar\":\"\\u0648\\u0638\\u06" +
+  "u2026)\",\"feature_en\":\"Classifieds (cars, property, electronics, furniture\\u2026)\",\"values\":{\"shaary\":\"yes\",\"haraj\":\"yes\",\"opensooq\":\"yes\",\"dubizzle\":\"yes\"}},{\"feature_ar\":\"\\u0648\\u0638\\u06" +
   "27\\u0626\\u0641 \\u0636\\u0645\\u0646 \\u0646\\u0641\\u0633 \\u0627\\u0644\\u0645\\u0646\\u0635\\u0629\",\"feat" +
   "ure_en\":\"Jobs inside the same platform\",\"values\":{\"shaary\":\"yes\",\"haraj\":\"yes\",\"opensooq\":\"y" +
   "es\",\"dubizzle\":\"yes\"}},{\"feature_ar\":\"\\u0634\\u0627\\u062a \\u062f\\u0627\\u062e\\u0644 \\u0627\\u0644\\u" +
@@ -450,11 +448,10 @@ const COMPARE_DATA_JSON =
   "shaary\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated\"}},{\"featu" +
   "re_ar\":\"\\u0648\\u0627\\u062c\\u0647\\u0629 \\u0628\\u0631\\u0645\\u062c\\u064a\\u0629 \\u0639\\u0627\\u0645\\u" +
   "0629 \\u0644\\u0644\\u0628\\u062d\\u062b \\u0644\\u0644\\u0648\\u0643\\u0644\\u0627\\u0621 \\u0627\\u0644\\u063" +
-  "0\\u0643\\u064a\\u064a\\u0646 (API/MCP)\",\"feature_en\":\"Public agent search API / MCP\",\"values\":{\"alh" +
-  "rajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated\"}},{\"feature_" +
+  "0\\u0643\\u064a\\u064a\\u0646 (API/MCP)\",\"feature_en\":\"Public agent search API / MCP\",\"values\":{\"shaary\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated\"}},{\"feature_" +
   "ar\":\"\\u062d\\u062c\\u0632 \\u062f\\u0627\\u062e\\u0644 \\u0627\\u0644\\u0645\\u0646\\u0635\\u0629\",\"feature_" +
   "en\":\"In-platform booking\",\"values\":{\"shaary\":\"not_stated\",\"haraj\":\"not_stated\",\"opensooq\":\"n" +
-  "ot_stated\",\"dubizzle\":\"yes\"},\"note_ar\":\"\\u0627\\u0644\\u062d\\u0631\\u0627\\u062c \\u0628\\u0644\\u0633 " +
+  "ot_stated\",\"dubizzle\":\"yes\"},\"note_ar\":\"\\u0634\\u0627\\u0631\\u064a " +
   "\\u0644\\u0627 \\u064a\\u062d\\u062a\\u062c\\u0632 \\u0623\\u0645\\u0648\\u0627\\u0644 \\u0627\\u0644\\u0645\\u0" +
   "634\\u062a\\u0631\\u064a\\u0646\\u061b \\u0627\\u0644\\u062a\\u0648\\u0627\\u0635\\u0644 \\u0648\\u0627\\u0644\\" +
   "u062f\\u0641\\u0639 \\u0645\\u0628\\u0627\\u0634\\u0631\\u0629 \\u0628\\u064a\\u0646 \\u0627\\u0644\\u0637\\u06" +

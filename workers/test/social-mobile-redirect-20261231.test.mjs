@@ -22,7 +22,7 @@ const env = {
 
 test('mobile redirect allowlist', () => {
   assert.equal(sanitizeMobileRedirect('shaary://auth/callback', env), 'shaary://auth/callback');
-  assert.equal(sanitizeMobileRedirect('harajplus://auth/callback', env), 'harajplus://auth/callback');
+  assert.equal(sanitizeMobileRedirect('harajplus://auth/callback', env), null);
   assert.equal(sanitizeMobileRedirect('https://evil.example/auth/callback', env), null);
   assert.equal(sanitizeMobileRedirect('shaary://auth/callback?next=https://evil.example', env), null);
   assert.equal(sanitizeMobileRedirect('exp://192.168.1.5:8081/--/auth/callback', env), null);

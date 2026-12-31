@@ -291,7 +291,7 @@ test('browse country never rewrites account; profile fields persist', async () =
   assert.equal(row.country_code, 'SA');
 });
 
-test('sessions rotate, reuse revokes all, list carries no hashes', async () => {
+test('sessions rotate, concurrent reuse 409s, aged reuse revokes all, list carries no hashes', async () => {
   const db = makeDb();
   const env = envWith(db);
   const { body } = await register(env, { email: 'sess@example.com' });
@@ -307,6 +307,18 @@ test('sessions rotate, reuse revokes all, list carries no hashes', async () => {
   const rotatedBody = await rotated.json();
   assert.ok(rotatedBody.access_token);
   assert.notEqual(rotatedBody.refresh_token, body.refresh_token);
+  // Immediate re-presentation is the concurrent-tab race loser:
+  // 409, and the successor session stays alive.
+  const loser = await handleRequest(post('/api/auth/refresh',
+    { refresh_token: body.refresh_token }), env);
+  assert.equal(loser.status, 409);
+  assert.equal((await loser.json()).code, 'refresh_concurrent');
+  const alive = await handleRequest(req('/api/auth/sessions',
+    { headers: auth(rotatedBody.access_token) }), env);
+  assert.equal(alive.status, 200);
+  // The same token replayed after the grace window is theft.
+  db.prepare("UPDATE sessions SET revoked_at = revoked_at - 120000 WHERE token_hash LIKE '%:rot:%'")
+    .run();
   const reuse = await handleRequest(post('/api/auth/refresh',
     { refresh_token: body.refresh_token }), env);
   assert.equal(reuse.status, 401);

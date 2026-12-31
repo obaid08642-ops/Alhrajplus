@@ -84,6 +84,7 @@ test('guest-first: publish/message/comment/reveal/personal need an account', () 
 test('providerFlags: unconfigured env reports every provider false', () => {
   assert.deepEqual(providerFlags({}), {
     google: false,
+    apple_native: false,
     apple: false,
     x: false,
     snapchat: false,

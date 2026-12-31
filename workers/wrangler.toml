@@ -64,6 +64,10 @@ D1_READ_REPLICA = "off"
 # com.harajplus.app from mobile/app.json — if the final name/bundle
 # changes before store submission, update IOS_UNIVERSAL_LINK_APP_IDS.
 APPLE_TEAM_ID = "6AT2W85DBC"
+# Native Sign in with Apple audience (bundle id from mobile/app.json,
+# public identifier): without it /auth/apple/native rejects every
+# native identity token as bad_aud.
+APPLE_BUNDLE_ID = "com.harajplus.app"
 IOS_UNIVERSAL_LINK_APP_IDS = "6AT2W85DBC.com.harajplus.app"
 # Android App Links still need the real Play signing SHA-256
 # fingerprint (owner/store step) — deliberately not invented:
