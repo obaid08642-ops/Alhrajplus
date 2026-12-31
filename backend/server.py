@@ -237,7 +237,7 @@ async def _unique_slug(base: str, listing_id: str) -> str:
         candidate = f"{base}-{suffix}"
     return candidate
 
-logger = logging.getLogger("haraj_plus")
+logger = logging.getLogger("shaary")
 # Task C: structured (JSON in prod) + secret-redacting logs for the
 # whole process; LOG_FORMAT=text|json overrides. See observability.py.
 _obs.configure_logging()
@@ -314,12 +314,12 @@ def _env(key: str, *, required: bool = False, default: str = "") -> str:
     return val
 
 MONGO_URL = _env("MONGO_URL", required=True, default="mongodb://localhost:27017")
-DB_NAME = _env("DB_NAME", required=True, default="haraj_plus_db")
+DB_NAME = _env("DB_NAME", required=True, default="shaary_db")
 # Repository-known fallback credentials. These exist only so a fresh local
 # checkout can boot; _assert_no_known_secret_defaults() refuses them in
 # every environment that does not explicitly declare itself dev/test.
 _KNOWN_JWT_SECRET_DEFAULT = 'change-me-in-production'
-_KNOWN_ADMIN_PASSWORD_DEFAULT = 'Admin@HarajPlus2026'
+_KNOWN_ADMIN_PASSWORD_DEFAULT = 'Admin@Shaary2026'
 JWT_SECRET = _env("JWT_SECRET", required=True, default=_KNOWN_JWT_SECRET_DEFAULT)
 JWT_ALGORITHM = "HS256"
 ADMIN_EMAIL = _env("ADMIN_EMAIL", default=f"admin@{_site_cfg.apex_host()}")
@@ -408,7 +408,7 @@ X_CLIENT_SECRET = os.environ.get("X_CLIENT_SECRET", "").strip()
 SNAPCHAT_CLIENT_ID = os.environ.get("SNAPCHAT_CLIENT_ID", "").strip()
 SNAPCHAT_CLIENT_SECRET = os.environ.get("SNAPCHAT_CLIENT_SECRET", "").strip()
 # Apple Sign In (web)
-# APPLE_CLIENT_ID = Services ID (com.alhrajplus.web), APPLE_TEAM_ID = Apple developer team id,
+# APPLE_CLIENT_ID = Services ID (owner-registered identifier), APPLE_TEAM_ID = Apple developer team id,
 # APPLE_KEY_ID = id of the .p8 private key, APPLE_PRIVATE_KEY = full .p8 contents (newlines as \n).
 APPLE_CLIENT_ID = os.environ.get("APPLE_CLIENT_ID", "").strip()
 APPLE_TEAM_ID = os.environ.get("APPLE_TEAM_ID", "").strip()
@@ -3058,7 +3058,7 @@ def _validated_mobile_redirect(value) -> Optional[str]:
     mob = str(value or "").strip()
     if not mob:
         return None
-    if mob in ("shaary://auth/callback", "harajplus://auth/callback"):
+    if mob in ("shaary://auth/callback"):
         return mob
     if IS_DEV_ENV and re.fullmatch(r"exp://[A-Za-z0-9.\-_:]+/--/auth/callback", mob):
         return mob
@@ -6031,7 +6031,7 @@ async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: 
 
 # GET callback hit DIRECTLY by Snapchat OAuth (web + mobile use the same URL).
 # This is the single source of truth callback per Snap Developer Portal:
-#   https://alhrajplus.onrender.com/api/auth/snapchat/callback
+#   https://api.shaary.net/api/auth/snapchat/callback
 @app.get("/api/auth/snapchat/callback", include_in_schema=False)
 async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(max_length=512)] = "", state: Annotated[str, Query(max_length=128)] = "", error: Annotated[str, Query(max_length=128)] = "", _expect_channel=None):
     # Smoke16-A error paths: an error/missing-code callback only
@@ -15986,7 +15986,7 @@ def _card_lang(request) -> str:
             lang = ""
         if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
             lang = str(request.headers.get("x-shaary-language")
-                or request.headers.get("x-haraj-language") or "").lower()
+                or "").lower()
     return lang if lang in ("ar", "en", "ur", "hi", "bn", "fr") else "ar"
 
 
@@ -17076,7 +17076,7 @@ async def list_listings(
             hdrs = {
                 "ETag": f'"{etag_cached}"',
                 "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-                "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
+                "Vary": "Accept-Encoding, X-Shaary-Language",
                 "X-Cache-Ready": "true",
                 "X-Cache": "HIT",
             }
@@ -17315,7 +17315,7 @@ async def list_listings(
                             media_type="application/json", headers={
                 "Cache-Control": "public, s-maxage=60, "
                                  "stale-while-revalidate=300",
-                "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
+                "Vary": "Accept-Encoding, X-Shaary-Language",
                 "X-Cache-Ready": "true"})
         return _body
 
@@ -17403,7 +17403,7 @@ async def list_listings(
         "Cache-Control": ("private, no-cache"
                           if (_blocked_ids or _hidden_ids) else
                           "public, s-maxage=120, stale-while-revalidate=300"),
-        "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
+        "Vary": "Accept-Encoding, X-Shaary-Language",
         "X-Cache-Ready": "true",
     }
     if inm and inm.strip('"') == etag:
@@ -17828,7 +17828,7 @@ async def recommended_listings(request: Request, category: Optional[str] = None,
             "Cache-Control": ("private, no-cache"
                               if (_blocked or _hidden) else
                               "public, s-maxage=120, stale-while-revalidate=300"),
-            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language",
             "X-Cache-Ready": "true",
         },
     )
@@ -18882,7 +18882,7 @@ async def discovery_listings(
         headers={
             "Cache-Control": ("private, no-cache" if _disc_hidden else
                               "public, s-maxage=120, stale-while-revalidate=300"),
-            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language",
             "X-Agent-Read-Only": "true",
         },
     )
@@ -19113,7 +19113,7 @@ async def agent_search(
         headers={
             "Cache-Control": "public, s-maxage=120, "
                              "stale-while-revalidate=300",
-            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language",
             "X-Agent-Read-Only": "true",
             "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
         })
@@ -19142,7 +19142,7 @@ async def trending_listings(request: Request, limit: int = 20, country_code: Opt
             "Cache-Control": ("private, no-cache"
                               if (_blocked or _hidden) else
                               "public, s-maxage=120, stale-while-revalidate=300"),
-            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language",
             "X-Cache-Ready": "true",
         },
     )
@@ -19189,7 +19189,7 @@ async def story_feed(request: Request, country_code: Optional[str] = None,
             "Cache-Control": ("private, no-cache"
                               if (_blocked_ids or _hidden_ids) else
                               "public, s-maxage=120, stale-while-revalidate=300"),
-            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language",
             "X-Cache-Ready": "true",
         },
     )
@@ -34052,8 +34052,8 @@ async def admin_seo_get():
     defaults = {
         "site_title": "شاري | بيع و اشتري | جديد أو مستعمل",
         "site_description": "أكبر سوق رقمي للخليج العربي - بيع، اشترِ، استأجر، وظّف",
-        "meta_keywords": "حراج, بيع, شراء, السعودية, الخليج, إعلانات",
-        "og_image": "/logo-haraj.png",
+        "meta_keywords": "شاري, بيع, شراء, السعودية, الخليج, إعلانات",
+        "og_image": "/og-image.png",
         "robots_txt": _seo.default_robots_txt(_public_site_url()),
     }
     rec = await db.settings.find_one({"_key": "seo"}, {"_id": 0, "value": 1})
