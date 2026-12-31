@@ -829,11 +829,11 @@ export default function ListingDetail() {
                         </button>
                         {!showPhone && (
                             <button type="button" data-testid={variant === "desktop" ? "show-phone-btn" : "show-phone-btn-mobile"} onClick={() => revealPhone()} disabled={revealBusy === true} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
-                                <Eye className="w-3.5 h-3.5" /> {tr("إظهار رقم الجوال")}
+                                <Eye className="w-4 h-4" /> {tr("إظهار رقم الجوال")}
                             </button>
                         )}
                         {!isOwner && (
-                            <p data-testid={variant === "desktop" ? "payment-safety-warning" : "payment-safety-warning-mobile"} role="note" className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-[11px] leading-5 font-bold font-arabic text-[var(--warning)]">{tr("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</p>
+                            <p data-testid={variant === "desktop" ? "payment-safety-warning" : "payment-safety-warning-mobile"} role="note" className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-[12px] leading-5 font-bold font-arabic text-[var(--warning)]">{tr("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</p>
                         )}
                         <button type="button" data-testid={variant === "desktop" ? "whatsapp-link" : "whatsapp-link-mobile"} onClick={whatsappSeller} disabled={revealBusy === true} className="w-full bg-[var(--success)] text-[var(--on-success)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic hover:opacity-90 disabled:opacity-60">
                             <MessageCircle className="w-4 h-4" /> {t("whatsapp")}
@@ -867,7 +867,7 @@ export default function ListingDetail() {
                 )}
                 {!isOwner && (
                     <button type="button" data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { goLoginForAction("report"); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--danger)]/10 dark:hover:bg-[var(--danger)]/20 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
-                        <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
+                        <Flag className="w-4 h-4" /> {tr("الإبلاغ عن الإعلان")}
                     </button>
                 )}
             </div>
@@ -889,46 +889,45 @@ export default function ListingDetail() {
     return (
         <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 sm:py-6 pb-32">
             <ListingSEO listing={listing} language={lang} />
-            <Link to="/" className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] mb-4 font-arabic"><ChevronLeft className="w-4 h-4 rotate-180" />{tr(" العودة")}</Link>
 
             {isOwner && (
                 <div data-testid="owner-actions" className="bg-[var(--primary-tint-bg)] border border-[var(--primary)]/30 rounded-2xl p-3 mb-4 flex flex-wrap gap-2 items-center">
                     <span className="text-xs font-arabic font-bold text-[var(--text)] me-auto flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--primary-text)]" /> {tr("هذا إعلانك — تحكم به")}
+                        <Sparkles className="w-4 h-4 text-[var(--primary-text)]" /> {tr("هذا إعلانك — تحكم به")}
                     </span>
-                    <button type="button" data-testid="edit-listing-btn" onClick={handleEdit} className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
-                        <Edit3 className="w-3 h-3" /> {tr("تعديل")}
+                    <button type="button" data-testid="edit-listing-btn" onClick={handleEdit} className="min-h-11 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                        <Edit3 className="w-3.5 h-3.5" /> {tr("تعديل")}
                     </button>
-                    <button type="button" data-testid="republish-btn" onClick={handleRepublish} className="bg-[var(--success)] hover:opacity-90 text-[var(--on-success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
-                        <RefreshCw className="w-3 h-3" /> {tr("تجديد النشر")}
+                    <button type="button" data-testid="republish-btn" onClick={handleRepublish} className="min-h-11 bg-[var(--success)] hover:opacity-90 text-[var(--on-success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                        <RefreshCw className="w-3.5 h-3.5" /> {tr("تجديد النشر")}
                     </button>
                     {listing.status === "active" && (
                         <button type="button" data-testid="upgrade-listing-detail-btn" onClick={() => setShowUpgrade(true)} className="bg-[var(--warning)] hover:bg-[var(--warning)] text-[var(--on-warning)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
-                            <Sparkles className="w-3 h-3" /> {featuredState(listing).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}
+                            <Sparkles className="w-3.5 h-3.5" /> {featuredState(listing).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}
                         </button>
                     )}
                     {featuredState(listing).featured && featuredState(listing).until && (
                         <span data-testid="listing-featured-until" className="bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic">{coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString(lang === "ar" ? "ar-SA" : "en-US", { dateStyle: "medium", timeStyle: "short" }) })}</span>
                     )}
-                    <span data-testid="free-fair-exposure" className="bg-[var(--success)]/15 text-[var(--success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3 h-3" />{tr("ظهور مجاني عادل — الترتيب بالصلة والحداثة")}</span>
+                    <span data-testid="free-fair-exposure" className="bg-[var(--success)]/15 text-[var(--success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3.5 h-3.5" />{tr("ظهور مجاني عادل — الترتيب بالصلة والحداثة")}</span>
                     <button type="button" data-testid="pause-resume-btn" onClick={handlePauseToggle} className={`${listing.status === "paused" ? "bg-[var(--success)] text-[var(--on-success)]" : "bg-[var(--warning)]/15 text-[var(--warning)] hover:bg-[var(--warning)]/25"} rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1`}>
-                        {listing.status === "paused" ? <><Play className="w-3 h-3" /> {tr("استئناف")}</> : <><Pause className="w-3 h-3" /> {tr("إيقاف مؤقت")}</>}
+                        {listing.status === "paused" ? <><Play className="w-3.5 h-3.5" /> {tr("استئناف")}</> : <><Pause className="w-3.5 h-3.5" /> {tr("إيقاف مؤقت")}</>}
                     </button>
                     {!isJobListing(listing) && (
-                    <button type="button" data-testid="mark-sold-btn" onClick={handleMarkSold} className="bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> {tr("تم البيع")}
+                    <button type="button" data-testid="mark-sold-btn" onClick={handleMarkSold} className="min-h-11 bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {tr("تم البيع")}
                     </button>
                     )}
                     <PossessionAction listing={listing} />
                     <OfferToInterestedAction listing={listing} />
-                    <button type="button" data-testid="archive-listing-btn" onClick={handleArchiveToggle} className="bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button type="button" data-testid="archive-listing-btn" onClick={handleArchiveToggle} className="min-h-11 bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         {listing.status === "archived" || listing.is_archived === true ? tr("استعادة من الأرشيف") : tr("أرشفة")}
                     </button>
-                    <button type="button" data-testid="copy-listing-btn" onClick={handleCopy} className="bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                    <button type="button" data-testid="copy-listing-btn" onClick={handleCopy} className="min-h-11 bg-[var(--surface-elevated)] hover:opacity-80 text-[var(--text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         {tr("نسخ الإعلان")}
                     </button>
-                    <button type="button" data-testid="delete-listing-btn" onClick={handleDelete} className="bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
-                        <Trash2 className="w-3 h-3" /> {tr("حذف")}
+                    <button type="button" data-testid="delete-listing-btn" onClick={handleDelete} className="min-h-11 bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                        <Trash2 className="w-3.5 h-3.5" /> {tr("حذف")}
                     </button>
                 </div>
             )}
@@ -946,7 +945,7 @@ export default function ListingDetail() {
                     }} />
             )}
             {!isOwner && featuredState(listing).featured && (
-                <div className="mb-4"><span data-testid="listing-featured-badge" title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic"><Sparkles className="w-3 h-3" />{featuredState(listing).until ? coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}</span></div>
+                <div className="mb-4"><span data-testid="listing-featured-badge" title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic"><Sparkles className="w-3.5 h-3.5" />{featuredState(listing).until ? coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}</span></div>
             )}
             {showUpgrade && (
                 <Suspense fallback={null}>
@@ -980,18 +979,18 @@ export default function ListingDetail() {
                                     className="min-w-11 min-h-11 rounded-pill hover:opacity-90 bg-[var(--media-overlay)] text-[var(--on-media)] backdrop-blur inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                                     <ChevronRight className="w-5 h-5 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />
                                 </button>
-                                {listing.category ? <Link data-testid="listing-category-link" to={`/category/${encodeURIComponent(listing.category)}${listing.country_code ? `?country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="bg-[var(--media-overlay)] text-[var(--on-media)] text-xs px-2 py-1 rounded-full font-arabic backdrop-blur hover:bg-[var(--media-overlay)]">{pickName(cat) || listing.category}</Link> : <span className="bg-[var(--media-overlay)] text-[var(--on-media)] text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{pickName(cat)}</span>}
+                                {listing.category ? <Link data-testid="listing-category-link" to={`/category/${encodeURIComponent(listing.category)}${listing.country_code ? `?country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="min-h-11 inline-flex items-center bg-[var(--media-overlay)] text-[var(--on-media)] text-xs px-2 py-1 rounded-full font-arabic backdrop-blur hover:bg-[var(--media-overlay)]">{pickName(cat) || listing.category}</Link> : <span className="bg-[var(--media-overlay)] text-[var(--on-media)] text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{pickName(cat)}</span>}
                             </div>
                             {images.length > 0 && (
                                 <button type="button" data-testid="open-viewer-btn" onClick={(e) => { e.stopPropagation(); setShowViewer(true); }} className="absolute top-3 end-3 bg-[var(--media-overlay)] text-[var(--on-media)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur hover:bg-[var(--media-overlay)]">
-                                    <Maximize2 className="w-3 h-3" /> {tr("عرض كامل")}
+                                    <Maximize2 className="w-3.5 h-3.5" /> {tr("عرض كامل")}
                                 </button>
                             )}
                             {/* Show the real 3D viewer only when the listing has a GLB/GLTF URL. */}
                             {listing.custom_fields.model_3d_url && (
-                                <button type="button" data-testid="open-model3d-btn" onClick={(e) => { e.stopPropagation(); setShow3D(true); }} className="absolute top-3 start-3 bg-[var(--primary)] text-[var(--on-primary)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur shadow-lg"><Box className="w-3.5 h-3.5" /> {tr("عرض 3D")}</button>
+                                <button type="button" data-testid="open-model3d-btn" onClick={(e) => { e.stopPropagation(); setShow3D(true); }} className="absolute top-16 end-3 bg-[var(--primary)] text-[var(--on-primary)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur shadow-lg"><Box className="w-4 h-4" /> {tr("عرض 3D")}</button>
                             )}
-                            {images.length > 0 && <div data-testid="listing-image-counter" className="absolute bottom-3 end-3 bg-[var(--media-overlay)] text-[var(--on-media)] text-[13px] px-3 py-1 rounded-full font-arabic backdrop-blur">{safeActiveImg + 1} / {images.length}</div>}
+                            {images.length > 0 && <div data-testid="listing-image-counter" className="absolute bottom-3 end-3 bg-[var(--media-overlay)] text-[var(--on-media)] text-[14px] px-3 py-1 rounded-full font-arabic backdrop-blur">{safeActiveImg + 1} / {images.length}</div>}
                             {images.length > 1 && (<>
                                 <button type="button" data-testid="gallery-prev-btn" aria-label={tr("الصورة السابقة")} onClick={(e) => { e.stopPropagation(); setActiveImg((safeActiveImg - 1 + images.length) % images.length); }} className="absolute top-1/2 -translate-y-1/2 start-3 min-w-11 min-h-11 rounded-full bg-[var(--media-overlay)] text-[var(--on-media)] inline-flex items-center justify-center"><ChevronRight className="w-5 h-5 rtl:rotate-0 ltr:rotate-180" /></button>
                                 <button type="button" data-testid="gallery-next-btn" aria-label={tr("الصورة التالية")} onClick={(e) => { e.stopPropagation(); setActiveImg((safeActiveImg + 1) % images.length); }} className="absolute top-1/2 -translate-y-1/2 end-3 min-w-11 min-h-11 rounded-full bg-[var(--media-overlay)] text-[var(--on-media)] inline-flex items-center justify-center"><ChevronLeft className="w-5 h-5 rtl:rotate-0 ltr:rotate-180" /></button>
@@ -1014,12 +1013,12 @@ export default function ListingDetail() {
                         {/* Brief order: price, then title, then place. */}
                         <div className="mb-2" data-testid="listing-price"><PriceDisplay listing={listing} size="detail" /></div>
                         <div className="flex items-start justify-between gap-3 mb-3">
-                            <h1 className="font-heading font-bold text-[24px] leading-snug text-[var(--text)] flex-1">{listing.title}</h1>
+                            <h1 className="font-heading font-bold text-[26px] leading-snug text-[var(--text)] flex-1">{listing.title}</h1>
                             <div className="flex items-center gap-2 shrink-0">
                             <button type="button" data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`min-w-11 min-h-11 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-[var(--danger)]/10 text-[var(--notify)]" : "bg-[var(--surface-sunken)] text-[var(--text-muted)]"}`} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
                             <button type="button" data-testid="compare-btn" aria-pressed={compareList.includes(listing.id)}
                                 onClick={() => setCompareList(toggleCompareId(listing.id).ids)}
-                                className={`min-h-11 px-3 rounded-full flex items-center gap-1 text-[13px] font-arabic font-bold transition-colors ${compareList.includes(listing.id) ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}
+                                className={`min-h-11 px-3 rounded-full flex items-center gap-1 text-[14px] font-arabic font-bold transition-colors ${compareList.includes(listing.id) ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}
                                 aria-label={tr("أضف للمقارنة")} title={tr("أضف للمقارنة")}>
                                 <Scale className="w-4 h-4" />{compareList.length}/4
                             </button>
@@ -1079,10 +1078,10 @@ export default function ListingDetail() {
                             </div>
                         )}
                         <div className="flex flex-wrap gap-3 text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">
-                            {listing.city && listing.category ? <Link data-testid="listing-city-link" to={`/category/${encodeURIComponent(listing.category)}?city=${encodeURIComponent(listing.city)}${listing.country_code ? `&country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="flex items-center gap-1 hover:text-[var(--primary-text)] hover:underline"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</Link> : <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</span>}
-                            {publishedAgo && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {tr("نُشر")} {publishedAgo}</span>}
-                            {expiresDate && <span className="flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" /> {tr("ينتهي في")} {expiresDate.toLocaleDateString(lang === "ar" ? "ar" : "en")}</span>}
-                            <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> <AnimatedNumber value={listing.views || 0} eager locales={animatedNumberLocales(lang)} /> {tr("مشاهدة")}</span>
+                            {listing.city && listing.category ? <Link data-testid="listing-city-link" to={`/category/${encodeURIComponent(listing.category)}?city=${encodeURIComponent(listing.city)}${listing.country_code ? `&country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="flex items-center gap-1 hover:text-[var(--primary-text)] hover:underline"><MapPin className="w-4 h-4" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</Link> : <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</span>}
+                            {publishedAgo && <span className="flex items-center gap-1"><Calendar className="w-4 h-4" /> {tr("نُشر")} {publishedAgo}</span>}
+                            {expiresDate && <span className="flex items-center gap-1"><CalendarClock className="w-4 h-4" /> {tr("ينتهي في")} {expiresDate.toLocaleDateString(lang === "ar" ? "ar" : "en")}</span>}
+                            <span className="flex items-center gap-1"><Eye className="w-4 h-4" /> <AnimatedNumber value={listing.views || 0} eager locales={animatedNumberLocales(lang)} /> {tr("مشاهدة")}</span>
                             {listing.confirmed_available_at && <ConfirmedAvailableBadge at={listing.confirmed_available_at} />}
                         </div>
                     </div>
@@ -1190,8 +1189,8 @@ export default function ListingDetail() {
                         <div className="bg-[var(--surface)] rounded-3xl overflow-hidden border border-[var(--border)]">
                             <div className="flex items-center justify-between p-4 sm:p-6 pb-0">
                                 <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary-text)]" /> {t("location_on_map")}</h2>
-                                <a data-testid="open-in-maps" href={`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`} target="_blank" rel="noopener noreferrer" className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-arabic font-bold flex items-center gap-1">
-                                    <Compass className="w-3.5 h-3.5" /> {tr("الاتجاهات")}
+                                <a data-testid="open-in-maps" href={`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`} target="_blank" rel="noopener noreferrer" className="min-h-11 bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-arabic font-bold flex items-center gap-1">
+                                    <Compass className="w-4 h-4" /> {tr("الاتجاهات")}
                                 </a>
                             </div>
                             <div className="h-72 mt-4">
@@ -1225,7 +1224,7 @@ export default function ListingDetail() {
                                     return (
                                         <div key={s.id}>
                                             <ListingCard listing={s} compact />
-                                            {(reason || km) && <p data-testid="similar-reason" className="mt-1 text-[11px] font-arabic-body text-[var(--text-muted)]">{reason}{km}</p>}
+                                            {(reason || km) && <p data-testid="similar-reason" className="mt-1 text-[12px] font-arabic-body text-[var(--text-muted)]">{reason}{km}</p>}
                                         </div>
                                     );
                                 })}
@@ -1247,7 +1246,7 @@ export default function ListingDetail() {
                         {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{safeReplyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {safeReplyTo.author.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary-text)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={safeCommentText} onChange={(e) => setCommentText(safeStr(e.target.value, 1000))} maxLength={1000} placeholder={safeReplyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button type="submit" data-testid="listing-comment-submit" disabled={commentBusy === true || !safeCommentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy === true ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{safeStr(commentError, 300) && <div className="mb-3 text-xs text-[var(--danger)] font-arabic-body flex justify-between gap-2"><span>{safeStr(commentError, 300)}</span><button type="button" onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button type="button" onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
                         {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.map((comment) => {
                             const parent = comment.parent_id ? comments.find((c) => c.id === comment.parent_id) : null;
-                            return <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${comment.parent_id ? "ms-4 border-s-2 border-[var(--primary)]/30" : ""} ${safeId(new URLSearchParams(location.search).get("comment")) === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}>{comment.parent_id && <p className="text-[11px] text-[var(--text-muted)] font-arabic mb-1">{tr("رد على")} {parent ? (parent.author.name || tr("مستخدم")) : tr("تعليق سابق")}</p>}<CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} onModerate={moderateComment} /></div>;
+                            return <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${comment.parent_id ? "ms-4 border-s-2 border-[var(--primary)]/30" : ""} ${safeId(new URLSearchParams(location.search).get("comment")) === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}>{comment.parent_id && <p className="text-[12px] text-[var(--text-muted)] font-arabic mb-1">{tr("رد على")} {parent ? (parent.author.name || tr("مستخدم")) : tr("تعليق سابق")}</p>}<CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} onModerate={moderateComment} /></div>;
                         })}</div>}
                         {Number.isInteger(commentsTotal) && comments.length < commentsTotal && (
                             <button type="button" data-testid="comments-load-more" onClick={loadMoreComments} disabled={commentsBusy} className="mt-4 w-full rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary-text)] font-arabic font-bold text-sm disabled:opacity-50">
@@ -1322,7 +1321,7 @@ export default function ListingDetail() {
                             <button type="button"
                                 data-testid="listing-sticky-apply-btn"
                                 onClick={() => { if (!user) { goLoginForAction("apply"); return; } setShowApply(true); }}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-[var(--primary)]/40 transition-all"
                             >
                                 <Send className="w-5 h-5" /> {tr("قدّم الآن")}
                             </button>
@@ -1330,7 +1329,7 @@ export default function ListingDetail() {
                             <button type="button"
                                 data-testid="listing-sticky-bid-btn"
                                 onClick={() => document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" })}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--accent)]/40 transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-[var(--accent)]/40 transition-all"
                             >
                                 <Gavel className="w-5 h-5" /> {tr("مزايدة الآن")}
                             </button>
@@ -1338,7 +1337,7 @@ export default function ListingDetail() {
                             <button type="button"
                                 data-testid="listing-sticky-contact-btn"
                                 onClick={startChat}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-[var(--primary)]/40 transition-all"
                             >
                                 <MessageCircle className="w-5 h-5" /> {priceInfo.isService ? tr("تواصل") : (isSeekerListing(listing) ? tr("تواصل") : tr("تواصل مع البائع"))}
                             </button>
@@ -1363,6 +1362,6 @@ function CommentCard(props) {
     const isStaff = user?.role === "admin" || user?.role === "moderator";
     if (!comment) return null;
     const mine = !!(user && user.id && comment.user_id && user.id === comment.user_id);
-    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author.name || tr("مستخدم")}</span>{comment.author.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary-text)]" />}<span className="text-xs text-[var(--text-muted)] font-latin ms-auto">{comment.created_at ? new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-xs font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary-text)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-[var(--danger)]"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}{isStaff && <><button type="button" onClick={() => onModerate(comment.id, "approve")} className="inline-flex items-center gap-1 text-[var(--success)]">{tr("اعتماد")}</button><button type="button" onClick={() => onModerate(comment.id, "hide")} className="inline-flex items-center gap-1 text-[var(--warning)]">{tr("إخفاء")}</button><button type="button" onClick={() => onModerate(comment.id, "unhide")} className="inline-flex items-center gap-1 text-[var(--primary-text)]">{tr("إظهار")}</button></>}</div>}</div>;
+    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author.name || tr("مستخدم")}</span>{comment.author.verified && <CheckCircle2 className="w-3.5 h-3.5 text-[var(--primary-text)]" />}<span className="text-xs text-[var(--text-muted)] font-latin ms-auto">{comment.created_at ? new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-xs font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary-text)]"><Reply className="w-3.5 h-3.5" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-[var(--danger)]"><Trash2 className="w-3.5 h-3.5" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3.5 h-3.5" />{tr("إبلاغ")}</button>}{isStaff && <><button type="button" onClick={() => onModerate(comment.id, "approve")} className="inline-flex items-center gap-1 text-[var(--success)]">{tr("اعتماد")}</button><button type="button" onClick={() => onModerate(comment.id, "hide")} className="inline-flex items-center gap-1 text-[var(--warning)]">{tr("إخفاء")}</button><button type="button" onClick={() => onModerate(comment.id, "unhide")} className="inline-flex items-center gap-1 text-[var(--primary-text)]">{tr("إظهار")}</button></>}</div>}</div>;
 }
 

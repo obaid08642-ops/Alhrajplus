@@ -4,7 +4,7 @@ import api, { API_BASE } from "@/lib/api";
 import {
     Send, ChevronRight, MessageCircle, Image as ImageIcon, Mic, X, Square,
     MapPin, Languages, Check, CheckCheck, ChevronDown, Radio, Reply, Phone, Trash2, CalendarClock,
-    Pin, Archive, BellOff, Star, Pencil, Search, Shield, Forward, Video, FileText,
+    Pin, Archive, BellOff, Star, Pencil, Search, Shield, Forward, Video, FileText, Plus,
 } from "lucide-react";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
@@ -243,7 +243,7 @@ function VoiceNoteAudio({ src, testId, captionsSrc }) {
             </audio>
             <button type="button" onClick={cycle} data-testid={testId ? `${testId}-rate` : undefined}
                 aria-label={tr("سرعة تشغيل الرسالة الصوتية")}
-                className="text-xs font-bold px-1.5 py-0.5 rounded bg-[var(--text)]/10 hover:bg-[var(--text)]/20 shrink-0">
+                className="min-h-11 text-xs font-bold px-1.5 py-0.5 rounded bg-[var(--text)]/10 hover:bg-[var(--text)]/20 shrink-0">
                 {rate === 1 ? "1x" : rate === 1.5 ? "1.5x" : "2x"}
             </button>
         </span>
@@ -382,18 +382,18 @@ const Bubble = (props) => {
             )}
             {m.forwarded_from && !m.deleted && (
                 <div className="flex items-center gap-1 text-xs italic opacity-70 mb-1" data-testid={`forwarded-${m.id}`}>
-                    <Forward className="w-3 h-3" /> {tr("معاد توجيهها")}{m.forwarded_from.name ? ` · ${m.forwarded_from.name}` : ""}
+                    <Forward className="w-3.5 h-3.5" /> {tr("معاد توجيهها")}{m.forwarded_from.name ? ` · ${m.forwarded_from.name}` : ""}
                 </div>
             )}
             {m.reply_to && (
                 <div className="reply-quote">
                     <div className="font-bold text-xs">{m.reply_to.sender_name || (mine ? tr("أنت") : tr("الطرف الآخر"))}</div>
                     <div className="line-clamp-2">{
-                        m.reply_to.image || /^📷\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" /> {tr("صورة")}</span>
-                        : m.reply_to.voice || m.reply_to.kind === "audio" || /^🎙️\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><Mic className="w-3.5 h-3.5" /> {tr("رسالة صوتية")}</span>
-                        : m.reply_to.video || m.reply_to.kind === "video" ? <span className="flex items-center gap-1"><Video className="w-3.5 h-3.5" /> {tr("فيديو")}</span>
-                        : m.reply_to.document || m.reply_to.kind === "document" ? <span className="flex items-center gap-1"><FileText className="w-3.5 h-3.5" /> {tr("مستند")}</span>
-                        : m.reply_to.location || /^📍\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {tr("الموقع")}</span>
+                        m.reply_to.image || /^📷\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><ImageIcon className="w-4 h-4" /> {tr("صورة")}</span>
+                        : m.reply_to.voice || m.reply_to.kind === "audio" || /^🎙️\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><Mic className="w-4 h-4" /> {tr("رسالة صوتية")}</span>
+                        : m.reply_to.video || m.reply_to.kind === "video" ? <span className="flex items-center gap-1"><Video className="w-4 h-4" /> {tr("فيديو")}</span>
+                        : m.reply_to.document || m.reply_to.kind === "document" ? <span className="flex items-center gap-1"><FileText className="w-4 h-4" /> {tr("مستند")}</span>
+                        : m.reply_to.location || /^📍\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {tr("الموقع")}</span>
                         : m.reply_to.text || ""
                     }</div>
                 </div>
@@ -452,27 +452,27 @@ const Bubble = (props) => {
                 </a>
             )}
             {translation && (
-                <div className="mt-1 pt-1 border-t border-[var(--brand-black)]/10 text-[13px] italic flex gap-1">
-                    <Languages className="w-3 h-3 mt-0.5" /> {translation}
+                <div className="mt-1 pt-1 border-t border-[var(--brand-black)]/10 text-[14px] italic flex gap-1">
+                    <Languages className="w-3.5 h-3.5 mt-0.5" /> {translation}
                 </div>
             )}
             <span className="meta">
                 {m.text && !mine && !translation && (
                     <button type="button" onClick={() => onTranslate(m)} disabled={isTranslating} className="hover:underline">
-                        <Languages className="inline w-3 h-3" /> {isTranslating ? "..." : tr("ترجم")}
+                        <Languages className="inline w-3.5 h-3.5" /> {isTranslating ? "..." : tr("ترجم")}
                     </button>
                 )}
-                {isPinned && <Pin className="inline w-3 h-3 text-[var(--primary-text)]" data-testid={`pinned-${m.id}`} />}
-                {m.starred_by.includes(myId) && <Star className="inline w-3 h-3 text-[var(--warning)] fill-current" data-testid={`starred-${m.id}`} />}
+                {isPinned && <Pin className="inline w-3.5 h-3.5 text-[var(--primary-text)]" data-testid={`pinned-${m.id}`} />}
+                {m.starred_by.includes(myId) && <Star className="inline w-3.5 h-3.5 text-[var(--warning)] fill-current" data-testid={`starred-${m.id}`} />}
                 {m.edited_at && <span className="italic" data-testid={`edited-${m.id}`}>{tr("تم التعديل")}</span>}
                 <span>{m.ts ? new Date(m.ts).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" }) : ""}</span>
                 {mine && (
                     m.queued ? <span data-testid="chat-msg-queued" title={tr("في الانتظار")}>…</span>
                     : m.failed ? <button type="button" onClick={() => onRetry?.(m)} className="text-[var(--danger)] font-bold hover:underline" title={tr("فشل الإرسال — اضغط لإعادة المحاولة")} data-testid={`retry-message-${m.id}`}>!</button>
-                    : m.pending ? <Check className="w-3 h-3 opacity-60" />
-                    : m.read_at ? <CheckCheck className="w-3.5 h-3.5" style={{ color: "var(--on-bubble-own)", strokeWidth: 3 }} />
-                    : m.delivered ? <CheckCheck className="w-3.5 h-3.5" style={{ color: "var(--on-bubble-own)", opacity: 0.55, strokeWidth: 3 }} />
-                    : <Check className="w-3.5 h-3.5" style={{ color: "var(--on-bubble-own)", strokeWidth: 3 }} />
+                    : m.pending ? <Check className="w-3.5 h-3.5 opacity-60" />
+                    : m.read_at ? <CheckCheck className="w-4 h-4" style={{ color: "var(--on-bubble-own)", strokeWidth: 3 }} />
+                    : m.delivered ? <CheckCheck className="w-4 h-4" style={{ color: "var(--on-bubble-own)", opacity: 0.55, strokeWidth: 3 }} />
+                    : <Check className="w-4 h-4" style={{ color: "var(--on-bubble-own)", strokeWidth: 3 }} />
                 )}
             </span>
             {/* Reactions chips — WhatsApp-style under the bubble */}
@@ -595,6 +595,7 @@ export default function ChatPage() {
     };
     const [rawPresence, setPresence] = useState({}); // {user_id: {online, last_seen}}
     const [recording, setRecording] = useState(false);
+    const [attachOpen, setAttachOpen] = useState(false);
     const [startCall, setStartCall] = useState(false);
     const [startVideo, setStartVideo] = useState(false);
     const screenQueueRef = useRef(null);
@@ -1656,12 +1657,12 @@ export default function ChatPage() {
                         <div className="flex items-center gap-2">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex-1">{tr("المحادثات")}</h2>
                             {activeConvoId ? (
-                            <span data-testid="chat-connection-badge" role="status" className={`text-[11px] px-2 py-0.5 rounded-pill ${connected ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
+                            <span data-testid="chat-connection-badge" role="status" className={`text-[12px] px-2 py-0.5 rounded-pill ${connected ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
                                 <span className={`inline-block w-2 h-2 rounded-full align-middle me-1 ${connected ? "bg-[var(--success)]" : "border border-[var(--warning)]/60"}`} />{connected ? tr("مباشر") : connectionError === "auth" ? tr("انتهت الجلسة") : connectionError === "exhausted" ? tr("انقطع الاتصال المباشر") : tr("جاري إعادة الاتصال...")}
                             </span>
                             ) : null}
-                            <button type="button" onClick={toggleStarred} data-testid="chat-starred-toggle" aria-label={tr("الرسائل المميزة")} className={`text-xs px-2 py-1 min-h-11 rounded-full border inline-flex items-center gap-1 ${starred !== null ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}><Star className="w-3.5 h-3.5" />{tr("الرسائل المميزة")}</button>
-                            <button type="button" onClick={() => setShowArchived((v) => v !== true)} data-testid="chat-archived-toggle" className={`text-[11px] px-3 min-h-11 rounded-pill hover:bg-[var(--surface-elevated)] border ${showArchived ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}>{tr("المؤرشفة")}</button>
+                            <button type="button" onClick={toggleStarred} data-testid="chat-starred-toggle" aria-label={tr("الرسائل المميزة")} className={`text-xs px-2 py-1 min-h-11 rounded-full border inline-flex items-center gap-1 ${starred !== null ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}><Star className="w-4 h-4" />{tr("الرسائل المميزة")}</button>
+                            <button type="button" onClick={() => setShowArchived((v) => v !== true)} data-testid="chat-archived-toggle" className={`text-[12px] px-3 min-h-11 rounded-pill hover:bg-[var(--surface-elevated)] border ${showArchived ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}>{tr("المؤرشفة")}</button>
                             <button type="button" onClick={loadPrivacy} data-testid="chat-privacy-btn" aria-label={tr("خصوصية المحادثة")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center"><Shield className="w-4 h-4" /></button>
                         </div>
                         {showPrivacy === true && privacy && (
@@ -1746,18 +1747,18 @@ export default function ChatPage() {
                             <button type="button" data-testid={`convo-${c.id}`} onClick={() => { setActiveConvoId(c.id); setActiveOther(c.other); }} className="flex-1 min-w-0 flex items-center gap-3 text-start">
                                 <div className="relative w-11 h-11 shrink-0">
                                     <div className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--on-primary)] flex items-center justify-center font-bold font-arabic">{c.other && c.other.name ? c.other.name[0] : "U"}</div>
-                                    {c.other && presence[c.other.id] && presence[c.other.id].online && <span className="absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full bg-[var(--success)] border-2 border-[var(--surface)]"></span>}
+                                    {c.other && presence[c.other.id] && presence[c.other.id].online && <span className="absolute -bottom-0.5 -end-0.5 w-3.5 h-3.5 rounded-full bg-[var(--success)] border-2 border-[var(--surface)]"></span>}
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{c.other && c.other.name ? c.other.name : tr("محادثة")}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body truncate">{c.last_message}</div>
                                 </div>
-                                {c.unread > 0 && <span data-testid="chat-unread-badge" className="bg-[var(--notify)] text-[var(--on-notify)] text-[11px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-bold">{c.unread > 99 ? "99+" : c.unread}</span>}
+                                {c.unread > 0 && <span data-testid="chat-unread-badge" className="bg-[var(--notify)] text-[var(--on-notify)] text-[12px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-bold">{c.unread > 99 ? "99+" : c.unread}</span>}
                             </button>
                             <div className="flex flex-row gap-0.5 shrink-0">
-                                <button type="button" onClick={() => toggleConvoState(c, { pinned: !c.pinned })} data-testid={`convo-pin-${c.id}`} aria-label={c.pinned ? tr("إلغاء التثبيت") : tr("تثبيت المحادثة")} title={c.pinned ? tr("مثبتة") : tr("تثبيت المحادثة")} className={`min-w-11 min-h-11 rounded-pill flex items-center justify-center ${c.pinned ? "bg-[var(--primary)]/15 text-[var(--primary-text)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><Pin className="w-3.5 h-3.5" /></button>
-                                <button type="button" onClick={() => toggleConvoState(c, { muted: !c.muted })} data-testid={`convo-mute-${c.id}`} aria-label={c.muted ? tr("إلغاء الكتم") : tr("كتم الإشعارات")} title={c.muted ? tr("مكتومة") : tr("كتم الإشعارات")} className={`min-w-11 min-h-11 rounded-pill flex items-center justify-center ${c.muted ? "bg-[var(--warning)]/15 text-[var(--warning)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><BellOff className="w-3.5 h-3.5" /></button>
-                                <button type="button" onClick={() => toggleConvoState(c, { archived: !c.archived })} data-testid={`convo-archive-${c.id}`} aria-label={c.archived ? tr("إلغاء الأرشفة") : tr("أرشفة المحادثة")} className="min-w-11 min-h-11 rounded-pill flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><Archive className="w-3.5 h-3.5" /></button>
+                                <button type="button" onClick={() => toggleConvoState(c, { pinned: !c.pinned })} data-testid={`convo-pin-${c.id}`} aria-label={c.pinned ? tr("إلغاء التثبيت") : tr("تثبيت المحادثة")} title={c.pinned ? tr("مثبتة") : tr("تثبيت المحادثة")} className={`min-w-11 min-h-11 rounded-pill flex items-center justify-center ${c.pinned ? "bg-[var(--primary)]/15 text-[var(--primary-text)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><Pin className="w-4 h-4" /></button>
+                                <button type="button" onClick={() => toggleConvoState(c, { muted: !c.muted })} data-testid={`convo-mute-${c.id}`} aria-label={c.muted ? tr("إلغاء الكتم") : tr("كتم الإشعارات")} title={c.muted ? tr("مكتومة") : tr("كتم الإشعارات")} className={`min-w-11 min-h-11 rounded-pill flex items-center justify-center ${c.muted ? "bg-[var(--warning)]/15 text-[var(--warning)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><BellOff className="w-4 h-4" /></button>
+                                <button type="button" onClick={() => toggleConvoState(c, { archived: !c.archived })} data-testid={`convo-archive-${c.id}`} aria-label={c.archived ? tr("إلغاء الأرشفة") : tr("أرشفة المحادثة")} className="min-w-11 min-h-11 rounded-pill flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><Archive className="w-4 h-4" /></button>
                             </div>
                             </div>
                         ))
@@ -1800,10 +1801,10 @@ export default function ChatPage() {
 
                             {connectionError === "auth" && (
                                 <div role="alert" data-testid="chat-session-expired" className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--warning)]/10 px-4 py-3">
-                                    <p className="text-[13px] font-arabic-body text-[var(--text)]">{tr("انتهت جلستك. سجّل الدخول من جديد لمتابعة الرسائل المباشرة.")}</p>
+                                    <p className="text-[14px] font-arabic-body text-[var(--text)]">{tr("انتهت جلستك. سجّل الدخول من جديد لمتابعة الرسائل المباشرة.")}</p>
                                     <span className="flex gap-2">
-                                        <button type="button" data-testid="chat-reconnect-retry" onClick={retryNow} className="min-h-11 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 text-[13px] hover:border-[var(--primary-strong)] font-arabic font-bold text-[var(--text)]">{tr("إعادة المحاولة")}</button>
-                                        <Link to="/login?returnTo=%2Fchat" data-testid="chat-session-login" className="inline-flex min-h-11 items-center rounded-pill bg-[var(--primary)] px-4 text-[13px] font-arabic font-bold text-[var(--on-primary)]">{tr("تسجيل الدخول")}</Link>
+                                        <button type="button" data-testid="chat-reconnect-retry" onClick={retryNow} className="min-h-11 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 text-[14px] hover:border-[var(--primary-strong)] font-arabic font-bold text-[var(--text)]">{tr("إعادة المحاولة")}</button>
+                                        <Link to="/login?returnTo=%2Fchat" data-testid="chat-session-login" className="inline-flex min-h-11 items-center rounded-pill bg-[var(--primary)] px-4 text-[14px] font-arabic font-bold text-[var(--on-primary)]">{tr("تسجيل الدخول")}</Link>
                                     </span>
                                 </div>
                             )}
@@ -1828,7 +1829,7 @@ export default function ChatPage() {
                             {listingCtx && user && listingCtx.user_id !== user.id && (
                                 <div className="px-3 pt-2">
                                     <button type="button" data-testid="chat-propose-viewing-btn" onClick={() => setShowViewing(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] text-xs font-arabic font-bold hover:bg-[var(--primary)]/20">
-                                        <CalendarClock className="w-3.5 h-3.5" /> {tr("اقترح موعد معاينة")}
+                                        <CalendarClock className="w-4 h-4" /> {tr("اقترح موعد معاينة")}
                                     </button>
                                 </div>
                             )}
@@ -1856,7 +1857,7 @@ export default function ChatPage() {
                             )}
                             {pinnedMsgs.length > 0 && (
                                 <div className="mx-3 mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 space-y-1" data-testid="chat-pinned-messages">
-                                    <p className="flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)]"><Pin className="w-3.5 h-3.5" /> {tr("رسائل مثبتة")} ({pinnedMsgs.length})</p>
+                                    <p className="flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)]"><Pin className="w-4 h-4" /> {tr("رسائل مثبتة")} ({pinnedMsgs.length})</p>
                                     {pinnedMsgs.map((pm) => (
                                         <button key={pm.id} type="button" data-testid={`pinned-jump-${pm.id}`}
                                             onClick={() => { try { const el = document.querySelector(`[data-testid="msg-${pm.id}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }}
@@ -1955,7 +1956,7 @@ export default function ChatPage() {
                                         <div className="font-bold text-[var(--text)] truncate">{tr("تعديل الرسالة")}</div>
                                         <div className="text-[var(--text-muted)] truncate">{editing.text}</div>
                                     </div>
-                                    <button type="button" onClick={() => { setEditing(null); setInput(""); }} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label={tr("إلغاء")}><X className="w-3.5 h-3.5" /></button>
+                                    <button type="button" onClick={() => { setEditing(null); setInput(""); }} className="min-w-11 min-h-11 -my-2 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label={tr("إلغاء")}><X className="w-4 h-4" /></button>
                                 </div>
                             )}
                             {/* Reply preview */}
@@ -1966,7 +1967,7 @@ export default function ChatPage() {
                                         <div className="font-bold text-[var(--text)] truncate">{replyTo.sender_id === user.id ? tr("أنت") : activeOther.name}</div>
                                         <div className="text-[var(--text-muted)] truncate">{replyTo.text || (replyTo.image ? tr("صورة") : replyTo.video ? tr("فيديو") : replyTo.document ? tr("مستند") : tr("رسالة صوتية"))}</div>
                                     </div>
-                                    <button type="button" onClick={() => setReplyTo(null)} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label={tr("إلغاء")}><X className="w-3.5 h-3.5" /></button>
+                                    <button type="button" onClick={() => setReplyTo(null)} className="min-w-11 min-h-11 -my-2 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label={tr("إلغاء")}><X className="w-4 h-4" /></button>
                                 </div>
                             )}
 
@@ -1990,23 +1991,28 @@ export default function ChatPage() {
                                 </div>
                             )}
                             {/* Input bar — flex-0 inside shell so it ALWAYS sits at the bottom */}
-                            <div className="hp-chat-input-bar">
-                                <label data-testid="chat-image-btn" aria-label={tr("صورة")} className="cursor-pointer w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
-                                    <ImageIcon className="w-4 h-4" />
+                            {attachOpen && (
+                            <div className="flex flex-wrap gap-2 px-3 pt-2" data-testid="chat-attach-row">
+                                <label data-testid="chat-image-btn" aria-label={tr("صورة")} className="cursor-pointer min-h-11 px-3 gap-1.5 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                                    <ImageIcon className="w-4 h-4" /><span className="text-xs font-arabic font-bold">{tr("صورة")}</span>
                                     <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "image"); }} />
                                 </label>
-                                <label data-testid="chat-video-btn" aria-label={tr("فيديو")} className="cursor-pointer w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
-                                    <Video className="w-4 h-4" />
+                                <label data-testid="chat-video-btn" aria-label={tr("فيديو")} className="cursor-pointer min-h-11 px-3 gap-1.5 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                                    <Video className="w-4 h-4" /><span className="text-xs font-arabic font-bold">{tr("فيديو")}</span>
                                     <input type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "video"); }} />
                                 </label>
-                                <label data-testid="chat-document-btn" aria-label={tr("مستند")} className="cursor-pointer w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
-                                    <FileText className="w-4 h-4" />
+                                <label data-testid="chat-document-btn" aria-label={tr("مستند")} className="cursor-pointer min-h-11 px-3 gap-1.5 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                                    <FileText className="w-4 h-4" /><span className="text-xs font-arabic font-bold">{tr("مستند")}</span>
                                     <input type="file" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,.doc,.docx" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "document"); }} />
                                 </label>
                                 <button type="button" data-testid="chat-location-btn" onClick={sendLocation} disabled={peerBlocked === true} aria-label={tr("عرض الموقع")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0 disabled:opacity-40"><MapPin className="w-4 h-4" /></button>
                                 <button type="button" data-testid="chat-live-location-btn" onClick={sendLiveLocation} disabled={peerBlocked === true} aria-label={tr("شارك موقعي الحي")} title={tr("شارك موقعي الحي")} className="w-11 h-11 rounded-full bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] flex items-center justify-center shrink-0 disabled:opacity-40"><Radio className="w-4 h-4" /></button>
+                            </div>
+                            )}
+                            <div className="hp-chat-input-bar">
+                                <button type="button" data-testid="chat-attach-btn" className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0" aria-expanded={attachOpen} aria-label={tr("إرفاق")} onClick={() => setAttachOpen((v) => !v)}><Plus className={`w-5 h-5 transition-transform ${attachOpen ? "rotate-45" : ""}`} /></button>
                                 {recording === true ? (
-                                    <button type="button" data-testid="chat-stop-rec" onClick={stopRecord} aria-label={tr("إيقاف")} className="w-11 h-11 rounded-full bg-[var(--danger)] text-[var(--on-danger)] flex items-center justify-center animate-pulse shrink-0"><Square className="w-3 h-3 fill-current" /></button>
+                                    <button type="button" data-testid="chat-stop-rec" onClick={stopRecord} aria-label={tr("إيقاف")} className="w-11 h-11 rounded-full bg-[var(--danger)] text-[var(--on-danger)] flex items-center justify-center animate-pulse shrink-0"><Square className="w-3.5 h-3.5 fill-current" /></button>
                                 ) : (
                                     <button type="button" data-testid="chat-mic" onClick={startRecord} aria-label={tr("رسالة صوتية")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0"><Mic className="w-4 h-4" /></button>
                                 )}

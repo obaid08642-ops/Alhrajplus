@@ -386,7 +386,7 @@ export default function CategoryPage() {
             <div className="flex items-center gap-2 mb-4 sm:mb-6">
                 <Link to="/" className="text-[var(--text-muted)] hover:text-[var(--primary-text)]"><ChevronLeft className="w-5 h-5 rotate-180" /></Link>
                 <div>
-                    <h1 className="font-heading font-bold text-[24px] text-[var(--text)]">{heading}</h1>
+                    <h1 className="font-heading font-bold text-[26px] text-[var(--text)]">{heading}</h1>
                     <p className="text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">{fmt(isFiltered ? safeTotal : (safeLandingState ? safeLandingState.count : safeTotal))} {tr("إعلان حالي")}</p>
                 </div>
                 <FollowTargetButton kind="category" target={safeFilters.subcategory || categoryKey} />
@@ -395,9 +395,9 @@ export default function CategoryPage() {
                         target={selectionLeaf(safeLocationFilter).id}
                         label={tr("متابعة هذه المدينة")} />
                 )}
-                <Link data-testid="category-map-link" to={`/map?category=${encodeURIComponent(categoryKey)}${safeFilters.subcategory ? `&sub=${encodeURIComponent(safeFilters.subcategory)}` : ""}`} className="ms-auto min-h-11 flex items-center gap-1.5 bg-[var(--surface)] text-[var(--text)] px-4 rounded-full text-[13px] font-bold border border-[var(--border)] font-arabic">{tr("عرض على الخريطة")}</Link>
-                <button type="button" data-testid="toggle-filters" aria-haspopup="dialog" aria-expanded={safeShowFilters} onClick={() => setShowFilters(true)} className="min-h-11 flex items-center gap-1.5 bg-[var(--primary)] text-[var(--on-primary)] px-4 rounded-full text-[13px] font-bold font-arabic">
-                    <Filter className="w-3.5 h-3.5" /> {tr("فلترة")}
+                <Link data-testid="category-map-link" to={`/map?category=${encodeURIComponent(categoryKey)}${safeFilters.subcategory ? `&sub=${encodeURIComponent(safeFilters.subcategory)}` : ""}`} className="ms-auto min-h-11 flex items-center gap-1.5 bg-[var(--surface)] text-[var(--text)] px-4 rounded-full text-[14px] font-bold border border-[var(--border)] font-arabic">{tr("عرض على الخريطة")}</Link>
+                <button type="button" data-testid="toggle-filters" aria-haspopup="dialog" aria-expanded={safeShowFilters} onClick={() => setShowFilters(true)} className="min-h-11 flex items-center gap-1.5 bg-[var(--primary)] text-[var(--on-primary)] px-4 rounded-full text-[14px] font-bold font-arabic">
+                    <Filter className="w-4 h-4" /> {tr("فلترة")}
                 </button>
             </div>
 
@@ -407,7 +407,7 @@ export default function CategoryPage() {
                   onSubmit={(e) => { e.preventDefault(); const q = safeStr(catQuery, 200).trim(); navigate(`/search?category=${encodeURIComponent(categoryKey)}${safeFilters.subcategory ? `&sub=${encodeURIComponent(safeFilters.subcategory)}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`); }}>
                 <label className="flex-1 flex items-center gap-2 min-h-[52px] bg-[var(--surface)] rounded-full px-4 border-2 border-[var(--border-strong)] focus-within:border-[var(--primary-strong)] shadow-sm">
                     <SearchIcon className="w-5 h-5 text-[var(--text-muted)] shrink-0" />
-                    <input data-testid="category-search-input" value={catQuery} onChange={(e) => setCatQuery(safeStr(e.target.value, 200))} placeholder={t("search_placeholder")} aria-label={t("search_placeholder")} className="flex-1 min-w-0 bg-transparent outline-none text-[15px] text-[var(--text)] font-arabic-body" />
+                    <input data-testid="category-search-input" value={catQuery} onChange={(e) => setCatQuery(safeStr(e.target.value, 200))} placeholder={t("search_placeholder")} aria-label={t("search_placeholder")} className="flex-1 min-w-0 bg-transparent outline-none text-[16px] text-[var(--text)] font-arabic-body" />
                 </label>
                 <span className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-sm" role="group" aria-label={tr("عرض شبكة")}>
                     <button type="button" data-testid="view-grid-btn" aria-pressed={viewMode === "grid"} aria-label={tr("عرض شبكة")} onClick={() => setViewMode("grid")} className={`min-w-11 min-h-11 rounded-full inline-flex items-center justify-center ${viewMode === "grid" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}><LayoutGrid className="w-5 h-5" /></button>
@@ -417,9 +417,9 @@ export default function CategoryPage() {
 
             {/* Subcategories chips */}
             <div className="flex gap-2 overflow-x-auto no-scrollbar mb-4 pb-2">
-                <button type="button" data-testid="sub-all" onClick={() => updateFilter("subcategory", "")} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[13px] font-arabic font-bold border ${!safeFilters.subcategory ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>{tr("الكل")}</button>
+                <button type="button" data-testid="sub-all" onClick={() => updateFilter("subcategory", "")} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[14px] font-arabic font-bold border ${!safeFilters.subcategory ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>{tr("الكل")}</button>
                 {safeCategory.subcategories.map((s) => (
-                    <button type="button" key={s.key} data-testid={`sub-${s.key}`} onClick={() => updateFilter("subcategory", s.key)} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[13px] font-arabic font-bold border ${safeFilters.subcategory === s.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
+                    <button type="button" key={s.key} data-testid={`sub-${s.key}`} onClick={() => updateFilter("subcategory", s.key)} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[14px] font-arabic font-bold border ${safeFilters.subcategory === s.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
                         <PremiumCategoryIcon categoryKey={categoryKey} subcategoryKey={s.key} size={16} className="text-[var(--primary-text)]" />
                         <span>{pickName(s)}</span>
                     </button>
@@ -452,10 +452,10 @@ export default function CategoryPage() {
                         {effectiveCountry ? <LocationPicker country={effectiveCountry} value={safeLocationFilter} onChange={updateLocationFilter} /> : null}
                         {Object.keys(safeLocationFilter).length > 0 && (
                             <div className="flex items-center gap-2 flex-wrap mt-2">
-                                <span data-testid="category-location-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[11px] font-arabic font-bold text-[var(--text)]">
+                                <span data-testid="category-location-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[12px] font-arabic font-bold text-[var(--text)]">
                                     {selectionPathLabel(safeLocationFilter, lang)}
                                 </span>
-                                <button type="button" data-testid="clear-category-location" onClick={() => updateLocationFilter({})} className="text-[11px] font-arabic text-[var(--danger)] hover:underline">
+                                <button type="button" data-testid="clear-category-location" onClick={() => updateLocationFilter({})} className="text-[12px] font-arabic text-[var(--danger)] hover:underline">
                                     {tr("مسح فلتر الموقع")}
                                 </button>
                             </div>

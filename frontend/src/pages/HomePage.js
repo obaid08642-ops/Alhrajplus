@@ -399,9 +399,9 @@ function HomeCarousel({ country = "" }) {
                                 )))}
                             </svg>
                             <span className="relative z-10 flex min-w-0 flex-col items-start gap-1.5">
-                                <span className="font-arabic text-[24px] font-bold leading-tight">{s.title}</span>
-                                <span className="font-arabic-body text-[13px] leading-snug opacity-80">{s.subtitle}</span>
-                                <span className="mt-1 inline-flex min-h-[44px] items-center gap-1 rounded-full border border-current px-4 font-arabic text-[13px] font-bold"
+                                <span className="font-arabic text-[26px] font-bold leading-tight">{s.title}</span>
+                                <span className="font-arabic-body text-[14px] leading-snug opacity-80">{s.subtitle}</span>
+                                <span className="mt-1 inline-flex min-h-[44px] items-center gap-1 rounded-full border border-current px-4 font-arabic text-[14px] font-bold"
                                     style={{ backgroundColor: "color-mix(in srgb, currentColor 10%, transparent)" }}>
                                     {s.key === "post" ? <Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : null}
                                     {s.cta}
@@ -461,7 +461,7 @@ function HomeChips({ country = "" }) {
             <div className="flex gap-2 overflow-x-auto pb-1" data-testid="home-chips">
                 {items.map((it) => (
                     <Link key={it.testid} to={it.to} data-testid={it.testid}
-                        className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 font-arabic text-[13px] font-bold text-[var(--text)] transition-colors hover:border-[var(--primary-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                        className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 font-arabic text-[14px] font-bold text-[var(--text)] transition-colors hover:border-[var(--primary-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                         <it.Icon className="h-4 w-4 text-[var(--primary-strong)]" aria-hidden="true" />
                         {it.label}
                     </Link>
@@ -495,8 +495,8 @@ function CategoriesStrip({ categories, loading, error, onRetry, t, pickName, exp
         return (
             <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="categories-error">
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-4">
-                    <p className="font-arabic-body text-[13px] text-[var(--text-muted)]">{tr("تعذر تحميل الفئات حالياً.")}</p>
-                    <button type="button" data-testid="categories-retry" onClick={() => { try { if (typeof onRetry === "function") onRetry(); } catch (_) {} }} className="min-h-[48px] rounded-pill bg-[var(--primary)] px-5 font-arabic text-[13px] hover:opacity-90 font-bold text-[var(--on-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("إعادة المحاولة")}</button>
+                    <p className="font-arabic-body text-[14px] text-[var(--text-muted)]">{tr("تعذر تحميل الفئات حالياً.")}</p>
+                    <button type="button" data-testid="categories-retry" onClick={() => { try { if (typeof onRetry === "function") onRetry(); } catch (_) {} }} className="min-h-[48px] rounded-pill bg-[var(--primary)] px-5 font-arabic text-[14px] hover:opacity-90 font-bold text-[var(--on-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("إعادة المحاولة")}</button>
                 </div>
             </section>
         );
@@ -514,12 +514,12 @@ function CategoriesStrip({ categories, loading, error, onRetry, t, pickName, exp
         <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-categories" aria-busy={loading === true || undefined}>
             <div className="flex items-end justify-between gap-3 mb-3">
                 <div>
-                    <h2 className="font-arabic font-bold text-[19px] leading-tight text-[var(--text)]">{safeT("sec_categories")}</h2>
-                    <p className="font-arabic-body text-[13px] text-[var(--text-muted)]">{tr("تصفح حسب القسم واعثر على ما تريد بسرعة")}</p>
+                    <h2 className="font-arabic font-bold text-[20px] leading-tight text-[var(--text)]">{safeT("sec_categories")}</h2>
+                    <p className="font-arabic-body text-[14px] text-[var(--text-muted)]">{tr("تصفح حسب القسم واعثر على ما تريد بسرعة")}</p>
                 </div>
                 {cats.length > 8 && (
                     <button type="button" data-testid="toggle-categories" onClick={safeToggle} aria-expanded={safeExpanded}
-                        className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 font-arabic text-[13px] font-bold text-[var(--primary-text)] shadow-[0_2px_10px_color-mix(in_srgb,var(--brand-black)_8%,transparent)] transition hover:border-[var(--primary-strong)] hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                        className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 font-arabic text-[14px] font-bold text-[var(--primary-text)] shadow-[0_2px_10px_color-mix(in_srgb,var(--brand-black)_8%,transparent)] transition hover:border-[var(--primary-strong)] hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                         {safeExpanded ? tr("عرض أقل") : tr("عرض المزيد")}
                         <ChevronDown className={`w-4 h-4 transition-transform motion-reduce:transition-none ${safeExpanded ? "rotate-180" : ""}`} aria-hidden="true" />
                     </button>
@@ -531,7 +531,7 @@ function CategoriesStrip({ categories, loading, error, onRetry, t, pickName, exp
                         className={`group min-h-[48px] flex-col items-center gap-1.5 rounded-[22px] p-1 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] animate-fade-up ${rowClass(i)}`}
                         style={{ animationDelay: `${Math.min(i, 7) * 40}ms` }}>
                         <CategoryIcon category={c.key} size={64} />
-                        <span className="font-arabic font-bold text-[13px] leading-snug text-[var(--text)] text-center line-clamp-2" style={{ minHeight: 34 }}>{safePick(c)}</span>
+                        <span className="font-arabic font-bold text-[14px] leading-snug text-[var(--text)] text-center line-clamp-2" style={{ minHeight: 34 }}>{safePick(c)}</span>
                     </Link>
                 ))}
             </div>
@@ -551,13 +551,13 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
         <section className="max-w-7xl mx-auto px-[14px] sm:px-6">
             <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
                 <div>
-                    <h2 className="font-arabic font-bold text-[19px] text-[var(--text)]">{safeT("sec_nearby")}</h2>
-                    <p className="text-[13px] text-[var(--text-muted)] font-arabic-body">{safeT("sec_nearby_sub")}</p>
+                    <h2 className="font-arabic font-bold text-[20px] text-[var(--text)]">{safeT("sec_nearby")}</h2>
+                    <p className="text-[14px] text-[var(--text-muted)] font-arabic-body">{safeT("sec_nearby_sub")}</p>
                 </div>
                 <div className="flex items-center gap-2">
                     <div className="bg-[var(--surface)] rounded-full p-1 flex border border-[var(--border)]">
-                        <button type="button" data-testid="safeLayout-grid" onClick={() => safeSetLayout("grid")} className={`min-h-[44px] px-3 rounded-full text-[13px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "grid" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_grid")}</button>
-                        <button type="button" data-testid="safeLayout-wide" onClick={() => safeSetLayout("wide")} className={`min-h-[44px] px-3 rounded-full text-[13px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "wide" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_wide")}</button>
+                        <button type="button" data-testid="safeLayout-grid" onClick={() => safeSetLayout("grid")} className={`min-h-[44px] px-3 rounded-full text-[14px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "grid" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_grid")}</button>
+                        <button type="button" data-testid="safeLayout-wide" onClick={() => safeSetLayout("wide")} className={`min-h-[44px] px-3 rounded-full text-[14px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "wide" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_wide")}</button>
                     </div>
                 </div>
             </div>
@@ -567,7 +567,7 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
                 </div>
             ) : safeListings.length === 0 ? (
                 <div className="bg-[var(--surface)] rounded-[20px] p-8 text-center border border-[var(--border)]" data-testid="home-empty">
-                    <p className="font-arabic font-bold text-[19px] text-[var(--text)] mb-4">{tr("كن أول من يعلن في مدينتك")}</p>
+                    <p className="font-arabic font-bold text-[20px] text-[var(--text)] mb-4">{tr("كن أول من يعلن في مدينتك")}</p>
                     <Link to="/post" data-testid="home-empty-post-btn" className="inline-flex items-center gap-1 min-h-[48px] rounded-full px-6 py-2.5 font-bold text-sm font-arabic focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" style={{ backgroundColor: "var(--lime)", color: "var(--on-lime)" }}><Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" />{tr("أضف إعلانك")}</Link>
                 </div>
             ) : safeLayout === "wide" ? (
@@ -620,7 +620,7 @@ function WideListingCard({ listing }) {
             <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-sunken)]">
                 {safeImage ? (
                     <img src={optimizeImage(safeImage, { w: 480 })} srcSet={buildSrcSet(safeImage, [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt={safeListing.title} loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                ) : <div className="w-full h-full bg-[var(--category-bg)] flex flex-col items-center justify-center gap-2 p-3 text-center"><CategoryIcon category={safeListing.category} size={56} /><span className="text-[13px] font-arabic font-bold text-[var(--text)] line-clamp-3">{safeListing.title}</span></div>}
+                ) : <div className="w-full h-full bg-[var(--category-bg)] flex flex-col items-center justify-center gap-2 p-3 text-center"><CategoryIcon category={safeListing.category} size={56} /><span className="text-[14px] font-arabic font-bold text-[var(--text)] line-clamp-3">{safeListing.title}</span></div>}
             </div>
             <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">
                 <div>
@@ -643,7 +643,7 @@ function CTASection({ t, user }) {
     return (
         <section className="max-w-7xl mx-auto px-[14px] sm:px-6 mt-6">
             <div className="rounded-[20px] bg-[var(--secondary)] p-5 sm:p-10">
-                <h3 className="font-arabic font-bold text-[19px] sm:text-[24px] text-[var(--secondary-fg)] mb-2">{tr("انضم اليوم — مجاناً تماماً")}</h3>
+                <h3 className="font-arabic font-bold text-[20px] sm:text-[26px] text-[var(--secondary-fg)] mb-2">{tr("انضم اليوم — مجاناً تماماً")}</h3>
                 <Link to="/register" data-testid="cta-register-btn" className="mt-2 inline-flex min-h-[48px] items-center rounded-full bg-[var(--primary)] px-5 py-2 font-arabic text-sm font-bold text-[var(--on-primary)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{safeT("register")}</Link>
             </div>
         </section>

@@ -236,7 +236,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                 </span>
                 {car.reminders?.length > 0 && (
                     <span className="rounded-full bg-[var(--warning)]/15 text-[var(--warning)] text-xs font-arabic font-bold px-2 py-1 flex items-center gap-1">
-                        <BellRing className="w-3.5 h-3.5" />{car.reminders.length}
+                        <BellRing className="w-4 h-4" />{car.reminders.length}
                     </span>
                 )}
             </button>
@@ -263,7 +263,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                             </label>
                         ))}
                     </div>
-                    <button type="button" className="rounded-xl border border-[var(--border)] font-arabic font-bold px-3 py-1.5 text-xs"
+                    <button type="button" className="min-h-11 rounded-xl border border-[var(--border)] font-arabic font-bold px-3 py-1.5 text-xs"
                         onClick={() => call(() => api.put(`/users/me/cars/${car.id}`, {
                             payload: { documents: Object.fromEntries(
                                 Object.keys(DOC_LABELS).map((k) => [k, { expiry: safeDateStr(docs[k]) || null }])) },
@@ -308,7 +308,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                             <input aria-label={tr("الممشى عند السجل")} className={inputCls} placeholder={tr("الممشى عند السجل")} inputMode="numeric"
                                 value={record.mileage_km} onChange={(e) => setRecord({ ...record, mileage_km: e.target.value })} />
                         </div>
-                        <button type="button" className="rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-3 py-1.5 text-xs"
+                        <button type="button" className="min-h-11 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-3 py-1.5 text-xs"
                             onClick={() => call(() => api.post(`/users/me/cars/${car.id}/records`, {
                                 payload: { kind: Object.prototype.hasOwnProperty.call(KIND_LABELS, record.kind) ? record.kind : "other",
                                     title: safeStr(record.title, 500), cost: safeNum(record.cost) || null,

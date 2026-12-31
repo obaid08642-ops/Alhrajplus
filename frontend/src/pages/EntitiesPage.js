@@ -19,7 +19,7 @@ function EntityCard({ entity }) {
         <Link to={`/entity/${encodeURIComponent(entity.slug || entity.id)}`}
             data-testid={`entity-card-${entity.id}`}
             className="block bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-4 hover:border-[var(--primary)]">
-            <span className="text-[11px] font-arabic font-bold rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
+            <span className="text-[12px] font-arabic font-bold rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
                 {tr(ENTITY_KIND_LABELS[entity.kind] || entity.kind)} · {tr("مجاني")}
             </span>
             <h3 className="font-arabic font-black text-[var(--text)] mt-2">{entity.name}</h3>
@@ -231,7 +231,7 @@ export function EntityPage() {
 
     return (
         <main className="max-w-6xl mx-auto px-4 py-6" data-testid="entity-page">
-            <span className="text-[11px] font-arabic font-bold rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
+            <span className="text-[12px] font-arabic font-bold rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
                 {tr(ENTITY_KIND_LABELS[entity.kind] || entity.kind)} · {tr("مجاني بلا اشتراك")}
             </span>
             <h1 className="text-2xl font-arabic font-black text-[var(--text)] mt-2">{entity.name}</h1>

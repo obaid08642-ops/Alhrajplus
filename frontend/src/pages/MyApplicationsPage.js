@@ -253,7 +253,7 @@ export default function MyApplicationsPage() {
                 <div role="alert" data-testid="applications-error" className="mb-4 p-3 rounded-xl bg-[var(--danger)]/20 border border-[var(--danger)] text-sm font-arabic-body text-[var(--danger)] flex flex-wrap items-center gap-3">
                     <span className="flex-1">{error}</span>
                     <button type="button" onClick={load} data-testid="applications-retry"
-                        className="rounded-xl px-3 py-1.5 text-xs font-arabic font-bold border border-[var(--danger)]/50 text-[var(--danger)]">
+                        className="min-h-11 rounded-xl px-3 py-1.5 text-xs font-arabic font-bold border border-[var(--danger)]/50 text-[var(--danger)]">
                         {tr("إعادة المحاولة")}
                     </button>
                 </div>
@@ -316,7 +316,7 @@ export default function MyApplicationsPage() {
                             {row.resume_url && (
                                 <a href={row.resume_url} target="_blank" rel="noopener noreferrer"
                                     className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary-text)]">
-                                    <Icon name="fileText" className="w-3.5 h-3.5" /> {tr("السيرة الذاتية")}
+                                    <Icon name="fileText" className="w-4 h-4" /> {tr("السيرة الذاتية")}
                                 </a>
                             )}
                             {tab === "mine" && ["submitted", "viewed", "shortlisted"].includes(row.status) && (

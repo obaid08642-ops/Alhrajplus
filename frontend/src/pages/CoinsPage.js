@@ -164,7 +164,7 @@ export default function CoinsPage() {
           </div>
           <button type="button" data-testid="copy-referral-link-btn" onClick={copyLink} disabled={!link}
             className="min-h-[44px] bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 font-arabic font-bold text-xs flex items-center gap-1.5 shrink-0 disabled:opacity-50">
-            <Copy className="w-3.5 h-3.5" />{tr("نسخ رابط الدعوة")}
+            <Copy className="w-4 h-4" />{tr("نسخ رابط الدعوة")}
           </button>
         </div>
       </section>
@@ -190,7 +190,7 @@ export default function CoinsPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{tr(purposeLabelKey(tx))}</div>
-                    <div className="font-arabic-body text-[11px] text-[var(--text-muted)]">{dateTime(tx.createdAt)}</div>
+                    <div className="font-arabic-body text-[12px] text-[var(--text-muted)]">{dateTime(tx.createdAt)}</div>
                   </div>
                   <div className={`font-latin font-black text-base tabular-nums ${positive ? "text-[var(--success)]" : "text-[var(--danger)]"}`}>
                     {positive ? "+" : ""}{num(tx.amount)}
