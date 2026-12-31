@@ -118,10 +118,10 @@ export default function SellerS20Panels() {
                             ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا عملاء محتملين بعد")}</p>
                             : arr(leads.items).map((lead) => (
                                 <div key={lead.lead_key} className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-2">
-                                    <span className="text-xs font-black font-arabic">{tr(KIND_AR[lead.kind] || lead.kind)}</span>
+                                    <span className="text-xs font-bold font-arabic">{tr(KIND_AR[lead.kind] || lead.kind)}</span>
                                     <span className="text-sm font-arabic-body text-[var(--text)]">{str(lead.listing_title, 120)}</span>
                                     <span className="text-xs text-[var(--text-muted)] font-arabic-body">{str(lead.actor_name, 80)}</span>
-                                    {num(lead.unread) > 0 && <span className="text-xs font-black text-[var(--danger)]">{num(lead.unread)} {tr("غير مقروء")}</span>}
+                                    {num(lead.unread) > 0 && <span className="text-xs font-bold text-[var(--danger)]">{num(lead.unread)} {tr("غير مقروء")}</span>}
                                     <select value={lead.status || "new"} aria-label={tr("حالة العميل")}
                                         onChange={(e) => triage(lead, e.target.value)}
                                         className="ms-auto min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 text-sm font-arabic-body text-[var(--text)]">
@@ -256,7 +256,7 @@ export default function SellerS20Panels() {
                             <p className="text-sm font-latin break-all text-[var(--text)]" dir="ltr">{shareUrl}</p>
                             <p className="text-xs text-[var(--text-muted)] font-arabic-body">{str(share?.note_ar, 300)}</p>
                             <button type="button"
-                                onClick={() => { try { navigator.clipboard.writeText(shareUrl); setMsg(tr("نُسخ رابط المتجر")); } catch (_) {} }}
+                                onClick={async () => { try { await navigator.clipboard.writeText(shareUrl); setMsg(tr("نُسخ رابط المتجر")); } catch (_) { setMsg(tr("تعذر تنفيذ الإجراء")); } }}
                                 className="min-h-[44px] px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                                 {tr("نسخ الرابط")}
                             </button>

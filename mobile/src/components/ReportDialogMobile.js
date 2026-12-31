@@ -130,10 +130,10 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderWidth: 1, borderColor: palette.border, borderRadius: 12,
     backgroundColor: palette.surfaceElevated, padding: 10, marginTop: 12,
   },
-  contextTitle: { fontSize: 12, fontWeight: "800", color: palette.brandBlack, textAlign: "right" },
+  contextTitle: { fontSize: 12, fontWeight: "700", color: palette.brandBlack, textAlign: "right" },
   contextText: { fontSize: 12, color: palette.textMuted, marginTop: 4, textAlign: "right", lineHeight: 17 },
   label: {
-    fontSize: 12, fontWeight: "800", color: palette.textMuted,
+    fontSize: 12, fontWeight: "700", color: palette.textMuted,
     textAlign: "right", marginTop: 14, marginBottom: 8,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -142,7 +142,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderWidth: 1, borderColor: palette.border, paddingHorizontal: 12,
   },
   chipActive: { backgroundColor: palette.danger, borderColor: palette.danger },
-  chipText: { fontSize: 12, fontWeight: "800", color: palette.brandBlack },
+  chipText: { fontSize: 12, fontWeight: "700", color: palette.brandBlack },
   chipTextActive: { color: palette.onMedia },
   input: {
     borderWidth: 1, borderColor: palette.border, borderRadius: 12,

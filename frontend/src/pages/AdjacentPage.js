@@ -105,18 +105,18 @@ const TABS = [
     ["novel3", "أدوات الجدية والثقة"], // i18n-data: tr() key
 ];
 
-const btn = "rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-black text-[var(--text)] min-h-11 disabled:opacity-60";
-const btnPrimary = "rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 text-sm font-black min-h-11 disabled:opacity-60";
+const btn = "rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-bold text-[var(--text)] min-h-11 disabled:opacity-60";
+const btnPrimary = "rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 text-sm font-bold min-h-11 disabled:opacity-60";
 const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]";
 
 function Card({ title, status, children, actions }) {
     return (
         <article className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
             <div className="flex flex-wrap items-center gap-2 mb-2">
-                <h3 className="flex-1 min-w-0 font-black text-sm text-[var(--text)] line-clamp-1">
+                <h3 className="flex-1 min-w-0 font-bold text-sm text-[var(--text)] line-clamp-1">
                     {safeStr(title, 500)}</h3>
                 {status && (
-                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[11px] font-black">
+                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[11px] font-bold">
                         {safeStr(status, 200)}</span>
                 )}
             </div>
@@ -372,7 +372,7 @@ export default function AdjacentPage() {
                     <button key={key} type="button" role="tab"
                         aria-selected={tab === key}
                         onClick={() => setParams({ tab: key })}
-                        className={`shrink-0 rounded-full px-4 py-2 text-sm font-black min-h-11 ${tab === key ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border border-[var(--border)] text-[var(--text)]"}`}>
+                        className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold min-h-11 ${tab === key ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border border-[var(--border)] text-[var(--text)]"}`}>
                         {tr(label)}
                     </button>
                 ))}

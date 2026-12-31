@@ -357,7 +357,7 @@ export default function ListingDetailScreen({
     } else if (resume === "contact") {
       resumeDoneRef.current = key;
       resumeActionRef.current?.openChat?.();
-    } else if (["reserve", "bundle", "rental"].includes(resume)) {
+    } else if (["reserve", "bundle", "rental", "deal_confirm"].includes(resume)) {
       resumeDoneRef.current = key;
       setResumeIntent(resume);
     } else if (["offer", "report", "favorite", "follow",
@@ -652,7 +652,7 @@ export default function ListingDetailScreen({
       await api.delete(`/price-alerts/${encId(id)}`);
       setWatching(false);
       showFeedback(t("تم"), t("تم إلغاء التنبيه"));
-    } catch (_) {}
+    } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); }
   };
   const openInMaps = () => {
     if (!listing.lat || !listing.lng) {
@@ -817,7 +817,7 @@ export default function ListingDetailScreen({
           width: SCREEN_W
         }]} resizeMode="cover" />
                             </TouchableOpacity>} testID="mobile-image-carousel" /> : <View style={[styles.mainImage, styles.ph]} testID="listing-text-cover"><Text style={styles.phLabel}>{typeBadge}</Text><Text style={styles.phTitle} numberOfLines={3}>{listing.title}</Text>{place ? <Text style={styles.phText}>{place}</Text> : null}</View>}
-                {listing.images?.length > 0 && <View testID="listing-image-counter" pointerEvents="none" style={{ position: "absolute", bottom: 10, insetInlineEnd: 12, backgroundColor: palette.mediaOverlay, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "800" }}>{Math.min(activeImg + 1, listing.images.length)} / {listing.images.length}</Text></View>}
+                {listing.images?.length > 0 && <View testID="listing-image-counter" pointerEvents="none" style={{ position: "absolute", bottom: 10, insetInlineEnd: 12, backgroundColor: palette.mediaOverlay, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "700" }}>{Math.min(activeImg + 1, listing.images.length)} / {listing.images.length}</Text></View>}
                 {listing.images?.length > 1 && <View style={styles.dotsRow} pointerEvents="none">
                         {listing.images.map((_, i) => <View key={i} style={[styles.dot, i === activeImg && styles.dotActive]} />)}
                     </View>}
@@ -971,7 +971,7 @@ export default function ListingDetailScreen({
                         <MapPin size={13} color={palette.textMuted} />
                         <Text style={styles.metaText}>{[place, publishedRel].filter(Boolean).join(" · ")}</Text>
                     </View>}
-                {featuredState(listing).featured && <View testID="listing-featured-badge" style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 12, minHeight: 26, justifyContent: "center", paddingVertical: 4, marginBottom: 8 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? coinsFill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
+                {featuredState(listing).featured && <View testID="listing-featured-badge" style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 12, minHeight: 26, justifyContent: "center", paddingVertical: 4, marginBottom: 8 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "700" }}>{featuredState(listing).until ? coinsFill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
                 <EarnedCoinsUpgradeModal listing={listing} visible={showUpgrade} onClose={() => setShowUpgrade(false)}
                     onOpenCoins={() => { setShowUpgrade(false); goNav(navigation, "Coins"); }}
                     onDone={(result) => setListing((cur) => cur ? { ...cur, is_featured: true, featured_until: result.featuredUntil || cur.featured_until } : cur)} />
@@ -1007,8 +1007,8 @@ export default function ListingDetailScreen({
           flex: 1
         }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.sellerName}>{listing.seller?.name}</Text>{listing.seller?.verified && <BadgeCheck size={18} color={palette.primaryStrong} />}</View>
-                        {listing.seller?.seller_trust?.badge === true && <><Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: palette.success, fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text><TrustMeaningMobile trust={listing.seller.seller_trust} /></>}
-                        {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: palette.warning, fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
+                        {listing.seller?.seller_trust?.badge === true && <><Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: palette.success, fontSize: 11, fontWeight: "700", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text><TrustMeaningMobile trust={listing.seller.seller_trust} /></>}
+                        {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: palette.warning, fontSize: 11, fontWeight: "700", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
                         <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
                         {!!listing.seller?.created_at && <Text style={styles.sellerCity}>{`${t("انضم في")} ${dateTextOf(listing.seller?.created_at)}`}</Text>}
                         <SellerResponseTimeLineMobile data={sellerResponseTime} />
@@ -1121,7 +1121,7 @@ export default function ListingDetailScreen({
                     <RentalActionMobile listing={listing} user={user} navigation={navigation} autoOpen={resumeIntent === "rental"} onLogin={() => gateGuest("rental")} />
                 )}
                 {modeOf(listing) === "standard" && ["active", "paused", "sold"].includes(listing.status) && (
-                    <DealConfirmActionMobile listing={listing} user={user} isOwner={isOwner} navigation={navigation} />
+                    <DealConfirmActionMobile listing={listing} user={user} isOwner={isOwner} navigation={navigation} autoOpen={resumeIntent === "deal_confirm"} onLogin={() => gateGuest("deal_confirm")} />
                 )}
                 <DisclosureBlockMobile disclosure={listing.disclosure} />
                 <IdentifiersBlockMobile identifiers={listing.identifiers} />
@@ -1494,25 +1494,25 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingVertical: 8
   },
   engagementBtnActive: { backgroundColor: palette.primaryTintBg },
-  engagementText: { color: palette.textMuted, fontWeight: "800", fontSize: 12 },
+  engagementText: { color: palette.textMuted, fontWeight: "700", fontSize: 12 },
   commentComposer: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginBottom: 12 },
   commentInput: { flex: 1, minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
   commentSubmit: { backgroundColor: palette.primary, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
-  commentSubmitText: { color: palette.primaryFg, fontWeight: "900", fontSize: 12 },
+  commentSubmitText: { color: palette.primaryFg, fontWeight: "700", fontSize: 12 },
   commentLogin: { backgroundColor: palette.surfaceElevated, borderRadius: 14, padding: 12, alignItems: "center", marginBottom: 12 },
-  commentLoginText: { color: palette.primary, fontWeight: "800", fontSize: 13 },
+  commentLoginText: { color: palette.primary, fontWeight: "700", fontSize: 13 },
   emptyComments: { color: palette.textMuted, fontSize: 13, marginBottom: 14, textAlign: "right" },
   commentCard: { backgroundColor: palette.surfaceElevated, borderRadius: 14, padding: 12, marginBottom: 8 },
   commentMeta: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 5 },
-  commentAuthor: { color: palette.text, fontWeight: "900", fontSize: 12 },
+  commentAuthor: { color: palette.text, fontWeight: "700", fontSize: 12 },
   commentDate: { color: palette.textMuted, fontSize: 11, marginStart: "auto" },
   commentBody: { color: palette.text, fontSize: 13, lineHeight: 20, textAlign: "right" },
   replyBanner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8, backgroundColor: palette.primaryTintBg },
   replyBannerText: { color: palette.text, fontSize: 12, flex: 1, textAlign: "right" },
-  replyCancel: { color: palette.primary, fontWeight: "800", fontSize: 12 },
+  replyCancel: { color: palette.primary, fontWeight: "700", fontSize: 12 },
   commentError: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 10, padding: 9, marginBottom: 10, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.danger },
   commentErrorText: { color: palette.danger, fontSize: 12, flex: 1, textAlign: "right" },
-  commentRetry: { color: palette.danger, fontWeight: "800", fontSize: 12 },
+  commentRetry: { color: palette.danger, fontWeight: "700", fontSize: 12 },
   commentActions: { flexDirection: "row", gap: 14, marginTop: 9, justifyContent: "flex-start" },
   commentAction: { flexDirection: "row", alignItems: "center", gap: 4 },
   commentActionText: { color: palette.primary, fontWeight: "700", fontSize: 11 },
@@ -1526,7 +1526,7 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingVertical: 4,
     marginBottom: 8
   },
-  typeBadgeText: { fontSize: 11, fontWeight: "900", color: palette.primaryText },
+  typeBadgeText: { fontSize: 11, fontWeight: "700", color: palette.primaryText },
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   favBtnDetail: {
     width: 38, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center",
@@ -1540,7 +1540,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: 14, paddingHorizontal: 10, paddingVertical: 8
   },
   factLabel: { fontSize: 11, color: palette.textMuted, fontWeight: "700" },
-  factValue: { fontSize: 13, color: palette.text, fontWeight: "900", marginTop: 2 },
+  factValue: { fontSize: 13, color: palette.text, fontWeight: "700", marginTop: 2 },
   locationText: { fontSize: 14, color: palette.text, fontWeight: "700", marginBottom: 4 },
   soldBanner: {
     backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.success, borderRadius: 20, padding: 12, marginBottom: 12,
@@ -1564,8 +1564,8 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.surfaceElevated, borderRadius: 999,
     paddingHorizontal: 12, paddingVertical: 9
   },
-  moreBtnText: { fontSize: 12, fontWeight: "800", color: palette.text },
-  phLabel: { fontSize: 15, fontWeight: "900", color: palette.primaryText, marginBottom: 6 },
+  moreBtnText: { fontSize: 12, fontWeight: "700", color: palette.text },
+  phLabel: { fontSize: 15, fontWeight: "700", color: palette.primaryText, marginBottom: 6 },
   phTitle: {
     fontSize: 18, fontWeight: "900", color: palette.text, textAlign: "center",
     paddingHorizontal: 24, marginBottom: 6

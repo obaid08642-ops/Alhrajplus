@@ -1,11 +1,11 @@
 // AIAssistantScreen — mirrors web /app/frontend/src/components/AIAssistantWidget.js (as full screen)
 import { useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
-import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Modal, ScrollView } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Pressable, FlatList, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Modal, ScrollView } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Send, Bot, Sparkles, RotateCcw, History, Trash2, X } from "lucide-react-native";
 import api from "../api";
-import { colors, radius } from "../theme";
+import { colors, radius, state as stateTokens } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 
@@ -35,7 +35,8 @@ async function getSessionId() {
   return sid&&sid.length<=160&&/^[A-Za-z0-9._~-]{1,128}$/.test(sid.trim())?sid.trim():null;
 }
 const SUGGESTION_KEYS = Object.freeze(["كيف أنشر إعلاناً جديداً؟", "ما متوسط سعر سيارة كامري 2020؟", "هل البيع آمن؟ نصائح للحماية من الاحتيال"]); // i18n-data: keys passed through t() at use site
-export default function AIAssistantScreen() { 
+export default function AIAssistantScreen(props) {
+  const navigation=asObj(safeGet(asObj(props),"navigation"));
   const t=safeT(useI18n());
   const themeCtx=asObj(useThemeMode());
   const palette=asObj(safeGet(themeCtx,"palette"))||{};
@@ -68,6 +69,18 @@ export default function AIAssistantScreen() {
   const unreachableText=t("تعذر الوصول للمساعد");
   const onInputChange=(v)=>setInput(str(v,2000));
   const closeHistory=()=>setHistoryOpen(false);
+  // Human escalation, mirroring the web widget's /support link:
+  // opens the support-ticket form prefilled with the recent
+  // transcript so the user reviews/edits and sends it themselves
+  // (never a silently-created ticket).
+  const escalateToHuman=()=>{
+    const transcript=messages.slice(-10)
+      .map((m)=>`${m.role==="user"?t("أنت"):t("المساعد الذكي")}: ${str(m.text,400)}`)
+      .join("\n").slice(0,1800);
+    safeNav(navigation,"Support",transcript?{
+      prefillSubject:t("الدعم البشري"),prefillMessage:transcript,
+    }:undefined);
+  };
   const loadServerHistory=async()=>{
     if(historyRef.current)return[];
     historyRef.current=true;
@@ -183,6 +196,9 @@ export default function AIAssistantScreen() {
                         <Text accessibilityRole="header" style={styles.headerTitle}>{titleText}</Text>
                         <Text style={styles.headerSub}>{t("اسألني عن أي شيء في شاري")}</Text>
                     </View>
+                    <Pressable accessibilityRole="button" onPress={escalateToHuman} style={({ pressed }) => [styles.supportBtn, pressed && { opacity: stateTokens.pressedOpacity }]} testID="ai-support-link" accessibilityLabel={t("الدعم البشري")}>
+                            <Text style={styles.supportBtnText}>{t("الدعم البشري")}</Text>
+                        </Pressable>
                     <TouchableOpacity accessibilityRole="button" onPress={openHistory} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={historyTitleText}>
                             <History size={14} color={palette.onMedia} />
                         </TouchableOpacity>
@@ -304,6 +320,18 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     fontSize: 11,
     marginTop: 1
   },
+  supportBtn: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: palette.mediaOverlay
+  },
+  supportBtnText: {
+    color: palette.onMedia,
+    fontWeight: "700",
+    fontSize: 13
+  },
   resetBtn: {
     width: 44,
     height: 44,
@@ -384,13 +412,13 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   historyTitle: { fontSize: 16, fontWeight: "900" },
   historyRow: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: palette.border },
-  historyRole: { fontSize: 11, fontWeight: "900", marginBottom: 2 },
+  historyRole: { fontSize: 11, fontWeight: "700", marginBottom: 2 },
   historyText: { fontSize: 13, lineHeight: 19 },
   historyDelete: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7,
     borderWidth: 1, borderColor: palette.danger, borderRadius: 14, paddingVertical: 12, marginTop: 14
   },
-  historyDeleteText: { color: palette.danger, fontWeight: "900", fontSize: 13 },
+  historyDeleteText: { color: palette.danger, fontWeight: "700", fontSize: 13 },
   sendBtn: {
     width: 44,
     height: 44,

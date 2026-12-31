@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { RefreshCw } from "lucide-react";
+import { Icon } from "../../components/ui";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
 function Metric({ label, value, suffix }) {
     return (
         <div className="p-3 rounded-2xl bg-[var(--surface)] border border-[var(--border)]">
             <div className="text-[11px] text-[var(--text-muted)] font-arabic-body">{label}</div>
-            <div className="font-black text-lg text-[var(--text)] font-latin">{value ?? "—"}{suffix ? <span className="text-xs text-[var(--text-muted)]"> {suffix}</span> : null}</div>
+            <div className="font-bold text-lg text-[var(--text)] font-latin">{value ?? "—"}{suffix ? <span className="text-xs text-[var(--text-muted)]"> {suffix}</span> : null}</div>
         </div>
     );
 }
@@ -50,7 +50,7 @@ export default function InsightsPanel({ country = "ALL" }) {
         <div className="space-y-6" data-testid="admin-insights-panel">
             <div className="flex items-center justify-between">
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("تقارير السوق")}</h2>
-                <button type="button" onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button>
+                <button type="button" onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><Icon name="refresh" className="w-4 h-4" /></button>
             </div>
             {error && <AdminLoadError message={error} onRetry={load} testId="insights-load-error" />}
 

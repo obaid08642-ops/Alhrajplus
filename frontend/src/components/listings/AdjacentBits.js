@@ -85,7 +85,7 @@ export { ModeBadge } from "@/components/listings/ModeBadge";
 function Block({ icon, title, children }) {
     return (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
-            <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)] mb-2">
+            <h3 className="flex items-center gap-2 font-bold text-sm text-[var(--text)] mb-2">
                 {icon} {title}
             </h3>
             {children}
@@ -148,7 +148,7 @@ export function AdjacentDetailBlocks({ listing }) {
                         </div>
                     </dl>
                     <Link to="/adjacent?tab=barter"
-                        className="inline-block mt-2 text-sm font-black text-[var(--primary-text)]">
+                        className="inline-block mt-2 text-sm font-bold text-[var(--primary-text)]">
                         {tr("تصفح إعلانات المقايضة والمطابقات")}
                     </Link>
                 </Block>
@@ -638,11 +638,11 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic"
             data-testid="auction-room">
             <div className="flex flex-wrap items-center gap-2 mb-2">
-                <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)]">
+                <h3 className="flex items-center gap-2 font-bold text-sm text-[var(--text)]">
                     <Radio className={`w-4 h-4 ${live ? "text-[var(--danger)]" : "text-[var(--text-muted)]"}`} />
                     {tr("غرفة المزاد المباشرة")}
                 </h3>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-black ${live ? "bg-[var(--danger)] text-[var(--on-danger)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${live ? "bg-[var(--danger)] text-[var(--on-danger)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                     {live ? tr("مباشر الآن") : tr("لا جلسة مباشرة")}
                 </span>
                 <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]">
@@ -699,13 +699,13 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                     {!live ? (
                         <button type="button" disabled={busy}
                             onClick={() => act({ action: "start" })}
-                            className="rounded-xl bg-[var(--danger)] text-[var(--on-danger)] px-4 py-2.5 font-black text-sm min-h-12">
+                            className="rounded-xl bg-[var(--danger)] text-[var(--on-danger)] px-4 py-2.5 font-bold text-sm min-h-12">
                             {tr("بدء الجلسة المباشرة")}
                         </button>
                     ) : (
                         <button type="button" disabled={busy}
                             onClick={() => act({ action: "end" })}
-                            className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-black text-sm text-[var(--text)] min-h-12">
+                            className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-bold text-sm text-[var(--text)] min-h-12">
                             {tr("إنهاء الجلسة")}
                         </button>
                     )}
@@ -720,7 +720,7 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                                           safeText(pinned, 500) });
                             }
                         }}
-                        className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-black text-sm text-[var(--text)] min-h-12">
+                        className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-bold text-sm text-[var(--text)] min-h-12">
                         {tr("تثبيت رسالة")}
                     </button>
                     <button type="button" disabled={busy}
@@ -728,7 +728,7 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                             action: "slow_mode",
                             slow_mode_seconds:
                                 room.slow_mode_seconds ? 0 : 30 })}
-                        className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-black text-sm text-[var(--text)] min-h-12">
+                        className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-bold text-sm text-[var(--text)] min-h-12">
                         {room.slow_mode_seconds
                             ? tr("إيقاف الوضع البطيء")
                             : tr("تفعيل الوضع البطيء")}

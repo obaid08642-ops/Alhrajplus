@@ -14,6 +14,18 @@ module.exports = {
                 latin: ['-apple-system','BlinkMacSystemFont','system-ui','"Segoe UI"','Roboto','"Helvetica Neue"','Arial','"Noto Sans Arabic"','sans-serif'],
             },
             fontSize: {
+                // Identity scale rebound (2026-12-31): Tailwind's default
+                // xs/sm/base/lg/xl/2xl (12/14/16/18/20/24) now resolve to
+                // the brief scale 11/13/15/19/19/24, so the ~2.2k existing
+                // text-xs/sm/base call sites render on-token instead of
+                // 1px over it. 3xl+ stay display sizes (counted by the
+                // design ratchet as the remaining off-scale text).
+                xs: ['11px', { lineHeight: '1.4' }],
+                sm: ['13px', { lineHeight: '1.45' }],
+                base: ['15px', { lineHeight: '1.55' }],
+                lg: ['19px', { lineHeight: '1.35' }],
+                xl: ['19px', { lineHeight: '1.35' }],
+                '2xl': ['24px', { lineHeight: '1.3' }],
                 h1: ['24px', { lineHeight: '1.3', fontWeight: '700' }],
                 h2: ['19px', { lineHeight: '1.35', fontWeight: '700' }],
                 body: ['15px', { lineHeight: '1.55' }],
@@ -23,9 +35,18 @@ module.exports = {
                 min: ['11px', { lineHeight: '1.4' }],
             },
             borderRadius: {
+                // Identity radius set {12,16,20,22,24,28,32,999} rebound
+                // (2026-12-31): bare rounded was 4px and md 18px (both
+                // off-token); xl/2xl/3xl step up to the card/sheet radii
+                // the surfaces already use via rounded-[20px]/sheet.
+                DEFAULT: '12px',
+                sm: '12px',
+                md: '16px',
                 lg: 'var(--radius)',
-                md: 'calc(var(--radius) - 2px)',
-                sm: 'calc(var(--radius) - 4px)',
+                xl: '16px',
+                '2xl': '20px',
+                '3xl': '28px',
+                full: '999px',
                 card: '20px',
                 category: '22px',
                 sheet: '28px',

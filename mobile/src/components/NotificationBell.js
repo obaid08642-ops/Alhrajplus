@@ -106,5 +106,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         alignItems: "center", justifyContent: "center",
         borderWidth: 2, borderColor: palette.bg,
     },
-    badgeText: { color: palette.onMedia, fontSize: 11, fontWeight: "900" },
+    badgeText: { color: palette.onMedia, fontSize: 11, fontWeight: "700" },
 });

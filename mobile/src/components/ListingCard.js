@@ -134,7 +134,7 @@ export function SellerTypeBadgeMobile(props) {
   const Icon = trader ? Store : User;
   return <View testID={`seller-type-${sellerType}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trader ? palette.primaryTintBg : palette.surfaceElevated, borderWidth: 1, borderColor: trader ? palette.primaryTint : palette.border, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
             <Icon size={12} color={trader ? palette.warning : palette.textMuted} />
-            <Text style={{ color: trader ? palette.warning : palette.textMuted, fontSize: 11, fontWeight: "900" }}>{trader ? t("تاجر") : t("فرد")}</Text>
+            <Text style={{ color: trader ? palette.warning : palette.textMuted, fontSize: 11, fontWeight: "700" }}>{trader ? t("تاجر") : t("فرد")}</Text>
         </View>;
 }
 function ListingCard(props) {
@@ -257,7 +257,7 @@ function ListingCard(props) {
                 <ModeBadgeMobile listing={listing} />
                 <PossessionBadgeMobile listing={listing} />
                     {facts.length > 0 ? <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text> : null}
-                    {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 9, minHeight: 22, justifyContent: "center", paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
+                    {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 9, minHeight: 22, justifyContent: "center", paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "700" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
                     <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
                     <GiveawayBadgeMobile listing={listing} /><CardStatsLineMobile listing={listing} /><DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
                     <ConfirmedAvailableBadgeMobile listing={listing} compact />
@@ -310,7 +310,7 @@ function ListingCard(props) {
                 <PriceDisplay listing={listing} />
                 <HighlightedText text={title} query={highlightQuery} style={styles.title} />
                 {trustTier && <TrustMeaningMobile trust={listing.seller_trust} compact />}
-                {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 9, minHeight: 22, justifyContent: "center", paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
+                {featuredState(listing).featured && <View testID={`featured-badge-${listing.id}`} style={{ alignSelf: "flex-start", backgroundColor: palette.brandBlack, borderRadius: 999, paddingHorizontal: 9, minHeight: 22, justifyContent: "center", paddingVertical: 2, marginBottom: 3 }}><Text style={{ color: palette.onMedia, fontSize: 11, fontWeight: "700" }}>{featuredState(listing).until ? fill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
                     <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
                 <GiveawayBadgeMobile listing={listing} /><CardStatsLineMobile listing={listing} /><DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
                 <ConfirmedAvailableBadgeMobile listing={listing} compact />
@@ -320,7 +320,7 @@ function ListingCard(props) {
                     <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
                     {trustTier && <View testID={`trust-badge-${trustTier}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trustTier === "trusted" ? palette.success : palette.primary, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
                         <BadgeCheck size={10} color={palette.onMedia} />
-                        <Text style={{ color: trustTier === "trusted" ? palette.onSuccess : palette.onPrimary, fontSize: 11, fontWeight: "900" }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[trustTier])}</Text>
+                        <Text style={{ color: trustTier === "trusted" ? palette.onSuccess : palette.onPrimary, fontSize: 11, fontWeight: "700" }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[trustTier])}</Text>
                     </View>}
                     <SellerTypeBadgeMobile sellerType={listing.seller_type} />
                 </View>

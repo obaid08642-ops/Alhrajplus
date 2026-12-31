@@ -84,7 +84,7 @@ export function TrustDetailBlocks({ listing }) {
         <div className="space-y-3">
             {possession && (
                 <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
-                    <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)] mb-2">
+                    <h3 className="flex items-center gap-2 font-bold text-sm text-[var(--text)] mb-2">
                         <Camera className="w-4 h-4 text-[var(--success)]" />
                         {tr("صورة حيازة حديثة بتحدي رمز")}
                     </h3>
@@ -104,7 +104,7 @@ export function TrustDetailBlocks({ listing }) {
             )}
             {minOffer && (
                 <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
-                    <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)] mb-2">
+                    <h3 className="flex items-center gap-2 font-bold text-sm text-[var(--text)] mb-2">
                         <Handshake className="w-4 h-4 text-[var(--primary-text)]" />
                         {tr("الحد الأدنى للعروض")}
                     </h3>
@@ -119,7 +119,7 @@ export function TrustDetailBlocks({ listing }) {
             )}
             {verification && (
                 <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
-                    <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)] mb-2">
+                    <h3 className="flex items-center gap-2 font-bold text-sm text-[var(--text)] mb-2">
                         <ShieldCheck className="w-4 h-4 text-[var(--primary-text)]" />
                         {tr("مستويات توثيق البائع")}
                     </h3>

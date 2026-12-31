@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import {
-    View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
+    View, Text, TextInput, TouchableOpacity, Pressable, ScrollView, StyleSheet,
     Share, Image,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
@@ -16,7 +16,7 @@ import api, { formatApiError } from "../api";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
-import { theme } from "../theme";
+import { theme, state as stateTokens } from "../theme";
 import { uploadSignedUri } from "../signedUpload";
 import {
     isBiometricAvailable, isBiometricEnabled, enableBiometric, disableBiometric,
@@ -79,6 +79,11 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
     const [deleteCode, setDeleteCode] = useState("");
     const [deleteAwaiting, setDeleteAwaiting] = useState("");
     const [mfaEnabled, setMfaEnabled] = useState(false);
+    // Unlink re-auth (server: 403 reauth_required + methods).
+    const [reauth, setReauth] = useState(null);
+    const [reauthPw, setReauthPw] = useState("");
+    const [reauthCode, setReauthCode] = useState("");
+    const [reauthMfa, setReauthMfa] = useState("");
     // P3 web parity: blocked-users list (GET /blocks, DELETE
     // /blocks/{id}) — same contract as the web privacy panel.
     const [blocked, setBlocked] = useState(null);
@@ -294,6 +299,22 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
         setBioEnabled(false);
     }, t("أرسلنا رابط تغيير كلمة المرور إلى بريدك."));
 
+    const reauthOf = (e) => {
+        const data = e?.response?.data;
+        if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+        const code = typeof (data.code || data.detail) === "string"
+            ? (data.code || data.detail) : "";
+        if (code !== "reauth_required" && code !== "reauth_failed") return null;
+        const methods = Array.isArray(data.methods)
+            ? data.methods.filter((m) => ["current_password", "otp_code", "mfa_code"].includes(m))
+            : [];
+        return {
+            methods,
+            channel: ["email", "telegram"].includes(data.channel) ? data.channel : "",
+            destinationMasked: typeof data.destination_masked === "string"
+                ? data.destination_masked.slice(0, 120) : "",
+        };
+    };
     const unlink = (identity) => {
         if (!identities || identities.length <= 1) {
             setError(t("لا يمكن فك آخر طريقة دخول لحسابك."));
@@ -306,14 +327,67 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                 { text: t("إلغاء"), style: "cancel" },
                 {
                     text: t("فك الارتباط"), style: "destructive",
-                    onPress: () => run("unlink", async () => {
-                        await api.post("/auth/me/unlink-identity", { identity_id: identity.id });
-                        await loadIdentities();
-                        await auth.refresh();
-                    }, t("تم فك طريقة الدخول.")),
+                    onPress: async () => {
+                        if (busy) return;
+                        setBusy("unlink"); setError(""); setNotice("");
+                        try {
+                            await api.post("/auth/me/unlink-identity",
+                                { identity_id: identity.id });
+                            await loadIdentities();
+                            await auth.refresh();
+                            if (aliveRef.current) setNotice(t("تم فك طريقة الدخول."));
+                        } catch (e) {
+                            const gate = reauthOf(e);
+                            if (gate && gate.methods.length) {
+                                setReauthPw(""); setReauthCode(""); setReauthMfa("");
+                                setReauth({ identityId: identity.id, ...gate });
+                            } else if (aliveRef.current) {
+                                // Includes reauth_no_method (social-only).
+                                setError(formatApiError(e));
+                            }
+                        } finally {
+                            if (aliveRef.current) setBusy("");
+                        }
+                    },
                 },
             ],
         );
+    };
+    const sendReauthCode = () => run("reauth-code", async () => {
+        const otpRow = (identities || []).find((i) => reauth?.channel === "telegram"
+            ? i.provider === "telegram_otp" : i.provider === "email_otp");
+        const identifier = otpRow?.provider_subject || otpRow?.email || user.email;
+        if (!identifier) throw new Error("reauth_no_method");
+        await api.post("/auth/otp/request", {
+            channel: reauth?.channel || "email",
+            identifier, purpose: "verify_contact",
+        });
+    }, t("أرسلنا رمز إعادة التأكيد. أدخله ثم أكّد الحذف."));
+    const submitReauth = async () => {
+        if (busy || !reauth) return;
+        const body = { identity_id: reauth.identityId };
+        if (reauthPw) body.current_password = reauthPw;
+        if (reauthCode.trim()) body.code = reauthCode.trim();
+        if (reauthMfa.trim()) body.mfa_code = reauthMfa.trim();
+        if (!body.current_password && !body.code && !body.mfa_code) {
+            setError(t("يلزم تأكيد هويتك قبل هذا الإجراء.")); return;
+        }
+        setBusy("reauth"); setError(""); setNotice("");
+        try {
+            await api.post("/auth/me/unlink-identity", body);
+            setReauth(null); setReauthPw(""); setReauthCode(""); setReauthMfa("");
+            await loadIdentities();
+            await auth.refresh();
+            if (aliveRef.current) setNotice(t("تم فك طريقة الدخول."));
+        } catch (e) {
+            const gate = reauthOf(e);
+            if (gate && gate.methods.length) {
+                setReauth((prev) => prev ? { ...prev, ...gate } : prev);
+            }
+            if (aliveRef.current) setError(formatApiError(e));
+        } finally {
+            if (aliveRef.current) setBusy("");
+        }
     };
 
     const toggleBiometric = () => {
@@ -616,6 +690,60 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                 {identities !== null && identities.length <= 1 ? (
                     <Text style={styles.body}>{t("هذه طريقتك الوحيدة للدخول؛ اربط طريقة أخرى قبل فكها.")}</Text>
                 ) : null}
+                {reauth ? (
+                    <View testID="unlink-reauth-panel">
+                        <Text style={styles.body}>{t("يلزم تأكيد هويتك قبل هذا الإجراء.")}</Text>
+                        {reauth.methods.includes("current_password") ? (
+                            <TextInput value={reauthPw}
+                                onChangeText={(v) => setReauthPw(v.slice(0, PASSWORD_MAX))}
+                                maxLength={PASSWORD_MAX} secureTextEntry style={styles.input}
+                                autoComplete="current-password" autoCapitalize="none"
+                                accessibilityLabel={t("كلمة المرور الحالية")}
+                                placeholder={t("كلمة المرور الحالية")}
+                                testID="unlink-reauth-password" />
+                        ) : null}
+                        {reauth.methods.includes("otp_code") ? (
+                            <>
+                                <TextInput value={reauthCode}
+                                    onChangeText={(v) => setReauthCode(v.replace(/\D/g, "").slice(0, 12))}
+                                    maxLength={12} keyboardType="number-pad" style={styles.input}
+                                    autoComplete="one-time-code" textContentType="oneTimeCode"
+                                    accessibilityLabel={t("رمز التأكيد")}
+                                    placeholder={t("رمز التأكيد")}
+                                    testID="unlink-reauth-code" />
+                                <Pressable style={({ pressed }) => [styles.ghostBtn, pressed && { opacity: stateTokens.pressedOpacity }]} onPress={sendReauthCode}
+                                    disabled={!!busy} testID="unlink-reauth-send-code"
+                                    accessibilityRole="button"
+                                    accessibilityLabel={t("إرسال رمز إعادة التأكيد")}>
+                                    <Text style={styles.ghostText}>
+                                        {t("إرسال رمز إعادة التأكيد")}
+                                        {reauth.destinationMasked ? ` (${reauth.destinationMasked})` : ""}
+                                    </Text>
+                                </Pressable>
+                            </>
+                        ) : null}
+                        {reauth.methods.includes("mfa_code") ? (
+                            <TextInput value={reauthMfa}
+                                onChangeText={(v) => setReauthMfa(v.slice(0, 32))}
+                                maxLength={32} style={styles.input}
+                                autoComplete="one-time-code" autoCapitalize="none"
+                                accessibilityLabel={t("رمز التحقق بخطوتين")}
+                                placeholder={t("رمز التحقق بخطوتين")}
+                                testID="unlink-reauth-mfa" />
+                        ) : null}
+                        <Pressable style={({ pressed }) => [styles.btn, pressed && { opacity: stateTokens.pressedOpacity }]} onPress={submitReauth}
+                            disabled={!!busy} testID="unlink-reauth-submit"
+                            accessibilityRole="button" accessibilityLabel={t("تأكيد")}>
+                            <Text style={styles.btnText}>{busy === "reauth" ? "..." : t("تأكيد")}</Text>
+                        </Pressable>
+                        <Pressable style={({ pressed }) => [styles.ghostBtn, pressed && { opacity: stateTokens.pressedOpacity }]} disabled={!!busy}
+                            testID="unlink-reauth-cancel" accessibilityRole="button"
+                            accessibilityLabel={t("إلغاء")}
+                            onPress={() => { setReauth(null); setReauthPw(""); setReauthCode(""); setReauthMfa(""); }}>
+                            <Text style={styles.ghostText}>{t("إلغاء")}</Text>
+                        </Pressable>
+                    </View>
+                ) : null}
             </Section>
 
             <Section title={t("الدخول بالبصمة")}>
@@ -801,7 +929,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         backgroundColor: palette.surface, borderRadius: theme.radius.xl,
         borderWidth: 1, borderColor: palette.border, padding: 16, marginBottom: 14,
     },
-    sectionTitle: { fontSize: 15, fontWeight: "900", color: palette.text, marginBottom: 10 },
+    sectionTitle: { fontSize: 15, fontWeight: "700", color: palette.text, marginBottom: 10 },
     body: { fontSize: 13, color: palette.textMuted, marginBottom: 10, lineHeight: 20 },
     notice: {
         backgroundColor: palette.successBg, color: palette.success, padding: 10,
@@ -821,17 +949,17 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         backgroundColor: palette.primary, paddingVertical: 13,
         borderRadius: theme.radius.md, alignItems: "center", marginBottom: 8,
     },
-    btnText: { color: palette.primaryFg, fontWeight: "900", fontSize: 14 },
+    btnText: { color: palette.primaryFg, fontWeight: "700", fontSize: 14 },
     ghostBtn: {
         borderWidth: 1, borderColor: palette.border, paddingVertical: 12,
         borderRadius: theme.radius.md, alignItems: "center", marginBottom: 8,
     },
-    ghostText: { color: palette.primary, fontWeight: "800", fontSize: 14 },
+    ghostText: { color: palette.primary, fontWeight: "700", fontSize: 14 },
     dangerBtn: {
         backgroundColor: palette.danger, paddingVertical: 13,
         borderRadius: theme.radius.md, alignItems: "center",
     },
-    dangerText: { color: palette.danger, fontWeight: "800", fontSize: 13 },
+    dangerText: { color: palette.danger, fontWeight: "700", fontSize: 13 },
     disabledText: { opacity: 0.4 },
     row: {
         flexDirection: "row", justifyContent: "space-between",

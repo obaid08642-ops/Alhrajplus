@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, Eye, EyeOff, Flag, HelpCircle, Send, Trash2 } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -212,7 +212,7 @@ export default function PublicReplies({ listing }) {
             className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
             <div className="flex items-center justify-between mb-4">
                 <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2">
-                    <HelpCircle className="w-4 h-4 text-[var(--accent)]" /> {tr("أسئلة وأجوبة")}
+                    <Icon name="help" className="w-4 h-4 text-[var(--accent)]" /> {tr("أسئلة وأجوبة")}
                 </h2>
                 <span className="text-xs text-[var(--text-muted)] font-latin">{total}</span>
             </div>
@@ -225,7 +225,7 @@ export default function PublicReplies({ listing }) {
                         className="flex-1 min-w-0 min-h-[48px] bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                     <button type="submit" data-testid="listing-question-submit" disabled={busy || !questionText.trim()}
                         className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 min-h-[48px] font-arabic font-bold text-xs disabled:opacity-50 inline-flex items-center gap-1">
-                        <Send className="w-3.5 h-3.5" /> {busy ? tr("جارٍ النشر...") : tr("إرسال السؤال")}
+                        <Icon name="send" className="w-3.5 h-3.5" /> {busy ? tr("جارٍ النشر...") : tr("إرسال السؤال")}
                     </button>
                 </form>
             ) : (
@@ -251,7 +251,7 @@ export default function PublicReplies({ listing }) {
                             className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${focusQuestion === q.id ? "ring-2 ring-[var(--primary)]" : ""}`}>
                             <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] font-arabic">
                                 <span className="font-bold text-[var(--text)]">{q.author?.name || tr("مستخدم")}</span>
-                                {q.author?.verified && <CheckCircle2 className="w-3.5 h-3.5 text-[var(--primary-text)]" />}
+                                {q.author?.verified && <Icon name="checkCircle" className="w-3.5 h-3.5 text-[var(--primary-text)]" />}
                                 {q.status === "pending" && <span className="rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 font-bold">{tr("بانتظار المراجعة")}</span>}
                                 {q.status === "hidden" && <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 font-bold">{tr("سؤال مخفي")}</span>}
                             </div>
@@ -288,22 +288,22 @@ export default function PublicReplies({ listing }) {
                             {user && (
                                 <div className="mt-2 flex flex-wrap gap-3">
                                     {isSeller && q.status === "approved" && (
-                                        <button type="button" onClick={() => hide(q)} className={actionBtn}><EyeOff className="w-3.5 h-3.5" /> {tr("إخفاء السؤال")}</button>
+                                        <button type="button" onClick={() => hide(q)} className={actionBtn}><Icon name="eyeOff" className="w-3.5 h-3.5" /> {tr("إخفاء السؤال")}</button>
                                     )}
                                     {isSeller && q.status === "hidden" && (
-                                        <button type="button" onClick={() => unhide(q)} className={actionBtn}><Eye className="w-3.5 h-3.5" /> {tr("إظهار السؤال")}</button>
+                                        <button type="button" onClick={() => unhide(q)} className={actionBtn}><Icon name="eye" className="w-3.5 h-3.5" /> {tr("إظهار السؤال")}</button>
                                     )}
                                     {isSeller && q.answer?.text && (
-                                        <button type="button" onClick={() => removeAnswer(q)} className={`${actionBtn} hover:text-[var(--danger)]`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف")}</button>
+                                        <button type="button" onClick={() => removeAnswer(q)} className={`${actionBtn} hover:text-[var(--danger)]`}><Icon name="trash" className="w-3.5 h-3.5" /> {tr("حذف")}</button>
                                     )}
                                     {safeId(user.id) === q.asker_id && (
-                                        <button type="button" onClick={() => remove(q)} className={`${actionBtn} hover:text-[var(--danger)]`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف السؤال")}</button>
+                                        <button type="button" onClick={() => remove(q)} className={`${actionBtn} hover:text-[var(--danger)]`}><Icon name="trash" className="w-3.5 h-3.5" /> {tr("حذف السؤال")}</button>
                                     )}
                                     {safeId(user.id) !== q.asker_id && q.status === "approved" && (
-                                        <button type="button" onClick={() => report(q, "question")} className={actionBtn}><Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن السؤال")}</button>
+                                        <button type="button" onClick={() => report(q, "question")} className={actionBtn}><Icon name="flag" className="w-3.5 h-3.5" /> {tr("الإبلاغ عن السؤال")}</button>
                                     )}
                                     {!isSeller && q.answer?.status === "approved" && (
-                                        <button type="button" onClick={() => report(q, "answer")} className={actionBtn}><Flag className="w-3.5 h-3.5" /> {tr("إبلاغ")}</button>
+                                        <button type="button" onClick={() => report(q, "answer")} className={actionBtn}><Icon name="flag" className="w-3.5 h-3.5" /> {tr("إبلاغ")}</button>
                                     )}
                                     {isStaff && q.status === "pending" && (
                                         <>
@@ -312,10 +312,10 @@ export default function PublicReplies({ listing }) {
                                         </>
                                     )}
                                     {isStaff && q.status === "approved" && (
-                                        <button type="button" onClick={() => moderate(q, "hide")} className={actionBtn}><EyeOff className="w-3.5 h-3.5" /> {tr("إخفاء")}</button>
+                                        <button type="button" onClick={() => moderate(q, "hide")} className={actionBtn}><Icon name="eyeOff" className="w-3.5 h-3.5" /> {tr("إخفاء")}</button>
                                     )}
                                     {isStaff && q.status === "hidden" && (
-                                        <button type="button" onClick={() => moderate(q, "unhide")} className={actionBtn}><Eye className="w-3.5 h-3.5" /> {tr("إظهار")}</button>
+                                        <button type="button" onClick={() => moderate(q, "unhide")} className={actionBtn}><Icon name="eye" className="w-3.5 h-3.5" /> {tr("إظهار")}</button>
                                     )}
                                 </div>
                             )}

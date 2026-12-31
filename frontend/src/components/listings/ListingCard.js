@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Heart, MapPin, TrendingUp, Star, Camera, Sparkles, Scale } from "lucide-react";
+import { Icon } from "../../components/ui";
 import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -97,7 +97,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
             setFav(false);
             return undefined;
         }
-        checkFavoriteBatched(listing.id).then((value) => {
+        checkFavoriteBatched(listing.id, user.id).then((value) => {
             if (!cancelled) setFav(Boolean(value));
         }).catch(() => { if (!cancelled) setFav(false); });
         return () => { cancelled = true; };
@@ -120,7 +120,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
             const { data } = await api.post(
                 `/favorites/${encodeURIComponent(listing.id)}/toggle`);
             setFav(Boolean(data?.favorited));
-            setFavoriteCached(listing.id, Boolean(data?.favorited));
+            setFavoriteCached(listing.id, Boolean(data?.favorited), user.id);
         } catch (_) {
             setFav(previous); // rollback
             toast.error(tr("تعذر تنفيذ الإجراء"));
@@ -160,7 +160,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
             : listing.status === "expired"
                     ? { text: tr("إعلان منتهٍ"), cls: "bg-[var(--secondary)]/95 text-[var(--secondary-fg)]" }
                 : listing.ai_badge === "good"
-                    ? { text: tr("صفقة"), cls: "bg-[var(--success)]/95 text-[var(--on-success)]", icon: <TrendingUp className="w-2.5 h-2.5" /> }
+                    ? { text: tr("صفقة"), cls: "bg-[var(--success)]/95 text-[var(--on-success)]", icon: <Icon name="trendingUp" className="w-2.5 h-2.5" /> }
                     : availabilityFresh
                         ? { text: tr("أكّد البائع التوفر"), cls: "bg-[var(--success)]/95 text-[var(--on-success)]", dot: true }
                                 : null;
@@ -178,26 +178,26 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 ) : (
                     <div data-testid={`text-cover-${listing.id}`} className="w-full h-full bg-[var(--category-bg)] flex flex-col items-center justify-center gap-1.5 p-4 text-center">
                         <span className="text-[var(--primary-text)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={34} /></span>
-                        {coverLabel && <span className="text-xs font-arabic font-black text-[var(--primary-text)]">{coverLabel}</span>}
+                        {coverLabel && <span className="text-xs font-arabic font-bold text-[var(--primary-text)]">{coverLabel}</span>}
                         <span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-2"><HighlightedText text={listing.title} query={highlightQuery} /></span>
                         {company && <span className="text-xs font-arabic-body text-[var(--text-muted)] line-clamp-1">{company}</span>}
                     </div>
                 )}
                 {imageCount > 1 && (
                     <span data-testid={`image-count-${listing.id}`} className="absolute bottom-2 start-2 bg-[var(--media-overlay)] text-[var(--on-media)] rounded-full px-1.5 py-0.5 text-xs font-bold font-latin flex items-center gap-1 backdrop-blur">
-                        <Camera className="w-2.5 h-2.5" /> {imageCount}
+                        <Icon name="camera" className="w-2.5 h-2.5" /> {imageCount}
                     </span>
                 )}
                 {showPriceAlert && <PriceAlertCardButton listing={listing} />}
                 {showHide && <HideListingButton listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />}
                 <button type="button" onClick={toggleCompare} data-testid={`compare-btn-${listing.id}`} aria-pressed={inCompare} aria-label={tr("أضف للمقارنة")} className={`absolute top-2 end-16 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center shadow-md backdrop-blur ${inCompare ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface)]/85 hover:bg-[var(--surface)] text-[var(--secondary)]"}`}>
-                    <Scale className="w-3.5 h-3.5" />
+                    <Icon name="scale" className="w-3.5 h-3.5" />
                 </button>
                 <button type="button" onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur">
-                    <Heart className={`w-5 h-5 ${fav ? "fill-[var(--notify)] text-[var(--notify)]" : "text-[var(--text-muted)]"}`} />
+                    <Icon name="heart" className={`w-5 h-5 ${fav ? "fill-[var(--notify)] text-[var(--notify)]" : "text-[var(--text-muted)]"}`} />
                 </button>
                 {badge && (
-                    <span data-testid={`card-badge-${listing.id}`} className={`absolute top-2 start-2 ${badge.cls} rounded-full px-2 py-0.5 text-xs font-black font-arabic flex items-center gap-1`}>
+                    <span data-testid={`card-badge-${listing.id}`} className={`absolute top-2 start-2 ${badge.cls} rounded-full px-2 py-0.5 text-xs font-bold font-arabic flex items-center gap-1`}>
                         {badge.dot && <span className="w-1.5 h-1.5 rounded-full bg-[var(--surface)] animate-pulse" />}
                         {badge.icon} {badge.text}
                     </span>
@@ -224,7 +224,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     {listing.seller_trust?.badge === true && <TrustMeaning trust={listing.seller_trust} compact />}
                     {featuredState(listing).featured && (
                         <span data-testid={`featured-badge-${listing.id}`} title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-black)] text-[var(--on-media)] px-2 py-0.5 text-[11px] font-arabic font-bold mb-0.5">
-                            <Sparkles className="w-3 h-3" />{featuredState(listing).until ? fill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}
+                            <Icon name="sparkles" className="w-3 h-3" />{featuredState(listing).until ? fill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}
                         </span>
                     )}
                     <ConditionBadgeRow block={listing.condition_block} countryCode={listing.country_code} />
@@ -238,7 +238,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                         </div>
                     )}
                     <div className="flex items-center justify-between gap-1 text-xs text-[var(--text-muted)] font-arabic-body">
-                        <span className="flex items-center gap-0.5 truncate"><MapPin className="w-3.5 h-3.5 shrink-0" /> {place}</span>
+                        <span className="flex items-center gap-0.5 truncate"><Icon name="pin" className="w-3.5 h-3.5 shrink-0" /> {place}</span>
                         <SellerTypeBadge sellerType={listing.seller_type} />
                         <span className="shrink-0">{timeAgo}</span>
                     </div>

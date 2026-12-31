@@ -170,10 +170,10 @@ export default function MyTrustDataPanelMobile() {
 const s = StyleSheet.create({
   card: { borderRadius: (Number.isFinite(safeGet(radius, "lg")) && safeGet(radius, "lg") > 0 ? safeGet(radius, "lg") : 20), padding: 16, marginHorizontal: 16, marginBottom: 14, gap: 8 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 15, fontWeight: "900" },
+  title: { fontSize: 15, fontWeight: "700" },
   body: { fontSize: 12, lineHeight: 20, marginTop: 4 },
   bold: { fontWeight: "900" },
   row: { borderWidth: 1, borderRadius: 14, padding: 10 },
-  rowTitle: { fontSize: 13, fontWeight: "900" },
+  rowTitle: { fontSize: 13, fontWeight: "700" },
   rowState: { fontSize: 11, fontWeight: "700" },
 });

@@ -169,7 +169,7 @@ const makeStyles = (palette) => StyleSheet.create({
         flexDirection: "row", alignItems: "center", gap: 6,
         borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5,
     },
-    badgeText: { fontSize: 11, fontWeight: "800" },
+    badgeText: { fontSize: 11, fontWeight: "700" },
     datesRow: {
         flexDirection: "row", justifyContent: "space-between", marginTop: 2,
     },
@@ -183,7 +183,7 @@ const makeStyles = (palette) => StyleSheet.create({
         fontSize: 11, color: palette.textMuted, textAlign: "center",
     },
     statValue: {
-        fontSize: 14, fontWeight: "900", color: palette.text, marginTop: 2,
+        fontSize: 14, fontWeight: "700", color: palette.text, marginTop: 2,
         textAlign: "center",
     },
 });

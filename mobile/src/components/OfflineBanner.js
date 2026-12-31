@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, Pressable } from "react-native";
+import { state as stateTokens } from "../theme";
 import { WifiOff, RefreshCw, AlertTriangle } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
 import {
   subscribeSync, flushSyncNow, listDeadSyncTasks,
   retryDeadSyncTask, discardDeadSyncTask,
+  listDeadChatMessages, retryDeadChatMessage, discardDeadChatMessage,
+  recoverSyncCorruption,
 } from "../syncWiring";
 import { useThemeMode } from "../ThemeContext";
 
@@ -25,11 +28,16 @@ export default function OfflineBanner() { const { palette } = useThemeMode(); co
   };
   const [snap, setSnap] = useState(null);
   const [dead, setDead] = useState([]);
+  const [deadChat, setDeadChat] = useState([]);
   useEffect(() => subscribeSync(setSnap), []);
+  const loadDead = () => {
+    listDeadSyncTasks().then(setDead).catch(() => setDead([]));
+    listDeadChatMessages().then(setDeadChat).catch(() => setDeadChat([]));
+  };
   useEffect(() => {
-    if (snap?.state === "dead_letter") {
-      listDeadSyncTasks().then(setDead).catch(() => setDead([]));
-    } else setDead([]);
+    if (snap?.state === "dead_letter") loadDead();
+    else { setDead([]); setDeadChat([]); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snap?.state, snap?.dead]);
 
   if (!snap || snap.state === "online") return null;
@@ -41,9 +49,11 @@ export default function OfflineBanner() { const { palette } = useThemeMode(); co
     pending: t("بانتظار المزامنة: {n} عنصر").replace("{n}", String(n)),
     dead_letter: t("تعذّر إرسال {n} عنصر — راجعه وأعد المحاولة أو احذفه").replace("{n}", String(snap.dead || 0)),
     storage_error: t("مساحة التخزين ممتلئة — لم يُحفظ آخر عنصر على الجهاز"),
+    storage_corrupt: t("وُجدت بيانات تالفة على الجهاز وحُجرت دون حذف — استردها لمتابعة المزامنة"),
   };
   const label = labels[snap.state] || labels.offline;
   const Icon = snap.state === "dead_letter" || snap.state === "storage_error"
+    || snap.state === "storage_corrupt"
     ? AlertTriangle : snap.state === "syncing" ? RefreshCw : WifiOff;
   return (
     <View testID="offline-banner" accessibilityRole="alert" accessibilityLabel={label}
@@ -53,21 +63,42 @@ export default function OfflineBanner() { const { palette } = useThemeMode(); co
       </View>
       <Text style={styles.text}>{label}</Text>
       {(snap.state === "pending" || snap.state === "weak") && (
-        <TouchableOpacity onPress={() => flushSyncNow().catch(() => {})}
-          accessibilityRole="button" accessibilityLabel={t("مزامنة الآن")} style={styles.btn}>
+        <Pressable onPress={() => flushSyncNow().catch(() => {})}
+          accessibilityRole="button" accessibilityLabel={t("مزامنة الآن")} style={({ pressed }) => [styles.btn, pressed && { opacity: stateTokens.pressedOpacity }]}>
           <Text style={styles.btnText}>{t("مزامنة الآن")}</Text>
-        </TouchableOpacity>
+        </Pressable>
+      )}
+      {snap.state === "storage_corrupt" && (
+        <Pressable onPress={() => recoverSyncCorruption().catch(() => {})}
+          accessibilityRole="button" accessibilityLabel={t("استرداد")} style={({ pressed }) => [styles.btn, pressed && { opacity: stateTokens.pressedOpacity }]}
+          testID="offline-banner-recover-corrupt">
+          <Text style={styles.btnText}>{t("استرداد")}</Text>
+        </Pressable>
       )}
       {snap.state === "dead_letter" && dead.slice(0, 2).map((task) => (
         <View key={task.id} style={styles.row}>
-          <TouchableOpacity onPress={() => retryDeadSyncTask(task.id).catch(() => {})}
-            accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} style={styles.btn}>
+          <Pressable onPress={() => retryDeadSyncTask(task.id).then(loadDead).catch(() => {})}
+            accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} style={({ pressed }) => [styles.btn, pressed && { opacity: stateTokens.pressedOpacity }]}>
             <Text style={styles.btnText}>{t("إعادة المحاولة")}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => discardDeadSyncTask(task.id).catch(() => {})}
-            accessibilityRole="button" accessibilityLabel={t("حذف")} style={styles.btn}>
+          </Pressable>
+          <Pressable onPress={() => discardDeadSyncTask(task.id).then(loadDead).catch(() => {})}
+            accessibilityRole="button" accessibilityLabel={t("حذف")} style={({ pressed }) => [styles.btn, pressed && { opacity: stateTokens.pressedOpacity }]}>
             <Text style={styles.btnText}>{t("حذف")}</Text>
-          </TouchableOpacity>
+          </Pressable>
+        </View>
+      ))}
+      {snap.state === "dead_letter" && deadChat.slice(0, 3).map((msg) => (
+        <View key={`${msg.key}:${msg.client_msg_id}`} style={styles.row}
+          testID="offline-banner-dead-chat">
+          <Text style={styles.deadText} numberOfLines={1}>{msg.text}</Text>
+          <Pressable onPress={() => retryDeadChatMessage(msg.key, msg.client_msg_id).then(loadDead).catch(() => {})}
+            accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} style={({ pressed }) => [styles.btn, pressed && { opacity: stateTokens.pressedOpacity }]}>
+            <Text style={styles.btnText}>{t("إعادة المحاولة")}</Text>
+          </Pressable>
+          <Pressable onPress={() => discardDeadChatMessage(msg.key, msg.client_msg_id).then(loadDead).catch(() => {})}
+            accessibilityRole="button" accessibilityLabel={t("حذف")} style={({ pressed }) => [styles.btn, pressed && { opacity: stateTokens.pressedOpacity }]}>
+            <Text style={styles.btnText}>{t("حذف")}</Text>
+          </Pressable>
         </View>
       ))}
     </View>
@@ -86,4 +117,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderRadius: 6, backgroundColor: palette.onMediaSoft,
   },
   btnText: { color: palette.onWarning, fontSize: 12, fontWeight: "700" },
+  deadText: { flex: 1, color: palette.onWarning, fontSize: 13, fontWeight: "600" },
 });

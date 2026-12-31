@@ -110,7 +110,7 @@ export default function FreeSectionPage() {
                 <input value={city} onChange={(e) => setCity(e.target.value)}
                     placeholder={tr("المدينة")} aria-label={tr("المدينة")}
                     className="min-h-12 px-3 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic-body text-sm" />
-                <Link to="/post" className="min-h-12 inline-flex items-center px-4 rounded-full bg-[var(--success)] text-[var(--on-success)] font-arabic font-black text-sm">
+                <Link to="/post" className="min-h-12 inline-flex items-center px-4 rounded-full bg-[var(--success)] text-[var(--on-success)] font-arabic font-bold text-sm">
                     {tr("اعرض شيئًا مجانًا")}
                 </Link>
             </div>
@@ -127,7 +127,7 @@ export default function FreeSectionPage() {
                                             data-testid={`claim-${item.id}`}
                                             onClick={() => user ? setPledgeFor(item.id)
                                                 : navigate(`/login?returnTo=${encodeURIComponent("/free")}`)}
-                                            className="mt-1 w-full min-h-12 rounded-2xl bg-[var(--success)] text-[var(--on-success)] font-arabic font-black text-sm">
+                                            className="mt-1 w-full min-h-12 rounded-2xl bg-[var(--success)] text-[var(--on-success)] font-arabic font-bold text-sm">
                                             {tr("اطلب هذا العطاء")}
                                         </button>
                                     )}
@@ -153,7 +153,7 @@ export default function FreeSectionPage() {
                                         <button type="button" disabled={busy}
                                             data-testid={`claim-accept-${c.id}`}
                                             onClick={() => decide(c, "accept")}
-                                            className="min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm disabled:opacity-50">{tr("قبول")}</button>
+                                            className="min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">{tr("قبول")}</button>
                                         <button type="button" disabled={busy}
                                             data-testid={`claim-decline-${c.id}`}
                                             onClick={() => decide(c, "decline")}

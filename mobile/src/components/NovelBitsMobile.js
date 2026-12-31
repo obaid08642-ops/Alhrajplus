@@ -340,7 +340,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderRadius: safeRadius.lg, padding: 10, gap: 6,
         backgroundColor: palette.surfaceElevated,
     },
-    title: { fontSize: 13, fontWeight: "900", color: palette.text },
+    title: { fontSize: 13, fontWeight: "700", color: palette.text },
     hint: { fontSize: 12, color: palette.textMuted, lineHeight: 17 },
     body: { fontSize: 12, color: palette.text, lineHeight: 17 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 6,
@@ -354,9 +354,9 @@ const makeStyles_s = (palette) => StyleSheet.create({
     btnPrimary: {
         backgroundColor: palette.primary, borderColor: palette.primary,
     },
-    btnText: { fontSize: 12, fontWeight: "800", color: palette.text },
+    btnText: { fontSize: 12, fontWeight: "700", color: palette.text },
     btnPrimaryText: {
-        fontSize: 12, fontWeight: "800", color: palette.primaryFg,
+        fontSize: 12, fontWeight: "700", color: palette.primaryFg,
     },
     input: {
         borderWidth: 1, borderColor: palette.border,
@@ -367,6 +367,6 @@ const makeStyles_s = (palette) => StyleSheet.create({
     numWrap: { flex: 1, gap: 4, minWidth: 90 },
     thumb: { width: 44, height: 44, borderRadius: 8 },
     dropLabel: {
-        fontSize: 12, fontWeight: "800", color: palette.primary,
+        fontSize: 12, fontWeight: "700", color: palette.primary,
     },
 });

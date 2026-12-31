@@ -134,7 +134,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     btn: { backgroundColor: palette.primary, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
     btnText: { color: palette.onMedia, fontWeight: "800" },
     folder: { borderWidth: 1, borderColor: palette.border, borderRadius: 14, padding: 12, marginTop: 10 },
-    folderName: { fontSize: 14, fontWeight: "800", color: palette.text },
+    folderName: { fontSize: 14, fontWeight: "700", color: palette.text },
     link: { color: palette.primary, fontWeight: "700", fontSize: 12 },
     danger: { color: palette.danger, fontWeight: "700", fontSize: 12 },
     itemRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },

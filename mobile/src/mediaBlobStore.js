@@ -38,12 +38,30 @@ export async function putMediaBlobFromUri(id, uri, meta = {}) {
   } catch (_) { return { ok: false, reason: "storage" }; }
 }
 export async function getMediaBlob(id) {
+  let raw = null;
   try {
-    const raw = await AsyncStorage.getItem(prefix + id);
+    raw = await AsyncStorage.getItem(prefix + id);
     const rec = raw ? JSON.parse(raw) : null;
-    if (!rec || typeof rec.uri !== "string") return null;
+    if (!rec || typeof rec.uri !== "string" || !rec.uri.startsWith("data:")) {
+      if (raw) await quarantineBlob(id, raw, "wrong_shape");
+      return null;
+    }
     return { uri: rec.uri, type: rec.type || "", name: rec.name || "" };
-  } catch (_) { return null; }
+  } catch (_) {
+    // Corrupt blob bytes are quarantined, not silently dropped: the
+    // executor dead-letters visibly and the evidence stays on device
+    // until logout purge (hp_media_blob_ prefix covers :corrupt).
+    if (raw) await quarantineBlob(id, raw, "unparseable");
+    return null;
+  }
+}
+async function quarantineBlob(id, raw, reason) {
+  try {
+    await AsyncStorage.setItem(`${prefix}${id}:corrupt`, JSON.stringify({
+      at: Date.now(), reason,
+      truncated: raw.length > 262144, raw: raw.slice(0, 262144),
+    }));
+  } catch (_) { /* quarantine best-effort; dead-letter stays visible */ }
 }
 export async function deleteMediaBlob(id) {
   try { await AsyncStorage.removeItem(prefix + id); return true; } catch (_) { return false; }

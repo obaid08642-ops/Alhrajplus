@@ -83,7 +83,9 @@
   },
   "resolutions": {
     "expo-constants": "~18.0.14",
-    "@babel/core": "7.29.7"
+    "@babel/core": "7.29.7",
+    "postcss": "8.5.23",
+    "react-native-worklets/semver": "7.8.6"
   },
   "devDependencies": {
     "@babel/core": "^7.29.6",

@@ -41,7 +41,8 @@ const defaultDeps: QueueConsumerDeps = {
         typeof (db as D1Database).prepare !== 'function') {
       return { processed: 0 };
     }
-    const r = await processBroadcastJobs(env, db as D1Database, Date.now());
+    const r = await processBroadcastJobs(
+      env, db as D1Database, Date.now(), undefined, country);
     return { processed: r.processed };
   },
   async indexnowDrain(env, country) {

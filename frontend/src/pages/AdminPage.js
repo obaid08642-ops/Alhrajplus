@@ -51,7 +51,7 @@ function safeTabKey(v) { try { return typeof v === "string" && ADMIN_TAB_KEYS.in
 function safeAdminCountryScope(v) { try { const r = rawSafeCountryScope(v); if (typeof r === "string" && ADMIN_COUNTRY_CODES.includes(r)) return r; } catch (_) {} try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return ADMIN_COUNTRY_CODES.includes(s) ? s : "ALL"; } catch (_) { return "ALL"; } }
 function sanitizeKeyList(v, cap = 35) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(v) ? v : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 200)) { const k = safeTabKey(it); if (k && !seen.has(k)) { seen.add(k); out.push(k); if (out.length >= cap) break; } } return out; }
 function readKeyList(storage, key, cap) { try { return sanitizeKeyList(rawReadKeyList(storage, key, cap), cap || 35); } catch (_) { return []; } }
-function writeKeyList(storage, key, list) { try { rawWriteKeyList(storage, key, sanitizeKeyList(list)); } catch (_) {} }
+function writeKeyList(storage, key, list) { if (!key) return; try { rawWriteKeyList(storage, key, sanitizeKeyList(list)); } catch (_) {} }
 function pushRecent(prev, key) { const base = sanitizeKeyList(prev, 6); const k = safeTabKey(key); if (!k) return base; try { const r = sanitizeKeyList(rawPushRecent(base, k), 6); if (r.length) return r; } catch (_) {} return [k, ...base.filter((x) => x !== k)].slice(0, 6); }
 function toggleFavorite(prev, key) { const base = sanitizeKeyList(prev); const k = safeTabKey(key); if (!k) return base; try { return sanitizeKeyList(rawToggleFavorite(base, k)); } catch (_) { return base.includes(k) ? base.filter((x) => x !== k) : [...base, k]; } }
 function filterAdminTabs(tabs, q) { let raw = []; try { raw = rawFilterAdminTabs(Array.isArray(tabs) ? tabs : [], safeStr(q, 60)); } catch (_) { raw = []; } const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const t of arr.slice(0, 100)) { try { if (!isObj(t)) continue; const k = safeTabKey(t.key); if (!k || seen.has(k)) continue; seen.add(k); out.push({ key: k, label: safeStr(t.label, 200), icon: t.icon }); } catch (_) {} } return out; }
@@ -77,29 +77,47 @@ export default function AdminPage() {
         return q || "overview";
     });
     const [navOpen, setNavOpen] = useState(false);
-    const [adminCountry, setAdminCountry] = useState(() => { try { const st = safeStorage(); return safeAdminCountryScope(st ? st.getItem("hp_admin_country") : "ALL"); } catch { return "ALL"; } });
-    const pickCountry = (v) => { const c = safeAdminCountryScope(v); setAdminCountry(c); try { const st = safeStorage(); if (st) st.setItem("hp_admin_country", c); } catch {} };
+    // Admin scope/favorites/recents are per-account storage: a
+    // selector left by a previous admin/moderator on this device
+    // must never scope (or 404-pin) the next staff account. Legacy
+    // unscoped keys are ignored and purged on logout.
+    const adminUid = (() => { try { const id = isObj(user) ? user.id : null; return typeof id === "string" || typeof id === "number" ? String(id).slice(0, 128) : ""; } catch { return ""; } })();
+    const adminKey = useCallback((name) => (adminUid ? `hp_admin_${name}:${adminUid}` : null), [adminUid]);
+    const [adminCountry, setAdminCountry] = useState("ALL");
+    const pickCountry = (v) => { const c = safeAdminCountryScope(v); setAdminCountry(c); try { const st = safeStorage(); const k = adminKey("country"); if (st && k) st.setItem(k, c); } catch {} };
     // Command palette (Ctrl/Cmd+K), favorites, recents, nav filter:
     // 32 tabs are only usable if any section is 2 keystrokes away.
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [paletteQ, setPaletteQ] = useState("");
     const [navQ, setNavQ] = useState("");
-    const [favorites, setFavorites] = useState(() => readKeyList(safeStorage(), "hp_admin_favorites"));
-    const [recents, setRecents] = useState(() => readKeyList(safeStorage(), "hp_admin_recents", 6));
+    const [favorites, setFavorites] = useState([]);
+    const [recents, setRecents] = useState([]);
+    const adminLoadedForRef = useRef("");
+    useEffect(() => {
+        if (!adminUid || adminLoadedForRef.current === adminUid) return;
+        adminLoadedForRef.current = adminUid;
+        try {
+            const st = safeStorage();
+            setAdminCountry(safeAdminCountryScope(st ? st.getItem(adminKey("country")) : "ALL"));
+            setFavorites(readKeyList(st, adminKey("favorites")));
+            setRecents(readKeyList(st, adminKey("recents"), 6));
+        } catch { /* scoped prefs are best-effort */ }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [adminUid]);
     const paletteInputRef = useRef(null);
     const role = consoleRole(user);
     const openTab = useCallback((key) => {
         const safeKey = safeTabKey(key);
         if (!safeKey || !isTabAllowedForRole(role, safeKey)) return;
         setTab(safeKey); setNavOpen(false); setPaletteOpen(false); setPaletteQ("");
-        setRecents((prev) => { const next = pushRecent(prev, safeKey); writeKeyList(safeStorage(), "hp_admin_recents", next); return next; });
+        setRecents((prev) => { const next = pushRecent(prev, safeKey); writeKeyList(safeStorage(), adminKey("recents"), next); return next; });
         try {
             const url = new URL(window.location.href);
             url.searchParams.set("tab", safeKey);
             window.history.replaceState(null, "", url);
         } catch { /* deep-link sync is best-effort */ }
-    }, [role]);
-    const toggleFav = (key) => { if (!safeTabKey(key)) return; setFavorites((prev) => { const next = toggleFavorite(prev, key); writeKeyList(safeStorage(), "hp_admin_favorites", next); return next; }); };
+    }, [role, adminKey]);
+    const toggleFav = (key) => { if (!safeTabKey(key)) return; setFavorites((prev) => { const next = toggleFavorite(prev, key); writeKeyList(safeStorage(), adminKey("favorites"), next); return next; }); };
     useEffect(() => {
         const onKey = (e) => {
             try {
@@ -221,7 +239,7 @@ export default function AdminPage() {
             <div className="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[var(--brand-black)] text-[var(--on-media)]">
                 <button type="button" onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} aria-expanded={safeNavOpen} className="p-2.5 rounded-lg hover:bg-[var(--media-overlay)]" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
                 <Shield className="w-5 h-5 text-[var(--lime)]" />
-                <span className="font-arabic font-black text-sm">{tr("لوحة التحكم")}</span>
+                <span className="font-arabic font-bold text-sm">{tr("لوحة التحكم")}</span>
                 <span className="text-[var(--on-media)] text-xs font-arabic-body truncate">{current?.label}</span>
                 <span className="ms-auto">{countrySelect}</span>
             </div>

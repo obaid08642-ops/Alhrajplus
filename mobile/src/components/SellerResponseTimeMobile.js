@@ -112,6 +112,6 @@ export function SellerResponseTimeLineMobile({ data } = {}) { const { palette } 
 
 const makeStyles_s = (palette) => StyleSheet.create({
     row: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-    label: { fontSize: 12, fontWeight: "800", color: colorOf("text", palette.text), flexShrink: 1 },
+    label: { fontSize: 12, fontWeight: "700", color: colorOf("text", palette.text), flexShrink: 1 },
     samples: { fontSize: 12, color: colorOf("textMuted", palette.textMuted) },
 });

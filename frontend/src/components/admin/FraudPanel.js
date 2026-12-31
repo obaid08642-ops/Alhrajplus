@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
-import { ShieldAlert, Search } from "lucide-react";
+import { Icon } from "../../components/ui";
 import { confirmDialog } from "@/lib/appDialog";
 
 // Task B: admin fraud detection. Every access requires a written
@@ -147,7 +147,7 @@ export default function FraudPanel({ country }) {
         <div className="space-y-4" data-testid="admin-fraud-panel">
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
                 <div className="flex items-center gap-2 font-arabic font-black">
-                    <ShieldAlert className="w-5 h-5 text-[var(--danger)]" />
+                    <Icon name="shieldAlert" className="w-5 h-5 text-[var(--danger)]" />
                     {tr("كشف الاحتيال")}
                 </div>
                 <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1">
@@ -167,7 +167,7 @@ export default function FraudPanel({ country }) {
                         data-testid="fraud-load-alerts"
                         className="rounded-xl bg-[var(--danger)] text-[var(--on-danger)] px-4 py-2.5 min-h-[48px] text-sm font-arabic font-bold disabled:opacity-50 inline-flex items-center gap-1.5"
                     >
-                        <Search className="w-4 h-4" /> {tr("قائمة تنبيهات الاحتيال")}
+                        <Icon name="search" className="w-4 h-4" /> {tr("قائمة تنبيهات الاحتيال")}
                     </button>
                 </div>
             </div>

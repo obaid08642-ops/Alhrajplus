@@ -150,7 +150,7 @@ describe("public read cache", () => {
   test("TTL stamp, stale flag, private paths refused, LRU cap", async () => {
     const storage = memStorage();
     let clock = 1000;
-    const cache = createPublicCache({ storage, ttlMs: 100, maxEntries: 2, now: () => clock });
+    const cache = createPublicCache({ storage, countryCode: "SA", ttlMs: 100, maxEntries: 2, now: () => clock });
     expect((await cache.put("/sa/listing/1", "{}")).ok).toBe(true);
     expect((await cache.put("/chat", "{}")).ok).toBe(false);
     expect((await cache.put("/users/me", "{}")).ok).toBe(false);
@@ -164,6 +164,29 @@ describe("public read cache", () => {
     await cache.put("/sa/listing/2", "{}");
     await cache.put("/sa/listing/3", "{}");
     expect(await cache.get("/sa/listing/1")).toBeNull(); // LRU evicted (public, re-fetchable)
+  });
+
+  test("public cache is country-stamped: another market never reads it", async () => {
+    const storage = memStorage();
+    for (const cc of ["SA", "AE", "KW", "QA", "BH", "OM", "EG"]) {
+      const cache = createPublicCache({ storage, countryCode: cc });
+      expect((await cache.put("/listings", cc)).ok).toBe(true);
+      expect((await cache.get("/listings")).body).toBe(cc);
+    }
+    // Last writer was EG; an SA reader over the same storage must
+    // not be served the EG snapshot.
+    const sa = createPublicCache({ storage, countryCode: "SA" });
+    expect(await sa.get("/listings")).toBeNull();
+    // No/unsupported country fails closed.
+    const none = createPublicCache({ storage });
+    expect((await none.put("/listings", "x")).ok).toBe(false);
+    const bad = createPublicCache({ storage, countryCode: "US" });
+    expect((await bad.put("/listings", "x")).ok).toBe(false);
+    // Account paths refused even with a country stamp.
+    expect(isPublicCacheablePath("/listings/recent")).toBe(false);
+    expect(isPublicCacheablePath("/favorites")).toBe(false);
+    expect(isPublicCacheablePath("/notifications")).toBe(false);
+    expect(isPublicCacheablePath("/search/saved")).toBe(false);
   });
 });
 

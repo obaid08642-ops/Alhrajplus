@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { RefreshCw, Download } from "lucide-react";
+import { Icon } from "../../components/ui";
 import { compareDailySeries, toCsv, downloadCsv } from "@/lib/adminCrm";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
@@ -91,8 +91,8 @@ export default function ReportsCenterPanel({ country = "ALL" }) {
                     <select aria-label={tr("الفترة")} data-testid="reports-center-days" value={days} onChange={(e) => { const v = Number(e.target.value); setDays([7, 14, 30].includes(v) ? v : 14); }} className="min-h-[48px] bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 text-xs font-arabic font-bold text-[var(--text)]">
                         <option value={7}>{tr("7 أيام")}</option><option value={14}>{tr("14 يومًا")}</option><option value={30}>{tr("30 يومًا")}</option>
                     </select>
-                    <button type="button" data-testid="reports-center-export" onClick={() => downloadCsv(`admin-reports-center-${days}d.csv`, toCsv(["date", "events"], daily.map((d) => [d.date, d.events])))} className="min-h-[48px] flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><Download className="w-3.5 h-3.5" />CSV</button>
-                    <button type="button" onClick={load} className="min-h-[48px] flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><RefreshCw className="w-3.5 h-3.5" />{tr("تحديث")}</button>
+                    <button type="button" data-testid="reports-center-export" onClick={() => downloadCsv(`admin-reports-center-${days}d.csv`, toCsv(["date", "events"], daily.map((d) => [d.date, d.events])))} className="min-h-[48px] flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><Icon name="download" className="w-3.5 h-3.5" />CSV</button>
+                    <button type="button" onClick={load} className="min-h-[48px] flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><Icon name="refresh" className="w-3.5 h-3.5" />{tr("تحديث")}</button>
                 </span>
             </div>
             {error && <AdminLoadError message={tr("تعذر تحميل مركز التقارير")} onRetry={load} testId="reports-center-load-error" />}

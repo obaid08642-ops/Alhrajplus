@@ -170,7 +170,7 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
                   data-testid={`earned-coins-package-${p.id}`}
                   onClick={() => pick(p.id)}
                   className={`rounded-2xl border-2 px-2 py-3 text-center transition-colors ${productId === p.id ? "border-[var(--warning)] bg-[var(--warning)]/10" : "border-[var(--border)] bg-[var(--surface-elevated)]"}`}>
-                  <div className="font-arabic font-black text-sm text-[var(--text)]">{p.name || `${p.kind === "boost" ? tr("ترقية الظهور") : p.kind === "feature" ? tr("تمييز الإعلان") : ""}${p.kind ? " · " : ""}${durationLabel(p.duration_hours)}`}</div>
+                  <div className="font-arabic font-bold text-sm text-[var(--text)]">{p.name || `${p.kind === "boost" ? tr("ترقية الظهور") : p.kind === "feature" ? tr("تمييز الإعلان") : ""}${p.kind ? " · " : ""}${durationLabel(p.duration_hours)}`}</div>
                   <div className="text-xs text-[var(--text-muted)] font-arabic-body">{fill(tr("تكلفة الباقة: {n} عملة"), { n: num(p.cost) })}</div>
                 </button>
               ))}
@@ -204,7 +204,7 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
           {!done && (
             <button type="button" onClick={confirm} disabled={busy || loading || !product || insufficient || balance === null}
               data-testid="earned-coins-confirm-btn"
-              className="flex-[2] rounded-full bg-[var(--warning)] hover:bg-[var(--warning)] text-[var(--on-warning)] px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+              className="flex-[2] rounded-full bg-[var(--warning)] hover:bg-[var(--warning)] text-[var(--on-warning)] px-4 py-2.5 font-arabic font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2">
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
               {tr("أكّد الترقية")}
             </button>

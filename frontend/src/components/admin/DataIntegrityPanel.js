@@ -121,7 +121,7 @@ export default function DataIntegrityPanel() {
 }
 
 function IntegrityMetric({ testId, value, label, danger }) {
-    return <div className={`rounded-2xl p-4 border ${danger ? "border-[var(--danger)] bg-[var(--danger)]/5" : "border-[var(--border)] bg-[var(--surface)]"}`}><div className="font-latin font-black text-3xl text-[var(--text)]" data-testid={testId}>{safeCount(value)}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{label}</div></div>;
+    return <div className={`rounded-2xl p-4 border ${danger ? "border-[var(--danger)] bg-[var(--danger)]/5" : "border-[var(--border)] bg-[var(--surface)]"}`}><div className="font-latin font-bold text-3xl text-[var(--text)]" data-testid={testId}>{safeCount(value)}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{label}</div></div>;
 }
 
 

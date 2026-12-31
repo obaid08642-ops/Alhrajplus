@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-    ShieldCheck, ShieldAlert, TriangleAlert, CalendarClock,
-    MapPin, X,
-} from "lucide-react";
+import { Icon } from "../../components/ui";
 import api, { formatApiError } from "@/lib/api";
+import { toast } from "sonner";
 import { tr } from "@/contexts/I18nContext";
 import useFocusTrap from "@/hooks/useFocusTrap";
 import {
@@ -119,7 +117,7 @@ export function DisclosureField({ category, declaration, onChange, error }) {
             className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-3">
             <div>
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[var(--primary-text)]" />
+                    <Icon name="shield" className="w-4 h-4 text-[var(--primary-text)]" />
                     {tr("الإفصاح عن العيوب")}
                 </h3>
                 <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1">
@@ -263,7 +261,7 @@ export function RiskPreviewPanel({ draft, countryCode }) {
         <div data-testid="risk-preview-panel"
             className={`mt-3 rounded-2xl border p-3 space-y-2 ${tone}`}>
             <div className="flex flex-wrap items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
+                <Icon name="shieldAlert" className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
                 <span className="font-arabic font-bold text-sm text-[var(--text)]">
                     {tr("فحص الثقة قبل النشر")}
                 </span>
@@ -284,7 +282,7 @@ export function RiskPreviewPanel({ draft, countryCode }) {
                     {reasons.map((key) => (
                         <li key={key}
                             className="text-xs font-arabic-body text-[var(--text)] flex gap-1.5">
-                            <TriangleAlert className="w-3.5 h-3.5 shrink-0 text-[var(--warning)] mt-px" />
+                            <Icon name="triangleAlert" className="w-3.5 h-3.5 shrink-0 text-[var(--warning)] mt-px" />
                             {tr(key)}
                         </li>
                     ))}
@@ -322,7 +320,7 @@ export function DisclosureBlock({ disclosure }) {
     return (
         <section data-testid="disclosure-block" className={cardCls}>
             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-1 flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[var(--primary-text)]" />
+                <Icon name="shield" className="w-5 h-5 text-[var(--primary-text)]" />
                 {tr("الإفصاح عن العيوب")}
             </h2>
             <p className="text-xs font-arabic-body text-[var(--text-muted)] mb-3">
@@ -419,7 +417,7 @@ export function PricePercentileBadge({ block }) {
             {norm.warning && (
                 <p data-testid="price-percentile-warning"
                     className="text-xs font-arabic-body font-bold mt-1 flex items-center gap-1.5">
-                    <TriangleAlert className="w-4 h-4 shrink-0" />
+                    <Icon name="triangleAlert" className="w-4 h-4 shrink-0" />
                     {tr("سعر أقل بكثير من السوق — تحقق جيدًا قبل أي تحويل")}
                 </p>
             )}
@@ -452,7 +450,7 @@ export function SafetyTipsList({ tips }) {
             {shown.map((key) => (
                 <li key={key}
                     className="text-xs font-arabic-body text-[var(--text)] flex gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[var(--primary-text)] mt-px" />
+                    <Icon name="shield" className="w-3.5 h-3.5 shrink-0 text-[var(--primary-text)] mt-px" />
                     {tr(key)}
                 </li>
             ))}
@@ -513,7 +511,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
             <div className="bg-[var(--surface)] rounded-3xl border border-[var(--border)] w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                     <h2 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2">
-                        <CalendarClock className="w-5 h-5 text-[var(--primary-text)]" />
+                        <Icon name="calendarClock" className="w-5 h-5 text-[var(--primary-text)]" />
                         {tr("موعد معاينة آمن")}
                     </h2>
                     <button type="button"
@@ -521,7 +519,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                             ? onClose : undefined}
                         aria-label={tr("إغلاق")}
                         className="p-1.5 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] min-w-12 min-h-12 grid place-items-center">
-                        <X className="w-4 h-4" />
+                        <Icon name="close" className="w-4 h-4" />
                     </button>
                 </div>
                 <p className="text-xs font-arabic-body text-[var(--text-muted)]">
@@ -537,7 +535,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                 </label>
                 <label className="block">
                     <span className="text-xs font-arabic font-bold text-[var(--text)] flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5" />
+                        <Icon name="pin" className="w-3.5 h-3.5" />
                         {tr("مكان عام للمقابلة")}
                     </span>
                     <input aria-label={tr("اسم مكان عام فقط — لا تكتب عنوان منزلك")} data-testid="viewing-place" value={place}
@@ -568,7 +566,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                 )}
                 <button type="button" data-testid="viewing-submit"
                     disabled={busy} onClick={submit}
-                    className="w-full py-3 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm disabled:opacity-50 min-h-12">
+                    className="w-full py-3 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50 min-h-12">
                     {busy ? tr("جاري الإرسال...") : tr("اقترح موعد معاينة")}
                 </button>
             </div>
@@ -605,7 +603,7 @@ export function SafeMeetingChecklist({ scope = "general", place = "", when = "",
         try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch (_) {}
         const items = {};
         for (const c of SAFE_MEETING_CHECKLIST_CODES) items[c] = next.includes(c);
-        api.put("/trust/safe-meeting-checklist", { items }).catch(() => {});
+        api.put("/trust/safe-meeting-checklist", { items }).catch(() => toast.error(tr("تعذر تنفيذ الإجراء")));
     };
     const share = async () => {
         const lines = [tr("تفاصيل لقاء آمن من شاري")];
@@ -640,7 +638,7 @@ export function SafeMeetingChecklist({ scope = "general", place = "", when = "",
         <section data-testid="safe-meeting-checklist" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[var(--primary-text)]" />
+                    <Icon name="shield" className="w-4 h-4 text-[var(--primary-text)]" />
                     {tr("قائمة اللقاء الآمن")}
                 </h3>
                 <span data-testid="safe-meeting-progress" className="text-xs font-arabic-body text-[var(--text-muted)]">

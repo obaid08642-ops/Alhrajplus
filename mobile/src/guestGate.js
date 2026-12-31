@@ -40,6 +40,10 @@ export const GUEST_GATED_ACTIONS = Object.freeze([
     "reserve",
     "bundle",
     "rental",
+    // Deal-confirm intent resumes after sign-in like reserve/bundle:
+    // a guest tapping "confirm final price" returns to the open
+    // modal, never to a bare listing they must re-navigate.
+    "deal_confirm",
 ]);
 
 // Aliases used by existing screens map onto the canonical actions.
@@ -70,6 +74,8 @@ const ACTION_ALIASES = Object.freeze({
     request_bundle: "bundle",
     rental_request: "rental",
     request_rental: "rental",
+    deal_confirmation: "deal_confirm",
+    confirm_deal: "deal_confirm",
 });
 
 export const PENDING_ACTION_TTL_MS = 30 * 60 * 1000;
@@ -231,7 +237,8 @@ export function buildReturnTo(action, context = {}) {
         case "viewing":
         case "reserve":
         case "bundle":
-        case "rental": {
+        case "rental":
+        case "deal_confirm": {
             const act = normalizeGuestAction(action);
             if (!listingId) return "/";
             const amount = (act === "bid" || act === "watch")

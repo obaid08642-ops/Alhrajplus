@@ -730,8 +730,10 @@ async function overview(ctx: Ctx): Promise<Response> {
 async function countryOverview(request: Request, env: Env, url: URL): Promise<Response> {
   const ctx = await requireStaff(request, env, url, 'admin');
   if (!isCtx(ctx)) return ctx.error;
-  const explicit = explicitCountry(url);
-  const countries = explicit && explicit !== 'invalid' ? [explicit] : supportedList();
+  // No silent all-countries aggregate: default is the admin's own
+  // country; another country only when explicitly named (the
+  // overview selector always names one). There is no ALL scope.
+  const countries = [ctx.country];
   const items: Row[] = [];
   for (const cc of countries) {
     let db: unknown;
@@ -3974,8 +3976,8 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
       count(ctx.db, 'SELECT COUNT(*) n FROM fraud_alerts WHERE user_id = ? AND country_code = ?', uid, ctx.country),
     ]);
   const { results: recentAudit } = await ctx.db.prepare(
-    'SELECT action, actor_kind, created_at FROM audit_log WHERE target_type = ? AND target_id = ? ORDER BY created_at DESC LIMIT 20',
-  ).bind('user', uid).all<Row>();
+    'SELECT action, actor_kind, created_at FROM audit_log WHERE target_type = ? AND target_id = ? AND country_code = ? ORDER BY created_at DESC LIMIT 20',
+  ).bind('user', uid, ctx.country).all<Row>();
   // Panel shape (FraudPanel normTrace): nested user/score/activity,
   // block_events, listings, chat_metadata, appeals. Appeals are the
   // user's pending chat-block appeals (status 'open' is what the
@@ -5350,7 +5352,15 @@ async function handlePhase5AdminRouteInner(
   // Reports (moderator subset).
   if (get && p === 'reports') return reportsRoute(ctx, request, url, null, null, null);
   const reportSub = p.match(/^reports\/(center|funnel|keyword-evidence|listing-quality|search)$/);
-  if (get && reportSub) return reportsRoute(ctx, request, url, reportSub[1]!, null, null);
+  if (get && reportSub) {
+    // Aggregate report families belong to admin-only tabs
+    // (insights/reports_center/seo); moderators keep the reports
+    // queue itself (list + status), not platform aggregates.
+    if (ctx.role !== 'admin') {
+      return errorJson(403, 'admin_required', 'admin_required');
+    }
+    return reportsRoute(ctx, request, url, reportSub[1]!, null, null);
+  }
   const reportAction = p.match(/^reports\/([^/]+)\/status$/);
   if (method === 'POST' && reportAction) {
     return reportsRoute(ctx, request, url, null, safeDecode(reportAction[1]!) ?? '', 'status');

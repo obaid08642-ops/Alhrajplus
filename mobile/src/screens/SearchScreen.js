@@ -2,7 +2,7 @@
 // Mirrors web /app/frontend/src/pages/SearchPage.js + filter bar from listings.
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { showFeedback } from "../feedbackStore";
-import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, KeyboardAvoidingView, Platform, I18nManager } from "react-native";
+import { View, Text, TextInput, FlatList, TouchableOpacity, Pressable, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, KeyboardAvoidingView, Platform, I18nManager } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Search, X, ChevronLeft, ChevronRight, SlidersHorizontal, Check, MapPin, Bookmark, LayoutGrid, List } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -12,7 +12,7 @@ import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
-import { colors, radius, shadow, font } from "../theme";
+import { colors, radius, shadow, font, state as stateTokens } from "../theme";
 import ListingCard from "../components/ListingCard";
 import HighlightedText from "../highlight";
 import LocationPicker, { selectionIds, selectionPathLabel, leafNode } from "../components/LocationPicker";
@@ -20,9 +20,11 @@ import TaxonomyFiltersMobile, { cfParams, activeFilterCount as cfActiveCount } f
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { zeroResultActionsMobile } from "../searchRecovery";
+import { cleanFacets, conditionLabelAr, facetCategoryTarget, CONDITION_VALUES } from "../searchFacets";
 import useRotatingPlaceholder from "../useRotatingPlaceholder";
 import { reportGuestSearchEvent } from "../routeParity";
 import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
+import { savePublicSnapshot, loadPublicSnapshot, snapshotAgeLabel } from "../publicSnapshot";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -176,11 +178,13 @@ export default function SearchScreen({
   }, [user]);
   const removeHistoryItem = async (item) => {
     const id = textOf(recOf(item).id || recOf(item).query || (typeof item === "string" ? item : ""), 200); if (!id) return;
-    try { await api.delete("/search/history", { data: { query: id } }); } catch (_) {}
+    try { await api.delete("/search/history", { data: { query: id } }); }
+    catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); return; }
     setHistory(h => arrOf(h).filter(x => textOf(recOf(x).id || recOf(x).query || (typeof x === "string" ? x : ""), 200) !== id));
   };
   const clearHistory = async () => {
-    try { await api.delete("/search/history", { data: { all: true } }); } catch (_) {}
+    try { await api.delete("/search/history", { data: { all: true } }); }
+    catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); return; }
     setHistory([]);
   };
   const [showSugg, setShowSugg] = useState(false);
@@ -199,7 +203,9 @@ export default function SearchScreen({
   const searchSeqRef = useRef(0);
   const [refreshing, setRefreshing] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [snapshotAge, setSnapshotAge] = useState(null);
   const [didYouMean, setDidYouMean] = useState("");
+  const [facets, setFacets] = useState(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [categories, setCategories] = useState([]);
   const [filtersState, setFilters] = useState({
@@ -225,7 +231,8 @@ export default function SearchScreen({
     hasRealPrice: resumeFilters.hasRealPrice === true,
     photoOnly: resumeFilters.photoOnly === true,
     hasVideo: resumeFilters.hasVideo === true,
-    minRating: ["3", "3.5", "4", "4.5"].includes(resumeFilters.minRating) ? resumeFilters.minRating : ""
+    minRating: ["3", "3.5", "4", "4.5"].includes(resumeFilters.minRating) ? resumeFilters.minRating : "",
+    condition: CONDITION_VALUES.includes(resumeFilters.condition) ? resumeFilters.condition : ""
   });
   const filters = filtersState;
   const debounceRef = useRef(null);
@@ -265,7 +272,8 @@ export default function SearchScreen({
     // full page recognisable for load-more.
     const p = {
       limit: LISTINGS_PAGE_LIMIT,
-      view: "card"
+      view: "card",
+      facets: 1
     };
     if (textOf(q, 200)) p.q = textOf(q, 200);
     if (idOf(filters.category)) p.category = idOf(filters.category);
@@ -286,6 +294,7 @@ export default function SearchScreen({
     if (filters.photoOnly) p.photo_only = true;
     if (filters.hasVideo) p.has_video = true;
     if (["3","3.5","4","4.5"].includes(filters.minRating)) p.min_rating = filters.minRating;
+    if (CONDITION_VALUES.includes(filters.condition)) p.condition = filters.condition;
     return p;
   }, [q, filtersState]);
   const runSearch = useCallback(async (term, filtersOverride) => {
@@ -293,16 +302,22 @@ export default function SearchScreen({
     setLoading(true);
     setShowSugg(false);
     const seq = ++searchSeqRef.current;
+    let p = null;
     try {
-      const p = buildParams(filtersOverride);
+      p = buildParams(filtersOverride);
       if (term !== undefined) p.q = term;
       const res = await api.get("/listings", { params: p }); const data = recOf(res).data;
       if (seq !== searchSeqRef.current) return;
       const first = recOf((() => { try { return listingPageState(data); } catch { return {}; } })());
       lastSearchParamsRef.current = p;
       setResults(rowsOf(first.items));
+      setSnapshotAge(null);
+      if (rowsOf(first.items).length) {
+        savePublicSnapshot({ country: country?.code, surface: "search", params: p, items: rowsOf(first.items) }).catch(() => {});
+      }
       setSearchError("");
       setDidYouMean(textOf(recOf(data).did_you_mean, 200));
+      setFacets(cleanFacets(data));
       setPage(1);
       setNextCursor(textOf(first.nextCursor, 500) || null);
       setHasMore(!!first.hasMore);
@@ -334,9 +349,16 @@ export default function SearchScreen({
         }
       }
     } catch (_) {
-      // Explicit error + retry (S14): never render failure as zero
-      // results, and never silently keep stale results unannounced.
-      if (seq === searchSeqRef.current) {
+      // Offline: saved first page for this exact country+query with
+      // an age label; otherwise explicit error + retry (S14), never
+      // failure rendered as zero results.
+      const snap = p ? await loadPublicSnapshot({ country: country?.code, surface: "search", params: p }).catch(() => null) : null;
+      if (seq === searchSeqRef.current && snap && snap.items.length) {
+        setResults(rowsOf(snap.items));
+        setSnapshotAge(snap.age_ms);
+        setHasMore(false);
+        setSearchError("");
+      } else if (seq === searchSeqRef.current) {
         setSearchError(t("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى."));
       }
     } finally {
@@ -427,6 +449,7 @@ export default function SearchScreen({
     if (filters.photoOnly) n++;
     if (filters.hasVideo) n++;
     if (["3","3.5","4","4.5"].includes(filters.minRating)) n++;
+    if (CONDITION_VALUES.includes(filters.condition)) n++;
     return n;
   }, [filters]);
   const EMPTY_FILTERS = {
@@ -435,7 +458,7 @@ export default function SearchScreen({
     cf: {}, sort: "newest", sellerType: "", verifiedOnly: false,
     phoneVerifiedOnly: false, confirmedDealsOnly: false,
     minTrust: "", hasRealPrice: false, photoOnly: false,
-    hasVideo: false, minRating: ""
+    hasVideo: false, minRating: "", condition: ""
   };
   const clearFilters = () => { setFilters(EMPTY_FILTERS); runSearch(q, EMPTY_FILTERS); };
   // Guest search-alert gate: stash the pending action AND carry the
@@ -564,11 +587,11 @@ export default function SearchScreen({
             {!!searchError && <View accessibilityLiveRegion="polite" testID="search-error" style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.danger, flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <Text style={{ flex: 1, color: palette.danger, fontSize: 13, textAlign: "right" }}>{searchError}</Text>
                     <TouchableOpacity testID="search-retry-btn" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => runSearch()} style={{ backgroundColor: palette.danger, borderRadius: 999, paddingHorizontal: 16, minHeight: 44, justifyContent: "center" }}>
-                        <Text style={{ color: palette.onDanger, fontWeight: "800", fontSize: 13 }}>{t("إعادة المحاولة")}</Text>
+                        <Text style={{ color: palette.onDanger, fontWeight: "700", fontSize: 13 }}>{t("إعادة المحاولة")}</Text>
                     </TouchableOpacity>
                 </View>}
             {!!didYouMean && results.length > 0 && <TouchableOpacity testID="did-you-mean-btn" accessibilityRole="button" onPress={() => { setQ(didYouMean); runSearch(didYouMean); }} style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: palette.primaryTintBg, borderWidth: 1, borderColor: palette.primaryTint }}>
-                    <Text style={{ color: palette.text, fontSize: 13, textAlign: "right" }}>{t("هل تقصد؟")} <Text style={{ fontWeight: "900", textDecorationLine: "underline" }}>{didYouMean}</Text></Text>
+                    <Text style={{ color: palette.text, fontSize: 13, textAlign: "right" }}>{t("هل تقصد؟")} <Text style={{ fontWeight: "700", textDecorationLine: "underline" }}>{didYouMean}</Text></Text>
                 </TouchableOpacity>}
 
             {/* Active filter chips */}
@@ -608,8 +631,73 @@ export default function SearchScreen({
                     {filters.photoOnly && <Chip label={t("إعلانات بصور فقط")} onClose={() => setFilters({ ...filters, photoOnly: false })} />}
                     {filters.hasVideo && <Chip label={t("إعلانات بفيديو فقط")} onClose={() => setFilters({ ...filters, hasVideo: false })} />}
                     {["3","3.5","4","4.5"].includes(filters.minRating) ? <Chip label={`${t("تقييم البائع")} ${filters.minRating}+`} onClose={() => setFilters({ ...filters, minRating: "" })} /> : null}
+                    {CONDITION_VALUES.includes(filters.condition) ? <Chip label={t(conditionLabelAr(filters.condition))} onClose={() => setFilters({ ...filters, condition: "" })} /> : null}
                     <TouchableOpacity onPress={clearFilters} style={s.clearAllBtn}><Text style={s.clearAllText}>{t("مسح الكل")}</Text></TouchableOpacity>
                 </ScrollView>}
+
+            {/* Facet counts beside the filters (server ?facets=1) */}
+            {facets && (facets.categories.length > 0 || facets.cities.length > 0 || facets.conditions.length > 0) ? (
+              <View testID="search-facets" style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 6 }}>
+                {facets.categories.length > 0 ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: palette.textMuted }}>{t("الفئات")}</Text>
+                    {facets.categories.slice(0, 8).map((facet) => {
+                      const selected = facet.slug === filters.category || facet.slug === filters.subcategory;
+                      const name = (lang === "ar" ? facet.name_ar : facet.name_en || facet.name_ar) || facet.slug;
+                      return (
+                        <Pressable key={facet.slug} testID={`facet-category-${facet.slug}`} accessibilityRole="button" accessibilityState={{ selected }}
+                          onPress={() => {
+                            if (selected) { setFilters({ ...filters, category: "", subcategory: "", cf: {} }); return; }
+                            const target = facetCategoryTarget(facet, categories);
+                            if (target) setFilters({ ...filters, category: target.category, subcategory: target.subcategory, cf: {} });
+                          }}
+                          style={({ pressed }) => [s.tag, selected && s.tagActive, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                          <Text style={[s.tagText, selected && s.tagTextActive]}>{name} ({facet.count})</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
+                {facets.cities.length > 0 ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: palette.textMuted }}>{t("المدن")}</Text>
+                    {facets.cities.slice(0, 8).map((facet) => {
+                      const selected = filters.locationId === facet.id;
+                      const name = (lang === "ar" ? facet.name_ar : facet.name_en || facet.name_ar) || facet.slug;
+                      return (
+                        <Pressable key={facet.slug} testID={`facet-city-${facet.slug}`} accessibilityRole="button" accessibilityState={{ selected }}
+                          onPress={() => setFilters(selected
+                            ? { ...filters, location: {}, locationId: null, locationLabel: "", city: "" }
+                            : { ...filters, location: {}, locationId: facet.id, locationLabel: name, city: "" })}
+                          style={({ pressed }) => [s.tag, selected && s.tagActive, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                          <Text style={[s.tagText, selected && s.tagTextActive]}>{name} ({facet.count})</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
+                {facets.conditions.length > 0 ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: palette.textMuted }}>{t("الحالة")}</Text>
+                    {facets.conditions.map((facet) => {
+                      const selected = filters.condition === facet.value;
+                      return (
+                        <Pressable key={facet.value} testID={`facet-condition-${facet.value}`} accessibilityRole="button" accessibilityState={{ selected }}
+                          onPress={() => setFilters({ ...filters, condition: selected ? "" : facet.value })}
+                          style={({ pressed }) => [s.tag, selected && s.tagActive, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                          <Text style={[s.tagText, selected && s.tagTextActive]}>{t(conditionLabelAr(facet.value))} ({facet.count})</Text>
+                        </Pressable>
+                      );
+                    })}
+                    {facets.price.min_minor !== null && facets.price.max_minor !== null ? (
+                      <Text testID="facet-price-range" style={{ fontSize: 11, color: palette.textMuted }}>
+                        {t("نطاق الأسعار")}: {Math.round(facets.price.min_minor / 100)} - {Math.round(facets.price.max_minor / 100)}
+                      </Text>
+                    ) : null}
+                  </ScrollView>
+                ) : null}
+              </View>
+            ) : null}
 
             {/* Suggestions */}
             {showSugg && suggestions.length > 0 && <View style={s.suggBox}>
@@ -657,6 +745,7 @@ export default function SearchScreen({
       })}
                 </View>}
 
+            {snapshotAge !== null && results.length > 0 && <Text testID="search-snapshot-age" style={{ paddingHorizontal: 14, paddingTop: 8, fontSize: 13, fontWeight: "700", color: palette.textMuted }}>{snapshotAgeLabel(snapshotAge, t)}</Text>}
             {/* Results */}
             {loading ? <View testID="search-loading-skeleton" style={{ paddingHorizontal: 14, paddingTop: 12, gap: 12 }}>{[0,1,2].map((i) => <ListingCardSkeleton key={i} />)}</View> : searchError && results.length === 0 ? <View testID="search-error-state"><ErrorState title={searchError} retryLabel={t("إعادة المحاولة")} onRetry={() => runSearch()} /></View> : results.length === 0 && q && !searchError ? <View style={s.empty}>
                     <Search size={48} color={palette.textMuted} style={{
@@ -730,7 +819,7 @@ export default function SearchScreen({
       }]}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} {...FLAT_PERF} />}
 
             {/* Filters Modal */}
-            <FiltersModal visible={filtersOpen} onClose={() => setFiltersOpen(false)} filters={filters} setFilters={setFilters} categories={categories} country={country} onApply={(local) => {
+            <FiltersModal visible={filtersOpen} onClose={() => setFiltersOpen(false)} filters={filters} setFilters={setFilters} categories={categories} facets={facets} country={country} onApply={(local) => {
       setFiltersOpen(false);
       runSearch(q, local);
     }} onClear={clearFilters} />
@@ -744,7 +833,7 @@ function Chip(props) { const label = textOf(recOf(props).label, 200); const onCl
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} onPress={onClose} hitSlop={6}><X size={12} color={palette.primary} /></TouchableOpacity>
         </View>;
 }
-function FiltersModal(props) { const safeProps = recOf(props); const visible = !!safeProps.visible; const onClose = fnOf(safeProps.onClose); const filters = recOf(safeProps.filters); const setFilters = fnOf(safeProps.setFilters); const categories = rowsOf(safeProps.categories, "key"); const country = recOf(safeProps.country); const onApply = fnOf(safeProps.onApply); const onClear = fnOf(safeProps.onClear);
+function FiltersModal(props) { const safeProps = recOf(props); const visible = !!safeProps.visible; const onClose = fnOf(safeProps.onClose); const filters = recOf(safeProps.filters); const setFilters = fnOf(safeProps.setFilters); const categories = rowsOf(safeProps.categories, "key"); const facets = recOf(safeProps.facets); const country = recOf(safeProps.country); const onApply = fnOf(safeProps.onApply); const onClear = fnOf(safeProps.onClear);
   const t = tOf(recOf(useI18n()).t);
   const palette = paletteOf(recOf(useThemeMode()).palette); const s = makeStyles(palette);
   const insets = recOf(useSafeAreaInsets());
@@ -850,6 +939,17 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                             </TouchableOpacity>
                         ) : null}
 
+                        {/* Condition with facet counts */}
+                        <Text style={s.sectionLabel}>{t("الحالة")}</Text>
+                        <View style={s.tagsRow}>
+                            {[{ key: "", label: t("كل الحالات") }, ...CONDITION_VALUES.map((value) => {
+                              const facet = (Array.isArray(facets.conditions) ? facets.conditions : []).find((f) => recOf(f).value === value);
+                              return { key: value, label: `${t(conditionLabelAr(value))}${facet ? ` (${recOf(facet).count})` : ""}` };
+                            })].map(opt => <Pressable key={opt.key || "all"} testID={`filter-condition-${opt.key || "all"}`} accessibilityRole="button" accessibilityState={{ selected: (local.condition || "") === opt.key }} onPress={() => setLocal({ ...local, condition: opt.key })} style={({ pressed }) => [s.tag, (local.condition || "") === opt.key && s.tagActive, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                                    <Text style={[s.tagText, (local.condition || "") === opt.key && s.tagTextActive]}>{opt.label}</Text>
+                                </Pressable>)}
+                        </View>
+
                         {/* Category */}
                         <Text style={s.sectionLabel}>{t("التصنيف")}</Text>
                         <View style={s.tagsRow}>
@@ -859,7 +959,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
               subcategory: "",
               cf: {}
             })} style={[s.tag, local.category === c.key && s.tagActive]}>
-                                    <Text style={[s.tagText, local.category === c.key && s.tagTextActive]}>{textOf(c.name || c.name_ar, 120)}</Text>
+                                    <Text style={[s.tagText, local.category === c.key && s.tagTextActive]}>{textOf(c.name || c.name_ar, 120)}{(() => { const facet = (Array.isArray(facets.categories) ? facets.categories : []).find((f) => recOf(f).slug === c.key); return facet ? ` (${recOf(facet).count})` : ""; })()}</Text>
                                 </TouchableOpacity>)}
                         </View>
 
@@ -907,7 +1007,8 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
               hasRealPrice: false,
               photoOnly: false,
               hasVideo: false,
-              minRating: ""
+              minRating: "",
+              condition: ""
             });
           }} style={s.clearBtn} testID="filters-clear-btn">
                             <Text style={s.clearText}>{t("مسح")}</Text>

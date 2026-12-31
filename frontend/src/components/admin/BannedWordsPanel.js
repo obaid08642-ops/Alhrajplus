@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
-import { Flag, Trash2 } from "lucide-react";
+import { Icon } from "../../components/ui";
 import { confirmDialog } from "@/lib/appDialog";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
@@ -88,7 +88,7 @@ export default function BannedWordsPanel() {
                 <div className="flex items-center justify-between mb-3">
                     <div>
                         <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2">
-                            <Flag className="w-4 h-4 text-[var(--danger)]" /> {tr("الكلمات المحظورة")}
+                            <Icon name="flag" className="w-4 h-4 text-[var(--danger)]" /> {tr("الكلمات المحظورة")}
                         </h3>
                         <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">
                             {tr("أي إعلان يحتوي هذه الكلمات يُحفَظ كـ «بانتظار المراجعة» تلقائياً")}
@@ -125,7 +125,7 @@ export default function BannedWordsPanel() {
                                 </span>
                             </div>
                             <div className="col-span-2 text-center">
-                                <button type="button" aria-label={tr("حذف الكلمة")} data-testid={`bw-del-${it.word}`} onClick={() => remove(it.word)} disabled={busy} className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center text-[var(--danger)] hover:bg-[var(--danger)]/10 p-1.5 rounded-full disabled:opacity-50"><Trash2 className="w-3.5 h-3.5" /></button>
+                                <button type="button" aria-label={tr("حذف الكلمة")} data-testid={`bw-del-${it.word}`} onClick={() => remove(it.word)} disabled={busy} className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center text-[var(--danger)] hover:bg-[var(--danger)]/10 p-1.5 rounded-full disabled:opacity-50"><Icon name="trash" className="w-3.5 h-3.5" /></button>
                             </div>
                         </div>
                     ))}

@@ -119,6 +119,7 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
   referral_review_rejected: { ar: ['لم تُحتسب دعوة', 'راجعت الإدارة إحدى دعواتك ولم تُحتسب — لم يتأثر حسابك'], en: ['An invite was not counted', 'An invite was reviewed and not counted — your account is unaffected'], ur: ['ایک دعوت شمار نہیں ہوئی', 'ایک دعوت کا جائزہ لیا گیا اور شمار نہیں ہوئی'], hi: ['एक आमंत्रण नहीं गिना गया', 'एक आमंत्रण की समीक्षा हुई और नहीं गिना गया'], bn: ['একটি আমন্ত্রণ গণনা হয়নি', 'একটি আমন্ত্রণ পর্যালোচনা করে গণনা হয়নি'], fr: ['Une invitation non comptée', 'Une invitation a été examinée et non comptée'] },
   chat_message: { ar: ['رسالة جديدة', 'لديك رسالة جديدة'], en: ['New message', 'You have a new message'], ur: ['نیا پیغام', 'آپ کے پاس نیا پیغام ہے'], hi: ['नया संदेश', 'आपके पास नया संदेश है'], bn: ['নতুন বার্তা', 'আপনার নতুন বার্তা আছে'], fr: ['Nouveau message', 'Vous avez un nouveau message'] },
   incoming_call: { ar: ['مكالمة واردة', 'لديك مكالمة واردة الآن'], en: ['Incoming call', 'You have an incoming call now'], ur: ['آنے والی کال', 'آپ کو ابھی کال آ رہی ہے'], hi: ['आने वाली कॉल', 'आपको अभी कॉल आ रही है'], bn: ['ইনকামিং কল', 'আপনার এখন একটি কল আসছে'], fr: ['Appel entrant', 'Vous recevez un appel maintenant'] },
+  call_cancelled: { ar: ['تم إلغاء المكالمة', 'أُلغيت المكالمة قبل الرد'], en: ['Call cancelled', 'The call was cancelled before it was answered'], ur: ['کال منسوخ ہو گئی', 'جواب سے پہلے کال منسوخ کر دی گئی'], hi: ['कॉल रद्द हुई', 'जवाब से पहले कॉल रद्द कर दी गई'], bn: ['কল বাতিল হয়েছে', 'উত্তরের আগেই কল বাতিল করা হয়েছে'], fr: ['Appel annulé', "L'appel a été annulé avant d'être décroché"] },
   missed_call: { ar: ['مكالمة فائتة', 'فاتتك مكالمة'], en: ['Missed call', 'You missed a call'], ur: ['مس کال', 'آپ کی کال مس ہو گئی'], hi: ['छूटी कॉल', 'आपकी कॉल छूट गई'], bn: ['মিসড কল', 'আপনার কল মিস হয়েছে'], fr: ['Appel manqué', 'Vous avez manqué un appel'] },
   // i18n-data: price_drop now has a real producer (price-drop-sweep.mjs)
   // passing {title}/{pct}; 6 locales.
@@ -251,7 +252,7 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
   abandoned_draft: { ar: ["أكمل إعلانك الآن", "{body}"], en: ["Finish your listing", "{body}"], ur: ["اپنا اشتہار مکمل کریں", "{body}"], hi: ["अपना विज्ञापन पूरा करें", "{body}"], bn: ["আপনার বিজ্ঞাপন শেষ করুন", "{body}"], fr: ["Terminez votre annonce", "{body}"] },
   reengage: { ar: ["اشتقنا لك", "إعلانات جديدة وصفقات في بلدك بانتظارك — افتح شاري الآن."], en: ["We miss you", "New listings and deals in your country are waiting — open Shaary now."], ur: ["آپ کی یاد آئی", "آپ کے ملک میں نئے اشتہارات اور سودے منتظر ہیں — ابھی شاری کھولیں۔"], hi: ["आपकी याद आई", "आपके देश में नए विज्ञापन और सौदे प्रतीक्षा कर रहे हैं — अभी हराज प्लस खोलें।"], bn: ["আপনাকে মিস করছি", "আপনার দেশে নতুন বিজ্ঞাপন ও ডিল অপেক্ষা করছে — এখনই শারি খুলুন।"], fr: ["Vous nous manquez", "De nouvelles annonces et offres dans votre pays vous attendent — ouvrez Shaary."] },
   viewed_bought_found: { ar: ["هل اشتريت أو وجدت ما تبحث عنه؟", "شاهدت «{title}» — هل اشتريته أو وجدت بديلاً؟ إن لم تجد بعد، ما زال الإعلان متاحاً للتواصل مع البائع"], en: ["Did you buy or find what you wanted?", "You viewed “{title}” — did you buy it or find an alternative? If not yet, it is still available to contact the seller"], ur: ["کیا آپ نے خرید لیا یا مطلوبہ چیز مل گئی؟", "آپ نے «{title}» دیکھا تھا — خرید لیا یا متبادل مل گیا؟ اگر نہیں تو اشتہار اب بھی دستیاب ہے"], hi: ["क्या आपने खरीदा या मनचाही चीज़ मिल गई?", "आपने «{title}» देखा था — खरीदा या विकल्प मिला? यदि नहीं, तो विज्ञापन अभी भी उपलब्ध है"], bn: ["কিনেছেন বা কাঙ্ক্ষিত জিনিস পেয়েছেন?", "আপনি «{title}» দেখেছিলেন — কিনেছেন বা বিকল্প পেয়েছেন? না হলে বিজ্ঞাপনটি এখনও আছে"], fr: ["Avez-vous acheté ou trouvé ce que vous cherchiez ?", "Vous avez vu « {title} » — acheté ou trouvé une alternative ? Sinon, l'annonce est toujours disponible"] },
-  listing_stale_price: { ar: ["هل ما يزال السعر مناسبًا؟", "سعر «{title}» لم يتغير منذ فترة — أكّد توفره أو عدّل السعر لجذب المشترين"], en: ["Is the price still right?", "The price of “{title}” hasn't changed in a while — confirm availability or adjust it to attract buyers"], ur: ["کیا قیمت اب بھی درست ہے؟", "«{title}» کی قیمت کافی عرصے سے نہیں بدلی — دستیابی کی تصدیق کریں یا قیمت بدلیں"], hi: ["क्या कीमत अभी भी सही है?", "“{title}” की कीमत काफी समय से नहीं बदली — उपलब्धता की पुष्टि करें या कीमत बदलें"], bn: ["দাম কি এখনও ঠিক আছে?", "«{title}»-এর দাম অনেকদিন বদলায়নি — প্রাপ্যতা নিশ্চিত করুন বা দাম বদলান"], fr: ["Le prix est-il toujours juste ?", "Le prix de « {title} » n'a pas changé depuis longtemps — confirmez la disponibilité ou ajustez-le"] },
+  listing_stale_price: { ar: ["إعلانك يحتاج دفعة صغيرة", "«{title}» منشور منذ {days} يوم ولم يصله تفاعل يُذكر — جرّب صورة أوضح أو سعرًا أنسب أو جدّده مجانًا"], en: ["Your listing could use a nudge", "“{title}” has been up for {days} days with little engagement — try a clearer photo, a keener price, or renew it free"], ur: ["آپ کے اشتہار کو تھوڑی توجہ چاہیے", "«{title}» {days} دن سے ہے اور خاص ردعمل نہیں ملا — واضح تصویر، بہتر قیمت آزمائیں یا مفت تجدید کریں"], hi: ["आपके विज्ञापन को थोड़ी मदद चाहिए", "“{title}” {days} दिन से है और खास प्रतिक्रिया नहीं मिली — साफ़ फ़ोटो, बेहतर दाम आज़माएँ या मुफ़्त नवीनीकृत करें"], bn: ["আপনার বিজ্ঞাপনের একটু যত্ন দরকার", "«{title}» {days} দিন ধরে আছে, তেমন সাড়া পায়নি — পরিষ্কার ছবি, ভালো দাম চেষ্টা করুন বা ফ্রি নবায়ন করুন"], fr: ["Votre annonce mérite un coup de pouce", "« {title} » est en ligne depuis {days} jours sans grand écho — essayez une photo plus nette, un prix plus doux, ou renouvelez-la gratuitement"] },
   saved_search_match: { ar: ["إعلان جديد يطابق بحثك «{query}»", "«{title}» — {price}"], en: ["New listing matching your search “{query}”", "“{title}” — {price}"], ur: ["آپ کی تلاش «{query}» سے میل کھاتا نیا اشتہار", "«{title}» — {price}"], hi: ["आपकी खोज “{query}” से मेल खाता नया विज्ञापन", "“{title}” — {price}"], bn: ["আপনার খোঁজ “{query}”-এর সাথে মিলে যাওয়া নতুন বিজ্ঞাপন", "“{title}” — {price}"], fr: ["Nouvelle annonce pour votre recherche « {query} »", "« {title} » — {price}"] },
   listing_reconfirm_due: { ar: ["هل ما يزال إعلانك متاحًا؟", "«{title}» — أكّد توفره خلال {days} يوم ليبقى ظاهرًا للمشترين"], en: ["Is your listing still available?", "“{title}” — confirm within {days} day(s) to stay visible to buyers"], ur: ["کیا آپ کا اشتہار اب بھی دستیاب ہے؟", "«{title}» — {days} دن میں تصدیق کریں تاکہ خریداروں کو نظر آئے"], hi: ["क्या आपका विज्ञापन अभी भी उपलब्ध है?", "“{title}” — खरीदारों को दिखने के लिए {days} दिन में पुष्टि करें"], bn: ["আপনার বিজ্ঞাপন কি এখনও আছে?", "«{title}» — ক্রেতাদের কাছে থাকতে {days} দিনে নিশ্চিত করুন"], fr: ["Votre annonce est-elle toujours disponible ?", "« {title} » — confirmez sous {days} jour(s) pour rester visible"] },
   listing_reconfirm_expired: { ar: ["⌛ أُخفي إعلانك لعدم تأكيد التوفر", "«{title}» لم يعد ظاهرًا — جدّده بضغطة واحدة إذا كان ما يزال متاحًا"], en: ["⌛ Listing hidden: availability not confirmed", "“{title}” is no longer visible — renew in one tap if it is still available"], ur: ["⌛ دستیابی کی تصدیق نہ ہونے پر اشتہار چھپا", "«{title}» اب نظر نہیں آتا — اگر دستیاب ہے تو تجدید کریں"], hi: ["⌛ उपलब्धता की पुष्टि न होने से विज्ञापन छिपा", "“{title}” अब नहीं दिखता — उपलब्ध हो तो नवीनीकृत करें"], bn: ["⌛ প্রাপ্যতা নিশ্চিত না হওয়ায় বিজ্ঞাপন লুকানো", "«{title}» আর দেখা যাচ্ছে না — থাকলে নবায়ন করুন"], fr: ["⌛ Annonce masquée : disponibilité non confirmée", "« {title} » n'est plus visible — renouvelez si toujours disponible"] },
@@ -277,7 +278,7 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
 // marketing/broadcast/digest/promo under the 2/day + 5/week caps,
 // chat/call/offer/transactional/support exempt from those caps.
 export const NOTIFICATION_KIND_CATEGORY: Record<string, string> = {
-  chat_message: 'chat', incoming_call: 'call', missed_call: 'call',
+  chat_message: 'chat', incoming_call: 'call', missed_call: 'call', call_cancelled: 'call',
   support_reply: 'support', support_ticket_new: 'support',
   support_ticket_escalated: 'support', support_ticket_assigned: 'support',
   support_user_reply: 'support',
@@ -287,6 +288,7 @@ export const NOTIFICATION_KIND_CATEGORY: Record<string, string> = {
   reengage: 'marketing', abandoned_draft: 'marketing',
   viewed_bought_found: 'marketing', publish_prompt: 'marketing',
   category_new_listing: 'marketing', seller_demand: 'marketing',
+  listing_stale_price: 'marketing',
   saved_search: 'saved_search', saved_search_match: 'saved_search',
   price_alert: 'saved_search', wanted_match: 'saved_search',
   listing_offer: 'offer', listing_offer_update: 'offer',
@@ -469,7 +471,7 @@ function boolMapFromJson(v: unknown): Row {
 export const CANONICAL_NOTIFICATION_PREFS = [
   'messages', 'listing_status', 'deals', 'watchlist', 'broadcasts',
   'comments', 'listing_questions', 'price_alerts',
-  'category_alerts', 'jobs',
+  'category_alerts', 'jobs', 'stale_listing_alerts',
 ] as const;
 const PREF_FALLBACKS: Record<string, string> = {
   listing_questions: 'comments',
@@ -689,6 +691,7 @@ const KIND_PREF_KEYS: Record<string, string> = {
   question_answered: 'listing_questions',
   question_rejected: 'listing_questions',
   job_application: 'jobs', job_application_update: 'jobs',
+  listing_stale_price: 'stale_listing_alerts',
   broadcast: 'broadcasts',
 };
 const CATEGORY_PREF_KEYS: Record<string, string> = {
@@ -1094,6 +1097,97 @@ export async function sweepListingExpiryNotifications(
 }
 
 
+// Stale-listing seller nudge (2026-12-31): an active listing that
+// has sat 7-21 days since its last sort bump with near-zero
+// engagement (<10 views, no favorites, no comments) earns ONE
+// helpful tip through the normal notification path. Anti-annoyance
+// is structural, not promised: category 'marketing' puts it under
+// the 2/day + 5/week caps, the stale_listing_alerts toggle (and
+// mutes/quiet hours) silences it, a per-listing 14-day cooldown and
+// a per-seller cap of 3/week bound repetition, and the 21-day
+// window edge means an ancient backlog is never suddenly nudged.
+// It fires a week before the 14-day reconfirm prompt so the two
+// never land together. Bounded 200 candidates per DB per run.
+export const STALE_NUDGE_AFTER_DAYS = 7;
+export const STALE_NUDGE_WINDOW_DAYS = 21;
+export const STALE_NUDGE_COOLDOWN_DAYS = 14;
+export const STALE_NUDGE_PER_SELLER_WEEK = 3;
+export async function sweepStaleListingNotifications(
+  env: Env, db: D1Database, now: number = Date.now(),
+): Promise<{ sent: number; duplicates: number; skipped: number }> {
+  const counts = { sent: 0, duplicates: 0, skipped: 0 };
+  if (!validDb(db) || !Number.isSafeInteger(now) || now <= 0) return counts;
+  let rows: Row[] = [];
+  try {
+    const res: unknown = await db.prepare(
+      'SELECT l.id, l.seller_id, l.country_code, l.title, l.sort_at, ' +
+      'l.view_count FROM listings l ' +
+      'JOIN users u ON u.id = l.seller_id ' +
+      'AND u.country_code = l.country_code ' +
+      "AND u.status = 'active' AND u.deleted_at IS NULL " +
+      "WHERE l.status = 'active' AND l.deleted_at IS NULL " +
+      'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+      'AND l.sort_at <= ? AND l.sort_at >= ? ' +
+      'AND COALESCE(l.view_count, 0) < 10 ' +
+      'AND COALESCE(l.favorite_count, 0) = 0 ' +
+      'AND COALESCE(l.comment_count, 0) = 0 ' +
+      'AND NOT EXISTS (SELECT 1 FROM notifications n ' +
+      'WHERE n.user_id = l.seller_id ' +
+      "AND n.kind = 'listing_stale_price' AND n.created_at >= ? " +
+      "AND json_extract(n.params_json, '$.listing_id') = l.id) " +
+      'ORDER BY l.sort_at ASC LIMIT 200',
+    ).bind(now, now - STALE_NUDGE_AFTER_DAYS * DAY,
+      now - STALE_NUDGE_WINDOW_DAYS * DAY,
+      now - STALE_NUDGE_COOLDOWN_DAYS * DAY).all<Row>();
+    rows = isPlainObject(res) && Array.isArray(res.results)
+      ? res.results.filter(isPlainObject).slice(0, 200) : [];
+  } catch { return counts; }
+  const sellerWeek = new Map<string, number>();
+  for (const row of rows) {
+    const listingId = cleanId(row.id);
+    const sellerId = cleanId(row.seller_id);
+    const sortAt = safeInt(row.sort_at);
+    if (!listingId || !sellerId || sortAt === null ||
+        !safeSupported(row.country_code)) { counts.skipped += 1; continue; }
+    let weekCount = sellerWeek.get(sellerId);
+    if (weekCount === undefined) {
+      try {
+        const res: unknown = await db.prepare(
+          'SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? ' +
+          "AND kind = 'listing_stale_price' AND created_at >= ?",
+        ).bind(sellerId, now - 7 * DAY).first<Row>();
+        weekCount = countLimit(res);
+      } catch { weekCount = STALE_NUDGE_PER_SELLER_WEEK; }
+      sellerWeek.set(sellerId, weekCount);
+    }
+    if (weekCount >= STALE_NUDGE_PER_SELLER_WEEK) {
+      counts.skipped += 1;
+      continue;
+    }
+    const title = typeof row.title === 'string'
+      ? stripInvisible(row.title).trim().slice(0, 80) : '';
+    const result = await notifyUser(env, db, {
+      userId: sellerId, country: row.country_code as string,
+      kind: 'listing_stale_price', category: 'marketing',
+      params: {
+        listing_id: listingId, title,
+        days: Math.max(STALE_NUDGE_AFTER_DAYS,
+          Math.floor((now - sortAt) / DAY)),
+        views: countDisplay(row.view_count),
+      },
+      deepLink: '/my-listings',
+      dedupeKey: `listing_stale_price:${listingId}:` +
+        `${Math.floor(sortAt / DAY)}`,
+    }).catch(() => null);
+    if (result?.status === 'sent') {
+      counts.sent += 1;
+      sellerWeek.set(sellerId, weekCount + 1);
+    } else if (result?.status === 'duplicate') counts.duplicates += 1;
+    else counts.skipped += 1;
+  }
+  return counts;
+}
+
 // Ringing-call + ended-auction cron sweeps. Before these, missed_call
 // and auction end were LAZY only: the notification appeared when
 // someone later touched the call/auction row, so a callee whose app
@@ -1133,7 +1227,7 @@ export async function sweepMissedCalls(
         userId: calleeId, country: row.country_code as string,
         kind: 'missed_call', category: 'call',
         params: { call_id: callId, caller_id: callerId,
-          from_user_id: callerId,
+          from_user_id: callerId, hasVideo: row.kind === 'video',
           kind: row.kind === 'video' ? 'video' : 'audio' },
         deepLink: `/chat?convo=${conversationId}`,
         dedupeKey: `call:${callId}:missed`,
@@ -1327,7 +1421,9 @@ export async function pushToUser(
               call_id: cleanId(input?.params?.call_id),
               conversation_id: cleanId(input?.params?.conversation_id),
               caller_id: cleanId(input?.params?.caller_id),
-              call_kind: input?.params?.kind === 'video' ? 'video' : input?.params?.kind === 'audio' ? 'audio' : null },
+              call_kind: input?.params?.kind === 'video' ? 'video' : input?.params?.kind === 'audio' ? 'audio' : null,
+              hasVideo: input?.params?.hasVideo === true || input?.params?.kind === 'video',
+              state: cleanToken(input?.params?.state, 32) },
           }), keys.p256dh, keys.auth);
           const res = await fetch(endpoint as string, {
             method: 'POST',
@@ -1385,7 +1481,9 @@ export async function pushToUser(
                 call_id: cleanId(input?.params?.call_id),
                 conversation_id: cleanId(input?.params?.conversation_id),
                 caller_id: cleanId(input?.params?.caller_id),
-                call_kind: input?.params?.kind === 'video' ? 'video' : input?.params?.kind === 'audio' ? 'audio' : null } }),
+                call_kind: input?.params?.kind === 'video' ? 'video' : input?.params?.kind === 'audio' ? 'audio' : null,
+                hasVideo: input?.params?.hasVideo === true || input?.params?.kind === 'video',
+                state: cleanToken(input?.params?.state, 32) } }),
           });
           // Expo answers HTTP 200 with a per-message ticket: a dead
           // token is ticket status 'error' + details.error
@@ -1523,12 +1621,48 @@ export async function pushIncomingCall(
       || callerId === calleeId || !safeSupported(input.country)) return zero;
     const prefs = await getPrefs(db, calleeId);
     if (!prefAllows(prefs, 'call', 'push')) return zero;
+    const hasVideo = input.kind === 'video';
     return await pushToUser(env, db, calleeId, input.country, null, {
       userId: calleeId, country: input.country, kind: 'incoming_call',
       category: 'call', priority: 'high',
-      deepLink: `/chat?convo=${conversationId}&call_id=${callId}`,
+      deepLink: `/chat?convo=${conversationId}&call_id=${callId}${hasVideo ? '&video=1' : ''}`,
       params: { call_id: callId, conversation_id: conversationId,
-        caller_id: callerId, kind: input.kind === 'video' ? 'video' : 'audio' },
+        caller_id: callerId, hasVideo, kind: hasVideo ? 'video' : 'audio' },
+    }, { bypassQuiet: true });
+  } catch { return zero; }
+}
+
+/** ChatDO push hook: a ringing call was cancelled by the caller (or
+ *  rejected by the callee) — push call_cancelled so the other
+ *  device dismisses its native CallKit/ConnectionService ringing UI
+ *  instead of ringing on as a ghost call. The mobile receiver
+ *  (notifications.js / voipPush.js) already handles this type.
+ *  Deep link carries no call_id: tapping must never re-ring. */
+export async function pushCallCancelled(
+  env: Env, db: D1Database,
+  input: { callId: string; conversationId: string; fromUserId: string;
+    toUserId: string; country: string; kind: string; state: string },
+): Promise<{ sent: number; failed: number; unconfigured: number; deferred: number }> {
+  const zero = { sent: 0, failed: 0, unconfigured: 0, deferred: 0 };
+  try {
+    if (!validDb(db) || !isPlainObject(input)) return zero;
+    const callId = cleanId(input.callId);
+    const conversationId = cleanId(input.conversationId);
+    const fromUserId = cleanId(input.fromUserId);
+    const toUserId = cleanId(input.toUserId);
+    if (!callId || !conversationId || !fromUserId || !toUserId
+      || fromUserId === toUserId || !safeSupported(input.country)
+      || !['cancelled', 'rejected'].includes(input.state)) return zero;
+    const prefs = await getPrefs(db, toUserId);
+    if (!prefAllows(prefs, 'call', 'push')) return zero;
+    const hasVideo = input.kind === 'video';
+    return await pushToUser(env, db, toUserId, input.country, null, {
+      userId: toUserId, country: input.country, kind: 'call_cancelled',
+      category: 'call', priority: 'high',
+      deepLink: `/chat?convo=${conversationId}`,
+      params: { call_id: callId, conversation_id: conversationId,
+        caller_id: fromUserId, hasVideo, state: input.state,
+        kind: hasVideo ? 'video' : 'audio' },
     }, { bypassQuiet: true });
   } catch { return zero; }
 }
@@ -1598,7 +1732,8 @@ function segmentWhere(segment: Row, country: string): { sql: string; binds: unkn
   // non-object/array segments and unknown keys are rejected outright.
   if (!isPlainObject(segment) || !safeSupported(country)) return { error: bad('segment_invalid') };
   for (const k of Object.keys(segment)) {
-    if (!['city_id', 'category_id', 'active_days', 'user_ids'].includes(k)) {
+    if (!['city_id', 'category_id', 'category_slug', 'active_days',
+      'inactive_days', 'verified', 'user_ids'].includes(k)) {
       return { error: bad('segment_invalid') };
     }
   }
@@ -1613,6 +1748,40 @@ function segmentWhere(segment: Row, country: string): { sql: string; binds: unkn
     const v = cleanId(segment.category_id, 100); if (!v) return { error: bad('segment_invalid') };
     sql += ' AND EXISTS (SELECT 1 FROM listings l WHERE l.seller_id = u.id AND l.country_code = u.country_code AND l.category_id = ?)';
     binds.push(v);
+  }
+  if (segment.category_slug !== undefined) {
+    const v = typeof segment.category_slug === 'string' &&
+      /^[a-z0-9][a-z0-9_-]{0,63}$/.test(segment.category_slug)
+      ? segment.category_slug : null;
+    if (!v) return { error: bad('segment_invalid') };
+    // Legacy category audience = category followers + posters, always
+    // inside the job country (slug is unique per country, never global).
+    sql += ' AND (EXISTS (SELECT 1 FROM listings l ' +
+      'JOIN categories c ON c.id = l.category_id ' +
+      'AND c.country_code = l.country_code ' +
+      'WHERE l.seller_id = u.id AND l.country_code = u.country_code ' +
+      'AND c.slug = ?) OR EXISTS (SELECT 1 FROM follows f ' +
+      'JOIN categories c ON c.id = f.target_id ' +
+      'AND c.country_code = f.country_code ' +
+      "WHERE f.follower_id = u.id AND f.country_code = u.country_code " +
+      "AND f.target_type = 'category' AND c.slug = ?))";
+    binds.push(v, v);
+  }
+  if (segment.verified !== undefined) {
+    if (typeof segment.verified !== 'boolean') {
+      return { error: bad('segment_invalid') };
+    }
+    // Canonical verified = identity verification (legacy
+    // identity_verified_query; reports-center verified count).
+    sql += segment.verified
+      ? ' AND u.identity_verified_at IS NOT NULL'
+      : ' AND u.identity_verified_at IS NULL';
+  }
+  if (segment.inactive_days !== undefined) {
+    const n = segment.inactive_days;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 3650) return { error: bad('segment_invalid') };
+    sql += ' AND COALESCE(u.last_seen_at, u.created_at) < ?';
+    binds.push(Date.now() - n * DAY);
   }
   if (segment.active_days !== undefined) {
     const n = segment.active_days;
@@ -1851,17 +2020,29 @@ export async function processBroadcastJobChunk(
 /** Drain jobs within ONE invocation budget (default one chunk total). */
 export async function processBroadcastJobs(
   env: Env, db: D1Database, now = Date.now(), budget = BROADCAST_CHUNK_SIZE,
+  country: string | null = null,
 ): Promise<{ processed: number; recipients: number; skipped: number; jobs: number }> {
   if (!validDb(db)) return { processed: 0, recipients: 0, skipped: 0, jobs: 0 };
+  if (country !== null && !safeSupported(country)) {
+    return { processed: 0, recipients: 0, skipped: 0, jobs: 0 };
+  }
   now = safeNow(now);
   const budgetInt = safeInt(budget);
   if (budgetInt === null || budgetInt <= 0) return { processed: 0, recipients: 0, skipped: 0, jobs: 0 };
   let due: Row[];
   try {
-    const res: unknown = await db.prepare(
-      "SELECT id FROM notification_broadcast_jobs WHERE status = 'pending' " +
-      "OR (status = 'running' AND COALESCE(claimed_at, 0) < ?) ORDER BY created_at, id LIMIT 10",
-    ).bind(now - 5 * 60_000).all<Row>();
+    // A queue wake-up names ONE country: in the shared DB it must drain
+    // only that country's jobs (cron passes null = every job on this DB,
+    // each still pinned to its own job country at chunk time).
+    const res: unknown = country === null
+      ? await db.prepare(
+        "SELECT id FROM notification_broadcast_jobs WHERE status = 'pending' " +
+        "OR (status = 'running' AND COALESCE(claimed_at, 0) < ?) ORDER BY created_at, id LIMIT 10",
+      ).bind(now - 5 * 60_000).all<Row>()
+      : await db.prepare(
+        "SELECT id FROM notification_broadcast_jobs WHERE country_code = ? AND (status = 'pending' " +
+        "OR (status = 'running' AND COALESCE(claimed_at, 0) < ?)) ORDER BY created_at, id LIMIT 10",
+      ).bind(country, now - 5 * 60_000).all<Row>();
     due = isPlainObject(res) && Array.isArray(res.results)
       ? res.results.filter((r): r is Row => isPlainObject(r) && cleanId(r.id) !== null).slice(0, 10)
       : [];
@@ -1930,8 +2111,8 @@ export async function runPhase6Cron(
         try { segmentRaw = JSON.parse(s.segment_json); } catch { continue; }
         if (!isPlainObject(segmentRaw)) continue;
         const cdb = safeDbForCountry(env, country as string) ?? db;
-        const claim: unknown = await cdb.prepare("UPDATE notification_schedules SET status = 'sending', updated_at = ? WHERE id = ? AND status = 'pending'")
-          .bind(now, scheduleId).run();
+        const claim: unknown = await cdb.prepare("UPDATE notification_schedules SET status = 'sending', updated_at = ? WHERE id = ? AND country_code = ? AND status = 'pending'")
+          .bind(now, scheduleId, country).run();
         if (changesOf(claim) === 0) continue;
         const job = await enqueueBroadcastJob(cdb, country as string, {
           title, body, category,
@@ -1941,11 +2122,11 @@ export async function runPhase6Cron(
           createdBy: s.created_by == null ? null : cleanId(s.created_by),
         });
         if ('error' in job) {
-          await cdb.prepare("UPDATE notification_schedules SET status = 'failed', updated_at = ? WHERE id = ?")
-            .bind(now, scheduleId).run();
+          await cdb.prepare("UPDATE notification_schedules SET status = 'failed', updated_at = ? WHERE id = ? AND country_code = ?")
+            .bind(now, scheduleId, country).run();
         } else {
-          await cdb.prepare('UPDATE notification_schedules SET job_id = ? WHERE id = ?')
-            .bind(job.id, scheduleId).run();
+          await cdb.prepare('UPDATE notification_schedules SET job_id = ? WHERE id = ? AND country_code = ?')
+            .bind(job.id, scheduleId, country).run();
         }
       } catch { /* one bad schedule never blocks jobs/flush/digest */ }
     }
@@ -2079,9 +2260,82 @@ function parseSendAt(v: unknown): number | null {
   const t = Math.trunc(n);
   return t >= Date.now() - DAY && t <= Date.now() + 366 * DAY ? t : null;
 }
+const BROADCAST_TARGETS = ['all', 'verified', 'unverified', 'country',
+  'category', 'inactive', 'user'];
+/** Audience spec from a request body, fail-closed. Two shapes:
+ *  native {segment:{...}} and the admin panel's legacy
+ *  {target, country_code?, category?, inactive_days?, user_id?}.
+ *  The panel shape used to be ignored wholesale, so target=user
+ *  broadcast to the whole scoped country. Now every named target
+ *  narrows the segment, an unknown/underspecified target is
+ *  rejected, and mixing both shapes is rejected — a malformed
+ *  audience spec can never widen to the whole country. Country
+ *  itself is resolved by requireAdmin (own by default, explicit
+ *  admin cross-country); target=country/category additionally
+ *  REQUIRE the explicit country_code the panel label promises. */
 function segmentFromBody(body: Row): Row | null {
-  if (body.segment === undefined) return {};
-  return isPlainObject(body.segment) ? body.segment : null;
+  const hasSegment = body.segment !== undefined;
+  const hasTarget = body.target !== undefined;
+  if (hasSegment && hasTarget) return null;
+  if (hasSegment) {
+    if (body.user_id !== undefined || body.inactive_days !== undefined) {
+      return null;
+    }
+    return isPlainObject(body.segment) ? body.segment : null;
+  }
+  if (!hasTarget) {
+    // Stray narrowing fields without a target/segment would be
+    // silently ignored and widen the audience: reject instead.
+    if (body.user_id !== undefined || body.inactive_days !== undefined) {
+      return null;
+    }
+    return {};
+  }
+  const target = typeof body.target === 'string' ? body.target : '';
+  if (!BROADCAST_TARGETS.includes(target)) return null;
+  const explicitCountry = bodyCountry(body);
+  if (explicitCountry === 'invalid') return null;
+  const strayUser = body.user_id !== undefined && target !== 'user';
+  const strayInactive = body.inactive_days !== undefined &&
+    target !== 'inactive';
+  if (strayUser || strayInactive) return null;
+  switch (target) {
+    case 'all':
+    case 'country':
+      if (target === 'country' && explicitCountry === null) return null;
+      return {};
+    case 'verified': return { verified: true };
+    case 'unverified': return { verified: false };
+    case 'user': {
+      const uid = cleanId(body.user_id, 100);
+      return uid ? { user_ids: [uid] } : null;
+    }
+    case 'inactive': {
+      const n = body.inactive_days;
+      return typeof n === 'number' && Number.isInteger(n) &&
+        n >= 1 && n <= 3650 ? { inactive_days: n } : null;
+    }
+    case 'category': {
+      if (explicitCountry === null) return null;
+      const slug = typeof body.category === 'string'
+        ? body.category.trim().toLowerCase() : '';
+      return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug)
+        ? { category_slug: slug } : null;
+    }
+    default: return null;
+  }
+}
+/** Notification category for broadcast/schedule bodies. With
+ *  target=category, body.category is the AUDIENCE slug, not the
+ *  notification category; the capped category then defaults to
+ *  'broadcast' (or an explicit notification_category). */
+function broadcastCategory(body: Row): string | null {
+  if (body.target === 'category') {
+    return body.notification_category === undefined
+      ? 'broadcast' : freeText(body.notification_category, 30);
+  }
+  return body.category === undefined
+    ? 'broadcast' : freeText(body.category, 30);
 }
 
 export async function handlePhase6Route(request: Request, env: Env, url: URL): Promise<Response | null> {
@@ -2587,8 +2841,8 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
     if (pathname === '/api/admin/notifications/broadcast') {
       const title = freeText(body!.title, 200);
       const text = bodyText(body!.body, 1000);
-      const category = freeText(body!.category, 30) ?? 'broadcast';
-      if (!title || text === null || !CAPPED_CATEGORIES.includes(category)) return bad('broadcast_invalid');
+      const category = broadcastCategory(body!);
+      if (!title || text === null || !category || !CAPPED_CATEGORIES.includes(category)) return bad('broadcast_invalid');
       const segment = segmentFromBody(body!);
       if (!segment) return bad('segment_invalid');
       const clientKey = body!.client_key === undefined ? crypto.randomUUID()
@@ -2681,7 +2935,7 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
         (LOCALES as readonly string[]).includes(body!.locale) ? body!.locale : null;
       const title = freeText(body!.title, 200);
       const text = bodyText(body!.body, 1000);
-      const category = body!.category === undefined ? 'broadcast' : freeText(body!.category, 30);
+      const category = broadcastCategory(body!);
       if (!key || !locale || !title || text === null || !category ||
         !TEMPLATE_CATEGORIES.includes(category)) return bad('template_invalid');
       const id = crypto.randomUUID(); const now = Date.now();
@@ -2765,8 +3019,31 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       const title = body!.title === undefined ? String(existing.title) : freeText(body!.title, 200);
       const text = body!.body === undefined ? String(existing.body) : bodyText(body!.body, 1000);
       if (sendAt === null || !title || text === null) return bad('schedule_invalid');
-      const res: unknown = await db.prepare('UPDATE notification_schedules SET title = ?, body = ?, send_at = ?, updated_at = ? WHERE id = ? AND country_code = ?')
-        .bind(title, text, sendAt, Date.now(), sid, country).run();
+      // An edit naming a target/segment MUST move the stored audience
+      // with it; ignoring it kept the old (possibly wider) segment.
+      let segmentJson = String(existing.segment_json);
+      let category = String(existing.category);
+      if (body!.target !== undefined || body!.segment !== undefined) {
+        const segment = segmentFromBody(body!);
+        if (!segment) return bad('segment_invalid');
+        const w = segmentWhere(segment, country);
+        if ('error' in w) return w.error;
+        segmentJson = JSON.stringify(segment);
+        const nextCategory = broadcastCategory(body!);
+        if (!nextCategory || !CAPPED_CATEGORIES.includes(nextCategory)) {
+          return bad('schedule_invalid');
+        }
+        category = nextCategory;
+      } else if (body!.category !== undefined ||
+        body!.notification_category !== undefined) {
+        const nextCategory = broadcastCategory(body!);
+        if (!nextCategory || !CAPPED_CATEGORIES.includes(nextCategory)) {
+          return bad('schedule_invalid');
+        }
+        category = nextCategory;
+      }
+      const res: unknown = await db.prepare('UPDATE notification_schedules SET title = ?, body = ?, send_at = ?, segment_json = ?, category = ?, updated_at = ? WHERE id = ? AND country_code = ?')
+        .bind(title, text, sendAt, segmentJson, category, Date.now(), sid, country).run();
       if (changesOf(res) === 0) return notFoundRow();
       await audit(db, country, ctx.actor.user.id, 'notifications.schedule_update', sid);
       return jsonNoStore({ ok: true, id: sid, send_at: sendAt });

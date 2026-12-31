@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput, Share } from "react-native";
+import { View, Text, TouchableOpacity, Pressable, ScrollView, StyleSheet, TextInput, Share } from "react-native";
 import api from "../api";
 import { SITE_URL } from "../siteConfig";
-import { theme } from "../theme";
+import { theme, state as stateTokens } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { carInsights } from "../carInsights";
@@ -273,6 +273,12 @@ export function MyCarsScreen(props) { const { palette } = useThemeMode(); const 
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={shareText} style={styles.btn} onPress={() => share(car)}>
                             <Text style={styles.btnText}>{shareText}</Text>
                         </TouchableOpacity>
+                        {!!car.share.enabled && !!car.share.token && (
+                            <Pressable accessibilityRole="button" accessibilityLabel={t("عرض تقرير تاريخ السيارة الكامل")} style={({ pressed }) => [styles.btn, pressed && { opacity: stateTokens.pressedOpacity }]} testID={`car-report-${car.id}`}
+                                onPress={() => safeNav(navigation, "CarReport", { carId: String(car.id), token: car.share.token })}>
+                                <Text style={styles.btnText}>{t("عرض تقرير تاريخ السيارة الكامل")}</Text>
+                            </Pressable>
+                        )}
                         {!!car.share.enabled && (
                             <TouchableOpacity accessibilityRole="button" accessibilityLabel={unshareText} style={styles.btn} onPress={() => unshare(car)}>
                                 <Text style={styles.btnText}>{unshareText}</Text>
@@ -316,10 +322,10 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     reminder: { fontSize: 13, fontWeight: "700", color: palette.warning },
     card: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 16, padding: 14, gap: 8 },
     trustBox: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 16, padding: 14, gap: 6, marginVertical: 8 },
-    trustTitle: { fontSize: 15, fontWeight: "900", color: themeColors.text },
+    trustTitle: { fontSize: 15, fontWeight: "700", color: themeColors.text },
     row: { flexDirection: "row", alignItems: "center", gap: 8 },
     input: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: themeColors.text, minWidth: 130 },
     btn: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
     sellBtn: { backgroundColor: palette.success, borderColor: palette.success },
-    btnText: { fontWeight: "800", color: themeColors.text, fontSize: 13 },
+    btnText: { fontWeight: "700", color: themeColors.text, fontSize: 13 },
 });

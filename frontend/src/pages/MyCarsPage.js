@@ -273,7 +273,7 @@ function CarCard({ car: summaryCar, onChanged }) {
 
                     {(() => { let ins = {}; try { const raw = carInsights(car); if (isObj(raw)) ins = { ageYears: safeNum(raw.ageYears, 200) || null, avgKmPerYear: safeNum(raw.avgKmPerYear, 1e9) || null, lastService: safeDateStr(raw.lastService) || safeStr(raw.lastService, 100) || null, totalRecordedCost: safeNum(raw.totalRecordedCost) || null }; } catch (_) { ins = {}; } return (
                     <div data-testid={`car-insights-${car.id}`} className="rounded-2xl bg-[var(--surface-elevated)] p-3 space-y-1">
-                        <h3 className="font-arabic font-black text-sm">{tr("رؤى سيارتي")}</h3>
+                        <h3 className="font-arabic font-bold text-sm">{tr("رؤى سيارتي")}</h3>
                         {ins.ageYears && <p className="text-xs font-arabic">{tr("عمر السيارة")}: {ins.ageYears} {tr("سنة")}</p>}
                         {ins.avgKmPerYear && <p className="text-xs font-arabic">{tr("متوسط الممشى السنوي")}: {ins.avgKmPerYear.toLocaleString()} {tr("كم")}</p>}
                         {ins.lastService && <p className="text-xs font-arabic">{tr("آخر صيانة")}: {ins.lastService}</p>}
@@ -282,7 +282,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                     </div>); })()}
 
                     <div className="space-y-2">
-                        <h3 className="font-arabic font-black text-sm flex items-center gap-2">
+                        <h3 className="font-arabic font-bold text-sm flex items-center gap-2">
                             <Wrench className="w-4 h-4" />{tr("سجل السيارة")}
                         </h3>
                         {(car.records || []).map((r) => (

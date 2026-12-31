@@ -1,7 +1,7 @@
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
 import * as Linking from "expo-linking";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import Constants from "expo-constants";
 import api from "./api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -10,6 +10,7 @@ import {
     showIncomingNativeCall, endNativeCall, subscribeNativeCallEvents,
 } from "./calls/nativeCallSystem";
 import { OWN_HOSTS } from "./siteConfig";
+import { pushRegisterRetryDelayMs } from "./pushPriming";
 
 const PUSH_TOKEN_KEY = "hp_expo_push_token";
 
@@ -572,6 +573,17 @@ function attachListenersOnce() {
             } catch (_) { /* next launch re-registers */ }
         });
     } catch (_) { /* older runtime: launch registration still works */ }
+    try {
+        AppState.addEventListener("change", (state) => {
+            // Returning to foreground is the natural retry moment
+            // (connectivity often restored with it); only when a
+            // registration already failed this session.
+            if (state === "active" && pushRetryPending) {
+                if (pushRetryTimer) { clearTimeout(pushRetryTimer); pushRetryTimer = null; }
+                registerForNotifications();
+            }
+        });
+    } catch (_) { /* foreground retry is best-effort */ }
     _listenersAttached = true;
     // Cold start — app opened from a notification
     try {
@@ -604,6 +616,30 @@ function validPushToken(v) {
 }
 let pushGeneration = 0;
 let registerPromise = null;
+// In-session registration retry (bounded backoff in pushPriming):
+// a transient failure at login must not leave the device
+// unregistered until the next cold launch.
+let pushRetryAttempt = 0;
+let pushRetryTimer = null;
+let pushRetryPending = false;
+function cancelPushRegisterRetry() {
+    pushRetryPending = false;
+    pushRetryAttempt = 0;
+    if (pushRetryTimer) { clearTimeout(pushRetryTimer); pushRetryTimer = null; }
+}
+function schedulePushRegisterRetry(gen) {
+    if (gen !== pushGeneration) return;
+    const delay = pushRegisterRetryDelayMs(pushRetryAttempt);
+    if (delay === null) { pushRetryPending = false; return; }
+    pushRetryAttempt += 1;
+    pushRetryPending = true;
+    if (pushRetryTimer) clearTimeout(pushRetryTimer);
+    pushRetryTimer = setTimeout(() => {
+        pushRetryTimer = null;
+        if (gen !== pushGeneration) { pushRetryPending = false; return; }
+        registerForNotifications();
+    }, delay);
+}
 
 export async function getPushPermissionState() {
     try {
@@ -620,6 +656,8 @@ export async function getPushPermissionState() {
 // Explicit user action only (priming banner / settings): this is the
 // one path allowed to fire the OS prompt.
 export function requestPushPermissionAndRegister() {
+    // Explicit user action starts a fresh bounded retry budget.
+    cancelPushRegisterRetry();
     return registerForNotifications({ requestPermission: true });
 }
 
@@ -700,10 +738,16 @@ export function registerForNotifications(options) {
         // prompt cold. The priming banner explains the value first.
         if (status !== "granted") return null;
 
-        const tokenResp = await Notifications.getExpoPushTokenAsync({ projectId });
+        let tokenResp;
+        try {
+            tokenResp = await Notifications.getExpoPushTokenAsync({ projectId });
+        } catch (_) {
+            schedulePushRegisterRetry(gen);
+            return null;
+        }
 
         const expoToken = tokenResp?.data;
-        if (!validPushToken(expoToken)) return null;
+        if (!validPushToken(expoToken)) { schedulePushRegisterRetry(gen); return null; }
         // Logout/unregister happened while registering: do not save or
         // bind this device token to the (now signed-out) account.
         if (gen !== pushGeneration) return null;
@@ -719,8 +763,13 @@ export function registerForNotifications(options) {
                 token_kind: "expo",
             });
         } catch (e) {
-            // ignore — token will be retried next launch
+            // Retry inside this session (bounded backoff), not only
+            // next launch; the stored token still lets logout
+            // unregister exactly what the backend may hold.
+            schedulePushRegisterRetry(gen);
+            return expoToken;
         }
+        cancelPushRegisterRetry();
         return expoToken;
     } catch (e) {
         return null;
@@ -740,6 +789,7 @@ export function registerForNotifications(options) {
  */
 export async function unregisterForNotifications() {
     pushGeneration += 1;
+    cancelPushRegisterRetry();
     let expoToken = null;
     try {
         try { expoToken = await AsyncStorage.getItem(PUSH_TOKEN_KEY); } catch (_) {}

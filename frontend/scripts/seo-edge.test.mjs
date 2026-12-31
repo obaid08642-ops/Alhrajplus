@@ -311,3 +311,42 @@ test("dead proxied deep link: HTML navigation gets SPA 404 shell, JSON caller ke
     globalThis.fetch = originalFetch;
   }
 });
+
+test("store canonical URLs (sitemap form) are 200 index, foreign store 404", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    // Existence is judged in the URL's own country: the API is asked
+    // with that country_code, and only a definitive 404 there turns
+    // the shell into a true 404 (same slug in another country must
+    // not validate this URL).
+    const asked = [];
+    globalThis.fetch = async (url) => {
+      asked.push(String(url));
+      return new Response("{}", { status: 200 });
+    };
+    for (const cc of ["sa", "ae", "kw", "qa", "bh", "om", "eg"]) {
+      const { res, body } = await get(`/${cc}/store/same-store`);
+      assert.equal(res.status, 200, cc);
+      assert.equal(canonical(body),
+        `https://www.shaary.net/${cc}/store/same-store`, cc);
+      assert.ok(!meta(body, "robots").startsWith("noindex"), cc);
+    }
+    assert.deepEqual(asked, ["sa", "ae", "kw", "qa", "bh", "om", "eg"].map(
+      (cc) => `https://api.shaary.net/api/stores/same-store?country_code=${cc.toUpperCase()}`));
+    const bare = await get("/store/same-store");
+    assert.equal(bare.res.status, 200);
+    assert.equal(canonical(bare.body),
+      "https://www.shaary.net/store/same-store");
+    globalThis.fetch = async () =>
+      new Response("not found", { status: 404 });
+    const foreign = await get("/eg/store/only-sa-store");
+    assert.equal(foreign.res.status, 404);
+    assert.equal(canonical(foreign.body), null);
+    assert.equal(meta(foreign.body, "robots"), "noindex, follow");
+    // Unprefixed store resolves in the visitor's browsing country
+    // client-side: the edge must fail open, never 404 it.
+    assert.equal((await get("/store/only-sa-store")).res.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

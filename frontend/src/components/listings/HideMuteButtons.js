@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BellOff, Eye, EyeOff } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -94,7 +94,7 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
                 data-testid={`hide-btn-${listingId}`}
                 aria-label={tr("غير مهتم")} title={tr("غير مهتم")}
                 className="absolute top-16 end-2 w-12 h-12 rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur disabled:opacity-50">
-                <EyeOff aria-hidden="true" className="w-4 h-4 text-[var(--secondary)]" />
+                <Icon name="eyeOff" aria-hidden="true" className="w-4 h-4 text-[var(--secondary)]" />
             </button>
         );
     }
@@ -102,7 +102,7 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
         <button type="button" onClick={toggle} disabled={busy}
             data-testid={`hide-listing-btn-${variant === "card" ? "card" : "detail"}`}
             aria-pressed={hidden} className={detailBtnCls(hidden)}>
-            {hidden ? <Eye aria-hidden="true" className="w-3.5 h-3.5" /> : <EyeOff aria-hidden="true" className="w-3.5 h-3.5" />}
+            {hidden ? <Icon name="eye" aria-hidden="true" className="w-3.5 h-3.5" /> : <Icon name="eyeOff" aria-hidden="true" className="w-3.5 h-3.5" />}
             {hidden ? tr("إظهار الإعلان") : tr("غير مهتم")}
         </button>
     );
@@ -163,7 +163,7 @@ export function MuteButton({ scope: rawScope, targetId: rawTargetId, label, unla
                 data-testid={`mute-${scope}-${targetId}`}
                 aria-pressed={muted} aria-label={muted ? safeUnlabel : safeLabel}
                 className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${muted ? "bg-[var(--warning)]/10 text-[var(--warning)] " : "bg-[var(--primary)]/10 text-[var(--primary-text)]"}`}>
-                <BellOff aria-hidden="true" className="w-3.5 h-3.5" />{muted ? safeUnlabel : safeLabel}
+                <Icon name="bellOff" aria-hidden="true" className="w-3.5 h-3.5" />{muted ? safeUnlabel : safeLabel}
             </button>
         );
     }
@@ -171,7 +171,7 @@ export function MuteButton({ scope: rawScope, targetId: rawTargetId, label, unla
         <button type="button" onClick={toggle} disabled={busy}
             data-testid={`mute-${scope}-btn-${variant === "inline" ? "inline" : "detail"}`}
             aria-pressed={muted} aria-label={muted ? safeUnlabel : safeLabel} className={detailBtnCls(muted)}>
-            <BellOff aria-hidden="true" className="w-3.5 h-3.5" /> {muted ? safeUnlabel : safeLabel}
+            <Icon name="bellOff" aria-hidden="true" className="w-3.5 h-3.5" /> {muted ? safeUnlabel : safeLabel}
         </button>
     );
 }

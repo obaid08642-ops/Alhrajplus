@@ -49,7 +49,7 @@ export default function NameOnboardingGate() { const { palette } = useThemeMode(
           <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19 }}>
             {t("سيظهر اسمك للبائعين والمشترين في المحادثات والمكالمات وإعلاناتك، وبدونه لن يعرف الطرف الآخر من يراسله.")}
           </Text>
-          <Text style={{ color: colors.text, fontSize: 12, fontWeight: "800" }}>{t("الاسم الكامل")}</Text>
+          <Text style={{ color: colors.text, fontSize: 12, fontWeight: "700" }}>{t("الاسم الكامل")}</Text>
           <TextInput
             testID="name-gate-input"
             value={value}
@@ -65,11 +65,11 @@ export default function NameOnboardingGate() { const { palette } = useThemeMode(
           <TouchableOpacity testID="name-gate-save" onPress={save} disabled={busy} accessibilityRole="button"
             accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy, busy }}
             style={{ backgroundColor: palette.primary, borderRadius: 12, minHeight: 48, alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : 1 }}>
-            {busy ? <ActivityIndicator color={colors.onMedia} /> : <Text style={{ color: colors.onMedia, fontWeight: "900", fontSize: 14 }}>{t("حفظ")}</Text>}
+            {busy ? <ActivityIndicator color={colors.onMedia} /> : <Text style={{ color: colors.onMedia, fontWeight: "700", fontSize: 14 }}>{t("حفظ")}</Text>}
           </TouchableOpacity>
           <TouchableOpacity testID="name-gate-skip" onPress={skip} accessibilityRole="button"
             accessibilityLabel={t("لاحقًا")} style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ color: colors.textMuted, fontWeight: "800", fontSize: 14 }}>{t("لاحقًا")}</Text>
+            <Text style={{ color: colors.textMuted, fontWeight: "700", fontSize: 14 }}>{t("لاحقًا")}</Text>
           </TouchableOpacity>
         </View>
       </View>

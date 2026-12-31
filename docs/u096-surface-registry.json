@@ -1207,6 +1207,7 @@
   "support_tickets",
   "telegram_login_nonces",
   "trust_identity_verifications",
+  "user_interests",
   "user_last_search",
   "user_mfa",
   "user_presence",

@@ -48,7 +48,12 @@ const PRIVATE_KEY_PREFIXES = [
     // guest pending action, post last-contact, per-conversation
     // chat drafts, AI assistant history.
     "hp_pending_guest_action", "hp_post_last_contact",
-    "hp_chat_draft_", "hp_ai_history",
+    "hp_chat_draft_", "hp_ai_history", "hp_ai_session_id",
+    // Compare set + admin selector/favorites/recents + last
+    // category belong to the previous account/market: they must
+    // never merge into or scope the next account on this device.
+    "shaary_compare_ids", "hp_admin_", "hp_last_category",
+    "hp_cached_user",
 ];
 
 function safeGet(obj, key) {
@@ -190,12 +195,13 @@ export function createSyncEngine(options = {}) {
         for (const fn of [...listeners]) { try { fn(snap); } catch (_) { /* listener fault isolated */ } }
     }
     function snapshot() {
-        if (!state) return { pending: 0, dead: 0, syncing: false, storageError: false };
+        if (!state) return { pending: 0, dead: 0, syncing: false, storageError: false, corrupt: false };
         return {
             pending: state.tasks.length,
             dead: state.dead.length,
             syncing: Boolean(flushPromise),
             storageError: state.storageError === true,
+            corrupt: Boolean(state.corrupt),
             nextRetryAt: state.tasks.length
                 ? Math.min(...state.tasks.map((t) => t.next_retry_at || 0)) : 0,
         };
@@ -205,41 +211,92 @@ export function createSyncEngine(options = {}) {
         if (state) return state;
         if (!loadPromise) {
             loadPromise = (async () => {
+                // Corruption is never silently erased: unparseable /
+                // wrong-shaped / partially-invalid stored bytes are
+                // quarantined verbatim under `<key>:corrupt`, valid
+                // tasks are salvaged, snapshot().corrupt flags it for
+                // the banner, and the original key is left untouched
+                // until recoverCorruption() (or a persist that first
+                // re-quarantines) — the old code parsed-or-emptied and
+                // the next write destroyed the evidence and the work.
                 let parsed = null;
+                let rawStored = null;
+                let corruptReason = null;
                 try {
-                    const raw = await storage.getItem(key);
-                    if (typeof raw === "string" && raw && raw.length <= MAX_RAW_LEN) parsed = JSON.parse(raw);
-                } catch (_) { parsed = null; }
+                    rawStored = await storage.getItem(key);
+                    if (typeof rawStored === "string" && rawStored) {
+                        if (rawStored.length > MAX_RAW_LEN) corruptReason = "oversized";
+                        else {
+                            try { parsed = JSON.parse(rawStored); }
+                            catch (_) { corruptReason = "unparseable"; }
+                        }
+                    }
+                } catch (_) { corruptReason = "read_failed"; }
+                if (!corruptReason && parsed !== null
+                    && (typeof parsed !== "object" || Array.isArray(parsed)
+                        || (parsed.tasks !== undefined && !Array.isArray(parsed.tasks))
+                        || (parsed.dead !== undefined && !Array.isArray(parsed.dead)))) {
+                    corruptReason = "wrong_shape";
+                }
                 const tasksIn = parsed && Array.isArray(parsed.tasks) ? parsed.tasks : [];
                 const deadIn = parsed && Array.isArray(parsed.dead) ? parsed.dead : [];
                 const seen = new Set();
                 const tasks = [];
+                let droppedInvalid = 0;
                 for (const raw of tasksIn.slice(0, 1000)) {
                     const t = normalizeTask(raw, now());
-                    if (!t || seen.has(t.id)) continue;
+                    if (!t) { droppedInvalid += 1; continue; }
+                    if (seen.has(t.id)) continue;
                     seen.add(t.id); tasks.push(t);
                 }
                 tasks.sort((a, b) => (a.seq ?? 1e15) - (b.seq ?? 1e15) || a.created_at - b.created_at);
                 const dead = [];
                 for (const raw of deadIn.slice(0, SYNC_MAX_DEAD)) {
                     const t = normalizeTask(raw, now());
-                    if (t && !seen.has(t.id)) { seen.add(t.id); dead.push(t); }
+                    if (!t) { droppedInvalid += 1; continue; }
+                    if (!seen.has(t.id)) { seen.add(t.id); dead.push(t); }
                 }
+                if (!corruptReason && droppedInvalid > 0) corruptReason = "invalid_entries";
                 state = {
                     tasks, dead,
                     nextSeq: tasks.reduce((m, t) => Math.max(m, (t.seq ?? 0) + 1), 1),
                     storageError: false,
+                    corrupt: corruptReason
+                        ? { reason: corruptReason, raw: typeof rawStored === "string" ? rawStored : null, quarantined: false }
+                        : null,
                 };
+                if (state.corrupt) await quarantineCorrupt();
                 return state;
             })();
         }
         return loadPromise;
     }
+    // Quarantine corrupt bytes (bounded copy; truncation is noted,
+    // never hidden). One slot per queue: the newest corruption wins,
+    // the flag/banner keep it visible until recovery.
+    async function quarantineCorrupt() {
+        if (!state?.corrupt || state.corrupt.quarantined) return true;
+        const raw = typeof state.corrupt.raw === "string" ? state.corrupt.raw : "";
+        try {
+            await storage.setItem(`${key}:corrupt`, JSON.stringify({
+                at: now(), reason: state.corrupt.reason,
+                truncated: raw.length > 262144,
+                raw: raw.slice(0, 262144),
+            }));
+            state.corrupt.quarantined = true;
+            return true;
+        } catch (_) { state.storageError = true; return false; }
+    }
     // Serialised durable write; resolves true only when the bytes
     // actually landed (quota failures are reported, never swallowed).
+    // A corrupt original is only overwritten after its bytes are
+    // quarantined — if quarantine cannot land, the write refuses
+    // (visible storage error) instead of erasing silently.
     function persist() {
         const snapshotJson = JSON.stringify({ tasks: state.tasks, dead: state.dead });
         const run = writeChain.then(async () => {
+            if (state.corrupt && !state.corrupt.quarantined
+                && !(await quarantineCorrupt())) return false;
             try { await storage.setItem(key, snapshotJson); state.storageError = false; return true; }
             catch (_) { state.storageError = true; return false; }
         });
@@ -399,10 +456,28 @@ export function createSyncEngine(options = {}) {
             await persist(); emit();
             return true;
         },
+        corruption() {
+            return state?.corrupt
+                ? { corrupt: true, reason: state.corrupt.reason, quarantined: state.corrupt.quarantined }
+                : { corrupt: false, reason: null, quarantined: false };
+        },
+        // User-acknowledged recovery: salvaged state becomes the
+        // stored state, the corrupt flag clears, and the quarantine
+        // copy is RETAINED for inspection (logout purge removes it).
+        async recoverCorruption() {
+            await load();
+            if (!state.corrupt) return { ok: true, recovered: false };
+            if (!(await quarantineCorrupt())) return { ok: false, reason: "storage" };
+            if (!(await persist())) return { ok: false, reason: "storage" };
+            state.corrupt = null;
+            emit();
+            return { ok: true, recovered: true };
+        },
         async purge() {
             await load();
-            state.tasks = []; state.dead = [];
+            state.tasks = []; state.dead = []; state.corrupt = null;
             try { await storage.removeItem(key); } catch (_) { await persist(); }
+            try { await storage.removeItem(`${key}:corrupt`); } catch (_) { /* purge best-effort */ }
             emit();
         },
     };
@@ -411,7 +486,7 @@ export function createSyncEngine(options = {}) {
 // ---- Public read cache (listings/search/detail snapshots) ----
 // Public data only: private/auth paths are refused, entries carry an
 // updated_at stamp, expire by TTL, and evict LRU past entry/byte caps.
-const PRIVATE_PATH_RE = /^\/(admin|login|register|profile|chat|post|settings|notifications|favorites|my-|seller-|auth|verify|forgot|reset|offers|following|watchlist|saved|buy-requests|viewings|price-alerts|support|compare|users\/me)/;
+const PRIVATE_PATH_RE = /^\/(admin|login|register|profile|chat|post|settings|notifications|notification-mutes|favorites|my-|seller|auth|verify|forgot|reset|offers|following|follow|watchlist|watches|saved|hidden-listings|buy-requests|viewings|price-alerts|support|compare\/set|users\/me|account|barter|blocks|bundle-offers|coins|deal-|economy|inbox|inspections|job-applications|listing-offers|media|push|referral|rental-requests|reports|reservations|ai\/(assistant|buying-agent)|listings\/(me|recent|reconfirm-due|drafts)|search\/(saved|history|save)|collections\/mine|trust\/badges|giveaway\/claims)/;
 export function isPublicCacheablePath(path) {
     if (typeof path !== "string" || path.length > 512) return false;
     const p = path.replace(/^\/(sa|ae|kw|qa|bh|om|eg)(?=\/|$)/, "") || "/";
@@ -421,23 +496,45 @@ export function isPublicCacheablePath(path) {
 }
 export function createPublicCache(options = {}) {
     const storage = safeGet(options, "storage");
+    // Entries are stamped with the browsing country they were fetched
+    // under: a snapshot cached in one market must never be served in
+    // another. No valid country = fail closed (nothing cached).
+    const rawCacheCountry = cleanCountry(safeGet(options, "countryCode"));
+    const cacheCountry = ["sa", "ae", "kw", "qa", "bh", "om", "eg"]
+        .includes(rawCacheCountry) ? rawCacheCountry : null;
     const ttlMs = Number.isFinite(safeGet(options, "ttlMs")) ? options.ttlMs : PUBLIC_CACHE_TTL_MS;
     const maxEntries = Number.isFinite(safeGet(options, "maxEntries")) ? options.maxEntries : PUBLIC_CACHE_MAX_ENTRIES;
     const maxBytes = Number.isFinite(safeGet(options, "maxBytes")) ? options.maxBytes : PUBLIC_CACHE_MAX_BYTES;
     const nowFn = typeof safeGet(options, "now") === "function" ? options.now : () => Date.now();
     const KEY = "hp_public_cache_v1";
     let entries = null;
+    let corrupt = null;
     async function load() {
         if (entries) return entries;
         entries = [];
+        let raw = null;
         try {
-            const raw = await storage.getItem(KEY);
-            const parsed = typeof raw === "string" && raw.length <= MAX_RAW_LEN ? JSON.parse(raw) : [];
-            if (Array.isArray(parsed)) {
-                entries = parsed.filter((e) => e && isPublicCacheablePath(e.path)
-                    && Number.isFinite(e.updated_at) && typeof e.body === "string");
+            raw = await storage.getItem(KEY);
+            if (typeof raw === "string" && raw) {
+                const parsed = raw.length <= MAX_RAW_LEN ? JSON.parse(raw) : null;
+                if (Array.isArray(parsed)) {
+                    const valid = parsed.filter((e) => e && isPublicCacheablePath(e.path)
+                        && Number.isFinite(e.updated_at) && typeof e.body === "string");
+                    if (valid.length !== parsed.length) corrupt = "invalid_entries";
+                    entries = valid.filter((e) => e.country === cacheCountry);
+                } else corrupt = "wrong_shape";
             }
-        } catch (_) { entries = []; }
+        } catch (_) { entries = []; corrupt = "unparseable"; }
+        if (corrupt && typeof raw === "string" && raw) {
+            // Public data is re-fetchable, but the corrupt bytes are
+            // still quarantined, not silently overwritten.
+            try {
+                await storage.setItem(`${KEY}:corrupt`, JSON.stringify({
+                    at: nowFn(), reason: corrupt,
+                    truncated: raw.length > 262144, raw: raw.slice(0, 262144),
+                }));
+            } catch (_) { /* quarantine best-effort for public cache */ }
+        }
         return entries;
     }
     async function persist() {
@@ -446,20 +543,20 @@ export function createPublicCache(options = {}) {
     }
     return {
         async put(path, body) {
-            if (!isPublicCacheablePath(path) || typeof body !== "string" || body.length > maxBytes) {
+            if (!cacheCountry || !isPublicCacheablePath(path) || typeof body !== "string" || body.length > maxBytes) {
                 return { ok: false, reason: "not_public" };
             }
             await load();
             const nowMs = nowFn();
             entries = entries.filter((e) => e.path !== path);
-            entries.push({ path, body, updated_at: nowMs, bytes: body.length });
+            entries.push({ path, country: cacheCountry, body, updated_at: nowMs, bytes: body.length });
             // LRU eviction is safe here: public snapshots are re-fetchable.
             while (entries.length > maxEntries
                 || entries.reduce((s, e) => s + e.bytes, 0) > maxBytes) entries.shift();
             return { ok: await persist(), updated_at: nowMs };
         },
         async get(path) {
-            if (!isPublicCacheablePath(path)) return null;
+            if (!cacheCountry || !isPublicCacheablePath(path)) return null;
             await load();
             const idx = entries.findIndex((e) => e.path === path);
             if (idx < 0) return null;
@@ -468,7 +565,12 @@ export function createPublicCache(options = {}) {
             const age = nowFn() - entry.updated_at;
             return { body: entry.body, updated_at: entry.updated_at, stale: age > ttlMs, age_ms: age };
         },
-        async clear() { entries = []; try { await storage.removeItem(KEY); } catch (_) {} },
+        corruption() { return corrupt ? { corrupt: true, reason: corrupt } : { corrupt: false, reason: null }; },
+        async clear() {
+            entries = []; corrupt = null;
+            try { await storage.removeItem(KEY); } catch (_) {}
+            try { await storage.removeItem(`${KEY}:corrupt`); } catch (_) {}
+        },
     };
 }
 
@@ -504,6 +606,7 @@ export function deriveSyncBanner(input = {}) {
     const network = safeGet(input, "network") || "online";
     const pending = Number.isFinite(safeGet(input, "pending")) ? input.pending : 0;
     const dead = Number.isFinite(safeGet(input, "dead")) ? input.dead : 0;
+    if (safeGet(input, "corrupt") === true) return { state: "storage_corrupt", pending, dead };
     if (safeGet(input, "storageError") === true) return { state: "storage_error", pending, dead };
     if (dead > 0) return { state: "dead_letter", pending, dead };
     if (network === "offline") return { state: "offline", pending, dead };

@@ -64,7 +64,7 @@ export default function TrustBadge({ trust, className = "" }) {
             role="img"
             aria-label={tr(TRUST_TIER_LABELS[trust.tier])}
             title={tr("مستوى مبني على التوثيق والصفقات والتقييمات — التوثيق لا يعني ضمانًا")}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-black font-arabic ${TIER_STYLE[trust.tier]} ${safeClassName(className)}`}
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold font-arabic ${TIER_STYLE[trust.tier]} ${safeClassName(className)}`}
         >
             <Icon aria-hidden="true" className="w-3 h-3" />
             {tr(TRUST_TIER_LABELS[trust.tier])}

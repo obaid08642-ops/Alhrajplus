@@ -431,6 +431,10 @@ export function AuthProvider({ children }) {
             // S21 shared device: outbox/dead/chat queues/draft
             // snapshots/media blobs must not survive logout.
             try { await withTimeout(import("@/lib/syncWiring").then((m) => m.purgePrivateDataOnLogout()), 3000); } catch (_) {}
+            // In-memory account caches must not survive into the
+            // next account on this device.
+            try { (await import("@/lib/favoriteBatcher")).clearFavoriteCache(); } catch (_) {}
+            try { (await import("@/lib/compareStore")).resetCompareLocal(); } catch (_) {}
             // Invalidate any auth flight started DURING this logout too:
             // its late response must not resurrect a session (or a token)
             // after logout has already cleared both.

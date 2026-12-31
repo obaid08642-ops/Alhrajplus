@@ -77,3 +77,11 @@ export async function syncCompareFromAccount() {
         return compareIds();
     }
 }
+
+// Logout/account switch: drop the local set without syncing (the
+// account set on the server is untouched; the next account must not
+// inherit or merge this device's previous compare ids).
+export function resetCompareLocal() {
+    try { localStorage.removeItem(KEY); } catch (_) {}
+    emit([]);
+}

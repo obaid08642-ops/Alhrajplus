@@ -1,4 +1,4 @@
-import { BadgeCheck } from "lucide-react";
+import { Icon } from "../../components/ui";
 import { tr } from "@/contexts/I18nContext";
 import { possessionFresh } from "@/lib/trustSweep";
 
@@ -9,8 +9,8 @@ import { possessionFresh } from "@/lib/trustSweep";
 export function PossessionBadge({ listing }) {
     if (!possessionFresh(listing)) return null;
     return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success)]/15 text-[var(--success)] px-2 py-0.5 text-[11px] font-black font-arabic">
-            <BadgeCheck className="w-3 h-3" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success)]/15 text-[var(--success)] px-2 py-0.5 text-[11px] font-bold font-arabic">
+            <Icon name="badgeCheck" className="w-3 h-3" aria-hidden="true" />
             {tr("صورة حيازة حديثة")}
         </span>
     );

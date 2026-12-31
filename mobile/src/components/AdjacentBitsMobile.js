@@ -721,6 +721,8 @@ export function DealConfirmActionMobile(props) { const { palette } = useThemeMod
     const user = safeGet(p, "user");
     const isOwner = safeGet(p, "isOwner") === true;
     const navigation = safeGet(p, "navigation");
+    const onLogin = safeGet(p, "onLogin");
+    const autoOpen = safeGet(p, "autoOpen") === true;
     const listingId = idOf(safeGet(listing, "id"));
     const sellerId = idOf(safeGet(listing, "user_id"));
     const [open, setOpen] = useState(false);
@@ -766,8 +768,17 @@ export function DealConfirmActionMobile(props) { const { palette } = useThemeMod
     };
     const openOf = () => {
         if (user) safeSet(setOpen, true);
+        else if (typeof onLogin === "function") { try { onLogin(); } catch { /* best-effort */ } }
         else navOf(navigation, "navigate", "Login");
     };
+    // Resume-after-login reopens this exact modal (deal_confirm).
+    const autoOpenedRef = useRef(false);
+    useEffect(() => {
+        if (autoOpen && user && !autoOpenedRef.current) {
+            autoOpenedRef.current = true;
+            safeSet(setOpen, true);
+        }
+    }, [autoOpen, user]);
     const toggleConsent = () => {
         try { setConsent((v) => v !== true); } catch { /* best-effort */ }
     };
@@ -1289,17 +1300,17 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "full"),
         paddingHorizontal: 8, paddingVertical: 3,
     },
-    badgeText: { color: safeGet(colors, "primaryFg"), fontSize: 11, fontWeight: "800" },
+    badgeText: { color: safeGet(colors, "primaryFg"), fontSize: 11, fontWeight: "700" },
     card: {
         backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
         borderColor: safeGet(colors, "border"), borderRadius: safeGet(radius, "lg"),
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    title: { fontSize: 15, fontWeight: "900", color: safeGet(colors, "text") },
+    title: { fontSize: 15, fontWeight: "700", color: safeGet(colors, "text") },
     body: { fontSize: 13, color: safeGet(colors, "textMuted"), marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "800", color: safeGet(colors, "text"),
+        fontSize: 13, fontWeight: "700", color: safeGet(colors, "text"),
         marginTop: 10, marginBottom: 4,
     },
     input: {
@@ -1313,7 +1324,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderRadius: safeGet(radius, "md"), paddingVertical: 12, marginTop: 8,
         minHeight: 44,
     },
-    actionText: { fontSize: 14, fontWeight: "800", color: safeGet(colors, "text") },
+    actionText: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
     overlay: {
         flex: 1, backgroundColor: palette.mediaOverlay,
         justifyContent: "flex-end",
@@ -1328,7 +1339,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         minHeight: 48,
     },
     primaryBtnText: {
-        color: safeGet(colors, "primaryFg"), fontSize: 15, fontWeight: "900",
+        color: safeGet(colors, "primaryFg"), fontSize: 15, fontWeight: "700",
     },
     checkRow: {
         flexDirection: "row", alignItems: "center", gap: 8,
@@ -1342,7 +1353,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         paddingVertical: 8, minHeight: 44, justifyContent: "center",
     },
     chipActive: { backgroundColor: safeGet(colors, "primary"), borderColor: safeGet(colors, "primary") },
-    chipText: { fontSize: 13, fontWeight: "800", color: safeGet(colors, "text") },
+    chipText: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
     chipTextActive: { color: safeGet(colors, "primaryFg") },
     sendRow: { flexDirection: "row", gap: 8, marginTop: 10 },
     sendBtn: {
@@ -1356,5 +1367,5 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderRadius: safeGet(radius, "full"), paddingHorizontal: 12,
         paddingVertical: 8, minHeight: 44,
     },
-    smallBtnText: { fontSize: 12, fontWeight: "800", color: safeGet(colors, "text") },
+    smallBtnText: { fontSize: 12, fontWeight: "700", color: safeGet(colors, "text") },
 });

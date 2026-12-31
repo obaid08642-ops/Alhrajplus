@@ -268,15 +268,15 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     backgroundColor: palette.warningBg, padding: 12, marginBottom: 12,
   },
   noticeText: { fontSize: 12, lineHeight: 18 },
-  sectionLabel: { fontSize: 13, fontWeight: "800", marginBottom: 8 },
+  sectionLabel: { fontSize: 13, fontWeight: "700", marginBottom: 8 },
   packageRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 },
   packageBtn: {
     flexGrow: 1, flexBasis: "30%", borderWidth: 2, borderRadius: 16,
     paddingHorizontal: 8, paddingVertical: 12, alignItems: "center",
   },
-  packageName: { fontSize: 14, fontWeight: "900" },
+  packageName: { fontSize: 14, fontWeight: "700" },
   packageCost: { fontSize: 11, marginTop: 2, textAlign: "center" },
-  doneTitle: { color: palette.success, fontWeight: "900", fontSize: 15 },
+  doneTitle: { color: palette.success, fontWeight: "700", fontSize: 15 },
   error: { color: palette.danger, fontSize: 12, marginTop: 10 },
   actions: { flexDirection: "row", gap: 8, marginTop: 18 },
   cancelBtn: {
@@ -287,5 +287,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     flex: 2, borderRadius: 999, paddingVertical: 12, alignItems: "center",
     backgroundColor: palette.warning,
   },
-  confirmText: { color: palette.onMedia, fontWeight: "900", fontSize: 14 },
+  confirmText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
 });

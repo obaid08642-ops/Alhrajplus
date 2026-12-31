@@ -6,6 +6,23 @@ import api from "@/lib/api";
 let pending = new Map();
 let scheduled = false;
 const cache = new Map();
+// Cache is per-account (mobile listingFlags parity): the first call
+// under a different user id drops everything cached before, so one
+// account's favorite hearts never render for the next account on a
+// shared device. Guest (no id) is its own owner.
+let cacheOwnerId = null;
+function claimCache(userId) {
+    const owner = userId == null ? "" : String(userId);
+    if (cacheOwnerId !== owner) {
+        cacheOwnerId = owner;
+        cache.clear();
+        const queued = pending;
+        pending = new Map();
+        for (const resolvers of queued.values()) {
+            for (const resolve of resolvers) resolve(false);
+        }
+    }
+}
 
 function flush() {
     scheduled = false;
@@ -13,6 +30,7 @@ function flush() {
     pending = new Map();
     const ids = [...batch.keys()].slice(0, 100);
     if (!ids.length) return;
+    const ownerAtFlush = cacheOwnerId;
     api.get("/favorites/check-batch", { params: { ids: ids.join(",") } })
         .then(({ data }) => {
             const checks = data && typeof data.checks === "object" && data.checks
@@ -21,7 +39,9 @@ function flush() {
                 ? data.favorited_ids : []);
             for (const id of ids) {
                 const value = Boolean(checks[id] ?? favorited.has(id));
-                cache.set(id, value);
+                // Account switched mid-flight: never cache the old
+                // account's hearts under the new owner.
+                if (cacheOwnerId === ownerAtFlush) cache.set(id, value);
                 for (const resolve of batch.get(id) || []) resolve(value);
             }
         })
@@ -32,7 +52,8 @@ function flush() {
         });
 }
 
-export function checkFavoriteBatched(id) {
+export function checkFavoriteBatched(id, userId) {
+    claimCache(userId);
     const clean = typeof id === "string" ? id.trim().slice(0, 128) : "";
     if (!clean) return Promise.resolve(false);
     if (cache.has(clean)) return Promise.resolve(cache.get(clean));
@@ -47,10 +68,17 @@ export function checkFavoriteBatched(id) {
     });
 }
 
-export function setFavoriteCached(id, value) {
+export function setFavoriteCached(id, value, userId) {
+    claimCache(userId);
     if (typeof id === "string" && id) cache.set(id, Boolean(value));
 }
 
 export function clearFavoriteCache() {
+    cacheOwnerId = null;
     cache.clear();
+    const queued = pending;
+    pending = new Map();
+    for (const resolvers of queued.values()) {
+        for (const resolve of resolvers) resolve(false);
+    }
 }

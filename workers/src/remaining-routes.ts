@@ -161,11 +161,19 @@ async function requireAdmin(
 
 /** Explicit country in query/body must equal the account country. */
 function countryConflict(url: URL, body: Row | null, country: string): boolean {
-  const q = url.searchParams.get('country_code') ?? url.searchParams.get('country');
-  if (q !== null && q.trim().toUpperCase() !== country) return true;
-  const b = body?.country_code ?? body?.country;
-  if (b !== undefined && b !== null &&
-      (typeof b !== 'string' || b.trim().toUpperCase() !== country)) return true;
+  // Every alias and every repeat must agree with the account
+  // country; checking only the first country_code let a second
+  // ?cc=EG (or body cc) slip past the conflict fence.
+  for (const name of ['country_code', 'country', 'cc']) {
+    for (const q of url.searchParams.getAll(name)) {
+      if (q.trim() !== '' && q.trim().toUpperCase() !== country) return true;
+    }
+    const b = body?.[name];
+    if (b !== undefined && b !== null && b !== '' &&
+        (typeof b !== 'string' || b.trim().toUpperCase() !== country)) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -330,8 +338,17 @@ async function soldPrices(env: Env, url: URL): Promise<Response> {
   const category = str(url.searchParams.get('category'), 80);
   const subcategory = str(url.searchParams.get('subcategory'), 80);
   const city = str(url.searchParams.get('city'), 120);
-  const ccRaw = (url.searchParams.get('country_code') ??
-    url.searchParams.get('country') ?? '').trim().toUpperCase();
+  // All country aliases must agree (canonical semantics): the old
+  // first-alias-wins read silently served EG for
+  // ?country_code=EG&country=SA and ?country=EG&country=SA.
+  const ccValues: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    for (const v of url.searchParams.getAll(name)) {
+      if (v.trim() !== '') ccValues.push(v.trim().toUpperCase());
+    }
+  }
+  if (new Set(ccValues).size > 1) return bad('country_conflict', 400);
+  const ccRaw = ccValues[0] ?? '';
   const fallback = typeof env.DEFAULT_COUNTRY === 'string' &&
     isSupportedCountry(env.DEFAULT_COUNTRY) ? env.DEFAULT_COUNTRY : 'EG';
   const country = ccRaw === '' ? fallback : ccRaw;

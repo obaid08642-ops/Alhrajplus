@@ -252,8 +252,8 @@ const s = StyleSheet.create({
     },
     panelRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     headRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
-    headText: { fontSize: 14, fontWeight: "900", color: safeGet(colors, "text") },
-    boldText: { fontSize: 13, fontWeight: "800", color: safeGet(colors, "text") },
+    headText: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
+    boldText: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
     bodyText: { fontSize: 13, color: safeGet(colors, "textMuted"), lineHeight: 19 },
     flexText: { flex: 1 },
     estimateText: { marginTop: 6 },
@@ -261,6 +261,6 @@ const s = StyleSheet.create({
         borderRadius: 999, borderWidth: 1, borderColor: safeGet(colors, "border"),
         backgroundColor: safeGet(colors, "surfaceCard"), paddingHorizontal: 8, paddingVertical: 1,
     },
-    confidenceText: { fontSize: 11, fontWeight: "800", color: safeGet(colors, "textMuted") },
+    confidenceText: { fontSize: 11, fontWeight: "700", color: safeGet(colors, "textMuted") },
     daysRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
 });

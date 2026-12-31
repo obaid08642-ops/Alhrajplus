@@ -343,7 +343,7 @@ export default function KycPanelMobile() {
       {(statusName === "pending" || badgeActive) ? (
         <TouchableOpacity onPress={withdraw} testID="kyc-withdraw" style={{ marginTop: 10 }}
           accessibilityRole="button" accessibilityLabel={withdrawLabel}>
-          <Text style={{ color: palette.danger, fontWeight: "800", fontSize: 12 }}>
+          <Text style={{ color: palette.danger, fontWeight: "700", fontSize: 12 }}>
             {tr("سحب الموافقة وحذف المستندات")}
           </Text>
         </TouchableOpacity>
@@ -354,13 +354,13 @@ export default function KycPanelMobile() {
 
 const makeStyles_s = (palette) => StyleSheet.create({
   card: { borderRadius: (Number.isFinite(safeGet(radius, "lg")) && safeGet(radius, "lg") > 0 ? safeGet(radius, "lg") : 20), padding: 16, marginHorizontal: 16, marginBottom: 14 },
-  title: { fontSize: 15, fontWeight: "900" },
+  title: { fontSize: 15, fontWeight: "700" },
   body: { fontSize: 12, lineHeight: 20, marginTop: 8 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
   chip: { borderWidth: 1, borderColor: kycColorOf(safeGet(colors, "border")), borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   chipActive: { backgroundColor: palette.success, borderColor: palette.success },
-  chipText: { fontSize: 12, fontWeight: "800", color: kycColorOf(safeGet(colors, "text")) },
+  chipText: { fontSize: 12, fontWeight: "700", color: kycColorOf(safeGet(colors, "text")) },
   btn: { borderRadius: 12, paddingVertical: 12, alignItems: "center" },
-  btnText: { fontSize: 13, fontWeight: "900" },
+  btnText: { fontSize: 13, fontWeight: "700" },
   lockedBox: { borderWidth: 1, borderColor: palette.warningBg, backgroundColor: palette.warningBg, borderRadius: 14, padding: 10, marginTop: 10 },
 });

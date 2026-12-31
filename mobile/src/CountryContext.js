@@ -5,9 +5,11 @@ import { createContext, useContext, useEffect, useState, useCallback, useRef } f
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import api from "./api";
+import { clearPublicSnapshots } from "./publicSnapshot";
 // Country-switch residue purge (see web mirror): previous-country cached
 // browse/feed/search data must never render under the new country.
-const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache)/i;
+const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache|browse|marketplace|nearby|recommend|compare)/i;
+const RESIDUE_WORD = /(^|[_-])(ads|posts|geo)([_-]|$)/i;
 const KEEP_KEY = /(token|auth|session|user|lang|theme|hp_country|seen)/i;
 
 // Hardening helpers: storage/API/location values degrade on their own
@@ -55,7 +57,7 @@ export async function purgeCountryResidue(storage, keepKeys = []) {
             let key;
             try { key = keys[i]; } catch (_) { continue; }
             if (typeof key !== "string" || key.length > 512) continue;
-            if (RESIDUE_KEY.test(key) && !KEEP_KEY.test(key) && !keep.has(key)) drop.push(key);
+            if ((RESIDUE_KEY.test(key) || RESIDUE_WORD.test(key)) && !KEEP_KEY.test(key) && !keep.has(key)) drop.push(key);
         }
         if (drop.length) await multiRemove.call(storage, drop);
         return drop.length;
@@ -203,6 +205,13 @@ export function CountryProvider(props) {
                     safeSet(setCountryState, normalizedStored);
                     return;
                 }
+                if (source === "link" && supportedCodes.includes(normalizedStored)) {
+                    // Deep-link country wins this start, then
+                    // downgrades to auto "stored" for revalidation.
+                    safeSet(setCountryState, normalizedStored);
+                    await persistCountry(normalizedStored, "stored");
+                    return;
+                }
                 // Show the stored value immediately while revalidating;
                 // a changed detection replaces it below.
                 if (supportedCodes.includes(normalizedStored)) {
@@ -243,6 +252,10 @@ export function CountryProvider(props) {
                 });
                 if (cc !== normalizedStored && normalizedStored) {
                     await purgeCountryResidue(AsyncStorage, [STORAGE_KEY, SOURCE_KEY, MANUAL_KEY, AUTO_KEY]);
+                    // In-memory public snapshot too: residue purge
+                    // removes the key, but the cache instance would
+                    // resurrect old-country entries on its next put.
+                    await safeAwait(() => clearPublicSnapshots(), null);
                     safeSet(setDataVersion, (v) => {
                         const n = Number(v);
                         return (Number.isFinite(n) ? Math.min(1000000000, Math.max(0, Math.floor(n))) : 0) + 1;
@@ -270,7 +283,10 @@ export function CountryProvider(props) {
     // moveAccountCountry() below, called only from account settings
     // after a warning confirmation.
 
-    const setCountry = useCallback((code) => {
+    const setCountry = useCallback((code, opts) => {
+        // Deep-link country applies for this visit only (source
+        // "link", auto): never a permanent manual pin.
+        const source = opts && opts.source === "link" ? "link" : "explicit";
         const requested = normalizeCountryCode(code);
         const supportedCodes = supportedCodesFrom(countries);
         // Strict isolation: a malformed/unsupported request is a no-op —
@@ -283,12 +299,13 @@ export function CountryProvider(props) {
         const promise = (async () => {
             const c = requested;
             await purgeCountryResidue(AsyncStorage, [STORAGE_KEY, SOURCE_KEY, MANUAL_KEY, AUTO_KEY]);
+            await safeAwait(() => clearPublicSnapshots(), null);
             safeSet(setCountryState, c);
             safeSet(setDataVersion, (v) => {
                 const n = Number(v);
                 return (Number.isFinite(n) ? Math.min(1000000000, Math.max(0, Math.floor(n))) : 0) + 1;
             });
-            await persistCountry(c, "explicit");
+            await persistCountry(c, source);
             // Browse-only: no server write. Account country and city
             // stay exactly as they were.
         })();

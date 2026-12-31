@@ -56,7 +56,7 @@ export default function CarFileTrustBlock({ carFile }) {
     const share = shareId && shareToken ? { car_id: shareId, token: shareToken } : null;
     return (
         <section aria-label={tr("سجل صيانة موثق من المالك")} className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 space-y-3">
-            <h3 className="font-arabic font-black text-sm flex items-center gap-2">
+            <h3 className="font-arabic font-bold text-sm flex items-center gap-2">
                 <ShieldCheck aria-hidden="true" className="w-4 h-4 text-[var(--success)]" />
                 {tr("سجل صيانة موثق من المالك")}
             </h3>

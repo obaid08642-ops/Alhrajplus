@@ -349,6 +349,22 @@ function seoMetaBare(pathname) {
   // Public dynamic deep links served by the SPA (not Worker-proxied):
   // existence is decided client-side/API, but first byte must not claim
   // the home canonical. Self canonical; helmet refines title/robots.
+  // Store pages are the sitemap canonical form (/{cc}/store/{slug},
+  // sellers sitemap + store-share canonical_path) and the unprefixed
+  // /store/{slug} SPA route: both previously fell into the true-404
+  // branch, so every seller URL the sitemap submits answered 404.
+  const storeMatch = /^\/(?:(sa|ae|kw|qa|bh|om|eg)\/)?store\/[^/]+$/.exec(pathname);
+  if (storeMatch) {
+    return {
+      status: 200,
+      title: HOME_TITLE,
+      description: HOME_DESCRIPTION,
+      canonicalPath: pathname,
+      robots: INDEX_ROBOTS,
+      locale: storeMatch[1] ? `ar_${storeMatch[1].toUpperCase()}` : "ar_SA",
+      alternates: [],
+    };
+  }
   if (/^\/(?:seller|company)\/[^/]+$/.test(pathname)) {
     return {
       status: 200,
@@ -440,11 +456,18 @@ function rewriteShell(html, meta) {
 // error, timeout) fails open with the normal shell so a real
 // seller page never breaks because the check did.
 async function profileExists(pathname) {
+  // Country-prefixed store: existence is judged in THAT country only
+  // (same slug may exist in another country; it must not validate
+  // this URL). Unprefixed /store/{slug} resolves against the
+  // visitor's browsing country client-side, so the edge fails open.
+  const store = /^\/(sa|ae|kw|qa|bh|om|eg)\/store\/([^/]+)$/.exec(pathname);
   const m = /^\/(seller|company)\/([^/]+)$/.exec(pathname);
-  if (!m) return true;
-  const apiPath = m[1] === "seller"
-    ? `/api/sellers/${m[2]}`
-    : `/api/employers/${m[2]}`;
+  if (!store && !m) return true;
+  const apiPath = store
+    ? `/api/stores/${store[2]}?country_code=${store[1].toUpperCase()}`
+    : m[1] === "seller"
+      ? `/api/sellers/${m[2]}`
+      : `/api/employers/${m[2]}`;
   try {
     const res = await fetch(new URL(apiPath, API_ORIGIN), {
       method: "GET",
@@ -550,7 +573,9 @@ export async function onRequest(context) {
   }
 
   let meta = seoMetaFor(url.pathname);
-  if (meta.status === 200 && /^\/(?:seller|company)\/[^/]+$/.test(url.pathname) &&
+  if (meta.status === 200 &&
+      (/^\/(?:seller|company)\/[^/]+$/.test(url.pathname) ||
+       /^\/(?:sa|ae|kw|qa|bh|om|eg)\/store\/[^/]+$/.test(url.pathname)) &&
       !(await profileExists(url.pathname))) {
     meta = {
       status: 404,

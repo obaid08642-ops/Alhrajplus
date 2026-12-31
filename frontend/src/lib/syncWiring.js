@@ -86,8 +86,12 @@ export function getSyncSnapshot() { return lastSnapshot; }
 function legacyChatKeys() {
     if (!identity) return [];
     const enc = encodeURIComponent(String(identity.userId)).replace(/_/g, "%5F");
-    const prefix = `hp_chat_outbox_${String(identity.countryCode).toLowerCase()}_u${enc}_`;
-    return storageAdapter.keys().filter((k) => k.startsWith(prefix) && !k.endsWith(":dead") && !k.endsWith("_fallback"));
+    // Every country segment for THIS user: queues minted while the
+    // key carried the browsing country must still drain under the
+    // account (the user id in the key is the ownership fence; the
+    // server scopes chat by account country regardless).
+    const re = new RegExp(`^hp_chat_outbox_[a-z]{2}_u${enc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_`);
+    return storageAdapter.keys().filter((k) => re.test(k) && !k.endsWith(":dead") && !k.endsWith("_fallback"));
 }
 
 const executors = {

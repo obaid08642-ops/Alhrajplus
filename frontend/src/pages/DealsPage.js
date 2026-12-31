@@ -166,11 +166,11 @@ function DealCard({ deal, layout = "grid" }) {
     return (
         <Link to={href} data-testid={`deal-card-${deal.id}`} className={`group bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl transition-all flex relative ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}>
             {deal.discount_pct != null && deal.discount_pct > 0 && (
-            <div className="absolute top-2 start-2 z-10 bg-[var(--danger)] text-[var(--on-danger)] rounded-full px-2.5 py-1 text-[11px] font-black font-arabic flex items-center gap-1 shadow-lg">
+            <div className="absolute top-2 start-2 z-10 bg-[var(--danger)] text-[var(--on-danger)] rounded-full px-2.5 py-1 text-[11px] font-bold font-arabic flex items-center gap-1 shadow-lg">
                 <TrendingDown className="w-3 h-3" /> -{deal.discount_pct}%
             </div>
             )}
-            <div className="absolute top-2 end-2 z-10 bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-2 py-0.5 text-[11px] font-black font-arabic flex items-center gap-1">
+            <div className="absolute top-2 end-2 z-10 bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-2 py-0.5 text-[11px] font-bold font-arabic flex items-center gap-1">
                 <Flame className="w-3 h-3" /> {tr("صفقة")}
             </div>
             <div className={`${isList ? "w-32 sm:w-44 shrink-0" : ""} aspect-[4/3] overflow-hidden bg-[var(--surface-sunken)]`}>

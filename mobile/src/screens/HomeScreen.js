@@ -18,9 +18,11 @@ import NotificationBell from "../components/NotificationBell";
 // the country selector lives exclusively inside the Settings screen.
 import { SkeletonListingGrid } from "../components/Skeleton";
 import HomeDiscovery from "../components/HomeDiscovery";
+import InterestsOnboarding from "../components/InterestsOnboarding";
 import { CategoryIcon, ShaaryMark } from "../components/ui";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 import { columnsForWidth, cardWidthFor } from "../responsive";
+import { savePublicSnapshot, loadPublicSnapshot, snapshotAgeLabel } from "../publicSnapshot";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -143,7 +145,9 @@ export default function HomeScreen() { const { palette } = useThemeMode();
   const theme = plainCopyOf(safeHookValue(useThemeMode));
   const isDark = field(theme, "isDark") === true;
   const safePalette = plainCopyOf(field(theme, "palette"));
-  const dataVersion = finiteOf(field(safeHookValue(useCountry), "dataVersion"), 0);
+  const countryCtx = plainCopyOf(safeHookValue(useCountry));
+  const dataVersion = finiteOf(field(countryCtx, "dataVersion"), 0);
+  const countryCode = textOf(field(countryCtx, "country"), 2).toUpperCase();
   const aliveRef = useRef(true);
   const fetchSeqRef = useRef(0);
   const fetchRef = useRef(false);
@@ -155,6 +159,9 @@ export default function HomeScreen() { const { palette } = useThemeMode();
   const [catsLoading, setCatsLoading] = useState(true);
   const [catsError, setCatsError] = useState(false);
   const [feedError, setFeedError] = useState(false);
+  // Offline public snapshot age (ms) while saved cards are shown;
+  // null = live data. The label keeps staleness honest.
+  const [snapshotAge, setSnapshotAge] = useState(null);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -209,17 +216,31 @@ export default function HomeScreen() { const { palette } = useThemeMode();
         setPage(1);
         setNextCursor(first.nextCursor);
         setHasMore(first.hasMore);
+        setSnapshotAge(null);
+        if (first.items.length) {
+          savePublicSnapshot({ country: countryCode, surface: "home", params: {}, items: first.items }).catch(() => {});
+        }
       }
       if (current()) setFeedError(false);
     } catch (_) {
-      // Was swallowed: a network failure rendered the "be the first
-      // to post" empty state, indistinguishable from an empty market.
-      if (current()) setFeedError(true);
+      // Offline: last successful first page for THIS country, with
+      // an age label — never another country's cards, never silent.
+      const snap = await loadPublicSnapshot({ country: countryCode, surface: "home", params: {} }).catch(() => null);
+      if (current() && snap && snap.items.length) {
+        setListings(rowsOf(snap.items));
+        setSnapshotAge(snap.age_ms);
+        setHasMore(false);
+        setFeedError(false);
+      } else if (current()) {
+        // Was swallowed: a network failure rendered the "be the first
+        // to post" empty state, indistinguishable from an empty market.
+        setFeedError(true);
+      }
     } finally {
       fetchRef.current = false;
       if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [lang, fetchCategories]);
+  }, [lang, fetchCategories, countryCode]);
   useEffect(() => {
     fetchAll();
   }, [fetchAll, dataVersion]);
@@ -271,7 +292,9 @@ export default function HomeScreen() { const { palette } = useThemeMode();
             <HomeCarousel nav={nav} />
             <CategoriesStrip cats={visibleCats} nav={nav} lang={lang} expanded={showAllCats} onToggle={() => setShowAllCats(s => !s)} total={liveCategories.length || FALLBACK_CATEGORIES.length} loading={catsLoading} error={catsError} onRetry={() => fetchCategories()} />
             <HomeChips nav={nav} />
+            <InterestsOnboarding />
             <HomeDiscovery />
+            {snapshotAge !== null && <Text testID="home-snapshot-age" style={[styles.sectionSub, { color: safePalette.textMuted, paddingHorizontal: 14 }]}>{snapshotAgeLabel(snapshotAge, t)}</Text>}
             <View style={styles.sectionHead}>
                 <View>
                     <Text style={[styles.sectionTitle, { color: safePalette.text }]}>{t("قريب منك")}</Text>

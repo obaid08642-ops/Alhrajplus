@@ -572,7 +572,7 @@ const makeStyles = (palette) => StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   cell: { width: "48.5%" },
   cellFull: { width: "100%" },
-  label: { fontSize: 13, fontWeight: "800", color: palette.textMuted, marginBottom: 4 },
+  label: { fontSize: 13, fontWeight: "700", color: palette.textMuted, marginBottom: 4 },
   input: {
     flex: 1, backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999,
     paddingHorizontal: 16, minHeight: 52, fontSize: 15, color: palette.text,

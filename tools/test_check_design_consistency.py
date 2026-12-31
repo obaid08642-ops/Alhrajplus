@@ -32,6 +32,10 @@ def _tree(tmp_path):
     (tmp_path / "mobile/src/components/ui/primitives.js").write_text(
         "pressed pressed pressed pressed pressed "
         "stateTokens.disabledOpacity")
+    (tmp_path / "frontend/tailwind.config.js").write_text(
+        "xs: ['11px'] sm: ['13px'] base: ['15px'] lg: ['19px'] "
+        "'2xl': ['24px'] DEFAULT: '12px' '2xl': '20px' "
+        "'3xl': '28px' full: '999px'")
     (tmp_path / "mobile/App.js").write_text(
         "palette.navActive palette.surface")
     return tmp_path
@@ -84,3 +88,10 @@ def test_metrics_count_handrolled(tmp_path):
     assert m["mob_fontsize_offscale"] == 1
     assert m["mob_weight_800_900"] == 1
     assert m["mob_radius_offtoken"] == 1
+
+
+def test_tailwind_rebind_revert_flagged(tmp_path):
+    root = _tree(tmp_path)
+    (root / "frontend/tailwind.config.js").write_text("module.exports = {};")
+    problems = guard.structural(root)
+    assert any("rebound" in p for p in problems)

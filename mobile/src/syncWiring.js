@@ -14,6 +14,7 @@ import { setImageDataSaver } from "./imageUrl";
 import {
   createSyncEngine, classifyNetwork, deriveSyncBanner, purgePrivateKeys,
 } from "./syncEngine";
+import { clearPublicSnapshots } from "./publicSnapshot";
 
 const storageAdapter = {
   getItem: (k) => AsyncStorage.getItem(k),
@@ -54,31 +55,38 @@ export function isDataSaverOn() { return currentNetwork().dataSaver; }
 async function legacyChatKeys() {
   if (!identity) return [];
   const enc = encodeURIComponent(String(identity.userId)).replace(/_/g, "%5F");
-  const prefix = `hp_chat_outbox_${String(identity.countryCode).toLowerCase()}_u${enc}_`;
+  // Every country segment for THIS user (see web mirror): queues
+  // minted under a browsing-country key still drain under the account.
+  const re = new RegExp(`^hp_chat_outbox_[a-z]{2}_u${enc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_`);
   try {
     const keys = await AsyncStorage.getAllKeys();
-    return keys.filter((k) => k.startsWith(prefix) && !k.endsWith(":dead") && !k.endsWith("_fallback"));
+    return keys.filter((k) => re.test(k) && !k.endsWith(":dead") && !k.endsWith("_fallback"));
   } catch (_) { return []; }
 }
 
 async function refreshSnapshot() {
   const net = currentNetwork();
   let pending = 0; let dead = 0; let syncing = false; let storageError = false;
+  let corrupt = false;
   if (engine) {
     const s = await engine.snapshot();
-    pending = s.pending; dead = s.dead; syncing = s.syncing; storageError = s.storageError;
+    pending = s.pending; dead = s.dead; syncing = s.syncing;
+    storageError = s.storageError; corrupt = s.corrupt === true;
   }
   for (const key of await legacyChatKeys()) {
+    // Through the queue itself: counts are the salvaged truth and a
+    // corrupt legacy store is quarantined + flagged here instead of
+    // the old JSON.parse-or-zero silent miscount.
     try {
-      const raw = JSON.parse((await AsyncStorage.getItem(key)) || "[]");
-      if (Array.isArray(raw)) pending += raw.length;
-      const rawDead = JSON.parse((await AsyncStorage.getItem(`${key}:dead`)) || "[]");
-      if (Array.isArray(rawDead)) dead += rawDead.length;
+      const q = createChatOfflineQueue({ storage: storageAdapter, storageKey: key });
+      pending += (await q.list()).length;
+      dead += (await q.listDead()).length;
+      if ((await q.checkCorruption()).corrupt) corrupt = true;
     } catch (_) {}
   }
   setImageDataSaver(net.dataSaver);
-  const banner = deriveSyncBanner({ network: net.state, pending, dead, syncing, storageError });
-  lastSnapshot = { ...banner, network: net.state, dataSaver: net.dataSaver };
+  const banner = deriveSyncBanner({ network: net.state, pending, dead, syncing, storageError, corrupt });
+  lastSnapshot = { ...banner, network: net.state, dataSaver: net.dataSaver, corrupt };
   for (const fn of [...listeners]) { try { fn(lastSnapshot); } catch (_) {} }
   return lastSnapshot;
 }
@@ -125,6 +133,7 @@ const executors = {
       const out = await uploadSignedUri({
         api, uri: rec.uri, kind, scope: "chat",
         mimeType: rec.type || p.mime_type, durationMs: p.duration_ms || undefined,
+        width: p.width || undefined, height: p.height || undefined,
       });
       mediaId = out.media?.id || null;
       if (!mediaId) throw new Error("upload_failed");
@@ -134,6 +143,7 @@ const executors = {
       receiver_id: p.receiver_id, listing_id: p.listing_id || null,
       kind: p.location ? "location" : kind, text: p.text || "",
       media_id: mediaId, location: p.location || null,
+      voice_duration_ms: p.voice_duration_ms || p.duration_ms || null,
       reply_to: p.reply_to ? { id: p.reply_to } : null,
       client_message_id: task.idempotency_key,
     });
@@ -310,8 +320,72 @@ export async function discardDeadSyncTask(id) {
   await refreshSnapshot();
   return ok;
 }
+// Legacy per-conversation chat dead letters: counted in the banner
+// snapshot for a long time but with no UI to retry/discard them
+// (only sync-engine dead letters had rows). Keys are re-validated
+// against the signed-in identity prefix on every op — a stale key
+// from another account/country can never be acted on here.
+async function deadChatQueueFor(key) {
+  if (typeof key !== "string" || !key) return null;
+  const keys = await legacyChatKeys();
+  if (!keys.includes(key)) return null;
+  return createChatOfflineQueue({ storage: storageAdapter, storageKey: key });
+}
+export async function listDeadChatMessages() {
+  const out = [];
+  for (const key of await legacyChatKeys()) {
+    try {
+      const q = createChatOfflineQueue({ storage: storageAdapter, storageKey: key });
+      for (const item of await q.listDead()) {
+        out.push({
+          key, client_msg_id: item.client_msg_id,
+          text: typeof item.text === "string" ? item.text.slice(0, 200) : "",
+          created_at: item.created_at || 0, attempts: item.attempts || 0,
+        });
+      }
+    } catch (_) { /* one bad queue never hides the rest */ }
+  }
+  return out.sort((a, b) => a.created_at - b.created_at).slice(0, 50);
+}
+export async function retryDeadChatMessage(key, clientMsgId) {
+  const q = await deadChatQueueFor(key);
+  if (!q) return { ok: false, reason: "not_found" };
+  const r = await q.retryDead(clientMsgId);
+  await refreshSnapshot();
+  if (r.ok) flushSyncNow().catch(() => {});
+  return r;
+}
+export async function discardDeadChatMessage(key, clientMsgId) {
+  const q = await deadChatQueueFor(key);
+  if (!q) return false;
+  const ok = await q.discardDead(clientMsgId);
+  await refreshSnapshot();
+  return ok;
+}
+// Banner recovery action for quarantined corruption (sync engine +
+// every legacy chat queue of this identity). Quarantine copies are
+// retained; only the flag clears and salvaged state is persisted.
+export async function recoverSyncCorruption() {
+  let ok = true;
+  if (engine) {
+    const r = await engine.recoverCorruption().catch(() => ({ ok: false }));
+    if (!r.ok) ok = false;
+  }
+  for (const key of await legacyChatKeys()) {
+    try {
+      const q = createChatOfflineQueue({ storage: storageAdapter, storageKey: key });
+      const r = await q.recoverCorruption();
+      if (!r.ok) ok = false;
+    } catch (_) { ok = false; }
+  }
+  await refreshSnapshot();
+  return { ok };
+}
 export async function purgePrivateDataOnLogout() {
   stopSyncCoordinator();
+  // Public home/search snapshots clear on logout too (owner rule):
+  // the next account on this device starts from live data.
+  await clearPublicSnapshots().catch(() => {});
   const removed = await purgePrivateKeys(storageAdapter);
   await clearMediaBlobs();
   lastSnapshot = { state: "online", pending: 0, dead: 0, network: currentNetwork().state, dataSaver: manualDataSaver };

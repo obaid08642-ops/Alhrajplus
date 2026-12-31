@@ -236,6 +236,52 @@ export function createChatOfflineQueue(options) {
     let loadPromise = null;
     let writeChain = Promise.resolve();
     let flushPromise = null;
+    // Corruption (main or dead list): quarantined + flagged, never
+    // silently parsed-or-emptied and overwritten by the next write.
+    let corruptMain = null;
+    let corruptDead = null;
+
+    async function quarantine(slot) {
+        const c = slot === "dead" ? corruptDead : corruptMain;
+        if (!c || c.quarantined) return true;
+        const raw = typeof c.raw === "string" ? c.raw : "";
+        try {
+            await store.setItem(c.storeKey + ":corrupt", JSON.stringify({
+                at: safeNow(), reason: c.reason,
+                truncated: raw.length > 262144, raw: raw.slice(0, 262144),
+            }));
+            c.quarantined = true;
+            return true;
+        } catch (_) { storageError = true; return false; }
+    }
+    async function parseStored(storeKey) {
+        let raw = null;
+        let parsed = [];
+        let reason = null;
+        try {
+            raw = await store.getItem(storeKey);
+            if (typeof raw === "string" && raw) {
+                if (raw.length > MAX_STORED_RAW_LEN) reason = "oversized";
+                else {
+                    try { parsed = JSON.parse(raw); }
+                    catch (_) { reason = "unparseable"; }
+                }
+            }
+        } catch (_) { reason = "read_failed"; }
+        if (!reason && raw && !Array.isArray(parsed)) reason = "wrong_shape";
+        const list = Array.isArray(parsed) ? parsed : [];
+        if (!reason && list.some((i) => {
+            const id = safeGet(i, "client_msg_id")
+                ?? safeGet(i, "client_message_id") ?? safeGet(i, "clientMsgId");
+            return !isValidClientMsgId(id) || !normalizeQueuedMessage(i);
+        })) reason = "invalid_entries";
+        return {
+            items: dedupeQueue(list),
+            corrupt: reason
+                ? { reason, raw: typeof raw === "string" ? raw : null, storeKey, quarantined: false }
+                : null,
+        };
+    }
 
     async function load() {
         if (cache) return cache;
@@ -243,17 +289,14 @@ export function createChatOfflineQueue(options) {
         // order, the later one overwriting an enqueue made meanwhile.
         if (!loadPromise) {
             loadPromise = (async () => {
-                let parsed = [];
-                try {
-                    const raw = await store.getItem(key);
-                    parsed = typeof raw === "string" && raw && raw.length <= MAX_STORED_RAW_LEN
-                        ? JSON.parse(raw) : [];
-                } catch (_) { parsed = []; }
+                const { items, corrupt } = await parseStored(key);
+                corruptMain = corrupt;
                 // S21: never slice(-cap) here — that silently deleted the
                 // oldest unsent messages. An over-cap legacy queue is
                 // kept whole and drains; new enqueues refuse until then.
-                cache = dedupeQueue(Array.isArray(parsed) ? parsed : []);
+                cache = items;
                 nextSeq = cache.reduce((m, i) => Math.max(m, (i.seq ?? 0) + 1), 1);
+                if (corruptMain) await quarantine("main");
                 return cache;
             })();
         }
@@ -267,6 +310,8 @@ export function createChatOfflineQueue(options) {
     function persist() {
         const snapshot = JSON.stringify(cache);
         const run = writeChain.then(async () => {
+            if (corruptMain && !corruptMain.quarantined
+                && !(await quarantine("main"))) return false;
             try { await store.setItem(key, snapshot); storageError = false; return true; }
             catch (_) { storageError = true; return false; }
         });
@@ -275,18 +320,17 @@ export function createChatOfflineQueue(options) {
     }
     async function loadDead() {
         if (deadCache) return deadCache;
-        let parsed = [];
-        try {
-            const raw = await store.getItem(key + ":dead");
-            parsed = typeof raw === "string" && raw && raw.length <= MAX_STORED_RAW_LEN
-                ? JSON.parse(raw) : [];
-        } catch (_) { parsed = []; }
-        deadCache = dedupeQueue(Array.isArray(parsed) ? parsed : []);
+        const { items, corrupt } = await parseStored(key + ":dead");
+        corruptDead = corrupt;
+        deadCache = items;
+        if (corruptDead) await quarantine("dead");
         return deadCache;
     }
     function persistDead() {
         const snapshot = JSON.stringify(deadCache || []);
         const run = writeChain.then(async () => {
+            if (corruptDead && !corruptDead.quarantined
+                && !(await quarantine("dead"))) return false;
             try { await store.setItem(key + ":dead", snapshot); return true; }
             catch (_) { storageError = true; return false; }
         });
@@ -406,6 +450,33 @@ export function createChatOfflineQueue(options) {
             return true;
         },
         storageError() { return storageError; },
+        corruption() {
+            const c = corruptMain || corruptDead;
+            return c
+                ? { corrupt: true, reason: c.reason, quarantined: c.quarantined }
+                : { corrupt: false, reason: null, quarantined: false };
+        },
+        async checkCorruption() {
+            await load();
+            await loadDead();
+            const c = corruptMain || corruptDead;
+            return c
+                ? { corrupt: true, reason: c.reason, quarantined: c.quarantined }
+                : { corrupt: false, reason: null, quarantined: false };
+        },
+        async recoverCorruption() {
+            await load();
+            await loadDead();
+            if (!corruptMain && !corruptDead) return { ok: true, recovered: false };
+            if (!(await quarantine("main")) || !(await quarantine("dead"))) {
+                return { ok: false, reason: "storage" };
+            }
+            if (corruptMain && !(await persist())) return { ok: false, reason: "storage" };
+            if (corruptDead && !(await persistDead())) return { ok: false, reason: "storage" };
+            corruptMain = null;
+            corruptDead = null;
+            return { ok: true, recovered: true };
+        },
 
         async list() {
             return (await load()).map((i) => ({ ...i }));
@@ -426,8 +497,12 @@ export function createChatOfflineQueue(options) {
             await load();
             cache = [];
             deadCache = [];
+            corruptMain = null;
+            corruptDead = null;
             try { await store.removeItem(key); } catch (_) { await persist(); }
             try { await store.removeItem(key + ":dead"); } catch (_) { await persistDead(); }
+            try { await store.removeItem(key + ":corrupt"); } catch (_) {}
+            try { await store.removeItem(key + ":dead:corrupt"); } catch (_) {}
         },
 
         // Send queued messages strictly in enqueue order. Stops at the

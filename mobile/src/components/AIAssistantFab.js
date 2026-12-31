@@ -209,6 +209,13 @@ export default function AIAssistantFab(props = {}) { const { palette } = useThem
     // PanResponder for smooth dragging.
     const panResponder = useRef(
         PanResponder.create({
+            // Claim the responder on touch START: with move-only
+            // claiming, a plain tap (no movement) never granted the
+            // responder, release never fired, and the inner View is
+            // not pressable — tapping the FAB did nothing. Bubble
+            // phase (not capture) keeps the close button's own
+            // Touchable first in line for its corner.
+            onStartShouldSetPanResponder: () => true,
             onMoveShouldSetPanResponder: (_, g) => {
                 try { return Math.abs(g?.dx) > 4 || Math.abs(g?.dy) > 4; }
                 catch (_) { return false; }
@@ -221,13 +228,14 @@ export default function AIAssistantFab(props = {}) { const { palette } = useThem
                 pan.flattenOffset();
                 const rel = fabReleaseOf(g, dimsRef.current.W, dimsRef.current.H);
                 if (!rel) return;
+                // Plain tap: open in place — no edge snap, no
+                // position rewrite for a touch that never dragged.
+                if (rel.isTap) { openAssistant(); return; }
                 // Snap to nearest edge horizontally.
                 Animated.spring(pan, { toValue: { x: rel.x, y: rel.y }, useNativeDriver: false, friction: 7 }).start();
                 try {
                     await AsyncStorage.setItem(POS_KEY, JSON.stringify({ x: rel.x, y: rel.y }));
                 } catch (_) {}
-                // Detect a "tap" (negligible movement): open the assistant.
-                if (rel.isTap) openAssistant();
             },
             // Gesture taken over (call/scroll): flatten the extracted
             // offset or the FAB jumps on the next drag.

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { RefreshCw } from "lucide-react";
+import { Icon } from "../../components/ui";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
 // Rows are server-controlled: a null row or an object-valued field used to
@@ -50,7 +50,7 @@ export default function AdminBuyRequestsPanel() {
                     <p className="text-xs text-[var(--text-muted)]">{tr("طلبات حقيقية مرتبطة بالدولة والفئة والميزانية")}</p>
                 </div>
                 <button type="button" onClick={load} disabled={loading} aria-busy={loading} className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]" aria-label={tr("تحديث")}>
-                    <RefreshCw aria-hidden="true" className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                    <Icon name="refresh" aria-hidden="true" className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
             {loadError && !loading && <AdminLoadError message={loadError} onRetry={load} testId="buy-requests-load-error" />}

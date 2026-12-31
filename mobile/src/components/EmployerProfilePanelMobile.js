@@ -141,5 +141,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     paddingVertical: 12, alignItems: "center", marginTop: 14,
   },
   btnDanger: { backgroundColor: palette.dangerBg, marginTop: 8 },
-  btnText: { color: palette.onMedia, fontWeight: "800", fontSize: 14 },
+  btnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
 });

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { Flag, Trash2, Check } from "lucide-react";
+import { Icon } from "../../components/ui";
 import { confirmDialog } from "@/lib/appDialog";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
@@ -105,7 +105,7 @@ export default function ListingsPanel({ country = "ALL" }) {
                 <input aria-label={tr("الدولة (SA)")} data-testid="filter-country" placeholder={tr("الدولة (SA)")} value={filters.country_code} onChange={(e) => { setSkip(0); setFilters({ ...filters, country_code: e.target.value.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() }); }} className="min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm uppercase" />
                 <div className="col-span-2 sm:col-span-5 flex flex-wrap items-center gap-2">
                     <button type="button" data-testid="filter-flagged-toggle" onClick={() => { setSkip(0); setFilters({ ...filters, flagged: !filters.flagged }); }} className={`px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1.5 border ${filters.flagged ? "bg-[var(--danger)] text-[var(--on-danger)] border-[var(--danger)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
-                        <Flag className="w-3 h-3" /> {tr("الإعلانات المرفوع عنها علامات فقط")}
+                        <Icon name="flag" className="w-3 h-3" /> {tr("الإعلانات المرفوع عنها علامات فقط")}
                     </button>
                     <select aria-label={tr("نوع العلامة")} data-testid="filter-flag-kind" value={filters.flag_kind} onChange={(e) => { setSkip(0); setFilters({ ...filters, flag_kind: FLAG_KINDS.includes(e.target.value) ? e.target.value : "" }); }} className="min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-3 py-1.5 text-xs font-arabic font-bold">
                         <option value="">{tr("كل أنواع العلامات")}</option>
@@ -156,7 +156,7 @@ export default function ListingsPanel({ country = "ALL" }) {
                                                 <div className="flex flex-wrap gap-1 mt-1">
                                                     {l.moderation_flags.slice(0, 3).map((c) => (
                                                         <span key={c} className="inline-flex items-center gap-0.5 bg-[var(--danger)]/10 text-[var(--danger)] border border-[var(--danger)]/30 text-xs font-arabic-body font-bold px-1.5 py-0.5 rounded-full">
-                                                            <Flag className="w-2 h-2" /> {flagLabel(c)}
+                                                            <Icon name="flag" className="w-2 h-2" /> {flagLabel(c)}
                                                         </span>
                                                     ))}
                                                 </div>
@@ -167,9 +167,9 @@ export default function ListingsPanel({ country = "ALL" }) {
                                         <td className="p-2 hidden md:table-cell text-xs">{l.country_code || "—"}</td>
                                         <td className="p-2 flex gap-1">
                                             {l.moderation === "pending" && (
-                                                <button type="button" data-testid={`row-approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)]/15 text-[var(--success)] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 min-h-[48px]"><Check className="w-3 h-3" />{tr("موافقة")}</button>
+                                                <button type="button" data-testid={`row-approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)]/15 text-[var(--success)] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 min-h-[48px]"><Icon name="check" className="w-3 h-3" />{tr("موافقة")}</button>
                                             )}
-                                            <button type="button" data-testid={`row-del-${l.id}`} onClick={() => del(l.id)} className="bg-[var(--danger)]/15 text-[var(--danger)] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 min-h-[48px]"><Trash2 className="w-3 h-3" />{tr("حذف")}</button>
+                                            <button type="button" data-testid={`row-del-${l.id}`} onClick={() => del(l.id)} className="bg-[var(--danger)]/15 text-[var(--danger)] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 min-h-[48px]"><Icon name="trash" className="w-3 h-3" />{tr("حذف")}</button>
                                         </td>
                                     </tr>
                                 ))}

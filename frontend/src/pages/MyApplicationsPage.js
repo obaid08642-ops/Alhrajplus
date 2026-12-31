@@ -6,7 +6,7 @@ import { useI18n } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { APPLICATION_STATUS } from "@/components/jobs/JobSections";
 import EmployerProfilePanel from "@/components/jobs/EmployerProfilePanel";
-import { Briefcase, FileText, RefreshCw, Users } from "lucide-react";
+import { Icon } from "../components/ui";
 import { toast } from "sonner";
 
 /**
@@ -212,7 +212,7 @@ export default function MyApplicationsPage() {
     if (authLoading) return <main className="max-w-5xl mx-auto px-3 sm:px-6 py-20 text-center text-[var(--text-muted)] font-arabic-body" role="status">{tr("جاري التحميل...")}</main>;
     if (!user) return (
         <main className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="my-applications-guest">
-            <Briefcase className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
+            <Icon name="briefcase" className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
             <h1 className="font-arabic font-black text-xl text-[var(--text)] mb-2">{tr("تقديماتي")}</h1>
             <p className="text-sm text-[var(--text-muted)] mb-5">{tr("تابع حالة طلباتك خطوة بخطوة")}</p>
             <Link to={`/login?returnTo=${encodeURIComponent("/my-applications")}`} data-testid="my-applications-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
@@ -223,7 +223,7 @@ export default function MyApplicationsPage() {
             <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-3">
                     <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center">
-                        <Briefcase className="w-5 h-5" />
+                        <Icon name="briefcase" className="w-5 h-5" />
                     </div>
                     <div>
                         <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)]">
@@ -237,7 +237,7 @@ export default function MyApplicationsPage() {
                     </div>
                 </div>
                 <button type="button" onClick={load} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}>
-                    <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                    <Icon name="refresh" className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
             {tab === "inbox" && <EmployerProfilePanel />}
@@ -276,7 +276,7 @@ export default function MyApplicationsPage() {
                                 {tab === "inbox" ? (
                                     <>
                                         <h2 className="font-arabic font-bold text-[var(--text)] flex items-center gap-2">
-                                            <Users className="w-4 h-4 text-[var(--primary-text)]" />
+                                            <Icon name="users" className="w-4 h-4 text-[var(--primary-text)]" />
                                             {row.applicant?.name || tr("مستخدم")}
                                         </h2>
                                         {row.listing_id ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} className="text-sm text-[var(--primary-text)] hover:underline font-arabic-body">
@@ -316,7 +316,7 @@ export default function MyApplicationsPage() {
                             {row.resume_url && (
                                 <a href={row.resume_url} target="_blank" rel="noopener noreferrer"
                                     className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary-text)]">
-                                    <FileText className="w-3.5 h-3.5" /> {tr("السيرة الذاتية")}
+                                    <Icon name="fileText" className="w-3.5 h-3.5" /> {tr("السيرة الذاتية")}
                                 </a>
                             )}
                             {tab === "mine" && ["submitted", "viewed", "shortlisted"].includes(row.status) && (

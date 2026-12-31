@@ -31,6 +31,7 @@ const PREF_KEYS = [
     { key: "price_alerts", label: "تنبيهات الأسعار" }, // i18n-data: source key rendered via tr(p.label) below
     { key: "category_alerts", label: "تنبيهات التصنيفات" }, // i18n-data: source key rendered via tr(p.label) below
     { key: "jobs", label: "تحديثات الوظائف" }, // i18n-data: source key rendered via tr(p.label) below
+    { key: "stale_listing_alerts", label: "تنبيه الإعلان الراكد" }, // i18n-data: source key rendered via tr(p.label) below
 ];
 
 const KNOWN_STATUSES = ["default", "subscribed", "denied", "granted-unsubscribed"];

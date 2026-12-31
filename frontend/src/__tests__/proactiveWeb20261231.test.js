@@ -49,7 +49,7 @@ describe("browsing country never poisons account-scoped APIs", () => {
   });
 
   test("interceptor consults the guard before attaching country_code", () => {
-    expect(read("../lib/api.js")).toContain("shouldAttachBrowseCountry(config.url, config.method)");
+    expect(read("../lib/api.js")).toContain("applyBrowseCountry(config, cc)");
   });
 });
 

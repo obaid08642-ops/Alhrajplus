@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import api from "@/lib/api";
-import { ChevronUp, ChevronDown } from "lucide-react";
+import { Icon } from "../components/ui";
 
 /**
  * Taxonomy-driven custom fields (Phase 1 slice 1E).
@@ -599,7 +599,7 @@ export default function TaxonomyFields({
             data-testid={`taxonomy-fields-${catKey}`}
         >
             {safeTitle !== null && safeTitle !== "" && (
-                <h4 className="text-xs font-arabic font-black text-[var(--text)] mb-1 flex items-center gap-1">
+                <h4 className="text-xs font-arabic font-bold text-[var(--text)] mb-1 flex items-center gap-1">
                     {icon} {safeTitle}
                 </h4>
             )}
@@ -617,7 +617,7 @@ export default function TaxonomyFields({
                         className="w-full min-h-[48px] flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-arabic font-bold text-[var(--text)]"
                     >
                         <span>{tr("مزيد من التفاصيل")} ({more.length})</span>
-                        {showMore ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        {showMore ? <Icon name="chevronUp" className="w-4 h-4" /> : <Icon name="chevronDown" className="w-4 h-4" />}
                     </button>
                     {showMore && (
                         <div className="grid grid-cols-2 gap-2">

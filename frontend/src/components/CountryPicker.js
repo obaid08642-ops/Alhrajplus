@@ -3,7 +3,7 @@ import { tr, useI18n } from "@/contexts/I18nContext";
 import useFocusTrap from "../hooks/useFocusTrap";
 import { useCountry } from "@/contexts/CountryContext";
 import { useEscapeKey } from "../hooks/useEscapeKey";
-import { X, Globe } from "lucide-react";
+import { Icon } from "../components/ui";
 
 /**
  * CountryPicker — global country selector modal.
@@ -86,10 +86,10 @@ function CountryPickerDialog() {
                     className="absolute top-3 left-3 w-12 h-12 rounded-full hover:bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"
                     aria-label={tr("إغلاق")}
                 >
-                    <X className="w-4 h-4" />
+                    <Icon name="close" className="w-4 h-4" />
                 </button>
                 <div className="text-center mb-4">
-                    <Globe className="w-12 h-12 mx-auto mb-2 text-[var(--primary-text)]" />
+                    <Icon name="globe" className="w-12 h-12 mx-auto mb-2 text-[var(--primary-text)]" />
                     <h2 className="font-arabic font-bold text-xl text-[var(--text)] mb-1">{tr("اختر دولتك")}</h2>
                     <p className="font-arabic-body text-sm text-[var(--text-muted)]">{tr("لعرض الإعلانات المتاحة في بلدك")}</p>
                 </div>

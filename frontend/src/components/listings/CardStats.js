@@ -44,7 +44,7 @@ export function GiveawayBadge({ listing }) {
     if (!block) return null;
     return (
         <span data-testid="giveaway-badge"
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--success)] text-[var(--on-success)] px-2 py-0.5 text-[11px] font-arabic font-black mb-0.5">
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--success)] text-[var(--on-success)] px-2 py-0.5 text-[11px] font-arabic font-bold mb-0.5">
             {tr(GIVEAWAY_KIND_LABELS[block.kind])}
             {block.claimed ? ` · ${tr("تم الاستلام")}` : ""}
             {block.pickupOnly && !block.claimed ? ` · ${tr("استلام شخصي")}` : ""}

@@ -250,7 +250,7 @@ export default function UsersPanel({ country = "ALL" }) {
             {actionError && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{actionError}</p>}
             {loadError && !loading && <AdminLoadError message={loadError} onRetry={reload} testId="users-load-error" />}
             <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-3 space-y-2" data-testid="deletion-queue">
-                <h3 className="font-arabic font-black text-sm text-[var(--text)]">{tr("طلب حذف الحساب")} <span className="font-latin">({deletionQueue.length})</span></h3>
+                <h3 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("طلب حذف الحساب")} <span className="font-latin">({deletionQueue.length})</span></h3>
                 {eraseMsg && <div role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{eraseMsg}</div>}
                 {deletionError ? <AdminLoadError message={deletionError} onRetry={loadDeletionQueue} testId="deletion-queue-error" />
                 : deletionQueue.length === 0 ? (

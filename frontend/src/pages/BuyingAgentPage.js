@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
+import { toast } from "sonner";
 import { useI18n } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 
@@ -349,7 +350,7 @@ export default function BuyingAgentPage() {
                     <textarea id="ba-draft" rows={6} value={draft} maxLength={2000}
                         onChange={(e) => setDraft(e.target.value)} className={inputCls} />
                     <button type="button"
-                        onClick={() => { if (navigator.clipboard) navigator.clipboard.writeText(draft).catch(() => {}); }}
+                        onClick={() => { if (navigator.clipboard) navigator.clipboard.writeText(draft).catch(() => toast.error(tr("تعذر النسخ؛ انسخ النص يدوياً."))); }}
                         className="mt-2 rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-arabic font-bold text-[var(--text)]">
                         {tr("نسخ")}
                     </button>

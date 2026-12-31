@@ -825,8 +825,11 @@ export async function captureReportContext(
         'JOIN conversation_participants cp ' +
         'ON cp.conversation_id = m.conversation_id AND cp.user_id = ? ' +
         'LEFT JOIN conversations c ON c.id = m.conversation_id ' +
+        'AND c.country_code = m.country_code ' +
         'LEFT JOIN users u ON u.id = m.sender_id ' +
+        'AND u.country_code = m.country_code ' +
         'LEFT JOIN listings l ON l.id = c.listing_id ' +
+        'AND l.country_code = m.country_code ' +
         'WHERE m.id = ? AND m.country_code = ?',
       ).bind(reporterId, targetId, country)
         .first<Record<string, unknown>>();
@@ -845,6 +848,7 @@ export async function captureReportContext(
         'l.price_minor, l.currency_code, l.category_id, l.city_id, ' +
         'l.created_at, u.display_name AS author_name FROM listings l ' +
         'LEFT JOIN users u ON u.id = l.seller_id ' +
+        'AND u.country_code = l.country_code ' +
         'WHERE l.id = ? AND l.country_code = ? AND l.deleted_at IS NULL',
       ).bind(targetId, country).first<Record<string, unknown>>();
       if (!isPlainObj(row) || row.id !== targetId) return null;
@@ -870,7 +874,9 @@ export async function captureReportContext(
         'c.created_at, u.display_name AS author_name, ' +
         'l.title AS listing_title FROM listing_comments c ' +
         'LEFT JOIN users u ON u.id = c.author_id ' +
+        'AND u.country_code = c.country_code ' +
         'LEFT JOIN listings l ON l.id = c.listing_id ' +
+        'AND l.country_code = c.country_code ' +
         'WHERE c.id = ? AND c.country_code = ? AND c.deleted_at IS NULL',
       ).bind(targetId, country).first<Record<string, unknown>>();
       if (!isPlainObj(row) || row.id !== targetId) return null;
@@ -884,6 +890,7 @@ export async function captureReportContext(
         'q.status, q.created_at, l.seller_id, l.title AS listing_title ' +
         'FROM listing_questions q ' +
         'LEFT JOIN listings l ON l.id = q.listing_id ' +
+        'AND l.country_code = q.country_code ' +
         'WHERE q.id = ? AND q.country_code = ?',
       ).bind(targetId, country).first<Record<string, unknown>>();
       if (!isPlainObj(row) || row.id !== targetId) return null;
@@ -901,17 +908,18 @@ export async function captureReportContext(
 
 async function selectReportRow(
   db: D1Database, reporterId: string, targetType: string, targetId: string,
+  country: string,
 ): Promise<ReportRow | null> {
   const base = 'SELECT id, target_type, target_id, reason, details, status, ' +
     'severity, sla_due_at, created_at';
   const tail = ' FROM reports WHERE reporter_id = ? AND target_type = ? ' +
-    'AND target_id = ?';
+    'AND target_id = ? AND country_code = ?';
   try {
     return await db.prepare(`${base}, context_snapshot_json${tail}`)
-      .bind(reporterId, targetType, targetId).first<ReportRow>();
+      .bind(reporterId, targetType, targetId, country).first<ReportRow>();
   } catch {
     return db.prepare(base + tail)
-      .bind(reporterId, targetType, targetId).first<ReportRow>();
+      .bind(reporterId, targetType, targetId, country).first<ReportRow>();
   }
 }
 
@@ -926,7 +934,7 @@ async function createReport(
     return errorJson(400, 'cannot_report_own_content', 'cannot_report_own_content');
   }
   const existing = await selectReportRow(
-    actor.db, actor.user.id, targetType, targetId);
+    actor.db, actor.user.id, targetType, targetId, country);
   if (existing) {
     if (!reportSane(existing) || existing.target_type !== targetType ||
         existing.target_id !== targetId) return internalError();
@@ -965,7 +973,7 @@ async function createReport(
       severity, now + slaMs(severity), now, now).run();
   }
   const row = await selectReportRow(
-    actor.db, actor.user.id, targetType, targetId);
+    actor.db, actor.user.id, targetType, targetId, country);
   if (!reportSane(row) || row.target_type !== targetType ||
       row.target_id !== targetId) return internalError();
   const deduplicated = changesOf(inserted) === 0;
@@ -2093,6 +2101,8 @@ async function handleAdminListTickets(
   const actor = await requireSupportAdmin(request, env,
     '/api/admin/support/tickets');
   if (!isActor(actor)) return actor.error;
+  const guard = countrySwitchError(actor, ...countryRaws(null, url));
+  if (guard) return guard;
   const country = actor.user.country_code;
   const page = paging(url);
   if ('error' in page) return page.error;
@@ -2165,24 +2175,28 @@ async function handleAdminListTickets(
 }
 
 async function handleAdminGetTicket(
-  request: Request, env: Env, ticketId: string,
+  request: Request, env: Env, ticketId: string, url: URL,
 ): Promise<Response> {
   const actor = await requireSupportAdmin(request, env,
     `/api/admin/support/tickets/${ticketId}`);
   if (!isActor(actor)) return actor.error;
+  const guard = countrySwitchError(actor, ...countryRaws(null, url));
+  if (guard) return guard;
   const ticket = await anyTicket(actor.db, ticketId, actor.user.country_code);
   if (!ticket) return notFound('ticket');
   return jsonNoStore(await ticketView(actor.db, ticket, { admin: true }));
 }
 
 async function handleAdminReplyTicket(
-  request: Request, env: Env, ticketId: string,
+  request: Request, env: Env, ticketId: string, url: URL,
 ): Promise<Response> {
   const actor = await requireSupportAdmin(request, env,
     `/api/admin/support/tickets/${ticketId}/replies`);
   if (!isActor(actor)) return actor.error;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, ...countryRaws(body, url));
+  if (guard) return guard;
   const message = strField(body, 'message', 4000, 1);
   if (message === null) return invalid('message');
   const country = actor.user.country_code;
@@ -2229,13 +2243,15 @@ async function handleAdminReplyTicket(
 }
 
 async function handleAdminPatchTicket(
-  request: Request, env: Env, ticketId: string,
+  request: Request, env: Env, ticketId: string, url: URL,
 ): Promise<Response> {
   const actor = await requireSupportAdmin(request, env,
     `/api/admin/support/tickets/${ticketId}`);
   if (!isActor(actor)) return actor.error;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, ...countryRaws(body, url));
+  if (guard) return guard;
   const country = actor.user.country_code;
   const ticket = await anyTicket(actor.db, ticketId, country);
   if (!ticket) return notFound('ticket');
@@ -2339,11 +2355,13 @@ async function escalateTicket(
 }
 
 async function handleAdminEscalateTicket(
-  request: Request, env: Env, ticketId: string,
+  request: Request, env: Env, ticketId: string, url: URL,
 ): Promise<Response> {
   const actor = await requireSupportAdmin(request, env,
     `/api/admin/support/tickets/${ticketId}/escalate`);
   if (!isActor(actor)) return actor.error;
+  const guard = countrySwitchError(actor, ...countryRaws(null, url));
+  if (guard) return guard;
   const ticket = await anyTicket(actor.db, ticketId, actor.user.country_code);
   if (!ticket) return notFound('ticket');
   if (ticket.status === 'closed') {
@@ -2382,11 +2400,13 @@ export async function sweepSupportEscalations(
 }
 
 async function handleAdminEscalateOverdue(
-  request: Request, env: Env,
+  request: Request, env: Env, url: URL,
 ): Promise<Response> {
   const actor = await requireSupportAdmin(request, env,
     '/api/admin/support/escalate-overdue');
   if (!isActor(actor)) return actor.error;
+  const guard = countrySwitchError(actor, ...countryRaws(null, url));
+  if (guard) return guard;
   const result = await sweepSupportEscalations(env, actor.db,
     actor.user.country_code);
   return jsonNoStore({ success: true, ...result });
@@ -2534,6 +2554,8 @@ async function handleAdminBanAppeals(
   const actor = await requireSupportAdmin(request, env,
     '/api/admin/ban-appeals');
   if (!isActor(actor)) return actor.error;
+  const guard = countrySwitchError(actor, ...countryRaws(null, url));
+  if (guard) return guard;
   const country = actor.user.country_code;
   const status = url.searchParams.get('status')?.trim() || 'pending';
   if (!['pending', 'approved', 'rejected', 'all'].includes(status)) {
@@ -2560,13 +2582,15 @@ async function handleAdminBanAppeals(
 }
 
 async function handleAdminBanAppealDecision(
-  request: Request, env: Env, appealId: string,
+  request: Request, env: Env, appealId: string, url: URL,
 ): Promise<Response> {
   const actor = await requireSupportAdmin(request, env,
     `/api/admin/ban-appeals/${appealId}/decision`);
   if (!isActor(actor)) return actor.error;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, ...countryRaws(body, url));
+  if (guard) return guard;
   const decision = body.decision;
   if (decision !== 'approved' && decision !== 'rejected') {
     return invalid('decision');
@@ -3241,25 +3265,25 @@ async function dispatchPhase5TrustRoute(
   }
   if (pathname === '/api/admin/support/escalate-overdue') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    return handleAdminEscalateOverdue(request, env);
+    return handleAdminEscalateOverdue(request, env, url);
   }
   id = seg(/^\/api\/admin\/support\/tickets\/([^/]+)\/replies$/);
   if (id !== null) {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     if (id === '') return notFound('ticket');
-    return handleAdminReplyTicket(request, env, id);
+    return handleAdminReplyTicket(request, env, id, url);
   }
   id = seg(/^\/api\/admin\/support\/tickets\/([^/]+)\/escalate$/);
   if (id !== null) {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     if (id === '') return notFound('ticket');
-    return handleAdminEscalateTicket(request, env, id);
+    return handleAdminEscalateTicket(request, env, id, url);
   }
   id = seg(/^\/api\/admin\/support\/tickets\/([^/]+)$/);
   if (id !== null) {
-    if (method === 'GET') return handleAdminGetTicket(request, env, id);
+    if (method === 'GET') return handleAdminGetTicket(request, env, id, url);
     if (method === 'PATCH' || method === 'PUT') {
-      return handleAdminPatchTicket(request, env, id);
+      return handleAdminPatchTicket(request, env, id, url);
     }
     return methodNotAllowed(['GET', 'PATCH']);
   }
@@ -3277,7 +3301,7 @@ async function dispatchPhase5TrustRoute(
   if (id !== null) {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     if (id === '') return notFound('appeal');
-    return handleAdminBanAppealDecision(request, env, id);
+    return handleAdminBanAppealDecision(request, env, id, url);
   }
   if (pathname === '/api/waitlist') {
     if (method === 'POST') return handleCreateWaitlist(request, env, url);

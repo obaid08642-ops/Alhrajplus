@@ -710,7 +710,7 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center",
     marginEnd: 10
   },
-  infoLabel: { fontSize: 15, fontWeight: "900", color: palette.warning },
+  infoLabel: { fontSize: 15, fontWeight: "700", color: palette.warning },
   infoSub: { fontSize: 11, color: palette.warning, marginTop: 2 },
   // Quick grid
   quickGrid: {

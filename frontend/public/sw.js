@@ -193,7 +193,10 @@ function offlineResponse(req) {
         copy.retry + "</button></p></body></html>",
         { status: 503, headers: { "content-type": "text/html; charset=utf-8", "content-language": lang } });
 }
-/* S21 public read cache + image cache.
+/* S21 public read cache + image cache. /listings/recent is the
+ * per-user history and is deliberately NOT public-cacheable:
+ * cookie-auth requests carry no Authorization header, so it would
+ * otherwise be cached and served to the next account offline.
  * - Public API GETs (allowlist below, never auth/private, never a
  *   request carrying an Authorization header) are network-first;
  *   the last good copy is served offline with an x-shaary-cached-at
@@ -209,7 +212,7 @@ const IMAGE_CACHE = "shaary-images-v1";
 const READ_TTL_MS = 15 * 60 * 1000;
 const IMAGE_CACHE_MAX = 120;
 const READ_CACHE_MAX = 60;
-const PUBLIC_API_RE = /^\/api\/(listings(\/(trending|recent|recommended|discovery-preview|short-videos|stories|map\/nearby))?|search(\/(suggest|trending|multi-location))?|categories|cities|countries|taxonomy|home|discovery)(\/|\?|$)/;
+const PUBLIC_API_RE = /^\/api\/(listings(\/(trending|recommended|discovery-preview|short-videos|stories|map\/nearby))?|search(\/(suggest|trending|multi-location))?|categories|cities|countries|taxonomy|home|discovery)(\/|\?|$)/;
 function isPublicApiGet(req, url) {
     if (req.method !== "GET") return false;
     try { if (req.headers.get("authorization")) return false; } catch (_) { return false; }

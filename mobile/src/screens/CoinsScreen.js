@@ -243,7 +243,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start",
     borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10,
   },
-  primaryBtnText: { color: palette.onMedia, fontWeight: "800", fontSize: 13 },
+  primaryBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 13 },
   linkBox: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginTop: 12 },
   empty: { textAlign: "center", fontSize: 12, padding: 24 },
   txRow: {

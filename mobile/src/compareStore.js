@@ -67,3 +67,9 @@ export async function syncCompareFromAccount() {
     } catch (_) {}
     return [...ids];
 }
+
+// Logout/account switch: drop local + in-memory ids without syncing.
+export async function resetCompareLocal() {
+    ids = []; loaded = true; emit();
+    try { await AsyncStorage.removeItem(KEY); } catch (_) {}
+}

@@ -214,8 +214,19 @@ test('country aliases are exact, never coerced, echoed or switched silently', as
   assert.equal((await call('GET', '/api/media/m-1?country=EG&country=EG')).status, 400);
   assert.equal((await call('GET', '/api/media/m-1?country=SA')).status, 409);
   assert.equal((await call('DELETE', '/api/media/m-1?country=SA')).status, 409);
-  assert.equal((await call('GET', '/api/media/m-1', undefined,
-    { guest: true, cf: { country: 'eg' } })).status, 400);
+  // cf.country is a detection hint, not an explicit choice: a
+  // malformed ('sa' lowercase -- never coerced to SA) or unsupported
+  // ('US') hint is ignored and the declared default (EG) serves,
+  // exactly like canonical resolveCountry; only explicit country
+  // aliases above fail closed.
+  const malformedHint = await call('GET', '/api/media/m-1', undefined,
+    { guest: true, cf: { country: 'sa' } });
+  assert.equal(malformedHint.status, 200);
+  assert.equal(malformedHint.headers['x-country-code'], 'EG');
+  const unsupportedHint = await call('GET', '/api/media/m-1', undefined,
+    { guest: true, cf: { country: 'US' } });
+  assert.equal(unsupportedHint.status, 200);
+  assert.equal(unsupportedHint.headers['x-country-code'], 'EG');
 });
 
 test('intent: foreign/garbage idempotency rows and fake write success rejected', async () => {

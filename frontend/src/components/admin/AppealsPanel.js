@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, RefreshCw, X } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useDateFmt } from "@/components/seller/SellerOpsBits";
@@ -152,12 +152,12 @@ function AppealRow({ appeal, onDone }) {
                         <button type="button" data-testid={`appeal-approve-${a.id}`}
                             disabled={!!busy} onClick={() => decide("approve")}
                             className="rounded-full bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
-                            <Check className="w-3 h-3" />{tr("قبول وإعادة المراجعة")}
+                            <Icon name="check" className="w-3 h-3" />{tr("قبول وإعادة المراجعة")}
                         </button>
                         <button type="button" data-testid={`appeal-deny-${a.id}`}
                             disabled={!!busy || !denyCode} onClick={() => decide("reject")}
                             className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
-                            <X className="w-3 h-3" />{tr("رفض الاستئناف")}
+                            <Icon name="close" className="w-3 h-3" />{tr("رفض الاستئناف")}
                         </button>
                     </div>
                     <p className="text-xs font-arabic-body text-[var(--text-muted)]">
@@ -256,12 +256,12 @@ function ChatAppealRow({ appeal, onDone }) {
                         <button type="button" data-testid={`chat-appeal-approve-${a.id}`}
                             disabled={!!busy} onClick={() => resolve("approve")}
                             className="rounded-full bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
-                            <Check className="w-3 h-3" />{tr("قبول الاستئناف")}
+                            <Icon name="check" className="w-3 h-3" />{tr("قبول الاستئناف")}
                         </button>
                         <button type="button" data-testid={`chat-appeal-reject-${a.id}`}
                             disabled={!!busy} onClick={() => resolve("reject")}
                             className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
-                            <X className="w-3 h-3" />{tr("رفض الاستئناف")}
+                            <Icon name="close" className="w-3 h-3" />{tr("رفض الاستئناف")}
                         </button>
                     </div>
                     {error && <p className="text-xs font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
@@ -305,7 +305,7 @@ function ChatAppealsSection({ country }) {
                 <span className="text-xs font-latin text-[var(--text-muted)]">{rows.length}</span>
                 <button type="button" onClick={load} aria-label={tr("تحديث")}
                     className="ms-auto p-2 min-w-12 min-h-12 flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
-                    <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                    <Icon name="refresh" className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
             {error && <AdminLoadError message={error} onRetry={load} testId="chat-appeals-load-error" />}
@@ -390,7 +390,7 @@ export default function AppealsPanel({ country = "ALL" }) {
                 <span className="text-xs font-latin text-[var(--text-muted)]">{total}</span>
                 <button type="button" onClick={load} aria-label={tr("تحديث")}
                     className="ms-auto p-2 min-w-12 min-h-12 flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
-                    <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                    <Icon name="refresh" className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
             {error && <AdminLoadError message={error} onRetry={load} testId="appeals-load-error" />}

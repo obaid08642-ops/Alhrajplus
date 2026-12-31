@@ -27,6 +27,7 @@ import { colors } from "../theme";
 import ListingCard from "./ListingCard";
 import { thumbUrl } from "../imageUrl";
 import { firstReasonLabel } from "../recommendationReasons";
+import { cleanInterestSlugs, interestsStorageKey } from "../interests";
 
 
 // Discovery payloads arrive from the API: only plain listing records
@@ -242,9 +243,27 @@ export default function HomeDiscovery() {
   useEffect(() => {
     AsyncStorage.getItem("hp_personalize").then((v) => { if (v === "0") setPersonalize(false); }).catch(() => {});
   }, []);
+  // Guest onboarding interests (AsyncStorage, per country) feed the
+  // recommended rail without an account; signed-in interests live
+  // on the account server-side.
+  const countryCode = safeGet(safeGet(useCountry(), "country"), "code");
+  const [guestInterests, setGuestInterests] = useState([]);
+  useEffect(() => {
+    if (signedIn || typeof countryCode !== "string") {
+      setGuestInterests([]);
+      return;
+    }
+    AsyncStorage.getItem(interestsStorageKey(countryCode))
+      .then((raw) => setGuestInterests(
+        cleanInterestSlugs(raw ? JSON.parse(raw) : [])))
+      .catch(() => setGuestInterests([]));
+  }, [signedIn, countryCode, dataVersion]);
   const recommended = useSection(
-    () => fetchData("/listings/recommended", 10, personalize ? {} : { personalize: "0" }),
-    [dataVersion, personalize]);
+    () => fetchData("/listings/recommended", 10,
+      !personalize ? { personalize: "0" }
+        : guestInterests.length
+          ? { interests: guestInterests.join(",") } : {}),
+    [dataVersion, personalize, guestInterests.join(",")]);
   const [recentCleared, setRecentCleared] = useState(false);
   const [storyViewer, setStoryViewer] = useState(null);
   const openStory = (item) => {

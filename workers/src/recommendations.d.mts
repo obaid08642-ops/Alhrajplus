@@ -7,6 +7,7 @@ export interface AffinityProfile {
   brands: Map<string, number>;
   models: Map<string, number>;
   followedCategories: Set<string>;
+  interestCategories: Set<string>;
   followedSellers: Set<string>;
   followedLocations: Set<string>;
   savedSearches: Array<{

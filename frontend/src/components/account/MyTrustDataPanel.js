@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import {
@@ -25,7 +25,7 @@ const safeDate = (v) => {
 function Row({ testid, title, state, meaning, expiry, cancel }) {
     return (
         <div data-testid={testid} className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3">
-            <p className="text-sm font-arabic font-black text-[var(--text)]">
+            <p className="text-sm font-arabic font-bold text-[var(--text)]">
                 {title}
                 {state ? <span className="text-xs font-arabic-body font-bold text-[var(--text-muted)]"> — {state}</span> : null}
             </p>
@@ -80,7 +80,7 @@ export default function MyTrustDataPanel({ user, verification }) {
     return (
         <section data-testid="my-trust-data-panel" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] mb-6">
             <div className="flex items-center gap-3 mb-1">
-                <ShieldCheck className="w-6 h-6 text-[var(--primary-text)]" />
+                <Icon name="shield" className="w-6 h-6 text-[var(--primary-text)]" />
                 <h3 className="font-arabic font-black text-base text-[var(--text)]">
                     {tr("بياناتي وشاراتي وخصوصيتي")}
                 </h3>

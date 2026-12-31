@@ -579,7 +579,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: palette.surface, borderRadius: safeRadius.lg,
         padding: 14, gap: 6,
     },
-    cardTitle: { fontSize: 15, fontWeight: "900", color: palette.text },
+    cardTitle: { fontSize: 15, fontWeight: "700", color: palette.text },
     hint: { fontSize: 12, color: palette.textMuted, lineHeight: 17 },
     body: { fontSize: 13, color: palette.text, lineHeight: 19 },
     metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -593,7 +593,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     chipActive: {
         backgroundColor: palette.primary, borderColor: palette.primary,
     },
-    chipText: { fontSize: 12, fontWeight: "800", color: palette.text },
+    chipText: { fontSize: 12, fontWeight: "700", color: palette.text },
     chipTextActive: { color: palette.primaryFg },
     btn: {
         paddingHorizontal: 14, paddingVertical: 8,
@@ -608,9 +608,9 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: palette.dangerBg,
         borderColor: palette.dangerBg,
     },
-    btnText: { fontSize: 12, fontWeight: "800", color: palette.text },
+    btnText: { fontSize: 12, fontWeight: "700", color: palette.text },
     btnPrimaryText: {
-        fontSize: 12, fontWeight: "800", color: palette.primaryFg,
+        fontSize: 12, fontWeight: "700", color: palette.primaryFg,
     },
-    btnDangerText: { fontSize: 12, fontWeight: "800", color: palette.danger },
+    btnDangerText: { fontSize: 12, fontWeight: "700", color: palette.danger },
 });
