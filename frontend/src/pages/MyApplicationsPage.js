@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { applicationPageParams, applicationPageState, appendUniqueById } from "@/lib/cursorPaging";
 import { useI18n } from "@/contexts/I18nContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { APPLICATION_STATUS } from "@/components/jobs/JobSections";
 import EmployerProfilePanel from "@/components/jobs/EmployerProfilePanel";
 import { Briefcase, FileText, RefreshCw, Users } from "lucide-react";
@@ -132,6 +133,7 @@ function StatusChip({ status }) {
 
 export default function MyApplicationsPage() {
     const { tr, lang } = useI18n();
+    const { user, loading: authLoading } = useAuth();
     const [params, setParams] = useSearchParams();
     const tab = params.get("tab") === "inbox" ? "inbox" : "mine";
     const [rows, setRows] = useState([]);
@@ -144,6 +146,7 @@ export default function MyApplicationsPage() {
         ? "/users/me/job-applicants" : "/users/me/job-applications";
 
     const load = useCallback(async () => {
+        if (authLoading || !user) { setLoading(false); return; }
         setLoading(true); setError("");
         try {
             const { data } = await api.get(path,
@@ -156,7 +159,7 @@ export default function MyApplicationsPage() {
             setRows([]); setNextCursor(null); setHasMore(false);
             setError(errorText(e, tr("تعذر تحميل البيانات")));
         } finally { setLoading(false); }
-    }, [path, tr]);
+    }, [path, tr, user, authLoading]);
 
     const loadMore = async () => {
         if (loadingMore || !hasMore) return;
@@ -203,6 +206,18 @@ export default function MyApplicationsPage() {
         }
     };
 
+    // Guest gate (defect-hunt 2026-12-31): mobile already gates this
+    // screen; web fired /users/me/* as guest and showed a load error
+    // plus "you have not applied yet" at the same time.
+    if (authLoading) return <main className="max-w-5xl mx-auto px-3 sm:px-6 py-20 text-center text-[var(--text-muted)] font-arabic-body" role="status">{tr("جاري التحميل...")}</main>;
+    if (!user) return (
+        <main className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="my-applications-guest">
+            <Briefcase className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
+            <h1 className="font-arabic font-black text-xl text-[var(--text)] mb-2">{tr("تقديماتي")}</h1>
+            <p className="text-sm text-[var(--text-muted)] mb-5">{tr("تابع حالة طلباتك خطوة بخطوة")}</p>
+            <Link to={`/login?returnTo=${encodeURIComponent("/my-applications")}`} data-testid="my-applications-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
+        </main>
+    );
     return (
         <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-28">
             <div className="flex items-center justify-between gap-3 mb-5">
@@ -221,24 +236,37 @@ export default function MyApplicationsPage() {
                         </p>
                     </div>
                 </div>
-                <button onClick={load} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}>
+                <button type="button" onClick={load} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}>
                     <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
             {tab === "inbox" && <EmployerProfilePanel />}
             <div className="flex gap-2 mb-4">
                 {[["mine", tr("تقديماتي")], ["inbox", tr("المتقدمون لوظائفي")]].map(([key, label]) => (
-                    <button key={key} onClick={() => setParams(key === "inbox" ? { tab: "inbox" } : {})}
+                    <button type="button" key={key} onClick={() => setParams(key === "inbox" ? { tab: "inbox" } : {})}
                         className={`rounded-xl px-4 py-2 text-sm font-arabic font-bold border ${tab === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text)]"}`}>
                         {label}
                     </button>
                 ))}
             </div>
-            {error && <div className="mb-4 p-3 rounded-xl bg-[var(--danger-bg)] bg-[var(--danger)]/20 border border-[var(--danger)] text-sm font-arabic-body text-[var(--danger)]">{error}</div>}
+            {error && (
+                <div role="alert" data-testid="applications-error" className="mb-4 p-3 rounded-xl bg-[var(--danger)]/20 border border-[var(--danger)] text-sm font-arabic-body text-[var(--danger)] flex flex-wrap items-center gap-3">
+                    <span className="flex-1">{error}</span>
+                    <button type="button" onClick={load} data-testid="applications-retry"
+                        className="rounded-xl px-3 py-1.5 text-xs font-arabic font-bold border border-[var(--danger)]/50 text-[var(--danger)]">
+                        {tr("إعادة المحاولة")}
+                    </button>
+                </div>
+            )}
             <div className="space-y-3">
-                {!loading && rows.length === 0 && (
-                    <div className="text-center py-10 text-[var(--text-muted)] font-arabic-body">
-                        {tab === "inbox" ? tr("لا متقدمون بعد") : tr("لم تقدّم على أي وظيفة بعد")}
+                {!loading && !error && rows.length === 0 && (
+                    <div className="text-center py-10 text-[var(--text-muted)] font-arabic-body space-y-3" data-testid="applications-empty">
+                        <p>{tab === "inbox" ? tr("لا متقدمون بعد") : tr("لم تقدّم على أي وظيفة بعد")}</p>
+                        <Link to={tab === "inbox" ? "/post" : "/category/jobs"}
+                            data-testid="applications-empty-cta"
+                            className="inline-block rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">
+                            {tab === "inbox" ? tr("نشر إعلان") : tr("وظائف")}
+                        </Link>
                     </div>
                 )}
                 {rows.map((row) => (
@@ -292,13 +320,13 @@ export default function MyApplicationsPage() {
                                 </a>
                             )}
                             {tab === "mine" && ["submitted", "viewed", "shortlisted"].includes(row.status) && (
-                                <button onClick={() => withdraw(row)} data-testid="application-withdraw"
+                                <button type="button" onClick={() => withdraw(row)} data-testid="application-withdraw"
                                     className="rounded-xl px-3 py-2 text-xs font-arabic font-bold border border-[var(--danger)]/40 text-[var(--danger)]">
                                     {tr("سحب الطلب")}
                                 </button>
                             )}
                             {tab === "inbox" && nextStatuses(row.status).map((next) => (
-                                <button key={next} onClick={() => changeStatus(row, next)}
+                                <button type="button" key={next} onClick={() => changeStatus(row, next)}
                                     className="rounded-xl px-3 py-2 text-xs font-arabic font-bold border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] hover:border-[var(--primary)]/50">
                                     {tr(statusMeta(next).label)}
                                 </button>
@@ -308,7 +336,7 @@ export default function MyApplicationsPage() {
                 ))}
             </div>
             {hasMore && (
-                <button onClick={loadMore} disabled={loadingMore} data-testid="applications-load-more"
+                <button type="button" onClick={loadMore} disabled={loadingMore} data-testid="applications-load-more"
                     className="mt-4 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-3 font-arabic font-bold text-sm text-[var(--text)] disabled:opacity-50">
                     {loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}
                 </button>

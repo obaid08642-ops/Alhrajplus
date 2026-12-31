@@ -234,7 +234,7 @@ export default function HomePage() {
                 <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-load-error">
                     <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-[20px] p-6 text-center">
                         <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-4">{tr("تعذر تحميل الإعلانات حالياً. تحقق من الاتصال وحاول مرة أخرى.")}</p>
-                        <button onClick={() => setReloadKey((k) => (safeInt(k, 1000000) % 1000000) + 1)} className="min-h-[48px] bg-[var(--primary)] text-[var(--on-primary)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("إعادة المحاولة")}</button>
+                        <button type="button" onClick={() => setReloadKey((k) => (safeInt(k, 1000000) % 1000000) + 1)} className="min-h-[48px] bg-[var(--primary)] text-[var(--on-primary)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("إعادة المحاولة")}</button>
                     </div>
                 </section>
             ) : (
@@ -464,7 +464,7 @@ function CategoriesStrip({ categories, loading, t, pickName, expanded, onToggle 
         <section className="max-w-7xl mx-auto px-[14px] sm:px-6">
             <div className="flex items-center justify-between mb-3">
                 <h2 className="font-arabic font-bold text-[19px] text-[var(--text)]">{safeT("sec_categories")}</h2>
-                <button data-testid="toggle-categories" onClick={safeToggle} className="min-h-[48px] px-2 text-[13px] text-[var(--primary-text)] font-bold font-arabic flex items-center gap-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                <button type="button" data-testid="toggle-categories" onClick={safeToggle} className="min-h-[48px] px-2 text-[13px] text-[var(--primary-text)] font-bold font-arabic flex items-center gap-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                     {safeExpanded ? tr("عرض أقل") : tr("عرض الكل")} <ChevronDown className={`w-3.5 h-3.5 transition-transform ${safeExpanded ? "rotate-180" : ""}`} />
                 </button>
             </div>
@@ -501,8 +501,8 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
                 </div>
                 <div className="flex items-center gap-2">
                     <div className="bg-[var(--surface)] rounded-full p-1 flex border border-[var(--border)]">
-                        <button data-testid="safeLayout-grid" onClick={() => safeSetLayout("grid")} className={`min-h-[44px] px-3 rounded-full text-[13px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "grid" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_grid")}</button>
-                        <button data-testid="safeLayout-wide" onClick={() => safeSetLayout("wide")} className={`min-h-[44px] px-3 rounded-full text-[13px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "wide" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_wide")}</button>
+                        <button type="button" data-testid="safeLayout-grid" onClick={() => safeSetLayout("grid")} className={`min-h-[44px] px-3 rounded-full text-[13px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "grid" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_grid")}</button>
+                        <button type="button" data-testid="safeLayout-wide" onClick={() => safeSetLayout("wide")} className={`min-h-[44px] px-3 rounded-full text-[13px] font-arabic font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${safeLayout === "wide" ? "bg-[var(--primary)] text-[var(--on-primary)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_wide")}</button>
                     </div>
                 </div>
             </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { Car, Plus, BellRing, Share2, Tag, Trash2, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { carInsights } from "@/lib/carInsights";
@@ -148,7 +149,7 @@ function CarForm({ onSaved }) {
                 <input aria-label={tr("الممشى الحالي (كم)")} className={inputCls} placeholder={tr("الممشى الحالي (كم)")} inputMode="numeric" value={form.mileage_km} onChange={set("mileage_km")} />
                 <input aria-label={tr("رقم اللوحة (خاص، لا يظهر أبدًا)")} className={inputCls} placeholder={tr("رقم اللوحة (خاص، لا يظهر أبدًا)")} value={form.plate} onChange={set("plate")} />
             </div>
-            <button onClick={submit} className="rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-4 py-2 text-sm">
+            <button type="button" onClick={submit} className="rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-4 py-2 text-sm">
                 {tr("إنشاء الملف")}
             </button>
         </div>
@@ -222,7 +223,7 @@ function CarCard({ car: summaryCar, onChanged }) {
 
     return (
         <div className="rounded-2xl border border-[var(--border)] p-4 space-y-3">
-            <button className="w-full text-start flex items-center gap-3" onClick={toggleOpen}>
+            <button type="button" className="w-full text-start flex items-center gap-3" onClick={toggleOpen}>
                 <Car className="w-8 h-8 text-[var(--primary-text)]" />
                 <span className="flex-1">
                     <span className="block font-arabic font-black">
@@ -262,7 +263,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                             </label>
                         ))}
                     </div>
-                    <button className="rounded-xl border border-[var(--border)] font-arabic font-bold px-3 py-1.5 text-xs"
+                    <button type="button" className="rounded-xl border border-[var(--border)] font-arabic font-bold px-3 py-1.5 text-xs"
                         onClick={() => call(() => api.put(`/users/me/cars/${car.id}`, {
                             payload: { documents: Object.fromEntries(
                                 Object.keys(DOC_LABELS).map((k) => [k, { expiry: safeDateStr(docs[k]) || null }])) },
@@ -288,7 +289,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                             <div key={r.id} className="flex items-center gap-2 text-sm font-arabic border-b border-[var(--border)] pb-1">
                                 <span className="rounded-full bg-[var(--surface-elevated)] px-2 py-0.5 text-xs font-bold">{tr(KIND_LABELS[r.kind] || r.kind)}</span>
                                 <span className="flex-1">{r.title} <span className="text-[var(--text-muted)] text-xs">{r.date}{r.mileage_km ? ` · ${r.mileage_km.toLocaleString()} ${tr("كم")}` : ""}</span></span>
-                                <button aria-label={tr("حذف")} onClick={() => call(
+                                <button type="button" aria-label={tr("حذف")} onClick={() => call(
                                     () => api.delete(`/users/me/cars/${car.id}/records/${r.id}`))}>
                                     <Trash2 className="w-4 h-4 text-[var(--danger)]" />
                                 </button>
@@ -307,7 +308,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                             <input aria-label={tr("الممشى عند السجل")} className={inputCls} placeholder={tr("الممشى عند السجل")} inputMode="numeric"
                                 value={record.mileage_km} onChange={(e) => setRecord({ ...record, mileage_km: e.target.value })} />
                         </div>
-                        <button className="rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-3 py-1.5 text-xs"
+                        <button type="button" className="rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-3 py-1.5 text-xs"
                             onClick={() => call(() => api.post(`/users/me/cars/${car.id}/records`, {
                                 payload: { kind: Object.prototype.hasOwnProperty.call(KIND_LABELS, record.kind) ? record.kind : "other",
                                     title: safeStr(record.title, 500), cost: safeNum(record.cost) || null,
@@ -319,16 +320,16 @@ function CarCard({ car: summaryCar, onChanged }) {
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                        <button onClick={sell} className="rounded-xl bg-[var(--success)] text-[var(--on-success)] font-arabic font-bold px-4 py-2 text-sm flex items-center gap-2">
+                        <button type="button" onClick={sell} className="rounded-xl bg-[var(--success)] text-[var(--on-success)] font-arabic font-bold px-4 py-2 text-sm flex items-center gap-2">
                             <Tag className="w-4 h-4" />{tr("بيع هذه السيارة")}
                         </button>
-                        <button className="rounded-xl border border-[var(--border)] font-arabic font-bold px-4 py-2 text-sm flex items-center gap-2"
+                        <button type="button" className="rounded-xl border border-[var(--border)] font-arabic font-bold px-4 py-2 text-sm flex items-center gap-2"
                             onClick={() => call(() => api.put(`/users/me/cars/${car.id}/share`,
                                 { enabled: !car.share?.enabled }))}>
                             <Share2 className="w-4 h-4" />
                             {car.share?.enabled ? tr("إيقاف مشاركة التقرير") : tr("مشاركة تقرير التاريخ")}
                         </button>
-                        <button className="rounded-xl border border-[var(--danger)] text-[var(--danger)] font-arabic font-bold px-4 py-2 text-sm"
+                        <button type="button" className="rounded-xl border border-[var(--danger)] text-[var(--danger)] font-arabic font-bold px-4 py-2 text-sm"
                             onClick={() => call(() => api.delete(`/users/me/cars/${car.id}`), "تم حذف ملف السيارة" /* i18n-data: tr() key */)}>
                             {tr("حذف الملف")}
                         </button>
@@ -345,12 +346,14 @@ function CarCard({ car: summaryCar, onChanged }) {
 
 export default function MyCarsPage() {
     const { tr: rawTr } = useI18n();
+    const { user, loading: authLoading } = useAuth();
     const tr = useCallback((v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } }, [rawTr]);
     const [cars, setCars] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const loadGenRef = useRef(0);
     const load = useCallback(async () => {
+        if (authLoading || !user) { setLoading(false); return; }
         const gen = ++loadGenRef.current;
         setLoading(true);
         try {
@@ -363,8 +366,20 @@ export default function MyCarsPage() {
             if (gen !== loadGenRef.current) return;
             setError(errMsg(e, tr("تعذر تحميل البيانات")));
         } finally { if (gen === loadGenRef.current) setLoading(false); }
-    }, [tr]);
+    }, [tr, user, authLoading]);
     useEffect(() => { load(); }, [load]);
+    // Guest gate (defect-hunt 2026-12-31): mobile already gates this
+    // screen; web showed the add-car form to guests and every submit
+    // failed, next to a load error and an empty-state message.
+    if (authLoading) return <main className="max-w-3xl mx-auto p-4 py-20 text-center text-[var(--text-muted)] font-arabic-body" role="status">{tr("جارٍ التحميل...")}</main>;
+    if (!user) return (
+        <main className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="my-cars-guest">
+            <Car className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
+            <h1 className="font-arabic font-black text-xl text-[var(--text)] mb-2">{tr("ملف سيارتي")}</h1>
+            <p className="text-sm text-[var(--text-muted)] mb-5">{tr("سجل صيانة ومستندات سيارتك في مكان واحد، وتنبيه قبل انتهاء الاستمارة والفحص والتأمين، وبيع بضغطة واحدة بسجل يثق فيه المشتري")}</p>
+            <Link to={`/login?returnTo=${encodeURIComponent("/my-cars")}`} data-testid="my-cars-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
+        </main>
+    );
     return (
         <main className="max-w-3xl mx-auto p-4 space-y-4">
             <h1 className="font-arabic font-black text-xl flex items-center gap-2">
@@ -375,7 +390,7 @@ export default function MyCarsPage() {
             </p>
             {loading && <p className="font-arabic text-sm">{tr("جارٍ التحميل...")}</p>}
             {error && <p className="font-arabic text-sm text-[var(--danger)]">{error}</p>}
-            {!loading && cars.length === 0 && (
+            {!loading && !error && cars.length === 0 && (
                 <p className="font-arabic text-sm">{tr("لا توجد سيارات في ملفك بعد")}</p>
             )}
             {cars.map((car) => <CarCard key={car.id} car={car} onChanged={load} />)}

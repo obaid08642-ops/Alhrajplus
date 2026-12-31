@@ -172,7 +172,7 @@ function StoreCard({ store }) {
                     <DownloadIcon className="w-4 h-4" /> {tr("تحميل")}
                 </a>
             ) : (
-                <button
+                <button type="button"
                     disabled
                     data-testid={`btn-${store.key}-disabled`}
                     className="w-full bg-[var(--surface-elevated)] text-[var(--text-muted)] rounded-2xl py-2.5 font-arabic font-bold text-sm cursor-not-allowed"

@@ -103,7 +103,7 @@ export default function CoinsPage() {
       {loadError && (
         <div role="alert" data-testid="coins-load-error" className="bg-[var(--surface)] border border-[var(--danger)] rounded-2xl p-4 mb-5 flex items-center gap-3">
           <p className="flex-1 font-arabic-body text-sm text-[var(--text)]">{tr("تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى.")}</p>
-          <button onClick={load} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-full font-arabic font-bold text-sm shrink-0">{tr("إعادة المحاولة")}</button>
+          <button type="button" onClick={load} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-full font-arabic font-bold text-sm shrink-0">{tr("إعادة المحاولة")}</button>
         </div>
       )}
 

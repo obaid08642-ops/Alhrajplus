@@ -318,56 +318,56 @@ const Bubble = (props) => {
             {showReactStrip && (
                 <div className="absolute -top-10 start-1/2 -translate-x-1/2 z-10 flex gap-1 bg-[var(--surface)] rounded-full shadow-lg px-2 py-1 border border-[var(--border)]" data-testid={`react-strip-${m.id}`}>
                             {!m.deleted && (
-                                <button
+                                <button type="button"
                                     onClick={(e) => { e.stopPropagation(); onDeleteForMe?.(m); setShowReactStrip(false); }}
                                     className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`delete-for-me-${m.id}`}
                                 >{tr("حذف لدي")}</button>
                             )}
                             {mine && !m.deleted && m.text && m.ts && Date.now() - new Date(m.ts).getTime() < 15 * 60 * 1000 && Date.now() - new Date(m.ts).getTime() >= 0 && (
-                                <button
+                                <button type="button"
                                     onClick={(e) => { e.stopPropagation(); onEdit?.(m); setShowReactStrip(false); }}
                                     className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`edit-${m.id}`}
                                 >{tr("تعديل")}</button>
                             )}
                             {!m.deleted && (
-                                <button
+                                <button type="button"
                                     onClick={(e) => { e.stopPropagation(); onStar?.(m); setShowReactStrip(false); }}
                                     className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`star-${m.id}`}
                                 >{m.starred_by.includes(myId) ? tr("إلغاء التمييز") : tr("تمييز بنجمة")}</button>
                             )}
                             {!m.deleted && !String(m.id).startsWith("tmp_") && (
-                                <button
+                                <button type="button"
                                     onClick={(e) => { e.stopPropagation(); onPin?.(m); setShowReactStrip(false); }}
                                     className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`pin-${m.id}`}
                                 >{isPinned ? tr("إلغاء تثبيت الرسالة") : tr("تثبيت الرسالة")}</button>
                             )}
                             {!mine && !m.deleted && !String(m.id).startsWith("tmp_") && (
-                                <button
+                                <button type="button"
                                     onClick={(e) => { e.stopPropagation(); onReport?.(m); setShowReactStrip(false); }}
                                     className="text-xs text-[var(--danger)] hover:underline px-1.5"
                                     data-testid={`report-${m.id}`}
                                 >{tr("إبلاغ عن الرسالة")}</button>
                             )}
                             {!m.deleted && !String(m.id).startsWith("tmp_") && (
-                                <button
+                                <button type="button"
                                     onClick={(e) => { e.stopPropagation(); onForward?.(m); setShowReactStrip(false); }}
                                     className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`forward-${m.id}`}
                                 >{tr("إعادة توجيه")}</button>
                             )}
                             {mine && !m.deleted && (
-                                <button
+                                <button type="button"
                                     onClick={(e) => { e.stopPropagation(); onDelete?.(m); setShowReactStrip(false); }}
                                     className="text-xs text-[var(--danger)] hover:underline px-1.5"
                                     data-testid={`delete-${m.id}`}
                                 >{tr("حذف")}</button>
                             )}
                             {["❤️", "👍", "😂", "😮", "😢", "🙏"].map(em => (
-                        <button
+                        <button type="button"
                             key={em}
                             onClick={(e) => { e.stopPropagation(); onReact?.(m, em); setShowReactStrip(false); }}
                             className="text-lg hover:scale-125 transition-transform p-0.5"
@@ -423,7 +423,7 @@ const Bubble = (props) => {
                         </div>
                     </a>
                     {mine && onStopLiveShare && (!m.location.expires_at || new Date(m.location.expires_at).getTime() > Date.now()) && (
-                        <button onClick={() => onStopLiveShare(m)} data-testid={`stop-live-share-${m.id}`} className="mt-1 text-xs font-bold text-[var(--danger)] hover:underline">{tr("إيقاف المشاركة")}</button>
+                        <button type="button" onClick={() => onStopLiveShare(m)} data-testid={`stop-live-share-${m.id}`} className="mt-1 text-xs font-bold text-[var(--danger)] hover:underline">{tr("إيقاف المشاركة")}</button>
                     )}
                 </div>
             )}
@@ -456,7 +456,7 @@ const Bubble = (props) => {
             )}
             <span className="meta">
                 {m.text && !mine && !translation && (
-                    <button onClick={() => onTranslate(m)} disabled={isTranslating} className="hover:underline">
+                    <button type="button" onClick={() => onTranslate(m)} disabled={isTranslating} className="hover:underline">
                         <Languages className="inline w-3 h-3" /> {isTranslating ? "..." : tr("ترجم")}
                     </button>
                 )}
@@ -1538,12 +1538,12 @@ export default function ChatPage() {
             setMessages((prev) => cleanMessages(prev).map((x) => x.id === clean.id
                 ? { ...x, starred_by: starredNow ? [...new Set([...x.starred_by, user.id])] : x.starred_by.filter((id) => id !== user.id) }
                 : x));
-        } catch (_) {}
+        } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
         finally { releaseAction(`star:${clean.id}`); }
     };
     const loadPrivacy = async () => {
         setShowPrivacy((v) => v !== true);
-        if (!privacy && claimAction("privacy-load")) { try { const { data } = await api.get("/chat/privacy"); setPrivacy(cleanPrivacy(data)); } catch (_) {} finally { releaseAction("privacy-load"); } }
+        if (!privacy && claimAction("privacy-load")) { try { const { data } = await api.get("/chat/privacy"); setPrivacy(cleanPrivacy(data)); } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { releaseAction("privacy-load"); } }
     };
     const savePrivacy = async (patch) => {
         if (!isObj(patch)) return;
@@ -1656,9 +1656,9 @@ export default function ChatPage() {
                             <span className={`text-xs px-2 py-0.5 rounded-full ${connected ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
                                 <span className={`inline-block w-2 h-2 rounded-full align-middle me-1 ${connected ? "bg-[var(--success)]" : "border border-[var(--warning)]/60"}`} />{connected ? tr("مباشر") : tr("جاري إعادة الاتصال...")}
                             </span>
-                            <button onClick={toggleStarred} data-testid="chat-starred-toggle" aria-label={tr("الرسائل المميزة")} className={`text-xs px-2 py-1 min-h-11 rounded-full border inline-flex items-center gap-1 ${starred !== null ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}><Star className="w-3.5 h-3.5" />{tr("الرسائل المميزة")}</button>
-                            <button onClick={() => setShowArchived((v) => v !== true)} data-testid="chat-archived-toggle" className={`text-xs px-2 py-1 rounded-full border ${showArchived ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}>{tr("المؤرشفة")}</button>
-                            <button onClick={loadPrivacy} data-testid="chat-privacy-btn" aria-label={tr("خصوصية المحادثة")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center"><Shield className="w-4 h-4" /></button>
+                            <button type="button" onClick={toggleStarred} data-testid="chat-starred-toggle" aria-label={tr("الرسائل المميزة")} className={`text-xs px-2 py-1 min-h-11 rounded-full border inline-flex items-center gap-1 ${starred !== null ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}><Star className="w-3.5 h-3.5" />{tr("الرسائل المميزة")}</button>
+                            <button type="button" onClick={() => setShowArchived((v) => v !== true)} data-testid="chat-archived-toggle" className={`text-xs px-2 py-1 rounded-full border ${showArchived ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}>{tr("المؤرشفة")}</button>
+                            <button type="button" onClick={loadPrivacy} data-testid="chat-privacy-btn" aria-label={tr("خصوصية المحادثة")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center"><Shield className="w-4 h-4" /></button>
                         </div>
                         {showPrivacy === true && privacy && (
                             <div className="mt-3 space-y-2 text-sm font-arabic-body" data-testid="chat-privacy-panel">
@@ -1739,7 +1739,7 @@ export default function ChatPage() {
                     ) : (
                         convos.map((c) => (
                             <div key={c.id} className={`w-full p-3 flex items-center gap-2 hover:bg-[var(--surface-elevated)] border-b border-[var(--border)] ${activeConvoId === c.id ? "bg-[var(--primary)]/10" : ""}`}>
-                            <button data-testid={`convo-${c.id}`} onClick={() => { setActiveConvoId(c.id); setActiveOther(c.other); }} className="flex-1 min-w-0 flex items-center gap-3 text-start">
+                            <button type="button" data-testid={`convo-${c.id}`} onClick={() => { setActiveConvoId(c.id); setActiveOther(c.other); }} className="flex-1 min-w-0 flex items-center gap-3 text-start">
                                 <div className="relative w-11 h-11 shrink-0">
                                     <div className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--on-primary)] flex items-center justify-center font-bold font-arabic">{c.other && c.other.name ? c.other.name[0] : "U"}</div>
                                     {c.other && presence[c.other.id] && presence[c.other.id].online && <span className="absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full bg-[var(--success)] border-2 border-[var(--surface)]"></span>}
@@ -1751,9 +1751,9 @@ export default function ChatPage() {
                                 {c.unread > 0 && <span data-testid="chat-unread-badge" className="bg-[var(--notify)] text-[var(--on-notify)] text-[11px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-bold">{c.unread > 99 ? "99+" : c.unread}</span>}
                             </button>
                             <div className="flex flex-col gap-1 shrink-0">
-                                <button onClick={() => toggleConvoState(c, { pinned: !c.pinned })} data-testid={`convo-pin-${c.id}`} aria-label={c.pinned ? tr("إلغاء التثبيت") : tr("تثبيت المحادثة")} title={c.pinned ? tr("مثبتة") : tr("تثبيت المحادثة")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.pinned ? "bg-[var(--primary)]/15 text-[var(--primary-text)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><Pin className="w-3.5 h-3.5" /></button>
-                                <button onClick={() => toggleConvoState(c, { muted: !c.muted })} data-testid={`convo-mute-${c.id}`} aria-label={c.muted ? tr("إلغاء الكتم") : tr("كتم الإشعارات")} title={c.muted ? tr("مكتومة") : tr("كتم الإشعارات")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.muted ? "bg-[var(--warning)]/15 text-[var(--warning)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><BellOff className="w-3.5 h-3.5" /></button>
-                                <button onClick={() => toggleConvoState(c, { archived: !c.archived })} data-testid={`convo-archive-${c.id}`} aria-label={c.archived ? tr("إلغاء الأرشفة") : tr("أرشفة المحادثة")} className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><Archive className="w-3.5 h-3.5" /></button>
+                                <button type="button" onClick={() => toggleConvoState(c, { pinned: !c.pinned })} data-testid={`convo-pin-${c.id}`} aria-label={c.pinned ? tr("إلغاء التثبيت") : tr("تثبيت المحادثة")} title={c.pinned ? tr("مثبتة") : tr("تثبيت المحادثة")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.pinned ? "bg-[var(--primary)]/15 text-[var(--primary-text)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><Pin className="w-3.5 h-3.5" /></button>
+                                <button type="button" onClick={() => toggleConvoState(c, { muted: !c.muted })} data-testid={`convo-mute-${c.id}`} aria-label={c.muted ? tr("إلغاء الكتم") : tr("كتم الإشعارات")} title={c.muted ? tr("مكتومة") : tr("كتم الإشعارات")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.muted ? "bg-[var(--warning)]/15 text-[var(--warning)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><BellOff className="w-3.5 h-3.5" /></button>
+                                <button type="button" onClick={() => toggleConvoState(c, { archived: !c.archived })} data-testid={`convo-archive-${c.id}`} aria-label={c.archived ? tr("إلغاء الأرشفة") : tr("أرشفة المحادثة")} className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><Archive className="w-3.5 h-3.5" /></button>
                             </div>
                             </div>
                         ))
@@ -1773,7 +1773,7 @@ export default function ChatPage() {
                         <div className="hp-chat-shell">
                             {/* Header */}
                             <div className="flex items-center gap-3 p-3 border-b border-[var(--border)] bg-[var(--surface)]" data-testid="chat-header">
-                                <button onClick={() => { setActiveConvoId(null); setActiveOther(null); }} className="text-[var(--text-muted)] hover:text-[var(--primary-text)] md:hidden" aria-label={tr("رجوع")}><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
+                                <button type="button" onClick={() => { setActiveConvoId(null); setActiveOther(null); }} className="text-[var(--text-muted)] hover:text-[var(--primary-text)] md:hidden" aria-label={tr("رجوع")}><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
                                 <div className="w-10 h-10 rounded-full bg-[var(--primary)] text-[var(--on-primary)] flex items-center justify-center font-bold font-arabic text-sm shadow">{activeOther.name ? activeOther.name[0] : "U"}</div>
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{activeOther.name}</div>
@@ -1784,14 +1784,14 @@ export default function ChatPage() {
                                           : ""}
                                     </div>
                                 </div>
-                                <button onClick={() => setThreadSearch(threadSearch ? null : { q: "", results: null })} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center shrink-0" aria-label={tr("بحث في المحادثة")} data-testid="chat-thread-search-btn"><Search className="w-4 h-4" /></button>
-                                <button onClick={() => { setStartVideo(false); setStartCall(true); }} className="w-11 h-11 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة صوتية")} data-testid="voice-call-btn">
+                                <button type="button" onClick={() => setThreadSearch(threadSearch ? null : { q: "", results: null })} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center shrink-0" aria-label={tr("بحث في المحادثة")} data-testid="chat-thread-search-btn"><Search className="w-4 h-4" /></button>
+                                <button type="button" onClick={() => { setStartVideo(false); setStartCall(true); }} className="w-11 h-11 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة صوتية")} data-testid="voice-call-btn">
                                     <Phone className="w-4 h-4" />
                                 </button>
-                                <button onClick={() => { setStartVideo(true); setStartCall(true); }} className="w-11 h-11 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة فيديو")} data-testid="video-call-btn">
+                                <button type="button" onClick={() => { setStartVideo(true); setStartCall(true); }} className="w-11 h-11 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة فيديو")} data-testid="video-call-btn">
                                     <Video className="w-4 h-4" />
                                 </button>
-                                <button onClick={async () => { if (!activeConvoId || !claimAction(`delete-convo:${activeConvoId}`)) return; try { if (!await confirmDialog(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => cleanConvos(prev).filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) { toast.error(tr("تعذر حذف المحادثة")); } finally { releaseAction(`delete-convo:${activeConvoId}`); } }} className="w-11 h-11 rounded-full bg-[var(--danger)]/10 text-[var(--danger)] hover:bg-[var(--danger)]/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
+                                <button type="button" onClick={async () => { if (!activeConvoId || !claimAction(`delete-convo:${activeConvoId}`)) return; try { if (!await confirmDialog(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => cleanConvos(prev).filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) { toast.error(tr("تعذر حذف المحادثة")); } finally { releaseAction(`delete-convo:${activeConvoId}`); } }} className="w-11 h-11 rounded-full bg-[var(--danger)]/10 text-[var(--danger)] hover:bg-[var(--danger)]/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
                             </div>
 
                             {/* Listing context card — shown when chat was opened from a listing */}
@@ -1835,7 +1835,7 @@ export default function ChatPage() {
                                             {threadSearch.results.length === 0
                                                 ? <div className="text-xs text-[var(--text-muted)] px-2 py-1">{tr("لا نتائج مطابقة")}</div>
                                                 : threadSearch.results.map((r) => (
-                                                    <button key={r.id} data-testid={`search-hit-${r.id}`} onClick={() => { try { const el = document.querySelector(`[data-testid="msg-${r.id}"]`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.style.outline = "2px solid var(--primary)"; el.setAttribute("data-highlighted", "true"); setTimeout(() => { el.style.outline = ""; el.removeAttribute("data-highlighted"); }, 3000); } } catch (_) {} setThreadSearch(null); }} className="w-full text-start text-sm px-3 py-2 rounded-xl hover:bg-[var(--surface-elevated)] truncate">{r.text}</button>
+                                                    <button type="button" key={r.id} data-testid={`search-hit-${r.id}`} onClick={() => { try { const el = document.querySelector(`[data-testid="msg-${r.id}"]`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.style.outline = "2px solid var(--primary)"; el.setAttribute("data-highlighted", "true"); setTimeout(() => { el.style.outline = ""; el.removeAttribute("data-highlighted"); }, 3000); } } catch (_) {} setThreadSearch(null); }} className="w-full text-start text-sm px-3 py-2 rounded-xl hover:bg-[var(--surface-elevated)] truncate">{r.text}</button>
                                                 ))}
                                         </div>
                                     )}
@@ -1900,14 +1900,14 @@ export default function ChatPage() {
                                             try {
                                                 await api.delete(`/chat/messages/${clean.id}`);
                                                 setMessages(prev => cleanMessages(prev).map(x => x.id === clean.id ? { ...x, deleted: true, deleted_at: new Date().toISOString(), text: null, image: null, voice: null, video: null, document: null, media: null, location: null, reply_to: null, reactions: {} } : x));
-                                            } catch (_) {}
+                                            } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
                                             finally { releaseAction(`delete-msg:${clean.id}`); }
                                         }}
                                         onDeleteForMe={async (msg) => {
                                             const clean = cleanMessage(msg);
                                             if (!clean || String(clean.id).startsWith("tmp_") || !claimAction(`delete-me:${clean.id}`)) return;
                                             try { await api.post(`/chat/messages/${clean.id}/delete-for-me`); setMessages(prev => cleanMessages(prev).filter(x => x.id !== clean.id)); }
-                                            catch (_) {}
+                                            catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
                                             finally { releaseAction(`delete-me:${clean.id}`); }
                                         }}
                                         onRetry={retryFailedMessage} onStopLiveShare={stopLiveShare}
@@ -1918,7 +1918,7 @@ export default function ChatPage() {
                                             try {
                                                 const { data } = await api.post(`/chat/messages/${clean.id}/react`, { emoji: safeEmoji });
                                                 setMessages(prev => cleanMessages(prev).map(x => x.id === clean.id ? { ...x, reactions: cleanReactions(isObj(data) ? data.reactions : {}) } : x));
-                                            } catch (_) {}
+                                            } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
                                             finally { releaseAction(`react:${clean.id}:${safeEmoji}`); }
                                         }}
                                     />
@@ -1929,7 +1929,7 @@ export default function ChatPage() {
                                     </div>
                                 )}
                                 {showScrollDown === true && (
-                                    <button data-testid="chat-scroll-down" onClick={() => scrollToBottom(true)} className="hp-scroll-down" aria-label={tr("النزول")}>
+                                    <button type="button" data-testid="chat-scroll-down" onClick={() => scrollToBottom(true)} className="hp-scroll-down" aria-label={tr("النزول")}>
                                         <ChevronDown className="w-5 h-5" />
                                     </button>
                                 )}
@@ -1942,7 +1942,7 @@ export default function ChatPage() {
                                         <div className="font-bold text-[var(--text)] truncate">{tr("تعديل الرسالة")}</div>
                                         <div className="text-[var(--text-muted)] truncate">{editing.text}</div>
                                     </div>
-                                    <button onClick={() => { setEditing(null); setInput(""); }} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label={tr("إلغاء")}><X className="w-3.5 h-3.5" /></button>
+                                    <button type="button" onClick={() => { setEditing(null); setInput(""); }} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label={tr("إلغاء")}><X className="w-3.5 h-3.5" /></button>
                                 </div>
                             )}
                             {/* Reply preview */}
@@ -1953,7 +1953,7 @@ export default function ChatPage() {
                                         <div className="font-bold text-[var(--text)] truncate">{replyTo.sender_id === user.id ? tr("أنت") : activeOther.name}</div>
                                         <div className="text-[var(--text-muted)] truncate">{replyTo.text || (replyTo.image ? tr("صورة") : replyTo.video ? tr("فيديو") : replyTo.document ? tr("مستند") : tr("رسالة صوتية"))}</div>
                                     </div>
-                                    <button onClick={() => setReplyTo(null)} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label={tr("إلغاء")}><X className="w-3.5 h-3.5" /></button>
+                                    <button type="button" onClick={() => setReplyTo(null)} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label={tr("إلغاء")}><X className="w-3.5 h-3.5" /></button>
                                 </div>
                             )}
 
@@ -1990,12 +1990,12 @@ export default function ChatPage() {
                                     <FileText className="w-4 h-4" />
                                     <input type="file" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,.doc,.docx" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "document"); }} />
                                 </label>
-                                <button data-testid="chat-location-btn" onClick={sendLocation} disabled={peerBlocked === true} aria-label={tr("عرض الموقع")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0 disabled:opacity-40"><MapPin className="w-4 h-4" /></button>
-                                <button data-testid="chat-live-location-btn" onClick={sendLiveLocation} disabled={peerBlocked === true} aria-label={tr("شارك موقعي الحي")} title={tr("شارك موقعي الحي")} className="w-11 h-11 rounded-full bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] flex items-center justify-center shrink-0 disabled:opacity-40"><Radio className="w-4 h-4" /></button>
+                                <button type="button" data-testid="chat-location-btn" onClick={sendLocation} disabled={peerBlocked === true} aria-label={tr("عرض الموقع")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0 disabled:opacity-40"><MapPin className="w-4 h-4" /></button>
+                                <button type="button" data-testid="chat-live-location-btn" onClick={sendLiveLocation} disabled={peerBlocked === true} aria-label={tr("شارك موقعي الحي")} title={tr("شارك موقعي الحي")} className="w-11 h-11 rounded-full bg-[var(--danger)]/10 hover:bg-[var(--danger)]/20 text-[var(--danger)] flex items-center justify-center shrink-0 disabled:opacity-40"><Radio className="w-4 h-4" /></button>
                                 {recording === true ? (
-                                    <button data-testid="chat-stop-rec" onClick={stopRecord} aria-label={tr("إيقاف")} className="w-11 h-11 rounded-full bg-[var(--danger)] text-[var(--on-danger)] flex items-center justify-center animate-pulse shrink-0"><Square className="w-3 h-3 fill-current" /></button>
+                                    <button type="button" data-testid="chat-stop-rec" onClick={stopRecord} aria-label={tr("إيقاف")} className="w-11 h-11 rounded-full bg-[var(--danger)] text-[var(--on-danger)] flex items-center justify-center animate-pulse shrink-0"><Square className="w-3 h-3 fill-current" /></button>
                                 ) : (
-                                    <button data-testid="chat-mic" onClick={startRecord} aria-label={tr("رسالة صوتية")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0"><Mic className="w-4 h-4" /></button>
+                                    <button type="button" data-testid="chat-mic" onClick={startRecord} aria-label={tr("رسالة صوتية")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0"><Mic className="w-4 h-4" /></button>
                                 )}
                                 <textarea
                                     aria-label={tr("اكتب رسالتك")} ref={inputRef} data-testid="chat-input"
@@ -2009,7 +2009,7 @@ export default function ChatPage() {
                                     }}
                                     rows={1} maxLength={CHAT_TEXT_MAX} disabled={peerBlocked === true} placeholder={peerBlocked === true ? tr("هذا المستخدم محظور") : tr("اكتب رسالتك...")}
                                 />
-                                <button data-testid="chat-send" disabled={peerBlocked === true} onClick={() => { send(); notifyTyping(false); }} className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center hover:bg-[var(--primary-hover)] shrink-0 active:scale-95 transition-transform">
+                                <button type="button" data-testid="chat-send" aria-label={tr("إرسال")} disabled={peerBlocked === true} onClick={() => { send(); notifyTyping(false); }} className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center hover:bg-[var(--primary-hover)] shrink-0 active:scale-95 transition-transform">
                                     <Send className="w-4 h-4" />
                                 </button>
                             </div>
@@ -2047,7 +2047,7 @@ export default function ChatPage() {
                     <div role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} className="w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[var(--surface)] p-4">
                         <div className="flex items-center justify-between mb-2">
                             <h2 className="font-bold text-[var(--text)]">{tr("إعادة توجيه إلى")}</h2>
-                            <button onClick={() => setForwardSrc(null)} aria-label={tr("إغلاق")} className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><X className="w-5 h-5" /></button>
+                            <button type="button" onClick={() => setForwardSrc(null)} aria-label={tr("إغلاق")} className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><X className="w-5 h-5" /></button>
                         </div>
                         {convos.length === 0 ? (
                             <p className="p-6 text-center text-sm text-[var(--text-muted)]">{tr("لا توجد محادثات")}</p>

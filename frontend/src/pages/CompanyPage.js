@@ -92,12 +92,14 @@ export default function CompanyPage() {
     const [company, setCompany] = useState(null);
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
 
     useEffect(() => {
         let active = true;
         const id = safeId(employerId);
-        if (!id) { setCompany(null); setCategories([]); setLoading(false); return () => { active = false; }; }
-        setLoading(true);
+        if (!id) { setCompany(null); setCategories([]); setLoadFailed(false); setLoading(false); return () => { active = false; }; }
+        setLoading(true); setLoadFailed(false);
         Promise.allSettled([
             api.get(`/employers/${encodeURIComponent(id)}`,
                 { params: { country_code: safeCode(country, 16) } }),
@@ -105,18 +107,26 @@ export default function CompanyPage() {
                 { params: { lang: safeCode(lang), country_code: safeCode(country, 16) } }),
         ]).then(([emp, cats]) => {
             if (!active) return;
+            // P3: a rejected employer fetch is a retryable load
+            // error, not proof the employer does not exist.
+            setLoadFailed(emp.status !== "fulfilled");
             setCompany(emp.status === "fulfilled" ? sanitizeCompany(getField(emp.value, "data"), id) : null);
             if (cats.status === "fulfilled") {
                 const data = getField(cats.value, "data");
                 setCategories(sanitizeCategories(Array.isArray(data) ? data : getField(data, "items")));
             } else setCategories([]);
-        }).catch(() => { if (active) { setCompany(null); setCategories([]); } })
+        }).catch(() => { if (active) { setCompany(null); setCategories([]); setLoadFailed(true); } })
             .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
-    }, [employerId, country, lang]);
+    }, [employerId, country, lang, reloadKey]);
 
     if (loading) return <><NoIndexSEO /><div className="min-h-[60vh] flex items-center justify-center font-arabic">{tr("جاري التحميل...")}</div></>;
-    if (!company) return <><NoIndexSEO /><div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]">{tr("جهة التوظيف غير موجودة")}</div></>;
+    if (!company) return <><NoIndexSEO /><main className="min-h-[60vh] flex flex-col items-center justify-center gap-3 px-4 text-center font-arabic" data-testid={loadFailed ? "company-error" : "company-not-found"}>
+        <p className="text-[var(--text-muted)] font-arabic-body">{loadFailed ? tr("تعذر تحميل البيانات") : tr("جهة التوظيف غير موجودة")}</p>
+        {loadFailed
+            ? <button type="button" data-testid="company-retry" onClick={() => setReloadKey((k) => k + 1)} className="rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{tr("إعادة المحاولة")}</button>
+            : <Link to="/category/jobs" data-testid="company-not-found-cta" className="rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{tr("وظائف")}</Link>}
+    </main></>;
 
     const jobsCat = categories.find((c) => c.key === "jobs");
     const sectorLabel = (key) => (jobsCat?.subcategories || [])
@@ -176,8 +186,9 @@ export default function CompanyPage() {
                         </Link>
                     ))}
                     {(company.active_jobs || []).length === 0 && (
-                        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body">
-                            {tr("لا وظائف مفتوحة حاليًا في دولتك")}
+                        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body space-y-3" data-testid="company-jobs-empty">
+                            <p>{tr("لا وظائف مفتوحة حاليًا في دولتك")}</p>
+                            <Link to="/category/jobs" data-testid="company-jobs-empty-cta" className="inline-block rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{tr("وظائف")}</Link>
                         </div>
                     )}
                 </div>

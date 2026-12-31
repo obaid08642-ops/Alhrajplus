@@ -41,12 +41,16 @@ export function EntitiesPage() {
     const [mine, setMine] = useState({ owned: [], joined: [] });
     const [form, setForm] = useState({ kind: "showroom", name: "", city: "", description: "" });
     const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
 
     const load = useCallback(async () => {
+        setLoading(true); setLoadError(false);
         try {
             const { data } = await api.get("/seller-entities", { params: { country_code: cc } });
             setItems(Array.isArray(data?.items) ? data.items : []);
-        } catch (_) { setItems([]); }
+        } catch (_) { setItems([]); setLoadError(true); }
+        finally { setLoading(false); }
         if (user) {
             try {
                 const { data } = await api.get("/seller-entities/mine", { params: { country_code: cc } });
@@ -108,7 +112,7 @@ export function EntitiesPage() {
                         onChange={(e) => setForm({ ...form, kind: e.target.value })} className={inputCls}>
                         {KINDS.map((k) => <option key={k} value={k}>{tr(ENTITY_KIND_LABELS[k])}</option>)}
                     </select>
-                    <input value={form.name} maxLength={100} placeholder={tr("اسم المعرض أو الوكالة")}
+                    <input id="entity-create-name" value={form.name} maxLength={100} placeholder={tr("اسم المعرض أو الوكالة")}
                         aria-label={tr("اسم المعرض أو الوكالة")}
                         onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} />
                     <input value={form.city} maxLength={80} placeholder={tr("المدينة")}
@@ -134,8 +138,21 @@ export function EntitiesPage() {
                 </>
             )}
             <h2 className="font-arabic font-black text-[var(--text)] mt-6">{tr("كل الكيانات في دولتك")}</h2>
-            {items.length === 0
-                ? <p className="mt-3 font-arabic-body text-[var(--text-muted)]" data-testid="entities-empty">{tr("لا كيانات بعد في دولتك")}</p>
+            {loading
+                ? <p className="mt-3 font-arabic-body text-[var(--text-muted)]" data-testid="entities-loading">{tr("جاري التحميل...")}</p>
+                : loadError
+                ? <div className="mt-3 space-y-2" role="alert" data-testid="entities-error">
+                    <p className="font-arabic-body text-[var(--danger)]">{tr("تعذر تحميل البيانات")}</p>
+                    <button type="button" onClick={load} data-testid="entities-retry"
+                        className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">{tr("إعادة المحاولة")}</button>
+                </div>
+                : items.length === 0
+                ? <div className="mt-3 space-y-2" data-testid="entities-empty">
+                    <p className="font-arabic-body text-[var(--text-muted)]">{tr("لا كيانات بعد في دولتك")}</p>
+                    <button type="button" data-testid="entities-empty-cta"
+                        onClick={() => document.getElementById("entity-create-name")?.focus()}
+                        className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">{tr("أنشئ كيانك مجانًا")}</button>
+                </div>
                 : <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-2">
                     {items.map((e) => <EntityCard key={e.id} entity={e} />)}
                 </div>}
@@ -172,7 +189,18 @@ export function EntityPage() {
             .catch(() => setMyListings([]));
     }, [user, cc]);
 
-    if (error) return <main className="max-w-4xl mx-auto px-4 py-10 font-arabic-body text-[var(--text)]" data-testid="entity-not-found">{tr("الكيان غير موجود في دولتك")}</main>;
+    if (error) return (
+        <main className="max-w-4xl mx-auto px-4 py-10 font-arabic-body text-[var(--text)] text-center space-y-3" data-testid="entity-not-found">
+            <p>{tr("الكيان غير موجود في دولتك")}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+                <button type="button" data-testid="entity-retry"
+                    onClick={() => { setError(false); load(); }}
+                    className="min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">{tr("إعادة المحاولة")}</button>
+                <Link to="/entities" data-testid="entity-not-found-cta"
+                    className="min-h-12 inline-flex items-center px-5 rounded-full border border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">{tr("كل الكيانات في دولتك")}</Link>
+            </div>
+        </main>
+    );
     if (!entity) return <main className="max-w-4xl mx-auto px-4 py-10 font-arabic-body text-[var(--text-muted)]">{tr("جاري التحميل...")}</main>;
 
     const isMember = user && (entity.members || []).some((m) => m.user_id === user.id);
@@ -252,6 +280,9 @@ export function EntityPage() {
                     {audit && (
                         <div data-testid="entity-audit-list">
                             <h3 className="font-arabic font-black text-[var(--text)] mt-4">{tr("سجل التدقيق")}</h3>
+                            {audit.length === 0 && (
+                                <p className="mt-2 text-sm font-arabic-body text-[var(--text-muted)]" data-testid="entity-audit-empty">{tr("لا توجد بيانات بعد")}</p>
+                            )}
                             <ul className="mt-2 space-y-1">
                                 {audit.map((a) => (
                                     <li key={a.id} className="text-xs font-arabic-body text-[var(--text-muted)]">
