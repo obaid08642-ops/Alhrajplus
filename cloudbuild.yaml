@@ -4,9 +4,9 @@
 # Trigger: push to main branch (set up via Cloud Build → Triggers)
 #
 # Required substitutions (in Cloud Build trigger settings):
-#   _SERVICE_NAME    e.g. haraj-api
+#   _SERVICE_NAME    e.g. shaary-api
 #   _REGION          e.g. me-central1 (Doha)  or  europe-west3 (Frankfurt)
-#   _ARTIFACT_REPO   e.g. haraj-images
+#   _ARTIFACT_REPO   e.g. shaary-images
 #   _CLOUDINARY_CLOUD_NAME / _X_CLIENT_ID / _SNAPCHAT_CLIENT_ID  (required, no defaults)
 #
 # Required Secret Manager entries (create once in GCP console):

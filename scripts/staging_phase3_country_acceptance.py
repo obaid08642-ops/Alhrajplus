@@ -18,7 +18,7 @@ from typing import Any
 
 import requests
 
-BASE = os.environ.get("PHASE3_BASE_URL", "https://alhrajplus.onrender.com/api").rstrip("/")
+BASE = os.environ.get("PHASE3_BASE_URL", "https://api.shaary.net/api").rstrip("/")
 EMAIL = os.environ.get("PHASE3_TEST_EMAIL", "")
 PASSWORD = os.environ.get("PHASE3_TEST_PASSWORD", "")
 TIMEOUT = 35

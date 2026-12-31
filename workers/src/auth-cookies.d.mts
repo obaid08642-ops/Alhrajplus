@@ -4,6 +4,10 @@ export declare const ACCESS_COOKIE_MAX_AGE: number;
 export declare const REFRESH_COOKIE_MAX_AGE: number;
 export declare function isWebClient(headers: Headers): boolean;
 export declare function cookieValue(cookieHeader: string | null, name: string): string | null;
+export declare function cookieDuplicated(cookieHeader: string | null, name: string): boolean;
+export declare function legacyHostOnlyClearCookies(
+  requestUrl: string, origin: string | null,
+): string[];
 export declare function sameSiteHosts(a: string | null, b: string | null): boolean;
 export declare function sessionCookies(
   accessToken: unknown, refreshToken: unknown,

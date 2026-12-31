@@ -1,6 +1,6 @@
 """locations_core.py — Phase 2 slice 2A: single-source locations by stable ID.
 
-Architecture (see ~/workspace/alhraj-audit/phase2-locations-audit.md):
+Architecture:
   • The Mongo `locations` collection is the ONE canonical source. The old
     second system (`seed_data.COUNTRIES` literal city/district names used as
     the write gate) is retired: COUNTRIES now only carries country metadata

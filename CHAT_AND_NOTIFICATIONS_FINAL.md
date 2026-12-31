@@ -46,7 +46,7 @@ MONGO_URL=<mongodb connection string>
 DB_NAME=shaary
 JWT_SECRET=<32+ char random secret>
 FRONTEND_URL=https://shaary.net
-BACKEND_PUBLIC_URL=https://alhrajplus.onrender.com
+BACKEND_PUBLIC_URL=https://api.shaary.net
 
 # === Push Notifications (Web VAPID) — مولّدة، انسخها كما هي ===
 VAPID_PUBLIC_KEY=<rotated-value-planted-by-owner-only>
@@ -56,14 +56,14 @@ VAPID_CLAIM_EMAIL=mailto:admin@shaary.net
 # === Google OAuth (موجودة) ===
 GOOGLE_CLIENT_ID=<from console.cloud.google.com>
 GOOGLE_CLIENT_SECRET=<from console.cloud.google.com>
-GOOGLE_REDIRECT_URI=https://alhrajplus.onrender.com/api/auth/google/callback
+GOOGLE_REDIRECT_URI=https://api.shaary.net/api/auth/google/callback
 
 # === Apple Sign-In (تنشئها أنت من Apple Developer — راجع APPLE_SIGNIN_SETUP.md) ===
 APPLE_CLIENT_ID=com.harajplus.web
 APPLE_TEAM_ID=<10-char Team ID>
 APPLE_KEY_ID=<10-char Key ID>
 APPLE_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----
-APPLE_REDIRECT_URI=https://alhrajplus.onrender.com/api/auth/apple/callback
+APPLE_REDIRECT_URI=https://api.shaary.net/api/auth/apple/callback
 
 # === X (Twitter) OAuth (تنشئها أنت من developer.twitter.com) ===
 X_CLIENT_ID=<OAuth 2.0 Client ID>
@@ -87,10 +87,10 @@ SENDER_EMAIL=onboarding@resend.dev
 
 ```env
 # الوحيد المطلوب — كل شيء آخر يجلب من الباك إند
-REACT_APP_BACKEND_URL=https://alhrajplus.onrender.com
+REACT_APP_BACKEND_URL=https://api.shaary.net
 ```
 
-> 💡 **WebSocket URL تلقائي**: الواجهة تشتق `wss://alhrajplus.onrender.com/api/ws/chat` من `REACT_APP_BACKEND_URL` بتحويل `https → wss`. لا تحتاج متغير منفصل.
+> 💡 **WebSocket URL تلقائي**: الواجهة تشتق `wss://api.shaary.net/api/ws/chat` من `REACT_APP_BACKEND_URL` بتحويل `https → wss`. لا تحتاج متغير منفصل.
 
 ### Mobile (Expo — يدير push credentials تلقائياً)
 
@@ -100,7 +100,7 @@ REACT_APP_BACKEND_URL=https://alhrajplus.onrender.com
   "expo": {
     "scheme": "shaary",
     "extra": {
-      "backendUrl": "https://alhrajplus.onrender.com",
+      "backendUrl": "https://api.shaary.net",
       "eas": { "projectId": "<expo-project-id>" }
     }
   }
@@ -131,20 +131,20 @@ eas credentials
 ### بعد Deploy:
 ```bash
 # 1. Health check
-curl https://alhrajplus.onrender.com/api/health
+curl https://api.shaary.net/api/health
 # → 200 {"status":"ok","db":true}
 
 # 2. WebSocket test (يحتاج Python websockets lib)
 python3 -c "
 import asyncio, websockets, json
 async def go():
-    async with websockets.connect('wss://alhrajplus.onrender.com/api/ws/chat?token=BAD') as ws: pass
+    async with websockets.connect('wss://api.shaary.net/api/ws/chat?token=BAD') as ws: pass
 asyncio.run(go())
 "
 # → ConnectionClosed(4401) ← متوقع، يعني WS endpoint شغّال
 
 # 3. VAPID key
-curl https://alhrajplus.onrender.com/api/push/web/vapid-public-key
+curl https://api.shaary.net/api/push/web/vapid-public-key
 ```
 
 ### ⚠️ ملاحظة Render مهمة

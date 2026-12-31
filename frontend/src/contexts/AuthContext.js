@@ -43,7 +43,16 @@ const safeEmail = (v) => {
     return at > 0 && at === t.lastIndexOf("@") && at < t.length - 1 ? t : "";
 };
 const safeCode = (v) => {
-    const t = typeof v === "string" ? v.trim()
+    // Fold Arabic-Indic/Eastern/fullwidth digits: an Arabic keyboard
+    // must not turn a correctly typed OTP into invalid_otp_code.
+    const folded = typeof v === "string"
+        ? v.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (c) => {
+            const cp = c.codePointAt(0);
+            const zero = cp >= 0xff10 ? 0xff10 : cp >= 0x06f0 ? 0x06f0 : 0x0660;
+            return String(cp - zero);
+        })
+        : v;
+    const t = typeof folded === "string" ? folded.trim()
         : (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? String(v) : "");
     if (!t || t.length > 64
         || /[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(t)) return "";

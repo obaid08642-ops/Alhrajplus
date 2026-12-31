@@ -42,7 +42,7 @@ MONGO_URL='mongodb+srv://…' BACKUP_DIR=/var/backups/shaary \
 > مباشرة دون تجربة على قاعدة مؤقتة أولًا.
 
 ```bash
-MONGO_URL='mongodb+srv://…/alhraj_restore_test' RESTORE_CONFIRM=yes \
+MONGO_URL='mongodb+srv://…/shaary_restore_test' RESTORE_CONFIRM=yes \
   scripts/mongo_backup.sh restore /path/to/shaary-20261210-030000.archive.gz
 ```
 
@@ -54,7 +54,7 @@ MONGO_URL='mongodb+srv://…/alhraj_restore_test' RESTORE_CONFIRM=yes \
 نسخة لم تُستعد تجريبيًا ليست نسخة احتياطية موثوقة. كل ربع سنة:
 
 1. اختر أحدث أرشيف من التخزين الخارجي (لا من القرص المحلي).
-2. استعده إلى قاعدة مؤقتة منفصلة (`alhraj_restore_test`) بالأمر أعلاه.
+2. استعده إلى قاعدة مؤقتة منفصلة (`shaary_restore_test`) بالأمر أعلاه.
 3. تحقق من العدّادات وقارنها بتوقعات الإنتاج في وقت النسخ، على الأقل:
    `users`، `listings`، `messages`، `notifications`، `settings`
    (وجود وثائق `_key`)، وأحدث `created_at` في `listings` قريب من وقت

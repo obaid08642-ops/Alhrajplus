@@ -92,7 +92,8 @@ import {
 } from './scale-guard.mjs';
 import {
   ACCESS_COOKIE, REFRESH_COOKIE, clearSessionCookies, cookieAuthAllowed,
-  cookieValue, isWebClient, sessionCookies,
+  cookieDuplicated, cookieValue, isWebClient,
+  legacyHostOnlyClearCookies, sessionCookies,
 } from './auth-cookies.mjs';
 import {
   cacheTagsFor, etagMatches, isPrivateCachePath, localInvalidationKeys,
@@ -832,6 +833,25 @@ async function withSessionCookies(
     }
     return rewrapResponse(res, headers);
   }
+  // Duplicate-jar heal: a legacy host-only refresh cookie next to
+  // the Domain=.shaary.net one makes cookieValue() refuse both, so
+  // this refresh arrived with no token at all (400) or a stale one
+  // (401). Retire ONLY the host-only twins; the shared-domain
+  // cookie (always the newer planting) survives, and the web
+  // client retries the refresh once against the healed jar --
+  // no re-login needed for a session that was never actually dead.
+  if (method === 'POST' && url.pathname === '/api/auth/refresh'
+      && (res.status === 400 || res.status === 401)
+      && cookieDuplicated(headerGet(request, 'cookie'), REFRESH_COOKIE)) {
+    const clears = legacyHostOnlyClearCookies(request.url, origin);
+    if (clears.length > 0) {
+      const headers = copyHeaders(res.headers, DROP_RESPONSE_HEADERS);
+      headers.set('cache-control', 'no-store');
+      headers.set('x-shaary-cookie-heal', '1');
+      for (const cookie of clears) headers.append('set-cookie', cookie);
+      return rewrapResponse(res, headers);
+    }
+  }
   if (!url.pathname.startsWith('/api/auth/') || res.status !== 200) return res;
   const contentType = res.headers.get('content-type') ?? '';
   if (!contentType.includes('application/json')) return res;
@@ -1088,6 +1108,7 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     return jsonNoStore({
       google: safeGet(flags, 'google') === true,
       apple: safeGet(flags, 'apple') === true,
+      apple_native: safeGet(flags, 'apple_native') === true,
       x: safeGet(flags, 'x') === true,
       snapchat: safeGet(flags, 'snapchat') === true,
       email_otp: safeGet(flags, 'email_otp') === true,

@@ -209,7 +209,7 @@ def edge_policy(*, method: str, path: str, query_string: str,
                      or bool(cookie_names & _AUTH_COOKIES))
     params = _query_params(query_string)
     header_lang = str(request_headers.get("x-shaary-language")
-                      or request_headers.get("x-haraj-language")
+                     
                       or "").strip().lower()
     query_lang = str(params.get("lang") or "").strip().lower()
     # Language variant not in the cache key and not the default:

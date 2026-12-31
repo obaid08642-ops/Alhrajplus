@@ -27,7 +27,7 @@ os.environ.setdefault("APP_ENV", "test")
 # themselves stay untouched; a suite that stops needing a live server
 # should be removed from this set, and a new live-server suite added.
 NETWORK_TEST_FILES = frozenset({
-    "test_haraj_plus.py",
+    "test_shaary.py",
     "test_iteration3_features.py",
     "test_iteration4_features.py",
     "test_iteration5_deals.py",

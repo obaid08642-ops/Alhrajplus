@@ -10,7 +10,7 @@ import pytest
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://platform-inspect.preview.emergentagent.com").rstrip("/")
 ADMIN_EMAIL = "admin@shaary.net"
-ADMIN_PASS = "Admin@HarajPlus2026"
+ADMIN_PASS = "Admin@Shaary2026"
 
 
 @pytest.fixture(scope="module")

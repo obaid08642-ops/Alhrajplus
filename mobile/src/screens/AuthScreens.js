@@ -265,7 +265,7 @@ function AuthHeader(props) {
 // toggle when email OTP is unconfigured. A failed fetch leaves
 // every method closed and the screen offers an honest retry.
 function useProviders() {
-  const [providers, setProviders] = useState({ google: false, apple: false, x: false, snapchat: false, telegram: false, emailOtp: false, password: false });
+  const [providers, setProviders] = useState({ google: false, apple: false, appleNative: false, x: false, snapchat: false, telegram: false, emailOtp: false, password: false, passwordLogin: false, passwordRegister: false, passwordReset: false });
   const [providersState, setProvidersState] = useState("loading");
   const aliveRef = useRef(true);
   const load = useCallback(() => {
@@ -279,17 +279,10 @@ function useProviders() {
     request.then((response) => {
       if (!aliveRef.current) return;
       const data = plainCopyOf(field(response, "data"));
-      setProviders({
-        google: field(data, "google") === true,
-        apple: field(data, "apple") === true,
-        x: field(data, "x") === true,
-        snapchat: field(data, "snapchat") === true,
-        telegram: field(data, "telegram_otp") === true,
-        emailOtp: field(data, "email_otp") === true,
-        // Explicit capability only (see accountJourney): the
-        // always-true password_optional must not show a dead form.
-        password: field(data, "password") === true,
-      });
+      // normalizeProviders is the single capability mapping
+      // (accountJourney): explicit booleans only, password aliases
+      // first-present-wins, password_optional never a capability.
+      setProviders(normalizeProviders(data));
       setProvidersState("ready");
     }).catch(() => { if (aliveRef.current) setProvidersState("error"); });
   }, []);
@@ -351,12 +344,20 @@ function SocialButtons(props) {
       const challengeId = idOf(field(result, "challenge_id"));
       if (field(result, "mfa_required") === true && challengeId) {
         try { callOf(startMfaChallenge, challengeId); } catch (_) {}
+        // Only Login renders the MFA form: from Register the
+        // challenge would be invisible until it expires.
+        const mfaScreen = textOf(field(props, "mfaScreen"), 40);
+        if (mfaScreen) navigateOf(navigation, mfaScreen);
         return;
       }
       let fresh = null;
       try { fresh = safeUserOf(await asyncCallOf(onSuccess)); } catch (_) { fresh = null; }
       await resumeOrHome(navigation, fresh && idOf(field(fresh, "id")) ? fresh : null);
     } catch (e) {
+      if (field(e, "appealUrl") === "/ban-appeal") {
+        navigateOf(navigation, "BanAppeal");
+        return;
+      }
       const message = textOf(field(e, "message"), 500);
       if (aliveRef.current && !message.includes(t("إلغاء")) && !message.toLowerCase().includes("cancel")) {
         alertOf(t("خطأ"), message || `${t("حدث خطأ. حاول مرة أخرى.")} (${provider})`);
@@ -367,6 +368,12 @@ function SocialButtons(props) {
     }
   };
   const isAndroid = platformOSOf() === "android";
+  // Apple: iOS native sheet needs only apple_native; Android uses
+  // the web OAuth flow in signInWithApple (needs providers.apple).
+  // Hiding the button on Android stranded Apple-created accounts.
+  const appleVisible = isAndroid
+    ? providers.apple === true
+    : providers.apple === true || providers.appleNative === true;
   const socialBtn = (provider, label, btnStyle, textStyle, iconText, iconStyle, testID, hidden) => (
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!busy, busy: busy === provider }} onPress={run(provider, provider === "google" ? signInWithGoogle : provider === "apple" ? signInWithApple : provider === "x" ? signInWithX : provider === "telegram" ? signInWithTelegram : signInWithSnapchat)} disabled={!!busy || hidden} style={[btnStyle, busy && styles.btnDisabled, hidden && { display: "none" }]} testID={testID}>
       {!!iconText && <Text style={iconStyle}>{iconText}</Text>}
@@ -375,7 +382,7 @@ function SocialButtons(props) {
   );
   return <View style={{ gap: 8 }}>
             {providers.google === true && socialBtn("google", t("متابعة بحساب Google"), styles.googleBtn, styles.googleText, "G", styles.googleIcon, "mobile-google-btn", false)}
-            {providers.apple === true && socialBtn("apple", t("متابعة بحساب Apple"), styles.appleBtn, styles.appleText, "", styles.appleIcon, "mobile-apple-btn", isAndroid)}
+            {appleVisible && socialBtn("apple", t("متابعة بحساب Apple"), styles.appleBtn, styles.appleText, "", styles.appleIcon, "mobile-apple-btn", false)}
             <View style={{ flexDirection: "row", gap: 8 }}>
                 {providers.x === true && socialBtn("x", "X", styles.xBtn, styles.xText, "", styles.xText, "mobile-x-btn", false)}
                 {providers.snapchat === true && socialBtn("snapchat", "Snapchat", styles.snapBtn, styles.snapText, "", styles.snapText, "mobile-snap-btn", false)}
@@ -654,7 +661,7 @@ export function LoginScreen(props) {
                         <Text style={styles.linkStrong}>{t("نسيت كلمة المرور؟")}</Text>
                     </TouchableOpacity>}
                     {emailOtpAvailable && otpMode ? <>{otpSent && <Text style={styles.enableBioText} testID="mobile-otp-destination">{t("أرسلنا رمزًا إلى")} {maskEmail(email)}</Text>}
-                    {otpSent && <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={palette.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="mobile-otp-code"
+                    {otpSent && <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={palette.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode((typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 12)) : textOf(v, 12)).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="mobile-otp-code"
                         ref={otpRef} autoFocus returnKeyType="go" onSubmitEditing={submitOtp} />}
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")} accessibilityState={{ disabled: busy, busy }} onPress={submitOtp} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-otp-submit"><Text style={styles.btnText}>{busy ? "..." : otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")}</Text></TouchableOpacity>
                     {otpSent && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="mobile-otp-resend"><Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text></TouchableOpacity>}</> : null}
@@ -812,7 +819,7 @@ export function RegisterScreen(props) {
           ? validatePhone(safeForm.phone, safeForm.country_code) : null);
       } catch (_) { validation = {}; }
       if (field(validation, "ok") !== true) {
-        setErr(textOf(field(validation, "error"), 500) || t("حدث خطأ. حاول مرة أخرى."));
+        setErr(t(textOf(field(validation, "error"), 500)) || t("حدث خطأ. حاول مرة أخرى."));
         return;
       }
       normalizedPhone = textOf(field(validation, "normalized"), 20) || safeForm.phone;
@@ -951,7 +958,7 @@ export function RegisterScreen(props) {
                         ref={registerPasswordRef} returnKeyType="go" onSubmitEditing={submit} />}
                     {!passwordAvailable && emailOtpAvailable && otpSent && <>
                         <Text style={styles.enableBioText} testID="register-otp-destination">{t("أرسلنا رمزًا إلى")} {maskEmail(form.email)}</Text>
-                        <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={palette.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="register-otp-code"
+                        <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={palette.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode((typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 12)) : textOf(v, 12)).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="register-otp-code"
                         ref={registerOtpRef} autoFocus returnKeyType="go" onSubmitEditing={submit} />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendRegisterOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="register-otp-resend">
                             <Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text>
@@ -969,7 +976,7 @@ export function RegisterScreen(props) {
                     </TouchableOpacity>}
 
                     <View style={styles.divider}><View style={styles.line} /><Text style={styles.dividerText}>{t("أو")}</Text><View style={styles.line} /></View>
-                    <SocialButtons navigation={navigation} providers={providers} onSuccess={() => asyncCallOf(refresh)} />
+                    <SocialButtons navigation={navigation} providers={providers} mfaScreen="Login" onSuccess={() => asyncCallOf(refresh)} />
 
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login")} style={styles.linkWrap}>
                         <Text style={styles.linkText}>{t("لديك حساب بالفعل؟")} <Text style={styles.linkStrong}>{t("تسجيل الدخول")}</Text></Text>

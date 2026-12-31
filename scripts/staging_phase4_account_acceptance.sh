@@ -3,7 +3,7 @@
 # Required: PHASE4_TEST_EMAIL, PHASE4_TEST_PASSWORD
 set -euo pipefail
 
-base="${PHASE4_BASE_URL:-https://alhrajplus.onrender.com/api}"
+base="${PHASE4_BASE_URL:-https://api.shaary.net/api}"
 email="${PHASE4_TEST_EMAIL:?PHASE4_TEST_EMAIL is required}"
 password="${PHASE4_TEST_PASSWORD:?PHASE4_TEST_PASSWORD is required}"
 

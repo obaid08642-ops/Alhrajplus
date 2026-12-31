@@ -2,7 +2,7 @@ import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { Platform } from "react-native";
-import api, { saveToken, BACKEND_URL } from "./api";
+import api, { saveToken, saveBanAppealToken, BACKEND_URL } from "./api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { tr } from "./I18nContext";
 import { markOAuthPending, consumeOAuthPending } from "./oauthPending";
@@ -154,8 +154,18 @@ export async function signInWithApple() {
         }
         const namePart = (v) => typeof v === "string" && !UNSAFE_TEXT.test(v)
             ? v.trim().slice(0, 128) : "";
+        // A first-time Apple account is created in an explicit home
+        // country; without it the backend answers country_required
+        // and native sign-up can never complete. Same stored choice
+        // (and SA default) as the OAuth providers above.
+        let country = "SA";
+        try {
+            const stored = await AsyncStorage.getItem("hp_country");
+            if (typeof stored === "string" && ["EG","SA","AE","KW","QA","BH","OM"].includes(stored)) country = stored;
+        } catch (_) { country = "SA"; }
         // identityToken is the JWT signed by Apple — backend verifies it.
         const { data } = await api.post("/auth/apple/native", {
+            country,
             identity_token: credential.identityToken,
             authorization_code: validShortId(credential.authorizationCode)
                 ? credential.authorizationCode : null,
@@ -201,15 +211,26 @@ async function signInWithTelegramImpl() {
     let country = "";
     try {
         const stored = await AsyncStorage.getItem("hp_country");
-        if (typeof stored === "string" && /^[A-Z]{2}$/.test(stored)) country = stored;
+        // Supported markets only: a stale unsupported stored code
+        // would 400 country_unsupported and strand the sign-in.
+        if (typeof stored === "string"
+            && ["EG","SA","AE","KW","QA","BH","OM"].includes(stored)) country = stored;
     } catch (_) { country = ""; }
     const { data } = await api.post("/auth/telegram/start",
         country ? { country } : {});
     const nonce = data?.nonce;
+    // Split-secret claim binding: the nonce travels through Telegram,
+    // so the server only completes sign-in for the client presenting
+    // this poll token (web holds it in memory + HttpOnly cookie;
+    // mobile has no cookie jar, so it must ride the status body).
+    // Without it every poll answers 400 invalid_nonce.
+    const pollToken = data?.poll_token;
     const botUrl = data?.bot_url;
     let parsedBot = null;
     try { parsedBot = new URL(botUrl); } catch (_) { parsedBot = null; }
     if (typeof nonce !== "string" || !/^[A-Za-z0-9_-]{32,64}$/.test(nonce)
+        || typeof pollToken !== "string"
+        || !/^[A-Za-z0-9_-]{32,64}$/.test(pollToken)
         || !parsedBot || parsedBot.protocol !== "https:"
         || parsedBot.hostname !== "t.me" || parsedBot.username
         || parsedBot.password) {
@@ -226,11 +247,25 @@ async function signInWithTelegramImpl() {
         let statusData = null;
         try {
             const res = await api.post("/auth/telegram/status",
-                { nonce, platform });
+                { nonce, poll_token: pollToken, platform });
             statusData = res?.data;
         } catch (e) {
             const code = e?.response?.status;
-            if (code === 400 || code === 403 || code === 409 || code === 410) throw e;
+            if (code === 403) {
+                // Banned/suspended: identity proven, server issued an
+                // appeal-scoped token. Keep only that (secure
+                // storage), never a session — same as email OTP.
+                const appealToken = e?.response?.data?.appeal_token;
+                if (typeof appealToken === "string"
+                    && appealToken.length <= 4096
+                    && await saveBanAppealToken(appealToken)) {
+                    const err = new Error("account_not_active");
+                    err.appealUrl = "/ban-appeal";
+                    throw err;
+                }
+                throw e;
+            }
+            if (code === 400 || code === 409 || code === 410) throw e;
             if (Date.now() >= deadline) throw new Error(tr("انتهت مهلة تسجيل الدخول بتيليجرام، حاول مرة أخرى"));
             continue; // transient poll failure: keep waiting
         }

@@ -98,7 +98,7 @@
 2. اختر المشروع نفسه الذي فيه Google OAuth
 3. APIs & Services → Enable APIs → ابحث عن **Indexing API** → Enable
 4. IAM & Admin → **Service Accounts** → **+ CREATE SERVICE ACCOUNT**
-5. اسم: `haraj-indexing` → CREATE
+5. اسم: `shaary-indexing` → CREATE
 6. Role: تخطّى → DONE
 7. اضغط على الـ Service Account الذي أنشأته → **Keys** → ADD KEY → JSON
 8. سيُحمَّل ملف JSON على جهازك (احتفظ به آمناً!)
@@ -112,7 +112,7 @@
 
 ### الخطوة الأخيرة في Search Console
 1. ارجع لـ Search Console → Settings → **Users and permissions**
-2. **Add User** → بريد الـ service account (يكون بشكل `haraj-indexing@PROJECT.iam.gserviceaccount.com`)
+2. **Add User** → بريد الـ service account (يكون بشكل `shaary-indexing@PROJECT.iam.gserviceaccount.com`)
 3. Permission: **Owner** → Add
 
 ✅ من الآن، كل إعلان جديد يُرسَل لـ Google خلال 30 ثانية.

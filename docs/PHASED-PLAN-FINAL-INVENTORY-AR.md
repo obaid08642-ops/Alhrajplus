@@ -102,7 +102,7 @@ workflows عندنا 403، فالمالك يرفعه/يفعّله يدويًا:
    (تبويب Variables لا Secrets): أضف
    `E2E_MOBILE_ENABLED` = `true`، و`E2E_BACKEND_URL` =
    `https://<staging-backend>` (staging لا إنتاج للجناح الكامل؛
-   بدونه يقع على fallback ‏`https://alhrajplus.onrender.com`).
+   بدونه يقع على fallback ‏`https://api.shaary.net`).
 3. اختياري للجناح الكامل — **Secrets** (حساب staging disposable
    فقط، أبدًا حساب حقيقي): `E2E_EMAIL`، `E2E_PASSWORD`،
    `E2E_LISTING_ID`، `E2E_SELLER_ID`. بدونها تعمل تدفقات

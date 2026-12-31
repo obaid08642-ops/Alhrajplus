@@ -248,7 +248,8 @@ export function telegramOtpReady(env = {}, usernameOverride) {
   const username = usernameOverride === undefined
     ? normalizeTelegramBotUsername(get('TELEGRAM_BOT_USERNAME'))
     : normalizeTrustedTelegramBotUsername(usernameOverride);
-  return present(get('TELEGRAM_BOT_TOKEN')) &&
+  const botToken = get('TELEGRAM_BOT_TOKEN');
+  return present(botToken) && !/[\s\u0000-\u001f\u007f/?#\\]/.test(botToken) &&
     typeof secret === 'string' && secret.length >= 16 &&
     !/[\s\u0000-\u001f\u007f]/.test(secret) &&
     username !== null;
@@ -277,8 +278,15 @@ function officialRedirect(raw, provider) {
 export function providerFlags(env = {}) {
   const e = isRecord(env) ? env : {};
   const get = (key) => ownValue(e, key);
-  const emailReady = present(get('EMAIL_OTP_FROM')) &&
-    (present(get('RESEND_API_KEY')) || present(get('EMAIL_API_KEY')));
+  // Same malformed-deployment rule the OTP route enforces
+  // (providerConfigured): a key/from with whitespace or controls
+  // answers 503 there, so it must not read ready here and render a
+  // dead sign-in form.
+  const cleanSecret = (v) => present(v) && !/[\s\u0000-\u001f\u007f]/.test(v);
+  const emailFrom = get('EMAIL_OTP_FROM');
+  const emailReady = present(emailFrom) &&
+    !/[\u0000-\u001f\u007f]/.test(emailFrom) &&
+    (cleanSecret(get('RESEND_API_KEY')) || cleanSecret(get('EMAIL_API_KEY')));
   // Password capability is honest (S10/U-119): the default otp_only
   // mode answers register/login/reset with 503, so no client may show
   // a password form from these flags in that mode. External mode
@@ -290,6 +298,11 @@ export function providerFlags(env = {}) {
      present(get('PASSWORD_VERIFIER_KEY')));
   return {
     google: present(get('GOOGLE_CLIENT_ID')) && present(get('GOOGLE_CLIENT_SECRET')) && officialRedirect(get('GOOGLE_REDIRECT_URI'), 'google'),
+    // Native iOS Sign in with Apple: bundle-id audience only; the
+    // web trio (Services ID/.p8/redirect) is not required for the
+    // native sheet to complete, so it gates separately.
+    apple_native: typeof get('APPLE_BUNDLE_ID') === 'string' &&
+      /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(get('APPLE_BUNDLE_ID').trim()),
     apple: present(get('APPLE_CLIENT_ID')) && present(get('APPLE_TEAM_ID')) && present(get('APPLE_KEY_ID')) && present(get('APPLE_PRIVATE_KEY')) && officialRedirect(get('APPLE_REDIRECT_URI'), 'apple'),
     x: present(get('X_CLIENT_ID')) && present(get('X_CLIENT_SECRET')) && officialRedirect(get('X_REDIRECT_URI'), 'x'),
     snapchat: present(get('SNAPCHAT_CLIENT_ID')) && present(get('SNAPCHAT_CLIENT_SECRET')) && officialRedirect(get('SNAPCHAT_REDIRECT_URI'), 'snapchat'),

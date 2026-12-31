@@ -28,7 +28,7 @@ function eventValue(e) { try { const v = get(get(e, "target"), "value"); return 
 function safeInternalPath(v) { try { const x = safeStr(v, 2048).trim(); if (!x.startsWith("/") || x.startsWith("//") || /[\s\\\u0000-\u001f]/.test(x)) return ""; const low = x.toLowerCase(); if (low.startsWith("/%2f") || low.startsWith("/%5c")) return ""; return x; } catch (_) { return ""; } }
 function safeUrl(v) { try { const x = safeStr(v, 2048).trim(); if (!x || /[\s\\]/.test(x)) return ""; const u = new URL(x); return u.protocol === "https:" && u.hostname && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
 function safeEmail(v) { const x = safeStr(v, 254).trim(); return x.length <= 254 && /^[^\s@\u0000-\u001f]+@[^\s@\u0000-\u001f]+\.[^\s@\u0000-\u001f]+$/.test(x) ? x : ""; }
-function safeCode(v) { return safeStr(v, 128).replace(/[^A-Za-z0-9-]/g, "").slice(0, 64); }
+function safeCode(v) { return toLatinDigits(safeStr(v, 128)).replace(/[^A-Za-z0-9-]/g, "").slice(0, 64); } // Arabic-Indic digits from an Arabic keyboard are the same code; stripping them first emptied the OTP/MFA input
 function safeToken(v) { const x = typeof v === "string" ? v : ""; return /^[A-Za-z0-9._~-]{1,512}$/.test(x) ? x : ""; }
 function clampPhoneLen(v) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 9; const n = typeof v === "string" ? (/^\d{1,3}$/.test(v.trim()) ? Number(v.trim()) : NaN) : Number(v); return Number.isFinite(n) ? Math.max(6, Math.min(15, Math.floor(n))) : 9; } catch (_) { return 9; } }
 const LANGS = ["auto", "ar", "en", "ur", "hi", "bn", "fr"];
@@ -191,6 +191,7 @@ function SocialLoginButtons({ cap }) {
     const startCountry = SUPPORTED_COUNTRIES.includes(contextCountry) ? contextCountry : "SA";
     // D8: which OAuth provider is starting — all buttons disable meanwhile.
     const [oauthBusy, setOauthBusy] = useState("");
+    const [telegramBotUrl, setTelegramBotUrl] = useState("");
     const oauthRef = useRef(false);
     const safeProviders = isObj(cap) ? cap : EMPTY_CAPABILITIES;
     const safeOauthBusy = hasOwn(OAUTH_PATHS, oauthBusy) || oauthBusy === "telegram" ? oauthBusy : "";
@@ -250,6 +251,10 @@ function SocialLoginButtons({ cap }) {
                 let host = "";
                 try { host = new URL(safe).hostname.toLowerCase(); } catch (_) { host = ""; }
                 if (host !== "t.me") return;
+                // Visible fallback link: if the popup was blocked
+                // (tab null and the post-await open also blocked),
+                // polling alone would strand the user for 5 minutes.
+                setTelegramBotUrl(safe);
                 if (tab) { try { tab.location.href = safe; } catch (_) {} }
                 else { try { window.open(safe, "_blank", "noopener,noreferrer"); } catch (_) {} }
             });
@@ -263,6 +268,7 @@ function SocialLoginButtons({ cap }) {
         } finally {
             oauthRef.current = false;
             setOauthBusy("");
+            setTelegramBotUrl("");
         }
     };
     const startApple = () => startOAuth("apple", "/auth/apple/start",
@@ -340,6 +346,7 @@ function SocialLoginButtons({ cap }) {
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.4 19 19.1c-.2 1-.8 1.2-1.6.8l-4.5-3.3-2.2 2.1c-.2.2-.4.4-.9.4l.3-4.6 8.4-7.6c.4-.3-.1-.5-.6-.2L7.6 13.2 3.1 11.8c-1-.3-1-1 .2-1.4l17.5-6.8c.8-.3 1.5.2 1.1.8Z"/></svg>
                 {safeOauthBusy === "telegram" ? tr("افتح تيليجرام واضغط بدء…") : tr("متابعة بتيليجرام بضغطة واحدة")}
             </button>
+            {safeOauthBusy === "telegram" && telegramBotUrl && <a data-testid="telegram-bot-link" href={telegramBotUrl} target="_blank" rel="noopener noreferrer" className="block text-center text-sm font-bold text-[var(--primary-text)] font-arabic-body py-2">{tr("افتح تيليجرام واضغط بدء…")}</a>}
         </div>
     );
 }

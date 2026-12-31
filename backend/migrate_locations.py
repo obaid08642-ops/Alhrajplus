@@ -180,7 +180,7 @@ async def _main(argv=None) -> int:
                      "explicitly — see docs/DEPLOY-RUNBOOK-AR.md")
     from motor.motor_asyncio import AsyncIOMotorClient
     mongo = AsyncIOMotorClient(mongo_url)
-    db = mongo[db_name or "haraj_plus"]
+    db = mongo[db_name or "shaary_db"]
     if args.apply:
         # Seed canonical nodes first so resolution uses DB data.
         # Dry-run must not write, so it resolves against the DB as-is

@@ -34,9 +34,9 @@ function _normalizeLang(value) {
     const base = cleaned.split("-")[0];
     return _SUPPORTED_LANGS.has(base) ? base : "";
 }
-function _safeDialect(text) {
+function _safeDialect(text, country) {
     try {
-        const out = dialectize(text, _dialectCountry());
+        const out = dialectize(text, country || _dialectCountry());
         return typeof out === "string" && out ? out : text;
     } catch { return text; }
 }
@@ -478,7 +478,9 @@ export function tr(text) {
             return lead + cleaned + tail;
         }
     }
-    return stripStatusEmoji(text);
+    // Arabic fallback under another language still speaks the
+    // selected country's dialect, never a foreign market's words.
+    return stripStatusEmoji(_safeDialect(text));
 }
 
 // Shared key lookup for the provider t() and the useI18n() fallback.
@@ -502,7 +504,7 @@ function _translateKey(lang, key) {
     }
     const arabic = Object.prototype.hasOwnProperty.call(TRANSLATIONS.ar, key) ? TRANSLATIONS.ar[key] : undefined;
     const resolved = typeof arabic === "string" && arabic ? arabic : key;
-    return stripStatusEmoji(lang === "ar" ? _safeDialect(resolved) : resolved);
+    return stripStatusEmoji(_safeDialect(resolved));
 }
 
 // pickName/pickLabel over backend records: getter-safe, string-only,
@@ -552,6 +554,21 @@ export function I18nProvider({ children }) {
     }, []);
     // Re-render once the active language chunk arrives so tr()/t() pick it up.
     const [autoVersion, setAutoVersion] = useState(0);
+    // Country switch must repaint Arabic in the new dialect at once
+    // (EG موبايل/دلوقتي <-> Gulf جوال/الحين), not on next navigation.
+    const [dialectCountry, setDialectCountryState] = useState(() => _dialectCountry());
+    useEffect(() => {
+        const sync = () => setDialectCountryState(_dialectCountry());
+        const registrations = [];
+        const listen = (target, type) => {
+            try { target.addEventListener(type, sync); registrations.push([target, type]); } catch (_) {}
+        };
+        listen(window, "hp:country-changed");
+        listen(window, "storage");
+        listen(window, "focus");
+        sync();
+        return () => { for (const [target, type] of registrations) { try { target.removeEventListener(type, sync); } catch (_) {} } };
+    }, []);
     useEffect(() => {
         let active = true;
         const onLoad = (loaded) => { if (active && loaded === lang) setAutoVersion((v) => v + 1); };
@@ -603,12 +620,25 @@ export function I18nProvider({ children }) {
             }
         };
     }, [setLangValue]);
-    const t = useCallback((key) => _translateKey(lang, key), [lang]);
+    // dialectCountry is a deliberate dependency: _translateKey reads
+    // storage live, and the identity change repaints consumers in the
+    // new country's dialect on switch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const t = useCallback((key) => _translateKey(lang, key), [lang, dialectCountry]);
     const isRTL = RTL_LANGS.includes(lang);
     // helper: pick best name from object {name, name_ar, name_en}
     // Backend now returns a pre-translated `name` field when ?lang= is passed
-    const pickName = useCallback((obj) => _pickField(obj, lang, "name"), [lang]);
-    const pickLabel = useCallback((field) => _pickField(field, lang, "label"), [lang]);
+    // Backend names are country-dialected already; the fallback
+    // catalog is Gulf-leaning, so Arabic names still pass the dialect
+    // layer for the selected country (EG موبايلات, Gulf جوالات).
+    const pickName = useCallback((obj) => {
+        const name = _pickField(obj, lang, "name");
+        return /[\u0600-\u06FF]/.test(name) ? _safeDialect(name, dialectCountry) : name;
+    }, [lang, dialectCountry]);
+    const pickLabel = useCallback((field) => {
+        const label = _pickField(field, lang, "label");
+        return /[\u0600-\u06FF]/.test(label) ? _safeDialect(label, dialectCountry) : label;
+    }, [lang, dialectCountry]);
     const chooseLanguage = useCallback((next) => {
         if (typeof next !== "string") return;
         if (next.trim().toLowerCase() === "auto") {
@@ -629,8 +659,8 @@ export function I18nProvider({ children }) {
     // Memoized so consumers do not re-render on every provider render;
     // autoVersion is a dependency so a landed chunk still propagates.
     const value = useMemo(
-        () => ({ lang, setLang: chooseLanguage, t, tr, isRTL, pickName, pickLabel, isAutoLanguage: !manualLanguage, available: _AVAILABLE, autoVersion }),
-        [lang, chooseLanguage, t, isRTL, pickName, pickLabel, manualLanguage, autoVersion],
+        () => ({ lang, setLang: chooseLanguage, t, tr, isRTL, pickName, pickLabel, isAutoLanguage: !manualLanguage, available: _AVAILABLE, autoVersion, dialectCountry }),
+        [lang, chooseLanguage, t, isRTL, pickName, pickLabel, manualLanguage, autoVersion, dialectCountry],
     );
     return (
         <I18nCtx.Provider value={value}>

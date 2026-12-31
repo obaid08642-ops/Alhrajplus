@@ -106,7 +106,7 @@ class TestAuthRegression:
     def test_admin_login(self, session):
         r = requests.post(
             f"{API}/auth/login",
-            json={"email": "admin@shaary.net", "password": "Admin@HarajPlus2026"},
+            json={"email": "admin@shaary.net", "password": "Admin@Shaary2026"},
             timeout=15,
         )
         assert r.status_code == 200, r.text

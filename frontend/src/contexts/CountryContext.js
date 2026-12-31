@@ -129,6 +129,9 @@ function persistCountry(code, source) {
         }
     } catch (_) {}
     try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}
+    // Dialect layer (I18nProvider) re-renders Arabic in the new
+    // country's words immediately; storage alone does not repaint.
+    try { window.dispatchEvent(new CustomEvent("hp:country-changed", { detail: code })); } catch (_) {}
 }
 export function resolveCountryChoice({ manual, stored, ip, device, profile } = {}) {
     const pick = (v) => { const c = normalizeCountryCode(v); return isSupportedCountry(c) ? c : ""; };

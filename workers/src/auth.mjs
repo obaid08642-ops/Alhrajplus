@@ -174,8 +174,22 @@ export function generateOtpCode() {
   return String(n % 1000000).padStart(OTP_CODE_LENGTH, '0');
 }
 
+// Arabic keyboards type Arabic-Indic (U+0660-0669), Eastern Arabic
+// (U+06F0-06F9) or fullwidth digits for the same code the email
+// shows in Latin digits; fold them before shape/hash checks so a
+// correctly-read code is never rejected for its digit script.
+export function foldOtpDigits(raw) {
+  return typeof raw === 'string'
+    ? raw.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (c) => {
+        const cp = c.codePointAt(0);
+        const zero = cp >= 0xff10 ? 0xff10 : cp >= 0x06f0 ? 0x06f0 : 0x0660;
+        return String(cp - zero);
+      })
+    : raw;
+}
+
 export function isOtpCodeShape(raw) {
-  return typeof raw === 'string' && /^\d{6}$/.test(raw.trim());
+  return typeof raw === 'string' && /^\d{6}$/.test(foldOtpDigits(raw).trim());
 }
 
 async function sha256(bytes) {
@@ -231,7 +245,8 @@ export async function verifyOtpChallenge(challenge, submittedCode, nowMs) {
   if (challenge.consumedAtMs != null) return { ok: false, reason: 'consumed', ...base };
   if (attempts >= maxAttempts) return { ok: false, reason: 'locked', ...base };
   if (nowMs >= challenge.expiresAtMs) return { ok: false, reason: 'expired', ...base };
-  const code = typeof submittedCode === 'string' ? submittedCode.trim() : '';
+  const code = typeof submittedCode === 'string'
+    ? foldOtpDigits(submittedCode).trim() : '';
   const parts = challenge.codeHash.split(':');
   const salt = parts.length === 3 && parts[0] === 'v1' ? b64UrlToBytes(parts[1]) : null;
   const expected = parts.length === 3 && parts[0] === 'v1' ? b64UrlToBytes(parts[2]) : null;

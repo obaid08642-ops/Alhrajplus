@@ -98,7 +98,7 @@ gcloud services enable \
   firebasehosting.googleapis.com
 
 # 4. أنشئ Artifact Repository (لتخزين Docker images)
-gcloud artifacts repositories create haraj-images \
+gcloud artifacts repositories create shaary-images \
   --repository-format=docker \
   --location=me-central1 \
   --description="Shaary container images"
@@ -139,12 +139,12 @@ done
 ```bash
 cd /path/to/shaary
 gcloud builds submit --config=cloudbuild.yaml \
-  --substitutions=_SERVICE_NAME=haraj-api,_REGION=me-central1,_ARTIFACT_REPO=haraj-images
+  --substitutions=_SERVICE_NAME=shaary-api,_REGION=me-central1,_ARTIFACT_REPO=shaary-images
 ```
 
 ⏱️ يستغرق 5-8 دقائق. عند الانتهاء سترى:
 ```
-Service URL: https://haraj-api-xxxxxxxx.me-central1.run.app
+Service URL: https://shaary-api-xxxxxxxx.me-central1.run.app
 ```
 **انسخ هذا الـ URL** — ستحتاجه للـ Frontend.
 
@@ -153,7 +153,7 @@ Service URL: https://haraj-api-xxxxxxxx.me-central1.run.app
 #### 1️⃣ بناء الفرونت‌إند مع رابط الـ Backend
 ```bash
 cd frontend
-echo "REACT_APP_BACKEND_URL=https://haraj-api-xxxxxxxx.me-central1.run.app" > .env.production
+echo "REACT_APP_BACKEND_URL=https://shaary-api-xxxxxxxx.me-central1.run.app" > .env.production
 yarn install
 yarn build
 ```
@@ -168,7 +168,7 @@ firebase deploy --only hosting
 
 ⏱️ يستغرق 1-2 دقيقة. سترى:
 ```
-Hosting URL: https://haraj-plus.web.app
+Hosting URL: https://shaary.web.app
 ```
 
 ---
@@ -188,7 +188,7 @@ Hosting URL: https://haraj-plus.web.app
 ### تحديث Environment Variables بعد ربط الدومين:
 ```bash
 # Cloud Run service
-gcloud run services update haraj-api \
+gcloud run services update shaary-api \
   --region=me-central1 \
   --update-env-vars=FRONTEND_URL=https://shaary.net
 ```
@@ -205,7 +205,7 @@ gcloud run services update haraj-api \
 ### Backend update:
 ```bash
 gcloud builds submit --config=cloudbuild.yaml \
-  --substitutions=_SERVICE_NAME=haraj-api,_REGION=me-central1,_ARTIFACT_REPO=haraj-images
+  --substitutions=_SERVICE_NAME=shaary-api,_REGION=me-central1,_ARTIFACT_REPO=shaary-images
 ```
 
 ### Frontend update:
@@ -229,8 +229,8 @@ firebase deploy --only hosting
 allow_origins=[
     "https://shaary.net",
     "https://www.shaary.net",
-    "https://haraj-plus.web.app",
-    "https://haraj-plus.firebaseapp.com",
+    "https://shaary.web.app",
+    "https://shaary.firebaseapp.com",
 ]
 ```
 
@@ -299,7 +299,7 @@ eas submit --platform ios
 ## 🆘 مشاكل شائعة
 
 ### Cloud Run يعطي 503 على `/api/*`
-- تحقق من logs: `gcloud run services logs read haraj-api --region=me-central1`
+- تحقق من logs: `gcloud run services logs read shaary-api --region=me-central1`
 - تأكد أن `MONGO_URL` صحيح في Secret Manager
 - تأكد أن MongoDB Atlas Network Access = `0.0.0.0/0`
 

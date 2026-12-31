@@ -67,8 +67,8 @@ const IS_IP_HOST = SITE_HOST.includes(":")
   || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(SITE_HOST);
 export const OWN_HOSTS = Object.freeze([
   ...new Set(IS_IP_HOST
-    ? [SITE_HOST, "shaary.net", "www.shaary.net", "alhraj.online", "www.alhraj.online"]
-    : [SITE_HOST, APEX_HOST, `www.${APEX_HOST}`, "shaary.net", "www.shaary.net", "alhraj.online", "www.alhraj.online"]),
+    ? [SITE_HOST, "shaary.net", "www.shaary.net"]
+    : [SITE_HOST, APEX_HOST, `www.${APEX_HOST}`, "shaary.net", "www.shaary.net"]),
 ]);
 
 function safeEmail(raw, fallback) {

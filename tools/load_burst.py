@@ -11,7 +11,7 @@ that belongs on isolated hardware.
 
 Prereqs (local only, never production):
   mongod --dbpath <scratch>/db --port 27099 --fork --logpath <scratch>/mongod.log
-  cd backend && MONGO_URL=mongodb://127.0.0.1:27099 DB_NAME=haraj_burst \
+  cd backend && MONGO_URL=mongodb://127.0.0.1:27099 DB_NAME=shaary_burst \
     APP_ENV=test MAX_INFLIGHT_PER_WORKER=64 MONGO_MAX_POOL_SIZE=10 \
     RATE_LIMIT_LISTINGS=1000000 RATE_LIMIT_CHAT_WRITE=1000000 \
     RATE_LIMIT_AUTH=1000000 RATE_LIMIT_PUBLIC_READ=1000000 \
@@ -45,7 +45,7 @@ BASE = assert_loopback_http_base(
     os.environ.get("LOAD_BASE", "http://127.0.0.1:8124"))
 MONGO = assert_loopback_mongo_uri(
     os.environ.get("LOAD_MONGO", "mongodb://127.0.0.1:27099"))
-DB = os.environ.get("LOAD_DB", "haraj_burst")
+DB = os.environ.get("LOAD_DB", "shaary_burst")
 MIX = [("browse", 0.40), ("search", 0.25), ("chat", 0.15),
        ("post", 0.10), ("delete", 0.10)]
 CARS = [("تويوتا", "كامري"), ("هيونداي", "النترا"), ("نيسان", "باترول"),

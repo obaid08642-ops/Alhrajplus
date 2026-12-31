@@ -23,6 +23,7 @@ import {
   handleUnlinkIdentity,
   handleUpdateProfile,
   issueSession,
+  REFRESH_REUSE_GRACE_MS,
 } from '../src/session-account.mjs';
 import { sha256Hex, signSessionJwt } from '../src/auth.mjs';
 
@@ -239,18 +240,42 @@ test('refresh rotates: new tokens work, old access dies immediately', async () =
   assert.equal(newAuth.ok, true);
 });
 
-test('reuse of a rotated refresh token revokes ALL sessions (theft)', async () => {
+test('concurrent refresh loser inside grace: 409, nothing revoked', async () => {
+  // Two tabs / socket+REST spend the same cookie token at the 1h
+  // access expiry. The loser must NOT read as theft: the winner's
+  // successor is in the shared jar and the client retries with it.
   const store = makeStore();
   const a = await login(store);
   const b = await login(store); // second device
-  const rotated = await handleRefresh(deps(store), { refresh_token: a.issued.refresh_token }, NOW + 1000);
+  const rotated = await handleRefresh(deps(store),
+    { refresh_token: a.issued.refresh_token }, NOW + 1000);
   assert.equal(rotated.status, 200);
-  const reuse = await handleRefresh(deps(store), { refresh_token: a.issued.refresh_token }, NOW + 2000);
+  const loser = await handleRefresh(deps(store),
+    { refresh_token: a.issued.refresh_token }, NOW + 2000);
+  assert.equal(loser.status, 409);
+  assert.equal(loser.body.code, 'refresh_concurrent');
+  // Successor AND the other device both survive.
+  for (const token of [rotated.body.access_token, b.issued.access_token]) {
+    const auth = await authenticate(deps(store), token, NOW + 3000);
+    assert.equal(auth.ok, true);
+  }
+});
+
+test('reuse of a rotated refresh token after grace revokes ALL sessions (theft)', async () => {
+  const store = makeStore();
+  const a = await login(store);
+  const b = await login(store); // second device
+  const rotated = await handleRefresh(deps(store),
+    { refresh_token: a.issued.refresh_token }, NOW + 1000);
+  assert.equal(rotated.status, 200);
+  const reuseAt = NOW + 1000 + REFRESH_REUSE_GRACE_MS + 1000;
+  const reuse = await handleRefresh(deps(store),
+    { refresh_token: a.issued.refresh_token }, reuseAt);
   assert.equal(reuse.status, 401);
   assert.equal(reuse.body.code, 'refresh_reuse_detected');
   // Rotated successor AND the other device are both dead now.
   for (const token of [rotated.body.access_token, b.issued.access_token]) {
-    const auth = await authenticate(deps(store), token, NOW + 2000);
+    const auth = await authenticate(deps(store), token, reuseAt + 1000);
     assert.equal(auth.ok, false);
     assert.equal(auth.body.code, 'session_revoked');
   }

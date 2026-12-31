@@ -29,20 +29,9 @@ from urllib.parse import urlparse
 FALLBACK_SITE_URL = "https://www.shaary.net"
 FALLBACK_HOST = "shaary.net"
 
-# Origins that stay allowed during/after a domain migration so old
-# links, previews and the legacy domain keep working until the owner
-# retires them. These are transition allowances, not canonicals.
+# Local development origins allowed in addition to the canonical
+# site origin. Pre-rename public hosts are no longer trusted.
 LEGACY_CORS_ORIGINS = (
-    # Pre-rename hosts (alhraj.online / alhrajplus.com) stay allowed for
-    # CORS during the transition; canonical is https://www.shaary.net.
-    "https://alhraj.online",
-    "https://www.alhraj.online",
-    "https://alhrajplus.com",
-    "https://www.alhrajplus.com",
-    "https://haraj-plus.web.app",
-    "https://haraj-plus.firebaseapp.com",
-    "https://haraj-plus.vercel.app",
-    "https://alhrajplus.vercel.app",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 )

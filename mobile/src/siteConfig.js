@@ -81,7 +81,7 @@ export const SITE_HOST = new URL(SITE_URL).hostname;
 export const APEX_HOST = SITE_HOST.startsWith("www.")
   ? SITE_HOST.slice(4)
   : SITE_HOST;
-// Configured host + apex/www twin + legacy hosts (migration window).
+// Configured host + apex/www twin.
 const IS_IP_OR_LOCAL_HOST = SITE_HOST.startsWith("[")
   || /^\d{1,3}(\.\d{1,3}){3}$/.test(SITE_HOST)
   || SITE_HOST === "localhost" || SITE_HOST.endsWith(".localhost")
@@ -91,8 +91,6 @@ export const OWN_HOSTS = [
     SITE_HOST, APEX_HOST,
     ...(IS_IP_OR_LOCAL_HOST ? [] : [`www.${APEX_HOST}`]),
     "shaary.net", "www.shaary.net",
-    // Pre-rename hosts stay recognised so old shared links still open.
-    "alhraj.online", "www.alhraj.online", "alhrajplus.com", "www.alhrajplus.com",
   ]),
 ];
 export const DEEP_LINK_PREFIXES = OWN_HOSTS.map((h) => `https://${h}`);

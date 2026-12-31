@@ -30,7 +30,7 @@ GET  /api/auth/apple/start     → 503 حالياً (سيرجع 200 فور إض�
 
 ### الـ Callback URL الذي يجب تسجيله في Apple Developer:
 ```
-https://alhrajplus.onrender.com/api/auth/apple/callback
+https://api.shaary.net/api/auth/apple/callback
 ```
 
 ### خطوات سريعة (راجع `APPLE_SIGNIN_SETUP.md` للشرح المفصّل):
@@ -209,7 +209,7 @@ eas submit --platform ios --latest
 # 3. Build Command:    yarn build
 # 4. Output Directory: build
 # 5. Environment:
-REACT_APP_BACKEND_URL=https://alhrajplus.onrender.com
+REACT_APP_BACKEND_URL=https://api.shaary.net
 ```
 
 ### C. أي شيء آخر؟ ❌ لا.

@@ -110,7 +110,7 @@ services:
     region: frankfurt
     plan: starter
     schedule: "*/5 * * * *"
-    dockerCommand: 'sh -c ''curl -fsS -X POST -H "X-Cron-Secret: ${CRON_SECRET}" https://alhrajplus.onrender.com/api/cron/monitoring'''
+    dockerCommand: 'sh -c ''curl -fsS -X POST -H "X-Cron-Secret: ${CRON_SECRET}" https://api.shaary.net/api/cron/monitoring'''
     envVars:
       - key: CRON_SECRET
         sync: false

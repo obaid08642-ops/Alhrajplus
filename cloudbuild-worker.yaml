@@ -19,7 +19,7 @@
 # _CPU=2 _MEMORY=2Gi _MIN_INSTANCES=5 _MAX_INSTANCES=20
 # JOB_WORKER_CONCURRENCY=16 (edit env below).
 #
-# Required substitutions: _SERVICE_NAME (e.g. haraj-worker),
+# Required substitutions: _SERVICE_NAME (e.g. shaary-worker),
 # _REGION, _ARTIFACT_REPO, _IMAGE_TAG (same tag as the API).
 
 steps:

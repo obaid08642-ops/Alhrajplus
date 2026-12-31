@@ -22,7 +22,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
 async def main(country: str = "", path: str = ""):
     mongo = AsyncIOMotorClient(os.environ["MONGO_URL"])
-    db = mongo[os.environ.get("DB_NAME", "haraj_plus")]
+    db = mongo[os.environ["DB_NAME"]]
     from locations_core import convert_legacy_records, import_nodes, import_seed
     if path:
         from locations import link_parents, parse_geonames_file

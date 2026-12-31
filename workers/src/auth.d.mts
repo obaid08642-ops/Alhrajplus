@@ -25,6 +25,7 @@ export declare function parseSupportedCountry(raw: unknown): string | null;
 
 export declare function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean;
 export declare function generateOtpCode(): string;
+export declare function foldOtpDigits(raw: unknown): unknown;
 export declare function isOtpCodeShape(raw: unknown): boolean;
 export declare function sha256Hex(text: string): Promise<string>;
 

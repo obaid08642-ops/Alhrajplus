@@ -5,7 +5,7 @@
 
 ---
 
-## 🔴 Render — Backend (https://alhrajplus.onrender.com)
+## 🔴 Render — Backend (https://api.shaary.net)
 
 Open **Render Dashboard → Service → Environment → Add Environment Variable** and add each row:
 
@@ -24,7 +24,7 @@ Open **Render Dashboard → Service → Environment → Add Environment Variable
 |---|---|
 | `GOOGLE_CLIENT_ID` | `<from Google Cloud Console → Credentials>` |
 | `GOOGLE_CLIENT_SECRET` | `<reset secret in Google Cloud Console first!>` |
-| `GOOGLE_REDIRECT_URI` | `https://alhrajplus.onrender.com/api/auth/google/callback` |
+| `GOOGLE_REDIRECT_URI` | `https://api.shaary.net/api/auth/google/callback` |
 
 ### Cloudinary (media)
 | Key | Where |
@@ -75,7 +75,7 @@ Open **Vercel Dashboard → Project → Settings → Environment Variables**:
 
 | Key | Value | Environments |
 |---|---|---|
-| `REACT_APP_BACKEND_URL` | `https://alhrajplus.onrender.com` | Production, Preview, Development |
+| `REACT_APP_BACKEND_URL` | `https://api.shaary.net` | Production, Preview, Development |
 | `GENERATE_SOURCEMAP` | `false` | Production |
 
 > 💡 The `frontend/.env.production` file already contains these as fallback. The Vercel UI value takes precedence.
@@ -93,18 +93,18 @@ Open **Vercel Dashboard → Project → Settings → Environment Variables**:
    ```
 3. **Authorized Redirect URIs**:
    ```
-   https://alhrajplus.onrender.com/api/auth/google/callback
+   https://api.shaary.net/api/auth/google/callback
    ```
 4. **RESET SECRET** (since old one leaked via the GitHub commit) → use new value as `GOOGLE_CLIENT_SECRET`
 
 ### X (Twitter) Developer Portal
 1. https://developer.twitter.com → Your App → User authentication settings
-2. **Callback URL**: `https://alhrajplus.onrender.com/api/auth/x/callback`
+2. **Callback URL**: `https://api.shaary.net/api/auth/x/callback`
 3. **Website URL**: `https://shaary.net`
 
 ### Snapchat — Snap Kit Portal
 1. https://kit.snapchat.com/portal → Your App → Settings
-2. **Redirect URIs**: `https://alhrajplus.onrender.com/api/auth/snapchat/callback`
+2. **Redirect URIs**: `https://api.shaary.net/api/auth/snapchat/callback`
 
 ### MongoDB Atlas
 1. Database Access → user with `readWrite` on `haraj_plus_db`
@@ -118,7 +118,7 @@ Render Free Tier sleeps after 15 min of inactivity. Set up at https://cron-job.o
 
 | Setting | Value |
 |---|---|
-| URL | `https://alhrajplus.onrender.com/health` |
+| URL | `https://api.shaary.net/health` |
 | Schedule | Every 5 minutes |
 | HTTP method | GET (or HEAD) |
 | Notifications | Email on failure |
@@ -129,23 +129,23 @@ Render Free Tier sleeps after 15 min of inactivity. Set up at https://cron-job.o
 
 ```bash
 # 1. Backend alive
-curl -I https://alhrajplus.onrender.com/health
+curl -I https://api.shaary.net/health
 
 # 2. DB connection
-curl https://alhrajplus.onrender.com/api/health
+curl https://api.shaary.net/api/health
 # Expected: {"status":"ok","db":"up"}
 
 # 3. CORS works for shaary.net
-curl -I -H "Origin: https://shaary.net" https://alhrajplus.onrender.com/api/listings
+curl -I -H "Origin: https://shaary.net" https://api.shaary.net/api/listings
 # Look for: access-control-allow-origin: https://shaary.net
 #           access-control-allow-credentials: true
 
 # 4. Google OAuth start works
-curl https://alhrajplus.onrender.com/api/auth/google/start
+curl https://api.shaary.net/api/auth/google/start
 # Expected: {"auth_url":"https://accounts.google.com/o/oauth2/v2/auth?..."}
 
 # 5. Login + Bearer token works
-curl -X POST https://alhrajplus.onrender.com/api/auth/login \
+curl -X POST https://api.shaary.net/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"admin@shaary.net","password":"YOUR_PASSWORD"}'
 # Expected: {"user":{...},"access_token":"eyJ...","refresh_token":"eyJ..."}

@@ -182,7 +182,7 @@ function PushPrimingBridge() {
 
 function Navigation() {
     const { palette } = useThemeMode();
-    const { user, loading, sessionState, refresh } = useAuth();
+    const { user, loading, sessionState, refresh, mfaChallenge } = useAuth();
     const { setCountry: setBrowseCountry } = useCountry();
     const { t } = useI18n();
     // Container-level ref — works OUTSIDE any navigator (unlike useNavigation).
@@ -215,6 +215,28 @@ function Navigation() {
         return () => sub.remove();
     }, []);
 
+    // An MFA challenge can arrive with no auth screen mounted (cold
+    // deep-link callback, or social sign-in from Register): only
+    // Login renders the MFA form, so route there or the challenge
+    // expires unseen. Keyed by challenge id + nav readiness so
+    // backing out of Login does not bounce the user straight back.
+    const [navReady, setNavReady] = useState(false);
+    const mfaRoutedRef = useRef(null);
+    const mfaChallengeId = mfaChallenge && typeof mfaChallenge === "object"
+        ? mfaChallenge.id : null;
+    useEffect(() => {
+        if (!mfaChallengeId || !navReady || loading) return;
+        if (mfaRoutedRef.current === mfaChallengeId) return;
+        try {
+            if (!navRef.isReady()) return;
+            const route = navRef.getCurrentRoute();
+            mfaRoutedRef.current = mfaChallengeId;
+            if (!route || route.name !== "Login") {
+                navRef.navigate("Login");
+            }
+        } catch (_) {}
+    }, [mfaChallengeId, navReady, loading, navRef]);
+
     const wasLoggedInRef = useRef(null);
     useEffect(() => {
         if (user === null) return; // still restoring the session
@@ -232,7 +254,7 @@ function Navigation() {
             if (!value) return;
             try {
                 const parsed = new URL(value);
-                const allowed = parsed.protocol === "shaary:" || parsed.protocol === "harajplus:" || OWN_HOSTS.includes(parsed.hostname);
+                const allowed = parsed.protocol === "shaary:" || OWN_HOSTS.includes(parsed.hostname);
                 if (!allowed) return;
                 const listingId = parsed.pathname.match(/^\/listing\/([^/?#]+)/)?.[1];
                 trackEvent("screen_view", { path: parsed.pathname || "/", listing_id: listingId, category: "app_deep_link" });
@@ -245,7 +267,7 @@ function Navigation() {
 
     // Deep-link config so notifications/URLs route to the right screen.
     const linking = {
-        prefixes: [Linking.createURL("/"), "shaary://", "harajplus://", ...DEEP_LINK_PREFIXES],
+        prefixes: [Linking.createURL("/"), "shaary://", ...DEEP_LINK_PREFIXES],
         getStateFromPath: (path, options) => {
             const parsed = parseDeepLink(`https://${OWN_HOSTS[0]}/${String(path).replace(/^\/+/, "")}`, OWN_HOSTS);
             if (parsed.ok) {
@@ -366,7 +388,7 @@ function Navigation() {
         <NavigationContainer
             ref={navRef}
             linking={linking}
-            onReady={() => setNotificationNavigationRef(navRef.current)}
+            onReady={() => { setNotificationNavigationRef(navRef.current); setNavReady(true); }}
         >
             <Stack.Navigator
                 screenOptions={({ navigation }) => ({

@@ -197,7 +197,7 @@ class TestRegression:
     def test_login_admin_still_works(self):
         r = requests.post(f"{API}/auth/login", json={
             "email": "admin@shaary.net",
-            "password": "Admin@HarajPlus2026",
+            "password": "Admin@Shaary2026",
         })
         assert r.status_code == 200
         assert r.json()["user"]["role"] == "admin"

@@ -15,7 +15,7 @@ import requests
 
 BASE_URL = "https://platform-inspect.preview.emergentagent.com"  # mirrors REACT_APP_BACKEND_URL
 ADMIN_EMAIL = "admin@shaary.net"
-ADMIN_PASSWORD = "Admin@HarajPlus2026"
+ADMIN_PASSWORD = "Admin@Shaary2026"
 
 
 # ---------------- Fixtures ----------------

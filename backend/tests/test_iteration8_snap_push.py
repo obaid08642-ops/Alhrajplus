@@ -14,7 +14,7 @@ BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://platform-inspect.pre
 API = f"{BASE_URL}/api"
 
 ADMIN_EMAIL = "admin@shaary.net"
-ADMIN_PASSWORD = "Admin@HarajPlus2026"
+ADMIN_PASSWORD = "Admin@Shaary2026"
 
 
 # ----------------------------- Fixtures -----------------------------

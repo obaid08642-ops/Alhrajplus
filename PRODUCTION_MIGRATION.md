@@ -7,7 +7,7 @@
 ## 🌐 Production URLs
 
 - **Frontend**: https://shaary.net (and https://www.shaary.net) — hosted on Vercel
-- **Backend**:  https://alhrajplus.onrender.com — hosted on Render
+- **Backend**:  https://api.shaary.net — hosted on Render
 - **Database**: MongoDB Atlas
 - **Media**:    Cloudinary
 
@@ -30,13 +30,13 @@ Go to https://console.cloud.google.com/apis/credentials → OAuth 2.0 Client ID:
 ```
 https://shaary.net
 https://www.shaary.net
-https://alhrajplus.vercel.app
-https://haraj-plus.vercel.app
+https://www.shaary.net
+https://www.shaary.net
 ```
 
 **Authorized Redirect URIs**:
 ```
-https://alhrajplus.onrender.com/api/auth/google/callback
+https://api.shaary.net/api/auth/google/callback
 ```
 
 > ⚠️ Only ONE redirect URI is needed (backend handles all frontend redirects after callback).
@@ -61,7 +61,7 @@ https://alhrajplus.onrender.com/api/auth/google/callback
 |---|---|
 | `GOOGLE_CLIENT_ID` | `<your-google-oauth-client-id>` |
 | `GOOGLE_CLIENT_SECRET` | `<your-google-oauth-client-secret>` |
-| `GOOGLE_REDIRECT_URI` | `https://alhrajplus.onrender.com/api/auth/google/callback` |
+| `GOOGLE_REDIRECT_URI` | `https://api.shaary.net/api/auth/google/callback` |
 
 ### Cloudinary (media uploads — images, videos, voice messages)
 | Key | Where to get |
@@ -101,7 +101,7 @@ https://alhrajplus.onrender.com/api/auth/google/callback
 
 Add these to your X App → User authentication settings → Callback URLs:
 ```
-https://alhrajplus.onrender.com/api/auth/x/callback
+https://api.shaary.net/api/auth/x/callback
 ```
 
 (All frontend redirects after that are handled by the backend.)
@@ -112,7 +112,7 @@ https://alhrajplus.onrender.com/api/auth/x/callback
 
 Add to your Snap App → Settings → Redirect URIs:
 ```
-https://alhrajplus.onrender.com/api/auth/snapchat/callback
+https://api.shaary.net/api/auth/snapchat/callback
 ```
 
 ---
@@ -133,8 +133,8 @@ Pointing to Vercel:
 
 ## 🩺 Health & Monitoring
 
-- **Backend health**: `GET https://alhrajplus.onrender.com/health` (supports HEAD too)
-- **DB-aware health**: `GET https://alhrajplus.onrender.com/api/health`
+- **Backend health**: `GET https://api.shaary.net/health` (supports HEAD too)
+- **DB-aware health**: `GET https://api.shaary.net/api/health`
 - **Keep-alive**: Set up UptimeRobot or cron-job.org to GET `/health` every 5 min — prevents Render free tier sleep.
 
 ---

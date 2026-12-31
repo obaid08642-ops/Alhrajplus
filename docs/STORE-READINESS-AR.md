@@ -45,7 +45,7 @@
    (Phase 8) شرط قبل التقديم، وإلا تُحذف الروابط من الإعداد.
 6. **owner + backendUrl — تحقق مالك قبل أي بناء**: `mobile/app.json`
    فيه `"owner": "shaary"` و`extra.backendUrl` يشير إلى
-   `https://alhrajplus.onrender.com` — **لم يُتحقق منهما من الريبو**:
+   `https://api.shaary.net` — **لم يُتحقق منهما من الريبو**:
    يجب أن يطابق owner حساب Expo الفعلي للمالك (وإلا فشل `eas init`/
    البناء أو ذهب لحساب آخر)، وأن يكون backendUrl هو عنوان الإنتاج
    الصحيح الحي (أو يُضبط `EXPO_PUBLIC_BACKEND_URL` عند البناء، وهو

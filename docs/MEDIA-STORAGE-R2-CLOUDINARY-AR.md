@@ -68,7 +68,7 @@
 
 ## إعداد المالك (R2)
 
-1. Cloudflare Dashboard ← R2 ← Create bucket (مثل `haraj-media`).
+1. Cloudflare Dashboard ← R2 ← Create bucket (مثل `shaary-media`).
 2. Bucket ← Settings ← Public access: اربط Custom domain
    (مثل `media.<domain>`) — هذا هو `R2_PUBLIC_BASE_URL`
    بصيغة `https://media.<domain>` بدون شرطة أخيرة.

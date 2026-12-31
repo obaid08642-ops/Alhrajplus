@@ -1016,7 +1016,7 @@ _MAIN_DEFS = [
     ("equipment", 18, "Forklift", ("معدات وآليات", "Equipment & Machinery", "آلات و مشینری", "उपकरण और मशीनरी", "যন্ত্রপাতি", "Équipements & Machines")),
     ("tickets_events", 19, "Ticket", ("تذاكر وفعاليات", "Tickets & Events", "ٹکٹ و تقریبات", "टिकट और कार्यक्रम", "টিকিট ও ইভেন্ট", "Billets & Événements")),
     ("auctions", 20, "Gavel", ("مزادات", "Auctions", "نیلامیاں", "नीलामी", "নিলাম", "Enchères")),
-    ("all", 99, "Shapes", ("كل الحراج", "Everything", "سب کچھ", "अन्य सभी", "সব কিছু", "Tout")),
+    ("all", 99, "Shapes", ("كل الإعلانات", "Everything", "سب کچھ", "अन्य सभी", "সব কিছু", "Tout")),
 ]
 
 _SUB_DEFS = {
@@ -3572,7 +3572,7 @@ SEARCH_SYNONYMS_AR = {
     "sub:kids_bikes": ["عجل أطفال", "سياكل أطفال", "دراجات أطفال"],
     "opt:body_type.pickup": ["وانيت", "بيك أب", "ربع نقل"],
     "field:storage": ["مساحة", "سعة"],
-    "main:all": ["كل الحراج", "كل الإعلانات"],
+    "main:all": ["كل الإعلانات"],
     "sub:plates": ["لوحات", "نمر", "لوحة مميزة"],
     "field:inspection_status": ["فحص دوري", "فحص فني", "كشف"],
     "opt:realestate.deal_type.takeover": ["تقبيل", "تنازل"],

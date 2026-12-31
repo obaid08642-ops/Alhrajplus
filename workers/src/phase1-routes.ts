@@ -135,8 +135,12 @@ function validUser(v: unknown, expectId?: string): UserRow | null {
   if (typeof v.country_code !== 'string' ||
       exactCountry(v.country_code) !== v.country_code) return null;
   if (typeof v.role !== 'string' || !ROLES.includes(v.role)) return null;
+  // 'banned' is in the users.status CHECK (0001) but was missing
+  // here: a banned row read as garbage, so social login treated the
+  // identity as absent (country_required / identity_conflict / 500)
+  // instead of the honest account_not_active.
   if (typeof v.status !== 'string' ||
-      !['active', 'suspended', 'deleted', 'pending'].includes(v.status)) return null;
+      !['active', 'suspended', 'banned', 'deleted', 'pending'].includes(v.status)) return null;
   if (!cleanText(v.display_name, 0, 500)) return null;
   if (v.email !== null && v.email !== undefined &&
       !cleanText(v.email, 3, 254)) return null;
@@ -321,8 +325,7 @@ function deps(env: Env): SessionAccountDeps | null {
   };
 }
 
-async function insertIdentity(env: Env, userId: string, profile: SocialProfile): Promise<void> {
-  const now = Date.now();
+function identityInsertStmt(env: Env, userId: string, profile: SocialProfile, now: number) {
   // Plain INSERT: OR IGNORE masked an identity owned by another user
   // (race) while the caller still issued a session for the wrong account.
   if (!cleanId(userId) || !isRow(profile) ||
@@ -332,12 +335,38 @@ async function insertIdentity(env: Env, userId: string, profile: SocialProfile):
        !cleanText(profile.email, 3, 254))) {
     fail(500, 'internal_error');
   }
-  requireChanges(await env.DB!.prepare(
+  return env.DB!.prepare(
     `INSERT INTO identities
        (id, user_id, provider, provider_subject, email, phone_e164, linked_at, last_used_at)
      VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
   ).bind(crypto.randomUUID(), userId, profile.provider, profile.subject,
-    profile.email ?? null, now, now).run(), 1);
+    profile.email ?? null, now, now);
+}
+
+async function insertIdentity(env: Env, userId: string, profile: SocialProfile): Promise<void> {
+  requireChanges(await identityInsertStmt(env, userId, profile, Date.now()).run(), 1);
+}
+
+// Social logins never refreshed identities.last_used_at (only
+// OTP/password paths did), so the identities list showed the link
+// date forever. Best-effort stamp on a proven login; a failed stamp
+// must not block the session.
+async function touchIdentity(
+  env: Env, userId: string, profile: SocialProfile | undefined,
+): Promise<void> {
+  if (!profile || !cleanId(userId) ||
+      !['google', 'apple', 'x', 'snapchat'].includes(profile.provider as string) ||
+      !cleanText(profile.subject, 1, 512)) return;
+  try {
+    await env.DB!.prepare(
+      'UPDATE identities SET last_used_at = ?, ' +
+      'email = COALESCE(?, email) ' +
+      'WHERE user_id = ? AND provider = ? AND provider_subject = ?',
+    ).bind(Date.now(),
+      typeof profile.email === 'string' && cleanText(profile.email, 3, 254)
+        ? profile.email : null,
+      userId, profile.provider, profile.subject).run();
+  } catch { /* stamp only */ }
 }
 
 async function createSocialUser(env: Env, plan: AccountPlan): Promise<UserRow> {
@@ -363,14 +392,27 @@ async function createSocialUser(env: Env, plan: AccountPlan): Promise<UserRow> {
   if (!seeded || seeded.code !== plan.homeCountry) {
     throw new Error('country_not_configured');
   }
-  requireChanges(await env.DB!.prepare(
-    `INSERT INTO users (id, country_code, display_name, email, phone_e164,
-       locale, role, status, email_verified_at, phone_verified_at,
-       last_seen_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, NULL, 'ar', 'user', 'active', ?, NULL, ?, ?, ?)`,
-  ).bind(user.id, user.country_code, user.display_name, user.email ?? null,
-    user.email_verified_at, now, now, now).run(), 1);
-  await insertIdentity(env, user.id, plan.profile);
+  // Provider avatar (Google picture / X profile_image_url /
+  // Snapchat bitmoji) was normalized then dropped: persist it where
+  // presentMe reads it (profile_json.avatar_url), https only.
+  const avatar = plan.profile.avatar;
+  const profileJson = typeof avatar === 'string' && avatar.length <= 1024 &&
+      /^https:\/\/[^/\s]+/i.test(avatar) && !CONTROL_OR_BIDI_RE.test(avatar)
+    ? JSON.stringify({ avatar_url: avatar }) : '{}';
+  // User + identity in ONE D1 batch (transactional): the previous
+  // two-step insert left an orphan user (email claimed, no identity)
+  // when the identity insert lost a concurrent-first-login race.
+  const results = await env.DB!.batch([
+    env.DB!.prepare(
+      `INSERT INTO users (id, country_code, display_name, email, phone_e164,
+         locale, role, status, email_verified_at, phone_verified_at,
+         profile_json, last_seen_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, 'ar', 'user', 'active', ?, NULL, ?, ?, ?, ?)`,
+    ).bind(user.id, user.country_code, user.display_name, user.email ?? null,
+      user.email_verified_at, profileJson, now, now, now),
+    identityInsertStmt(env, user.id, plan.profile, now),
+  ]);
+  requireBatch(results, [1, 1]);
   return user;
 }
 
@@ -418,10 +460,11 @@ function socialDeps(env: Env, d: SessionAccountDeps) {
     linkIdentity: (userId: string, profile: SocialProfile) =>
       insertIdentity(env, userId, profile),
     createUser: (plan: AccountPlan) => createSocialUser(env, plan),
-    issueSession: async (user: { id: string } | null) => {
+    issueSession: async (user: { id: string } | null, plan?: AccountPlan) => {
       if (!user || !cleanId(user.id)) return null;
       const full = validUser(await d.store.getUserById(user.id), user.id);
       if (!full || full.status !== 'active' || full.deleted_at != null) return null;
+      await touchIdentity(env, full.id, plan?.profile);
       const gate = await mfaGateBody(env, env.DB!, full);
       if (gate) return gate;
       const issued: unknown = await issueSession(d, { user: full, nowMs: Date.now() });
@@ -534,7 +577,14 @@ async function handleNative(
          VALUES (?, ?, ?, ?, ?)`,
       ).bind(hash, provider, profile.subject, Date.now() + 24 * 60 * 60 * 1000,
         Date.now()).run();
-    } catch { return errorJson(401, 'token_already_used', 'token_already_used'); }
+    } catch (err) {
+      // Only a unique conflict is a replay; a store outage masked as
+      // token_already_used sent users retrying a dead backend.
+      if (/unique|constraint/i.test(String((err as Error)?.message ?? err))) {
+        return errorJson(401, 'token_already_used', 'token_already_used');
+      }
+      fail(500, 'internal_error');
+    }
     requireChanges(replay, 1);
   }
   let user: UserRow | null = null;
@@ -547,6 +597,7 @@ async function handleNative(
   if (!user || user.status !== 'active' || user.deleted_at != null) {
     return errorJson(403, 'account_not_active', 'account_not_active');
   }
+  await touchIdentity(env, user.id, profile);
   const gate = await mfaGateResponse(env, env.DB!, user);
   if (gate) return gate;
   const issued: unknown = await issueSession(d, { user, nowMs: Date.now(),
@@ -2201,8 +2252,14 @@ async function handlePhase1Inner(
   const callbackRedirect = path.match(/^\/api\/auth\/(snapchat|x)\/callback-redirect$/);
   if (callbackRedirect) {
     if (method !== 'GET') return methodNotAllowed(['GET']);
-    const target = new URL('/auth/callback', url.origin);
-    target.searchParams.set('provider', callbackRedirect[1]!);
+    // Forward into the real callback handler: the web /auth/callback
+    // page only consumes fragment tokens, so landing there with a
+    // raw code/state was a dead end (no_tokens) for web and mobile
+    // alike whenever a provider console registered this legacy
+    // redirect URI. The handler re-checks cookie/binder/mobile
+    // state binding and 302s to the app scheme or web callback.
+    const target = new URL(
+      '/api/auth/' + callbackRedirect[1]! + '/callback', url.origin);
     for (const name of ['code', 'state', 'error']) {
       const v = url.searchParams.get(name);
       if (v !== null && v.length >= 1 && v.length <= 2048 &&
@@ -2235,6 +2292,14 @@ async function handlePhase1Inner(
     return handleNative(request, env, 'apple');
   }
   const socialDepsReady = deps(env);
+  // Without DB/signing the flow can never complete: answer 503 at
+  // /start instead of 302ing the user through provider consent and
+  // burning their code on a 501 at /callback (nonce single-use was
+  // also silently unenforced with empty deps).
+  if (!socialDepsReady &&
+      /^\/api\/auth\/(google|apple|snapchat|x)\/(start|callback)$/.test(path)) {
+    return notConfigured();
+  }
   const social: unknown = await handleSocialAuthRequest(request,
     env as unknown as Record<string, string | undefined>,
     socialDepsReady ? socialDeps(env, socialDepsReady) : {});

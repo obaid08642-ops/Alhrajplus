@@ -180,7 +180,9 @@ test('callback-redirect same-origin only; why-we-warn factual reasons', async ()
   const res = await call(db, '/api/auth/x/callback-redirect?code=abc&state=s1&redirect_uri=https://evil.test/');
   assert.equal(res.status, 302);
   const loc = res.headers.get('location');
-  assert.match(loc, /^https:\/\/api\.invalid\/auth\/callback\?/);
+  // Legacy redirect URI completes through the real callback handler
+  // (web /auth/callback only consumes fragment tokens: dead end).
+  assert.match(loc, /^https:\/\/api\.invalid\/api\/auth\/x\/callback\?/);
   assert.doesNotMatch(loc, /evil/);
   const tok = await token('buyer-eg');
   const warn = await call(db, '/api/listings/l-eg-1/why-we-warn', { tok });

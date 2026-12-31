@@ -6,6 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import api from "./api";
 import { clearPublicSnapshots } from "./publicSnapshot";
+import { setDialectCountry } from "./I18nContext";
 // Country-switch residue purge (see web mirror): previous-country cached
 // browse/feed/search data must never render under the new country.
 const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache|browse|marketplace|nearby|recommend|compare)/i;
@@ -177,6 +178,9 @@ export function CountryProvider(props) {
     // Monotonic counter — bumped on every country change so consumer screens
     // can use it as a useEffect dependency to force a fresh fetch.
     const [dataVersion, setDataVersion] = useState(0);
+    // Every resolved/switched country drives the Arabic dialect at
+    // once (EG موبايل/دلوقتي <-> Gulf جوال/الحين), not next restart. [i18n-allow: dialect example in comment]
+    useEffect(() => { if (country) { try { setDialectCountry(country); } catch (_) {} } }, [country]);
     const busyRef = useRef({});
 
     useEffect(() => {

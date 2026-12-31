@@ -5,7 +5,7 @@ import sys
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "https://alhrajplus.onrender.com"
+BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "https://api.shaary.net"
 
 
 def get(path: str):

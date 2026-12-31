@@ -13,7 +13,7 @@ BASE_URL = os.environ.get("REACT_APP_BACKEND_URL").rstrip("/")
 API = f"{BASE_URL}/api"
 
 ADMIN_EMAIL = "admin@shaary.net"
-ADMIN_PASS = "Admin@HarajPlus2026"
+ADMIN_PASS = "Admin@Shaary2026"
 
 
 def _bearer_session():

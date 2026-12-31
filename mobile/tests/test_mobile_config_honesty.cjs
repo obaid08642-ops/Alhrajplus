@@ -78,7 +78,7 @@ assert.equal(
 assert.equal(cfg.cleanUrl("https://example.com/app"), "");
 assert.deepEqual(
   deeplinks.hostsFromEnv({ EXPO_PUBLIC_SITE_URL: "https://example.com" }),
-  [...deeplinks.DEFAULT_HOSTS, ...deeplinks.LEGACY_HOSTS]);
+  deeplinks.DEFAULT_HOSTS);
 assert.ok(!JSON.stringify(effective).includes("example.com"));
 
 // .env.example documents every used variable, no placeholder values.

@@ -73,6 +73,18 @@
 //     presenting a refresh token after an explicit logout of that
 //     session also revokes the user's other sessions -- a spent refresh
 //     token should never be presented again, by anyone.
+//   * One exception, learned the hard way (owner session dying inside
+//     the hour, 2026-12-31): CONCURRENT presentation of the same token
+//     is normal -- two tabs hitting the 1h access expiry together, a
+//     chat-socket refresh racing a REST 401 refresh, a mobile retry.
+//     The loser of that race used to trigger the theft response and
+//     revoke EVERY session. So a token whose row was revoked BY
+//     ROTATION (token_hash carries the ':rot:' marker) within
+//     REFRESH_REUSE_GRACE_MS answers 409 refresh_concurrent with no
+//     revocation: the winner's Set-Cookie / stored token is already
+//     in the shared jar, and the client retries once with it. The
+//     grace window grants no tokens, so a thief replaying inside it
+//     gains nothing; replay after it is still full theft response.
 //   * Sessions are global to the identity, not per-country: changing the
 //     profile country does not revoke sessions. The JWT country claim is
 //     a snapshot; the user row is authoritative and the next refresh
@@ -102,6 +114,11 @@ import { providerFlags } from './logic.mjs';
 
 export const ACCESS_TTL_SECONDS = 60 * 60; // legacy access token: 60 min
 export const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60; // legacy refresh: 30 days
+// Concurrent-rotation grace (see rotation model above): a just-rotated
+// refresh token re-presented inside this window is a race loser, not
+// theft. Long enough for tab/socket races and slow networks, far too
+// short to be a useful replay window (and it never issues tokens).
+export const REFRESH_REUSE_GRACE_MS = 60 * 1000;
 export const SOCIAL_PROVIDERS = ['google', 'apple', 'snapchat', 'x'];
 export const PRESENCE_VISIBILITIES = ['everyone', 'contacts', 'nobody'];
 export const PROFILE_COLUMNS = [
@@ -402,6 +419,21 @@ export async function handleRefresh(deps, input, nowMs) {
     return fail(401, 'invalid_refresh_token');
   }
   if (sget(session, 'revoked_at') != null) {
+    // Concurrent-rotation loser: this row was revoked by a rotation
+    // moments ago (the ':rot:' marker rotateSession stamps into
+    // token_hash), so another tab/socket already holds the successor
+    // credential in the shared jar. Answer 409 so the client retries
+    // once with it; revoking everything here is what killed live
+    // sessions inside the hour. A logout-revoked row has no marker,
+    // and a rotation older than the grace window is replay/theft.
+    const tokenHash = sget(session, 'token_hash');
+    const revokedAt = sget(session, 'revoked_at');
+    if (typeof tokenHash === 'string' && tokenHash.includes(':rot:')
+        && isTimestamp(revokedAt)
+        && nowMs >= revokedAt
+        && nowMs - revokedAt <= REFRESH_REUSE_GRACE_MS) {
+      return fail(409, 'refresh_concurrent');
+    }
     // A spent (rotated or logged-out) refresh token was presented again:
     // treat as theft and revoke every session the user has.
     await store.revokeAllSessions(session.user_id, nowMs);
@@ -429,10 +461,12 @@ export async function handleRefresh(deps, input, nowMs) {
     newSession: built.row,
   });
   if (!rotated) {
-    // Lost a concurrent rotation race: the same refresh token was spent
-    // twice. Same theft response as explicit reuse.
-    await store.revokeAllSessions(session.user_id, nowMs);
-    return fail(401, 'refresh_reuse_detected');
+    // Lost a concurrent rotation race: the same refresh token was
+    // spent twice at the same moment (two tabs / socket + REST).
+    // The winner's successor is already in the shared jar; the
+    // client retries once with it. NOT theft -- revoking every
+    // session here logged the owner out inside the hour.
+    return fail(409, 'refresh_concurrent');
   }
   return ok(tokenBody(built, deps));
 }

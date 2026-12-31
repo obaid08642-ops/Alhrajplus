@@ -259,7 +259,7 @@ CATEGORY_I18N: Dict[str, Dict[str, str]] = {
     "نباتات وحدائق": {"en": "Garden", "ur": "باغ", "hi": "बगीचा", "bn": "বাগান", "fr": "Jardin"},
     "رياضة": {"en": "Sports", "ur": "کھیل", "hi": "खेल", "bn": "খেলাধুলা", "fr": "Sports"},
     "أطفال ورضع": {"en": "Kids & Babies", "ur": "بچے", "hi": "बच्चे", "bn": "শিশু", "fr": "Enfants"},
-    "كل الحراج": {"en": "Everything Else", "ur": "سب کچھ", "hi": "अन्य सभी", "bn": "সব কিছু", "fr": "Tout le reste"},
+    "كل الإعلانات": {"en": "Everything Else", "ur": "سب کچھ", "hi": "अन्य सभी", "bn": "সব কিছু", "fr": "Tout le reste"},
     # Subcategories
     "سيارات مستعملة": {"en": "Used Cars", "ur": "استعمال شدہ گاڑیاں", "hi": "इस्तेमाल की गई कारें", "bn": "ব্যবহৃত গাড়ি", "fr": "Voitures d'occasion"},
     "سيارات جديدة": {"en": "New Cars", "ur": "نئی گاڑیاں", "hi": "नई कारें", "bn": "নতুন গাড়ি", "fr": "Voitures neuves"},

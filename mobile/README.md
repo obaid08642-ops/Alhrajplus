@@ -56,7 +56,7 @@ Metro. ملف `eas.json` فيه ملفات `development` (عميل تطوير، 
   والروابط الوهمية (projectId غير UUID، DSN مشوّه، مضيفات
   placeholder أو backend متقاعد) بدل خبزها في البناء.
 - `app.config.deeplinks.js`: `associatedDomains` و`intentFilters`
-  لمخططي `shaary://` و`harajplus://` وروابط https.
+  لمخطط `shaary://` وروابط https.
 - `babel.config.js`: `babel-preset-expo` يسجّل
   `react-native-worklets/plugin` بنفسه في SDK 54؛ لا يُكرَّر هنا.
 

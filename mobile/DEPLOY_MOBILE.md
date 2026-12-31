@@ -178,7 +178,7 @@ eas submit --platform ios --latest
    - Contact: بريد وهاتف المالك كما في حسابه (خارج الريبو)
 5. **Version Information**:
    - Description (4000 char Arabic)
-   - Keywords: `حراج, سوق, إعلانات, سيارات, عقارات, جوالات`
+   - Keywords: `شاري, سوق, إعلانات, سيارات, عقارات, جوالات`
    - Support URL: `https://shaary.net/contact`
    - Marketing URL: `https://shaary.net`
 6. Screenshots: 6.5" iPhone (1284×2778) - 3 to 10 صور
@@ -210,7 +210,7 @@ eas submit --platform ios --latest
 
 1. https://console.cloud.google.com → اختر مشروعك
 2. IAM → Service Accounts → Create
-3. Name: `eas-publish-haraj`
+3. Name: `eas-publish-shaary`
 4. Role: Service Account User
 5. Keys → Add Key → JSON → حمّله
 6. احفظ الملف خارج الريبو أو في `mobile/google-play-service-account.json`

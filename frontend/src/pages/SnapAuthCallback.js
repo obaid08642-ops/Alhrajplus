@@ -74,7 +74,15 @@ export default function SnapAuthCallback() {
                 // navigate on as if authenticated.
                 const accessToken = cleanParam(field(data, "access_token"), 8192);
                 const refreshToken = cleanParam(field(data, "refresh_token"), 8192);
-                if (!accessToken && !refreshToken) {
+                // Web cookie session: the server strips body tokens
+                // into HttpOnly cookies (token_type "cookie"), so a
+                // token-free 200 IS the completed login -- refresh()
+                // below confirms it via /auth/me. Requiring body
+                // tokens here sent every cookie-session completion
+                // back to /login as a failure.
+                const cookieSession = field(data, "token_type") === "cookie"
+                    || field(data, "ok") === true;
+                if (!accessToken && !refreshToken && !cookieSession) {
                     nav("/login?error=snap", { replace: true });
                     return;
                 }

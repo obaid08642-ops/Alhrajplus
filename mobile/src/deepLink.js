@@ -58,7 +58,7 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
   }
   let url;
   try { url = new URL(rawUrl); } catch { return { ok: false, reason: "invalid_url" }; }
-  const isScheme = url.protocol === "shaary:" || url.protocol === "harajplus:"; // legacy alias
+  const isScheme = url.protocol === "shaary:";
   if (!isScheme && url.protocol !== "https:" && url.protocol !== "http:") {
     return { ok: false, reason: "unsupported_scheme" };
   }

@@ -41,7 +41,7 @@ MONGO_URL=mongodb+srv://...                       # من MongoDB Atlas
 DB_NAME=shaary
 JWT_SECRET=<32+ character random secret>          # ولّدها: openssl rand -base64 48
 FRONTEND_URL=https://shaary.net
-BACKEND_PUBLIC_URL=https://alhrajplus.onrender.com
+BACKEND_PUBLIC_URL=https://api.shaary.net
 
 # ===== Web Push VAPID (مولّدة — انسخها كما هي) =====
 VAPID_PUBLIC_KEY=<rotated-value-planted-by-owner-only>
@@ -51,14 +51,14 @@ VAPID_CLAIM_EMAIL=mailto:admin@shaary.net
 # ===== Google OAuth =====
 GOOGLE_CLIENT_ID=...apps.googleusercontent.com    # console.cloud.google.com → APIs & Services → Credentials
 GOOGLE_CLIENT_SECRET=GOCSPX-...
-GOOGLE_REDIRECT_URI=https://alhrajplus.onrender.com/api/auth/google/callback
+GOOGLE_REDIRECT_URI=https://api.shaary.net/api/auth/google/callback
 
 # ===== Apple Sign-In (لو تريد تفعيله) =====
 APPLE_CLIENT_ID=com.harajplus.web                 # Services ID — راجع APPLE_SIGNIN_SETUP.md
 APPLE_TEAM_ID=ABC1234567                          # 10 chars من زاوية Apple Developer
 APPLE_KEY_ID=DEFG456789                           # من ملف .p8
 APPLE_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\nMIGT...\n-----END PRIVATE KEY-----
-APPLE_REDIRECT_URI=https://alhrajplus.onrender.com/api/auth/apple/callback
+APPLE_REDIRECT_URI=https://api.shaary.net/api/auth/apple/callback
 
 # ===== X (Twitter) OAuth =====
 X_CLIENT_ID=...                                   # developer.twitter.com → User auth settings → OAuth 2.0
@@ -81,7 +81,7 @@ SENDER_EMAIL=onboarding@resend.dev
 ### Frontend (Vercel → Environment Variables)
 
 ```env
-REACT_APP_BACKEND_URL=https://alhrajplus.onrender.com
+REACT_APP_BACKEND_URL=https://api.shaary.net
 ```
 
 > ✅ هذا **كل** ما تحتاجه على Vercel. الـ wss URL مشتق تلقائياً (`https → wss`).
@@ -128,7 +128,7 @@ REACT_APP_BACKEND_URL=https://alhrajplus.onrender.com
       "expo-secure-store"
     ],
     "extra": {
-      "backendUrl": "https://alhrajplus.onrender.com",
+      "backendUrl": "https://api.shaary.net",
       "eas": { "projectId": "<your-expo-project-id>" }
     }
   }
@@ -226,7 +226,7 @@ eas update --branch production --message "fixed chat layout"
 python3 -c "
 import asyncio, websockets, json
 async def go():
-    async with websockets.connect('wss://alhrajplus.onrender.com/api/ws/chat?token=BAD') as ws: pass
+    async with websockets.connect('wss://api.shaary.net/api/ws/chat?token=BAD') as ws: pass
 asyncio.run(go())
 "
 # → ConnectionClosed(4401) متوقع → WS endpoint يعمل
@@ -238,10 +238,10 @@ asyncio.run(go())
 
 | Provider | Web Callback URL | Mobile Callback URL |
 |---|---|---|
-| Google | `https://alhrajplus.onrender.com/api/auth/google/callback` | نفس الـ Web |
-| Apple | `https://alhrajplus.onrender.com/api/auth/apple/callback` | نفس الـ Web |
-| X (Twitter) | `https://shaary.net/auth/x/callback` | `https://alhrajplus.onrender.com/api/auth/x/callback-redirect` |
-| Snapchat | `https://shaary.net/auth/snapchat/callback` | `https://alhrajplus.onrender.com/api/auth/snapchat/callback-redirect` |
+| Google | `https://api.shaary.net/api/auth/google/callback` | نفس الـ Web |
+| Apple | `https://api.shaary.net/api/auth/apple/callback` | نفس الـ Web |
+| X (Twitter) | `https://shaary.net/auth/x/callback` | `https://api.shaary.net/api/auth/x/callback-redirect` |
+| Snapchat | `https://shaary.net/auth/snapchat/callback` | `https://api.shaary.net/api/auth/snapchat/callback-redirect` |
 
 ### Required Scopes:
 - **Google**: `openid email profile`
@@ -275,7 +275,7 @@ asyncio.run(go())
 # - Output Directory: build
 # - Install Command: yarn install
 # - Environment Variables:
-#     REACT_APP_BACKEND_URL = https://alhrajplus.onrender.com
+#     REACT_APP_BACKEND_URL = https://api.shaary.net
 ```
 
 ---

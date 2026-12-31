@@ -22,7 +22,7 @@ Buy & sell directly nearby
 ## الوصف القصير Play (≤ 80)
 
 ```
-حراج وإعلانات مبوبة: سيارات وعقارات وجوال ووظائف، بيع وشراء مباشر قربك
+إعلانات مبوبة: سيارات وعقارات وجوال ووظائف، بيع وشراء مباشر قربك
 Classifieds: cars, real estate, phones & jobs. Buy and sell directly nearby
 ```
 
@@ -43,8 +43,8 @@ Classifieds: cars, real estate, phones & jobs. Buy and sell directly nearby
 ## كلمات مفتاحية iOS (≤ 100)
 
 ```
-حراج,بيع,شراء,إعلانات,سيارات,عقارات,جوال,أثاث,وظائف,مستعمل,جديد,السعودية
-classifieds,buy,sell,cars,real estate,phones,furniture,jobs,used,new,haraj,saudi
+شاري,بيع,شراء,إعلانات,سيارات,عقارات,جوال,أثاث,وظائف,مستعمل,جديد,السعودية
+classifieds,buy,sell,cars,real estate,phones,furniture,jobs,used,new,marketplace,saudi
 ```
 
 ## لقطات الشاشة — خطة التقاط (لا لقطات مولّدة أو وهمية)

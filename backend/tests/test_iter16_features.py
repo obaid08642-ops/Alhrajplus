@@ -14,7 +14,7 @@ import uuid
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "").rstrip("/")
 ADMIN_EMAIL = "admin@shaary.net"
-ADMIN_PASSWORD = "Admin@HarajPlus2026"
+ADMIN_PASSWORD = "Admin@Shaary2026"
 
 
 @pytest.fixture(scope="session")
@@ -113,7 +113,7 @@ class TestCronDigest:
 # 5. CORS — shaary.net origin must be allowed
 # ============================================================
 class TestCORS:
-    def test_options_alhraj_origin(self):
+    def test_options_shaary_origin(self):
         r = requests.options(
             f"{BASE_URL}/api/auth/me",
             headers={
@@ -126,7 +126,7 @@ class TestCORS:
         allow_origin = r.headers.get("access-control-allow-origin", "")
         assert allow_origin in ("https://shaary.net", "*"), f"CORS origin: {allow_origin}"
 
-    def test_options_www_alhraj_origin(self):
+    def test_options_www_shaary_origin(self):
         r = requests.options(
             f"{BASE_URL}/api/auth/me",
             headers={

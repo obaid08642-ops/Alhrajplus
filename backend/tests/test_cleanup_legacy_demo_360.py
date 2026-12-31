@@ -77,7 +77,7 @@ def test_cleanup_completes_and_closes_sync_client(monkeypatch):
     client_cls, state = _fake_client()
     monkeypatch.setattr(cleanup, "AsyncIOMotorClient", client_cls)
     monkeypatch.setenv("MONGO_URL", "mongodb://example")
-    monkeypatch.setenv("DB_NAME", "haraj_plus")
+    monkeypatch.setenv("DB_NAME", "shaary_legacy")
     asyncio.run(cleanup.main())  # must not raise TypeError on close
     assert state == {"closed": 1, "deleted": 1, "updated": 1}
 
@@ -86,7 +86,7 @@ def test_cleanup_closes_client_when_ping_fails(monkeypatch):
     client_cls, state = _fake_client(ping_fails=True)
     monkeypatch.setattr(cleanup, "AsyncIOMotorClient", client_cls)
     monkeypatch.setenv("MONGO_URL", "mongodb://example")
-    monkeypatch.setenv("DB_NAME", "haraj_plus")
+    monkeypatch.setenv("DB_NAME", "shaary_legacy")
     with pytest.raises(RuntimeError):
         asyncio.run(cleanup.main())
     assert state["closed"] == 1

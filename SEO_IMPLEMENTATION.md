@@ -159,7 +159,7 @@
 2. 🔴 **يدوي**: سجل الموقع في Search Console + Bing Webmaster (10 دقائق)
 3. 🟠 **يدوي**: تحقق من ملف IndexNow:
    ```bash
-   curl https://shaary.net/$(curl -s https://alhrajplus.onrender.com/api/seo/indexnow/key -H "Authorization: Bearer YOUR_TOKEN" | jq -r .key).txt
+   curl https://shaary.net/$(curl -s https://api.shaary.net/api/seo/indexnow/key -H "Authorization: Bearer YOUR_TOKEN" | jq -r .key).txt
    ```
 4. 🟡 **اختياري**: أضف Privacy Policy + Terms of Service إلى الـ footer
 5. 💡 **اختياري**: شارك رابط الموقع على وسائل التواصل لتسريع الـ indexing

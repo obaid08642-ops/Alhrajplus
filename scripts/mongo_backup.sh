@@ -2,7 +2,7 @@
 # MongoDB backup / restore for Shaary (Phase 7 ops, closure-hardened).
 #
 # Backup (default):
-#   MONGO_URL='mongodb+srv://...' DB_NAME=haraj_plus_db \
+#   MONGO_URL='mongodb+srv://...' DB_NAME=<explicit-db-name> \
 #     BACKUP_DIR=/var/backups/shaary scripts/mongo_backup.sh
 #   -> $BACKUP_DIR/shaary-YYYYMMDD-HHMMSS-<pid>.archive.gz plus a
 #      .sha256 checksum file, then prunes archives older than
