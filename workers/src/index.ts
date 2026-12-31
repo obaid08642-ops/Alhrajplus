@@ -74,7 +74,7 @@ import { handlePhase5TrustRoute, sweepSupportEscalations } from './phase5-trust.
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
 import {
   handlePhase6Route, notifyUser, runPhase6Cron,
-  sweepListingExpiryNotifications,
+  sweepListingExpiryNotifications, sweepStaleListingNotifications,
 } from './phase6-notifications.ts';
 import {
   DEMAND_WINDOW_DAYS, aggregateDemandSignals, sellerDemandDigest,
@@ -1765,6 +1765,18 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.listing_expiry_sweep_failed' });
+      }
+      // Stale-listing seller nudge: hourly, bounded 200 per DB
+      // inside the sweep, 14-day per-listing cooldown + weekly
+      // per-seller cap + marketing caps inside notifyUser.
+      try {
+        const staleSwept = await sweepStaleListingNotifications(
+          envWithDb(safe, db), db, now);
+        if (staleSwept.sent) {
+          logCron({ event: 'cron.stale_listing_sweep', ...staleSwept });
+        }
+      } catch {
+        logCron({ event: 'cron.stale_listing_sweep_failed' });
       }
       // S13 support SLA escalation sweep: hourly, bounded 50 per
       // country inside the sweep, 24h re-escalation cooldown.

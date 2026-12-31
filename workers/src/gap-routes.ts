@@ -131,14 +131,28 @@ async function requireActor(
 }
 const isActor = (v: ActorResult): v is Actor => !('error' in v);
 
-/** Explicit country (query or body) must equal the account country. */
+/** Explicit country (query or body, every alias) must equal the
+ *  account country. Aliases country/country_code/cc are one choice:
+ *  a foreign or conflicting alias is never silently ignored while the
+ *  action runs in the account country (isolation audit 2026-12-31). */
 function countryGate(
   actor: Actor, url: URL, body?: Row | null,
 ): Response | null {
-  const raw = url.searchParams.get('country_code') ??
-    (body && typeof body.country_code === 'string' ? body.country_code : null);
-  if (raw === null || raw === '') return null;
-  if (raw.trim().toUpperCase() !== actor.country) {
+  const values: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    for (const v of url.searchParams.getAll(name)) {
+      if (v.trim() !== '') values.push(v.trim().toUpperCase());
+    }
+    const b = body?.[name];
+    if (b !== undefined && b !== null) {
+      if (typeof b !== 'string' || b.trim() === '') {
+        return err(400, 'country_unsupported');
+      }
+      values.push(b.trim().toUpperCase());
+    }
+  }
+  if (new Set(values).size > 1) return err(400, 'country_conflict');
+  if (values.length && values[0] !== actor.country) {
     return err(409, 'country_switch_required',
       'الدولة المختارة لا تطابق دولة الحساب');
   }
@@ -385,16 +399,46 @@ async function updateMe(request: Request, env: Env): Promise<Response> {
   }
   sets.push('profile_json = ?', 'updated_at = ?');
   binds.push(JSON.stringify(profile), Date.now(), user.id, actor.country);
-  await db.prepare(
+  const updateUser = db.prepare(
     `UPDATE users SET ${sets.join(', ')} WHERE id = ? AND country_code = ?`,
-  ).bind(...binds).run();
+  ).bind(...binds);
+  let pausedListings = 0;
   if (transferred) {
-    // Session JWTs carry the old country claim; revoke them so no
-    // route can act under a stale country. The client re-logs in
-    // (or refreshes, which re-mints claims from the row).
-    await db.prepare(
-      'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
-    ).bind(Date.now(), user.id).run();
+    // Total isolation on transfer, atomically with the move: the
+    // account now lives in another market, so its old-country
+    // listings must not stay publicly sellable there -- the seller
+    // can no longer answer chat/offers in that country (every actor
+    // surface fences to the account country) and buyers would
+    // message a ghost. Pause (never delete) active old-country
+    // listings; transferring back lets the owner resume them.
+    // Stories are listings, so they pause too; open buy requests
+    // in the old country close for the same ghost reason. Session
+    // JWTs carry
+    // the old country claim; revoke them in the same batch so no
+    // route can act under a stale country.
+    const now = Date.now();
+    const results: unknown = await db.batch([
+      db.prepare(
+        "UPDATE listings SET status = 'paused', updated_at = ?, " +
+        'version = version + 1 WHERE seller_id = ? AND country_code = ? ' +
+        "AND status = 'active' AND deleted_at IS NULL",
+      ).bind(now, user.id, actor.country),
+      db.prepare(
+        "UPDATE buy_requests SET status = 'closed', updated_at = ? " +
+        "WHERE user_id = ? AND country_code = ? AND status = 'open'",
+      ).bind(now, user.id, actor.country),
+      updateUser,
+      db.prepare(
+        'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+      ).bind(now, user.id),
+    ]);
+    const first = Array.isArray(results) ? results[0] : null;
+    const changes = isRow(first) && isRow(first.meta)
+      ? first.meta.changes : null;
+    pausedListings = typeof changes === 'number' &&
+      Number.isSafeInteger(changes) && changes > 0 ? changes : 0;
+  } else {
+    await updateUser.run();
   }
   const fresh: unknown = await db.prepare(
     'SELECT * FROM users WHERE id = ?',
@@ -402,7 +446,7 @@ async function updateMe(request: Request, env: Env): Promise<Response> {
   const presented = await presentMe(db, isRow(fresh) ? fresh : user);
   return jsonNoStore(transferred
     ? { ...presented, account_country_transferred: true,
-        requires_relogin: true }
+        requires_relogin: true, paused_listings: pausedListings }
     : presented);
 }
 
@@ -1143,7 +1187,8 @@ async function sellerSeriousness(
   const db = env.DB;
   if (!db) return err(503, 'db_not_configured');
   const seller: unknown = await db.prepare(
-    "SELECT id, country_code, status FROM users WHERE id = ? AND status != 'banned'",
+    "SELECT id, country_code, status FROM users WHERE id = ? " +
+    "AND status = 'active' AND deleted_at IS NULL",
   ).bind(sellerId).first();
   if (!isRow(seller) || typeof seller.country_code !== 'string') {
     return err(404, 'seller_not_found', 'Seller not found');
@@ -1159,7 +1204,25 @@ async function sellerSeriousness(
       return err(404, 'seller_not_found', 'Seller not found');
     }
   }
-  const requested = url.searchParams.get('country_code')?.trim().toUpperCase();
+  // Every country alias is the same explicit choice (canonical
+  // resolveRequestCountry semantics): conflicting aliases are a 400
+  // country_conflict and an unsupported explicit country is a 400
+  // country_unsupported, never silently ignored (the old code read
+  // only country_code, so ?country=EG returned the SA seller's real
+  // score and ?country_code=XX echoed XX with a 200).
+  const requestedValues: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    for (const v of url.searchParams.getAll(name)) {
+      if (v.trim() !== '') requestedValues.push(v.trim().toUpperCase());
+    }
+  }
+  if (new Set(requestedValues).size > 1) {
+    return err(400, 'country_conflict');
+  }
+  const requested = requestedValues[0];
+  if (requested && !isSupportedCountry(requested)) {
+    return err(400, 'country_unsupported');
+  }
   if (requested && requested !== seller.country_code) {
     return jsonNoStore({ seller_id: sellerId, country_code: requested,
       ...seriousnessScore([], []) });
@@ -1405,12 +1468,19 @@ function publicNode(r: Row): Row {
 
 async function auditAdmin(
   db: D1Database, actor: Actor, action: string, target: string, meta: Row,
+  targetCountry?: string,
 ): Promise<void> {
   try {
     await db.prepare(
       'INSERT INTO audit_log (id, country_code, actor_id, actor_kind, action, target_type, target_id, details_json, created_at) ' +
       "VALUES (?,?,?,'admin',?,'location',?,?,?)",
-    ).bind(crypto.randomUUID(), actor.country, actor.user.id, action,
+    // Audit row belongs to the TARGET node's country, not the
+    // actor's home: a cross-country edit must appear in that
+    // country's log and never in the actor's home log.
+    ).bind(crypto.randomUUID(),
+      targetCountry && isSupportedCountry(targetCountry)
+        ? targetCountry : actor.country,
+      actor.user.id, action,
       target, JSON.stringify(meta).slice(0, 4000), Date.now()).run();
   } catch { /* audit is best-effort; the write already landed */ }
 }
@@ -1447,7 +1517,8 @@ async function locationsAdmin(
   if (sub !== 'nodes' && sub !== 'node') return err(404, 'not_found');
 
   if (method === 'GET' && sub === 'nodes') {
-    const cc = (url.searchParams.get('country') ?? 'SA').trim().toUpperCase();
+    const cc = (url.searchParams.get('country') ?? actor.country)
+      .trim().toUpperCase();
     if (!isSupportedCountry(cc)) {
       return err(422, 'unsupported_country', 'unsupported country');
     }
@@ -1661,7 +1732,7 @@ async function locationsAdmin(
           'SELECT * FROM locations WHERE id = ?',
         ).bind(slug).first();
         await auditAdmin(db, actor, 'location_create', slug,
-          { country: cc, level });
+          { country: cc, level }, cc);
         return jsonNoStore(publicNode(isRow(created) ? created : {}));
       } catch { /* slug owned: take the next suffix, never overwrite */ }
     }
@@ -1703,7 +1774,8 @@ async function locationsAdmin(
       if ((res.meta?.changes ?? 0) !== 1) {
         return err(409, 'already_inactive', 'location already inactive');
       }
-      await auditAdmin(db, actor, 'location_deactivate', locId, { country: cc });
+      await auditAdmin(db, actor, 'location_deactivate', locId,
+        { country: cc }, cc);
       return jsonNoStore({ ok: true, id: locId, active: false });
     }
     const body = await readBody(request);
@@ -1762,7 +1834,7 @@ async function locationsAdmin(
       'SELECT * FROM locations WHERE id = ? AND country_code = ?',
     ).bind(locId, cc).first();
     await auditAdmin(db, actor, 'location_update', locId,
-      { country: cc, fields: Object.keys(parsed) });
+      { country: cc, fields: Object.keys(parsed) }, cc);
     return jsonNoStore(publicNode(isRow(fresh) ? fresh : found));
   }
   return err(404, 'not_found');

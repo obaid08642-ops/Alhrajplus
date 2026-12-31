@@ -889,6 +889,13 @@ async function browseListings(
   const hasRealPrice = boolParam('has_real_price');
   const photoOnly = boolParam('photo_only');
   const hasVideo = boolParam('has_video');
+  // Facet counts are opt-in (?facets=1): four bounded aggregate
+  // queries on the first page only, never on cursor/load-more pages.
+  const facetsWanted = boolParam('facets');
+  const conditionRaw = url.searchParams.get('condition') ?? '';
+  const conditionFilter = conditionRaw === '' ? null
+    : (['new', 'used', 'refurbished'].includes(conditionRaw)
+      ? conditionRaw : 'invalid');
   const minTrustRaw = url.searchParams.get('min_trust') ?? '';
   const sellerTypeRaw = url.searchParams.get('seller_type') ?? '';
   const daysRaw = url.searchParams.get('days');
@@ -901,6 +908,7 @@ async function browseListings(
       sellerVerifiedOnly === 'invalid' ||
       confirmedDealsOnly === 'invalid' || hasRealPrice === 'invalid' ||
       photoOnly === 'invalid' || hasVideo === 'invalid' ||
+      facetsWanted === 'invalid' || conditionFilter === 'invalid' ||
       (minTrustRaw !== '' && !['contact_verified', 'established', 'trusted']
         .includes(minTrustRaw)) ||
       (sellerTypeRaw !== '' && !['individual', 'trader']
@@ -1014,12 +1022,59 @@ async function browseListings(
       locationOk = !!row;
     } catch { locationOk = false; }
   }
+  // Legacy slug/name location filters (city=/region=/district=, the
+  // documented agent/legacy contract): resolve INSIDE this country
+  // only. A foreign or unknown slug matches nothing (exact empty),
+  // never silently widens to the whole country — previously these
+  // params were ignored, so ?city=<foreign-city> returned every
+  // listing in the chosen country as if it were that city's.
+  const placeParam = (name: string): string | null | 'invalid' => {
+    const raw = url.searchParams.get(name);
+    if (raw === null || raw === '') return null;
+    const v = raw.trim();
+    return v.length >= 1 && v.length <= 120 &&
+      !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v)
+      ? v : 'invalid';
+  };
+  const cityPlace = placeParam('city');
+  const regionPlace = placeParam('region');
+  const districtPlace = placeParam('district');
+  if (cityPlace === 'invalid' || regionPlace === 'invalid' ||
+      districtPlace === 'invalid') {
+    return errorJson(400, 'filter_invalid', 'filter_invalid');
+  }
+  const resolvePlace = async (
+    place: string | null, levels: string[],
+  ): Promise<string | null | ''> => {
+    if (place === null) return null;
+    try {
+      const marks = levels.map(() => '?').join(',');
+      const row = await db.prepare(
+        'SELECT id FROM locations WHERE country_code = ? AND is_active = 1 ' +
+        `AND level IN (${marks}) AND (slug = ? OR id = ? OR name_ar = ? ` +
+        'OR name_short_ar = ? OR name_en = ?) LIMIT 1',
+      ).bind(country, ...levels, place, place, place, place, place)
+        .first<{ id: string }>();
+      return row && cleanId(row.id) !== null ? row.id : '';
+    } catch { return ''; }
+  };
+  const mergePlace = (
+    idParam: string | null, resolved: string | null | '',
+  ): string | null => resolved === null ? idParam
+    : resolved === '' || (idParam !== null && idParam !== resolved)
+      ? '' : resolved;
+  const effCityId = mergePlace(cityId,
+    await resolvePlace(cityPlace, ['adm2']));
+  const effRegionId = mergePlace(regionId,
+    await resolvePlace(regionPlace, ['adm1']));
+  const effDistrictId = mergePlace(districtId,
+    await resolvePlace(districtPlace, ['adm3', 'city']));
   const trustSig = [
     verifiedOnly === true, phoneVerifiedOnly === true,
     sellerVerifiedOnly === true, confirmedDealsOnly === true,
     hasRealPrice === true, photoOnly === true,
     hasVideo === true, minTrustRaw, sellerTypeRaw, days, minRating,
-    effectiveCategoryId, locationId,
+    effectiveCategoryId, locationId, conditionFilter,
     cfFilters.map((f) => [f.key, f.values ?? null, f.min ?? null, f.max ?? null]),
   ];
   const synonymMap = q.trim() === '' ? null
@@ -1042,6 +1097,10 @@ async function browseListings(
         items: [], country, country_code: country, limit, total: 0, next_cursor: null,
         page: offsetMode ? page : 1, total_approx: false, fuzzy: false,
         sort, ...pagingFields, source: 'd1',
+        ...(facetsWanted === true ? { facets: {
+          categories: [], cities: [], conditions: [],
+          price: { total: 0, priced: 0, min_minor: null, max_minor: null },
+        } } : {}),
       },
       200, headers,
     );
@@ -1054,7 +1113,7 @@ async function browseListings(
     viewer !== null && viewer.user.country_code === country &&
     cleanId(viewer.user.id) !== null ? viewer.user.id : null;
   const sigRaw: unknown = filterSignature([
-    categoryId, cityId, districtId, regionId, minPrice, maxPrice, normalizeArabic(q), hideForViewer,
+    categoryId, effCityId, effDistrictId, effRegionId, minPrice, maxPrice, normalizeArabic(q), hideForViewer,
     sort, lat, lng, nearCityId, JSON.stringify(trustSig),
   ]);
   if (typeof sigRaw !== 'string' || sigRaw.length > 128) return internalError();
@@ -1218,99 +1277,129 @@ async function browseListings(
       `WHERE ${PUBLIC_PREDICATE} AND listings_fts.country_code = ? AND listings_fts MATCH ?`;
     binds.push(country, now, country, fts);
   }
+  // Facet segments: every filter append is recorded with its binds so
+  // the facet aggregates below can replay the SAME country-fenced
+  // predicate, each excluding only its own dimension (standard facet
+  // semantics: category counts ignore the category filter, city
+  // counts ignore the location filter, price stats ignore the price
+  // bounds, condition counts ignore the condition filter). No second
+  // hand-maintained filter list to drift from browse.
+  const facetParts: { name: string; text: string; binds: unknown[] }[] = [];
+  const addFilter = (name: string, text: string, ...fb: unknown[]): void => {
+    sql += text;
+    binds.push(...fb);
+    facetParts.push({ name, text, binds: fb });
+  };
   if (hideForViewer !== null) {
     // Hidden listings AND blocked sellers (either direction) leave
     // browse/search, matching trending/recommended; browse previously
     // honoured only hidden, so a blocked seller kept surfacing here.
-    sql +=
+    addFilter('viewer',
       ' AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
       'WHERE h.user_id = ? AND h.listing_id = l.id AND h.country_code = ?) ' +
       'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? ' +
       'AND ((b.blocker_id = ? AND b.blocked_id = l.seller_id) ' +
-      'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))';
-    binds.push(hideForViewer, country, country, hideForViewer,
-      hideForViewer);
+      'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))',
+      hideForViewer, country, country, hideForViewer, hideForViewer);
   }
   if (effectiveCategoryId !== null) {
-    if (effectiveCategoryId === '') sql += ' AND 1 = 0';
+    if (effectiveCategoryId === '') addFilter('category', ' AND 1 = 0');
     else {
-      sql += ' AND l.category_id IN (WITH RECURSIVE tree(id) AS ' +
+      addFilter('category',
+        ' AND l.category_id IN (WITH RECURSIVE tree(id) AS ' +
         '(SELECT ? UNION ALL SELECT c.id FROM categories c ' +
         'JOIN tree ON c.parent_id = tree.id WHERE c.country_code = ?) ' +
-        'SELECT id FROM tree)';
-      binds.push(effectiveCategoryId, country);
+        'SELECT id FROM tree)',
+        effectiveCategoryId, country);
     }
   }
   // city_id is the adm2 city on every listing (district listings carry
   // the same city_id), so a city filter matches the city and all its
   // districts. district_id/region_id narrow inside the country
   // predicate above (country-first, never a cross-country filter).
-  if (cityId) { sql += ' AND l.city_id = ?'; binds.push(cityId); }
-  if (districtId) { sql += ' AND l.district_id = ?'; binds.push(districtId); }
-  if (regionId) { sql += ' AND l.region_id = ?'; binds.push(regionId); }
-  if (minPrice !== null) { sql += ' AND l.price_minor >= ?'; binds.push(minPrice); }
-  if (maxPrice !== null) { sql += ' AND l.price_minor <= ?'; binds.push(maxPrice); }
+  if (effCityId !== null) {
+    if (effCityId === '') addFilter('location', ' AND 1 = 0');
+    else addFilter('location', ' AND l.city_id = ?', effCityId);
+  }
+  if (effDistrictId !== null) {
+    if (effDistrictId === '') addFilter('location', ' AND 1 = 0');
+    else addFilter('location', ' AND l.district_id = ?', effDistrictId);
+  }
+  if (effRegionId !== null) {
+    if (effRegionId === '') addFilter('location', ' AND 1 = 0');
+    else addFilter('location', ' AND l.region_id = ?', effRegionId);
+  }
+  if (minPrice !== null) addFilter('price', ' AND l.price_minor >= ?', minPrice);
+  if (maxPrice !== null) addFilter('price', ' AND l.price_minor <= ?', maxPrice);
+  if (conditionFilter !== null && conditionFilter !== 'invalid') {
+    addFilter('condition', ' AND l.condition = ?', conditionFilter);
+  }
   // Legacy client filters (see parsing above); category tree filter
   // is applied with the canonical filters above.
   if (locationId !== null) {
-    if (!locationOk) sql += ' AND 1 = 0';
+    if (!locationOk) addFilter('location', ' AND 1 = 0');
     else {
-      sql += ' AND (l.city_id = ? OR l.district_id = ? OR l.region_id = ?)';
-      binds.push(locationId, locationId, locationId);
+      addFilter('location',
+        ' AND (l.city_id = ? OR l.district_id = ? OR l.region_id = ?)',
+        locationId, locationId, locationId);
     }
   }
   if (days !== null) {
-    sql += ' AND l.sort_at >= ?';
-    binds.push(now - days * 86_400_000);
+    addFilter('other', ' AND l.sort_at >= ?', now - days * 86_400_000);
   }
   if (verifiedOnly === true || sellerVerifiedOnly === true) {
     // Identity badge legally blocked (S09): licence grant only.
-    sql += ' AND u.licence_verified_at IS NOT NULL';
+    addFilter('other', ' AND u.licence_verified_at IS NOT NULL');
   }
   if (confirmedDealsOnly === true) {
-    sql += ' AND EXISTS (SELECT 1 FROM deal_confirmations dc ' +
+    addFilter('other',
+      ' AND EXISTS (SELECT 1 FROM deal_confirmations dc ' +
       'WHERE dc.seller_id = l.seller_id AND dc.country_code = ? ' +
-      "AND dc.status = 'confirmed')";
-    binds.push(country);
+      "AND dc.status = 'confirmed')",
+      country);
   }
   // min_trust mirrors trust-truth tiers: contact = proven phone,
   // established = proven phone + email and account >= 90 days,
   // trusted = reviewed licence grant (identity legally blocked).
   const phoneProven = "u.phone_verified_at IS NOT NULL AND " +
     "u.phone_proof_method IN ('telegram_contact', 'sms_otp')";
-  if (phoneVerifiedOnly === true) sql += ' AND ' + phoneProven;
+  if (phoneVerifiedOnly === true) addFilter('other', ' AND ' + phoneProven);
   if (minTrustRaw === 'contact_verified') {
-    sql += ' AND ' + phoneProven;
+    addFilter('other', ' AND ' + phoneProven);
   } else if (minTrustRaw === 'established') {
-    sql += ' AND ' + phoneProven +
-      ' AND u.email_verified_at IS NOT NULL AND u.created_at <= ?';
-    binds.push(now - 90 * 86_400_000);
+    addFilter('other', ' AND ' + phoneProven +
+      ' AND u.email_verified_at IS NOT NULL AND u.created_at <= ?',
+      now - 90 * 86_400_000);
   } else if (minTrustRaw === 'trusted') {
-    sql += ' AND u.licence_verified_at IS NOT NULL';
+    addFilter('other', ' AND u.licence_verified_at IS NOT NULL');
   }
   if (hasRealPrice === true) {
-    sql += " AND l.price_minor > 0 AND l.price_type IN ('fixed', 'negotiable')";
+    addFilter('other',
+      " AND l.price_minor > 0 AND l.price_type IN ('fixed', 'negotiable')");
   }
   if (photoOnly === true) {
-    sql += ' AND EXISTS (SELECT 1 FROM media_assets ma' +
+    addFilter('other',
+      ' AND EXISTS (SELECT 1 FROM media_assets ma' +
       ' WHERE ma.listing_id = l.id AND ma.country_code = ?' +
       " AND ma.kind = 'image' AND ma.status = 'ready'" +
-      ' AND ma.deleted_at IS NULL)';
-    binds.push(country);
+      ' AND ma.deleted_at IS NULL)',
+      country);
   }
   if (hasVideo === true) {
-    sql += ' AND EXISTS (SELECT 1 FROM media_assets ma' +
+    addFilter('other',
+      ' AND EXISTS (SELECT 1 FROM media_assets ma' +
       ' WHERE ma.listing_id = l.id AND ma.country_code = ?' +
       " AND ma.kind = 'video' AND ma.status = 'ready'" +
-      ' AND ma.deleted_at IS NULL)';
-    binds.push(country);
+      ' AND ma.deleted_at IS NULL)',
+      country);
   }
   if (minRating !== null) {
-    sql += ' AND EXISTS (SELECT 1 FROM deal_ratings sr' +
+    addFilter('other',
+      ' AND EXISTS (SELECT 1 FROM deal_ratings sr' +
       ' WHERE sr.subject_id = l.seller_id AND sr.country_code = ?' +
       " AND sr.status = 'revealed' GROUP BY sr.subject_id" +
-      ' HAVING AVG(sr.stars) >= ?)';
-    binds.push(country, minRating);
+      ' HAVING AVG(sr.stars) >= ?)',
+      country, minRating);
   }
   if (sellerTypeRaw !== '') {
     // Full sellerTypeBasis mirror (listings.mjs, the detail-page
@@ -1350,23 +1439,22 @@ async function browseListings(
       ' WHERE lv.seller_id = l.seller_id AND lv.country_code = ?' +
       " AND lv.status = 'active' AND lv.deleted_at IS NULL" +
       ' AND (lv.expires_at IS NULL OR lv.expires_at > ?)) >= 10)';
-    sql += sellerTypeRaw === 'trader'
-      ? ` AND ${traderExpr}` : ` AND NOT ${traderExpr}`;
-    binds.push(country, country, now);
+    addFilter('other', sellerTypeRaw === 'trader'
+      ? ` AND ${traderExpr}` : ` AND NOT ${traderExpr}`,
+      country, country, now);
   }
   for (const f of cfFilters) {
     const expr = `json_extract(l.attrs_json, '$.${f.key}')`;
     if (f.values) {
-      sql += ` AND CAST(${expr} AS TEXT) IN (${f.values.map(() => '?').join(',')})`;
-      binds.push(...f.values);
+      addFilter('other',
+        ` AND CAST(${expr} AS TEXT) IN (${f.values.map(() => '?').join(',')})`,
+        ...f.values);
     }
     if (f.min !== undefined) {
-      sql += ` AND CAST(${expr} AS REAL) >= ?`;
-      binds.push(f.min);
+      addFilter('other', ` AND CAST(${expr} AS REAL) >= ?`, f.min);
     }
     if (f.max !== undefined) {
-      sql += ` AND CAST(${expr} AS REAL) <= ?`;
-      binds.push(f.max);
+      addFilter('other', ` AND CAST(${expr} AS REAL) <= ?`, f.max);
     }
   }
   if (cursor !== null) {
@@ -1637,6 +1725,112 @@ async function browseListings(
   // attrs object, full description and non-cover image URLs.
   const viewItems = url.searchParams.get('view') === 'card'
     ? items.map((item) => slimCardListing(item)) : items;
+  // Facet counts (opt-in, first page only): exactly four bounded
+  // aggregate queries replaying the recorded filter segments, each
+  // excluding only its own dimension. Category/city group on the
+  // indexed public category/city columns; the FTS match (final,
+  // post fuzzy/relaxed correction) fences text searches. A failure
+  // or an over-wide bind list yields facets:null (honest unknown),
+  // never fabricated zeros and never a failed browse.
+  let facets: Record<string, unknown> | null = null;
+  if (facetsWanted === true && cursor === null && skip === 0 && !fastest) {
+    try {
+      const fromBase = fts === null
+        ? 'FROM listings l JOIN users u ON u.id = l.seller_id '
+        : 'FROM listings_fts JOIN listings l ' +
+          'ON l.id = listings_fts.listing_id ' +
+          'JOIN users u ON u.id = l.seller_id ';
+      const whereBase = PUBLIC_PREDICATE + (fts === null ? ''
+        : ' AND listings_fts.country_code = ? AND listings_fts MATCH ?');
+      const baseBinds: unknown[] = fts === null
+        ? [country, now] : [country, now, country, fts];
+      const facetQuery = (
+        select: string, join: string, exclude: string, tail: string,
+      ): { sql: string; binds: unknown[] } => {
+        const parts = facetParts.filter((part) => part.name !== exclude);
+        return {
+          sql: `SELECT ${select} ${fromBase}${join}WHERE ${whereBase}` +
+            parts.map((part) => part.text).join('') + tail,
+          binds: [...baseBinds, ...parts.flatMap((part) => part.binds)],
+        };
+      };
+      const queries = [
+        facetQuery(
+          'l.category_id AS id, c.slug AS slug, c.name_ar AS name_ar, ' +
+          'c.name_en AS name_en, c.parent_id AS parent_id, COUNT(*) AS n',
+          'JOIN categories c ON c.id = l.category_id ' +
+          'AND c.country_code = l.country_code ',
+          'category',
+          ' GROUP BY l.category_id ORDER BY n DESC, c.slug ASC LIMIT 24'),
+        facetQuery(
+          'l.city_id AS id, loc.slug AS slug, loc.name_ar AS name_ar, ' +
+          'loc.name_en AS name_en, COUNT(*) AS n',
+          'JOIN locations loc ON loc.id = l.city_id ' +
+          'AND loc.country_code = l.country_code ',
+          'location',
+          ' GROUP BY l.city_id ORDER BY n DESC, loc.slug ASC LIMIT 24'),
+        facetQuery(
+          'l.condition AS value, COUNT(*) AS n', '', 'condition',
+          " AND l.condition IN ('new', 'used', 'refurbished')" +
+          ' GROUP BY l.condition ORDER BY n DESC LIMIT 3'),
+        facetQuery(
+          'COUNT(*) AS total, ' +
+          'SUM(CASE WHEN l.price_minor > 0 THEN 1 ELSE 0 END) AS priced, ' +
+          'MIN(CASE WHEN l.price_minor > 0 THEN l.price_minor END) ' +
+          'AS min_minor, ' +
+          'MAX(CASE WHEN l.price_minor > 0 THEN l.price_minor END) ' +
+          'AS max_minor',
+          '', 'price', ''),
+      ];
+      // D1 caps bound parameters at 100; a filter flood that wide
+      // keeps its browse page and honestly gets no facets.
+      if (queries.every((query) => query.binds.length <= 96)) {
+        const results = await Promise.all(queries.map((query) =>
+          db.prepare(query.sql).bind(...query.binds)
+            .all<Record<string, unknown>>()));
+        const countOf = (v: unknown): number =>
+          typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0;
+        const nameOf = (v: unknown): string =>
+          typeof v === 'string' ? v.slice(0, 120) : '';
+        const slugOf = (v: unknown): string =>
+          typeof v === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(v)
+            ? v : '';
+        const named = (rows: unknown) =>
+          safeRows<Record<string, unknown>>(
+            (rows as { results?: unknown })?.results)
+            .filter((row) => cleanId(row.id) !== null &&
+              slugOf(row.slug) !== '' && countOf(row.n) > 0)
+            .slice(0, 24)
+            .map((row) => ({
+              id: row.id, slug: slugOf(row.slug),
+              name_ar: nameOf(row.name_ar), name_en: nameOf(row.name_en),
+              ...(cleanId(row.parent_id) !== null
+                ? { parent_id: row.parent_id } : {}),
+              count: countOf(row.n),
+            }));
+        const priceRow = safeRows<Record<string, unknown>>(
+          (results[3] as { results?: unknown })?.results)[0] ?? {};
+        const minorOf = (v: unknown): number | null =>
+          typeof v === 'number' && Number.isSafeInteger(v) && v > 0
+            ? v : null;
+        facets = {
+          categories: named(results[0]),
+          cities: named(results[1]),
+          conditions: safeRows<Record<string, unknown>>(
+            (results[2] as { results?: unknown })?.results)
+            .filter((row) => ['new', 'used', 'refurbished']
+              .includes(row.value as string) && countOf(row.n) > 0)
+            .map((row) => ({ value: row.value, count: countOf(row.n) })),
+          price: {
+            total: countOf(priceRow.total),
+            priced: countOf(priceRow.priced),
+            min_minor: minorOf(priceRow.min_minor),
+            max_minor: minorOf(priceRow.max_minor),
+          },
+        };
+      }
+    } catch { facets = null; }
+  }
   return json(
     {
       items: viewItems,
@@ -1658,6 +1852,7 @@ async function browseListings(
       sort,
       ...pagingFields,
       source: 'd1',
+      ...(facetsWanted === true ? { facets } : {}),
     },
     200,
     hideForViewer !== null
@@ -1725,11 +1920,15 @@ async function listingDetail(
   let preview = false;
   if (!publiclyVisible) {
     const actor = await optionalActor(request, env);
+    // Staff preview is own-country only (same fence as the
+    // price-history preview): a foreign moderator/admin gets the
+    // same 404 as any guest for a non-public listing.
     const canPreview =
       actor !== null &&
       (actor.user.id === row.seller_id ||
-        actor.user.role === 'moderator' ||
-        actor.user.role === 'admin');
+        (actor.user.country_code === country &&
+          (actor.user.role === 'moderator' ||
+            actor.user.role === 'admin')));
     if (!canPreview) return listingNotFound();
     preview = true;
   }

@@ -58,7 +58,7 @@ interface UserRow {
   id: string; country_code: string; role: string; status: string;
   deleted_at: number | null;
 }
-interface Actor { user: UserRow; db: D1Database }
+interface Actor { user: UserRow; db: D1Database; adminMfaBlocked?: boolean }
 type MediaRow = MediaRowLike & {
   thumb_mime_type: string | null;
   intent_fingerprint: string | null;
@@ -296,10 +296,12 @@ function resolvePublicCountry(
   if ('error' in explicit) return explicit;
   if (explicit.country !== null) return { country: explicit.country };
   const cf = (request as unknown as { cf?: { country?: unknown } }).cf;
-  if (cf?.country !== undefined && cf.country !== null) {
-    if (!isExactCountry(cf.country)) return { error: countryError(cf.country) };
-    return { country: cf.country };
-  }
+  // IP detection is a hint, not an explicit choice: an unsupported
+  // detected country (guest browsing from outside the seven markets)
+  // falls through to the declared default, exactly like canonical
+  // resolveCountry -- only an EXPLICIT unsupported country is a 400.
+  const detected = cf?.country;
+  if (isExactCountry(detected)) return { country: detected };
   const fallback = env.DEFAULT_COUNTRY;
   if (fallback === undefined) return { country: 'EG' };
   if (!isExactCountry(fallback)) return { error: countryError(fallback) };
@@ -359,8 +361,8 @@ async function requireActor(
   if (user.status !== 'active') {
     return { error: errorJson(403, 'account_not_active', 'account_not_active') };
   }
-  applyAdminMfaDowngrade(env, auth, user);
-  return { user, db };
+  const adminMfaBlocked = applyAdminMfaDowngrade(env, auth, user);
+  return { user, db, adminMfaBlocked };
 }
 const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);
 
@@ -1076,6 +1078,9 @@ async function requireAdminCountry(
 ): Promise<{ actor: Actor; country: string; db: D1Database } | { error: Response }> {
   const actor = await requireActor(request, env, 'personal', url.pathname);
   if (!isActor(actor)) return actor;
+  if (actor.adminMfaBlocked) {
+    return { error: errorJson(403, 'admin_mfa_required', 'admin_mfa_required') };
+  }
   if (actor.user.role !== 'admin') {
     return { error: errorJson(403, 'admin_required', 'admin_required') };
   }
@@ -1088,8 +1093,11 @@ async function requireAdminCountry(
     return { error: errorJson(400, 'country_conflict', 'country_conflict',
       { countries: [explicit.country, named.country] }) };
   }
-  const country = explicit.country ?? named.country;
-  if (country === null) return { error: errorJson(400, 'country_required', 'country_required') };
+  // Ops is an own-country panel: no named country means the admin's
+  // OWN country (never all countries, never a hard failure). An
+  // explicitly named country is the admin cross-country path.
+  const country = explicit.country ?? named.country ??
+    actor.user.country_code;
   const db = dbFor(env, country);
   if (!db) return { error: dbNotConfigured() };
   return { actor, country, db };
@@ -1187,6 +1195,22 @@ async function cleanupScan(request: Request, env: Env, url: URL): Promise<Respon
     country_code: gate.country, dry_run: true, truncated: result.truncated,
     expired_intent_ids: result.plan.expired_intent_ids,
     orphan_keys: result.plan.orphan_keys,
+    // Panel shape (OpsPanels MediaCleanupPanel): selectable orphan
+    // rows with sizes; public_id IS the R2 key the delete selection
+    // is intersected against the recomputed plan.
+    scanned: result.sizeByKey.size,
+    orphans_count: result.plan.orphan_keys.length,
+    orphans: result.plan.orphan_keys.map((key: string) => {
+      const parsed = parseMediaKey(key, gate.country);
+      const ext = parsed ? parsed.ext : '';
+      return {
+        public_id: key,
+        resource_type: ['mp4', 'webm', 'mov'].includes(ext)
+          ? 'video' : ['jpg', 'png', 'webp'].includes(ext)
+            ? 'image' : 'raw',
+        bytes: result.sizeByKey.get(key) ?? 0,
+      };
+    }),
   });
 }
 
@@ -1198,7 +1222,32 @@ async function cleanupDelete(request: Request, env: Env, url: URL): Promise<Resp
   const result = await cleanupPlan(env, gate.db, gate.country, MEDIA_CAPS.cleanupBatchMax);
   if (!result) return mediaNotConfigured(['MEDIA_binding']);
   const { bucket, plan, expiredRows, sizeByKey } = result;
-  if (body.confirm !== true) {
+  const confirmed = body.confirm === true || body.confirm === 'DELETE_MEDIA';
+  // Selection (panel checkboxes): when items/orphan_keys are named,
+  // ONLY the intersection with the recomputed plan may be deleted —
+  // never the whole plan, never expired intents the admin did not
+  // select, never a foreign-country key (it cannot be in the plan).
+  const rawSelection = body.orphan_keys !== undefined
+    ? body.orphan_keys : body.items;
+  let selected: string[] | null = null;
+  if (rawSelection !== undefined) {
+    if (!Array.isArray(rawSelection) || rawSelection.length > 500) {
+      return errorJson(400, 'selection_invalid', 'selection_invalid');
+    }
+    selected = [];
+    for (const entry of rawSelection) {
+      const key = typeof entry === 'string' ? entry
+        : isPlain(entry) && typeof entry.public_id === 'string'
+          ? entry.public_id
+          : isPlain(entry) && typeof entry.key === 'string'
+            ? entry.key : null;
+      if (key === null || key.length > 512) {
+        return errorJson(400, 'selection_invalid', 'selection_invalid');
+      }
+      if (!selected.includes(key)) selected.push(key);
+    }
+  }
+  if (!confirmed) {
     // No confirm flag = dry run. Deleting bytes is never the default.
     await logCleanup(gate.db, gate.country, gate.actor.user.id, 'delete', true,
       plan.expired_intent_ids.length, plan.orphan_keys.length, 0, 0);
@@ -1207,27 +1256,38 @@ async function cleanupDelete(request: Request, env: Env, url: URL): Promise<Resp
       expired_intent_ids: plan.expired_intent_ids, orphan_keys: plan.orphan_keys,
     });
   }
-  const keys = new Set<string>(plan.orphan_keys);
-  let freed = plan.orphan_keys.reduce((sum, k) => sum + (sizeByKey.get(k) ?? 0), 0);
-  for (const row of expiredRows) {
+  const planOrphans = new Set<string>(plan.orphan_keys);
+  const chosenOrphans = selected === null
+    ? plan.orphan_keys
+    : selected.filter((k) => planOrphans.has(k));
+  const chosenExpired = selected === null ? expiredRows : [];
+  const keys = new Set<string>(chosenOrphans);
+  let freed = chosenOrphans.reduce(
+    (sum, k) => sum + (sizeByKey.get(k) ?? 0), 0);
+  for (const row of chosenExpired) {
     keys.add(row.r2_key);
     if (row.thumb_r2_key) keys.add(row.thumb_r2_key);
     freed += freedBytes(row);
   }
   const keyList = [...keys];
   if (keyList.length) await bucket.delete(keyList);
-  for (const row of expiredRows) {
+  for (const row of chosenExpired) {
     expectChanges(await gate.db.prepare(
       "UPDATE media_assets SET status = 'failed' WHERE id = ? AND country_code = ? AND status = 'uploading'",
     ).bind(row.id, gate.country).run(), 1);
   }
   await logCleanup(gate.db, gate.country, gate.actor.user.id, 'delete', false,
-    plan.expired_intent_ids.length, plan.orphan_keys.length, keyList.length, freed);
+    chosenExpired.length, chosenOrphans.length, keyList.length, freed);
   return jsonNoStore({
     country_code: gate.country, dry_run: false,
-    expired_intents: plan.expired_intent_ids.length,
-    orphan_keys: plan.orphan_keys.length,
+    expired_intents: chosenExpired.length,
+    orphan_keys: chosenOrphans.length,
+    deleted: keyList.length,
     deleted_objects: keyList.length, freed_bytes: freed,
+    ...(selected === null ? {} : {
+      selected: selected.length,
+      skipped_not_in_plan: selected.length - chosenOrphans.length,
+    }),
   });
 }
 

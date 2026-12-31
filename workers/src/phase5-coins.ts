@@ -1096,6 +1096,127 @@ async function riskSignals(
 }
 
 /**
+ * Crash-leftover reconciliation, run before the pending scan:
+ * (a) pending event whose ledger credit already landed (partial
+ *     write / older code) flips to qualified with the credit's own
+ *     timestamp, even if the invitee was banned since -- otherwise
+ *     clawback (which requires status='qualified') could never see
+ *     it and the event stayed stuck pending forever;
+ * (b) qualified event with NO ledger credit (status flip landed,
+ *     credit did not) is credited exactly once under the same
+ *     idempotency key + coin/lifetime caps, provided the referrer
+ *     is still an active account in this country. The qualified-
+ *     count cap is not re-applied: the event already counted when
+ *     it qualified. A capped recovery simply retries next pass.
+ * Returns how many events were reconciled.
+ */
+async function reconcileReferralCrashLeftovers(
+  db: D1Database, country: string, cfg: CoinsConfig, now: number,
+): Promise<number> {
+  let reconciled = 0;
+  try {
+    const flipped = await db.prepare(
+      "UPDATE referral_events SET status = 'qualified', " +
+      'qualified_at = COALESCE(qualified_at, (SELECT c.created_at ' +
+      'FROM coins_ledger c WHERE c.idempotency_key = ' +
+      "'referral:' || referral_events.id || ':referrer')) " +
+      "WHERE country_code = ? AND status = 'pending' AND EXISTS (" +
+      'SELECT 1 FROM coins_ledger c WHERE c.idempotency_key = ' +
+      "'referral:' || referral_events.id || ':referrer')",
+    ).bind(country).run();
+    reconciled += changesOf(flipped);
+  } catch { /* pre-0051 schema: nothing to reconcile yet */ }
+  interface Stuck { id: string; referrer_id: string; invitee_id: string }
+  let stuck: Stuck[] = [];
+  const stuckQuery = async (clawbackCol: boolean) => db.prepare(
+    'SELECT e.id, e.referrer_id, e.invitee_id FROM referral_events e ' +
+    'JOIN users ref ON ref.id = e.referrer_id ' +
+    "WHERE e.country_code = ? AND e.status = 'qualified' " +
+    (clawbackCol ? 'AND e.clawed_back_at IS NULL ' : '') +
+    "AND ref.status = 'active' AND ref.deleted_at IS NULL " +
+    'AND ref.country_code = e.country_code ' +
+    'AND NOT EXISTS (SELECT 1 FROM coins_ledger c ' +
+    "WHERE c.idempotency_key = 'referral:' || e.id || ':referrer') " +
+    'ORDER BY e.qualified_at ASC LIMIT 50',
+  ).bind(country).all<Stuck>();
+  try {
+    const out = await stuckQuery(true);
+    if (Array.isArray(out.results)) stuck = out.results;
+  } catch {
+    try {
+      const out = await stuckQuery(false);
+      if (Array.isArray(out.results)) stuck = out.results;
+    } catch { return reconciled; }
+  }
+  const monthStart = Date.UTC(
+    new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1,
+  );
+  const coinCap = Math.min(cfg.referral_monthly_cap, cfg.monthly_earn_cap);
+  for (const event of stuck) {
+    if (!event || typeof event !== 'object' ||
+        safeId(event.id) === null ||
+        safeId(event.referrer_id) === null ||
+        safeId(event.invitee_id) === null ||
+        event.referrer_id === event.invitee_id) {
+      continue;
+    }
+    try {
+      const key = `referral:${event.id}:referrer`;
+      const ledgerId = newId();
+      const expiresAt = now + cfg.coins_expiry_days * DAY_MS;
+      const batch = await db.batch([
+        db.prepare(
+          'INSERT INTO coins_ledger (id, user_id, country_code, delta, ' +
+          'balance_after, reason, ref_type, ref_id, idempotency_key, ' +
+          'created_at, expires_at, meta_json) ' +
+          'SELECT ?, ?, ?, ?, ' +
+          '(SELECT COALESCE(SUM(delta), 0) FROM coins_ledger ' +
+          `WHERE user_id = ? AND country_code = ? AND ${SPENDABLE_SQL} ` +
+          'AND created_at >= ?) + ?, ' +
+          "'referral', 'referral_event', ?, ?, ?, ?, ? " +
+          'WHERE (SELECT COALESCE(SUM(delta), 0) FROM coins_ledger ' +
+          "WHERE user_id = ? AND country_code = ? AND reason = 'referral' " +
+          'AND delta > 0 AND created_at >= ?) + ? <= ? ' +
+          'AND (? <= 0 OR (SELECT COALESCE(SUM(delta), 0) ' +
+          'FROM coins_ledger WHERE user_id = ? AND country_code = ? ' +
+          "AND reason = 'referral' AND delta > 0 " +
+          'AND created_at >= ?) + ? <= ?) ' +
+          'AND NOT EXISTS (SELECT 1 FROM coins_ledger ' +
+          'WHERE idempotency_key = ?)',
+        ).bind(
+          ledgerId, event.referrer_id, country, cfg.referral_coins,
+          event.referrer_id, country, cfg.epoch_ms, cfg.referral_coins,
+          event.id, key, now, expiresAt,
+          JSON.stringify({ referral_event_id: event.id, recovered: true }),
+          event.referrer_id, country, monthStart,
+          cfg.referral_coins, coinCap,
+          cfg.referral_lifetime_cap,
+          event.referrer_id, country, cfg.epoch_ms,
+          cfg.referral_coins, cfg.referral_lifetime_cap,
+          key,
+        ),
+        auditStmt(db, country, event.referrer_id, 'system',
+          'coins.referral_qualified', 'referral_event', event.id,
+          { referrer_coins: cfg.referral_coins, recovered: true },
+          now, ledgerId),
+        notifyStmt(db, {
+          userId: event.referrer_id, country,
+          kind: 'coins_earned_referral',
+          params: { amount: cfg.referral_coins },
+          deepLink: '/coins',
+          dedupeKey: `coins_earned:${event.id}`,
+          now, gateLedgerId: ledgerId,
+        }),
+      ]);
+      if (batchChanges(batch, 0) > 0) reconciled += 1;
+    } catch {
+      continue; // one bad event retries on a later pass
+    }
+  }
+  return reconciled;
+}
+
+/**
  * Lazily qualify pending referrals in one country (bounded scan).
  * Credit = cfg.referral_coins to the REFERRER only, in one batch
  * gated on the monthly coin cap + qualified-count cap inside the
@@ -1109,6 +1230,8 @@ export async function qualifyReferrals(
   now: number = Date.now(),
 ): Promise<number> {
   if (!cfg.referral_enabled || cfg.referral_coins <= 0) return 0;
+  const reconciled = await reconcileReferralCrashLeftovers(
+    db, country, cfg, now);
   let results: PendingReferral[] = [];
   const runQuery = async (phoneProof: boolean) => db.prepare(
       'SELECT e.id, e.referrer_id, e.invitee_id, e.created_at, ' +
@@ -1157,7 +1280,7 @@ export async function qualifyReferrals(
       const out = await runQuery(false);
       if (Array.isArray(out.results)) results = out.results;
     } catch {
-      return 0; // pre-0051 schema: nothing qualifies until migrated
+      return reconciled; // pre-0051 schema: nothing qualifies until migrated
     }
   }
   const monthStart = Date.UTC(
@@ -1255,7 +1378,7 @@ export async function qualifyReferrals(
       continue; // one bad event retries on a later read
     }
   }
-  return qualified;
+  return qualified + reconciled;
 }
 
 // --- coins/me, ledger, config ----------------------------------------------

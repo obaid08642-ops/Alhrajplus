@@ -722,6 +722,7 @@ export function callView(row: CallRow, viewerId: string): Record<string, unknown
     peer_name: boundedStr(r.peer_name, 200)
       ? stripText(r.peer_name) : null,
     kind: r.kind === 'video' ? 'video' : 'audio',
+    hasVideo: r.kind === 'video',
     state: typeof r.state === 'string' && CALL_STATES.has(r.state)
       ? r.state : 'failed',
     missed: r.state === 'missed' && viewer !== null
@@ -958,11 +959,39 @@ async function sendMessageImpl(
       || existing.client_msg_id !== send.client_msg_id) {
       return err(409, 'client_msg_id_conflict');
     }
+    // Full-content compare: reusing the key with a different media
+    // payload (location coords, voice duration, ...), reply target
+    // or forward source is a conflict, never a silent dedupe to the
+    // first message. Server-derived payload keys (reply_quote /
+    // forwarded_from_name, added at insert) are excluded.
+    const storedPayload = ((): Record<string, unknown> | null => {
+      try {
+        const parsed: unknown = JSON.parse(existing.payload_json);
+        if (!isPlainObj(parsed)) return null;
+        const copy = { ...parsed };
+        delete copy.reply_quote;
+        delete copy.forwarded_from_name;
+        return copy;
+      } catch { return null; }
+    })();
+    const canonical = (v: unknown): string => {
+      if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
+      if (isPlainObj(v)) {
+        return `{${Object.keys(v).sort()
+          .map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`)
+          .join(',')}}`;
+      }
+      return JSON.stringify(v) ?? 'null';
+    };
     const same = existing.conversation_id === ctx.conversationId
       && existing.country_code === ctx.country
       && existing.kind === send.kind
       && existing.body === send.text
-      && existing.media_id === send.media_id;
+      && (existing.media_id ?? null) === send.media_id
+      && (existing.reply_to_id ?? null) === send.reply_to_id
+      && (existing.forwarded_from_id ?? null) === send.forwarded_from_id
+      && storedPayload !== null
+      && canonical(storedPayload) === canonical(send.payload);
     if (!same) return err(409, 'client_msg_id_conflict');
     const dedupeMedia = await chatMediaViews(
       ctx.db, ctx.country, [existing.media_id], ctx.env?.SESSION_SIGNING_KEY, ctx.now);
@@ -1826,7 +1855,8 @@ export async function sweepCall(
       userId: call.callee_id, country: call.country_code,
       kind: 'missed_call', category: 'call',
       params: { call_id: call.id, caller_id: call.caller_id,
-        from_user_id: call.caller_id, kind: call.kind },
+        from_user_id: call.caller_id, hasVideo: call.kind === 'video',
+        kind: call.kind },
       deepLink: `/chat?convo=${call.conversation_id}`,
       dedupeKey: `call:${call.id}:missed`, now,
     });
@@ -2024,9 +2054,22 @@ async function respondCallImpl(
   const endedAt = ['rejected', 'cancelled', 'ended', 'failed'].includes(next)
     ? ctx.now : call.ended_at;
   try {
-    await ctx.db.prepare(
-      'UPDATE calls SET state = ?, answered_at = ?, ended_at = ?, end_reason = ? WHERE id = ?',
-    ).bind(next, answeredAt, endedAt, action, callId).run();
+    // State-guarded transition: a terminal state (cancelled/ended/…)
+    // landing between the load above and this update must win -- an
+    // ended session can never be answered back to accepted.
+    const res = await ctx.db.prepare(
+      'UPDATE calls SET state = ?, answered_at = ?, ended_at = ?, '
+      + 'end_reason = ? WHERE id = ? AND state = ?',
+    ).bind(next, answeredAt, endedAt, action, callId, call.state).run();
+    const changes = (res as { meta?: { changes?: unknown } })?.meta?.changes;
+    if (changes === 0) {
+      const nowRow = await ctx.db.prepare(
+        'SELECT * FROM calls WHERE id = ?',
+      ).bind(callId).first<CallRow>();
+      const state = nowRow && callOk(nowRow) && nowRow.id === callId
+        ? nowRow.state : call.state;
+      return err(409, 'call_state_conflict', { state, action });
+    }
   } catch (e) {
     if (next === 'accepted') {
       const raced = await activeCallForUsers(ctx, [ctx.actorId], call.id)
@@ -2111,18 +2154,26 @@ async function signalCallImpl(
   }
   const seq = call.last_signal_seq + 1;
   const id = crypto.randomUUID();
-  await ctx.db.batch([
+  const batch = await ctx.db.batch([
     ctx.db.prepare(
       'INSERT INTO call_signals (id, call_id, country_code, from_user_id, ' +
       'client_signal_id, seq, type, payload_json, created_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (' +
+      "SELECT 1 FROM calls WHERE id = ? AND state IN ('ringing', 'accepted'))",
     ).bind(
       id, callId, ctx.country, ctx.actorId, signal.client_signal_id, seq,
-      signal.type, JSON.stringify(signal.payload), ctx.now,
+      signal.type, JSON.stringify(signal.payload), ctx.now, callId,
     ),
-    ctx.db.prepare('UPDATE calls SET last_signal_seq = ? WHERE id = ?')
-      .bind(seq, callId),
+    ctx.db.prepare(
+      'UPDATE calls SET last_signal_seq = ? WHERE id = ? '
+      + "AND state IN ('ringing', 'accepted')",
+    ).bind(seq, callId),
   ]);
+  const sigChanges = (batch as { meta?: { changes?: unknown } }[])?.[0]
+    ?.meta?.changes;
+  if (sigChanges === 0) {
+    return err(409, 'call_not_active', { state: call.state });
+  }
   const otherId = call.caller_id === ctx.actorId ? call.callee_id : call.caller_id;
   return ok({ signal_id: id, seq, deduped: false }, [{
     to: otherId,

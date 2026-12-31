@@ -49,7 +49,7 @@ import {
   type EngineEvent,
   type EngineResult,
 } from './chat-engine.ts';
-import { pushChatMessage, pushIncomingCall } from './phase6-notifications.ts';
+import { pushChatMessage, pushIncomingCall, pushCallCancelled } from './phase6-notifications.ts';
 import { DO_QUEUE_MAX_PENDING, WS_MESSAGE_MAX_BYTES } from './scale-guard.mjs';
 
 interface SocketEntry { socket: WebSocket; userId: string }
@@ -811,7 +811,31 @@ export class ChatDO extends SerializedRoom {
           || !actions.includes(body.action)) {
           return badOp('call_respond_invalid');
         }
-        return respondCall(ctx, callId, body.action);
+        const result = await respondCall(ctx, callId, body.action);
+        // Ringing call cancelled/rejected: push call_cancelled so
+        // the peer's native ringing UI dismisses even with the app
+        // closed (WS call_state only reaches open sockets). A 200
+        // here is the actual transition; conflicts are 409.
+        try {
+          const call = result?.body?.call as
+            { id?: unknown; state?: unknown; kind?: unknown;
+              caller_id?: unknown; callee_id?: unknown } | undefined;
+          if (result?.status === 200 && call
+            && (call.state === 'cancelled' || call.state === 'rejected')) {
+            const toUserId = cleanId(call.caller_id) === ctx.actorId
+              ? cleanId(call.callee_id) : cleanId(call.caller_id);
+            if (toUserId) {
+              await pushCallCancelled(this.env, ctx.db, {
+                callId, conversationId: ctx.conversationId,
+                fromUserId: ctx.actorId, toUserId,
+                country: ctx.country,
+                kind: call.kind === 'video' ? 'video' : 'audio',
+                state: call.state,
+              });
+            }
+          }
+        } catch { /* cancel push is best-effort; WS event already sent */ }
+        return result;
       }
       case 'call_signal': {
         const callId = cleanId(body.call_id);
