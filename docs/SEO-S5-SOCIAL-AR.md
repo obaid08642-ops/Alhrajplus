@@ -22,14 +22,16 @@ intentFilters في `mobile/app.json` تشير حاليًا إلى نطاقات �
 ### خريطة المسارات ويب ↔ تطبيق
 
 المصدر الواحد: `DEEP_LINK_ROUTES` في `backend/seo_s5.py`، وتعكسها
-مكونات AASA وإعداد `linking` في `mobile/App.js`:
+مكونات AASA و`parseDeepLink` في `mobile/src/deepLink.js` وإعداد
+`linking` في `mobile/App.js` (أسماء CityCategory/CitySearch أُلغيت
+في دمج الرحلات 2026-12-31):
 
 | ويب | شاشة التطبيق |
 |---|---|
 | `/listing/:id` | ListingDetail |
 | `/category/:categoryKey` | CategoryListings |
-| `/city/:slug/:categoryKey` | CityCategory (قائمة الفئة، slug محفوظ) |
-| `/city/:slug` | CitySearch (بحث مُصفّى بالمدينة) |
+| `/city/:slug/:categoryKey` | CategoryListings (قائمة الفئة، slug محفوظ) |
+| `/city/:slug` | Search (بحث مُصفّى بالمدينة) |
 | `/seller/:sellerId` | SellerProfile |
 | `/company/:employerId` | Company |
 | `/deals`، `/auctions`، `/reels` | Deals / Auctions / ReelsTab |

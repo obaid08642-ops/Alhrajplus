@@ -212,7 +212,7 @@ export default function PublicReplies({ listing }) {
             className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
             <div className="flex items-center justify-between mb-4">
                 <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2">
-                    <Icon name="help" className="w-4 h-4 text-[var(--accent)]" /> {tr("أسئلة وأجوبة")}
+                    <Icon name="help" className="w-4 h-4 text-[var(--accent-text)]" /> {tr("أسئلة وأجوبة")}
                 </h2>
                 <span className="text-xs text-[var(--text-muted)] font-latin">{total}</span>
             </div>
