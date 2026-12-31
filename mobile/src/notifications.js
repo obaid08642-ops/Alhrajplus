@@ -6,7 +6,10 @@ import Constants from "expo-constants";
 import api from "./api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { colors } from "./theme";
-import { showIncomingNativeCall } from "./calls/nativeCallSystem";
+import {
+    showIncomingNativeCall, endNativeCall, subscribeNativeCallEvents,
+} from "./calls/nativeCallSystem";
+import { OWN_HOSTS } from "./siteConfig";
 
 const PUSH_TOKEN_KEY = "hp_expo_push_token";
 
@@ -105,6 +108,33 @@ function notificationUrlFromData(raw) {
     }
     return "";
 }
+// Incoming-call push fields: backend sends convo_id + conversation_id
+// twins; older/voip payloads may carry only one. Video arrives as
+// call_kind/kind="video" or a boolean hasVideo/video flag.
+function callHasVideo(data) {
+    return payloadField(data, "hasVideo") === true
+        || payloadField(data, "video") === true
+        || payloadField(data, "call_kind") === "video"
+        || payloadField(data, "kind") === "video";
+}
+function callConvoId(data) {
+    return scalarText(payloadField(data, "convo_id")
+        || payloadField(data, "conversation_id"), 256);
+}
+const CALL_CANCEL_TYPES = new Set([
+    "call_cancelled", "call_canceled", "call_cancel",
+    "incoming_call_cancelled", "incoming_call_canceled",
+    "call_ended", "missed_call",
+]);
+function isCallCancel(data) {
+    const type = scalarText(payloadField(data, "type"), 64);
+    if (CALL_CANCEL_TYPES.has(type)) return true;
+    const state = scalarText(payloadField(data, "state")
+        || payloadField(data, "status"), 64);
+    return type === "incoming_call"
+        && ["cancelled", "canceled", "ended", "missed", "rejected"]
+            .includes(state);
+}
 function safeNavigate(url, screen, params) {
     const navigate = navNavigate();
     if (!navigate) { _pendingNotificationUrl = url; return false; }
@@ -126,8 +156,20 @@ export function routeFromUrl(rawUrl) {
     let url = rawUrl.trim().replace(UNSAFE_CHARS, "").replace(/\\/g, "/");
     // Backend normally sends a relative path; tolerate absolute frontend URLs too.
     try {
-        if (/^https?:\/\//i.test(url) || url.startsWith("//")) {
+        if (/^(?:shaary|harajplus):\/\//i.test(url)) {
+            // Own custom scheme (incl. legacy alias): the first
+            // segment rides in the host slot (shaary://chat/{id}).
+            const parsed = new URL(url);
+            const host = parsed.hostname.toLowerCase();
+            if (!host) return false;
+            url = `/${host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+        } else if (/^https?:\/\//i.test(url) || url.startsWith("//")) {
             const parsed = new URL(url.startsWith("//") ? `https:${url}` : url);
+            // A push payload naming a foreign host must never route
+            // as if it were ours (phishing-shaped deep links).
+            if (!OWN_HOSTS.includes(parsed.hostname.toLowerCase())) {
+                return false;
+            }
             url = parsed.pathname + parsed.search + parsed.hash;
         } else if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(url)) {
             return false; // foreign scheme in a push payload: never route it
@@ -171,7 +213,8 @@ export function routeFromUrl(rawUrl) {
         const params = new URLSearchParams(m[2] || "");
         const callId = cleanId(params.get("call_id"));
         if (!convo) return false;
-        safeNavigate(url, "Chat", { convo, ...(callId ? { call_id: callId } : {}), fromNotification: true });
+        const video = params.get("video") === "1";
+        safeNavigate(url, "Chat", { convo, ...(callId ? { call_id: callId } : {}), ...(video ? { video: true } : {}), fromNotification: true });
         return true;
     }
     // Legacy seller-demand CTA /sell?... -> the real Post screen.
@@ -187,7 +230,9 @@ export function routeFromUrl(rawUrl) {
         const listing = cleanId(params.get("listing"));
         const callId = cleanId(params.get("call_id"));
         const callerName = cleanText(params.get("caller_name") || "", 128).trim();
-        safeNavigate(url, "Chat", { ...(to ? { to } : {}), ...(convo ? { convo } : {}), ...(listing ? { listing_id: listing } : {}), ...(callId ? { call_id: callId } : {}), ...(callerName ? { caller_name: callerName } : {}), fromNotification: true });
+        const video = params.get("video") === "1" || params.get("hasVideo") === "1";
+        const autoAccept = params.get("auto_accept") === "1";
+        safeNavigate(url, "Chat", { ...(to ? { to } : {}), ...(convo ? { convo } : {}), ...(listing ? { listing_id: listing } : {}), ...(callId ? { call_id: callId } : {}), ...(callerName ? { caller_name: callerName } : {}), ...(video ? { video: true } : {}), ...(autoAccept && callId ? { auto_accept: true } : {}), fromNotification: true });
         return true;
     }
     if (url === "/notifications" || url.startsWith("/notifications?")) {
@@ -202,6 +247,20 @@ export function routeFromUrl(rawUrl) {
     if (url === "/reels" || url.startsWith("/reels?") || url === "/stories" || url.startsWith("/stories?")) {
         safeNavigate(url, "Main", { screen: "ReelsTab" });
         return;
+    }
+    // Deal-receipt QR link shaary://deal-receipt/{id}?code={code}:
+    // land on the deal-tools tab with receipt + code prefilled so
+    // the counterparty only confirms (never auto-confirms).
+    m = url.match(/^\/deal-receipt\/([^/?#]+)(?:\?([^#]+))?$/);
+    if (m) {
+        const receiptId = cleanId(m[1]);
+        if (!receiptId) return false;
+        const code = cleanId(new URLSearchParams(m[2] || "").get("code"));
+        safeNavigate(url, "Adjacent", {
+            tab: "dealtools", dealReceiptId: receiptId,
+            ...(code ? { dealReceiptCode: code } : {}),
+        });
+        return true;
     }
     // Auctions, map, offers, and today's deals.
     const topLevelRoutes = [
@@ -272,7 +331,7 @@ export function routeFromUrl(rawUrl) {
         ["/watchlist", "Watchlist"], ["/hidden-listings", "HiddenListings"],
         ["/verify-seller", "VerifySeller"], ["/buy-requests", "BuyRequests"],
         ["/seller-tools", "SellerTools"], ["/viewings", "Viewings"],
-        ["/trust-transparency", "TrustTransparency"],
+        ["/trust-transparency", "Trust", { tab: "transparency" }],
     ];
     if (url === "/buy-requests" || url.startsWith("/buy-requests?")) {
         const params = new URLSearchParams(url.split("?")[1] || "");
@@ -318,14 +377,27 @@ function handleNotificationResponse(response) {
         const data = safeField(safeField(request, "content"), "data") || {};
         const identifier = scalarText(safeField(request, "identifier"), 256);
         let target = "";
-        if (payloadField(data, "type") === "incoming_call") {
+        if (isCallCancel(data)) {
+            // Caller hung up / call already ended: kill any native
+            // ringing UI and open the thread (or call history)
+            // WITHOUT a call_id, so no dead call is re-rung.
+            const cancelId = scalarText(payloadField(data, "call_id"), 256);
+            if (cancelId && !/\s/.test(cancelId)) {
+                try { endNativeCall(cancelId, "remote"); } catch (_) {}
+            }
+            const convo = callConvoId(data);
+            target = convo && !/\s/.test(convo)
+                ? `/chat?${new URLSearchParams({ convo }).toString()}`
+                : "/calls";
+        } else if (payloadField(data, "type") === "incoming_call") {
             const callId = scalarText(payloadField(data, "call_id"), 256);
             if (callId && !/\s/.test(callId)) {
                 const query = new URLSearchParams({
                     to: scalarText(payloadField(data, "caller_id"), 256),
-                    convo: scalarText(payloadField(data, "convo_id") || payloadField(data, "conversation_id"), 256),
+                    convo: callConvoId(data),
                     call_id: callId,
                     caller_name: cleanText(scalarText(payloadField(data, "caller_name"), 128), 128),
+                    ...(callHasVideo(data) ? { video: "1" } : {}),
                 });
                 target = `/chat?${query.toString()}`;
             }
@@ -346,9 +418,75 @@ function handleNotificationResponse(response) {
         routeFromUrl(target);
     } catch (_) { /* a malformed push must never crash the listener */ }
 }
+// Global CallKit/ConnectionService answer/end handling. The chat
+// screen only subscribes while its thread is mounted, so answering
+// from the system UI with the app on any other screen (or cold)
+// used to do nothing. Answer navigates to Chat with the knownCalls
+// payload (+auto_accept so the recovered ringing call is accepted
+// server-side, not re-rung); end rejects a still-ringing incoming
+// call on the server. Answered/connected/outgoing calls are left
+// to the chat screen's hangup path — a global reject there could
+// kill a live call.
+const _globalEndHandled = new Map();
+function inChatSurface() {
+    try {
+        const route = _navigationRef?.getCurrentRoute?.();
+        return route?.name === "Chat" || route?.name === "ChatTab";
+    } catch (_) { return false; }
+}
+function attachGlobalNativeCallHandler() {
+    try {
+        subscribeNativeCallEvents((event) => {
+            try {
+                const callId = scalarText(event?.callId, 256);
+                if (!callId || /\s/.test(callId)) return;
+                const call = event?.call && typeof event.call === "object"
+                    ? event.call : {};
+                const payload = call.payload && typeof call.payload === "object"
+                    ? call.payload : {};
+                if (event.type === "answer") {
+                    const query = new URLSearchParams({
+                        to: scalarText(payload.to, 256),
+                        convo: scalarText(payload.convo_id
+                            || payload.conversation_id, 256),
+                        call_id: callId,
+                        caller_name: cleanText(scalarText(
+                            payload.caller_name || call.callerName, 128), 128),
+                        ...(call.hasVideo === true || payload.hasVideo === true
+                            ? { video: "1" } : {}),
+                        // Already inside a chat surface: its own
+                        // subscriber accepts; auto_accept here would
+                        // double-post accept from a second instance.
+                        ...(inChatSurface() ? {} : { auto_accept: "1" }),
+                    });
+                    routeFromUrl(`/chat?${query.toString()}`);
+                } else if (event.type === "end") {
+                    if (call.direction !== "incoming"
+                        || call.answered === true
+                        || call.connected === true) return;
+                    const now = Date.now();
+                    if (now - (_globalEndHandled.get(callId) || 0) < 30000) return;
+                    _globalEndHandled.set(callId, now);
+                    if (_globalEndHandled.size > 20) {
+                        _globalEndHandled.delete(
+                            _globalEndHandled.keys().next().value);
+                    }
+                    // Best-effort: signed-out/expired sessions and
+                    // already-terminal calls fail server-side and
+                    // are swallowed; the caller still sees the
+                    // call end via the ringing timeout sweep.
+                    Promise.resolve(api.post(
+                        `/voice/calls/${encodeURIComponent(callId)}/respond`,
+                        { action: "reject" })).catch(() => {});
+                }
+            } catch (_) { /* native event must never crash JS */ }
+        });
+    } catch (_) { /* web/no native module: in-app UI only */ }
+}
 let _listenersAttached = false;
 function attachListenersOnce() {
     if (_listenersAttached) return;
+    attachGlobalNativeCallHandler();
     // Tap on a foreground/background notification
     Notifications.addNotificationResponseReceivedListener(handleNotificationResponse);
     // Fired the moment a notification arrives — let UI badges refresh live.
@@ -361,20 +499,32 @@ function attachListenersOnce() {
         try {
             const data = safeField(safeField(safeField(notif, "request"),
                 "content"), "data") || {};
-            if (payloadField(data, "type") === "incoming_call") {
+            if (isCallCancel(data)) {
+                // Remote cancel while CallKit/ConnectionService is
+                // ringing: dismiss the native UI, never leave a
+                // ghost call ringing after the caller hung up.
+                const cancelId = scalarText(payloadField(data, "call_id"), 256);
+                if (cancelId && !/\s/.test(cancelId)) {
+                    endNativeCall(cancelId, "remote");
+                }
+            } else if (payloadField(data, "type") === "incoming_call") {
                 const callId = scalarText(payloadField(data, "call_id"), 256);
                 if (callId && !/\s/.test(callId)) {
+                    const callerName = cleanText(scalarText(
+                        payloadField(data, "caller_name"), 128), 128)
+                        || "Shaary";
+                    const hasVideo = callHasVideo(data);
                     showIncomingNativeCall({
                         callId,
-                        callerName: cleanText(scalarText(
-                            payloadField(data, "caller_name"), 128), 128)
-                            || "Shaary",
+                        callerName,
                         handle: "Shaary",
+                        hasVideo,
                         payload: {
                             to: scalarText(payloadField(data, "caller_id"), 256),
-                            convo_id: scalarText(payloadField(data,
-                                "conversation_id"), 256),
+                            convo_id: callConvoId(data),
                             call_id: callId,
+                            caller_name: callerName,
+                            hasVideo,
                         },
                     }).catch(() => {});
                 }
@@ -391,18 +541,34 @@ function attachListenersOnce() {
     try {
         Notifications.addPushTokenListener?.(async (tokenResp) => {
             try {
-                const rotated = tokenResp?.data;
-                if (!validPushToken(rotated)) return;
+                // tokenResp.data is the RAW APNs/FCM device token,
+                // not an Expo token: registering it as token_kind
+                // "expo" poisons the backend row (Expo transport
+                // can never deliver to it). Re-fetch the Expo token
+                // for the rotated device token instead.
+                if (!validPushToken(tokenResp?.data)) return;
                 const gen = pushGeneration;
                 const current = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
-                if (!current || current === rotated) return;
+                if (!current) return; // signed out: next login registers
+                const projectId = validEasProjectId();
+                if (!projectId || !Device.isDevice) return;
+                const expoResp = await Notifications
+                    .getExpoPushTokenAsync({ projectId });
+                const expoToken = expoResp?.data;
+                if (!validPushToken(expoToken) || expoToken === current) return;
                 if (gen !== pushGeneration) return; // logout raced us
-                await AsyncStorage.setItem(PUSH_TOKEN_KEY, rotated);
                 await api.post("/push/register", {
-                    expo_token: rotated,
+                    expo_token: expoToken,
                     platform: Platform.OS,
                     token_kind: "expo",
                 });
+                if (gen !== pushGeneration) return; // logout raced us
+                // Only overwrite the stored key AFTER the backend
+                // accepted the new token: on any failure above the
+                // old key stays, so logout still unregisters the
+                // token the backend actually holds and the next
+                // launch/rotation retries the swap.
+                await AsyncStorage.setItem(PUSH_TOKEN_KEY, expoToken);
             } catch (_) { /* next launch re-registers */ }
         });
     } catch (_) { /* older runtime: launch registration still works */ }
@@ -457,46 +623,64 @@ export function requestPushPermissionAndRegister() {
     return registerForNotifications({ requestPermission: true });
 }
 
+// Android channels must exist before ANY notification can arrive
+// (a push naming a never-created channel is silently dropped),
+// and the response/received listeners must be bound at startup so
+// a guest-session or pre-login tap still routes. Neither needs an
+// account: only token registration (below) is login-gated.
+let _channelsPromise = null;
+function ensureAndroidChannelsOnce() {
+    if (!_channelsPromise) {
+        _channelsPromise = (async () => {
+            if (Platform.OS === "android") {
+                // Owner mandate: notifications must play sound + arrive when
+                // the app is fully closed. Importance MAX + bypassDnd ensures
+                // delivery even in Do Not Disturb mode; sound: "default"
+                // explicitly enables audio.
+                await Notifications.setNotificationChannelAsync("default", {
+                    name: "default",
+                    importance: Notifications.AndroidImportance.MAX,
+                    vibrationPattern: [0, 250, 250, 250],
+                    lightColor: colors.primary,
+                    sound: "default",
+                    bypassDnd: false,
+                    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+                    enableLights: true,
+                    enableVibrate: true,
+                });
+                // Backend sends high-priority call pushes on channelId
+                // "shaary_calls"; Android silently drops a notification
+                // whose channel was never created, so a closed-app call
+                // would never ring. MAX importance + public lockscreen.
+                await Notifications.setNotificationChannelAsync("shaary_calls", {
+                    name: "Voice calls",
+                    importance: Notifications.AndroidImportance.MAX,
+                    vibrationPattern: [0, 500, 250, 500],
+                    lightColor: colors.primary,
+                    sound: "default",
+                    bypassDnd: true,
+                    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+                    enableLights: true,
+                    enableVibrate: true,
+                });
+            }
+        })().catch(() => { _channelsPromise = null; });
+    }
+    return _channelsPromise;
+}
+
+export function initNotifications() {
+    attachListenersOnce();
+    return ensureAndroidChannelsOnce();
+}
+
 export function registerForNotifications(options) {
     const mayRequest = Boolean(options && options.requestPermission === true);
     if (registerPromise) return registerPromise;
     const gen = pushGeneration;
     const p = (async () => {
     try {
-        attachListenersOnce();
-        if (Platform.OS === "android") {
-            // Owner mandate: notifications must play sound + arrive when
-            // the app is fully closed. Importance MAX + bypassDnd ensures
-            // delivery even in Do Not Disturb mode; sound: "default"
-            // explicitly enables audio.
-            await Notifications.setNotificationChannelAsync("default", {
-                name: "default",
-                importance: Notifications.AndroidImportance.MAX,
-                vibrationPattern: [0, 250, 250, 250],
-                lightColor: colors.primary,
-                sound: "default",
-                bypassDnd: false,
-                lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-                enableLights: true,
-                enableVibrate: true,
-            });
-            // Backend sends high-priority call pushes on channelId
-            // "shaary_calls"; Android silently drops a notification
-            // whose channel was never created, so a closed-app call
-            // would never ring. MAX importance + public lockscreen.
-            await Notifications.setNotificationChannelAsync("shaary_calls", {
-                name: "Voice calls",
-                importance: Notifications.AndroidImportance.MAX,
-                vibrationPattern: [0, 500, 250, 500],
-                lightColor: colors.primary,
-                sound: "default",
-                bypassDnd: true,
-                lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-                enableLights: true,
-                enableVibrate: true,
-            });
-        }
-
+        await initNotifications();
         if (!Device.isDevice) return null; // Push not supported on simulators
 
         const projectId = validEasProjectId();

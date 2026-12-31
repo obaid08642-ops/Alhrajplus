@@ -30,6 +30,7 @@ import { PriceDropLabelMobile, PriceDropPanelMobile } from "../components/NovelB
 import Model3DViewerMobile from "../components/Model3DViewerMobile";
 import ListingSpecsMobile, { buildSpecRows } from "../components/ListingSpecsMobile";
 import ConditionBlockMobile from "../components/ConditionBlockMobile";
+import PriceHistoryPanelMobile from "../components/PriceHistoryPanelMobile";
 import DecisionNumbersMobile from "../components/DecisionNumbersMobile";
 import { CardStatsLineMobile, GiveawayBadgeMobile } from "../components/CardStatsMobile";
 import { MeetupChecklistMobile } from "./FreeGrowthScreens";
@@ -133,7 +134,7 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
   try { navigation?.navigate?.(route, params); } catch {}
 };
 
-const NAV_ROUTES = ["Main", "Login", "Chat", "Post", "StaticPage", "SellerProfile", "Viewings", "Coins", "Compare"];
+const NAV_ROUTES = ["Main", "Login", "Chat", "Post", "StaticPage", "SellerProfile", "Viewings", "Coins", "Compare", "ListingDetail"];
 const safeRadius = { sm: 6, md: 10, lg: 14, xl: 20, full: 999, ...recOf(recOf(theme).radius) };
 
 export default function ListingDetailScreen({
@@ -339,6 +340,7 @@ export default function ListingDetailScreen({
   // or focus change never replays it.
   const resumeDoneRef = useRef("");
   const resumeActionRef = useRef(null);
+  const [resumeIntent, setResumeIntent] = useState("");
   useEffect(() => {
     const resume = recOf(recOf(route).params)?.resume;
     if (!user || !listing || typeof resume !== "string") return;
@@ -355,7 +357,11 @@ export default function ListingDetailScreen({
     } else if (resume === "contact") {
       resumeDoneRef.current = key;
       resumeActionRef.current?.openChat?.();
-    } else if (["offer", "report", "favorite", "follow"].includes(resume)) {
+    } else if (["reserve", "bundle", "rental"].includes(resume)) {
+      resumeDoneRef.current = key;
+      setResumeIntent(resume);
+    } else if (["offer", "report", "favorite", "follow",
+      "viewing", "watch", "bid", "apply"].includes(resume)) {
       resumeDoneRef.current = key;
       resumeActionRef.current?.[resume]?.();
     }
@@ -697,15 +703,18 @@ export default function ListingDetailScreen({
   // Guest gate (plan phase 1): publish/contact/comment/reveal need
   // an account; stash the pending action so login resumes here
   // instead of dropping the intent (guestGate.js, #397).
-  const gateGuest = (action) => {
-    const context = { listingId: listing?.id || id, sellerId: listing?.seller?.id };
+  const gateGuest = (action, extra = {}) => {
+    const amount = typeof extra?.amount === "string"
+      && /^\d{1,13}(\.\d{1,2})?$/.test(extra.amount) ? extra.amount : "";
+    const context = { listingId: listing?.id || id, sellerId: listing?.seller?.id,
+      ...(amount ? { amount } : {}) };
     const gate = guestGate(action, user, context);
     if (!gate.requiresAuth) return false;
     const pending = createPendingAction(action, context);
     if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
     goNav(navigation, "Login", {
       returnTo: "ListingDetail",
-      returnParams: { id, resume: action },
+      returnParams: { id, resume: action, ...(amount ? { amount } : {}) },
     });
     return true;
   };
@@ -756,6 +765,26 @@ export default function ListingDetailScreen({
   resumeActionRef.current = { revealNumber, openChat,
     offer: () => setOfferOpen(true),
     report: () => reportListing(),
+    // Guest intents that used to land back on the listing with no
+    // replay: reopen the exact control the guest tapped. Watch
+    // resumes into the price-alert sheet with the guest's target
+    // prefilled (never silently created): they confirm it.
+    watch: () => {
+      if (watching) return;
+      const saved = recOf(recOf(route).params)?.amount;
+      setPriceAlertVal(typeof saved === "string" && /^\d{1,13}(\.\d{1,2})?$/.test(saved)
+        ? saved : String(Math.round((listing.price || 0) * 0.9)));
+      setPriceAlertOpen(true);
+    },
+    bid: () => {
+      const scroll = () => scrollRef.current?.scrollTo(
+        { y: Math.max(0, auctionPanelY.current - 16), animated: true });
+      scroll();
+      // Panel layout may land after the resume effect; retry once.
+      setTimeout(scroll, 350);
+    },
+    apply: () => { if (isJobListing(listing)) setShowApply(true); },
+    viewing: () => { if (!isJobListing(listing)) setShowViewing(true); },
     favorite: async () => { try { const { data } = await api.get(`/favorites/${encId(listing.id)}/check`); if (recOf(data).favorited === true) { setFav(true); return; } } catch (_) {} toggleFav(); },
     follow: async () => { const sid = listing?.seller?.id; if (!sid) return; try { const { data } = await api.get(`/sellers/${encId(sid)}/follow-status`); if (recOf(data).following === true) { setFollowing(true); return; } } catch (_) {} toggleFollowSeller(); },
   };
@@ -1028,7 +1057,8 @@ export default function ListingDetailScreen({
                                 <Tag size={14} color={palette.primary} />
                                 <Text style={styles.moreBtnText}>{t("قدم عرض سعر")}</Text>
                             </TouchableOpacity>}
-                        {!isOwner && user && canOfferOrAlert(listing) && <TouchableOpacity onPress={() => {
+                        {!isOwner && canOfferOrAlert(listing) && <TouchableOpacity onPress={() => {
+        if (!user) { gateGuest("watch", { amount: String(Math.round((listing.price || 0) * 0.9)) }); return; }
         if (watching) { removeWatch(); return; }
         setPriceAlertVal(String(Math.round((listing.price || 0) * 0.9)));
         setPriceAlertOpen(true);
@@ -1039,7 +1069,7 @@ export default function ListingDetailScreen({
                         {!isOwner && <HideListingButtonMobile listing={listing} variant="detail" />}
                         {!isOwner && <MuteButtonMobile scope="listing" targetId={listing.id} label={t("كتم إشعارات هذا الإعلان")} unlabel={t("إلغاء كتم إشعارات هذا الإعلان")} />}
                         {!isOwner && listing.seller?.id && <MuteButtonMobile scope="seller" targetId={listing.seller.id} label={t("كتم إشعارات هذا البائع")} unlabel={t("إلغاء كتم إشعارات هذا البائع")} />}
-                        {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => user ? setShowViewing(true) : goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })} style={styles.moreBtn} testID="mobile-propose-viewing-btn" accessibilityRole="button">
+                        {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => { if (!gateGuest("viewing")) setShowViewing(true); }} style={styles.moreBtn} testID="mobile-propose-viewing-btn" accessibilityRole="button">
                                 <CalendarClock size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("اقترح موعد معاينة")}</Text>
                             </TouchableOpacity>}
                         <SafetyNoticeMobile testID="mobile-detail-safety-notice" />
@@ -1054,7 +1084,8 @@ export default function ListingDetailScreen({
                     listing={listing}
                     user={user}
                     isOwner={isOwner}
-                    onLogin={() => goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })}
+                    initialAmount={typeof recOf(recOf(route).params)?.amount === "string" ? recOf(recOf(route).params).amount : ""}
+                    onLogin={(amount, action) => gateGuest(action || "bid", { amount })}
                     onOpenConversation={(convo) => goNav(navigation, "Chat", { convo, listing_id: id })}
                     onLayout={(e) => { auctionPanelY.current = e.nativeEvent.layout.y; }}
                 />}
@@ -1066,8 +1097,9 @@ export default function ListingDetailScreen({
                     listing={listing}
                     category={catDef}
                     navigation={navigation}
-                    onApply={() => { if (!user) { goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } }); return; } setShowApply(true); }}
+                    onApply={() => { if (!gateGuest("apply")) setShowApply(true); }}
                 />}
+                {!isJobListing(listing) && <PriceHistoryPanelMobile listingId={listing.id} />}
                 {!!listing.car_file && <CarFileTrustBlockMobile carFile={listing.car_file} />}
                 <ConditionBlockMobile block={listing.condition_block} countryCode={listing.country_code} specRows={specRows} />
                 {isAuction && <AuctionRoomPanelMobile listing={listing} user={user} isOwner={isOwner} navigation={navigation} />}
@@ -1080,13 +1112,13 @@ export default function ListingDetailScreen({
                   </View>
                 )}
                 {!isOwner && modeOf(listing) === "standard" && !isAuction && listing.status === "active" && !isReserved(listing) && !isJobListing(listing) && (
-                    <ReserveActionMobile listing={listing} user={user} navigation={navigation} />
+                    <ReserveActionMobile listing={listing} user={user} navigation={navigation} autoOpen={resumeIntent === "reserve"} onLogin={() => gateGuest("reserve")} />
                 )}
                 {!isOwner && modeOf(listing) === "standard" && listing.status === "active" && (
-                    <BundleActionMobile listing={listing} user={user} navigation={navigation} />
+                    <BundleActionMobile listing={listing} user={user} navigation={navigation} autoOpen={resumeIntent === "bundle"} onLogin={() => gateGuest("bundle")} />
                 )}
                 {!isOwner && modeOf(listing) === "rental" && listing.status === "active" && (
-                    <RentalActionMobile listing={listing} user={user} navigation={navigation} />
+                    <RentalActionMobile listing={listing} user={user} navigation={navigation} autoOpen={resumeIntent === "rental"} onLogin={() => gateGuest("rental")} />
                 )}
                 {modeOf(listing) === "standard" && ["active", "paused", "sold"].includes(listing.status) && (
                     <DealConfirmActionMobile listing={listing} user={user} isOwner={isOwner} navigation={navigation} />
@@ -1235,7 +1267,7 @@ export default function ListingDetailScreen({
             )}
             {isJobListing(listing) && !isSeekerListing(listing) ? (
               <TouchableOpacity
-                onPress={() => { if (!user) { goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } }); return; } setShowApply(true); }}
+                onPress={() => { if (!gateGuest("apply")) setShowApply(true); }}
                 style={[styles.stickyBtnContact, { flex: 1 }]}
                 testID="listing-sticky-apply-btn"
                 activeOpacity={0.88} accessibilityRole="button">

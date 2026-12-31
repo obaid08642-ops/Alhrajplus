@@ -473,7 +473,9 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
 
             {tab === "dealtools" && (
                 <Novel2Hub user={user} countryCode={countryCode || undefined}
-                    initialListingId={idOf(field(routeParams, "listing"))} />
+                    initialListingId={idOf(field(routeParams, "listing"))}
+                    dealReceiptId={idOf(field(routeParams, "dealReceiptId"))}
+                    dealReceiptCode={idOf(field(routeParams, "dealReceiptCode"))} />
             )}
             {tab === "novel3" && <Novel3Hub user={user} />}
 
