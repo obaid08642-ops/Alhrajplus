@@ -158,7 +158,7 @@ const pillRadius = typeof radius?.pill === "number"
     && Number.isFinite(radius.pill) && radius.pill > 0 ? radius.pill : 999;
 
 const makeStyles_s = (palette) => StyleSheet.create({
-    label: { fontSize: 12, fontWeight: "800", color: colorOf("textMuted", palette.textMuted), marginBottom: 6 },
+    label: { fontSize: 12, fontWeight: "700", color: colorOf("textMuted", palette.textMuted), marginBottom: 6 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 },
     chip: {
         minHeight: 44, justifyContent: "center", paddingHorizontal: 12,

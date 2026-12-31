@@ -1073,7 +1073,7 @@ const s = StyleSheet.create({
         borderRadius: safeGet(radius, "md"), padding: 10, marginTop: 8,
     },
     cardTitle: {
-        fontSize: 15, fontWeight: "900", color: safeGet(colors, "text"),
+        fontSize: 15, fontWeight: "700", color: safeGet(colors, "text"),
     },
     body: { fontSize: 13, color: safeGet(colors, "textMuted"), marginTop: 4 },
     actionsRow: {
@@ -1086,14 +1086,14 @@ const s = StyleSheet.create({
         paddingVertical: 10, minHeight: 44,
         justifyContent: "center",
     },
-    btnText: { fontSize: 13, fontWeight: "800", color: safeGet(colors, "text") },
+    btnText: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
     primaryBtn: {
         backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "md"),
         paddingHorizontal: 14, paddingVertical: 10, minHeight: 44,
         justifyContent: "center",
     },
     primaryBtnText: {
-        fontSize: 13, fontWeight: "900", color: safeGet(colors, "primaryFg"),
+        fontSize: 13, fontWeight: "700", color: safeGet(colors, "primaryFg"),
     },
     input: {
         backgroundColor: safeGet(colors, "surfaceElevated"), borderWidth: 1,

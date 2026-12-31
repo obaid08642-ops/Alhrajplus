@@ -243,3 +243,29 @@ export function stripCountryPrefix(rawPath) {
   }
   return { path: rest, country: cc };
 }
+
+// Sections whose country is the BROWSING market: a deep link naming
+// one must switch browsing to that country (source "link"), or the
+// screen fetches under the previously stored market and the named
+// listing/category 404s. Account sections (chat, notifications,
+// favorites, profile, post, ...) are scoped by the ACCOUNT country:
+// their link country must never move the browsing market.
+export const PUBLIC_LINK_SECTIONS = [
+  "listing", "category", "city", "market", "model", "jobs", "seller",
+  "store", "company", "deals", "login", "register", "search", "map",
+  "auctions", "reels", "categories", "guides", "compare", "trust",
+  "trust-transparency", "terms", "privacy", "about", "contact",
+  "safety", "adjacent", "page",
+];
+export function isPublicLinkSection(section) {
+  return typeof section === "string"
+    && PUBLIC_LINK_SECTIONS.includes(section.toLowerCase());
+}
+// Screen names parseDeepLink returns for public surfaces.
+const PUBLIC_LINK_SCREENS = new Set([
+  "ListingDetail", "CategoryListings", "Search", "MarketReport",
+  "SellerProfile", "StaticPage", "Trust", "Compare", "BuyRequests",
+]);
+export function isPublicLinkScreen(screen) {
+  return PUBLIC_LINK_SCREENS.has(screen);
+}

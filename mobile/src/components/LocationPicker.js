@@ -671,7 +671,7 @@ export default function LocationPicker(props) {
             accessibilityRole="button"
             accessibilityLabel={cascadeToggleText}
             accessibilityState={{ expanded: cascadeOpen }}>
-            <Text style={{ fontSize: 12, fontWeight: "800", color: palette.primary, paddingVertical: 6 }}
+            <Text style={{ fontSize: 12, fontWeight: "700", color: palette.primary, paddingVertical: 6 }}
               accessibilityRole="text" accessibilityLabel={cascadeToggleText}>
               {cascadeToggleText}
             </Text>

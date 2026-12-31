@@ -829,12 +829,12 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: palette.warningBg,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    title: { fontSize: 14, fontWeight: "900", color: safeGet(colors, "text") },
+    title: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
     detailTitle: { fontSize: 16, fontWeight: "900", color: safeGet(colors, "text") },
-    label: { fontSize: 12, fontWeight: "800", color: safeGet(colors, "text") },
+    label: { fontSize: 12, fontWeight: "700", color: safeGet(colors, "text") },
     hint: { fontSize: 11, color: safeGet(colors, "textMuted"), lineHeight: 16 },
     body: { fontSize: 13, color: safeGet(colors, "text"), lineHeight: 19 },
-    error: { fontSize: 12, fontWeight: "800", color: palette.danger },
+    error: { fontSize: 12, fontWeight: "700", color: palette.danger },
     radioRow: { flexDirection: "row", gap: 8 },
     radio: {
         flex: 1, paddingVertical: 10, borderRadius: safeGet(radius, "md"),
@@ -844,7 +844,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     radioActive: {
         backgroundColor: safeGet(colors, "primary"), borderColor: safeGet(colors, "primary"),
     },
-    radioText: { fontSize: 13, fontWeight: "800", color: safeGet(colors, "text") },
+    radioText: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
     radioTextActive: { color: safeGet(colors, "primaryFg") },
     chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     chip: {
@@ -857,7 +857,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: palette.warningBg,
         borderColor: palette.warningBg,
     },
-    chipText: { fontSize: 12, fontWeight: "800", color: safeGet(colors, "text") },
+    chipText: { fontSize: 12, fontWeight: "700", color: safeGet(colors, "text") },
     chipTextActive: { color: palette.warning },
     input: {
         backgroundColor: safeGet(colors, "surfaceElevated"), borderWidth: 1,
@@ -884,7 +884,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         paddingVertical: 14, alignItems: "center",
     },
     submitText: {
-        color: safeGet(colors, "primaryFg"), fontSize: 15, fontWeight: "900",
+        color: safeGet(colors, "primaryFg"), fontSize: 15, fontWeight: "700",
     },
     meaningText: { fontSize: 11, color: safeGet(colors, "textMuted"), lineHeight: 17, marginTop: 2 },
     checklistCard: {
@@ -893,7 +893,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: safeGet(colors, "surface"),
     },
     checklistHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-    checklistTitle: { fontSize: 13, fontWeight: "900", color: safeGet(colors, "text") },
+    checklistTitle: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
     checklistRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 8, minHeight: 44 },
     checklistBox: { fontSize: 16, color: safeGet(colors, "primary") },
     checklistActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
@@ -902,7 +902,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderRadius: safeGet(radius, "md"), paddingHorizontal: 14,
         paddingVertical: 10, minHeight: 44, justifyContent: "center",
     },
-    checklistBtnText: { fontSize: 12, fontWeight: "900", color: safeGet(colors, "text") },
+    checklistBtnText: { fontSize: 12, fontWeight: "700", color: safeGet(colors, "text") },
 });
 
 // S09: written honest meaning beside every badge/level (mobile twin

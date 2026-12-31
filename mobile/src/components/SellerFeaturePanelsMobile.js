@@ -292,7 +292,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
         borderColor: safeGet(colors, "border"), borderRadius: 20, padding: 16, gap: 8,
     },
-    title: { color: safeGet(colors, "text"), fontSize: 15, fontWeight: "900" },
+    title: { color: safeGet(colors, "text"), fontSize: 15, fontWeight: "700" },
     line: { color: safeGet(colors, "text"), fontSize: 13 },
     muted: { color: safeGet(colors, "textMuted"), fontSize: 13 },
     row: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
@@ -300,5 +300,5 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderWidth: 1, borderColor: palette.dangerBg, borderRadius: 12,
         paddingHorizontal: 12, minHeight: 44, justifyContent: "center",
     },
-    stopText: { color: palette.danger, fontWeight: "800", fontSize: 12 },
+    stopText: { color: palette.danger, fontWeight: "700", fontSize: 12 },
 });

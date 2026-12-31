@@ -415,7 +415,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         paddingHorizontal: 8, paddingVertical: 3,
     },
     badgeText: {
-        color: palette.primaryFg, fontSize: 11, fontWeight: "800",
+        color: palette.primaryFg, fontSize: 11, fontWeight: "700",
     },
     card: {
         backgroundColor: palette.surface, borderWidth: 1,
@@ -423,10 +423,10 @@ const makeStyles_s = (palette) => StyleSheet.create({
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    title: { fontSize: 15, fontWeight: "900", color: palette.text },
+    title: { fontSize: 15, fontWeight: "700", color: palette.text },
     body: { fontSize: 13, color: palette.textMuted, marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "800", color: palette.text,
+        fontSize: 13, fontWeight: "700", color: palette.text,
         marginTop: 10, marginBottom: 4,
     },
     input: {
@@ -457,7 +457,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         minHeight: 48,
     },
     primaryBtnText: {
-        color: palette.primaryFg, fontSize: 15, fontWeight: "900",
+        color: palette.primaryFg, fontSize: 15, fontWeight: "700",
     },
     smallBtn: {
         flexDirection: "row", alignItems: "center", gap: 4,
@@ -466,7 +466,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         paddingVertical: 8, minHeight: 44,
     },
     smallBtnText: {
-        fontSize: 12, fontWeight: "800", color: palette.text,
+        fontSize: 12, fontWeight: "700", color: palette.text,
     },
     chipsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
@@ -481,6 +481,6 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: palette.primary,
         borderColor: palette.primary,
     },
-    chipText: { fontSize: 13, fontWeight: "800", color: palette.text },
+    chipText: { fontSize: 13, fontWeight: "700", color: palette.text },
     chipTextActive: { color: palette.primaryFg },
 });
