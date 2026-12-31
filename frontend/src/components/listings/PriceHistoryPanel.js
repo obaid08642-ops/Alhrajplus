@@ -121,7 +121,7 @@ export default function PriceHistoryPanel({ listingId }) {
                 {changeText && (
                     <span data-testid="price-history-change"
                         className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-arabic font-bold ${tone.badge}`}>
-                        <Icon aria-hidden="true" className="w-3.5 h-3.5" />
+                        <Icon aria-hidden="true" className="w-4 h-4" />
                         {changeText}
                     </span>
                 )}
@@ -143,7 +143,7 @@ export default function PriceHistoryPanel({ listingId }) {
                 ))}
             </svg>
             <div aria-hidden="true"
-                className="flex justify-between text-[11px] font-arabic text-[var(--text-muted)] mt-1">
+                className="flex justify-between text-[12px] font-arabic text-[var(--text-muted)] mt-1">
                 <span>{formatDate(firstAt, lang)}</span>
                 <span>{formatDate(lastAt, lang)}</span>
             </div>
@@ -154,7 +154,7 @@ export default function PriceHistoryPanel({ listingId }) {
                         className={`rounded-2xl px-3 py-2.5 text-center ${s.strong
                             ? "bg-[var(--success-bg)]"
                             : "bg-[var(--surface-elevated)]"}`}>
-                        <dt className="text-[11px] font-arabic text-[var(--text-muted)] leading-snug">
+                        <dt className="text-[12px] font-arabic text-[var(--text-muted)] leading-snug">
                             {s.label}
                         </dt>
                         <dd className={`text-sm sm:text-base font-arabic font-bold mt-0.5 ${s.strong

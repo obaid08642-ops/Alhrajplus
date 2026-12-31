@@ -69,7 +69,7 @@ export default function PriceAlertButton({ listing, variant: rawVariant = "main"
             <button type="button" disabled={!listingId} data-testid={`price-alert-btn-${variant}`}
                 onClick={() => { if (!user) return nav(loginUrlFor(listingId ? `/listing/${listingId}` : "/")); setTarget(currentPrice !== null ? String(currentPrice) : ""); setOpen(true); }}
                 className="w-full min-h-[48px] mb-2.5 rounded-xl py-2.5 px-4 font-bold text-xs disabled:opacity-50 flex items-center justify-center gap-2 font-arabic transition-all bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)]">
-                <BellRing aria-hidden="true" className="w-3.5 h-3.5" /> {done || watching === true ? tr("تنبيه السعر مفعّل") : tr("نبّهني عند انخفاض السعر")}
+                <BellRing aria-hidden="true" className="w-4 h-4" /> {done || watching === true ? tr("تنبيه السعر مفعّل") : tr("نبّهني عند انخفاض السعر")}
             </button>
         );
     }

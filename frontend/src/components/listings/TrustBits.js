@@ -282,7 +282,7 @@ export function RiskPreviewPanel({ draft, countryCode }) {
                     {reasons.map((key) => (
                         <li key={key}
                             className="text-xs font-arabic-body text-[var(--text)] flex gap-1.5">
-                            <Icon name="triangleAlert" className="w-3.5 h-3.5 shrink-0 text-[var(--warning)] mt-px" />
+                            <Icon name="triangleAlert" className="w-4 h-4 shrink-0 text-[var(--warning)] mt-px" />
                             {tr(key)}
                         </li>
                     ))}
@@ -290,13 +290,13 @@ export function RiskPreviewPanel({ draft, countryCode }) {
             )}
             {state.clean && (
                 <p data-testid="risk-clean-note"
-                    className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+                    className="text-[12px] font-arabic-body text-[var(--text-muted)]">
                     {tr("لا ملاحظات ثقة على إعلانك حتى الآن.")}
                 </p>
             )}
             {state.unknown && (
                 <p data-testid="risk-unknown-note"
-                    className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+                    className="text-[12px] font-arabic-body text-[var(--text-muted)]">
                     {tr("لم يُنفذ فحص بعد")}
                 </p>
             )}
@@ -450,7 +450,7 @@ export function SafetyTipsList({ tips }) {
             {shown.map((key) => (
                 <li key={key}
                     className="text-xs font-arabic-body text-[var(--text)] flex gap-1.5">
-                    <Icon name="shield" className="w-3.5 h-3.5 shrink-0 text-[var(--primary-text)] mt-px" />
+                    <Icon name="shield" className="w-4 h-4 shrink-0 text-[var(--primary-text)] mt-px" />
                     {tr(key)}
                 </li>
             ))}
@@ -535,7 +535,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                 </label>
                 <label className="block">
                     <span className="text-xs font-arabic font-bold text-[var(--text)] flex items-center gap-1">
-                        <Icon name="pin" className="w-3.5 h-3.5" />
+                        <Icon name="pin" className="w-4 h-4" />
                         {tr("مكان عام للمقابلة")}
                     </span>
                     <input aria-label={tr("اسم مكان عام فقط — لا تكتب عنوان منزلك")} data-testid="viewing-place" value={place}

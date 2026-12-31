@@ -108,7 +108,7 @@ function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabl
         <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid={tid}>
             <div className="flex items-center gap-2 mb-3">
                 <IconCmp className="w-5 h-5 text-[var(--primary-strong)]" />
-                <h2 className="font-arabic font-bold text-[19px] text-[var(--text)]">{safeText(heading, 120)}</h2>
+                <h2 className="font-arabic font-bold text-[20px] text-[var(--text)]">{safeText(heading, 120)}</h2>
                 {action}
             </div>
             {error ? (
@@ -127,7 +127,7 @@ function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabl
                         return (
                             <div key={l.id}>
                                 <ListingCard listing={l} compact />
-                                {reason && <p data-testid="rec-reason" className="mt-1 text-[11px] font-arabic-body text-[var(--text-muted)]">{reason}</p>}
+                                {reason && <p data-testid="rec-reason" className="mt-1 text-[12px] font-arabic-body text-[var(--text-muted)]">{reason}</p>}
                             </div>
                         );
                     })}
@@ -200,7 +200,7 @@ export function RecentSection() {
     const action = (
         <span className="ms-auto flex gap-2">
             <button type="button" onClick={clear} data-testid="recent-clear"
-                className="text-[13px] text-[var(--primary-text)] font-arabic font-bold min-h-12 inline-flex items-center px-2">
+                className="text-[14px] text-[var(--primary-text)] font-arabic font-bold min-h-12 inline-flex items-center px-2">
                 {tr("مسح السجل")}
             </button>
             <button type="button" onClick={stop} data-testid="recent-stop"
@@ -254,8 +254,8 @@ export function StoryStrip() {
         <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-stories">
             <div className="flex items-center gap-2 mb-3">
                 <Clapperboard className="w-5 h-5 text-[var(--primary-strong)]" />
-                <h2 className="font-arabic font-bold text-[19px] text-[var(--text)]">{tr("قصص فيديو")}</h2>
-                <Link to="/reels" className="ms-auto text-[13px] text-[var(--primary-text)] font-arabic font-bold min-h-12 inline-flex items-center px-2">{tr("عرض الكل")}</Link>
+                <h2 className="font-arabic font-bold text-[20px] text-[var(--text)]">{tr("قصص فيديو")}</h2>
+                <Link to="/reels" className="ms-auto text-[14px] text-[var(--primary-text)] font-arabic font-bold min-h-12 inline-flex items-center px-2">{tr("عرض الكل")}</Link>
             </div>
             {error ? (
                 <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 flex items-center gap-3">
@@ -274,7 +274,7 @@ export function StoryStrip() {
                             {l.image && (
                                 <img src={l.image} alt={l.title} loading="lazy" decoding="async" width={384} height={512} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform" />
                             )}
-                            <span className="absolute inset-x-2 bottom-2 rounded-xl bg-[var(--secondary)]/85 px-2 py-1.5 text-[13px] font-arabic font-bold text-[var(--secondary-fg)] line-clamp-2">{l.title}</span>
+                            <span className="absolute inset-x-2 bottom-2 rounded-xl bg-[var(--secondary)]/85 px-2 py-1.5 text-[14px] font-arabic font-bold text-[var(--secondary-fg)] line-clamp-2">{l.title}</span>
                         </button>
                     ))}
                 </div>

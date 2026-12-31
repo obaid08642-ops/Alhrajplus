@@ -26,7 +26,7 @@ function Stars({ value }) {
     return (
         <span className="inline-flex items-center gap-0.5" aria-label={`${value}/5`}>
             {[1, 2, 3, 4, 5].map((n) => (
-                <Icon name="star" key={n} className={`w-3.5 h-3.5 ${n <= value
+                <Icon name="star" key={n} className={`w-4 h-4 ${n <= value
                     ? "fill-[var(--warning)] text-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
             ))}
         </span>
@@ -226,7 +226,7 @@ export default function SellerRatings({ listing }) {
                                 onClick={removeOwn}
                                 data-testid="seller-rating-delete"
                                 className="rounded-xl bg-[var(--surface-elevated)] text-[var(--danger)] px-4 py-2 min-h-[48px] font-arabic font-bold text-sm disabled:opacity-50 inline-flex items-center gap-1">
-                                <Icon name="trash" className="w-3.5 h-3.5" /> {tr("حذف")}
+                                <Icon name="trash" className="w-4 h-4" /> {tr("حذف")}
                             </button>
                         )}
                     </div>

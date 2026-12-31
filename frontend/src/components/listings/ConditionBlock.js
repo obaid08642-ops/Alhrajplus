@@ -167,7 +167,7 @@ function GradeChip({ grade, small = false }) {
     return (
         <span data-testid={`condition-grade-${g}`}
             className={`inline-flex items-center gap-1 rounded-full border font-arabic font-bold ${GRADE_STYLE[g]} ${small ? "px-1.5 py-px text-xs" : "px-2.5 py-1 text-xs"}`}>
-            <Icon name="shield" className={small ? "w-2.5 h-2.5" : "w-3.5 h-3.5"} />
+            <Icon name="shield" className={small ? "w-2.5 h-2.5" : "w-4 h-4"} />
             {tr(GRADE_LABELS[g])}
         </span>
     );
@@ -241,7 +241,7 @@ export default function ConditionBlock({ block, countryCode, specRows }) {
             {safeBlock.declared_not_verified && (
                 <p data-testid="condition-disclaimer"
                     className="mt-3 flex items-start gap-1.5 text-xs text-[var(--text-muted)] font-arabic-body leading-relaxed">
-                    <Icon name="info" className="w-3.5 h-3.5 shrink-0 mt-px" />
+                    <Icon name="info" className="w-4 h-4 shrink-0 mt-px" />
                     {tr("معلنة من البائع — غير موثقة من المنصة")}
                 </p>
             )}

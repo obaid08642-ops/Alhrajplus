@@ -240,13 +240,13 @@ export function JobDetailSections({ listing, category, onApply }) {
             <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                 <div className="flex flex-wrap items-center gap-2 mb-3">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-3 py-1 text-xs font-arabic font-bold">
-                        <Briefcase className="w-3.5 h-3.5" />
+                        <Briefcase className="w-4 h-4" />
                         {seeker ? tr("باحث عن عمل") : tr("وظيفة شاغرة")}
                     </span>
                     {sector && <span className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-1 text-xs font-arabic font-bold text-[var(--text)]">{sector}</span>}
                     {deadline && (
                         <span data-testid="job-deadline" className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-arabic font-bold ${deadline.closed ? "bg-[var(--danger-bg)] text-[var(--danger)] bg-[var(--danger)]/30" : "bg-[var(--warning-bg)] text-[var(--warning)] bg-[var(--warning)]/30"}`}>
-                            <CalendarClock className="w-3.5 h-3.5" /> {deadline.text}
+                            <CalendarClock className="w-4 h-4" /> {deadline.text}
                             {cf.application_deadline ? ` · ${new Date(cf.application_deadline).toLocaleDateString(lang === "ar" ? "ar" : "en")}` : ""}
                         </span>
                     )}
@@ -321,7 +321,7 @@ export function JobDetailSections({ listing, category, onApply }) {
                             <div className="text-xs text-[var(--text-muted)] font-arabic-body flex flex-wrap gap-x-3 gap-y-1 mt-0.5">
                                 {byKey.employer_type && <span>{byKey.employer_type.value}</span>}
                                 {byKey.company_size && <span>{tr("حجم الشركة")}: {byKey.company_size.value}</span>}
-                                {employer.city && <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3" />{employer.city}</span>}
+                                {employer.city && <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{employer.city}</span>}
                                 <span>{employer.active_jobs_count} {tr("وظيفة مفتوحة")}</span>
                             </div>
                         </div>

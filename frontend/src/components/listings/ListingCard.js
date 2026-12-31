@@ -167,7 +167,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
 
     return (
         <article
-            className={`${staggerEnter ? "shaary-card-enter " : ""}group relative bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 flex ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}
+            className={`${staggerEnter ? "shaary-card-enter shaary-content-handoff " : ""}group relative bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 flex ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}
         >
             {/* Stretched link: the whole card navigates, but the
                 fav/compare/hide/alert buttons are siblings above it
@@ -198,10 +198,13 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 {showPriceAlert && <PriceAlertCardButton listing={listing} />}
                 {showHide && <HideListingButton listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />}
                 <button type="button" onClick={toggleCompare} data-testid={`compare-btn-${listing.id}`} aria-pressed={inCompare} aria-label={tr("أضف للمقارنة")} className={`absolute z-[2] top-2 end-16 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center shadow-md backdrop-blur ${inCompare ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface)]/85 hover:bg-[var(--surface)] text-[var(--secondary)]"}`}>
-                    <Icon name="scale" className="w-3.5 h-3.5" />
+                    <Icon name="scale" className="w-4 h-4" />
                 </button>
-                <button type="button" onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} className="absolute z-[2] top-2 end-2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur">
-                    <Icon name="heart" className={`w-5 h-5 ${fav ? "fill-[var(--notify)] text-[var(--notify)]" : "text-[var(--text-muted)]"}`} />
+                <button type="button" onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} className="shaary-toggle-squash absolute z-[2] top-2 end-2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur">
+                    {fav && <span key="ring" aria-hidden="true" className="shaary-heart-ring" />}
+                    <span key={fav ? "fav-on" : "fav-off"} className={fav ? "shaary-liquid-heart" : "inline-flex"}>
+                        <Icon name="heart" className={`w-5 h-5 ${fav ? "fill-[var(--notify)] text-[var(--notify)]" : "text-[var(--text-muted)]"}`} />
+                    </span>
                 </button>
                 {badge && (
                     <span data-testid={`card-badge-${listing.id}`} className={`absolute top-2 start-2 ${badge.cls} rounded-full px-2 py-0.5 text-xs font-bold font-arabic flex items-center gap-1`}>
@@ -226,12 +229,12 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     -> city/time. Featured badge is prop/data-driven only;
                     its free/fair criterion is the owner's open decision. */}
                 <div className="mb-1"><PriceDisplay listing={listing} /></div>
-                <h3 className="font-arabic-body font-bold text-[15px] text-[var(--text)] line-clamp-2 mb-1.5 min-h-[2.9em]"><HighlightedText text={listing.title} query={highlightQuery} /></h3>
+                <h3 className="font-arabic-body font-bold text-[16px] text-[var(--text)] line-clamp-2 mb-1.5 min-h-[2.9em]"><HighlightedText text={listing.title} query={highlightQuery} /></h3>
                 <div>
                     {listing.seller_trust?.badge === true && <TrustMeaning trust={listing.seller_trust} compact />}
                     {featuredState(listing).featured && (
-                        <span data-testid={`featured-badge-${listing.id}`} title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-black)] text-[var(--on-media)] px-2 py-0.5 text-[11px] font-arabic font-bold mb-0.5">
-                            <Icon name="sparkles" className="w-3 h-3" />{featuredState(listing).until ? fill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}
+                        <span data-testid={`featured-badge-${listing.id}`} title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-black)] text-[var(--on-media)] px-2 py-0.5 text-[12px] font-arabic font-bold mb-0.5">
+                            <Icon name="sparkles" className="w-3.5 h-3.5" />{featuredState(listing).until ? fill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}
                         </span>
                     )}
                     <ConditionBadgeRow block={listing.condition_block} countryCode={listing.country_code} />
@@ -245,7 +248,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                         </div>
                     )}
                     <div className="flex items-center justify-between gap-1 text-xs text-[var(--text-muted)] font-arabic-body">
-                        <span className="flex items-center gap-0.5 truncate"><Icon name="pin" className="w-3.5 h-3.5 shrink-0" /> {place}</span>
+                        <span className="flex items-center gap-0.5 truncate"><Icon name="pin" className="w-4 h-4 shrink-0" /> {place}</span>
                         <SellerTypeBadge sellerType={listing.seller_type} />
                         <span className="shrink-0">{timeAgo}</span>
                     </div>

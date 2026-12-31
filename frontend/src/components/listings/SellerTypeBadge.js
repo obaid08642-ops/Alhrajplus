@@ -27,7 +27,7 @@ export default function SellerTypeBadge({ sellerType, className = "" }) {
         <span
             data-testid={`seller-type-${sellerType}`}
             title={tr("تصنيف مبني على إشارات معلنة كالمتجر وحجم الإعلانات — ليس توثيقًا")}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold font-arabic ${trader
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-bold font-arabic ${trader
                 ? "bg-[var(--warning)]/15 text-[var(--warning)] border border-[var(--warning)]/40"
                 : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border border-[var(--border)]"} ${extraClass}`}
         >

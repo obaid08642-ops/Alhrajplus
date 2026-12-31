@@ -39,7 +39,7 @@ export function SellerResponseTimeLine({ data }) {
     return (
         <div data-testid="seller-response-time"
             className="mt-1 flex items-center gap-1 text-xs text-[var(--text-muted)] font-arabic-body">
-            <MessageCircleReply aria-hidden="true" className="w-3.5 h-3.5 text-[var(--primary-text)] shrink-0" />
+            <MessageCircleReply aria-hidden="true" className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
             <span className="font-arabic font-bold text-[var(--text)]">{tr(labelKey)}</span>
             {samples ? (
                 <span>({samples.toLocaleString(locale)} {tr("محادثة")})</span>
