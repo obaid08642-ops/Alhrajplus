@@ -2,8 +2,9 @@
 // panel, wanted-ads matches. Mirrors web components/NovelBits.js.
 // S06: no paid-exposure economy on any surface.
 import { useCallback, useEffect, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
-    View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image,
+    View, Text, TextInput, TouchableOpacity, StyleSheet, Image,
 } from "react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
@@ -134,8 +135,8 @@ export function PriceDropPanelMobile({ listing }) { const { palette } = useTheme
     const run = async (fn, successKey) => {
         if (busy || !listingId || !tapGuard("novel-price-drop")) return; // double-tap guard
         setBusy(true);
-        try { await fnOf(fn)(); Alert.alert(t(successKey)); load(); }
-        catch (e) { Alert.alert(formatApiError(e) || t("تعذر تنفيذ الإجراء")); }
+        try { await fnOf(fn)(); showFeedback(t(successKey)); load(); }
+        catch (e) { showFeedback(formatApiError(e) || t("تعذر تنفيذ الإجراء")); }
         finally { setBusy(false); }
     };
     const numField = (key, label) => (
@@ -229,9 +230,9 @@ export function WantedMatchesMobile({ request, navigation, onChanged }) { const 
         if (busy || !requestId || !tapGuard("novel-wanted")) return; // double-tap guard
         setBusy(true);
         try {
-            await fnOf(fn)(); Alert.alert(t(successKey));
+            await fnOf(fn)(); showFeedback(t(successKey));
             load(); try { fnOf(onChanged)(); } catch {}
-        } catch (e) { Alert.alert(formatApiError(e) || t("تعذر تنفيذ الإجراء")); }
+        } catch (e) { showFeedback(formatApiError(e) || t("تعذر تنفيذ الإجراء")); }
         finally { setBusy(false); }
     };
     return (

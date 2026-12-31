@@ -5,6 +5,7 @@
 // safe-meeting viewing proposal modal. Declared is always labelled
 // declared/unverified; unknown codes render nothing invented.
 import { useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
     View, Text, TextInput, TouchableOpacity, StyleSheet, Modal,
     ScrollView, Platform, ActivityIndicator, Share,
@@ -78,12 +79,9 @@ const makeTr = (i18n) => (key, max = 500) => {
         return typeof r === "string" && r ? r.slice(0, max) : k;
     } catch { return k; }
 };
-const alertOf = (msg, msg2) => {
-    const fn = safeGet(Alert, "alert");
-    return msg2 === undefined
-        ? callbackOf(fn, Alert, strOf(msg, 1000))
-        : callbackOf(fn, Alert, strOf(msg, 200), strOf(msg2, 1000));
-};
+const alertOf = (msg, msg2) => (msg2 === undefined
+    ? showFeedback(strOf(msg, 1000))
+    : showFeedback(strOf(msg, 200), strOf(msg2, 1000)));
 const reqOf = (method, ...args) => {
     try {
         const fn = safeGet(api, method);

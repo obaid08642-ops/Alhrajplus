@@ -6,7 +6,7 @@ export {
     useOptimisticToggle, useReducedMotion,
 } from "./primitives";
 export {
-    BottomSheet, Dialog, Toast, ToastViewport, useToasts, Skeleton,
+    BottomSheet, Dialog, Toast, ToastViewport, useToasts, FeedbackHost, Skeleton,
     EmptyState, ErrorState,
 } from "./feedback";
 export { ListingCard, ListingCardSkeleton } from "./ListingCard";

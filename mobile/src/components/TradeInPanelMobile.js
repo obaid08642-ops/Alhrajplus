@@ -1,6 +1,7 @@
 import React, { useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
-  ActivityIndicator, Alert, StyleSheet, Text, TextInput,
+  ActivityIndicator, StyleSheet, Text, TextInput,
   TouchableOpacity, View,
 } from "react-native";
 import api from "../api";
@@ -25,7 +26,7 @@ export default function TradeInPanelMobile({ listing, user, onLogin }) { const {
     if (!user) { if (onLogin) onLogin(); return; }
     const declared = Number(value);
     if (!title.trim() || !Number.isFinite(declared) || declared < 0) {
-      Alert.alert(t("خطأ"), t("أدخل سيارتك وقيمتها كما تقدّرها"));
+      showFeedback(t("خطأ"), t("أدخل سيارتك وقيمتها كما تقدّرها"));
       return;
     }
     setBusy(true);
@@ -40,7 +41,7 @@ export default function TradeInPanelMobile({ listing, user, onLogin }) { const {
         });
       setResult(data && typeof data === "object" ? data : {});
     } catch (_) {
-      Alert.alert(t("خطأ"), t("تعذر إرسال طلب الاستبدال"));
+      showFeedback(t("خطأ"), t("تعذر إرسال طلب الاستبدال"));
     } finally { setBusy(false); }
   };
 

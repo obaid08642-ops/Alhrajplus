@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Star, Trash2 } from "lucide-react-native";
 import api from "../api";
 import { theme } from "../theme";
@@ -115,10 +116,10 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
             await api.post(`/sellers/${encodeURIComponent(sellerId)}/ratings`,
                 payload,
                 { params: countryCode ? { country_code: countryCode } : {} });
-            Alert.alert(t("شكراً لك!"));
+            showFeedback(t("شكراً لك!"));
             await load();
         } catch (e) {
-            Alert.alert(t("خطأ"), errText(e, t("تعذر تنفيذ الإجراء")));
+            showFeedback(t("خطأ"), errText(e, t("تعذر تنفيذ الإجراء")));
         } finally {
             busyRef.current = false;
             setBusy(false);
@@ -134,7 +135,7 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
             setStars(0); setBody("");
             await load();
         } catch (e) {
-            Alert.alert(t("خطأ"), errText(e, t("تعذر تنفيذ الإجراء")));
+            showFeedback(t("خطأ"), errText(e, t("تعذر تنفيذ الإجراء")));
         } finally {
             busyRef.current = false;
             setBusy(false);

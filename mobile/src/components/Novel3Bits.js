@@ -4,9 +4,9 @@
 // inbox, car timeline, deal stories, unit groups.
 // No payments/escrow/shipping — meet in public.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
-    View, Text, TouchableOpacity, StyleSheet, TextInput, Alert,
-} from "react-native";
+    View, Text, TouchableOpacity, StyleSheet, TextInput, } from "react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -77,12 +77,9 @@ const makeTr = (i18n) => (key, max = 500) => {
         return typeof r === "string" && r ? r.slice(0, max) : k;
     } catch { return k; }
 };
-const alertOf = (msg, msg2) => {
-    const fn = safeGet(Alert, "alert");
-    return msg2 === undefined
-        ? callbackOf(fn, Alert, strOf(msg, 1000))
-        : callbackOf(fn, Alert, strOf(msg, 200), strOf(msg2, 1000));
-};
+const alertOf = (msg, msg2) => (msg2 === undefined
+    ? showFeedback(strOf(msg, 1000))
+    : showFeedback(strOf(msg, 200), strOf(msg2, 1000)));
 const reqOf = (method, ...args) => {
     try {
         const fn = safeGet(api, method);
@@ -550,7 +547,7 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
                     onSubmit={async (reason, details) => {
                         const targetId = otherId.trim();
                         if (!targetId) {
-                            try { Alert.alert(t("خطأ"), otherLabel); } catch { /* noop */ }
+                            try { showFeedback(t("خطأ"), otherLabel); } catch { /* noop */ }
                             throw new Error("target_user_required");
                         }
                         const codes = guardPatterns.map((pat) => pat.code)
@@ -561,7 +558,7 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
                                 details: [details, codes ? `guardian:${codes}` : ""]
                                     .filter(Boolean).join(" ").slice(0, 1000),
                             });
-                            try { Alert.alert(t("تم استلام بلاغك")); } catch { /* noop */ }
+                            try { showFeedback(t("تم استلام بلاغك")); } catch { /* noop */ }
                             setGuard(null);
                         } catch (e) {
                             try { fail(e); } catch { /* noop */ }
