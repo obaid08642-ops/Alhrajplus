@@ -48,10 +48,10 @@ assert.ok(home.includes('testID="home-feed-error"'), "feed error state");
 assert.ok(home.includes('testID="home-feed-retry"'), "feed retry");
 assert.ok(!home.includes('}).catch(() => {});\n    try {\n      const lists'), "categories failure not swallowed");
 
-// 5. Post/Search back falls back to Main as first route; 44dp targets.
+// 5. Post/Search back falls back to Main as first route; 48dp targets.
 assert.ok(post.includes('testID="post-back"') && post.includes("canGoBack"), "post back fallback");
 assert.ok(search.includes('testID="search-back"') && search.includes("canGoBack"), "search back fallback");
-assert.ok(chat.includes("minWidth: 44,\n    minHeight: 44"), "chat headBtn 44dp");
+assert.ok(chat.includes("minWidth: 48,\n    minHeight: 48"), "chat headBtn 48dp");
 
 // 6. No flag emoji in language labels.
 assert.ok(!/[\u{1F1E6}-\u{1F1FF}]/u.test(auth), "no flag emoji");

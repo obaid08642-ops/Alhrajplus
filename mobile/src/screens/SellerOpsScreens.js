@@ -163,7 +163,7 @@ function Stat(props) { const { palette } = useThemeMode(); const s = makeStyles_
     const body = (
         <>
             <View style={s.statHead}>
-                <Icon size={14} color={palette.textMuted} />
+                <Icon size={16} color={palette.textMuted} />
                 <Text style={s.statLabel} numberOfLines={1}>{label}</Text>
             </View>
             <Text style={s.statValue}>{value}</Text>
@@ -208,7 +208,7 @@ function ScreenHead(props) { const { palette } = useThemeMode(); const s = makeS
     };
     return (
         <View style={s.head}>
-            <View style={s.headIcon}><Icon size={20} color={palette.primaryHover} /></View>
+            <View style={s.headIcon}><Icon size={22} color={palette.primaryHover} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.headTitle} numberOfLines={1}>{title}</Text>
                 {!!sub && <Text style={s.headSub}>{sub}</Text>}
@@ -216,7 +216,7 @@ function ScreenHead(props) { const { palette } = useThemeMode(); const s = makeS
             <TouchableOpacity accessibilityRole="button" onPress={press} disabled={busy}
                 accessibilityLabel={t("تحديث")} accessibilityState={{ disabled: busy, busy }} testID="seller-ops-refresh"
                 style={[s.refreshBtn, busy && { opacity: 0.5 }]}>
-                <RefreshCw size={16} color={palette.text} />
+                <RefreshCw size={18} color={palette.text} />
             </TouchableOpacity>
         </View>
     );
@@ -275,7 +275,7 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
     useEffect(() => { load(); }, [load, dataVersion]);
 
     if (!loading && !user) return (<View testID="seller-dashboard-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
-      <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+      <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="seller-dashboard-guest-login-btn" onPress={() => go("Login", { returnTo: "SellerDashboard" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
         <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
@@ -559,7 +559,7 @@ export function MyReportsScreen(props) { const { palette } = useThemeMode(); con
     const safeTotal = Math.max(safeRows.length, countOf(total));
 
     if (!loading && !user) return (<View testID="my-reports-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
-      <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+      <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="my-reports-guest-login-btn" onPress={() => go("Login", { returnTo: "MyReports" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
         <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
@@ -692,7 +692,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         alignItems: "center", justifyContent: "center",
     },
     headTitle: { fontSize: 20, fontWeight: "900", color: palette.text },
-    headSub: { fontSize: 11, color: palette.textMuted, marginTop: 2 },
+    headSub: { fontSize: 12, color: palette.textMuted, marginTop: 2 },
     refreshBtn: {
         padding: 10, borderRadius: 12, borderWidth: 1,
         borderColor: palette.border, backgroundColor: palette.surface,
@@ -702,27 +702,27 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderWidth: 1, borderColor: palette.dangerBg,
         backgroundColor: palette.dangerBg, borderRadius: 16, padding: 14,
     },
-    errorText: { fontSize: 13, color: palette.danger },
-    retryText: { fontSize: 13, fontWeight: "700", color: palette.danger, textDecorationLine: "underline" },
+    errorText: { fontSize: 14, color: palette.danger },
+    retryText: { fontSize: 14, fontWeight: "700", color: palette.danger, textDecorationLine: "underline" },
     center: { paddingVertical: 70, alignItems: "center", gap: 10 },
-    muted: { fontSize: 11, color: palette.textMuted, lineHeight: 16 },
+    muted: { fontSize: 12, color: palette.textMuted, lineHeight: 16 },
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
     statCard: {
         width: "48%", flexGrow: 1, borderWidth: 1, borderColor: palette.border,
         backgroundColor: palette.surface, borderRadius: 16, padding: 12,
     },
     statHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-    statLabel: { flex: 1, fontSize: 11, color: palette.textMuted },
+    statLabel: { flex: 1, fontSize: 12, color: palette.textMuted },
     statValue: { fontSize: 20, fontWeight: "900", color: palette.text, marginTop: 4 },
-    statSub: { fontSize: 11, color: palette.textMuted, marginTop: 2, lineHeight: 15 },
+    statSub: { fontSize: 12, color: palette.textMuted, marginTop: 2, lineHeight: 15 },
     section: {
         borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 20, padding: 16, gap: 12,
     },
-    sectionTitle: { fontSize: 15, fontWeight: "700", color: palette.text },
-    itemTitle: { fontSize: 13, fontWeight: "700", color: palette.text },
+    sectionTitle: { fontSize: 16, fontWeight: "700", color: palette.text },
+    itemTitle: { fontSize: 14, fontWeight: "700", color: palette.text },
     expiringRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    expiringText: { fontSize: 11, fontWeight: "700", color: palette.warning },
+    expiringText: { fontSize: 12, fontWeight: "700", color: palette.warning },
     linkText: { fontSize: 12, fontWeight: "700", color: palette.primaryHover },
     emptyBox: {
         borderWidth: 1, borderStyle: "dashed", borderColor: palette.border,
@@ -734,19 +734,19 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: palette.primaryHover, borderRadius: 12,
         paddingHorizontal: 16, paddingVertical: 10,
     },
-    primaryBtnText: { color: palette.onMedia, fontSize: 13, fontWeight: "700" },
+    primaryBtnText: { color: palette.onMedia, fontSize: 14, fontWeight: "700" },
     reportCard: {
         borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 20, padding: 16, gap: 10,
     },
     rowWrap: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
     chip: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
-    chipText: { fontSize: 11, fontWeight: "700" },
-    bodyText: { fontSize: 13, color: palette.text, lineHeight: 18 },
+    chipText: { fontSize: 12, fontWeight: "700" },
+    bodyText: { fontSize: 14, color: palette.text, lineHeight: 18 },
     strongText: { fontSize: 12, fontWeight: "700", color: palette.text },
     moreBtn: {
         borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 16, paddingVertical: 12, alignItems: "center",
     },
-    moreBtnText: { fontSize: 13, fontWeight: "700", color: palette.text },
+    moreBtnText: { fontSize: 14, fontWeight: "700", color: palette.text },
 });

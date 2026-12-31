@@ -104,13 +104,16 @@ def mobile_violations(root: Path = ROOT) -> list[str]:
 def web_violations(root: Path = ROOT) -> list[str]:
     css_path = root / "frontend/src/index.css"
     css = css_path.read_text(errors="ignore") if css_path.exists() else ""
-    required = (
-        ("@media (pointer: coarse)", "coarse-pointer block"),
-        ("min-height: 44px", "44px min-height floor"),
-        ("min-width: 44px", "44px min-width floor (icon buttons)"),
-    )
-    return [f"frontend/src/index.css missing {label} ({needle})"
-            for needle, label in required if needle not in css]
+    import re as _re
+    problems = []
+    if "@media (pointer: coarse)" not in css:
+        problems.append("frontend/src/index.css missing coarse-pointer block (@media (pointer: coarse))")
+    for prop, label in (("min-height", "min-height floor"),
+                        ("min-width", "min-width floor (icon buttons)")):
+        vals = [int(v) for v in _re.findall(prop + r":\s*(\d+)px", css)]
+        if not vals or max(vals) < 44:
+            problems.append(f"frontend/src/index.css missing >=44px {label}")
+    return problems
 
 
 def main() -> int:

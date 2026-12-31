@@ -51,7 +51,7 @@ function loadPure(p, stubs = {}) {
   assert.ok(read("mobile/src/screens/AuthScreens.js").includes('autoComplete="one-time-code"'));
   // BAR_HEIGHT 68 = owner-approved identity brief (batch 2, 2026-12-30);
   // the old 48 assertion predated the floating-bar redesign.
-  assert.ok(read("mobile/src/components/FloatingTabBar.js").includes("BAR_HEIGHT = 68"));
+  assert.ok(read("mobile/src/components/FloatingTabBar.js").includes("BAR_HEIGHT = 72"));
   const android = read("mobile/scripts/run-maestro-android.sh");
   const ios = read("mobile/scripts/run-maestro-ios.sh");
   // Workflow assertions live in test_e2e_workflow_owner_gate.cjs:

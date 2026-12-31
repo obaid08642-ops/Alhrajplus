@@ -300,7 +300,7 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                         <Text style={[s.chipText,
                                             stars[item.deal_id] === value
                                                 && s.chipTextActive]}>
-                                            {value}{" "}<Star size={12} color={palette.warning} fill={palette.warning} /></Text>
+                                            {value}{" "}<Star size={16} color={palette.warning} fill={palette.warning} /></Text>
                                     </TouchableOpacity>
                                 ))}
                             </View>
@@ -363,7 +363,7 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                                 <Text style={[s.chipText,
                                                     Math.round(clampOf(rating.stars, 0, 5)) === value
                                                         && s.chipTextActive]}>
-                                                    {value}{" "}<Star size={12} color={palette.warning} fill={palette.warning} /></Text>
+                                                    {value}{" "}<Star size={16} color={palette.warning} fill={palette.warning} /></Text>
                                             </TouchableOpacity>
                                         ))}
                                     </View>
@@ -703,7 +703,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     root: { flex: 1, backgroundColor: palette.bg },
     content: { padding: 16, paddingBottom: 40 },
     intro: {
-        fontSize: 13, color: palette.textMuted, marginTop: 8,
+        fontSize: 14, color: palette.textMuted, marginTop: 8,
         lineHeight: 20,
     },
     empty: {
@@ -715,9 +715,9 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderColor: palette.border, borderRadius: safeRadius.lg,
         padding: 14, marginTop: 12,
     },
-    title: { fontSize: 15, fontWeight: "700", color: palette.text },
+    title: { fontSize: 16, fontWeight: "700", color: palette.text },
     body: {
-        fontSize: 13, color: palette.textMuted, marginTop: 4,
+        fontSize: 14, color: palette.textMuted, marginTop: 4,
         lineHeight: 19,
     },
     pin: {
@@ -734,7 +734,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         alignItems: "center", justifyContent: "center",
         backgroundColor: palette.surfaceElevated,
         borderRadius: safeRadius.md, paddingVertical: 12,
-        paddingHorizontal: 16, marginTop: 8, minHeight: 44,
+        paddingHorizontal: 16, marginTop: 8, minHeight: 48,
     },
     actionText: {
         fontSize: 14, fontWeight: "700", color: palette.text,
@@ -745,7 +745,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         minHeight: 48,
     },
     primaryBtnText: {
-        color: palette.primaryFg, fontSize: 15, fontWeight: "700",
+        color: palette.primaryFg, fontSize: 16, fontWeight: "700",
     },
     chipsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
@@ -754,12 +754,12 @@ const makeStyles_s = (palette) => StyleSheet.create({
     chip: {
         borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 12,
-        paddingVertical: 8, minHeight: 44, justifyContent: "center",
+        paddingVertical: 8, minHeight: 48, justifyContent: "center",
     },
     chipActive: {
         backgroundColor: palette.primary,
         borderColor: palette.primary,
     },
-    chipText: { fontSize: 13, fontWeight: "700", color: palette.text },
+    chipText: { fontSize: 14, fontWeight: "700", color: palette.text },
     chipTextActive: { color: palette.primaryFg },
 });

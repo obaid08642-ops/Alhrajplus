@@ -31,6 +31,7 @@ import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import TaxonomyFieldsMobile, { missingRequiredField, missingRequiredFields } from "../components/TaxonomyFieldsMobile";
+import { POST_STEP_KEYS, stepPartForField } from "../pickerFields";
 import { DuplicateWarningPanelMobile, QualityScorePanelMobile } from "../components/SellerOpsBitsMobile";
 import {
   DisclosureFieldMobile, IdentifierFieldMobile, RiskPreviewMobile,
@@ -53,7 +54,7 @@ import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
 import MediaStorageCapsMobile from "../components/MediaStorageCapsMobile";
 import { hapticSelection, hapticSuccess, hapticError } from "../haptics";
-import { Select, useReducedMotion } from "../components/ui";
+import { ButtonProgressBar, Select, useReducedMotion } from "../components/ui";
 import LocationPicker, { selectionIds, selectionPathLabel, selectionFromPath, fetchSelectionById, resolveLegacySelection } from "../components/LocationPicker";
 import { allowedPriceModes, buildDraftPayload, coerceTaxonomyPatch, contactFormFields, droppedFieldLabels, formFromDraft, fullCustomPhone, generatedDescription, isMeaningfulDraft, makeClientId, nextPostingSection, normalizeSearchText, preparePostingCategories, preserveCompatibleFields, priceModeOf, readinessItems, sellerTypeDefault, suggestedTitle, validateAiFieldSuggestion, visibleFieldErrors } from "../postingJourney";
 // --- watch-0457 hardening helpers (correct-data behaviour preserved) ---
@@ -276,6 +277,18 @@ const s = makeStyles(palette);
   // the draft-storage value (1 = no category yet, 2 = details shown)
   // so older builds restore the same draft sensibly.
   const step = form.category || editId ? 2 : 1;
+  // 8-step journey: photos, category, brand/model/year,
+  // condition/specs, price, location, description/defects,
+  // review/publish. Draft step 1/2 kept for compatibility.
+  const [wizardStep, setWizardStepRaw] = useState(0);
+  const wizardRef = useRef(0);
+  const setWizardStep = (v) => setWizardStepRaw(prev => {
+    const next = typeof v === "function" ? v(prev) : v;
+    const clamped = Number.isInteger(next)
+      ? Math.min(7, Math.max(0, next)) : prev;
+    wizardRef.current = clamped;
+    return clamped;
+  });
   const [identifierValue, setIdentifierValue] = useState("");
   const [identifierClear, setIdentifierClear] = useState(false);
   const [existingIdentifiers, setExistingIdentifiers] = useState(null);
@@ -345,10 +358,14 @@ const s = makeStyles(palette);
     setDraftMeta(meta); draftMetaRef.current = meta;
     const nextStep = draft.step === "2" || next.category ? 2 : 1;
     stepRef.current = nextStep;
+    const savedWizard = draft.ai_state?.mobile?.wizard_step
+      ?? draft.ai_state?.web?.wizard_step;
+    setWizardStep(Number.isInteger(savedWizard) ? savedWizard
+      : next.category ? 2 : 0);
     publishKeyRef.current = draft.ai_state?.publish_key || publishKeyRef.current;
     if (draft.ai_state?.ai_review) setAiReview(draft.ai_state.ai_review);
     lastSavedRef.current = JSON.stringify(buildDraftPayload(next, nextStep, country?.code,
-      { publishKey: publishKeyRef.current, aiReview: draft.ai_state?.ai_review || null }));
+      { publishKey: publishKeyRef.current, aiReview: draft.ai_state?.ai_review || null, wizardStep: wizardRef.current }));
     setDraftStatus("saved");
     funnel("draft_resumed", next.category);
     setConflictDraft(null);
@@ -477,6 +494,8 @@ const s = makeStyles(palette);
           funnel("draft_resumed", restored.category);
           const restoredStep = local.step === 2 || restored.category ? 2 : 1;
           stepRef.current = restoredStep;
+          setWizardStep(Number.isInteger(local.wizardStep)
+            ? local.wizardStep : restored.category ? 2 : 0);
           setDraftStatus(local.meta?.id ? "saved" : "local");
           lastSavedRef.current = local.meta?.id
             ? JSON.stringify(buildDraftPayload(restored, restoredStep, country?.code)) : "";
@@ -546,7 +565,7 @@ const s = makeStyles(palette);
         setDraftMeta(meta); draftMetaRef.current = meta;
       }
       const payload = buildDraftPayload(currentForm, stepRef.current, country?.code,
-        { publishKey: publishKeyRef.current, aiReview: aiReviewRef.current });
+        { publishKey: publishKeyRef.current, aiReview: aiReviewRef.current, wizardStep: wizardRef.current });
       const serialized = JSON.stringify(payload);
       if (!opts.force && serialized === lastSavedRef.current && meta?.id) return meta;
       setDraftStatus("saving");
@@ -624,19 +643,19 @@ const s = makeStyles(palette);
     if (!hydrated || !localKey || suppressAutosaveRef.current) return;
     const tid = setTimeout(() => {
       AsyncStorage.setItem(localKey, JSON.stringify({
-        form: snapshotForm(form), step, meta: draftMetaRef.current, publishKey: publishKeyRef.current,
+        form: snapshotForm(form), step, wizardStep, meta: draftMetaRef.current, publishKey: publishKeyRef.current,
         aiReview: aiReviewRef.current,
       })).catch(() => setDraftStatus("local"));
     }, 250);
     return () => clearTimeout(tid);
-  }, [form, step, hydrated, localKey]);
+  }, [form, step, wizardStep, hydrated, localKey]);
   useEffect(() => {
     if (!hydrated || suppressAutosaveRef.current || conflictDraft) return;
     if (!draftMetaRef.current?.id && !isMeaningfulDraft(form)) return;
     const tid = setTimeout(() => { persistDraft(); }, 800);
     return () => clearTimeout(tid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form, step, hydrated, conflictDraft]);
+  }, [form, step, wizardStep, hydrated, conflictDraft]);
 
   const discardDraft = async (draft) => {
     const id = draft?.id || draftMetaRef.current?.id;
@@ -1265,6 +1284,13 @@ const s = makeStyles(palette);
     const first = ["category", "intent", "subcategory"].find(k => errors[k])
       || cfFirst || order.find(k => errors[k]);
     if (!first) return;
+    const cfDef = first.startsWith("cf_")
+      ? (cat?.fields || []).find(f => f.key === first.slice(3)) : null;
+    setWizardStep({ video: 0, category: 1, intent: 1, subcategory: 1,
+      price: 4, location: 5, title: 6, description: 6,
+      disclosure: 6, contact: 7 }[first]
+      ?? (cfDef ? { identity: 2, specs: 3, price: 4 }[
+          stepPartForField(cfDef)] ?? 3 : 3));
     if (first === "category") { scrollToSection("category"); return; }
     if (first === "intent" || first === "subcategory") { scrollToSection(first); return; }
     scrollToSection(first.startsWith("cf_") ? "taxonomy"
@@ -1426,8 +1452,24 @@ const s = makeStyles(palette);
   };
   const goToReadiness = (key) => {
     hapticSelection();
+    setWizardStep({ media: 0, video: 0, category: 1, subcategory: 1,
+      taxonomy: 3, price: 4, location: 5, title: 6,
+      descriptive_title: 6, description: 6, disclosure: 6,
+      contact: 7 }[key] ?? 3);
     scrollToSection(form.category || editId || (form.images || []).length
       ? (readinessSection[key] || "category") : "category");
+  };
+  const stepLabels = [t("الصور"), t("الفئة"),
+    t("الماركة والموديل والسنة"), t("الحالة والمواصفات"),
+    t("السعر"), t("الموقع"), t("الوصف والعيوب"), t("مراجعة ونشر")];
+  const wizardNext = () => {
+    if (wizardStep === 1 && !form.category) return;
+    setWizardStep(v => Math.min(7, v + 1));
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+  const wizardBack = () => {
+    setWizardStep(v => Math.max(0, v - 1));
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
   const draftStatusText = {
     saving: t("جاري حفظ المسودة..."),
@@ -1444,12 +1486,29 @@ const s = makeStyles(palette);
   }}>
             <View style={[s.header, { paddingTop: Math.min(insets.top + 2, insets.top + 4) }]}>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} testID="post-back" onPress={() => { try { if (navigation.canGoBack?.()) navigation.goBack(); else navigation.reset?.({ index: 0, routes: [{ name: "Main" }] }); } catch (_) {} }} style={s.headBtn} hitSlop={8}>
-                    {I18nManager.isRTL ? <ChevronRight size={24} color={palette.text} /> : <ChevronLeft size={24} color={palette.text} />}
+                    {I18nManager.isRTL ? <ChevronRight size={26} color={palette.text} /> : <ChevronLeft size={26} color={palette.text} />}
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
                     <Text style={s.headTitle}>{editId ? t("تعديل الإعلان") : t("نشر الإعلان")}</Text>
                     {!!draftStatusText && draftStatus !== "idle" && <Text style={s.draftStatusText} testID="post-draft-status">{draftStatusText}</Text>}
                 </View>
+            </View>
+            <View testID="post-progress" style={{ flexDirection: "row", gap: 4, paddingHorizontal: 16, paddingVertical: 8 }}>
+                {POST_STEP_KEYS.map((key, i) => (
+                  <TouchableOpacity key={key} testID={`post-step-${key}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: i === wizardStep }}
+                    onPress={() => { if (i <= wizardStep || form.category) setWizardStep(i); }}
+                    style={{ flex: 1, minHeight: 44, justifyContent: "center" }}>
+                    <View style={{ height: 5, borderRadius: 3,
+                      backgroundColor: i <= wizardStep ? palette.primary : palette.border }} />
+                    <Text numberOfLines={1} style={{ fontSize: 11, marginTop: 4,
+                      textAlign: "center", fontWeight: i === wizardStep ? "800" : "600",
+                      color: i === wizardStep ? palette.text : palette.textMuted }}>
+                      {`${i + 1}. ${stepLabels[i]}`}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
             </View>
             <ScrollView ref={scrollRef} contentContainerStyle={{
       padding: 16,
@@ -1467,7 +1526,7 @@ const s = makeStyles(palette);
                         </TouchableOpacity>
                     </View>
                 </View>}
-                <MediaSection
+                {wizardStep === 0 && <MediaSection
                     form={form} setForm={setForm} errors={shownErrors}
                     onSectionLayout={(key, y) => { sectionY.current[key] = y; }}
                     onPickImage={pickImage} onTakePhoto={takePhoto}
@@ -1476,9 +1535,9 @@ const s = makeStyles(palette);
                     uploadingVid={mediaJobs.some(j => j.kind === "video" && j.status === "uploading")}
                     mediaJobs={mediaJobs} onRetryMedia={runMediaJob}
                     onAI={aiAutofill} onAIVideo={aiAutofillVideo} aiBusy={aiBusy}
-                    onSkip={() => scrollAdvance(nextPostingSection("photos_skip"), 60)}
-                />
-                <Step1
+                    onSkip={() => setWizardStep(1)}
+                />}
+                {wizardStep === 1 && <Step1
                     categories={categories}
                     errors={shownErrors} funnel={funnel}
                     form={form} setForm={setForm} drafts={createDrafts}
@@ -1492,8 +1551,9 @@ const s = makeStyles(palette);
                       keys.forEach(k => { delete next[k]; });
                       return next;
                     })}
-                />
-                {(form.category || editId) ? <Step2
+                />}
+                {(form.category || editId) && wizardStep >= 2 ? <Step2
+                    wizardStep={wizardStep}
                     form={form} setForm={setForm} cat={cat} categories={categories}
                     country={country} user={user} errors={shownErrors} onFieldErrors={setFieldErrors}
                     titleRef={titleRef} descRef={descRef}
@@ -1514,12 +1574,12 @@ const s = makeStyles(palette);
                     uploadingModel={uploadingModel} onPickModel3D={pickModel3D}
                     onUseLocation={useMyLocation}
                     setErr={setErr}
-                /> : <Text style={s.formatHint} testID="post-pick-category-hint">{t("اختر الفئة للمتابعة")}</Text>}
+                /> : wizardStep >= 2 ? <Text style={s.formatHint} testID="post-pick-category-hint">{t("اختر الفئة للمتابعة")}</Text> : null}
                 {/* Safety copy lives at the end of the form, not in
                     the sticky publish bar where it crowded the CTA. */}
-                <View style={{ marginTop: 18 }}>
+                {wizardStep === 7 && <View style={{ marginTop: 18 }}>
                     <SafetyNoticeMobile testID="posting-safety-notice" />
-                </View>
+                </View>}
             </ScrollView>
 
             <View style={[s.bottomBar, {
@@ -1528,12 +1588,12 @@ const s = makeStyles(palette);
                     <View style={s.readinessRow} testID="post-readiness">
                         <TouchableOpacity onPress={() => setReadinessOpen(v => !v)} testID="post-readiness-toggle"
                             accessibilityState={{ expanded: readinessOpen }}
-                            style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44 }} accessibilityRole="button">
-                            <ChevronDown size={15} color={palette.primary} />
+                            style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 48 }} accessibilityRole="button">
+                            <ChevronDown size={18} color={palette.primary} />
                             <Text style={s.readinessText}>{`${t("جاهزية الإعلان")} — ${t("اكتمل")} ${readinessDone} ${t("من")} ${readinessTotal} ${t("عناصر مطلوبة")}`}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => setPreviewOpen(true)} style={s.previewBtn} testID="post-preview-btn" accessibilityRole="button">
-                            <Eye size={15} color={palette.primary} />
+                            <Eye size={18} color={palette.primary} />
                             <Text style={s.previewBtnText}>{t("معاينة")}</Text>
                         </TouchableOpacity>
                     </View>
@@ -1543,8 +1603,8 @@ const s = makeStyles(palette);
                         {readiness.map(item => (
                           <TouchableOpacity key={item.key} onPress={() => goToReadiness(item.key)}
                             testID={`post-readiness-item-${item.key}`} accessibilityRole="button"
-                            style={{ width: "50%", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4 }}>
-                            {item.done ? <Check size={14} color={palette.success} /> : <Circle size={14} color={palette.textMuted} />}
+                            style={{ width: "50%", minHeight: 48, flexDirection: "row", alignItems: "center", gap: 4 }}>
+                            {item.done ? <Check size={16} color={palette.success} /> : <Circle size={16} color={palette.textMuted} />}
                             <Text style={[s.readinessText, { color: item.done ? palette.success : palette.textMuted }]}>
                               {`${readinessLabels[item.key] || item.key}${item.optional && !item.done ? ` — ${t("اختياري")}` : ""}`}
                             </Text>
@@ -1559,17 +1619,29 @@ const s = makeStyles(palette);
                     </>}
                     {err ? <Text style={s.errText}>{err}</Text> : null}
                     {readinessOpen && <TouchableOpacity onPress={previewDiscovery} disabled={discoveryBusy || busy} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8, opacity: discoveryBusy || busy ? 0.5 : 1 }} accessibilityRole="button" testID="post-discovery-preview">
-                        <Sparkles size={16} color={palette.primary} />
+                        <Sparkles size={18} color={palette.primary} />
                         <Text style={[s.readinessText, { color: palette.primary }]}>{discoveryBusy ? t("جاري التقييم...") : discovery ? t("تحديث تقييم الظهور") : t("تقييم ظهور الإعلان")}</Text>
                     </TouchableOpacity>}
                     <View style={{ flexDirection: "row", gap: 8 }}>
-                    <TouchableOpacity onPress={submit} disabled={busy} style={[s.submitBtn, { flex: 1 }, busy && { opacity: 0.5 }]} testID="post-publish-btn" accessibilityRole="button">
+                    {wizardStep > 0 && <Pressable onPress={wizardBack}
+                        style={[s.submitBtn, { flex: 1, backgroundColor: palette.surface }]}
+                        testID="post-back-btn" accessibilityRole="button">
+                        <Text style={[s.submitText, { color: palette.text }]}>{t("رجوع")}</Text>
+                    </Pressable>}
+                    {wizardStep < 7 && <Pressable onPress={wizardNext}
+                        style={[s.submitBtn, { flex: 2 }]}
+                        testID="post-next-btn" accessibilityRole="button">
                         <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primary }]} />
+                        <Text style={s.submitText}>{t("متابعة")}</Text>
+                    </Pressable>}
+                    {wizardStep === 7 && <Pressable onPress={submit} disabled={busy} style={[s.submitBtn, { flex: 2, overflow: "hidden" }, busy && { opacity: 0.85 }]} testID="post-publish-btn" accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
+                        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primary }]} />
+                        {busy ? <ButtonProgressBar color={palette.lime} testID="post-publish-progress" /> : null}
                         {busy ? <ActivityIndicator color={palette.onPrimary} /> : <>
-                                <Check size={18} color={palette.onPrimary} />
+                                <Check size={20} color={palette.onPrimary} />
                                 <Text style={s.submitText}>{editId ? t("حفظ التعديلات") : t("نشر الإعلان")}</Text>
                             </>}
-                    </TouchableOpacity>
+                    </Pressable>}
                     </View>
                 </View>
             <PreviewModal visible={previewOpen} onClose={() => setPreviewOpen(false)}
@@ -1727,7 +1799,7 @@ function Step1({
               <View testID="post-selected-category">
               <View style={s.summaryCard} testID="post-category-chosen">
                 <View style={s.catIcon}>
-                    <CategoryIcon categoryKey={form.category} size={22} color={palette.primary} />
+                    <CategoryIcon categoryKey={form.category} size={24} color={palette.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.summaryValue} numberOfLines={1}>
@@ -1741,13 +1813,13 @@ function Step1({
                     accessibilityRole="button" accessibilityLabel={t("تغيير الفئة")}
                     accessibilityState={{ expanded: false }}>
                   <Text style={s.summaryChangeText} testID="post-category-toggle">{t("تغيير")}</Text>
-                  <ChevronDown size={14} color={palette.primary} />
+                  <ChevronDown size={16} color={palette.primary} />
                 </TouchableOpacity>
               </View>
               </View>
             ) : <>
             <View style={s.searchPill}>
-                <Search size={16} color={palette.textMuted} />
+                <Search size={18} color={palette.textMuted} />
                 <TextInput value={q} onChangeText={(v) => setQ(textOf(v, 2000))} placeholder={t("ابحث بالاسم أو المرادف...")}
                     placeholderTextColor={palette.textMuted} style={s.searchInput} testID="post-category-search" maxLength={2000}
                     returnKeyType="search" accessibilityLabel={t("ابحث عن الفئة")} />
@@ -1760,10 +1832,10 @@ function Step1({
                       accessibilityState={{ selected: active }}
                       accessibilityLabel={c.name || c.name_ar || c.key}>
                     <View style={[s.catIcon, active && s.catIconActive]}>
-                      <CategoryIcon categoryKey={c.key} size={24} color={active ? palette.onPrimary : palette.primary} />
+                      <CategoryIcon categoryKey={c.key} size={26} color={active ? palette.onPrimary : palette.primary} />
                     </View>
                     <Text style={s.catName} numberOfLines={2}>{c.name || c.name_ar}</Text>
-                    {active && <Check size={15} color={palette.primary} />}
+                    {active && <Check size={18} color={palette.primary} />}
                   </TouchableOpacity>;
                 })}
             </View>
@@ -1782,7 +1854,7 @@ function Step1({
                     ...(lastCategory.format === "auction" ? { is_auction: true } : {}),
                   },
                 })} accessibilityRole="button">
-                <RotateCcw size={16} color={palette.primary} />
+                <RotateCcw size={18} color={palette.primary} />
                 <Text style={s.lastCatText}>{`${t("آخر فئة نشرت فيها:")} ${lastCat.name || lastCat.name_ar}${lastSub ? ` › ${lastSub.name || lastSub.name_ar}` : ""}`}</Text>
             </TouchableOpacity>}
             </>}
@@ -1832,9 +1904,9 @@ function Step1({
                       return <TouchableOpacity key={sub.key} onPress={() => pickSubcategory(sub.key)}
                           style={[s.subChip, active && s.subChipActive]} testID={`post-subcategory-${sub.key}`} accessibilityRole="button"
                           accessibilityState={{ selected: active }}>
-                        <CategoryIcon categoryKey={form.category} subcategoryKey={sub.key} size={14} color={active ? palette.onPrimary : palette.primaryText} />
+                        <CategoryIcon categoryKey={form.category} subcategoryKey={sub.key} size={16} color={active ? palette.onPrimary : palette.primaryText} />
                         <Text style={[s.subChipText, active && { color: palette.onPrimary }]}>{sub.name || sub.name_ar || sub.key}</Text>
-                        {active && <Check size={13} color={palette.onPrimary} />}
+                        {active && <Check size={16} color={palette.onPrimary} />}
                       </TouchableOpacity>;
                     })}
                 </View>}
@@ -1848,14 +1920,14 @@ function Step1({
                     onPress={() => setForm(f => ({ ...f, format: f.format === "story" ? null : "story",
                       custom_fields: { ...f.custom_fields, is_story: f.format === "story" ? undefined : true, is_auction: undefined } }))}
                     style={[s.subChip, form.format === "story" && s.subChipActive]} accessibilityRole="button">
-                    <Clapperboard size={15} color={form.format === "story" ? palette.onPrimary : palette.primaryText} />
+                    <Clapperboard size={18} color={form.format === "story" ? palette.onPrimary : palette.primaryText} />
                     <Text style={[s.subChipText, form.format === "story" && { color: palette.onPrimary }]}>{t("نشر ستوري")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity testID="post-entry-auction" accessibilityState={{ selected: form.format === "auction" }}
                     onPress={() => setForm(f => ({ ...f, format: f.format === "auction" ? null : "auction",
                       custom_fields: { ...f.custom_fields, is_auction: f.format === "auction" ? undefined : true, is_story: undefined } }))}
                     style={[s.subChip, form.format === "auction" && s.subChipActive]} accessibilityRole="button">
-                    <Gavel size={15} color={form.format === "auction" ? palette.onPrimary : palette.primaryText} />
+                    <Gavel size={18} color={form.format === "auction" ? palette.onPrimary : palette.primaryText} />
                     <Text style={[s.subChipText, form.format === "auction" && { color: palette.onPrimary }]}>{t("إنشاء مزاد")}</Text>
                 </TouchableOpacity>
                 </View>
@@ -1867,9 +1939,9 @@ function Step1({
                 <TouchableOpacity onPress={() => setDraftsOpen(v => !v)}
                     testID="post-drafts-toggle" accessibilityRole="button"
                     accessibilityState={{ expanded: draftsOpen }}
-                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
+                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 48 }}>
                   <Text style={s.sectionTitle}>{`${t("مسوداتك المحفوظة")} (${drafts.length})`}</Text>
-                  <ChevronDown size={18} color={palette.textMuted} />
+                  <ChevronDown size={20} color={palette.textMuted} />
                 </TouchableOpacity>
                 {draftsOpen && drafts.map(draft => {
                   const dCat = categories.find(c => c.key === draft.category);
@@ -1879,7 +1951,7 @@ function Step1({
                       <Text style={s.draftSub}>{`${(draft.images || []).length} ${t("صورة")} · ${draft.city || ""}`}</Text>
                     </View>
                     <TouchableOpacity style={s.draftResumeBtn} onPress={() => onResumeDraft(draft)} testID={`post-resume-draft-${draft.id}`} accessibilityRole="button">
-                      <RotateCcw size={14} color={palette.onPrimary} />
+                      <RotateCcw size={16} color={palette.onPrimary} />
                       <Text style={s.draftResumeText}>{t("استئناف المسودة")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف المسودة")} style={s.draftDeleteBtn} onPress={() => showFeedback(
@@ -1887,7 +1959,7 @@ function Step1({
                       [{ text: t("إلغاء"), style: "cancel" },
                        { text: t("حذف"), style: "destructive", onPress: () => onDiscardDraft(draft) }])}
                       testID={`post-delete-draft-${draft.id}`}>
-                      <Trash2 size={16} color={palette.danger} />
+                      <Trash2 size={18} color={palette.danger} />
                     </TouchableOpacity>
                   </View>;
                 })}
@@ -1955,17 +2027,17 @@ function MediaSection({
             <Text style={s.stageQuestion}>{t("الصور والفيديو")}</Text>
             <View style={s.chipWrap} testID="post-start-media-row">
                 <TouchableOpacity onPress={onAI} disabled={aiBusy} style={s.subChip} testID="post-ai-entry" accessibilityRole="button">
-                    <Sparkles size={15} color={palette.primary} />
+                    <Sparkles size={18} color={palette.primary} />
                     <Text style={s.subChipText}>{t("تعبئة ذكية من صورة")}</Text>
                     {aiBusy && <ActivityIndicator size="small" color={palette.primary} />}
                 </TouchableOpacity>
                 <TouchableOpacity onPress={onAIVideo} disabled={aiBusy} style={s.subChip} testID="post-ai-video-entry" accessibilityRole="button">
-                    <VideoIcon size={15} color={palette.primary} />
+                    <VideoIcon size={18} color={palette.primary} />
                     <Text style={s.subChipText}>{t("تعبئة ذكية من فيديو")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={onSkip} style={s.subChip} testID="post-media-skip" accessibilityRole="button">
                     <Text style={s.subChipText}>{t("تخطي")}</Text>
-                    <ChevronDown size={15} color={palette.primary} />
+                    <ChevronDown size={18} color={palette.primary} />
                 </TouchableOpacity>
             </View>
             <Text style={s.aiPrivacy} testID="post-ai-privacy-disclosure">
@@ -1976,15 +2048,15 @@ function MediaSection({
             <Field label="">
                 <View style={{ flexDirection: "row", gap: 10 }}>
                     <TouchableOpacity onPress={onTakePhoto} style={s.imgBtn} testID="post-stage1-camera" accessibilityRole="button">
-                        <Camera size={24} color={palette.primary} />
+                        <Camera size={26} color={palette.primary} />
                         <Text style={s.imgBtnText}>{t("التقط")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={onPickImage} style={s.imgBtn} testID="post-stage1-gallery" accessibilityRole="button">
-                        <ImageIcon size={24} color={palette.primary} />
+                        <ImageIcon size={26} color={palette.primary} />
                         <Text style={s.imgBtnText}>{`${t("من المعرض")} (${form.images.length}/30)`}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={onPickVideo} style={[s.imgBtn, isStory && { borderColor: palette.primary, borderWidth: 1.5 }]} testID="post-pick-video-btn" accessibilityRole="button">
-                        <VideoIcon size={22} color={isStory ? palette.primaryText : palette.primaryText} />
+                        <VideoIcon size={24} color={isStory ? palette.primaryText : palette.primaryText} />
                         <Text style={s.imgBtnText}>{`${t("فيديو")} (${(form.videos || []).length}/5)`}</Text>
                     </TouchableOpacity>
                 </View>
@@ -2010,8 +2082,8 @@ function MediaSection({
                     style={s.foldToggle} accessibilityRole="button">
                     <Text style={s.foldToggleText}>{`${t("رابط ترجمة الفيديو")} (${t("اختياري")})`}</Text>
                     {(captionsOpen || hasCaptions)
-                      ? <ChevronUp size={16} color={palette.primary} />
-                      : <ChevronDown size={16} color={palette.primary} />}
+                      ? <ChevronUp size={18} color={palette.primary} />
+                      : <ChevronDown size={18} color={palette.primary} />}
                 </TouchableOpacity>}
                 {(form.videos || []).map((url, i) => (
                     <View key={`${url}-${i}`}>
@@ -2047,6 +2119,7 @@ function Step2({
   uploadingModel, onPickModel3D, onUseLocation, setErr,
   identifierValue, setIdentifierValue, identifierClear,
   setIdentifierClear, existingIdentifiers, editId, onFieldErrors,
+  wizardStep = 7,
 }) {
   const palette = paletteOf(recOf(useThemeMode()).palette); const s = makeStyles(palette);
   const t = tOf(recOf(useI18n()).t);
@@ -2138,7 +2211,7 @@ function Step2({
       ? (form.custom_phone || t("رقم مخصص لهذا الإعلان"))
       : (user?.phone_full || user?.phone || t("رقم الحساب"));
 
-  const applyTaxonomyPatch = patch => {
+  const applyTaxonomyPatch = (patch, source) => {
     const next = coerceTaxonomyPatch(cat, { ...patch });
     if ("min_increment" in next) next.bid_increment = next.min_increment;
     const prevMissing = missingRequiredField(cat, form.subcategory,
@@ -2147,14 +2220,18 @@ function Step2({
     const nextMissing = missingRequiredField(cat, form.subcategory,
       nextCf, ["post_type", "negotiable"]);
     setForm(f => ({ ...f, custom_fields: { ...f.custom_fields, ...next } }));
-    // Design §3: an identity/required pick advances to the next
+    // Design §3: an identity/required PICK advances to the next
     // missing spec; completing the identity advances to the title.
-    const pickedIdentity = Object.keys(next).some(k =>
+    // Typing never advances: the first keystroke in a required
+    // text field (electronics model, part type...) used to yank
+    // the scroll to the next section mid-word.
+    const pickedIdentity = source === "picker" && Object.keys(next).some(k =>
       ["brand", "model", "condition"].includes(k)
       || (cat?.fields || []).some(f => f.key === k && f.required));
-    if (pickedIdentity && prevMissing) {
-      onAdvance(nextPostingSection("spec", { specsComplete: !nextMissing }));
-    }
+    // Picker choice stays inside the current wizard step; the
+    // dependent picker auto-opens inside TaxonomyFieldsMobile and
+    // crossing steps is the explicit Continue tap.
+    void pickedIdentity; void prevMissing; void nextMissing;
   };
   // Auction default duration actually set in state (item 4).
   useEffect(() => {
@@ -2292,7 +2369,7 @@ function Step2({
   return <>
             {aiChips.length > 0 && <View style={s.aiReviewBox} testID="post-ai-review-panel">
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Sparkles size={15} color={palette.primaryText} />
+                    <Sparkles size={18} color={palette.primaryText} />
                     <Text style={s.aiReviewTitle}>{t("اقتراحات الذكاء الاصطناعي")}</Text>
                     <TouchableOpacity onPress={acceptAllAi} testID="post-ai-accept-all"
                       style={{ marginStart: "auto" }} accessibilityRole="button">
@@ -2310,20 +2387,20 @@ function Step2({
                         </TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("رفض الاقتراح")} onPress={() => rejectAi(chip.id)}
                             testID={`${chip.testID}-reject`} hitSlop={6}>
-                            <X size={13} color={palette.danger} />
+                            <X size={16} color={palette.danger} />
                         </TouchableOpacity>
                     </View>)}
                 </View>
             </View>}
             {isStory && <View style={s.storyBanner}>
-                    <Film size={20} color={palette.primaryText} />
+                    <Film size={22} color={palette.primaryText} />
                     <View style={{ flex: 1 }}>
                         <Text style={s.storyBannerText}>{t("وضع الستوري — فيديو قصير فقط")}</Text>
                         <Text style={s.storyBannerSub}>{t("ارفع فيديو قصير + عنوان + سعر + مدينة. لا حاجة لتفاصيل كثيرة.")}</Text>
                     </View>
                 </View>}
             {cf.is_auction && <View style={[s.storyBanner, { backgroundColor: palette.primaryTintBg, borderColor: palette.warning }]}>
-                    <Gavel size={20} color={palette.warning} />
+                    <Gavel size={22} color={palette.warning} />
                     <View style={{ flex: 1 }}>
                         <Text style={s.storyBannerText}>{t("وضع المزاد")}</Text>
                         <Text style={s.storyBannerSub}>{t("السعر الذي ستضعه = السعر الابتدائي للمزايدة")}</Text>
@@ -2338,7 +2415,7 @@ function Step2({
             </TouchableOpacity>}
 
             {isAuction && <View {...section("price")} />}
-            <View {...section("taxonomy")}>
+            {[2, 3, 4].includes(wizardStep) && <View {...section("taxonomy")}>
             {cat && form.subcategory !== "story" && <TaxonomyFieldsMobile
                 category={cat}
                 subcategory={form.subcategory}
@@ -2361,8 +2438,10 @@ function Step2({
                   sellerType: sellerTypeDefault(user), startingBid: form.price }}
                 currency={country?.currency_code || form.currency || ""}
                 onMoreToggle={() => funnel("posting_more_details_opened")}
+                stepPart={wizardStep === 2 ? "identity"
+                  : wizardStep === 3 ? "specs" : "price"}
             >
-                {isAuction && <>
+                {isAuction && wizardStep === 4 && <>
                     <Text style={s.taxonomyHint}>{t("مدة المزاد من يوم إلى 7 أيام كحد أقصى؛ وينتهي تلقائيًا ويُنقل إلى ملفك الشخصي.")}</Text>
                     <View style={s.taxonomyRow}>
                         <View style={s.taxonomyCell}>
@@ -2420,16 +2499,16 @@ function Step2({
                             <TextInput value={String(cf.buy_now_price || "")} onChangeText={v => updateCF("buy_now_price", v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={palette.textMuted} style={s.input} maxLength={2000} />
                         </View>
                     </View>
-                    {auctionIncrement > 0 && auctionStart > 0 && auctionIncrement < auctionStart * 0.01 && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><TriangleAlert size={14} color={palette.warning} /><Text style={s.taxonomyWarn}>{t("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</Text></View>}
-                    {auctionBuyNow > 0 && auctionStart > 0 && auctionBuyNow <= auctionStart && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><TriangleAlert size={14} color={palette.warning} /><Text style={s.taxonomyWarn}>{t("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</Text></View>}
+                    {auctionIncrement > 0 && auctionStart > 0 && auctionIncrement < auctionStart * 0.01 && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><TriangleAlert size={16} color={palette.warning} /><Text style={s.taxonomyWarn}>{t("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</Text></View>}
+                    {auctionBuyNow > 0 && auctionStart > 0 && auctionBuyNow <= auctionStart && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><TriangleAlert size={16} color={palette.warning} /><Text style={s.taxonomyWarn}>{t("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</Text></View>}
                 </>}
             </TaxonomyFieldsMobile>}
             {qualityWarnings.length > 0 && <Text style={s.taxonomyWarn} testID="post-quality-warnings">
                 {`${t("تنبيه جودة — حقول ناقصة من الإعلان الأصلي:")} ${qualityWarnings.join("، ")}`}
             </Text>}
-            </View>
+            </View>}
 
-            <View {...section("title")}>
+            {wizardStep === 6 && <View {...section("title")}>
             <Field label={(form.category === "jobs" ? t("المسمى الوظيفي") : t("العنوان")) + " *"}>
                 <TextInput ref={titleRef} value={form.title}
                     onChangeText={v => { setForm(f => ({ ...f, title: v,
@@ -2442,37 +2521,37 @@ function Step2({
                     returnKeyType="next" onSubmitEditing={() => descRef.current?.focus()} />
                 {form.category !== "jobs" && !!titleSuggestion && titleSuggestion !== form.title && <TouchableOpacity
                     style={s.suggestChip} onPress={() => update("title", titleSuggestion)} testID="post-title-suggestion" accessibilityRole="button">
-                    <Sparkles size={13} color={palette.primary} />
+                    <Sparkles size={16} color={palette.primary} />
                     <Text style={s.suggestChipText}>{`${t("عنوان مقترح:")} ${titleSuggestion}`}</Text>
                 </TouchableOpacity>}
                 {catSuggestion && catSuggestion.category !== form.category && <TouchableOpacity
                     style={s.suggestChip} onPress={applyCatSuggestion} testID="post-category-suggestion" accessibilityRole="button">
-                    <Sparkles size={13} color={palette.primary} />
+                    <Sparkles size={16} color={palette.primary} />
                     <Text style={s.suggestChipText}>{`${t("التصنيف")}: ${(categories.find(c => c.key === catSuggestion.category)?.name_ar || categories.find(c => c.key === catSuggestion.category)?.name || catSuggestion.category)}${catSuggestion.confidence != null ? ` · ${pctOf(finiteOf(catSuggestion.confidence) * 100)}%` : ""}`}</Text>
                 </TouchableOpacity>}
                 {!!errors.title && <Text style={s.fieldError}>{errors.title}</Text>}
             </Field>
-            </View>
+            </View>}
 
-            {["jobs", "services"].includes(form.category) && !isAuction && (
+            {["jobs", "services"].includes(form.category) && !isAuction && wizardStep === 4 && (
               <Text style={s.formatHint} testID="post-adaptive-price-note">
                 {form.category === "jobs"
                   ? t("الراتب يُدخل في مكوّن الراتب ضمن تفاصيل الوظيفة أعلاه")
                   : t("الأجر يُدخل في مكوّن التسعير ضمن تفاصيل الخدمة أعلاه")}
               </Text>
             )}
-            {form.category !== "jobs" && form.category !== "services" && !isAuction && (
+            {form.category !== "jobs" && form.category !== "services" && !isAuction && wizardStep === 4 && (
               <View {...section("price")}>
                 <PriceSection form={form} setForm={setForm} country={country} error={errors.price} onFieldErrors={onFieldErrors} onAdvance={onAdvance} onFieldBlur={onFieldBlur} />
               </View>
             )}
 
-            {!["jobs", "services", "auctions"].includes(form.category) && <>
+            {!["jobs", "services", "auctions"].includes(form.category) && wizardStep === 4 && <>
             <TouchableOpacity testID="post-price-more-toggle"
                 accessibilityState={{ expanded: priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount }}
                 onPress={() => setPriceMoreOpen(v => !v)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }} accessibilityRole="button">
-                <ChevronDown size={16} color={palette.primary} />
+                <ChevronDown size={18} color={palette.primary} />
                 <Text style={[s.readinessText, { color: palette.primary }]}>
                     {`${t("خيارات إضافية")} — ${t("مقايضة / إيجار / حد أدنى للعروض")}`}
                 </Text>
@@ -2483,16 +2562,16 @@ function Step2({
             </>}
             </>}
             {/* Location: one summary, picker+pin in one panel on change. */}
-            <View {...section("location")}>
+            {wizardStep === 5 && <View {...section("location")}>
             <View style={s.summaryCard} testID="post-location-summary">
-                <MapPin size={18} color={palette.primary} />
+                <MapPin size={20} color={palette.primary} />
                 <View style={{ flex: 1 }}>
                     <Text style={s.summaryLabel}>{t("الموقع")}</Text>
                     <Text style={s.summaryValue}>{locationLabel || t("اختر المدينة")}</Text>
                 </View>
                 <TouchableOpacity onPress={() => setLocationOpen(o => !o)} style={s.summaryChangeBtn} testID="post-change-location" accessibilityRole="button">
                     <Text style={s.summaryChangeText}>{locationLabel ? t("تغيير") : t("اختيار")}</Text>
-                    <ChevronDown size={14} color={palette.primary} />
+                    <ChevronDown size={16} color={palette.primary} />
                 </TouchableOpacity>
             </View>
             {!!errors.location && <Text style={s.fieldError}>{errors.location}</Text>}
@@ -2513,7 +2592,7 @@ function Step2({
                     }}
                 />
                 <TouchableOpacity onPress={onUseLocation} style={[s.locBtn, form.lat && s.locBtnActive]} accessibilityRole="button">
-                    <MapPin size={18} color={form.lat ? palette.success : palette.primaryText} />
+                    <MapPin size={20} color={form.lat ? palette.success : palette.primaryText} />
                     <Text style={[s.locBtnText, form.lat && { color: palette.success }]}>
                         {form.lat ? t("تم تحديد الموقع") : t("استخدم موقعي الحالي")}
                     </Text>
@@ -2529,13 +2608,13 @@ function Step2({
                     </TouchableOpacity>
                 </View>}
             </View>}
-            </View>
+            </View>}
 
-            <View {...section("description")}>
+            {wizardStep === 6 && <View {...section("description")}>
             <Field label={t("الوصف") + " (" + t("اختياري") + ")"}>
                 <TouchableOpacity onPress={generateDescription} testID="post-generate-description"
                     style={[s.suggestChip, { alignSelf: "flex-start", marginBottom: 8 }]} accessibilityRole="button">
-                    <Sparkles size={13} color={palette.primary} />
+                    <Sparkles size={16} color={palette.primary} />
                     <Text style={s.suggestChipText}>{t("توليد الوصف من المواصفات")}</Text>
                 </TouchableOpacity>
                 <TextInput ref={descRef} value={form.description} onBlur={() => onFieldBlur("description")} onChangeText={v => { update("description", v); onFieldErrors?.(er => ({ ...er, description: undefined })); }}
@@ -2544,19 +2623,19 @@ function Step2({
                     multiline maxLength={4000} testID="post-description-input" />
                 {!!errors.description && <Text style={s.fieldError}>{errors.description}</Text>}
             </Field>
-            </View>
+            </View>}
 
             {/* Required disclosure stays visible; only optional
                 extras (3D, quality, identifier, risk) fold away. */}
-            <DuplicateWarningPanelMobile countryCode={country?.code} draft={{
+            {wizardStep === 7 && <DuplicateWarningPanelMobile countryCode={country?.code} draft={{
                 title: form.title || "",
                 price: form.price && Number.isFinite(Number(form.price)) ? Number(form.price) : null,
                 category: form.category || "",
                 subcategory: form.subcategory || undefined,
                 city: form.city || undefined,
                 ...(editId ? { listing_id: editId } : {}),
-            }} />
-            {(disclosureRequired(form.category, form.subcategory,
+            }} />}
+            {wizardStep === 6 && (disclosureRequired(form.category, form.subcategory,
                 form.custom_fields?.post_type || form.post_type)
                 || form.defects_declaration?.status) && (
                 <View onLayout={(e) => onSectionLayout?.(
@@ -2569,22 +2648,22 @@ function Step2({
                 </View>
             )}
             {/* Contact: summary from last choice/account, edit on demand. */}
-            <View {...section("contact")}>
+            {wizardStep === 7 && <View {...section("contact")}>
             <View style={s.summaryCard} testID="post-contact-summary">
-                <Phone size={18} color={palette.primary} />
+                <Phone size={20} color={palette.primary} />
                 <View style={{ flex: 1 }}>
                     <Text style={s.summaryLabel}>{t("التواصل")}</Text>
                     <Text style={s.summaryValue}>{contactLabel}</Text>
                 </View>
                 <TouchableOpacity onPress={() => setContactOpen(o => !o)} style={s.summaryChangeBtn} testID="post-change-contact" accessibilityRole="button">
                     <Text style={s.summaryChangeText}>{t("تغيير")}</Text>
-                    <ChevronDown size={14} color={palette.primary} />
+                    <ChevronDown size={16} color={palette.primary} />
                 </TouchableOpacity>
             </View>
             {!!errors.contact && <Text style={s.fieldError}>{errors.contact}</Text>}
             {contactOpen && <View style={s.expandPanel}>
             <TouchableOpacity onPress={() => update("show_phone", !form.show_phone)} style={s.toggle} testID="post-show-phone-toggle" accessibilityRole="button">
-                <View style={[s.toggleBox, form.show_phone && s.toggleBoxActive]}>{form.show_phone && <Check size={14} color={palette.onPrimary} />}</View>
+                <View style={[s.toggleBox, form.show_phone && s.toggleBoxActive]}>{form.show_phone && <Check size={16} color={palette.onPrimary} />}</View>
                 <Text style={s.toggleText}>{t("عرض رقم جوالي للمشترين")}</Text>
             </TouchableOpacity>
             {form.show_phone ? <View style={s.phoneBlock}>
@@ -2622,13 +2701,13 @@ function Step2({
                 </View> : null}
             </View> : null}
             </View>}
-            </View>
+            </View>}
 
-            <TouchableOpacity testID="post-readiness-more-toggle"
+            {wizardStep === 7 && <TouchableOpacity testID="post-readiness-more-toggle"
                 accessibilityState={{ expanded: readinessMoreOpen }}
                 onPress={() => setReadinessMoreOpen(v => !v)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }} accessibilityRole="button">
-                <ChevronDown size={16} color={palette.primary} />
+                <ChevronDown size={18} color={palette.primary} />
                 <Text style={[s.readinessText, { color: palette.primary }]}>
                     {t("خيارات إضافية")}
                 </Text>
@@ -2642,7 +2721,7 @@ function Step2({
                     <Text style={[s.imgBtnText, { color: palette.danger }]}>{t("إزالة نموذج 3D")}</Text>
                 </TouchableOpacity>}
                 {uploadingModel && <ActivityIndicator color={palette.primaryText} style={{ marginTop: 8 }} />}
-                <Text style={{ color: palette.textMuted, fontSize: 11, marginTop: 6 }}>{t("يمكن إنشاء الملف خارجيًا من الصور أو الفيديو ثم رفعه هنا")}</Text>
+                <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 6 }}>{t("يمكن إنشاء الملف خارجيًا من الصور أو الفيديو ثم رفعه هنا")}</Text>
             </Field>
             <QualityScorePanelMobile countryCode={country?.code} draft={{
                 title: form.title || "",
@@ -2694,6 +2773,7 @@ function Step2({
                 ...(editId ? { listing_id: editId } : {}),
             }} />
             </>}
+            </>}
         </>;
 }
 
@@ -2714,7 +2794,7 @@ function AuctionEndDateField({ value, onChange, t, s, palette, error }) {
       <Text style={{ color: shown ? palette.text : palette.textMuted, fontSize: 14 }}>
         {shown || t("اختر التاريخ")}
       </Text>
-      <ChevronDown size={18} color={palette.textMuted} />
+      <ChevronDown size={20} color={palette.textMuted} />
     </TouchableOpacity>
     {!!error && <Text style={s.fieldError}>{error}</Text>}
     {open ? (
@@ -2882,10 +2962,10 @@ function VideoPreview({
   return <View style={s.videoPreviewWrap} testID={testID}>
             <VideoView player={player} style={s.videoPreview} contentFit="cover" nativeControls allowsFullscreen={false} allowsPictureInPicture={false} />
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة الفيديو")} onPress={onRemove} style={s.videoRemoveBtn} hitSlop={8} testID={`${testID}-remove`}>
-                <X size={14} color={palette.onPrimary} />
+                <X size={16} color={palette.onPrimary} />
             </TouchableOpacity>
             <View style={s.videoBadge}>
-                <Play size={10} color={palette.onPrimary} fill={palette.onPrimary} />
+                <Play size={16} color={palette.onPrimary} fill={palette.onPrimary} />
                 <Text style={s.videoBadgeText}>VIDEO</Text>
             </View>
         </View>;
@@ -2967,7 +3047,7 @@ function MarketPriceHint({ form, country, onPick }) {
     : s.mpConfLow;
   return <View style={s.mpBox} testID="market-price-hint">
             <View style={s.mpHeaderRow}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><TrendingUp size={15} color={palette.primary} /><Text style={s.mpTitle}>{t("متوسط السوق")}</Text></View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><TrendingUp size={18} color={palette.primary} /><Text style={s.mpTitle}>{t("متوسط السوق")}</Text></View>
                 <Text style={[s.mpConf, confStyle]}>{confLabel}</Text>
             </View>
             <View style={s.mpRangeRow}>
@@ -3003,7 +3083,7 @@ const makeStyles = (palette) => StyleSheet.create({
   guestBtnText: {
     color: palette.onPrimary,
     fontWeight: "800",
-    fontSize: 13
+    fontSize: 14
   },
   // Header
   header: {
@@ -3018,14 +3098,14 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   headBtn: {
     minWidth: 44,
-    minHeight: 44,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
     padding: 6
   },
   headTitle: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "900",
     color: palette.text
   },
@@ -3062,11 +3142,11 @@ const makeStyles = (palette) => StyleSheet.create({
   aiTitle: {
     color: palette.onPrimary,
     fontWeight: "900",
-    fontSize: 13.5
+    fontSize: 14.5
   },
   aiSub: {
     color: palette.onMedia,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2
   },
   divider: {
@@ -3075,7 +3155,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.border
   },
   dividerText: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     paddingHorizontal: 10,
     fontWeight: "700"
@@ -3106,7 +3186,7 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center"
   },
   catName: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
     color: palette.text,
     textAlign: "center"
@@ -3135,12 +3215,12 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center"
   },
   primaryEntryLabel: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "900",
     color: palette.primaryText
   },
   primaryEntrySub: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     marginTop: 3,
     fontWeight: "600"
@@ -3180,7 +3260,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginTop: 4
   },
   entrySub: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     fontWeight: "600"
   },
@@ -3197,15 +3277,15 @@ const makeStyles = (palette) => StyleSheet.create({
     marginBottom: 14
   },
   storyBannerIcon: {
-    fontSize: 24
+    fontSize: 26
   },
   storyBannerText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900",
     color: palette.text
   },
   storyBannerSub: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     marginTop: 2
   },
@@ -3225,11 +3305,11 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   catChipText: {
     color: palette.primary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800"
   },
   fieldLabel: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
     color: palette.text,
     marginBottom: 6
@@ -3241,7 +3321,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderColor: palette.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 16,
     color: palette.text,
     minHeight: 52,
     justifyContent: "center"
@@ -3279,7 +3359,7 @@ const makeStyles = (palette) => StyleSheet.create({
     gap: 6
   },
   imgBtnText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: palette.text
   },
@@ -3313,7 +3393,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: 6
   },
   mainImgText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "900",
     color: palette.secondary
   },
@@ -3355,7 +3435,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   videoBadgeText: {
     color: palette.onPrimary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "900",
     letterSpacing: 0.5
   },
@@ -3375,7 +3455,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.surfaceElevated
   },
   locBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
     color: palette.text
   },
@@ -3452,12 +3532,12 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.primary
   },
   radioLabel: {
-    fontSize: 13,
+    fontSize: 14,
     color: palette.text,
     fontWeight: "700"
   },
   radioSub: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     color: palette.textMuted,
     fontWeight: "600",
     marginTop: 1
@@ -3491,7 +3571,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginTop: 6
   },
   mpHint: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     fontWeight: "700"
   },
@@ -3501,12 +3581,12 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "space-between"
   },
   mpTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900",
     color: palette.text
   },
   mpConf: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -3543,12 +3623,12 @@ const makeStyles = (palette) => StyleSheet.create({
     alignItems: "center"
   },
   mpCellLabel: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     fontWeight: "800"
   },
   mpCellVal: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900",
     color: palette.text,
     marginTop: 2
@@ -3560,7 +3640,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginTop: 2
   },
   mpFooter: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     textAlign: "right"
   },
@@ -3593,7 +3673,7 @@ const makeStyles = (palette) => StyleSheet.create({
   submitText: {
     color: palette.onPrimary,
     fontWeight: "900",
-    fontSize: 15
+    fontSize: 16
   },
   // Modal
   modalBg: {
@@ -3627,7 +3707,7 @@ const makeStyles = (palette) => StyleSheet.create({
   searchInput: {
     flex: 1,
     color: palette.text,
-    fontSize: 15,
+    fontSize: 16,
     paddingVertical: 8
   },
   modalRow: {
@@ -3667,12 +3747,12 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   taxonomyRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
   taxonomyCell: { flex: 1 },
-  taxonomyLabel: { fontSize: 13, color: palette.text, marginBottom: 6, fontWeight: "700" },
-  taxonomyHint: { fontSize: 11, color: palette.textMuted, marginBottom: 8 },
-  taxonomyHintOk: { fontSize: 11, color: palette.success, marginTop: 3 },
-  taxonomyWarn: { fontSize: 11, color: palette.warning, fontWeight: "700", marginTop: 2 },
+  taxonomyLabel: { fontSize: 14, color: palette.text, marginBottom: 6, fontWeight: "700" },
+  taxonomyHint: { fontSize: 12, color: palette.textMuted, marginBottom: 8 },
+  taxonomyHintOk: { fontSize: 12, color: palette.success, marginTop: 3 },
+  taxonomyWarn: { fontSize: 12, color: palette.warning, fontWeight: "700", marginTop: 2 },
   postTypeTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900",
     color: palette.text,
     textAlign: "center",
@@ -3703,7 +3783,7 @@ const makeStyles = (palette) => StyleSheet.create({
     color: palette.text
   },
   postTypeBtnSub: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     marginTop: 3,
     fontWeight: "600"
@@ -3732,86 +3812,86 @@ const makeStyles = (palette) => StyleSheet.create({
     flex: 1
   },
   svcLabel: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     marginBottom: 4,
     fontWeight: "700"
   },
 
-  draftStatusText: { fontSize: 11, color: palette.textMuted, marginTop: 1 },
+  draftStatusText: { fontSize: 12, color: palette.textMuted, marginTop: 1 },
   stageQuestion: { fontSize: 22, fontWeight: "900", color: palette.text, marginTop: 18, marginBottom: 14 },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: palette.text, marginTop: 20, marginBottom: 10 },
   draftBox: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 16, padding: 12, marginBottom: 14 },
   draftRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: palette.border },
-  draftTitle: { fontSize: 13, fontWeight: "700", color: palette.text },
-  draftSub: { fontSize: 11, color: palette.textMuted, marginTop: 2 },
-  draftResumeBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 44 },
-  draftResumeText: { color: palette.onPrimary, fontSize: 11, fontWeight: "700" },
+  draftTitle: { fontSize: 14, fontWeight: "700", color: palette.text },
+  draftSub: { fontSize: 12, color: palette.textMuted, marginTop: 2 },
+  draftResumeBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 48 },
+  draftResumeText: { color: palette.onPrimary, fontSize: 12, fontWeight: "700" },
   draftDeleteBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   conflictBox: { backgroundColor: palette.primaryTintBg, borderWidth: 1, borderColor: palette.warning, borderRadius: 16, padding: 12, marginBottom: 14 },
-  conflictTitle: { fontSize: 13, fontWeight: "700", color: palette.text },
-  conflictSub: { fontSize: 11, color: palette.textMuted, marginTop: 4, lineHeight: 16 },
+  conflictTitle: { fontSize: 14, fontWeight: "700", color: palette.text },
+  conflictSub: { fontSize: 12, color: palette.textMuted, marginTop: 4, lineHeight: 16 },
   conflictRow: { flexDirection: "row", gap: 8, marginTop: 10 },
   conflictBtn: { flex: 1, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.warning, borderRadius: 12, padding: 10, alignItems: "center" },
-  conflictBtnText: { fontSize: 11, fontWeight: "700", color: palette.text, textAlign: "center" },
+  conflictBtnText: { fontSize: 12, fontWeight: "700", color: palette.text, textAlign: "center" },
   mediaEntryRow: { flexDirection: "row", gap: 10, marginTop: 12 },
   mediaJobsBox: { marginTop: 10, gap: 6 },
   mediaJobRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 12, padding: 10 },
   mediaJobError: { color: palette.danger, fontWeight: "900" },
-  mediaJobText: { flex: 1, fontSize: 11, color: palette.textMuted },
-  mediaRetryBtn: { borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 44, justifyContent: "center" },
-  mediaRetryText: { fontSize: 11, fontWeight: "700", color: palette.primary },
+  mediaJobText: { flex: 1, fontSize: 12, color: palette.textMuted },
+  mediaRetryBtn: { borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 48, justifyContent: "center" },
+  mediaRetryText: { fontSize: 12, fontWeight: "700", color: palette.primary },
   lastCatCard: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.primary, borderRadius: 14, padding: 12, marginTop: 14 },
   lastCatText: { flex: 1, fontSize: 12, fontWeight: "700", color: palette.text },
-  formatHint: { fontSize: 11, color: palette.textMuted, marginTop: 8, lineHeight: 16 },
+  formatHint: { fontSize: 12, color: palette.textMuted, marginTop: 8, lineHeight: 16 },
   catCardActive: { borderColor: palette.primary, borderWidth: 1.6, backgroundColor: palette.primaryTintBg },
   catIconActive: { backgroundColor: palette.primary },
   selectBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.surface, borderRadius: 18, borderWidth: 1, borderColor: palette.border, paddingHorizontal: 14, minHeight: 52 },
   modalHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
   modalX: { width: 36, height: 36, borderRadius: 999, backgroundColor: palette.surfaceElevated, alignItems: "center", justifyContent: "center" },
-  pickerEmpty: { fontSize: 13, color: palette.textMuted, textAlign: "center", paddingVertical: 24 },
-  foldToggle: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingVertical: 8 },
+  pickerEmpty: { fontSize: 14, color: palette.textMuted, textAlign: "center", paddingVertical: 24 },
+  foldToggle: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 48, paddingVertical: 8 },
   foldToggleText: { fontSize: 12, fontWeight: "700", color: palette.primary },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  aiPrivacy: { fontSize: 11, lineHeight: 16, color: palette.textMuted, marginTop: 6, marginBottom: 4 },
-  subChip: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
+  aiPrivacy: { fontSize: 12, lineHeight: 16, color: palette.textMuted, marginTop: 6, marginBottom: 4 },
+  subChip: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 48, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
   subChipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
-  subChipText: { fontSize: 13, fontWeight: "700", color: palette.text },
+  subChipText: { fontSize: 14, fontWeight: "700", color: palette.text },
   continueBtn: { backgroundColor: palette.primary, borderRadius: 16, paddingVertical: 15, alignItems: "center", marginTop: 22 },
   continueBtnText: { color: palette.onPrimary, fontSize: 14, fontWeight: "700" },
   summaryCard: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 16, padding: 13, marginBottom: 12 },
-  summaryLabel: { fontSize: 11, color: palette.textMuted, fontWeight: "700" },
-  summaryValue: { fontSize: 15, fontWeight: "700", color: palette.text, marginTop: 2 },
-  summarySub: { fontSize: 11, color: palette.textMuted, marginTop: 2 },
-  summaryChangeBtn: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 44, borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
-  summaryChangeText: { fontSize: 13, fontWeight: "700", color: palette.primary },
+  summaryLabel: { fontSize: 12, color: palette.textMuted, fontWeight: "700" },
+  summaryValue: { fontSize: 16, fontWeight: "700", color: palette.text, marginTop: 2 },
+  summarySub: { fontSize: 12, color: palette.textMuted, marginTop: 2 },
+  summaryChangeBtn: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 48, borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  summaryChangeText: { fontSize: 14, fontWeight: "700", color: palette.primary },
   expandPanel: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 16, padding: 12, marginBottom: 14 },
-  fieldError: { fontSize: 13, color: palette.danger, fontWeight: "700", marginTop: 5, marginBottom: 10 },
+  fieldError: { fontSize: 14, color: palette.danger, fontWeight: "700", marginTop: 5, marginBottom: 10 },
   inputError: { borderColor: palette.danger, borderWidth: 1.4 },
-  suggestChip: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 44, marginTop: 8 },
+  suggestChip: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 48, marginTop: 8 },
   suggestChipText: { fontSize: 12.5, fontWeight: "700", color: palette.primary },
   aiReviewBox: { borderWidth: 1, borderColor: palette.border, backgroundColor: palette.primaryTintBg, borderRadius: 16, padding: 12, marginBottom: 12 },
-  aiReviewTitle: { fontSize: 13, fontWeight: "700", color: palette.text },
-  aiReviewDismiss: { fontSize: 11, fontWeight: "700", color: palette.textMuted },
-  aiChip: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, borderRadius: 999, paddingHorizontal: 12, minHeight: 44 },
-  aiChipText: { fontSize: 11, fontWeight: "700", color: palette.text },
+  aiReviewTitle: { fontSize: 14, fontWeight: "700", color: palette.text },
+  aiReviewDismiss: { fontSize: 12, fontWeight: "700", color: palette.textMuted },
+  aiChip: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, borderRadius: 999, paddingHorizontal: 12, minHeight: 48 },
+  aiChipText: { fontSize: 12, fontWeight: "700", color: palette.text },
   thumbMoveRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 3 },
   thumbMoveBtn: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 999, width: 26, height: 22, alignItems: "center", justifyContent: "center" },
   thumbMoveText: { fontSize: 14, fontWeight: "700", color: palette.text },
   readinessRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  readinessText: { fontSize: 13, fontWeight: "700", color: palette.text },
-  previewBtn: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 44 },
-  previewBtnText: { fontSize: 13, fontWeight: "700", color: palette.primary },
+  readinessText: { fontSize: 14, fontWeight: "700", color: palette.text },
+  previewBtn: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 48 },
+  previewBtnText: { fontSize: 14, fontWeight: "700", color: palette.primary },
   previewImage: { width: "100%", height: 210, borderRadius: 16, marginBottom: 12 },
-  previewTitle: { fontSize: 17, fontWeight: "900", color: palette.text },
-  previewPrice: { fontSize: 15, fontWeight: "700", color: palette.primary, marginTop: 5 },
-  previewMeta: { fontSize: 11.5, color: palette.textMuted, marginTop: 7, lineHeight: 17 },
-  previewDesc: { fontSize: 13, color: palette.text, marginTop: 12, lineHeight: 20 },
+  previewTitle: { fontSize: 18, fontWeight: "900", color: palette.text },
+  previewPrice: { fontSize: 16, fontWeight: "700", color: palette.primary, marginTop: 5 },
+  previewMeta: { fontSize: 12.5, color: palette.textMuted, marginTop: 7, lineHeight: 17 },
+  previewDesc: { fontSize: 14, color: palette.text, marginTop: 12, lineHeight: 20 },
   previewSpecRow: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border },
-  previewSpecLabel: { fontSize: 11.5, color: palette.textMuted, fontWeight: "700" },
-  previewSpecValue: { fontSize: 11.5, color: palette.text, fontWeight: "700" },
+  previewSpecLabel: { fontSize: 12.5, color: palette.textMuted, fontWeight: "700" },
+  previewSpecValue: { fontSize: 12.5, color: palette.text, fontWeight: "700" },
   svcHint: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     marginTop: 4,
     fontStyle: "italic"

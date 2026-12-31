@@ -307,7 +307,7 @@ export default function ProfileScreen() {
           }} style={s.avatarImg} /> : <View style={[s.avatarImg, { backgroundColor: palette.primary, alignItems: "center", justifyContent: "center" }]}>
                                 <Text style={s.avatarTxt}>{(userName || "U").slice(0, 1).toUpperCase()}</Text>
                             </View>}
-                        {field(user, "verified") === true && <View style={s.verifiedBadge}><Award size={11} color={palette.onPrimary} /></View>}
+                        {field(user, "verified") === true && <View style={s.verifiedBadge}><Award size={16} color={palette.onPrimary} /></View>}
                     </View>
                     <Text style={s.heroName} numberOfLines={1}>{userName || t("مستخدم")}</Text>
                     <Text style={s.heroEmail} numberOfLines={1}>{userEmail}</Text>
@@ -325,7 +325,7 @@ export default function ProfileScreen() {
             </View>
 
             {verification && <View style={[s.infoCard, shadowCard]} testID="profile-verification-card">
-                    <View style={s.infoIcon}><Shield size={22} color={palette.primary} /></View>
+                    <View style={s.infoIcon}><Shield size={24} color={palette.primary} /></View>
                     <View style={{ flex: 1 }}>
                         <Text style={s.infoLabel}>{t("مستوى التوثيق")}</Text>
                         <Text style={s.infoSub}>
@@ -385,17 +385,17 @@ export default function ProfileScreen() {
                 <MenuRow icon={BookOpen} label={t("مقارنة منصات الإعلانات المبوبة")} onPress={() => go("Compare")} testID="menu-compare" />
                 <MenuRow icon={BookOpen} label={t("تقرير أسعار السوق")} onPress={() => go("MarketReport")} testID="menu-market-report" />
                 {field(user, "email_verified") !== true && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال بريد التحقق")} accessibilityState={{ disabled: verifyBusy, busy: verifyBusy }} onPress={resendVerification} activeOpacity={0.65} disabled={verifyBusy} style={[s.menuRow, s.menuRowBorder]} testID="profile-resend-verification">
-                    <Mail size={18} color={palette.primary} />
+                    <Mail size={20} color={palette.primary} />
                     <Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
-                    {verifyBusy ? <ActivityIndicator size="small" color={palette.primary} /> : (I18nManager.isRTL ? <ChevronLeft size={14} color={palette.textMuted} /> : <ChevronRight size={14} color={palette.textMuted} />)}
+                    {verifyBusy ? <ActivityIndicator size="small" color={palette.primary} /> : (I18nManager.isRTL ? <ChevronLeft size={16} color={palette.textMuted} /> : <ChevronRight size={16} color={palette.textMuted} />)}
                 </TouchableOpacity>}
                 <MenuRow icon={Smartphone} label={field(user, "phone_verified") === true ? t("رقم الهاتف موثّق") : t("إضافة وتوثيق رقم الهاتف")} onPress={() => go("PhoneVerification")} testID="profile-phone-verification" />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={field(user, "show_phone") === false ? t("إظهار رقم جوالي للمشترين") : t("إخفاء رقم جوالي عن المشترين")} accessibilityState={{ disabled: phoneBusy, busy: phoneBusy }} onPress={togglePhoneVisibility} activeOpacity={0.65} disabled={phoneBusy} style={[s.menuRow, s.menuRowBorder]} testID="profile-toggle-phone">
-                    <MapPin size={18} color={palette.primary} />
+                    <MapPin size={20} color={palette.primary} />
                     <Text style={s.menuLabel}>
                         {field(user, "show_phone") === false ? t("إظهار رقم جوالي للمشترين") : t("إخفاء رقم جوالي عن المشترين")}
                     </Text>
-                    {phoneBusy ? <ActivityIndicator size="small" color={palette.primary} /> : (I18nManager.isRTL ? <ChevronLeft size={14} color={palette.textMuted} /> : <ChevronRight size={14} color={palette.textMuted} />)}
+                    {phoneBusy ? <ActivityIndicator size="small" color={palette.primary} /> : (I18nManager.isRTL ? <ChevronLeft size={16} color={palette.textMuted} /> : <ChevronRight size={16} color={palette.textMuted} />)}
                 </TouchableOpacity>
                 <MenuSection label={t("المساعدة والمعلومات")} testID="profile-menu-section-help" />
                 <MenuRow icon={Info} label={t("عن التطبيق")} onPress={() => go("StaticPage", {
@@ -450,13 +450,13 @@ function DownloadAppCardMobile(props) {
     return (
         <View style={s.dlCard} testID="profile-download-card">
             <View style={s.dlHeader}>
-                <Download size={18} color={palette.primary} strokeWidth={2.4} />
+                <Download size={20} color={palette.primary} strokeWidth={2.4} />
                 <Text style={s.dlTitle}>{t("حمّل التطبيق")}</Text>
             </View>
             <Text style={s.dlSub}>{t("تجربة أسرع، إشعارات فورية، ومميزات حصرية على الجوال.")}</Text>
             {primary && (
                 <TouchableOpacity accessibilityRole="link" accessibilityLabel={`${t("نزّل من")} ${primary.label}`} onPress={() => open(primary.url)} style={s.dlPrimary} activeOpacity={0.85} testID={`download-primary-${primary.key}`}>
-                    <PrimaryIcon size={20} color={palette.onPrimary} strokeWidth={2.4} />
+                    <PrimaryIcon size={22} color={palette.onPrimary} strokeWidth={2.4} />
                     <Text style={s.dlPrimaryText}>{`${t("نزّل من")} ${primary.label}`}</Text>
                 </TouchableOpacity>
             )}
@@ -475,7 +475,7 @@ function DownloadAppCardMobile(props) {
                         testID={`download-store-${st.key}`}
                         activeOpacity={0.75}
                     >
-                        <StoreIcon size={18} color={st.url ? palette.text : palette.textMuted} />
+                        <StoreIcon size={20} color={st.url ? palette.text : palette.textMuted} />
                         <Text style={[s.dlOtherLabel, !st.url && { color: palette.textMuted }]}>{st.label}</Text>
                         <Text style={s.dlOtherSub}>{st.url ? st.sub : t("قريباً")}</Text>
                     </TouchableOpacity>
@@ -515,7 +515,7 @@ function QuickTile(props) {
             <View style={[s.tileIcon, {
       backgroundColor: tintBg
     }]}>
-                <Icon size={20} color={tint} strokeWidth={2.2} />
+                <Icon size={22} color={tint} strokeWidth={2.2} />
             </View>
             <Text style={s.tileLabel}>{label}</Text>
         </TouchableOpacity>;
@@ -542,11 +542,11 @@ function MenuRow(props) {
     try { callOf(onPress); } catch (_) {}
   };
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={press} activeOpacity={0.65} style={[s.menuRow, !last && s.menuRowBorder]} testID={testID}>
-            <Icon size={18} color={tint} />
+            <Icon size={20} color={tint} />
             <Text style={[s.menuLabel, field(props, "danger") === true && {
       color: palette.danger
     }]}>{label}</Text>
-            {I18nManager.isRTL ? <ChevronLeft size={14} color={palette.textMuted} /> : <ChevronRight size={14} color={palette.textMuted} />}
+            {I18nManager.isRTL ? <ChevronLeft size={16} color={palette.textMuted} /> : <ChevronRight size={16} color={palette.textMuted} />}
         </TouchableOpacity>;
 }
 const makeStyles = (palette) => StyleSheet.create({
@@ -583,7 +583,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   guestPrimaryText: {
     color: palette.onPrimary,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800"
   },
   guestSecondaryBtn: {
@@ -596,7 +596,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   guestSecondaryText: {
     color: palette.text,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800"
   },
   // Hero
@@ -661,7 +661,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   heroEmail: {
     color: palette.onMedia,
-    fontSize: 11.5,
+    fontSize: 12.5,
     marginTop: 2
   },
   statsRow: {
@@ -681,7 +681,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   statLabel: {
     color: palette.onMedia,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2
   },
   statDivider: {
@@ -710,8 +710,8 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center",
     marginEnd: 10
   },
-  infoLabel: { fontSize: 15, fontWeight: "700", color: palette.warning },
-  infoSub: { fontSize: 11, color: palette.warning, marginTop: 2 },
+  infoLabel: { fontSize: 16, fontWeight: "700", color: palette.warning },
+  infoSub: { fontSize: 12, color: palette.warning, marginTop: 2 },
   // Quick grid
   quickGrid: {
     flexDirection: "row",
@@ -735,7 +735,7 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center"
   },
   tileLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: palette.text
   },
@@ -764,7 +764,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   menuLabel: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 14.5,
     fontWeight: "700",
     color: palette.text
   },
@@ -782,7 +782,7 @@ const makeStyles = (palette) => StyleSheet.create({
   versionText: {
     textAlign: "center",
     color: palette.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 20
   },
   // Download App card
@@ -803,12 +803,12 @@ const makeStyles = (palette) => StyleSheet.create({
     marginBottom: 6
   },
   dlTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "900",
     color: palette.text
   },
   dlSub: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     color: palette.textMuted,
     marginBottom: 12,
     lineHeight: 17
@@ -851,12 +851,12 @@ const makeStyles = (palette) => StyleSheet.create({
     opacity: 0.55
   },
   dlOtherLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: palette.text
   },
   dlOtherSub: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted
   }
 });

@@ -227,7 +227,7 @@ export function ViewingsScreen(props) { const { palette } = useThemeMode(); cons
     };
 
     if (!user) return (<View testID="viewings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
-        <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+        <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
         <TouchableOpacity testID="viewings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login", { returnTo: "Viewings" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
             <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
         </TouchableOpacity>
@@ -309,13 +309,13 @@ export function ViewingsScreen(props) { const { palette } = useThemeMode(); cons
                                 ? t("أنت البائع") : t("أنت المشتري")}
                         </Text>
                         <View style={s.metaRow}>
-                            <CalendarClock size={14} color={palette.primary} />
+                            <CalendarClock size={16} color={palette.primary} />
                             <Text style={s.body}>
                                 {at ? at.toLocaleString() : ""}
                             </Text>
                         </View>
                         <View style={s.metaRow}>
-                            <MapPin size={14} color={palette.primary} />
+                            <MapPin size={16} color={palette.primary} />
                             <Text style={s.body}>{textOf(field(v, "place_name"), 200)}</Text>
                         </View>
                         {!!textOf(field(v, "note"), 1000) && <Text style={s.hint}>{textOf(field(v, "note"), 1000)}</Text>}
@@ -574,14 +574,14 @@ export function GuidesScreen(props) { const { palette } = useThemeMode(); const 
 
 const makeStyles_s = (palette) => StyleSheet.create({
     screen: { flex: 1, backgroundColor: palette.bg },
-    sectionTitle: { fontSize: 17, fontWeight: "900", color: palette.text },
+    sectionTitle: { fontSize: 18, fontWeight: "900", color: palette.text },
     card: {
         backgroundColor: palette.surface, borderRadius: safeRadius.lg,
         padding: 14, gap: 6,
     },
-    cardTitle: { fontSize: 15, fontWeight: "700", color: palette.text },
+    cardTitle: { fontSize: 16, fontWeight: "700", color: palette.text },
     hint: { fontSize: 12, color: palette.textMuted, lineHeight: 17 },
-    body: { fontSize: 13, color: palette.text, lineHeight: 19 },
+    body: { fontSize: 14, color: palette.text, lineHeight: 19 },
     metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     chip: {

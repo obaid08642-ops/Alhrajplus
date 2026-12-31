@@ -1,6 +1,8 @@
-// One-screen posting journey contract: a single scrollable screen,
-// media asked once, required fields never folded, optional folded,
-// publish always reachable, draft step kept for storage compat only.
+// 8-step posting journey contract (owner directive 2027-01-01,
+// supersedes one-screen): photos, category, brand/model/year,
+// condition/specs, price, location, description/defects,
+// review/publish. Media asked once, fields partitioned with no
+// duplication, back/continue, draft autosave + wizard restore.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -9,17 +11,19 @@ const post = fs.readFileSync(
   path.join(__dirname, "..", "src", "screens", "PostScreen.js"), "utf8");
 const count = (needle) => post.split(needle).length - 1;
 
-// No step gating / step bar / continue / next anywhere in the journey.
-for (const gone of [
-  "post-stage1-continue", "post-progress", "post-next-btn",
-  "post-change-category", "post-category-summary", "setStep",
-  "{step ===",
-]) assert.strictEqual(count(gone), 0, `${gone} must be gone`);
+for (const present of [
+  "post-progress", "post-next-btn", "post-back-btn",
+  "POST_STEP_KEYS", "wizardStep",
+]) assert(count(present) > 0, `${present} must exist`);
+assert(post.includes('stepPart={wizardStep === 2 ? "identity"'),
+  "taxonomy partitioned by step");
+assert(post.includes("wizardStep === 7 && <Pressable onPress={submit}"),
+  "publish only on review step");
 
 // Category block and details block render in the same scroll view,
 // details revealed inline once a category (or media/edit) exists.
 assert(post.includes("<Step1"), "category block renders");
-assert(post.includes("? <Step2"), "details block renders inline");
+assert(post.includes("wizardStep >= 2 ? <Step2"), "details steps render");
 assert(post.includes("post-pick-category-hint"), "pick-category hint");
 assert.strictEqual(count("<ScrollView ref={scrollRef}"), 1,
   "exactly one journey scroll view");
@@ -74,11 +78,10 @@ assert(priceMoreAt > 0 && priceMoreAt < optionalToggleAt,
 assert(post.includes("if (errors.location) setLocationOpen(true)"));
 assert(post.includes("if (errors.contact) setContactOpen(true)"));
 
-// Publish bar is not gated on any step; readiness items scroll.
-assert(!post.includes("{step === 2 && <View style={[s.bottomBar"));
+// Readiness items jump to their wizard step.
 assert(post.includes("post-readiness-item-"), "readiness scroll targets");
 
 // Draft storage step is derived, never UI state.
 assert(post.includes("const step = form.category || editId ? 2 : 1;"));
 
-console.log("PASS post journey one-screen contract");
+console.log("PASS post journey 8-step contract");

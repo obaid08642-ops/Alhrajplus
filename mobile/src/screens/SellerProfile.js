@@ -329,7 +329,7 @@ export default function SellerProfileScreen(props) {
               onClose={()=>setReportOpen(false)} onSubmit={submitReportSeller} />
             <View style={[s.header, { paddingTop: 18 }]}>
                 <View style={s.avatar}>{(seller.store_logo || seller.avatar_url) ? <Image source={{ uri: safeThumb(seller.store_logo || seller.avatar_url) }} style={{ width: 80, height: 80, borderRadius: 40 }} accessibilityLabel={seller.store_name || seller.name || ""} /> : <Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text>}</View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text accessibilityRole="header" style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color={palette.success} accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text accessibilityRole="header" style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={20} color={palette.success} accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
                 {blocked && <Text accessibilityRole="alert" style={[s.muted, { color: palette.danger, fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
                 {(seller.store_description || seller.bio) ? <Text style={s.bio}>{seller.store_description || seller.bio}</Text> : null}
                 {(() => { const { rows, note } = storeHoursRows(seller.business_hours); const openNow = isStoreOpenNow(seller.business_hours); if (!rows.length && !note) return null; return (
@@ -342,7 +342,7 @@ export default function SellerProfileScreen(props) {
                 {(seller.city || seller.created_year) ? <Text style={s.muted}>{[seller.city, seller.created_year ? `${t("عضو منذ")} ${seller.created_year}` : null].filter(Boolean).join(" · ")}</Text> : null}
                 {seller.verified ? <Text style={[s.muted, { color: palette.success, fontWeight: "800" }]}>{t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}</Text> : null}
                 <View style={s.stats}>
-                    <View style={s.stat}><Text style={s.statNum}>{seller.rating_avg || "—"}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}><Star size={11} color={themeColors.textMuted} /><Text style={s.statLbl}>{t("التقييم")}</Text></View></View>
+                    <View style={s.stat}><Text style={s.statNum}>{seller.rating_avg || "—"}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}><Star size={16} color={themeColors.textMuted} /><Text style={s.statLbl}>{t("التقييم")}</Text></View></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.rating_count || 0}</Text><Text style={s.statLbl}>{t("تقييمات")}</Text></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.followers ?? "—"}</Text><Text style={s.statLbl}>{t("متابعون")}</Text></View>
                     <View style={s.stat}><Text style={s.statNum}>{storeTotal || listings.length}</Text><Text style={s.statLbl}>{t("إعلانات")}</Text></View>
@@ -352,12 +352,12 @@ export default function SellerProfileScreen(props) {
                             <Text style={[s.actionText, following && s.actionTextActive]}>{followText}</Text>
                         </TouchableOpacity>
                         {listings.length>0&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={rateText} onPress={openRate} style={[s.actionBtn, { flexDirection: "row", alignItems: "center", gap: 5 }]} testID="mobile-rate-btn">
-                            <Star size={15} color={themeColors.text} /><Text style={s.actionText}>{rateText}</Text>
+                            <Star size={18} color={themeColors.text} /><Text style={s.actionText}>{rateText}</Text>
                         </TouchableOpacity>}
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مراسلة البائع")} onPress={chatSeller} style={[s.actionBtn, {
           backgroundColor: themeColors.primary
         }]} testID="mobile-chat-seller-btn">
-                            <MessageCircle size={18} color={themeColors.primaryFg} />
+                            <MessageCircle size={20} color={themeColors.primaryFg} />
                         </TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={optionsText} onPress={openOptions} style={s.actionBtn} testID="mobile-seller-more">
                             <Text style={s.actionText}>⋮</Text>
@@ -445,7 +445,7 @@ export default function SellerProfileScreen(props) {
 
             <Text style={s.sectionTitle}>{t("التقييمات")}{ratingAgg.average!==null&&ratingAgg.average!==undefined?` ${ratingAgg.average} (${ratingAgg.count||0})`:""}</Text>
             {ratings.length === 0 ? <Text style={s.muted}>{t("لا توجد تقييمات بعد")}</Text> : ratings.map(r => <View key={r.id} style={s.ratingItem}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.ratingAuthor}>{r.buyer?.display_name || t("مستخدم")}</Text><View style={{ flexDirection: "row", gap: 1 }} accessibilityRole="image" accessibilityLabel={`${r.stars}/5`}>{Array.from({ length: Math.max(0, Math.min(5, r.stars || 0)) }).map((_, i) => <Star key={i} size={13} color={themeColors.warning} fill={themeColors.warning} />)}</View></View>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.ratingAuthor}>{r.buyer?.display_name || t("مستخدم")}</Text><View style={{ flexDirection: "row", gap: 1 }} accessibilityRole="image" accessibilityLabel={`${r.stars}/5`}>{Array.from({ length: Math.max(0, Math.min(5, r.stars || 0)) }).map((_, i) => <Star key={i} size={16} color={themeColors.warning} fill={themeColors.warning} />)}</View></View>
                         {r.body ? <Text style={s.ratingComment}>{r.body}</Text> : null}
                     </View>)}
 
@@ -531,7 +531,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
   },
   bio: {
     color: themeColors.textMuted,
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 6,
     textAlign: "center",
     paddingHorizontal: 12
@@ -551,7 +551,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
   },
   statLbl: {
     color: themeColors.textMuted,
-    fontSize: 11
+    fontSize: 12
   },
   actionRow: {
     flexDirection: "row",
@@ -600,7 +600,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
   },
   ratingComment: {
     color: themeColors.textMuted,
-    fontSize: 13
+    fontSize: 14
   },
   modalBg: {
     flex: 1,
@@ -615,7 +615,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
   },
   modalTitle: {
     color: themeColors.text,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: "900",
     textAlign: "center",
     marginBottom: 14

@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASELINES = {
     "web_buttons_no_hover": 780,      # of ~850 <button> (was 783; -1 guard fix 2026-12-31)
     # 2026-12-31 rebind: tailwind.config.js maps xs/sm/base/lg/xl/2xl
-    # to the brief scale 11/13/15/19/19/24 and the rounded scale to
+    # to the owner scale 12/14/16/20/20/26 (2027-01-01 bigger type) and the rounded scale to
     # the identity radius set, so the old class-name counts (2189 /
     # 1578) now resolve on-token. These two metrics therefore count
     # only what still resolves off-scale: display text-3xl+ and
@@ -55,19 +55,19 @@ BASELINES = {
     "web_font_black": 196,            # was 337; small text -> bold
     "web_lucide_direct_files": 69,    # was 116; 47 files via ui/Icon
     "web_glow_shadow": 7,             # shadow-[var(--primary|accent)]
-    "web_bg_black_overlay": 2,        # bg-black/50|60 vs --overlay
-    "web_emoji_code": 27,             # outside i18n dictionaries
-    "mob_fontsize_offscale": 434,     # not 11/13/15/19/24 (hero >24 ok; -1 guard fix)
+    "web_bg_black_overlay": 0,        # bg-black/50|60 vs --overlay
+    "web_emoji_code": 25,             # outside i18n dictionaries
+    "mob_fontsize_offscale": 46,      # not 12/14/16/20/26 (hero >26 ok; owner scale 2027-01-01)
     "mob_radius_offtoken": 115,       # not 12/16/20/22/24/28/32/999
-    "mob_icon_offscale": 138,         # not 16/18/20/24/28/32/36/40/44/48
+    "mob_icon_offscale": 36,         # not 16/18/20/22/26/30/32/36/40/44/48
     "mob_weight_800_900": 325,  # was 563; <=15px -> 700 (-1 guard fix)
-    "mob_touchable_opacity": 739,  # -9 guard fix: new surfaces on Pressable
+    "mob_touchable_opacity": 725,  # -9 guard fix: new surfaces on Pressable
     "mob_lucide_direct_files": 59,
 }
 
-MOBILE_FONT_OFF = {12, 14, 16, 17, 18, 20, 22, 23, 25, 26, 27}
+MOBILE_FONT_OFF = {11, 13, 15, 17, 18, 19, 21, 22, 23, 24, 25}
 MOBILE_RADIUS_OFF = {4, 6, 8, 9, 10, 14, 15, 18, 21}
-MOBILE_ICON_OFF = {10, 11, 12, 13, 15, 17, 19, 21, 22, 26, 31, 34}
+MOBILE_ICON_OFF = {10, 11, 12, 13, 14, 15, 17, 19, 21, 23, 24, 25, 27, 28, 29, 31, 34}
 
 
 def _load(root: Path, base: str) -> dict[Path, str]:
@@ -91,7 +91,7 @@ def metrics(root: Path = ROOT) -> dict[str, int]:
         "web_text_offscale":
             len(re.findall(r"\btext-(?:3xl|4xl|5xl|6xl|7xl)\b", wt))
             + sum(1 for v in re.findall(r"text-\[(\d+)px\]", wt)
-                  if int(v) not in (11, 13, 15, 19, 24)),
+                  if int(v) not in (12, 14, 16, 20, 26)),
         "web_rounded_offtoken":
             sum(1 for v in
                 re.findall(r"rounded(?:-[a-z]{1,2})?-\[(\d+)px\]", wt)
@@ -180,11 +180,11 @@ def structural(root: Path = ROOT) -> list[str]:
 
     tw = read("frontend/tailwind.config.js")
     for needle, label in [
-        ("xs: ['11px'", "text-xs rebound to 11px label"),
-        ("sm: ['13px'", "text-sm rebound to 13px small"),
-        ("base: ['15px'", "text-base rebound to 15px body"),
-        ("lg: ['19px'", "text-lg rebound to 19px h2"),
-        ("'2xl': ['24px'", "text-2xl rebound to 24px h1"),
+        ("xs: ['12px'", "text-xs rebound to 12px label"),
+        ("sm: ['14px'", "text-sm rebound to 14px small"),
+        ("base: ['16px'", "text-base rebound to 16px body"),
+        ("lg: ['20px'", "text-lg rebound to 20px h2"),
+        ("'2xl': ['26px'", "text-2xl rebound to 26px h1"),
         ("DEFAULT: '12px'", "bare rounded rebound to 12px"),
         ("'2xl': '20px'", "rounded-2xl rebound to card radius"),
         ("'3xl': '28px'", "rounded-3xl rebound to sheet radius"),
