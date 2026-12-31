@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Modal, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from "react-native";
 import { useI18n } from "../I18nContext";
 import {
@@ -59,13 +59,9 @@ export default function ReportDialogMobile(props) { const { palette } = useTheme
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop} testID="report-dialog">
-        <View style={styles.card}>
+        <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+        <ScrollView style={styles.cardScroll} contentContainerStyle={styles.card}>
           <Text style={styles.title}>{title || t("إبلاغ")}</Text>
-          <View style={styles.contextBox} testID="report-context-snapshot">
-            <Text style={styles.contextTitle}>{t("لقطة السياق التي ستُرفق بالبلاغ")}</Text>
-            {!!contextPreview && <Text style={styles.contextText}>{contextPreview}</Text>}
-            <Text style={styles.contextText}>{t("سيحفظ النظام نسخة من المحتوى المُبلَّغ عنه وقت الإرسال ليراها المراجع، حتى لو حُذف أو عُدّل لاحقًا.")}</Text>
-          </View>
           <Text style={styles.label}>{t("اختر سبب الإبلاغ")}</Text>
           <View style={styles.chips}>
             {REPORT_REASONS.map((code) => (
@@ -82,6 +78,11 @@ export default function ReportDialogMobile(props) { const { palette } = useTheme
                 </Text>
               </TouchableOpacity>
             ))}
+          </View>
+          <View style={styles.contextBox} testID="report-context-snapshot">
+            <Text style={styles.contextTitle}>{t("لقطة السياق التي ستُرفق بالبلاغ")}</Text>
+            {!!contextPreview && <Text style={styles.contextText}>{contextPreview}</Text>}
+            <Text style={styles.contextText}>{t("سيحفظ النظام نسخة من المحتوى المُبلَّغ عنه وقت الإرسال ليراها المراجع، حتى لو حُذف أو عُدّل لاحقًا.")}</Text>
           </View>
           <Text style={styles.label}>{t("تفاصيل")} ({t("اختياري")})</Text>
           <TextInput value={details} maxLength={1000} multiline
@@ -110,7 +111,7 @@ export default function ReportDialogMobile(props) { const { palette } = useTheme
               <Text style={styles.cancelText}>{t("إلغاء")}</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -121,8 +122,9 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     flex: 1, backgroundColor: palette.mediaOverlay,
     alignItems: "center", justifyContent: "center", padding: 16,
   },
+  cardScroll: { width: "100%", maxWidth: 440, maxHeight: "92%" },
   card: {
-    width: "100%", maxWidth: 440, backgroundColor: palette.surface,
+    backgroundColor: palette.surface,
     borderRadius: 24, padding: 20,
   },
   title: { fontSize: 18, fontWeight: "900", color: palette.brandBlack, textAlign: "right" },
@@ -133,8 +135,8 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   contextTitle: { fontSize: 12, fontWeight: "700", color: palette.brandBlack, textAlign: "right" },
   contextText: { fontSize: 12, color: palette.textMuted, marginTop: 4, textAlign: "right", lineHeight: 17 },
   label: {
-    fontSize: 12, fontWeight: "700", color: palette.textMuted,
-    textAlign: "right", marginTop: 14, marginBottom: 8,
+    fontSize: 14, fontWeight: "800", color: palette.text,
+    textAlign: "right", marginTop: 16, marginBottom: 8,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
@@ -142,14 +144,14 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderWidth: 1, borderColor: palette.border, paddingHorizontal: 12,
   },
   chipActive: { backgroundColor: palette.danger, borderColor: palette.danger },
-  chipText: { fontSize: 12, fontWeight: "700", color: palette.brandBlack },
+  chipText: { fontSize: 13, fontWeight: "700", color: palette.brandBlack },
   chipTextActive: { color: palette.onMedia },
   input: {
     borderWidth: 1, borderColor: palette.border, borderRadius: 12,
     paddingHorizontal: 12, paddingVertical: 10, minHeight: 72,
     color: palette.brandBlack, textAlign: "right",
   },
-  error: { color: palette.danger, fontSize: 12, fontWeight: "700", marginTop: 10, textAlign: "right" },
+  error: { color: palette.danger, fontSize: 13, fontWeight: "700", marginTop: 10, textAlign: "right" },
   actions: { flexDirection: "row", gap: 10, marginTop: 16 },
   submit: {
     flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: palette.danger,

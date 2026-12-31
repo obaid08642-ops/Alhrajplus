@@ -30,6 +30,10 @@ static |= set(re.findall(r'testID:\s*["\']([\w\-]+)["\']', src))
 for m in re.finditer(r'testID\s*=\s*\{([^}]{0,120})\}', src):
     static |= set(re.findall(r'["\']([\w\-]{3,})["\']', m.group(1)))
 prefixes = set(re.findall(r'testID\s*=\s*\{`([\w\-]+)\$\{', src))
+# Option-object testIDs (shared picker): testID: `lang-opt-${code}`
+prefixes |= set(re.findall(r'testID:\s*`([\w\-]+)\$\{', src))
+# Sheet close ids passed as a named prop: closeTestID="..."
+static |= set(re.findall(r'closeTestID\s*=\s*["\']([\w\-]+)["\']', src))
 # Variable-prefix testIDs: testID={`${testPrefix}-${tab.name}`} where
 # testPrefix is assigned ONLY string literals (ternary) in source.
 # Expand each literal + the literal text after the interpolation;

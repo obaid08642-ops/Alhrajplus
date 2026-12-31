@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, Modal, ScrollView, StyleSheet, Text,
+  ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text,
   TouchableOpacity, View,
 } from "react-native";
 import { Sparkles, X } from "lucide-react-native";
@@ -113,6 +113,7 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
   return (
     <Modal visible={Boolean(visible)} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
+        <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
         <View style={[styles.sheet, { backgroundColor: palette.surface }]} testID="earned-coins-upgrade-modal">
           <ScrollView>
             <View style={styles.headerRow}>
@@ -261,7 +262,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   sheet: { borderRadius: 24, padding: 20, maxHeight: "92%" },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
   title: { flex: 1, fontSize: 16, fontWeight: "900" },
-  iconBtn: { padding: 6 },
+  iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   sub: { fontSize: 12, lineHeight: 18, marginBottom: 14 },
   notice: {
     borderRadius: 16, borderWidth: 1, borderColor: palette.warningBg,

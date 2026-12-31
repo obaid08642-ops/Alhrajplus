@@ -53,18 +53,19 @@ export default function NameOnboardingGate() { const { palette } = useThemeMode(
           <TextInput
             testID="name-gate-input"
             value={value}
-            onChangeText={setValue}
             placeholder={t("مثال: محمد العتيبي")}
             placeholderTextColor={colors.textMuted}
             autoComplete="name"
             maxLength={80}
             accessibilityLabel={t("الاسم الكامل")}
-            style={{ borderWidth: 1, borderColor: colors.textMuted, borderRadius: 12, paddingHorizontal: 12, minHeight: 48, color: colors.text, fontSize: 14 }}
+            autoFocus returnKeyType="done" onSubmitEditing={save}
+            onChangeText={(v) => { setValue(v); if (error) setError(""); }}
+            style={{ borderWidth: 1, borderColor: colors.textMuted, borderRadius: 12, paddingHorizontal: 12, minHeight: 52, color: colors.text, fontSize: 15 }}
           />
           {!!error && <Text testID="name-gate-error" accessibilityRole="alert" style={{ color: colors.danger, fontSize: 13 }}>{error}</Text>}
           <TouchableOpacity testID="name-gate-save" onPress={save} disabled={busy} accessibilityRole="button"
             accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy, busy }}
-            style={{ backgroundColor: palette.primary, borderRadius: 12, minHeight: 48, alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : 1 }}>
+            style={{ backgroundColor: palette.primary, borderRadius: 12, minHeight: 52, alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : 1 }}>
             {busy ? <ActivityIndicator color={colors.onMedia} /> : <Text style={{ color: colors.onMedia, fontWeight: "700", fontSize: 14 }}>{t("حفظ")}</Text>}
           </TouchableOpacity>
           <TouchableOpacity testID="name-gate-skip" onPress={skip} accessibilityRole="button"

@@ -14,6 +14,8 @@ import {
     isMeaningfulDraft as rawIsMeaningfulDraft, makeClientId as rawMakeClientId, preserveCompatibleFields as rawPreserveCompatibleFields,
     priceModeOf as rawPriceModeOf, sellerTypeDefault as rawSellerTypeDefault, suggestedTitle as rawBuildSuggestedTitle,
     validateAiFieldSuggestion as rawValidateAiFieldSuggestion,
+    visibleFieldErrors as rawVisibleFieldErrors,
+    nextEmptyRequiredFieldKey as rawNextEmptyRequiredFieldKey,
 } from "@/lib/postingJourney";
 import { Upload, X, Image as ImageIcon, Video, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown, Box, TriangleAlert, Star, Pencil, Circle } from "lucide-react";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
@@ -41,6 +43,7 @@ import {
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 import { privacyRegionsOf } from "@/lib/privacyAck";
 import { stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
+import { advanceToTestId } from "@/lib/formUx";
 
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -76,7 +79,9 @@ function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw
 function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
 function itemsOf(data) { try { if (Array.isArray(data)) return data; if (isObj(data) && Array.isArray(data.items)) return data.items; return []; } catch (_) { return []; } }
 function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} return out; }
-function cleanCategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} try { out.subcategories = cleanList(raw.subcategories, cleanSubcategory, 100); } catch (_) { out.subcategories = []; } try { out.fields = Array.isArray(raw.fields) ? raw.fields.slice(0, 100).map((f) => { if (!isObj(f)) return null; const fk = safeKey(f.key); if (!fk) return null; const fo = safeDeep(f) || {}; fo.key = fk; return fo; }).filter(Boolean) : []; } catch (_) { out.fields = []; } return out; }
+function cleanOptionsDetail(raw) { const out = []; try { for (const o of (Array.isArray(raw) ? raw : []).slice(0, 200)) { if (!isObj(o)) continue; const k = typeof o.key === "number" && Number.isFinite(o.key) ? String(o.key) : safeStr(o.key, 128); if (!k) continue; out.push({ key: k, label: safeStr(o.label, 200), label_ar: safeStr(o.label_ar, 200) }); } } catch (_) {} return out; }
+function cleanFieldDef(f) { if (!isObj(f)) return null; const fk = safeKey(f.key); if (!fk) return null; const fo = safeDeep(f) || {}; fo.key = fk; fo.options_detail = cleanOptionsDetail(f.options_detail); if (Array.isArray(f.variants)) { fo.variants = f.variants.slice(0, 20).map((v) => { if (!isObj(v)) return null; const vo = safeDeep(v) || {}; vo.key = safeKey(v.key) || fk; vo.options_detail = cleanOptionsDetail(v.options_detail); return vo; }).filter(Boolean); } return fo; }
+function cleanCategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} try { out.subcategories = cleanList(raw.subcategories, cleanSubcategory, 100); } catch (_) { out.subcategories = []; } try { out.fields = Array.isArray(raw.fields) ? raw.fields.slice(0, 100).map(cleanFieldDef).filter(Boolean) : []; } catch (_) { out.fields = []; } return out; }
 function cleanCategories(raw) { return cleanList(raw, cleanCategory, 200); }
 function safeCfObject(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean") out[key] = v; else if (Array.isArray(v)) { const arr = []; for (const it of v.slice(0, 20)) { if (typeof it === "string") { const s = safeStr(it, 200); if (s && !arr.includes(s)) arr.push(s); } else if (typeof it === "number" && Number.isFinite(it) && !arr.includes(it)) arr.push(it); } if (arr.length) out[key] = arr; } } catch (_) {} } } catch (_) {} return out; }
 function cleanSelection(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 20)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (!isObj(v)) continue; const id = safeId(v.id); if (!id) continue; const node = safeDeep(v) || {}; node.id = id; node.name = safeStr(v.name, 200); if ("name_ar" in node) node.name_ar = safeStr(v.name_ar, 200); if ("name_en" in node) node.name_en = safeStr(v.name_en, 200); out[key] = node; } catch (_) {} } } catch (_) {} return out; }
@@ -173,7 +178,7 @@ function trackEvent(event, props) { try { rawTrackEvent(safeKey(event), safePrim
 async function compressImageFile(file) { try { const r = await rawCompressImageFile(file); if (!isObj(r)) return { file: null, thumbFile: null, error: "bad" }; return { file: r.file && typeof r.file === "object" ? r.file : null, thumbFile: r.thumbFile && typeof r.thumbFile === "object" ? r.thumbFile : null, width: safeInt(r.width, 12000) || null, height: safeInt(r.height, 12000) || null, dhash: typeof r.dhash === "string" && /^[0-9a-f]{16}$/.test(r.dhash) ? r.dhash : null, quality: isObj(r.quality) ? r.quality : null, error: safeStr(r.error, 200) }; } catch (_) { return { file: null, thumbFile: null, error: "bad" }; } }
 async function captureVideoPoster(file) { try { const r = await rawCaptureVideoPoster(file); if (!isObj(r)) return { posterFile: null, duration: null }; return { posterFile: r.posterFile && typeof r.posterFile === "object" ? r.posterFile : null, duration: safeNum(r.duration, 86400), width: safeInt(r.width, 12000) || null, height: safeInt(r.height, 12000) || null }; } catch (_) { return { posterFile: null, duration: null }; } }
 function validateVideo(v) { try { const r = rawValidateVideo({ size: safeInt(isObj(v) ? v.size : 0, 200000000), duration: safeNum(isObj(v) ? v.duration : null, 86400) }); return { ok: isObj(r) && r.ok === true }; } catch (_) { return { ok: false }; } }
-function cleanFieldDefs(raw) { const out = []; let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const f of arr.slice(0, 100)) { if (!isObj(f)) continue; const key = safeKey(f.key); if (!key) continue; const o = safeDeep(f) || {}; o.key = key; o.required = f.required === true; out.push(o); } return out; }
+function cleanFieldDefs(raw) { const out = []; let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const f of arr.slice(0, 100)) { if (!isObj(f)) continue; const key = safeKey(f.key); if (!key) continue; const o = cleanFieldDef(f); if (!o) continue; o.required = f.required === true; out.push(o); } return out; }
 function missingRequiredFields(cat, sub, cf, exclude) { try { return cleanFieldDefs(rawMissingRequiredFields(cleanCategory(cat), safeKey(sub), cleanCfForm(cf), Array.isArray(exclude) ? exclude.map(safeKey).filter(Boolean) : [])); } catch (_) { return []; } }
 function visibleFields(cat, sub, cf) { try { return cleanFieldDefs(rawVisibleFields(cleanCategory(cat), safeKey(sub), cleanCfForm(cf))); } catch (_) { return []; } }
 function allowedPriceModes(category) { try { const r = rawAllowedPriceModes(safeKey(category)); const modes = Array.isArray(r) ? r.filter((m) => ["fixed","negotiable","free","on_request"].includes(m)) : []; return modes.length ? [...new Set(modes)] : ["fixed","negotiable","free","on_request"]; } catch (_) { return ["fixed","negotiable","free","on_request"]; } }
@@ -217,6 +222,8 @@ function buildAuctionTerms(form) { try {
     return terms;
 } catch (_) { return null; } }
 function preserveCompatibleFields(args) { const a = isObj(args) ? args : {}; try { const r = rawPreserveCompatibleFields({ categories: cleanCategories(a.categories), categoryKey: safeKey(a.categoryKey), subcategoryKey: safeKey(a.subcategoryKey), customFields: cleanCfForm(a.customFields) }); return { fields: cleanCfForm(isObj(r) ? r.fields : {}), dropped: Array.isArray(r && r.dropped) ? r.dropped.map(safeKey).filter(Boolean) : [] }; } catch (_) { return { fields: {}, dropped: [] }; } }
+function visibleFieldErrors(errors, gate) { try { const r = rawVisibleFieldErrors(isObj(errors) ? errors : {}, isObj(gate) ? gate : {}); return isObj(r) ? r : {}; } catch (_) { return {}; } }
+function nextEmptyRequiredFieldKey(fields, values, afterKey) { try { return safeKey(rawNextEmptyRequiredFieldKey(Array.isArray(fields) ? fields : [], isObj(values) ? values : {}, safeKey(afterKey))); } catch (_) { return ""; } }
 function priceModeOf(form) { try { const r = rawPriceModeOf(cleanForm(form)); return ["fixed","negotiable","free","on_request"].includes(r) ? r : "fixed"; } catch (_) { return "fixed"; } }
 function sellerTypeDefault(user) { try { const r = rawSellerTypeDefault(cleanUser(user)); return safeKey(r) || "individual"; } catch (_) { return "individual"; } }
 function buildSuggestedTitle(form, cat, sub, pickName, labels) { try { const r = rawBuildSuggestedTitle(cleanForm(form), cleanCategory(cat), cleanSubcategory(sub), typeof pickName === "function" ? pickName : () => "", safePrimitives(labels, 50)); return typeof r === "string" ? safeStr(r, 1000) : ""; } catch (_) { return ""; } }
@@ -278,6 +285,10 @@ export default function PostListing() {
     const [rawDraftState, setDraftState] = useState(""); // saving|saved|conflict|error
     const [rawDraftConflict, setDraftConflict] = useState(null);
     const [rawFieldErrors, setRawFieldErrors] = useState({});
+    // Error gate (design §9): red only after a publish attempt or
+    // after touching a field and leaving it — never on page open.
+    const [rawAttempted, setAttempted] = useState(false);
+    const [rawTouched, setTouched] = useState([]);
     const [rawPriceHint, setPriceHint] = useState(null);
     const [rawPriceHintBusy, setPriceHintBusy] = useState(false);
     const [rawValuationDays, setValuationDays] = useState(null);
@@ -287,7 +298,6 @@ export default function PostListing() {
     // the classification is complete; the description editor lives
     // behind "additional details" because it is smart-filled (below).
     const [rawCategoryOpen, setCategoryOpen] = useState(false);
-    const [rawDescOpen, setDescOpen] = useState(false);
     const [rawShowPreview, setShowPreview] = useState(false);
     const [keyboardOpen, setKeyboardOpen] = useState(false);
     // Phase 3 (3F): AI suggestions are reviewed, never auto-applied.
@@ -367,6 +377,58 @@ export default function PostListing() {
     const draftState = ["saving","saved","conflict","error"].includes(rawDraftState) ? rawDraftState : "";
     const draftConflict = cleanDraft(rawDraftConflict);
     const fieldErrors = cleanFieldErrors(rawFieldErrors);
+    const attempted = rawAttempted === true;
+    const touchedKeys = Array.isArray(rawTouched)
+        ? rawTouched.filter((k) => typeof k === "string").slice(0, 200) : [];
+    const shownErrors = visibleFieldErrors(fieldErrors,
+        { attempted, touched: touchedKeys });
+    // Forms-restructure names for the same gate (one state, two
+    // vocabularies): title/price live revalidation reads
+    // touchedFields/submitAttempted, everything else reads
+    // touchedKeys/attempted/shownErrors — they can never diverge.
+    const submitAttempted = attempted;
+    const setSubmitAttempted = setAttempted;
+    const touchedFields = Object.fromEntries(
+        touchedKeys.map((k) => [k, true]));
+    const setTouchedFields = (updater) => setTouched((prev) => {
+        const current = Object.fromEntries(
+            (Array.isArray(prev) ? prev : []).map((k) => [k, true]));
+        const next = typeof updater === "function"
+            ? updater(current) : updater;
+        return isObj(next)
+            ? Object.keys(next).filter((k) => next[k]).slice(0, 200)
+            : [];
+    });
+    const markTouched = (key) => {
+        const k = safeKey(key);
+        if (k) setTouched((prev) => (Array.isArray(prev) && prev.includes(k)
+            ? prev : [...(Array.isArray(prev) ? prev : []), k].slice(0, 200)));
+    };
+    const clearFieldError = (key) => setRawFieldErrors((prev) => {
+        const next = { ...cleanFieldErrors(prev) };
+        delete next[key];
+        return next;
+    });
+    // Smooth auto-advance to the next section/field (design §2-3),
+    // respecting reduced motion; focus only when asked (fields).
+    const scrollToTestId = (testid, focus = false) => {
+        window.setTimeout(() => {
+            try {
+                const el = document.querySelector(
+                    `[data-testid="${testid}"]`);
+                if (!el) return;
+                el.scrollIntoView({
+                    behavior: window.matchMedia(
+                        "(prefers-reduced-motion: reduce)").matches
+                        ? "auto" : "smooth",
+                    block: focus ? "center" : "start",
+                });
+                if (focus && typeof el.focus === "function") {
+                    el.focus({ preventScroll: true });
+                }
+            } catch (_) {}
+        }, 90);
+    };
     const setFieldErrors = (updater) => setRawFieldErrors((prev) => cleanFieldErrors(typeof updater === "function" ? updater(cleanFieldErrors(prev)) : updater));
     const priceHint = cleanPriceHint(rawPriceHint);
     const priceHintBusy = rawPriceHintBusy === true;
@@ -374,7 +436,6 @@ export default function PostListing() {
     const locationOpen = rawLocationOpen === true;
     const contactOpen = rawContactOpen === true;
     const categoryOpen = rawCategoryOpen === true;
-    const descOpen = rawDescOpen === true;
     const showPreview = rawShowPreview === true;
     const aiReview = cleanAiReview(rawAiReview);
     const setAiReview = (updater) => setRawAiReview((prev) => cleanAiReview(typeof updater === "function" ? updater(cleanAiReview(prev)) : updater));
@@ -461,7 +522,7 @@ export default function PostListing() {
         let categoryKey = safeKey(categoryKeyArg);
         let subcategoryKey = safeKey(subcategoryKeyArg);
         const extraFields = cleanCfForm(extraFieldsArg);
-        const opts = isObj(optsArg) ? { skipConfirm: optsArg.skipConfirm === true, stayStage1: optsArg.stayStage1 === true } : {};
+        const opts = isObj(optsArg) ? { skipConfirm: optsArg.skipConfirm === true, stayStage1: optsArg.stayStage1 === true, noScroll: optsArg.noScroll === true } : {};
         if (!categoryKey) return false;
         const current = cleanForm(formRef.current || form);
         const { fields: kept, dropped } = preserveCompatibleFields({
@@ -510,12 +571,25 @@ export default function PostListing() {
         const picked = safeCategories.find((c) => c.key === categoryKey);
         const intentMissing = ["jobs", "services"].includes(categoryKey)
             && !cf.post_type;
-        if (!intentMissing && (subcategoryKey
+        const classificationComplete = !intentMissing && (subcategoryKey
             || !(picked && picked.subcategories.length)
-            || cf.is_story === true)) {
-            setCategoryOpen(false);
-        } else {
-            setCategoryOpen(true);
+            || cf.is_story === true);
+        setCategoryOpen(!classificationComplete);
+        // Fresh classification, fresh error gate (HEAD); errors for
+        // a still-missing subcategory/intent are kept but stay
+        // hidden behind the reset gate until touched/attempted.
+        setAttempted(false); setTouched([]);
+        setFieldErrors((er) => ({ ...er, category: undefined,
+            subcategory: subcategoryKey ? undefined : er.subcategory,
+            intent: intentMissing ? er.intent : undefined }));
+        // Choosing a category moves the user to the next question
+        // (intent panel first, as rendered, then subcategory),
+        // otherwise the details section — never leaves them on
+        // the grid. Programmatic restores pass noScroll.
+        if (!opts.noScroll) {
+            advanceToTestId(classificationComplete
+                ? "post-section-details"
+                : intentMissing ? "intent-panel" : "subcategory-panel");
         }
         return true;
     };
@@ -1153,7 +1227,6 @@ export default function PostListing() {
         if (!key) return;
         // One page: open whichever collapsed section holds the field.
         if (["category", "intent", "subcategory"].includes(key)) setCategoryOpen(true);
-        if (key === "description") setDescOpen(true);
         if (key === "city") setLocationOpen(true);
         if (key === "contact_phone") setContactOpen(true);
         const testid = { category: "category-search", intent: "intent-panel",
@@ -1385,7 +1458,9 @@ export default function PostListing() {
         try { return await submitClaimed(); } finally { releaseAction("submit"); }
     };
     const submitClaimed = async () => {
+        setSubmitAttempted(true);
         setErr("");
+        setAttempted(true);
         const errors = collectErrors();
         setFieldErrors(errors);
         if (Object.keys(errors).length) {
@@ -1581,7 +1656,7 @@ export default function PostListing() {
         setDraftMeta(null); draftMetaRef.current = null;
         setDraftConflict(null); setDraftState("");
         publishKeyRef.current = null; setAiReview(null);
-        setFieldErrors({});
+        setFieldErrors({}); setAttempted(false); setTouched([]);
         if (editId && listingFormRef.current) {
             setForm(cleanForm(listingFormRef.current));
             setStep(2);
@@ -2089,7 +2164,38 @@ export default function PostListing() {
                 category={cat}
                 subcategory={form.subcategory}
                 value={form.custom_fields}
-                onChange={(patch) => setForm((f) => ({ ...f, custom_fields: cleanCfForm({ ...f.custom_fields, ...(isObj(patch) ? patch : {}) }) }))}
+                onChange={(patch) => {
+                    const cleanPatch = isObj(patch) ? patch : {};
+                    setForm((f) => ({ ...f, custom_fields: cleanCfForm({ ...f.custom_fields, ...cleanPatch }) }));
+                    for (const k of Object.keys(cleanPatch)) {
+                        if (cleanPatch[k] !== "" && cleanPatch[k] != null) {
+                            clearFieldError(`cf_${k}`);
+                        }
+                    }
+                }}
+                onFieldFilled={(fieldKey, nextValue) => {
+                    const cfNow = { ...form.custom_fields,
+                        [fieldKey]: nextValue };
+                    if (fieldKey === "brand") { cfNow.model = ""; cfNow.trim = ""; }
+                    if (fieldKey === "model") cfNow.trim = "";
+                    const fieldsNow = cat
+                        ? visibleFields(cat, form.subcategory, cfNow) : [];
+                    // Only required/identity choices auto-advance;
+                    // optional picks in more-details never yank scroll.
+                    const filledDef = fieldsNow.find(
+                        (f) => f.key === fieldKey);
+                    if (!filledDef || (!filledDef.required
+                        && filledDef.group !== "identity")) return;
+                    const nextKey = nextEmptyRequiredFieldKey(
+                        fieldsNow, cfNow, fieldKey);
+                    if (nextKey) {
+                        scrollToTestId(`field-${nextKey}`, true);
+                    } else if (form.title.trim().length < 4) {
+                        scrollToTestId("post-title", true);
+                    } else {
+                        scrollToTestId("price-section");
+                    }
+                }}
                 tr={tr}
                 lang={lang}
                 excludeKeys={[
@@ -2106,10 +2212,10 @@ export default function PostListing() {
                 ]}
                 icon={<PremiumCategoryIcon categoryKey={form.category} subcategoryKey={form.subcategory} size={16} className="text-[var(--primary-text)]" />}
                 title={titleKey || pickName(cat)}
-                errors={Object.fromEntries(Object.entries(fieldErrors)
+                errors={Object.fromEntries(Object.entries(shownErrors)
                     .filter(([k]) => k.startsWith("cf_"))
                     .map(([k, v]) => [k.slice(3), v]))}
-                forceMoreOpen={Object.keys(fieldErrors).some((k) => k.startsWith("cf_"))}
+                forceMoreOpen={Object.keys(shownErrors).some((k) => k.startsWith("cf_"))}
                 context={{
                     title: form.title, city: form.city,
                     sellerType: sellerTypeDefault(user),
@@ -2215,11 +2321,11 @@ export default function PostListing() {
                     suggestedIncrement ? `${tr("المقترح:")} ${suggestedIncrement.toLocaleString()}` : null)}
                 {numCell(tr("السعر الاحتياطي (سري)"), "reserve_price", tr("لن يُباع تحته"))}
                 {numCell(tr("اشتر الآن (Buy Now)"), "buy_now_price", buyNowNum > 0 ? tr("سيُبرز في الكرت") : null)}
-                {fieldErrors.cf_end_date && (
-                    <div className="col-span-2 text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.cf_end_date}</div>
+                {shownErrors.cf_end_date && (
+                    <div className="col-span-2 text-[11px] text-[var(--danger)] font-arabic-body">{shownErrors.cf_end_date}</div>
                 )}
-                {fieldErrors.cf_min_increment && (
-                    <div className="col-span-2 text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.cf_min_increment}</div>
+                {shownErrors.cf_min_increment && (
+                    <div className="col-span-2 text-[11px] text-[var(--danger)] font-arabic-body">{shownErrors.cf_min_increment}</div>
                 )}
                 {(incrementTooLow || buyNowBelowStart) && (
                     <div className="col-span-2 text-[11px] font-arabic-body text-[var(--warning)]  space-y-0.5" data-testid="auc-validation">
@@ -2406,7 +2512,6 @@ export default function PostListing() {
     const goToSection = (key) => {
         if (["category", "intent", "basics"].includes(key)
             && (!form.category || key !== "basics")) setCategoryOpen(true);
-        if (key === "description") setDescOpen(true);
         if (["city", "location"].includes(key)) setLocationOpen(true);
         const target = {
             category: "category-grid", intent: "intent-panel",
@@ -2458,7 +2563,25 @@ export default function PostListing() {
                 </div>
             </div>
 
-            {err && <div className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">{err}</div>}
+            {err && (
+                <div data-testid="post-error-summary" role="alert"
+                    className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">
+                    <p className="font-bold">{err}</p>
+                    {Object.keys(fieldErrors).length > 0 && (
+                        <ul className="mt-1.5 space-y-0.5">
+                            {Object.entries(fieldErrors).map(([key, msg]) => (
+                                <li key={key}>
+                                    <button type="button" data-testid={`post-error-jump-${key}`}
+                                        className="min-h-11 text-start underline decoration-dotted underline-offset-4 hover:decoration-solid"
+                                        onClick={() => focusFirstError({ [key]: msg })}>
+                                        {msg}
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            )}
             {draftConflict && (
                 <div data-testid="draft-conflict" className="bg-[var(--warning)]/10  border border-[var(--warning)]/40 rounded-xl p-3 mb-4 font-arabic-body text-sm text-[var(--text)]">
                     <div className="font-arabic font-bold mb-1">{tr("تغيّرت هذه المسودة من جهاز آخر")}</div>
@@ -2473,10 +2596,57 @@ export default function PostListing() {
                 </div>
             )}
 
-            {/* One page, section 1: classification. Collapses to a
-                summary once complete; "change" re-opens the picker
-                in place instead of returning to another screen. */}
-            <div data-testid="post-section-category" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] scroll-mt-24">
+            {/* Photos first (design §1, competitor standard): media
+                + AI smart-fill, once, always visible so a photo/
+                video can start the listing and smart-fill the
+                category before any manual classification. */}
+            <div data-testid="media-section" tabIndex={-1} className="bg-[var(--surface)] rounded-[20px] scroll-mt-24 p-5 border border-[var(--border)] space-y-4 shadow-sm">
+                    {form.images.length + form.videos.length > 0 && !form.custom_fields?.is_story ? (
+                        <details data-testid="media-summary-details">
+                            <summary className="font-arabic font-bold text-base text-[var(--text)] cursor-pointer">
+                                {t("upload_media")} — {form.images.length}/30 {tr("صورة")} · {form.videos.length}/5 {tr("فيديو")} · {tr("إضافة المزيد")}
+                            </summary>
+                            <div className="mt-3 space-y-4">
+                                {shownErrors.media && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{shownErrors.media}</p>}
+                                {mediaStrip()}
+                            </div>
+                        </details>
+                    ) : (<>
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-arabic font-bold text-lg text-[var(--text)]">{t("upload_media")} <span className="text-xs font-normal text-[var(--text-muted)]">({tr("اختياري")})</span></h2>
+                        {!form.category && (
+                            <button type="button" data-testid="media-skip" className="shrink-0 min-h-11 px-3 rounded-full border border-[var(--primary)]/50 bg-[var(--primary-tint-bg)] hover:bg-[var(--primary-tint-bg)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)] inline-flex items-center gap-1" onClick={() => scrollToTestId("post-section-category")}>
+                                {tr("تخطي إلى الفئة")} <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />
+                            </button>
+                        )}
+                    </div>
+                    {shownErrors.media && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{shownErrors.media}</p>}
+                    {mediaStrip()}
+                    </>)}
+                    <div className="flex flex-wrap gap-2" data-testid="start-media-row">
+                        <label data-testid="sell-with-ai-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--primary)] bg-[var(--primary)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
+                            <input type="file" accept="image/*" className="hidden" onChange={(e) => sellWithAI(e && e.target && e.target.files ? e.target.files[0] : null)} />
+                            <Sparkle className="w-4 h-4 text-[var(--primary-text)]" /> {aiBusy ? tr("جارٍ تحليل الصورة...") : tr("تعبئة ذكية من صورة")}
+                        </label>
+                        <label data-testid="sell-with-ai-video-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--accent)] bg-[var(--accent)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
+                            <input type="file" accept="video/*" className="hidden" onChange={(e) => sellWithAIVideo(e && e.target && e.target.files ? e.target.files[0] : null)} />
+                            <Video className="w-4 h-4 text-[var(--primary-text)]" /> {aiBusy ? tr("جارٍ تحليل الفيديو...") : tr("تعبئة ذكية من فيديو")}
+                        </label>
+                    </div>
+                    {aiReviewPanel()}
+                    <details data-testid="ai-privacy-details">
+                        <summary className="min-h-11 flex items-center text-[11px] font-arabic font-bold text-[var(--text-muted)] cursor-pointer">{tr("خصوصية التعبئة الذكية")}</summary>
+                    <p className="text-[11px] text-[var(--text-muted)] font-arabic-body" data-testid="ai-privacy-disclosure">
+                        {tr("عند استخدام التعبئة الذكية تُرسل نسخة مضغوطة منزوعة بيانات الموقع من الصورة إلى مزود ذكاء اصطناعي خارجي لتحليلها. تجنب الوجوه والوثائق ولوحات الأرقام. النشر اليدوي متاح دائمًا ومجاني.")}
+                    </p>
+                    </details>
+            </div>
+
+            {/* Design §2: category — collapses to a summary once
+                complete and auto-advances to the details; "change"
+                re-opens the picker in place instead of returning
+                to another screen. */}
+            <div data-testid="post-section-category" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] scroll-mt-24 mt-4 shadow-sm">
                 {classificationComplete && !categoryOpen ? (
                     <div data-testid="category-summary" className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
@@ -2494,7 +2664,7 @@ export default function PostListing() {
                             )}
                         </div>
                         <button type="button" data-testid="change-category" onClick={() => setCategoryOpen(true)}
-                            className="shrink-0 px-3 py-1.5 rounded-full border border-[var(--primary)] text-[var(--primary-text)] text-xs font-arabic font-bold">
+                            className="shrink-0 min-h-11 px-4 rounded-full border border-[var(--primary)] bg-[var(--primary-tint-bg)] text-[var(--primary-text)] text-xs font-arabic font-bold">
                             {tr("تغيير")}
                         </button>
                     </div>
@@ -2598,10 +2768,18 @@ export default function PostListing() {
                                     type="button"
                                     data-testid={`cat-grid-${c.key}`}
                                     onClick={() => chooseCategory(c.key, "", {}, { stayStage1: true })}
-                                    className={`rounded-2xl border px-3 py-3 text-start font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] flex items-center gap-2 ${form.category === c.key ? "border-[var(--primary)] bg-[var(--primary)]/10" : "border-[var(--border)] bg-[var(--surface-elevated)]"}`}
+                                    aria-pressed={form.category === c.key}
+                                    className={`relative rounded-2xl border px-3 py-3 min-h-[56px] text-start font-arabic font-bold text-sm text-[var(--text)] transition-all hover:border-[var(--primary)] hover:bg-[var(--primary-tint-bg)] flex items-center gap-2.5 ${form.category === c.key ? "border-[var(--primary)] bg-[var(--primary-tint-bg)] ring-2 ring-[var(--primary)]/30" : "border-[var(--border)] bg-[var(--surface-elevated)]"}`}
                                 >
-                                    <PremiumCategoryIcon categoryKey={c.key} size={20} className="text-[var(--primary-text)] shrink-0" />
-                                    {pickName(c)}
+                                    <span className="w-10 h-10 rounded-xl bg-[var(--primary-tint-bg)] border border-[var(--primary)]/20 flex items-center justify-center shrink-0">
+                                        <PremiumCategoryIcon categoryKey={c.key} size={20} className="text-[var(--primary-text)]" />
+                                    </span>
+                                    <span className="min-w-0">{pickName(c)}</span>
+                                    {form.category === c.key && (
+                                        <span className="absolute top-1.5 end-1.5 w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] flex items-center justify-center">
+                                            <Check className="w-3 h-3" />
+                                        </span>
+                                    )}
                                 </button>
                             ))}
                         </div>
@@ -2640,11 +2818,11 @@ export default function PostListing() {
                                 {pickName(cat)}
                                 {subNode ? ` › ${pickName(subNode)}` : ""}
                             </div>
-                            {fieldErrors.category && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.category}</p>}
+                            {shownErrors.category && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{shownErrors.category}</p>}
                             {["jobs", "services"].includes(form.category) && (
                                 <div data-testid="intent-panel" tabIndex={-1}
-                                    className={`rounded-2xl border-2 p-3 ${fieldErrors.intent ? "border-[var(--danger)]/40" : "border-[var(--border)]"}`}>
-                                    <div className="text-sm font-arabic font-bold text-[var(--text)] mb-2">{tr("نية النشر")} *</div>
+                                    className={`rounded-2xl border-2 p-3 ${shownErrors.intent ? "border-[var(--danger)]/40" : "border-[var(--border)]"}`}>
+                                    <div className="text-sm font-arabic font-bold text-[var(--text)] mb-2">{tr("نية النشر")} <span className="text-[var(--primary-text)]">*</span></div>
                                     <div className="grid grid-cols-2 gap-2">
                                         {(form.category === "jobs"
                                             ? [["offer", tr("عرض وظيفة")], ["seeker", tr("باحث عن عمل")]]
@@ -2655,19 +2833,25 @@ export default function PostListing() {
                                                     ...f,
                                                     subcategory: f.subcategory,
                                                     custom_fields: { ...f.custom_fields, post_type: key },
-                                                })); if (form.subcategory) setCategoryOpen(false); }}
-                                                className={`rounded-xl py-3 px-3 font-arabic font-bold text-sm border-2 transition-all ${form.custom_fields?.post_type === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                                                })); clearFieldError("intent");
+                                                    if (form.subcategory) {
+                                                        setCategoryOpen(false);
+                                                        advanceToTestId("post-section-details");
+                                                    } else {
+                                                        advanceToTestId("subcategory-panel");
+                                                    } }}
+                                                aria-pressed={form.custom_fields?.post_type === key} className={`rounded-2xl py-3 px-3 min-h-[52px] font-arabic font-bold text-sm border-2 transition-all ${form.custom_fields?.post_type === key ? "bg-[var(--primary)] text-[var(--on-primary)] border-[var(--primary)] shadow-sm" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)] hover:border-[var(--primary)]/60"}`}>
                                                 {label}
                                             </button>
                                         ))}
                                     </div>
-                                    {fieldErrors.intent && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.intent}</p>}
+                                    {shownErrors.intent && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{shownErrors.intent}</p>}
                                 </div>
                             )}
                             {cat?.subcategories?.length > 0 && (
                                 <div data-testid="subcategory-panel" tabIndex={-1}
-                                    className={`rounded-2xl border-2 p-3 ${fieldErrors.subcategory ? "border-[var(--danger)]/40" : "border-[var(--border)]"}`}>
-                                    <div className="text-sm font-arabic font-bold text-[var(--text)] mb-2">{tr("الفئة الفرعية")} *</div>
+                                    className={`rounded-2xl border-2 p-3 ${shownErrors.subcategory ? "border-[var(--danger)]/40" : "border-[var(--border)]"}`}>
+                                    <div className="text-sm font-arabic font-bold text-[var(--text)] mb-2">{tr("الفئة الفرعية")} <span className="text-[var(--primary-text)]">*</span></div>
                                     {cat.subcategories.length > 8 && (
                                         <input data-testid="subcategory-search" value={subQuery}
                                             onChange={(e) => setSubQuery(safeStr(e && e.target ? e.target.value : "", 200))}
@@ -2688,18 +2872,26 @@ export default function PostListing() {
                                                             ? { ...f.custom_fields, [mirror]: sub.key }
                                                             : f.custom_fields,
                                                     }));
+                                                    clearFieldError("subcategory");
                                                     if (!["jobs", "services"].includes(form.category)
                                                         || form.custom_fields?.post_type) {
                                                         setCategoryOpen(false);
+                                                        advanceToTestId("post-section-details");
+                                                    } else {
+                                                        advanceToTestId("intent-panel");
                                                     }
                                                 }}
-                                                className={`px-3 py-1.5 rounded-full text-xs font-arabic font-bold border transition-all inline-flex items-center gap-1.5 ${form.subcategory === sub.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
-                                                <PremiumCategoryIcon categoryKey={form.category} subcategoryKey={sub.key} size={14} className="shrink-0" />
+                                                aria-pressed={form.subcategory === sub.key}
+                                                className={`px-3 py-2 min-h-11 rounded-full text-xs font-arabic font-bold border transition-all inline-flex items-center gap-1.5 ${form.subcategory === sub.key ? "bg-[var(--primary)] text-[var(--on-primary)] border-[var(--primary)] shadow-sm" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)] hover:border-[var(--primary)]/60"}`}
+                                            >
+                                                {form.subcategory === sub.key
+                                                    ? <Check className="w-3.5 h-3.5 shrink-0" />
+                                                    : <PremiumCategoryIcon categoryKey={form.category} subcategoryKey={sub.key} size={14} className="shrink-0 text-[var(--primary-text)]" />}
                                                 {pickName(sub)}
                                             </button>
                                         ))}
                                     </div>
-                                    {fieldErrors.subcategory && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.subcategory}</p>}
+                                    {shownErrors.subcategory && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{shownErrors.subcategory}</p>}
                                 </div>
                             )}
                         </div>
@@ -2707,11 +2899,10 @@ export default function PostListing() {
                 </>)}
             </div>
 
-            {/* One page, section 2: essentials (taxonomy basics, title,
-                price). Description is smart-filled and editable under
-                additional details inside this card. */}
+            {/* Design §3-5: identity specs (required + naming only,
+                optional folded), one suggested title, then price. */}
             {form.category && (
-                <div data-testid="post-section-details" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 scroll-mt-24 mt-4">
+                <div data-testid="post-section-details" tabIndex={-1} className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 scroll-mt-24 mt-4 shadow-sm outline-none">
                     {/* Mode banners */}
                     {form.custom_fields?.is_story && (
                         <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--danger)]/10  border border-[var(--danger)]/40 ">
@@ -2749,11 +2940,6 @@ export default function PostListing() {
                         </button>
                     </div>
 
-                    {(fieldErrors.category || fieldErrors.intent || fieldErrors.subcategory) && (
-                        <p className="text-[11px] text-[var(--danger)] font-arabic-body">
-                            {fieldErrors.category || fieldErrors.intent || fieldErrors.subcategory}
-                        </p>
-                    )}
                     {/* Primary taxonomy fields first (basics order, item 3).
                         Jobs/services salary/rate composites live inside. */}
                     {form.category && !form.custom_fields?.is_story && (
@@ -2775,40 +2961,15 @@ export default function PostListing() {
 
                     {/* Title after specs; suggestion updates live */}
                     <div>
-                        <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{form.category === "jobs" ? tr("المسمى الوظيفي") : t("title")} *</label>
-                        <input aria-label={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => { const v = safeStr(e && e.target ? e.target.value : "", 1000); setForm((f) => ({ ...f, title: v, custom_fields: f.category === "jobs" ? { ...f.custom_fields, job_title: v } : f.custom_fields })); setFieldErrors((er) => ({ ...er, title: v.trim() && v.trim().length < 4 ? tr("أدخل عنوانًا من 4 أحرف على الأقل") : undefined })); }} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-arabic-body`} placeholder={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
-                        {fieldErrors.title && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.title}</p>}
+                        <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{form.category === "jobs" ? tr("المسمى الوظيفي") : t("title")} <span className="text-[var(--primary-text)]">*</span></label>
+                        <input aria-label={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => { const v = safeStr(e && e.target ? e.target.value : "", 1000); setForm((f) => ({ ...f, title: v, custom_fields: f.category === "jobs" ? { ...f.custom_fields, job_title: v } : f.custom_fields })); setFieldErrors((er) => ({ ...er, title: (touchedFields.title || submitAttempted) && v.trim().length < 4 ? tr("أدخل عنوانًا من 4 أحرف على الأقل") : undefined })); }} onBlur={() => { markTouched("title"); setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") })); }} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${shownErrors.title ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-arabic-body`} placeholder={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
+                        {shownErrors.title && <p role="alert" className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{shownErrors.title}</p>}
                         {form.category !== "jobs" && titleSuggestion && form.title !== titleSuggestion && (
                             <button type="button" data-testid="title-suggestion" onClick={() => setForm({ ...form, title: titleSuggestion })} className="text-[11px] text-[var(--primary-text)] font-arabic-body mt-1 flex items-center gap-1 hover:underline">
                                 <Sparkles className="w-3 h-3" /> {tr("العنوان المقترح:")} {titleSuggestion}
                             </button>
                         )}
                     </div>
-
-                    {/* Description is server-required but smart-filled
-                        from title/specs/city, so the editor collapses
-                        behind additional details; a validation error
-                        (or the summary tap) opens it in place. */}
-                    <details data-testid="description-details"
-                        open={descOpen || Boolean(fieldErrors.description)}
-                        onToggle={(e) => setDescOpen(e.currentTarget.open)}>
-                        <summary className="text-sm font-arabic font-bold text-[var(--text)] cursor-pointer">
-                            {t("description")} * — {tr("توليد الوصف من المواصفات")}
-                            {form.description.trim().length >= 5
-                                && <Check className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--success)]" />}
-                        </summary>
-                    <div className="mt-2">
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <label className="block text-sm font-arabic font-bold text-[var(--text)]">{t("description")} <span className="text-xs font-normal text-[var(--text-muted)]">({tr("اختياري")})</span></label>
-                            <button type="button" data-testid="generate-description" onClick={generateDescription}
-                                className="text-[11px] font-arabic font-bold text-[var(--primary-text)] hover:underline flex items-center gap-1">
-                                <Sparkles className="w-3 h-3" /> {tr("توليد الوصف من المواصفات")}
-                            </button>
-                        </div>
-                        <textarea aria-label={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} data-testid="post-description" maxLength={4000} value={form.description} onChange={(e) => { const v = safeStr(e && e.target ? e.target.value : "", 20000); if (v.trim().length < 5) descAutoSuppressedRef.current = true; setForm((f) => ({ ...f, description: v })); setFieldErrors((er) => ({ ...er, description: undefined })); }} onBlur={() => setFieldErrors((e) => ({ ...e, description: undefined }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
-                        {fieldErrors.description && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.description}</p>}
-                    </div>
-                    </details>
 
                     {/* Price: adaptive — jobs/services use the salary/rate
                         composite in the taxonomy box above (item 5/7). */}
@@ -2833,10 +2994,12 @@ export default function PostListing() {
                                             type="button"
                                             data-testid={`price-mode-${mode}`}
                                             onClick={() => setPriceMode(mode)}
-                                            className={`px-3 py-1.5 rounded-full text-xs font-arabic font-bold border transition-all ${priceMode === mode ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
+                                            aria-pressed={priceMode === mode}
+                                            className={`px-3.5 py-2 min-h-11 rounded-full text-xs font-arabic font-bold border transition-all inline-flex items-center gap-1 ${priceMode === mode ? "bg-[var(--primary)] text-[var(--on-primary)] border-[var(--primary)] shadow-sm" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)] hover:border-[var(--primary)]/60"}`}
                                         >
                                             {{ fixed: tr("سعر ثابت"), negotiable: tr("قابل للتفاوض"),
                                                on_request: tr("عند التواصل"), free: tr("مجاني") }[mode]}
+                                            {priceMode === mode && <Check className="w-3.5 h-3.5" />}
                                         </button>
                                     ))}
                                 </div>
@@ -2879,12 +3042,12 @@ export default function PostListing() {
                                     <input aria-label={tr("أدخل السعر")} data-testid="post-price" type="number" inputMode="numeric" value={form.price}
                                         onChange={(e) => { const v = safeStr(e && e.target ? e.target.value : "", 64); setForm((f) => ({ ...f, price: v,
                                             custom_fields: { ...f.custom_fields, starting_bid: undefined, starting_price: undefined } }));
-                                            setFieldErrors((er) => ({ ...er, price: v && !(strictPrice(v) && Number(strictPrice(v)) > 0) ? tr("أدخل سعرًا صحيحًا أكبر من صفر") : undefined })); }}
-                                        className={`w-full bg-[var(--surface-elevated)] rounded-xl px-4 py-3 text-base border ${fieldErrors.price ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-latin font-bold tracking-wider`}
+                                            setFieldErrors((er) => ({ ...er, price: (touchedFields.price || submitAttempted) && v && !(strictPrice(v) && Number(strictPrice(v)) > 0) ? tr("أدخل سعرًا صحيحًا أكبر من صفر") : undefined })); }} onBlur={() => { markTouched("price"); if (form.price && !(strictPrice(form.price) && Number(strictPrice(form.price)) > 0)) setFieldErrors((er) => ({ ...er, price: tr("أدخل سعرًا صحيحًا أكبر من صفر") })); }}
+                                        className={`w-full bg-[var(--surface-elevated)] rounded-xl px-4 py-3 text-base border ${shownErrors.price ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-latin font-bold tracking-wider`}
                                         placeholder={tr("أدخل السعر")} style={{ minHeight: "48px" }} />
                                 </div>
                             )}
-                            {fieldErrors.price && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.price}</p>}
+                            {shownErrors.price && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{shownErrors.price}</p>}
                             {priceHintBusy && <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1">{tr("جارٍ الحساب...")}</p>}
                             {priceHint && !isAuction && (
                                 <div data-testid="price-hint" className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 text-xs font-arabic-body text-[var(--text-muted)]">
@@ -2918,55 +3081,24 @@ export default function PostListing() {
                 </div>
             )}
 
-            {/* One page, section 3: media + AI smart-fill, once.
-                Always visible so a photo/video can start the listing
-                before any category is chosen. */}
-            <div data-testid="media-section" tabIndex={-1} className="bg-[var(--surface)] rounded-[20px] scroll-mt-24 p-5 border border-[var(--border)] space-y-4 mt-4">
-                    {form.images.length + form.videos.length > 0 && !form.custom_fields?.is_story ? (
-                        <details data-testid="media-summary-details">
-                            <summary className="font-arabic font-bold text-base text-[var(--text)] cursor-pointer">
-                                {t("upload_media")} — {form.images.length}/30 {tr("صورة")} · {form.videos.length}/5 {tr("فيديو")} · {tr("إضافة المزيد")}
-                            </summary>
-                            <div className="mt-3 space-y-4">
-                                {fieldErrors.media && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.media}</p>}
-                                {mediaStrip()}
-                            </div>
-                        </details>
-                    ) : (<>
-                    <h2 className="font-arabic font-bold text-lg text-[var(--text)]">{t("upload_media")}</h2>
-                    {fieldErrors.media && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.media}</p>}
-                    {mediaStrip()}
-                    </>)}
-                    <div className="flex flex-wrap gap-2" data-testid="start-media-row">
-                        <label data-testid="sell-with-ai-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--primary)] bg-[var(--primary)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
-                            <input type="file" accept="image/*" className="hidden" onChange={(e) => sellWithAI(e && e.target && e.target.files ? e.target.files[0] : null)} />
-                            <Sparkle className="w-4 h-4 text-[var(--primary-text)]" /> {aiBusy ? tr("جارٍ تحليل الصورة...") : tr("تعبئة ذكية من صورة")}
-                        </label>
-                        <label data-testid="sell-with-ai-video-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--accent)] bg-[var(--accent)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
-                            <input type="file" accept="video/*" className="hidden" onChange={(e) => sellWithAIVideo(e && e.target && e.target.files ? e.target.files[0] : null)} />
-                            <Video className="w-4 h-4 text-[var(--primary-text)]" /> {aiBusy ? tr("جارٍ تحليل الفيديو...") : tr("تعبئة ذكية من فيديو")}
-                        </label>
-                    </div>
-                    {aiReviewPanel()}
-                    <p className="text-[11px] text-[var(--text-muted)] font-arabic-body" data-testid="ai-privacy-disclosure">
-                        {tr("عند استخدام التعبئة الذكية تُرسل نسخة مضغوطة منزوعة بيانات الموقع من الصورة إلى مزود ذكاء اصطناعي خارجي لتحليلها. تجنب الوجوه والوثائق ولوحات الأرقام. النشر اليدوي متاح دائمًا ومجاني.")}
-                    </p>
-            </div>
-
-            {/* One page, section 4: location + contact summaries,
-                disclosure, additional options and readiness. */}
+            {/* Design §6 / one page section 4: location asked once
+                (account/IP city summary with change, never
+                re-asked) + contact, disclosure and readiness. */}
             {form.category && (
-                <div data-testid="post-section-location" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24">
-                    <button type="button" data-testid="location-summary" onClick={() => setLocationOpen((v) => v !== true)} className="w-full flex items-center justify-between gap-2 text-start">
+                <div data-testid="post-section-location" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24 shadow-sm">
+                    <button type="button" data-testid="location-summary" aria-expanded={locationOpen} onClick={() => setLocationOpen((v) => v !== true)} className="w-full min-h-11 flex items-center justify-between gap-2 text-start">
                         <span className="font-arabic font-bold text-base text-[var(--text)] flex items-center gap-2">
                             <MapPin className="w-4 h-4 text-[var(--primary-text)]" /> {tr("الموقع")}
                             <span className="text-sm font-arabic-body font-normal text-[var(--text-muted)]">
                                 {form.city ? `${form.city}${form.district ? ` — ${form.district}` : ""}` : tr("اختر المدينة")}
                             </span>
                         </span>
-                        <ChevronDown className={`w-4 h-4 text-[var(--text-muted)] transition-transform ${locationOpen ? "rotate-180" : ""}`} />
+                        <span className="shrink-0 inline-flex items-center gap-1 text-xs font-arabic font-bold text-[var(--primary-text)]">
+                            {form.city && !locationOpen ? tr("تغيير") : ""}
+                            <ChevronDown className={`w-4 h-4 transition-transform ${locationOpen ? "rotate-180" : ""}`} />
+                        </span>
                     </button>
-                    {fieldErrors.city && !form.city && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.city}</p>}
+                    {shownErrors.city && !form.city && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{shownErrors.city}</p>}
                     {locationOpen && (<>
                     <div className="flex items-center justify-between gap-2">
                         <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary-text)]" />{tr(" حدد الموقع")}</h2>
@@ -2974,7 +3106,7 @@ export default function PostListing() {
                                         <div>
                         <div className="flex items-center justify-between mb-1.5 gap-2 flex-wrap">
                             <label className="block text-sm font-arabic font-bold text-[var(--text)]">
-                                {tr("المدينة")} <span className="text-[var(--danger)]">*</span>
+                                {tr("المدينة")} <span className="text-[var(--primary-text)]">*</span>
                                 {country && country.flag && <span className="ms-2 text-[11px] font-normal text-[var(--text-muted)]">({country.flag} {country.name_ar})</span>}
                             </label>
                             <button
@@ -3008,6 +3140,7 @@ export default function PostListing() {
                                     ...selectionNames(next),
                                     ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
                                 }));
+                                if (selectionNames(next).city) clearFieldError("city");
                             }}
                         />
                     </div>
@@ -3029,7 +3162,49 @@ export default function PostListing() {
                     {form.lat != null && <div className="text-xs text-[var(--success)] font-arabic-body">{tr("تم تحديد الموقع")}</div>}
                     </details>
                     </>)}
-                    <button type="button" data-testid="contact-summary" onClick={() => setContactOpen((v) => v !== true)} className="w-full flex items-center justify-between gap-2 text-start pt-2 border-t border-[var(--border)]">
+                </div>
+            )}
+
+            {/* Design §7: generated description (editable, one place)
+                + defect disclosure always visible, never folded. */}
+            {form.category && (
+                <div data-testid="post-section-description" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24 shadow-sm">
+                    {/* Description is server-required but smart-filled
+                        from title/specs/city, so the editor collapses
+                        behind additional details; a validation error
+                        (or the summary tap) opens it in place. */}
+                    <div data-testid="description-details">
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <label className="block text-sm font-arabic font-bold text-[var(--text)]">{t("description")} <span className="text-xs font-normal text-[var(--text-muted)]">({tr("اختياري")})</span></label>
+                            <button type="button" data-testid="generate-description" onClick={generateDescription}
+                                className="text-[11px] font-arabic font-bold text-[var(--primary-text)] hover:underline flex items-center gap-1">
+                                <Sparkles className="w-3 h-3" /> {tr("توليد الوصف من المواصفات")}
+                            </button>
+                        </div>
+                        <textarea aria-label={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} data-testid="post-description" maxLength={4000} value={form.description} onChange={(e) => { const v = safeStr(e && e.target ? e.target.value : "", 20000); if (v.trim().length < 5) descAutoSuppressedRef.current = true; setForm((f) => ({ ...f, description: v })); setFieldErrors((er) => ({ ...er, description: undefined })); }} onBlur={() => setFieldErrors((e) => ({ ...e, description: undefined }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${shownErrors.description ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
+                        {shownErrors.description && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{shownErrors.description}</p>}
+                    </div>
+
+                    {(disclosureRequired(form.category, form.subcategory,
+                        form.custom_fields.post_type || form.post_type)
+                        || form.defects_declaration && form.defects_declaration.status) && (
+                        <div className="mt-4">
+                            <DisclosureField category={form.category}
+                                declaration={form.defects_declaration}
+                                error={shownErrors.disclosure}
+                                onChange={(d) => { setForm((f) => ({
+                                    ...f, defects_declaration: cleanDefects(d) }));
+                                    clearFieldError("disclosure"); }} />
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* Design §8: account contact by default, alternative folded;
+                extras + readiness close the page. */}
+            {form.category && (
+                <div data-testid="post-section-contact" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24 shadow-sm">
+                    <button type="button" data-testid="contact-summary" aria-expanded={contactOpen} onClick={() => setContactOpen((v) => v !== true)} className="w-full min-h-11 flex items-center justify-between gap-2 text-start">
                         <span className="font-arabic font-bold text-base text-[var(--text)] flex items-center gap-2">
                             <Phone className="w-4 h-4 text-[var(--primary-text)]" /> {tr("التواصل")}
                             <span className="text-sm font-arabic-body font-normal text-[var(--text-muted)]">
@@ -3132,17 +3307,6 @@ export default function PostListing() {
                     })()}
 
                     </>)}
-                    {(disclosureRequired(form.category, form.subcategory,
-                        form.custom_fields.post_type || form.post_type)
-                        || form.defects_declaration && form.defects_declaration.status) && (
-                        <div className="mt-4">
-                            <DisclosureField category={form.category}
-                                declaration={form.defects_declaration}
-                                error={fieldErrors.disclosure}
-                                onChange={(d) => setForm((f) => ({
-                                    ...f, defects_declaration: cleanDefects(d) }))} />
-                        </div>
-                    )}
                     {/* Final sweep A: listing mode — standard /
                         barter / rental + short-video flag. Server
                         revalidates combinations; jobs/services/
@@ -3161,14 +3325,15 @@ export default function PostListing() {
                         <div data-testid="price-more-panel" className="mt-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
                             <label className="block text-sm font-bold text-[var(--text)] mb-2">
                                 {tr("نوع الإعلان")}
-                                <select value={form.listing_mode || "standard"}
-                                    onChange={(e) => setForm((f) => ({
+                                <select aria-label={tr("نوع الإعلان")} data-testid="listing-mode" value={form.listing_mode || "standard"}
+                                    onChange={(e) => { setForm((f) => ({
                                         ...f, listing_mode: e.target.value,
                                         barter: e.target.value === "barter"
                                             ? (f.barter || { want_category: "", want_text: "", cash_difference: "none" }) : f.barter,
                                         rental_terms: e.target.value === "rental"
                                             ? (f.rental_terms || { min_days: 1, max_days: 30, min_condition_photos: 3 }) : f.rental_terms,
-                                    }))}
+                                    })); if (e.target.value === "barter") advanceToTestId("barter-want-category");
+                                        if (e.target.value === "rental") advanceToTestId("rental-min-days"); }}
                                     className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]">
                                     <option value="standard">{tr("بيع عادي")}</option>
                                     <option value="barter">{tr("مقايضة — عندي / أريد بدلًا")}</option>
@@ -3179,18 +3344,18 @@ export default function PostListing() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("أريد بدلًا — الفئة")}
-                                        <select required value={form.barter?.want_category || ""}
+                                        <select aria-label={tr("أريد بدلًا — الفئة")} data-testid="barter-want-category" required value={form.barter?.want_category || ""}
                                             onChange={(e) => setForm((f) => ({ ...f, barter: { ...f.barter, want_category: e.target.value } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]">
                                             <option value="">{tr("اختر الفئة")}</option>
                                             {safeCategories.filter((c) => c.key !== "all").map((c) => (
-                                                <option key={c.key} value={c.key}>{c.name_ar || c.name_en || c.key}</option>
+                                                <option key={c.key} value={c.key}>{pickName(c) || c.key}</option>
                                             ))}
                                         </select>
                                     </label>
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("فرق نقدي")}
-                                        <select value={form.barter?.cash_difference || "none"}
+                                        <select aria-label={tr("فرق نقدي")} value={form.barter?.cash_difference || "none"}
                                             onChange={(e) => setForm((f) => ({ ...f, barter: { ...f.barter, cash_difference: e.target.value } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]">
                                             <option value="none">{tr("بدون فرق نقدي")}</option>
@@ -3215,7 +3380,7 @@ export default function PostListing() {
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("أقل مدة (أيام)")}
-                                        <input type="number" min="1" max="30" value={form.rental_terms?.min_days ?? 1}
+                                        <input aria-label={tr("أقل مدة (أيام)")} data-testid="rental-min-days" type="number" min="1" max="30" value={form.rental_terms?.min_days ?? 1}
                                             onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, min_days: safeInt(e && e.target ? e.target.value : 0, 30) } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
@@ -3261,7 +3426,7 @@ export default function PostListing() {
                                     </label>
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("ظهور الحد الأدنى")}
-                                        <select value={form.min_offer_visibility || "public"}
+                                        <select aria-label={tr("ظهور الحد الأدنى")} value={form.min_offer_visibility || "public"}
                                             onChange={(e) => setForm((f) => ({ ...f, min_offer_visibility: e.target.value }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]">
                                             <option value="public">{tr("ظاهر للمشترين")}</option>
@@ -3308,9 +3473,9 @@ export default function PostListing() {
                                 </li>
                             ))}
                         </ul>
-                        {Object.values(fieldErrors).filter(Boolean).length > 0 && (
+                        {Object.values(shownErrors).filter(Boolean).length > 0 && (
                             <ul data-testid="publish-errors" className="mt-2 text-xs text-[var(--danger)] font-arabic-body space-y-0.5">
-                                {Object.values(fieldErrors).filter(Boolean).map((msg, i) => <li key={i}>• {msg}</li>)}
+                                {Object.values(shownErrors).filter(Boolean).map((msg, i) => <li key={i}>• {msg}</li>)}
                             </ul>
                         )}
                         <DuplicateWarningPanel countryCode={activeCountryCode} draft={{
@@ -3410,7 +3575,7 @@ export default function PostListing() {
             <div className="mt-6"><SafetyNotice testId="posting-safety-notice" /></div>
             {/* Sticky one-page bar: readiness + jump-to-first-missing
                 + the single publish action. No back/continue screens. */}
-            <div data-testid="post-sticky-bar" className={`flex justify-between items-center gap-2 mt-6 sticky ${keyboardOpen ? "bottom-2" : "bottom-20 sm:bottom-6"} bg-[var(--bg)]/80 backdrop-blur p-2 -mx-3 sm:mx-0 z-10`} style={{ paddingBottom: "calc(8px + var(--safe-bottom))" }}>
+            <div data-testid="post-sticky-bar" className={`flex justify-between items-center gap-2 mt-6 sticky ${keyboardOpen ? "bottom-2" : "bottom-20 sm:bottom-6"} bg-[var(--surface)]/90 backdrop-blur border border-[var(--border)] rounded-2xl shadow-lg p-2 -mx-3 sm:mx-0 z-10`} style={{ paddingBottom: "calc(8px + var(--safe-bottom))" }}>
                 <span data-testid="readiness-count" className="text-xs font-arabic-body text-[var(--text-muted)]">
                     {readiness.filter((r) => r.done && !r.optional).length}/{readiness.filter((r) => !r.optional).length} {tr("عناصر مطلوبة")}
                     {firstMissing ? ` — ${firstMissing.label}` : ""}
@@ -3421,7 +3586,7 @@ export default function PostListing() {
                         {tr("التالي")} <ChevronLeft className="w-4 h-4 ltr:rotate-180" />
                     </button>
                 )}
-                <button type="button" data-testid="submit-listing-btn" disabled={busy} onClick={submit} className="min-h-11 px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm hover:bg-[var(--primary-hover)]">
+                <button type="button" data-testid="submit-listing-btn" disabled={busy} onClick={submit} className="min-h-11 px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm shadow-md ring-2 ring-[var(--accent)]/60 hover:bg-[var(--primary-hover)]">
                     <Check className="w-4 h-4" /> {busy ? t("loading") : (editId ? tr("حفظ التعديلات") : t("publish"))}
                 </button>
             </div>

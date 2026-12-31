@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
-import { View, Text, TouchableOpacity, Modal, TextInput, ScrollView, StyleSheet, Linking, Image } from "react-native";
+import { View, Text, TouchableOpacity, Pressable, Modal, TextInput, ScrollView, StyleSheet, Linking, Image } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import api from "../api";
 import { uploadSignedUri } from "../signedUpload";
@@ -863,6 +863,7 @@ export function ApplyModalMobile(props) { const { palette } = useThemeMode(); co
         <Modal visible={visible} transparent animationType="slide"
             onRequestClose={closeOf}>
             <View style={styles.modalBg}>
+                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeOf} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <ScrollView style={styles.sheet} contentContainerStyle={{ padding: 20 }}>
                     <View style={styles.sheetHeader}>
                         <View style={{ flex: 1 }}>

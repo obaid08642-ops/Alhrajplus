@@ -3,8 +3,8 @@
 // targets, safe-area header, haptics (user can switch off).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    AccessibilityInfo, ActivityIndicator, Pressable, Text, TextInput,
-    View,
+    AccessibilityInfo, ActivityIndicator, FlatList, Modal, Pressable,
+    Text, TextInput, View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Circle, Rect } from "react-native-svg";
@@ -130,16 +130,31 @@ function FieldShell({ label, error, hint, children }) {
     );
 }
 
-export function Input({ label, error, hint, style, disabled, ...rest }) {
+/** Error visibility rule (forms restructure): never red before the
+ *  user has touched the field or a submit/server error arrives.
+ *  An error present on first render is treated as precomputed and
+ *  stays hidden until blur; an error that appears/changes after
+ *  mount (submit validation, server reply) shows immediately.
+ *  `errorVisible` forces display (caller knows a submit happened). */
+export function useVisibleError(error, touched, errorVisible) {
+    const initialRef = useRef(error);
+    if (!error) return undefined;
+    if (errorVisible || touched) return error;
+    return error !== initialRef.current ? error : undefined;
+}
+
+export function Input({ label, error, hint, style, disabled, errorVisible, ...rest }) {
     const { palette } = useThemeMode();
     const [focused, setFocused] = useState(false);
+    const [touched, setTouched] = useState(false);
+    const visibleError = useVisibleError(error, touched, errorVisible);
     return (
-        <FieldShell label={label} error={error} hint={hint}>
+        <FieldShell label={label} error={visibleError} hint={hint}>
             <TextInput accessibilityLabel={label} editable={!disabled}
                        accessibilityState={{ disabled: !!disabled }}
                        placeholderTextColor={palette.textMuted}
                        onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
-                       onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
+                       onBlur={(e) => { setFocused(false); setTouched(true); rest.onBlur?.(e); }}
                        style={{
                            minHeight: 52, borderRadius: 999,
                            paddingHorizontal: 18,
@@ -147,7 +162,7 @@ export function Input({ label, error, hint, style, disabled, ...rest }) {
                            color: palette.text,
                            fontFamily: font.bodyFamily, fontSize: 15,
                            borderWidth: 2,
-                           borderColor: error ? palette.danger
+                           borderColor: visibleError ? palette.danger
                                : focused && !disabled ? palette.primaryStrong
                                : palette.borderStrong,
                            opacity: disabled ? stateTokens.disabledOpacity : 1,
@@ -157,35 +172,301 @@ export function Input({ label, error, hint, style, disabled, ...rest }) {
     );
 }
 
-/** Select as a pressable field; options open in a BottomSheet
- *  supplied by the caller (onPress) to keep one sheet pattern. */
-export function Select({ label, error, hint, valueLabel, placeholder,
-                         onPress, style, testID, disabled }) {
+/** One option sheet for every picker in the app (forms
+ *  restructure): bottom sheet, backdrop is a SIBLING (never a
+ *  touchable wrapping the list, so scrolling/tapping inside can
+ *  never close it), title + 44pt close, search when >8 options,
+ *  52pt rows with a check on the selected value, list opens
+ *  scrolled to the selection, and loading / empty / load-error
+ *  states with retry instead of a dead button. */
+export function OptionSheet({ open, onClose, title, options = [],
+                              selectedKey, onPick, loading, loadError,
+                              onRetry, clearLabel, onClear,
+                              labels = {}, testID, closeTestID }) {
     const { palette } = useThemeMode();
+    const insets = useSafeAreaInsets();
+    const [query, setQuery] = useState("");
+    useEffect(() => { if (open) setQuery(""); }, [open ]);
+    if (!open) return null;
+    const q = query.trim().toLowerCase();
+    const rows = (Array.isArray(options) ? options : []).filter((o) => o
+        && (o.key !== undefined && o.key !== null)
+        && (!q || String(o.label || "").toLowerCase().includes(q)
+            || String(o.key).toLowerCase().includes(q)));
+    const selectedIndex = rows.findIndex((o) => String(o.key) === String(selectedKey));
+    const L = {
+        close: labels.close || "إغلاق",
+        search: labels.search || "ابحث...",
+        empty: labels.empty || "لا توجد نتائج",
+        loading: labels.loading || "جاري التحميل...",
+        retry: labels.retry || "إعادة المحاولة",
+    };
     return (
-        <FieldShell label={label} error={error} hint={hint}>
-            <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
+        <Modal transparent visible animationType="slide" onRequestClose={onClose}>
+            <View style={{ flex: 1, justifyContent: "flex-end" }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={L.close}
+                           onPress={onClose}
+                           style={{ position: "absolute", top: 0, bottom: 0,
+                                    start: 0, end: 0,
+                                    backgroundColor: palette.mediaOverlay }} />
+                <View testID={testID} style={{
+                    backgroundColor: palette.surface,
+                    borderTopStartRadius: 24, borderTopEndRadius: 24,
+                    maxHeight: "82%", paddingBottom: Math.max(insets.bottom, 12),
+                    ...shadow.cardLarge,
+                }}>
+                    <View style={{ alignSelf: "center", width: 44, height: 5,
+                                   borderRadius: 999, marginTop: 10,
+                                   backgroundColor: palette.borderStrong }} />
+                    <View style={{ flexDirection: "row", alignItems: "center",
+                                   justifyContent: "space-between",
+                                   paddingHorizontal: PAGE_MARGIN, paddingTop: 8 }}>
+                        <Text accessibilityRole="header" style={{
+                            flex: 1, color: palette.text,
+                            fontFamily: font.headingFamily, fontWeight: "700",
+                            fontSize: 17,
+                        }}>{title || ""}</Text>
+                        <Pressable accessibilityRole="button" accessibilityLabel={L.close}
+                                   testID={closeTestID}
+                                   onPress={onClose}
+                                   style={({ pressed }) => ({
+                                       width: TOUCH_MIN, height: TOUCH_MIN,
+                                       borderRadius: 999, alignItems: "center",
+                                       justifyContent: "center",
+                                       backgroundColor: palette.surfaceSunken,
+                                       opacity: pressed ? stateTokens.pressedOpacity : 1,
+                                   })}>
+                            <Icon name="close" size={18} color={palette.text} />
+                        </Pressable>
+                    </View>
+                    {(options.length > 8) ? (
+                        <View style={{ paddingHorizontal: PAGE_MARGIN, paddingTop: 10 }}>
+                            <TextInput value={query} onChangeText={setQuery}
+                                       placeholder={L.search}
+                                       placeholderTextColor={palette.textMuted}
+                                       accessibilityLabel={L.search}
+                                       returnKeyType="search"
+                                       style={{
+                                           minHeight: 48, borderRadius: 999,
+                                           paddingHorizontal: 16,
+                                           backgroundColor: palette.surfaceSunken,
+                                           color: palette.text, fontSize: 15,
+                                           fontFamily: font.bodyFamily,
+                                       }} />
+                        </View>
+                    ) : null}
+                    {loading ? (
+                        <View style={{ paddingVertical: 36, alignItems: "center", gap: 10 }}>
+                            <ActivityIndicator color={palette.primary} />
+                            <Text style={{ color: palette.textMuted, fontSize: 14,
+                                           fontFamily: font.bodyFamily }}>{L.loading}</Text>
+                        </View>
+                    ) : loadError ? (
+                        <View style={{ paddingVertical: 28, paddingHorizontal: PAGE_MARGIN,
+                                       alignItems: "center", gap: 12 }}>
+                            <Text accessibilityRole="alert" style={{
+                                color: palette.danger, fontSize: 14, textAlign: "center",
+                                fontFamily: font.bodyFamily,
+                            }}>{loadError}</Text>
+                            {onRetry ? (
+                                <Button variant="secondary" size="sm"
+                                        onPress={() => { onRetry(); }}>{L.retry}</Button>
+                            ) : null}
+                        </View>
+                    ) : (
+                        <FlatList data={rows}
+                            keyExtractor={(o, i) => `${String(o.key)}-${i}`}
+                            initialScrollIndex={selectedIndex > 3 ? selectedIndex : undefined}
+                            getItemLayout={(_, i) => ({ length: 52, offset: 52 * i, index: i })}
+                            onScrollToIndexFailed={() => {}}
+                            keyboardShouldPersistTaps="handled"
+                            ListHeaderComponent={clearLabel && onClear ? (
+                                <Pressable accessibilityRole="button"
+                                           accessibilityLabel={clearLabel}
+                                           onPress={() => { hapticSelection(); onClear(); onClose?.(); }}
+                                           style={({ pressed }) => ({
+                                               minHeight: 52, paddingHorizontal: PAGE_MARGIN,
+                                               flexDirection: "row", alignItems: "center",
+                                               borderBottomWidth: 1,
+                                               borderBottomColor: palette.border,
+                                               opacity: pressed ? stateTokens.pressedOpacity : 1,
+                                           })}>
+                                    <Text style={{ color: palette.danger, fontSize: 15,
+                                                   fontFamily: font.bodyBoldFamily,
+                                                   fontWeight: "700" }}>{clearLabel}</Text>
+                                </Pressable>
+                            ) : null}
+                            ListEmptyComponent={(
+                                <Text style={{ textAlign: "center", paddingVertical: 32,
+                                               color: palette.textMuted, fontSize: 14,
+                                               fontFamily: font.bodyFamily }}>{L.empty}</Text>
+                            )}
+                            renderItem={({ item }) => {
+                                const selected = String(item.key) === String(selectedKey);
+                                return (
+                                    <Pressable accessibilityRole="button"
+                                               accessibilityLabel={String(item.label || item.key)}
+                                               accessibilityState={{ selected }}
+                                               testID={item.testID}
+                                               onPress={() => {
+                                                   hapticSelection();
+                                                   onPick?.(item);
+                                                   onClose?.();
+                                               }}
+                                               style={({ pressed }) => ({
+                                                   minHeight: 52,
+                                                   paddingHorizontal: PAGE_MARGIN,
+                                                   flexDirection: "row", alignItems: "center",
+                                                   gap: 10, borderBottomWidth: 1,
+                                                   borderBottomColor: palette.border,
+                                                   backgroundColor: selected
+                                                       ? palette.primaryTintBg : "transparent",
+                                                   opacity: pressed ? stateTokens.pressedOpacity : 1,
+                                               })}>
+                                        {item.icon ? item.icon : null}
+                                        <View style={{ flex: 1 }}>
+                                            <Text numberOfLines={1} style={{
+                                                color: selected ? palette.primaryText : palette.text,
+                                                fontSize: 15,
+                                                fontFamily: selected ? font.bodyBoldFamily : font.bodyFamily,
+                                                fontWeight: selected ? "700" : "400",
+                                            }}>{String(item.label || item.key)}</Text>
+                                            {item.sublabel ? (
+                                                <Text numberOfLines={1} style={{
+                                                    color: palette.textMuted, fontSize: 12,
+                                                    fontFamily: font.bodyFamily,
+                                                }}>{String(item.sublabel)}</Text>
+                                            ) : null}
+                                        </View>
+                                        {selected ? <Icon name="check" size={20} color={palette.primaryText} /> : null}
+                                    </Pressable>
+                                );
+                            }} />
+                    )}
+                </View>
+            </View>
+        </Modal>
+    );
+}
+
+/** Select field with a real picker. Pass `options` + `onChange`
+ *  and it opens OptionSheet itself; legacy callers passing only
+ *  `onPress` keep working. A disabled select always shows WHY
+ *  (`disabledReason`) instead of sitting dead. `autoOpen` opens
+ *  the sheet once options exist (cascade advance: brand -> model). */
+export function Select({ label, error, hint, valueLabel, placeholder,
+                         onPress, style, testID, disabled, disabledReason,
+                         options, selectedKey, onChange, loading, loadError,
+                         onRetry, clearLabel, onClear, labels, autoOpen,
+                         errorVisible, hideLabel }) {
+    const { palette } = useThemeMode();
+    const [open, setOpen] = useState(false);
+    const [touched, setTouched] = useState(false);
+    const visibleError = useVisibleError(error, touched, errorVisible);
+    const hasPicker = Array.isArray(options) || loading || loadError;
+    const autoOpenedRef = useRef(false);
+    useEffect(() => {
+        if (!autoOpen) { autoOpenedRef.current = false; return; }
+        if (!autoOpenedRef.current && !disabled && Array.isArray(options)
+            && options.length > 0) {
+            autoOpenedRef.current = true;
+            setOpen(true);
+        }
+    }, [autoOpen, disabled, options]);
+    const shownHint = disabled && disabledReason ? disabledReason : hint;
+    return (
+        <FieldShell label={hideLabel ? undefined : label} error={visibleError} hint={shownHint}>
+            <Pressable testID={testID} accessibilityRole="button"
+                       accessibilityLabel={label
+                           ? `${label}: ${valueLabel || placeholder || ""}` : valueLabel}
                        disabled={disabled}
-                       accessibilityState={{ disabled: !!disabled }}
-                       onPress={() => { hapticTap(); onPress?.(); }}
+                       accessibilityState={{ disabled: !!disabled, expanded: open }}
+                       onPress={() => {
+                           hapticTap(); setTouched(true);
+                           if (hasPicker) setOpen(true); else onPress?.();
+                       }}
                        style={({ pressed }) => ({
                            minHeight: 52, borderRadius: 999,
                            paddingHorizontal: 18, flexDirection: "row",
                            alignItems: "center", justifyContent: "space-between",
+                           gap: 8,
                            backgroundColor: palette.surface,
                            borderWidth: 2,
-                           borderColor: error ? palette.danger : palette.borderStrong,
+                           borderColor: visibleError ? palette.danger : palette.borderStrong,
                            opacity: disabled ? stateTokens.disabledOpacity
                                : pressed ? stateTokens.pressedOpacity : 1,
                            ...style,
                        })}>
-                <Text style={{
+                <Text numberOfLines={1} style={{
+                    flex: 1,
                     color: valueLabel ? palette.text : palette.textMuted,
                     fontFamily: font.bodyFamily, fontSize: 15,
                 }}>{valueLabel || placeholder || ""}</Text>
-                <Icon name="chevronDown" size={20} color="muted" />
+                {loading
+                    ? <ActivityIndicator size="small" color={palette.primary} />
+                    : <Icon name="chevronDown" size={20} color={palette.textMuted} />}
             </Pressable>
+            {hasPicker ? (
+                <OptionSheet open={open} onClose={() => setOpen(false)}
+                             title={label} options={options || []}
+                             selectedKey={selectedKey}
+                             onPick={(o) => onChange?.(o)}
+                             loading={loading} loadError={loadError}
+                             onRetry={onRetry} clearLabel={clearLabel}
+                             onClear={onClear} labels={labels} />
+            ) : null}
         </FieldShell>
+    );
+}
+
+/** Collapsible form section: basics stay visible, optional detail
+ *  folds behind one 52pt header showing a value summary, so a
+ *  long form reads as a short list of decisions. */
+export function CollapsibleSection({ title, summary, expanded, onToggle,
+                                     children, testID, error }) {
+    const { palette } = useThemeMode();
+    const [internal, setInternal] = useState(false);
+    const isOpen = expanded !== undefined ? !!expanded : internal;
+    const toggle = () => {
+        hapticSelection();
+        if (onToggle) onToggle(!isOpen); else setInternal(!isOpen);
+    };
+    return (
+        <View testID={testID} style={{
+            backgroundColor: palette.surface, borderRadius: 20,
+            borderWidth: 1, borderColor: error ? palette.danger : palette.border,
+            marginBottom: 12, overflow: "hidden",
+        }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={title}
+                       accessibilityState={{ expanded: isOpen }}
+                       onPress={toggle}
+                       style={({ pressed }) => ({
+                           minHeight: 52, paddingHorizontal: 16,
+                           flexDirection: "row", alignItems: "center", gap: 8,
+                           opacity: pressed ? stateTokens.pressedOpacity : 1,
+                       })}>
+                <Text style={{ flex: 1, color: palette.text, fontSize: 15,
+                               fontFamily: font.bodyBoldFamily, fontWeight: "700" }}>
+                    {title}
+                </Text>
+                {!isOpen && summary ? (
+                    <Text numberOfLines={1} style={{
+                        maxWidth: "45%", color: palette.textMuted, fontSize: 13,
+                        fontFamily: font.bodyFamily,
+                    }}>{summary}</Text>
+                ) : null}
+                <Icon name="chevronDown" size={20} color={palette.textMuted} />
+            </Pressable>
+            {isOpen ? (
+                <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>{children}</View>
+            ) : null}
+            {error ? (
+                <Text accessibilityRole="alert" style={{
+                    paddingHorizontal: 16, paddingBottom: 12, color: palette.danger,
+                    fontSize: 13, fontFamily: font.bodyFamily,
+                }}>{error}</Text>
+            ) : null}
+        </View>
     );
 }
 

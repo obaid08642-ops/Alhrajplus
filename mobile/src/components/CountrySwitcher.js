@@ -4,10 +4,11 @@
 // (S10: it never writes the account country/city server-side)
 // profile so refresh keeps the choice (matches the audit fix from Phase 0).
 import { useRef, useState } from "react";
-import { View, Text, TouchableOpacity, Modal, FlatList, StyleSheet } from "react-native";
-import { Globe2, Check, X } from "lucide-react-native";
+import { Text, TouchableOpacity, StyleSheet } from "react-native";
+import { Globe2, ChevronDown } from "lucide-react-native";
+import { OptionSheet } from "./ui/primitives";
 import { useCountry } from "../CountryContext";
-import { colors, radius } from "../theme";
+
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 
@@ -108,59 +109,47 @@ export default function CountrySwitcher(props = {}) { const { palette } = useThe
   const light = tintLight === true;
   const rows = countryRowsOf(countries);
   const cur = currentCountryOf(current);
+  const pickCountry = async (code) => {
+    if (pickingRef.current || typeof setCountry !== "function") return;
+    pickingRef.current = true;
+    setPicking(true);
+    try {
+      await setCountry(code);
+      setOpen(false);
+    } catch (_) {
+      // Keep the sheet open: the country did not change.
+      setOpen(true);
+    } finally {
+      pickingRef.current = false;
+      setPicking(false);
+    }
+  };
   return <>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("اختر الدولة")} onPress={() => setOpen(true)} style={[styles.btn, light && styles.btnLight]} testID="country-switcher-btn" activeOpacity={0.85} hitSlop={6}>
+            <TouchableOpacity accessibilityRole="button"
+                accessibilityLabel={t("اختر الدولة")}
+                accessibilityState={{ expanded: open }}
+                onPress={() => setOpen(true)} style={[styles.btn, light && styles.btnLight]}
+                testID="country-switcher-btn" activeOpacity={0.85}>
                 {cur?.flag ? <Text style={[styles.flag, light && {
         color: palette.onMedia
       }]}>{cur.flag}</Text> : <Globe2 size={18} color={light ? palette.surface : palette.text} />}
-                {/* Show country name only when there's room — compact pill in tight headers */}
+                {cur?.code ? <Text style={[styles.code, light && { color: palette.onMedia }]}>{cur.code}</Text> : null}
+                <ChevronDown size={14} color={light ? palette.onMedia : palette.textMuted} />
             </TouchableOpacity>
 
-            <Modal visible={open} transparent animationType="fade" onRequestClose={closeSheet}>
-                <TouchableOpacity activeOpacity={1} onPress={closeSheet} style={styles.sheetBg}>
-                    <View style={styles.sheet}>
-                        <View style={styles.sheetHead}>
-                            <Text style={styles.sheetTitle}>{t("اختر الدولة")}</Text>
-                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={closeSheet} accessibilityState={{ disabled: picking }} disabled={picking} hitSlop={8} testID="country-switcher-close">
-                                <X size={20} color={palette.textMuted} />
-                            </TouchableOpacity>
-                        </View>
-                        <FlatList data={rows} keyExtractor={c => c.code} renderItem={({
-            item
-          }) => {
-            const isCur = !!cur?.code && cur.code.toUpperCase() === item.code.toUpperCase();
-            return <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name_ar} accessibilityState={{ selected: isCur, disabled: picking }} disabled={picking} onPress={async () => {
-              if (pickingRef.current || typeof setCountry !== "function") return;
-              pickingRef.current = true;
-              setPicking(true);
-              try {
-                await setCountry(item.code);
-                setOpen(false);
-              } catch (_) {
-                // Keep the sheet open: the country did not change.
-              } finally {
-                pickingRef.current = false;
-                setPicking(false);
-              }
-            }} style={[styles.row, isCur && styles.rowActive]} testID={`country-pick-${item.code}`}>
-                                        <Text style={styles.rowFlag}>{item.flag}</Text>
-                                        <View style={{
-                flex: 1
-              }}>
-                                            <Text style={[styles.rowName, isCur && {
-                  color: palette.primary,
-                  fontWeight: "900"
-                }]}>{item.name_ar}</Text>
-                                            <Text style={styles.rowSub}>{item.currency_code} • {item.code}</Text>
-                                        </View>
-                                        {isCur && <Check size={18} color={palette.primary} />}
-                                    </TouchableOpacity>;
-          }} style={{
-            maxHeight: 420
-          }} />
-                    </View>
-                </TouchableOpacity>
-            </Modal>
+            <OptionSheet open={open} onClose={closeSheet}
+                title={t("اختر الدولة")} closeTestID="country-switcher-close"
+                labels={{ close: t("إغلاق"), search: t("ابحث..."),
+                          empty: t("لا توجد نتائج"), loading: t("جاري التحميل..."),
+                          retry: t("إعادة المحاولة") }}
+                options={rows.map(c => ({
+                  key: c.code, label: c.name_ar,
+                  sublabel: `${c.currency_code} • ${c.code}`,
+                  testID: `country-pick-${c.code}`,
+                  icon: c.flag ? <Text style={styles.rowFlag}>{c.flag}</Text> : null,
+                }))}
+                selectedKey={cur?.code}
+                onPick={(o) => pickCountry(o.key)} />
         </>;
 }
 const makeStyles_styles = (palette) => StyleSheet.create({
@@ -172,75 +161,19 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 7
+    paddingHorizontal: 12,
+    minHeight: 44
   },
   btnLight: {
     backgroundColor: palette.onMediaSoft,
     borderColor: palette.onMediaSoft
   },
-  flag: {
-    fontSize: 16
-  },
+  flag: { fontSize: 16 },
   code: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: palette.text,
     maxWidth: 80
   },
-  sheetBg: {
-    flex: 1,
-    backgroundColor: palette.mediaOverlay,
-    justifyContent: "center",
-    alignItems: "stretch",
-    paddingHorizontal: 20
-  },
-  sheet: {
-    backgroundColor: palette.surface,
-    borderRadius: 20,
-    padding: 14,
-    maxHeight: "75%",
-    shadowColor: palette.primaryTint,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    elevation: 12
-  },
-  sheetHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 4,
-    paddingBottom: 10
-  },
-  sheetTitle: {
-    fontSize: 16,
-    fontWeight: "900",
-    color: palette.text
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    borderColor: palette.border
-  },
-  rowActive: {
-    backgroundColor: palette.primaryTintBg
-  },
-  rowFlag: {
-    fontSize: 26
-  },
-  rowName: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: palette.text
-  },
-  rowSub: {
-    fontSize: 11,
-    color: palette.textMuted,
-    marginTop: 1
-  }
+  rowFlag: { fontSize: 22 }
 });

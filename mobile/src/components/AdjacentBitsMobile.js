@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import {
-    View, Text, TextInput, TouchableOpacity, StyleSheet, Modal,
+    View, Text, TextInput, TouchableOpacity, Pressable, StyleSheet, Modal,
     ScrollView, ActivityIndicator, } from "react-native";
 import {
     Repeat, CalendarDays, Lock, Palmtree, BadgeCheck, X, Send,
@@ -302,6 +302,7 @@ function ActionModal(props) { const { palette } = useThemeMode(); const s = make
         <Modal visible={visible} transparent animationType="slide"
             onRequestClose={closeOf}>
             <View style={s.overlay}>
+                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeOf} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <View style={s.sheet} accessibilityRole="text"
                     accessibilityLabel={title}>
                     <View style={s.titleRow}>
@@ -310,7 +311,8 @@ function ActionModal(props) { const { palette } = useThemeMode(); const s = make
                             accessibilityLabel={title}>{title}</Text>
                         <TouchableOpacity onPress={closeOf}
                             accessibilityRole="button"
-                            accessibilityLabel="close">
+                            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+                            accessibilityLabel="إغلاق">
                             <X size={20} color={safeGet(colors, "text")} />
                         </TouchableOpacity>
                     </View>
