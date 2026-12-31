@@ -5,6 +5,7 @@ end-time in claim + conditional anti-snipe, verification-expiry helper
 at all surfaces, backup script hardening, FAL gate evasion, index /
 digest / worker degradation visibility, AI report partial pricing.
 """
+from conftest import all_routes
 import asyncio
 import copy
 import os
@@ -535,7 +536,7 @@ def test_ai_report_partial_pricing_and_malformed_tokens():
 
 
 def test_locations_cache_stats_requires_admin():
-    routes = [r for r in server.app.routes
+    routes = [r for r in all_routes(server.app)
               if getattr(r, "path", "") == "/api/locations/cache/stats"]
     assert len(routes) == 1
     deps = [d.call for d in routes[0].dependant.dependencies]

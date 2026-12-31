@@ -41,6 +41,24 @@ def test_sa_counts_and_structure():
     assert len(cities_with) >= 50
 
 
+def test_sa_exactly_five_macro_regions_owner_decision():
+    # Owner decision 2026-12-31: five macro regions final, never the 13
+    # official regions (docs/SA-FIVE-REGIONS-DECISION-AR.md).
+    nodes = _active()
+    regions = {n["_id"]: n["name_ar"] for n in nodes if n["level"] == "adm1"}
+    assert regions == {
+        "sa-central": "المنطقة الوسطى", "sa-western": "المنطقة الغربية",
+        "sa-eastern": "المنطقة الشرقية", "sa-southern": "المنطقة الجنوبية",
+        "sa-northern": "المنطقة الشمالية",
+    }
+    by_id = {n["_id"]: n for n in load_seed_nodes("SA")}
+    for n in nodes:
+        if n["level"] == "adm2":
+            assert n["parent_id"] in regions, n["_id"]
+        elif n["level"] == "adm3":
+            assert by_id[n["parent_id"]]["level"] == "adm2", n["_id"]
+
+
 def test_sa_named_cities_in_right_macro_region():
     index = seed_index("SA")
     expected = {

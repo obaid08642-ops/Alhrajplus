@@ -23,8 +23,8 @@
     "three": "^0.183.0"
   },
   "scripts": {
-    "start": "node scripts/generate-logo-variants.js && craco start",
-    "build": "node scripts/generate-logo-variants.js && craco build",
+    "start": "craco start",
+    "build": "craco build",
     "test": "craco test",
     "lint": "eslint src"
   },

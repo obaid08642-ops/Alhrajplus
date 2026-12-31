@@ -50,6 +50,31 @@ NETWORK_TEST_FILES = frozenset({
 })
 
 
+def all_routes(app):
+    """Every effective route, flattening included routers.
+
+    FastAPI >= 0.133 keeps include_router() entries as nested
+    _IncludedRouter objects in all_routes(app) instead of flattening
+    them (starlette 1.3.1 security upgrade); older versions
+    flattened. Walk original_router recursively so route-contract
+    tests see the same effective surface on either version.
+    Paths already carry their full prefix in this codebase.
+    """
+    out = []
+    seen = set()
+    def walk(routes):
+        for route in routes or ():
+            if id(route) in seen:
+                continue
+            seen.add(id(route))
+            original = getattr(route, "original_router", None)
+            if original is not None:
+                walk(getattr(original, "routes", ()))
+            elif hasattr(route, "path"):
+                out.append(route)
+    walk(getattr(app, "routes", ()))
+    return out
+
 def pytest_collection_modifyitems(config, items):
     markexpr = config.option.markexpr or ""
     run_network = (

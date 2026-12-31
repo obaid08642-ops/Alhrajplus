@@ -1,3 +1,4 @@
+from conftest import all_routes
 import sys
 from pathlib import Path
 
@@ -40,7 +41,7 @@ def test_client_contract_route_is_registered_on_api_router():
     import asyncio
     from server import app
 
-    matching = [route for route in app.routes if getattr(route, "path", "") == "/api/meta/client-contract"]
+    matching = [route for route in all_routes(app) if getattr(route, "path", "") == "/api/meta/client-contract"]
     assert len(matching) == 1
     assert "GET" in matching[0].methods
 

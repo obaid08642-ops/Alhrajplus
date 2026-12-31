@@ -21,7 +21,11 @@ def test_mobile_monitoring_panel_reads_health_and_confirms_manual_run():
     for token in (
         'api.get("/admin/monitoring")',
         'api.post("/admin/monitoring/run")',
-        "Alert.alert",
+        # Alert.alert -> Toast/Dialog parity (2026-12-31 merge): the
+        # manual-run confirmation goes through showFeedback with a
+        # cancel button, never the native Alert.
+        'showFeedback(t("تشغيل فحص المراقبة")',
+        'style: "cancel"',
         "listing_schema",
         "api_health",
         "email_alerts_configured",
@@ -29,6 +33,7 @@ def test_mobile_monitoring_panel_reads_health_and_confirms_manual_run():
         'testID="admin-monitoring-run"',
     ):
         assert token in source
+    assert "Alert.alert" not in source
 
 
 def test_backend_monitoring_endpoint_remains_admin_scoped_and_read_only():

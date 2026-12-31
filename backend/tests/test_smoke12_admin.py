@@ -5,6 +5,7 @@ contact-messages, monitoring, stats, country-overview, theme, logs,
 finance, digest. Focus: privilege escalation, authz, audit logging,
 raw-doc/secret leaks, destructive guards, idempotency.
 """
+from conftest import all_routes
 import asyncio
 import re
 
@@ -480,7 +481,7 @@ def test_admin_families_require_admin_dependency():
             out.extend(deps(sub))
         return out
 
-    for route in server.app.routes:
+    for route in all_routes(server.app):
         path = getattr(route, "path", "")
         for family in families:
             if path.startswith(f"/api/admin/{family}"):

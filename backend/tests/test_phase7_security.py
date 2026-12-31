@@ -5,6 +5,7 @@ moderation gate, fail-closed APP_ENV, admin-only /api/_metrics route,
 Saudi FAL license validation/display, verification tiers + expiring
 identity badge in computed trust.
 """
+from conftest import all_routes
 import asyncio
 import copy
 from datetime import datetime, timedelta, timezone
@@ -214,7 +215,7 @@ def test_app_env_fail_closed_defaults():
 
 # --------------------------------------------------------------- metrics
 def test_metrics_route_requires_admin():
-    routes = [r for r in server.app.routes
+    routes = [r for r in all_routes(server.app)
               if getattr(r, "path", "") == "/api/_metrics"]
     assert len(routes) == 1
     deps = [d.call for d in routes[0].dependant.dependencies]
