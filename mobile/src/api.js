@@ -317,7 +317,7 @@ api.interceptors.request.use(async (config) => {
 // Auto-refresh on 401 (once). Mobile mirrors web logic so the user stays
 // logged in indefinitely as long as the 30-day refresh token is valid.
 let refreshPromise = null;
-const AUTH_TOKEN_URL = /(^|\/)auth\/(login|register|refresh|oauth)(\/|$|\?)/;
+const AUTH_TOKEN_URL = /(^|\/)auth\/(login|register|refresh|oauth|google|apple|snapchat|x)(\/|$|\?)/;
 function configUrl(config) {
     try { return typeof config?.url === "string" ? config.url : ""; } catch (_) { return ""; }
 }
@@ -334,8 +334,12 @@ api.interceptors.response.use(
                 && (stamp == null || stamp === sessionGeneration)) {
                 const d = res?.data;
                 if (d && typeof d === "object") {
-                    if (validToken(d.access_token)) await setStored(TOKEN_KEY, d.access_token);
+                    // Refresh first: a crash between the two writes
+                    // must leave (old access + new refresh), which
+                    // refreshes cleanly, never (new access + spent
+                    // refresh), whose replay revokes every session.
                     if (validToken(d.refresh_token)) await setStored(REFRESH_KEY, d.refresh_token);
+                    if (validToken(d.access_token)) await setStored(TOKEN_KEY, d.access_token);
                 }
             }
         } catch (_) { /* never fail a good response over token storage */ }
@@ -356,14 +360,35 @@ api.interceptors.response.use(
                 const gen = sessionGeneration;
                 const p = (async () => {
                     try {
-                        const rt = await getStored(REFRESH_KEY);
-                        const r = await api.post("/auth/refresh", rt ? { refresh_token: rt } : {});
+                        let r = null;
+                        for (let attempt = 0; attempt < 3; attempt += 1) {
+                            const rt = await getStored(REFRESH_KEY);
+                            try {
+                                r = await api.post("/auth/refresh", rt ? { refresh_token: rt } : {});
+                                break;
+                            } catch (e) {
+                                // Concurrent rotation (parallel surface
+                                // spent the same refresh): re-read the
+                                // store -- the winner may have saved
+                                // the successor -- and retry on it
+                                // instead of treating it as theft.
+                                if (e?.response?.status === 409
+                                    && e?.response?.data?.code === "refresh_concurrent"
+                                    && attempt < 2) {
+                                    await new Promise((resolve) => {
+                                        setTimeout(resolve, 400 * (attempt + 1));
+                                    });
+                                    continue;
+                                }
+                                throw e;
+                            }
+                        }
                         if (gen !== sessionGeneration) return false; // logged out meanwhile
                         const at = r?.data?.access_token;
                         if (!validToken(at)) return false;
-                        await setStored(TOKEN_KEY, at);
                         const rotated = r?.data?.refresh_token;
                         if (validToken(rotated)) await setStored(REFRESH_KEY, rotated);
+                        await setStored(TOKEN_KEY, at);
                         return true;
                     } catch (refreshErr) {
                         // Only an auth rejection ends the session; a
@@ -419,8 +444,21 @@ export async function clearBanAppealToken() {
 export async function saveToken(token, refreshToken) {
     if (!validToken(token)) return;
     sessionGeneration += 1;
-    await setStored(TOKEN_KEY, token);
-    if (validToken(refreshToken)) await setStored(REFRESH_KEY, refreshToken);
+    // Refresh first (crash-ordering, see interceptor) and never keep
+    // a previous session's refresh token when this login issued
+    // none: replaying that spent credential at access expiry would
+    // revoke every session. A failed write is an honest login
+    // failure, not a session that silently dies in an hour.
+    if (validToken(refreshToken)) {
+        if (!await setStored(REFRESH_KEY, refreshToken)) {
+            throw new Error("session_storage_failed");
+        }
+    } else {
+        await delStored(REFRESH_KEY);
+    }
+    if (!await setStored(TOKEN_KEY, token)) {
+        throw new Error("session_storage_failed");
+    }
 }
 export async function clearToken() {
     sessionGeneration += 1;

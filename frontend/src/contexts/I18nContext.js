@@ -165,7 +165,7 @@ export function stripStatusEmoji(text) {
 
 const TRANSLATIONS = {
     ar: {
-        site_name: "شاري", tagline: "بيع و اشتري أي شيء",
+        site_name: "شاري", tagline: "بيع واشترِ أي شيء",
         nav_home: "الرئيسية", nav_search: "بحث", nav_post: "إعلان", nav_messages: "الرسائل", nav_profile: "حسابي",
         cta_post: "أنشر إعلانك", cta_explore: "تصفّح الأقسام",
         sec_categories: "الفئات", sec_categories_sub: "اختر الفئة قبل النشر",
@@ -301,7 +301,7 @@ const TRANSLATIONS = {
         show_phone: "फ़ोन दिखाएँ", location_on_map: "नक्शे पर स्थान",
         save: "सहेजें", use_my_location: "मेरा वर्तमान स्थान",
         disclaimer_short: "सुरक्षा सूचना",
-        disclaimer_text: "हराज प्लस केवल खरीदार-विक्रेता प्लेटफ़ॉर्म है। हम भुगतान नहीं करते। सावधान रहें, सार्वजनिक स्थान पर मिलें।",
+        disclaimer_text: "शारी केवल खरीदार-विक्रेता प्लेटफ़ॉर्म है। हम भुगतान नहीं करते। सावधान रहें, सार्वजनिक स्थान पर मिलें।",
         forgot_email_sent: "यदि ईमेल पंजीकृत है, तो लिंक भेजा गया",
         new_password: "नया पासवर्ड",
         invited_count: "आमंत्रित मित्र", copy_link: "लिंक कॉपी करें",

@@ -50,7 +50,7 @@ const tapGuard = (key, ms = 600) => {
 export const GULF_COUNTRIES = Object.freeze(["SA", "AE", "KW", "QA", "BH", "OM"]);
 
 const EG_PHRASES = [
-  ["رقم الجوال", "رقم الموبايل"], ["إظهار رقم الجوال", "إظهار رقم الموبايل"], ["على السوم", "قابل للتفاوض"], ["للسوم", "للتفاوض"], // i18n-data: dialect translation map (dictionary data)
+  ["صيانة وكالة", "صيانة توكيل"], ["للتقبيل", "للتنازل"], ["رقم الجوال", "رقم الموبايل"], ["إظهار رقم الجوال", "إظهار رقم الموبايل"], ["على السوم", "قابل للتفاوض"], ["للسوم", "للتفاوض"], // i18n-data: dialect translation map (dictionary data)
   ["الممشى الحالي", "العداد الحالي"], ["الممشى عند السجل", "العداد عند السجل"], ["الممشى غير مسجل", "العداد غير مسجل"], ["متوسط الممشى السنوي", "متوسط العداد السنوي"], // i18n-data: dialect translation map (dictionary data)
   ["الممشى (كم)", "العداد (كم)"], ["مشكلة في القير", "مشكلة في الفتيس"], ["لدول الخليج", "لمصر والخليج"], // i18n-data: dialect lexicon pairs, transformed per country
   ["شاري, بيع, شراء, السعودية, الخليج, إعلانات", "شاري, بيع, شراء, مصر, إعلانات"], // i18n-data: dialect translation map (dictionary data) ["لا توجد نتائج", "مفيش نتائج"], // i18n-data: dialect translation map (dictionary data)
@@ -59,7 +59,7 @@ const EG_PHRASES = [
   ["اختر المدينة", "اختار المدينة"], ["اختر الدولة", "اختار الدولة"], ["أدخل الرمز", "اكتب الكود"], ["رمز التحقق", "كود التحقق"], // i18n-data: dialect translation map (dictionary data)
   ["متاح الآن", "متاح دلوقتي"], ["غير متاح حالياً", "مش متاح دلوقتي"], ["غير متاح حاليًا", "مش متاح دلوقتي"], ["جاري التحميل", "بيحمّل"], // i18n-data: dialect translation map (dictionary data)
   ["حاول مرة أخرى", "جرّب تاني"], ["مرة أخرى", "تاني"], ["تواصل مع البائع", "كلّم البائع"], ["نقل الأثاث", "نقل العفش"], // i18n-data: dialect translation map (dictionary data)
-  ["موقف سيارات", "جراج"], ["ناقل الحركة", "الفتيس"], ["إطارات السيارة", "كاوتش العربية"], ["رقم الهاتف", "رقم التليفون"], // i18n-data: dialect translation map (dictionary data)
+  ["موقف سيارات", "جراج"], ["ناقل الحركة", "الفتيس"], ["إطارات السيارة", "كاوتش العربية"], ["رقم الهاتف", "رقم الموبايل"], // i18n-data: dialect translation map (dictionary data)
   ["هاتف محمول", "موبايل"], ["حاسوب محمول", "لابتوب"], ["أجهزة منزلية", "أجهزة البيت"], ["قريب منك", "قريب منك"], // i18n-data: dialect translation map (dictionary data)
   ["سجل الدخول", "سجّل دخولك"], ["إنشاء حساب", "اعمل حساب"], ["نسيت كلمة المرور", "نسيت الباسورد"], ["كلمة المرور", "الباسورد"], // i18n-data: dialect translation map (dictionary data)
   ["البريد الإلكتروني", "الإيميل"], ["عرض الكل", "شوف الكل"], ["عرض المزيد", "شوف أكتر"], ["المزيد من التفاصيل", "تفاصيل أكتر"], // i18n-data: dialect translation map (dictionary data)
@@ -72,7 +72,7 @@ const EG_WORDS = [
   ["جوالات", "موبايلات"], ["جوالك", "موبايلك"], ["الجوال", "الموبايل"], ["جوال", "موبايل"], // i18n-data: dialect translation map (dictionary data)
   ["الممشى", "العداد"], ["القير", "الفتيس"], ["سياكل", "دراجات (عجل)"], ["سيكل", "دراجة (عجلة)"], // i18n-data: dialect translation map (dictionary data)
   ["دبابات", "موتوسيكلات"], ["دباب", "موتوسيكل"], ["وانيت", "بيك أب / ربع نقل"], ["كفرات", "كاوتش"], // i18n-data: dialect translation map (dictionary data)
-  ["تقبيل", "تنازل"], ["استراحة", "شاليه"], ["السيارات", "العربيات"], ["سيارات", "عربيات"], // i18n-data: dialect translation map (dictionary data)
+  ["تقبيل", "تنازل"], ["السيارات", "العربيات"], ["سيارات", "عربيات"], // i18n-data: dialect translation map (dictionary data)
   ["السيارة", "العربية"], ["سيارة", "عربية"], ["سيارتك", "عربيتك"], ["موتر", "عربية"], // i18n-data: dialect translation map (dictionary data)
   ["الآن", "دلوقتي"], ["اليوم", "النهاردة"], ["غداً", "بكرة"], ["غدا", "بكرة"], // i18n-data: dialect translation map (dictionary data)
   ["أمس", "امبارح"], ["اختر", "اختار"], ["تريد", "عايز"], ["تريدين", "عايزة"], // i18n-data: dialect translation map (dictionary data)
@@ -90,7 +90,7 @@ const EG_WORDS = [
   ["الأدوات", "العدة"], ["أدوات", "عدة"], ["الرمز", "الكود"], ["رمز", "كود"], // i18n-data: dialect translation map (dictionary data)
   ["متوفر", "موجود"], ["متوفرة", "موجودة"], ["كثير", "كتير"], ["كثيرة", "كتيرة"], // i18n-data: dialect translation map (dictionary data)
   ["الجير", "الفتيس"], ["جير", "فتيس"], ["السيكل", "الدراجة"], ["السياكل", "الدراجات"], // i18n-data: dialect translation map (dictionary data)
-  ["الدباب", "الموتوسيكل"], ["الدبابات", "الموتوسيكلات"], ["الوانيت", "البيك أب"], ["الاستراحة", "الشاليه"], // i18n-data: dialect translation map (dictionary data)
+  ["الدباب", "الموتوسيكل"], ["الدبابات", "الموتوسيكلات"], ["الوانيت", "البيك أب"], // i18n-data: dialect translation map (dictionary data)
   ["التقبيل", "التنازل"], ["ركنية", "ركنة"], ["ديوانية", "صالون"], ["تشليح", "سكراب"], // i18n-data: dialect translation map (dictionary data)
   ["سطحة", "ونش"], // i18n-data: dialect translation map (dictionary data)
 ];

@@ -61,6 +61,7 @@ import {
   parseSupportedCountry,
   timingSafeEqualBytes,
 } from './auth.mjs';
+import { legacyHostOnlyClearCookies } from './auth-cookies.mjs';
 
 export const SOCIAL_PROVIDERS = Object.freeze(['google', 'apple', 'snapchat', 'x']);
 export const STATE_TTL_MS = 10 * 60 * 1000;
@@ -1807,12 +1808,21 @@ export async function handleSocialAuthRequest(request, env = {}, deps = {}) {
     const errState = tokenText(sget(body, 'state'), 8192);
     if (mobileRedirect && errState) target.searchParams.set('state', errState);
   }
-  return new Response(null, {
-    status: 302,
-    headers: {
-      location: target.toString(),
-      'cache-control': 'no-store',
-      'set-cookie': clearCookie,
-    },
+  const headers = new Headers({
+    location: target.toString(),
+    'cache-control': 'no-store',
+    'set-cookie': clearCookie,
   });
+  // This response is served from the api.* callback host, the only
+  // place a legacy api.* host-only session cookie can be expired.
+  // Left alive it duplicates the Domain=.shaary.net cookie planted
+  // by the fragment exchange, cookieValue() rejects the pair, and
+  // direct api.* auth (chat WS) dies while www.* still works.
+  if (res.status === 200 && accessToken && !mobileRedirect) {
+    for (const cookie of legacyHostOnlyClearCookies(
+      parts.url.toString(), null)) {
+      headers.append('set-cookie', cookie);
+    }
+  }
+  return new Response(null, { status: 302, headers });
 }

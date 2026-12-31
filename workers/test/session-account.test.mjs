@@ -240,6 +240,24 @@ test('refresh rotates: new tokens work, old access dies immediately', async () =
   assert.equal(newAuth.ok, true);
 });
 
+test('concurrent refresh of one cookie: one rotates, loser 409s, successor lives', async () => {
+  const store = makeStore();
+  const { issued } = await login(store);
+  const at = NOW + 60 * 60 * 1000; // access expiry: both tabs refresh
+  const results = await Promise.all([
+    handleRefresh(deps(store), { refresh_token: issued.refresh_token }, at),
+    handleRefresh(deps(store), { refresh_token: issued.refresh_token }, at),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const winner = results.find((r) => r.status === 200);
+  const auth = await authenticate(deps(store), winner.body.access_token, at);
+  assert.equal(auth.ok, true);
+  // The loser retries on the successor cookie and rotates cleanly.
+  const retry = await handleRefresh(
+    deps(store), { refresh_token: winner.body.refresh_token }, at + 500);
+  assert.equal(retry.status, 200);
+});
+
 test('concurrent refresh loser inside grace: 409, nothing revoked', async () => {
   // Two tabs / socket+REST spend the same cookie token at the 1h
   // access expiry. The loser must NOT read as theft: the winner's
@@ -254,6 +272,8 @@ test('concurrent refresh loser inside grace: 409, nothing revoked', async () => 
     { refresh_token: a.issued.refresh_token }, NOW + 2000);
   assert.equal(loser.status, 409);
   assert.equal(loser.body.code, 'refresh_concurrent');
+  assert.equal(loser.body.access_token, undefined); // nothing issued
+  assert.equal(loser.body.retry_after_seconds, 1);
   // Successor AND the other device both survive.
   for (const token of [rotated.body.access_token, b.issued.access_token]) {
     const auth = await authenticate(deps(store), token, NOW + 3000);

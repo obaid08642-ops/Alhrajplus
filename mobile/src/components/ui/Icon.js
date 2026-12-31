@@ -11,7 +11,7 @@ import {
     Trash2, Flag, Sparkles, Users, BadgeCheck, Download, Globe,
     Gavel, EyeOff, Pencil,
     Keyboard,
-    CheckCircle2, CalendarClock, TriangleAlert, ShieldAlert, TrendingUp, TrendingDown, Scale, Shield, FileText, Wrench, Megaphone, Flame, Smartphone, Mic, Briefcase, Mail, Lock, BellOff, WifiOff, HelpCircle, Box, Hammer, PhoneOff, Video, Volume2, VolumeX, Building2, Car, Gift, Package, ShoppingBag, Store, ChevronUp, LogOut, Copy, Info, Ban, History, Coins, Award, Zap,
+    CheckCircle2, CalendarClock, TriangleAlert, ShieldAlert, TrendingUp, TrendingDown, Scale, Shield, FileText, Wrench, Megaphone, Flame, Smartphone, Mic, Briefcase, Mail, Lock, BellOff, WifiOff, HelpCircle, Box, Hammer, PhoneOff, Video, Volume2, VolumeX, Building2, Car, Gift, Package, ShoppingBag, Store, ChevronUp, LogOut, Copy, Info, Ban, History, Coins, Award, Zap, GripVertical,
 } from "lucide-react-native";
 import { useThemeMode } from "../../ThemeContext";
 
@@ -32,7 +32,7 @@ const ICONS = {
     badgeCheck: BadgeCheck, download: Download, globe: Globe,
     gavel: Gavel, eyeOff: EyeOff, pencil: Pencil,
     keyboard: Keyboard,
-    checkCircle: CheckCircle2, calendarClock: CalendarClock, triangleAlert: TriangleAlert, shieldAlert: ShieldAlert, trendingUp: TrendingUp, trendingDown: TrendingDown, scale: Scale, shieldPlain: Shield, fileText: FileText, wrench: Wrench, megaphone: Megaphone, flame: Flame, smartphone: Smartphone, mic: Mic, briefcase: Briefcase, mail: Mail, lock: Lock, bellOff: BellOff, wifiOff: WifiOff, help: HelpCircle, box: Box, hammer: Hammer, phoneOff: PhoneOff, video: Video, volume: Volume2, volumeOff: VolumeX, building: Building2, car: Car, gift: Gift, package: Package, shoppingBag: ShoppingBag, store: Store, chevronUp: ChevronUp, logOut: LogOut, copy: Copy, info: Info, ban: Ban, history: History, coins: Coins, award: Award, zap: Zap,
+    checkCircle: CheckCircle2, calendarClock: CalendarClock, triangleAlert: TriangleAlert, shieldAlert: ShieldAlert, trendingUp: TrendingUp, trendingDown: TrendingDown, scale: Scale, shieldPlain: Shield, fileText: FileText, wrench: Wrench, megaphone: Megaphone, flame: Flame, smartphone: Smartphone, mic: Mic, briefcase: Briefcase, mail: Mail, lock: Lock, bellOff: BellOff, wifiOff: WifiOff, help: HelpCircle, box: Box, hammer: Hammer, phoneOff: PhoneOff, video: Video, volume: Volume2, volumeOff: VolumeX, building: Building2, car: Car, gift: Gift, package: Package, shoppingBag: ShoppingBag, store: Store, chevronUp: ChevronUp, logOut: LogOut, copy: Copy, info: Info, ban: Ban, history: History, coins: Coins, award: Award, zap: Zap, grip: GripVertical,
 };
 
 export function Icon({ name, size = 24, color, filled = false, strokeWidth = 1.8, label }) {

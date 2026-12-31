@@ -41,27 +41,6 @@
     "bn": "এলাকা অনুসন্ধান...",
     "fr": "Rechercher un quartier..."
   },
-  "محفظتي": {
-    "en": "My Wallet",
-    "ur": "میرا والیٹ",
-    "hi": "मेरा वॉलेट",
-    "bn": "আমার ওয়ালেট",
-    "fr": "Mon portefeuille"
-  },
-  "رصيد محفظتك": {
-    "en": "Your wallet balance",
-    "ur": "آپ کے والیٹ کا بیلنس",
-    "hi": "आपका वॉलेट बैलेंस",
-    "bn": "আপনার ওয়ালেট ব্যালেন্স",
-    "fr": "Solde de votre portefeuille"
-  },
-  "سجّل دخولك لعرض محفظتك": {
-    "en": "Sign in to view your wallet",
-    "ur": "اپنا والیٹ دیکھنے کے لیے لاگ ان کریں",
-    "hi": "अपना वॉलेट देखने के लिए लॉग इन करें",
-    "bn": "আপনার ওয়ালেট দেখতে সাইন ইন করুন",
-    "fr": "Connectez-vous pour voir votre portefeuille"
-  },
   "تسجيل الدخول": {
     "en": "Sign In",
     "ur": "لاگ ان",
@@ -69,40 +48,12 @@
     "bn": "সাইন ইন",
     "fr": "Connexion"
   },
-  "احصل على 5 ر.س مجاناً لتجربة التعزيز": {
-    "en": "Get 5 SAR free to try boosting",
-    "ur": "بوسٹنگ آزمانے کے لیے مفت 5 SAR حاصل کریں",
-    "hi": "बूस्टिंग आज़माने के लिए 5 SAR मुफ़्त पाएं",
-    "bn": "বুস্টিং চেষ্টা করতে বিনামূল্যে 5 SAR পান",
-    "fr": "Obtenez 5 SAR gratuits pour essayer le boost"
-  },
   "استلم": {
     "en": "Claim",
     "ur": "حاصل کریں",
     "hi": "प्राप्त करें",
     "bn": "নিন",
     "fr": "Réclamer"
-  },
-  "عزّز إعلاناً": {
-    "en": "Boost a listing",
-    "ur": "اشتہار بوسٹ کریں",
-    "hi": "विज्ञापन को बूस्ट करें",
-    "bn": "বিজ্ঞাপন বুস্ট করুন",
-    "fr": "Booster une annonce"
-  },
-  "5 ر.س / أسبوع": {
-    "en": "5 SAR / week",
-    "ur": "5 SAR / ہفتہ",
-    "hi": "5 SAR / सप्ताह",
-    "bn": "5 SAR / সপ্তাহ",
-    "fr": "5 SAR / semaine"
-  },
-  "قريباً عبر بوابة الدفع": {
-    "en": "Coming soon via payment gateway",
-    "ur": "جلد ہی پیمنٹ گیٹ وے کے ذریعے",
-    "hi": "जल्द ही पेमेंट गेटवे के माध्यम से",
-    "bn": "শীঘ্রই পেমেন্ট গেটওয়ের মাধ্যমে",
-    "fr": "Bientôt via la passerelle de paiement"
   },
   "سجل العمليات": {
     "en": "Transaction history",
@@ -135,7 +86,7 @@
   "اسألني عن أي شيء في شاري": {
     "en": "Ask me anything about Shaary",
     "ur": "شاری کے بارے میں کچھ بھی پوچھیں",
-    "hi": "हराज प्लस के बारे में कुछ भी पूछें",
+    "hi": "शारी के बारे में कुछ भी पूछें",
     "bn": "শারি সম্পর্কে যা ইচ্ছা জিজ্ঞাসা করুন",
     "fr": "Demandez-moi tout sur Shaary"
   },
@@ -219,7 +170,7 @@
   "1. شاري منصة وسيطة فقط لربط البائعين بالمشترين، ولا نتلقى أي مدفوعات أو نضمن أي صفقة.": {
     "en": "1. Shaary is only an intermediary platform to connect sellers with buyers, and we do not receive any payments or guarantee any transaction.",
     "ur": "1. شاري صرف بیچنے والوں کو خریداروں سے جوڑنے والا ایک ثالثی پلیٹ فارم ہے، اور ہم کوئی ادائیگی وصول نہیں کرتے یا کسی بھی سودے کی ضمانت نہیں دیتے۔",
-    "hi": "1. हराज प्लस केवल खरीदारों को विक्रेताओं से जोड़ने के लिए एक मध्यस्थ मंच है, और हम कोई भुगतान प्राप्त नहीं करते हैं और न ही किसी सौदे की गारंटी देते हैं।",
+    "hi": "1. शारी केवल खरीदारों को विक्रेताओं से जोड़ने के लिए एक मध्यस्थ मंच है, और हम कोई भुगतान प्राप्त नहीं करते हैं और न ही किसी सौदे की गारंटी देते हैं।",
     "bn": "1. শারি শুধুমাত্র বিক্রেতাদের ক্রেতাদের সাথে সংযোগ করার জন্য একটি মধ্যস্থতাকারী প্ল্যাটফর্ম, এবং আমরা কোনো পেমেন্ট গ্রহণ করি না বা কোনো চুক্তি নিশ্চিত করি না।",
     "fr": "1. Shaary est une plateforme intermédiaire uniquement pour connecter les vendeurs aux acheteurs, nous ne recevons aucun paiement et ne garantissons aucune transaction."
   },
@@ -261,7 +212,7 @@
   "أهلاً بك في شاري. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:": {
     "en": "Welcome to Shaary. By using this application, you agree to the following terms:",
     "ur": "شاري میں خوش آمدید۔ اس ایپلیکیشن کو استعمال کرکے آپ درج ذیل شرائط سے اتفاق کرتے ہیں:",
-    "hi": "हराज प्लस में आपका स्वागत है। इस एप्लिकेशन का उपयोग करके, आप निम्नलिखित शर्तों से सहमत हैं:",
+    "hi": "शारी में आपका स्वागत है। इस एप्लिकेशन का उपयोग करके, आप निम्नलिखित शर्तों से सहमत हैं:",
     "bn": "শারিে স্বাগতম। এই অ্যাপ্লিকেশনটি ব্যবহার করে আপনি নিম্নলিখিত শর্তাবলীতে সম্মত হচ্ছেন:",
     "fr": "Bienvenue sur Shaary. En utilisant cette application, vous acceptez les conditions suivantes :"
   },
@@ -303,7 +254,7 @@
   "5. تحتفظ إدارة شاري بحقها في تعليق أو حذف أي حساب يخالف الشروط.": {
     "en": "5. Shaary administration reserves the right to suspend or delete any account that violates the terms.",
     "ur": "5. شاري کی انتظامیہ شرائط کی خلاف ورزی کرنے والے کسی بھی اکاؤنٹ کو معطل یا حذف کرنے کا حق محفوظ رکھتی ہے۔",
-    "hi": "5. हराज प्लस प्रशासन शर्तों का उल्लंघन करने वाले किसी भी खाते को निलंबित या हटाने का अधिकार सुरक्षित रखता है।",
+    "hi": "5. शारी प्रशासन शर्तों का उल्लंघन करने वाले किसी भी खाते को निलंबित या हटाने का अधिकार सुरक्षित रखता है।",
     "bn": "5. শারি কর্তৃপক্ষ শর্তাবলী লঙ্ঘনকারী যেকোনো অ্যাকাউন্ট স্থগিত বা মুছে ফেলার অধিকার সংরক্ষণ করে।",
     "fr": "5. La direction de Shaary se réserve le droit de suspendre ou de supprimer tout compte qui enfreint les conditions."
   },
@@ -531,13 +482,6 @@
     "bn": "অন্যান্য",
     "fr": "Autre"
   },
-  "لا يمكن أن يكون مطار المغادرة والوصول متشابهين": {
-    "en": "Departure and arrival airports cannot be the same",
-    "ur": "روانگی اور آمد کے ہوائی اڈے ایک جیسے نہیں ہو سکتے",
-    "hi": "प्रस्थान और आगमन हवाई अड्डे एक जैसे नहीं हो सकते।",
-    "bn": "ছাড়ার এবং পৌঁছানোর বিমানবন্দর একই হতে পারে না",
-    "fr": "Les aéroports de départ et d'arrivée ne peuvent pas être identiques"
-  },
   "• يمكنك طلب حذف حسابك في أي وقت من الإعدادات.": {
     "en": "• You can request to delete your account at any time from Settings.",
     "ur": "• آپ سیٹنگز سے کسی بھی وقت اپنا اکاؤنٹ حذف کرنے کی درخواست کر سکتے ہیں۔",
@@ -698,13 +642,6 @@
     "hi": "आपका संदेश प्राप्त हो गया है। हम जल्द ही आपसे संपर्क करेंगे।",
     "bn": "আপনার বার্তা গৃহীত হয়েছে। আমরা শীঘ্রই আপনার সাথে যোগাযোগ করব।",
     "fr": "Votre message a été reçu. Nous vous répondrons bientôt."
-  },
-  "ابحث عن مدينة أو مطار أو رمز IATA...": {
-    "en": "Search for a city, airport, or IATA code...",
-    "ur": "شہر، ہوائی اڈہ یا IATA کوڈ تلاش کریں...",
-    "hi": "शहर, हवाई अड्डे या IATA कोड खोजें...",
-    "bn": "একটি শহর, বিমানবন্দর বা IATA কোড খুঁজুন...",
-    "fr": "Recherchez une ville, un aéroport ou un code IATA..."
   },
   "اضغط OK للمتابعة، أو Cancel للإلغاء.": {
     "en": "Press OK to continue, or Cancel to abort.",
@@ -930,13 +867,6 @@
     "bn": "ধাপ 3: ছবি এবং ভিডিও আপলোড করুন",
     "fr": "Étape 3 : Téléchargez les photos et la vidéo"
   },
-  "الرجاء اختيار المطار والتاريخ": {
-    "en": "Please select airport and date",
-    "ur": "براہ کرم ایئرپورٹ اور تاریخ منتخب کریں",
-    "hi": "कृपया हवाई अड्डा और तारीख चुनें",
-    "bn": "দয়া করে বিমানবন্দর এবং তারিখ নির্বাচন করুন",
-    "fr": "Veuillez choisir l'aéroport et la date"
-  },
   "إجمالي التكلفة": {
     "en": "Total cost",
     "ur": "کل لاگت",
@@ -958,7 +888,7 @@
     "bn": "ব্রাউজার ভয়েস অনুসন্ধান সমর্থন করে না",
     "fr": "Le navigateur ne prend pas en charge la recherche vocale"
   },
-  "بيع و اشتري أي شيء": {
+  "بيع واشترِ أي شيء": {
     "en": "Sell & Buy Anything",
     "ur": "کچھ بھی بیچیں اور خریدیں",
     "hi": "कुछ भी बेचें और खरीदें",
@@ -2302,13 +2232,6 @@
     "bn": "অ্যালার্ট সরান",
     "fr": "Supprimer l'alerte"
   },
-  "إيقاف الدوران": {
-    "en": "Stop Rotation",
-    "ur": "گھومنا بند کریں",
-    "hi": "घुमाव बंद करें",
-    "bn": "ঘূর্ণন বন্ধ করুন",
-    "fr": "Arrêter la rotation"
-  },
   "إذا شعرت بعدم الارتياح، ألغِ المقابلة وبلّغ من المنصة": {
     "en": "If you feel uncomfortable, cancel the meeting and report via the platform",
     "ur": "اگر بے چینی محسوس ہو تو ملاقات منسوخ کریں اور پلیٹ فارم سے رپورٹ کریں",
@@ -2596,13 +2519,6 @@
     "bn": "সক্রিয় বিজ্ঞাপন",
     "fr": "Annonces actives"
   },
-  "ابدأ الدوران": {
-    "en": "Start Spin",
-    "ur": "گھمانا شروع کریں",
-    "hi": "घूमना शुरू करें",
-    "bn": "ঘুরানো শুরু করুন",
-    "fr": "Commencer la rotation"
-  },
   "اختر المدينة": {
     "en": "Select City",
     "ur": "شہر منتخب کریں",
@@ -2652,13 +2568,6 @@
     "bn": "ডার্ক মোড",
     "fr": "Mode sombre"
   },
-  "تاريخ الذهاب": {
-    "en": "Departure Date",
-    "ur": "جانے کی تاریخ",
-    "hi": "जाने की तारीख",
-    "bn": "যাওয়ার তারিখ",
-    "fr": "Date de départ"
-  },
   "التأمين": {
     "en": "Insurance",
     "ur": "انشورنس",
@@ -2679,13 +2588,6 @@
     "hi": "धोखाधड़ी अलर्ट लोड नहीं हो सके",
     "bn": "প্রতারণা সতর্কতা লোড করা যায়নি",
     "fr": "Impossible de charger les alertes de fraude"
-  },
-  "تاريخ العودة": {
-    "en": "Return Date",
-    "ur": "واپسی کی تاریخ",
-    "hi": "वापसी की तारीख",
-    "bn": "ফেরার তারিখ",
-    "fr": "Date de retour"
   },
   "إفصاح البائع — غير موثّق من المنصة": {
     "en": "Seller disclosure — not verified by the platform",
@@ -2855,12 +2757,12 @@
     "bn": "আমার সংস্করণ রাখুন",
     "fr": "Garder ma version"
   },
-  "🔥 عرض اليوم!": {
-    "en": "🔥 Today's Offer!",
-    "ur": "🔥 آج کی پیشکش!",
-    "hi": "🔥 आज का ऑफर!",
-    "bn": "🔥 আজকের অফার!",
-    "fr": "🔥 Offre du jour!"
+  "عرض اليوم!": {
+    "en": "Today's Offer!",
+    "ur": "آج کی پیشکش!",
+    "hi": "आज का ऑफर!",
+    "bn": "আজকের অফার!",
+    "fr": "Offre du jour!"
   },
   "🟢 تقديم خدمة": {
     "en": "🟢 Offer Service",
@@ -2903,13 +2805,6 @@
     "hi": "सीधा संपर्क",
     "bn": "সরাসরি যোগাযোগ",
     "fr": "Contact direct"
-  },
-  "اختر المطار": {
-    "en": "Select Airport",
-    "ur": "ایئرپورٹ منتخب کریں",
-    "hi": "हवाई अड्डा चुनें",
-    "bn": "বিমানবন্দর নির্বাচন করুন",
-    "fr": "Sélectionner l'aéroport"
   },
   "اقتراحات AI": {
     "en": "AI Suggestions",
@@ -3351,13 +3246,6 @@
     "hi": "दुबई अंतर्राष्ट्रीय",
     "bn": "দুবাই আন্তর্জাতিক",
     "fr": "Dubaï International"
-  },
-  "ذهاب وعودة": {
-    "en": "Round trip",
-    "ur": "آنا جانا",
-    "hi": "आना-जाना",
-    "bn": "যাতায়াত",
-    "fr": "Aller-retour"
   },
   "رأس الخيمة": {
     "en": "Ras Al Khaimah",
@@ -5082,11 +4970,11 @@
     "fr": "Washington"
   },
   "🔥 صفقة": {
-    "en": "🔥 Deal",
-    "ur": "🔥 سودا",
-    "hi": "🔥 डील",
-    "bn": "🔥 ডিল",
-    "fr": "🔥 Offre"
+    "en": "Deal",
+    "ur": "سودا",
+    "hi": "डील",
+    "bn": "ডিল",
+    "fr": "Offre"
   },
   "أثينا": {
     "en": "Athens",
@@ -5371,7 +5259,7 @@
   "أحدث الإعلانات والعروض على شاري.": {
     "en": "The latest listings and offers on Shaary.",
     "ur": "شاری پر تازہ ترین اشتہارات اور آفرز۔",
-    "hi": "हराज प्लस पर नवीनतम लिस्टिंग और ऑफ़र।",
+    "hi": "शारी पर नवीनतम लिस्टिंग और ऑफ़र।",
     "bn": "শারিে সর্বশেষ বিজ্ঞাপন ও অফার।",
     "fr": "Les dernières annonces et offres sur Shaary."
   },
@@ -6369,13 +6257,6 @@
     "bn": "সব পরিষ্কার করুন",
     "fr": "Effacer tout"
   },
-  "ℹ️ نظام العمولات والمحافظ سيُفعّل بعد ربط بوابة الدفع (Stripe). حالياً جميع المعاملات بين البائع والمشتري مباشرة وبدون رسوم.": {
-    "en": "ℹ️ The commissions and wallets system will be activated after connecting the payment gateway (Stripe). Currently, all transactions between seller and buyer are direct and without fees.",
-    "ur": "ℹ️ کمیشن اور وائلٹ سسٹم ادائیگی کے گیٹ وے (Stripe) کے منسلک ہونے کے بعد فعال ہو جائے گا۔ فی الحال، بیچنے والے اور خریدار کے درمیان تمام لین دین براہ راست اور بغیر کسی فیس کے ہیں۔",
-    "hi": "ℹ️ कमीशन और वॉलेट सिस्टम पेमेंट गेटवे (Stripe) को जोड़ने के बाद सक्रिय हो जाएगा। वर्तमान में विक्रेता और खरीदार के बीच सभी लेनदेन सीधे और बिना शुल्क के होते हैं।",
-    "bn": "ℹ️ কমিশন এবং ওয়ালেট সিস্টেম পেমেন্ট গেটওয়ে (Stripe) সংযোগ করার পর সক্রিয় হবে। বর্তমানে বিক্রেতা এবং ক্রেতার মধ্যে সমস্ত লেনদেন সরাসরি এবং কোনো ফি ছাড়া।",
-    "fr": "ℹ️ Le système de commissions et de portefeuilles sera activé après la connexion de la passerelle de paiement (Stripe). Actuellement, toutes les transactions entre vendeur et acheteur sont directes et sans frais."
-  },
   "تفصيل قصير (اختياري) — سيظهر للمشترين": {
     "en": "Short detail (optional) — shown to buyers",
     "ur": "مختصر تفصیل (اختیاری) — خریداروں کو دکھائی جائے گی",
@@ -6474,11 +6355,11 @@
     "bn": "বিভাগ",
     "fr": "Catégories"
   },
-  "شاري | بيع و اشتري": {
+  "شاري | بيع واشترِ": {
     "en": "Shaary | Buy & Sell",
     "ur": "شاری | بیچیں اور خریدیں۔",
     "hi": "शारी | बेचें और खरीदें",
-    "bn": "আল-হারাগ প্লাস | বিক্রি করুন ও কিনুন",
+    "bn": "শারি | বিক্রি করুন ও কিনুন",
     "fr": "Shaary | Vendez et achetez"
   },
   "الوصف (Meta Description)": {
@@ -6760,13 +6641,6 @@
     "hi": "स्वीकार करें (गलत सकारात्मक)",
     "bn": "গ্রহণ করুন (ভুল ইতিবাচক)",
     "fr": "Accepter (faux positif)"
-  },
-  "إجمالي العمولات": {
-    "en": "Total Commissions",
-    "ur": "کل کمیشن",
-    "hi": "कुल कमीशन",
-    "bn": "মোট কমিশন",
-    "fr": "Total des commissions."
   },
   "سجل المساعد الذكي": {
     "en": "AI assistant history",
@@ -24625,13 +24499,6 @@
     "bn": "Shaary-এ স্বাগতম",
     "fr": "Bienvenue sur Shaary"
   },
-  "سجّل دخولك لإدارة إعلاناتك ومحفظتك": {
-    "en": "Log in to manage your ads and wallet",
-    "ur": "اپنے اشتہارات اور ویلٹ کا انتظام کرنے کے لیے لاگ ان کریں",
-    "hi": "अपने विज्ञापनों और वॉलेट को प्रबंधित करने के लिए लॉग इन करें",
-    "bn": "আপনার বিজ্ঞাপন এবং ওয়ালেট পরিচালনা করতে লগইন করুন",
-    "fr": "Connectez-vous pour gérer vos annonces et votre portefeuille"
-  },
   "حساب جديد": {
     "en": "New account",
     "ur": "نیا اکاؤنٹ",
@@ -26459,26 +26326,12 @@
     "bn": "যাচাই ব্যাজ বাতিল নিশ্চিত করুন",
     "fr": "Confirmer la révocation du badge de vérification"
   },
-  "تأكيد استرداد الرهان": {
-    "en": "Confirm stake refund",
-    "ur": "رقم واپسی کی تصدیق",
-    "hi": "राशि वापसी की पुष्टि",
-    "bn": "জামানত ফেরত নিশ্চিত করুন",
-    "fr": "Confirmer le remboursement de la mise"
-  },
   "تأكيد تغيير دور": {
     "en": "Confirm changing the role of",
     "ur": "کردار تبدیل کرنے کی تصدیق",
     "hi": "भूमिका बदलने की पुष्टि",
     "bn": "ভূমিকা পরিবর্তন নিশ্চিত করুন",
     "fr": "Confirmer le changement de rôle de"
-  },
-  "تأكيد حرق الرهان": {
-    "en": "Confirm burning the stake",
-    "ur": "رقم ضبط کرنے کی تصدیق",
-    "hi": "राशि जब्त करने की पुष्टि",
-    "bn": "জামানত বাজেয়াপ্ত নিশ্চিত করুন",
-    "fr": "Confirmer la confiscation de la mise"
   },
   "تأكيد حظر": {
     "en": "Confirm banning",
@@ -31675,11 +31528,11 @@
     "fr": "Exclure (faux positif)"
   },
   "استرداد": {
-    "en": "Refund",
-    "ur": "رقم واپس کریں",
-    "hi": "धनवापसी करें",
-    "bn": "ফেরত দিন",
-    "fr": "Rembourser"
+    "en": "Recover",
+    "ur": "بحال کریں",
+    "hi": "पुनर्प्राप्त करें",
+    "bn": "পুনরুদ্ধার",
+    "fr": "Récupérer"
   },
   "استرداد ضمانات المقابلة القديمة": {
     "en": "Refund legacy meetup stakes",
@@ -32493,7 +32346,67 @@
     "bn": "হ্যাঁ",
     "fr": "Oui"
   },
-  "مملوءة": {"en": "filled", "ur": "بھری ہوئی", "hi": "भरे हुए", "bn": "পূরণ করা", "fr": "remplis"},
-  "اكتب هنا": {"en": "Type here", "ur": "یہاں لکھیں", "hi": "यहाँ लिखें", "bn": "এখানে লিখুন", "fr": "Écrivez ici"},
-  "تخطي إلى الفئة": {"en": "Skip to category", "ur": "زمرے پر جائیں", "hi": "श्रेणी पर जाएं", "bn": "বিভাগে যান", "fr": "Passer à la catégorie"}
+  "مملوءة": {
+    "en": "filled",
+    "ur": "بھری ہوئی",
+    "hi": "भरे हुए",
+    "bn": "পূরণ করা",
+    "fr": "remplis"
+  },
+  "اكتب هنا": {
+    "en": "Type here",
+    "ur": "یہاں لکھیں",
+    "hi": "यहाँ लिखें",
+    "bn": "এখানে লিখুন",
+    "fr": "Écrivez ici"
+  },
+  "تخطي إلى الفئة": {
+    "en": "Skip to category",
+    "ur": "زمرے پر جائیں",
+    "hi": "श्रेणी पर जाएं",
+    "bn": "বিভাগে যান",
+    "fr": "Passer à la catégorie"
+  },
+  "اسحب لترتيب الصورة": {
+    "en": "Drag to reorder the photo",
+    "ur": "تصویر کی ترتیب کے لیے گھسیٹیں",
+    "hi": "फ़ोटो को पुनः क्रमित करने के लिए खींचें",
+    "bn": "ছবি পুনর্বিন্যাস করতে টানুন",
+    "fr": "Glisser pour réordonner la photo"
+  },
+  "الصورة الأولى هي الرئيسية — اسحب من المقبض للترتيب، أو استخدم الأسهم والنجمة": {
+    "en": "The first photo is the main one — drag by the handle to reorder, or use the arrows and star",
+    "ur": "پہلی تصویر مرکزی ہے — ترتیب کے لیے ہینڈل سے گھسیٹیں، یا تیر اور ستارہ استعمال کریں",
+    "hi": "पहली फ़ोटो मुख्य है — पुनः क्रमित करने के लिए हैंडल से खींचें, या तीर और तारा उपयोग करें",
+    "bn": "প্রথম ছবিটিই প্রধান — পুনর্বিন্যাস করতে হ্যান্ডল ধরে টানুন, অথবা তীর ও তারা ব্যবহার করুন",
+    "fr": "La première photo est la principale — glissez par la poignée pour réordonner, ou utilisez les flèches et l'étoile"
+  },
+  "تم التقاط الصورة {n} من {total}": {
+    "en": "Picked up photo {n} of {total}",
+    "ur": "تصویر {n} از {total} اٹھائی گئی",
+    "hi": "फ़ोटो {n} / {total} उठाई गई",
+    "bn": "ছবি {n} / {total} তোলা হয়েছে",
+    "fr": "Photo {n} sur {total} saisie"
+  },
+  "الصورة {n} من {total}": {
+    "en": "Photo {n} of {total}",
+    "ur": "تصویر {n} از {total}",
+    "hi": "फ़ोटो {n} / {total}",
+    "bn": "ছবি {n} / {total}",
+    "fr": "Photo {n} sur {total}"
+  },
+  "تم وضع الصورة في الموضع {n} من {total}": {
+    "en": "Photo placed at position {n} of {total}",
+    "ur": "تصویر موضع {n} از {total} پر رکھی گئی",
+    "hi": "फ़ोटो स्थिति {n} / {total} पर रखी गई",
+    "bn": "ছবি {n} / {total} অবস্থানে রাখা হয়েছে",
+    "fr": "Photo placée en position {n} sur {total}"
+  },
+  "أُلغي ترتيب الصورة {n} من {total}": {
+    "en": "Reordering photo {n} of {total} cancelled",
+    "ur": "تصویر {n} از {total} کی ترتیب منسوخ",
+    "hi": "फ़ोटो {n} / {total} का पुनःक्रमण रद्द",
+    "bn": "ছবি {n} / {total} পুনর্বিন্যাস বাতিল",
+    "fr": "Réordonnancement de la photo {n} sur {total} annulé"
+  }
 }

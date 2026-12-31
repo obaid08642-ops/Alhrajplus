@@ -360,13 +360,16 @@ function configUrl(config) {
 // a live session died inside the 1h access window. Across tabs the
 // Web Locks API serializes the POST where available; the waiting
 // tab then refreshes with the successor cookie the winner planted.
-// Two failures earn exactly one retry, because the first response
+// Two failures earn a bounded retry, because the first response
 // itself repairs the jar the retry reads:
 //   - 409 refresh_concurrent: another tab/socket won the rotation;
-//     its Set-Cookie is in the shared jar by retry time.
+//     its Set-Cookie is in the shared jar by retry time. Up to
+//     two retries: without Web Locks several tabs can chain
+//     rotations, each loser re-reading the newest cookie.
 //   - 400 refresh_token_required + cookie-heal: a legacy host-only
 //     cookie duplicated the Domain cookie and both were refused;
-//     the response cleared the host-only twin.
+//     the response cleared the host-only twin. Exactly one heal
+//     retry -- a second identical 400 means no cookie survived.
 function refreshFailure(err) {
     try {
         const status = err?.response?.status;
@@ -381,27 +384,48 @@ function refreshFailure(err) {
         return { status: undefined, code: "", heal: false };
     }
 }
-async function postRefreshWithHealRetry() {
+async function postRefreshWithHealRetry(gen) {
     const post = () => {
         const rt = tokenStore.getRefresh();
         return api.post("/auth/refresh", rt ? { refresh_token: rt } : {});
     };
-    try {
-        return await post();
-    } catch (err) {
-        const { status, code, heal } = refreshFailure(err);
-        const retryable = (status === 409 && code === "refresh_concurrent")
-            || (status === 400 && (heal || code === "refresh_token_required"));
-        if (!retryable) throw err;
-        await new Promise((resolve) => { setTimeout(resolve, 350); });
-        return post();
+    let healRetried = false;
+    for (let attempt = 0; ; attempt += 1) {
+        try {
+            return await post();
+        } catch (err) {
+            const { status, code, heal } = refreshFailure(err);
+            const concurrent = status === 409 && code === "refresh_concurrent";
+            const healable = status === 400 && !healRetried
+                && (heal || code === "refresh_token_required");
+            if ((!concurrent && !healable) || attempt >= 2
+                || gen !== sessionGeneration) {
+                throw err;
+            }
+            if (healable) healRetried = true;
+            await new Promise((resolve) => {
+                setTimeout(resolve, 350 * (attempt + 1));
+            });
+        }
     }
 }
 function withRefreshLock(fn) {
     try {
         const locks = typeof navigator !== "undefined" ? navigator.locks : null;
         if (locks && typeof locks.request === "function") {
-            return locks.request("shaary-session-refresh", fn);
+            // A lock-acquisition failure must not kill the refresh:
+            // fall back to the single-flight + 409 retry guard. But
+            // once fn has started, its rejection is the refresh
+            // result -- never re-run it (that would re-spend the
+            // rotating credential).
+            let started = false;
+            return locks.request("shaary-session-refresh", () => {
+                started = true;
+                return fn();
+            }).catch((err) => {
+                if (started) throw err;
+                return fn();
+            });
         }
     } catch (_) { /* no lock support: single-flight + 409 retry still guard */ }
     return fn();
@@ -411,7 +435,8 @@ function performRefresh() {
     const gen = sessionGeneration;
     const p = (async () => {
         try {
-            const r = await withRefreshLock(postRefreshWithHealRetry);
+            const r = await withRefreshLock(
+                () => postRefreshWithHealRetry(gen));
             if (gen !== sessionGeneration) {
                 return { ok: false, authRejected: false }; // logged out meanwhile
             }
@@ -421,10 +446,11 @@ function performRefresh() {
             if (at != null && !validToken(at)) {
                 return { ok: false, authRejected: false };
             }
-            writeTokens({
-                access_token: at,
-                refresh_token: r?.data?.refresh_token,
-            });
+            if (validToken(at)) {
+                writeTokens({ access_token: at });
+            } else {
+                memoryAccess = ""; // cookie-mode: drop stale Bearer
+            }
             return { ok: true, authRejected: false };
         } catch (refreshErr) {
             // Only an auth rejection ends the session; a
@@ -445,6 +471,31 @@ function performRefresh() {
     refreshPromise = p;
     return p;
 }
+
+// Social fragment/body completion: exchange the one-time refresh
+// token through the same-origin API so the server plants HttpOnly
+// cookies (rotation). Without this the refresh credential is
+// discarded (memory-only access) and the session dies at 1h/reload.
+// A 409 means a parallel exchange already planted the successor
+// cookie; a 400 cookie-heal means the duplicate host-only twin was
+// just retired. Either way the single-flight cookie-only refresh
+// above confirms the healed jar. Returns success.
+export async function plantSessionCookies(refreshToken) {
+    if (!validToken(refreshToken)) return false;
+    try {
+        await api.post("/auth/refresh", { refresh_token: refreshToken });
+        return true;
+    } catch (e) {
+        const { status, code, heal } = refreshFailure(e);
+        if ((status === 409 && code === "refresh_concurrent")
+            || (status === 400 && (heal || code === "refresh_token_required"))) {
+            const { ok } = await performRefresh();
+            return ok;
+        }
+        return false;
+    }
+}
+
 api.interceptors.response.use(
     (res) => {
         // S21: public read-cache stamp from the service worker —

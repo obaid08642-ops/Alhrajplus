@@ -21,6 +21,10 @@ test('shaary hosts share Domain=.shaary.net cookies', () => {
     for (const c of clears) assert.doesNotMatch(c, /Domain=/);
     assert.match(clears[0], /^hp_access=; Path=\/api;/);
     assert.match(clears[1], /^hp_refresh=; Path=\/api\/auth;/);
+    assert.ok(cookies.slice(0, 2).every(
+      (c) => c.includes('Domain=.shaary.net')));
+    assert.ok(cookies.slice(2).every((c) => c.includes('Max-Age=0')
+      && !c.includes('Domain=')));
   }
 });
 

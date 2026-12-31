@@ -191,7 +191,7 @@ export default function FreeSectionPage() {
             )}
             {pledgeFor && (
                 <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-                    <div className="bg-[var(--surface)] rounded-3xl p-5 max-w-md w-full">
+                    <div className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl p-5 max-w-md w-full">
                         <h2 className="font-arabic font-black text-[var(--text)]">{tr("طلب عطاء")}</h2>
                         <label className="flex gap-2 mt-3 text-sm font-arabic-body text-[var(--text)]">
                             <input type="checkbox" checked={pledge}

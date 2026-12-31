@@ -34,7 +34,7 @@ test("inbox badge only renders with an open thread", () => {
 
 test("oauth callback exchanges refresh token on this origin", () => {
     const cb = read("components/AuthCallback.js");
-    expect(cb).toContain('api.post("/auth/refresh", { refresh_token: rt })');
+    expect(cb).toContain("plantSessionCookies(rt)");
 });
 
 test("session store is not self-recursive", () => {

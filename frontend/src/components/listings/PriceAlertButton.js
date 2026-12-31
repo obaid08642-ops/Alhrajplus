@@ -124,7 +124,7 @@ export function PriceAlertCardButton({ listing }) {
     if (!listingId) return null;
     return (
         <button type="button" disabled={busy} onClick={onClick} data-testid={`price-alert-card-${listingId}`} aria-label={tr("تنبيه سعر بسعر مستهدف")}
-            className="absolute top-2 end-14 w-12 h-12 rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur disabled:opacity-50">
+            className="absolute top-16 end-16 w-12 h-12 rounded-full bg-[var(--surface)]/85 hover:bg-[var(--surface)] flex items-center justify-center shadow-md backdrop-blur disabled:opacity-50">
             <BellRing aria-hidden="true" className={`w-4 h-4 ${done ? "text-[var(--warning)]" : "text-[var(--secondary)]"}`} />
         </button>
     );

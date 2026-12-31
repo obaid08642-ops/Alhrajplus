@@ -19,7 +19,7 @@ export function ListingCard({
     const [isFav, toggleFav] = useOptimisticToggle(
         favorite, onToggleFavorite, onFavoriteError);
     return (
-        <article style={{
+        <article className="shaary-card-enter" style={{
             background: "var(--surface)", color: "var(--text)",
             borderRadius: "var(--radius-card)", border: "1px solid var(--border)",
             overflow: "hidden", boxShadow: "var(--shadow-card)",

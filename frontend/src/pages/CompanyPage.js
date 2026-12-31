@@ -164,7 +164,7 @@ export default function CompanyPage() {
                             </div>
                         )}
                     </div>
-                    <Link to={`/chat?to=${encodeURIComponent(company.id)}`} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
+                    <Link to={`/chat?to=${encodeURIComponent(company.id)}`} className="flex min-h-[48px] items-center gap-2 px-5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                         <Icon name="chat" className="w-4 h-4" />{tr("تواصل")}
                     </Link>
                 </div>
@@ -175,7 +175,7 @@ export default function CompanyPage() {
                 <div className="space-y-3">
                     {(company.active_jobs || []).map((job) => (
                         <Link key={job.id} to={`/listing/${encodeURIComponent(job.id)}`}
-                            className="flex items-center justify-between gap-3 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 hover:border-[var(--primary)]/50">
+                            className="shaary-card-enter flex items-center justify-between gap-3 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 hover:border-[var(--primary)]/50">
                             <div className="min-w-0">
                                 <div className="font-arabic font-bold text-[var(--text)] truncate">{job.title}</div>
                                 <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">
@@ -188,7 +188,7 @@ export default function CompanyPage() {
                     {(company.active_jobs || []).length === 0 && (
                         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body space-y-3" data-testid="company-jobs-empty">
                             <p>{tr("لا وظائف مفتوحة حاليًا في دولتك")}</p>
-                            <Link to="/category/jobs" data-testid="company-jobs-empty-cta" className="inline-block rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{tr("وظائف")}</Link>
+                            <Link to="/category/jobs" data-testid="company-jobs-empty-cta" className="inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{tr("وظائف")}</Link>
                         </div>
                     )}
                 </div>

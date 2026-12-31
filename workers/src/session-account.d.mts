@@ -7,6 +7,7 @@ import type { SessionClaims } from './auth.d.mts';
 
 export declare const ACCESS_TTL_SECONDS: number;
 export declare const REFRESH_TTL_SECONDS: number;
+export declare const REFRESH_REUSE_GRACE_MS: number;
 export declare const SOCIAL_PROVIDERS: readonly ['google', 'apple', 'snapchat', 'x'];
 export declare const PRESENCE_VISIBILITIES: readonly ['everyone', 'contacts', 'nobody'];
 export declare const PROFILE_COLUMNS: readonly string[];

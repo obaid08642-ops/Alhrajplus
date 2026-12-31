@@ -100,7 +100,7 @@ export default function BottomNav() {
                 data-testid={`nav-${key}`}
                 aria-label={label}
                 aria-current={active ? "page" : undefined}
-                className="relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 transition-transform duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-3xl"
+                className="relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 transition-transform [transition-duration:120ms] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-3xl"
             >
                 <div
                     data-testid={`nav-icon-${key}`}
@@ -148,7 +148,7 @@ export default function BottomNav() {
                     to="/post"
                     data-testid="nav-post-fab"
                     aria-label={tr("أضف إعلان")}
-                    className="absolute left-1/2 z-20 flex h-[76px] w-[52px] -translate-x-1/2 flex-col items-center justify-center rounded-full transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                    className="absolute left-1/2 z-20 flex h-[76px] w-[52px] -translate-x-1/2 flex-col items-center justify-center rounded-full transition-transform [transition-duration:120ms] hover:scale-105 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     style={{
                         bottom: 16,
                         backgroundColor: "var(--lime)",

@@ -29,8 +29,14 @@ for (const id of ["post-stage1-camera", "post-stage1-gallery",
   "post-pick-video-btn", "post-ai-entry", "post-ai-video-entry"]) {
   assert.strictEqual(count(`testID="${id}"`), 1, `${id} exactly once`);
 }
-assert(post.includes("post-image-cover-"), "cover picker kept");
-assert(post.includes("post-image-left-"), "reorder kept");
+// Cover/reorder strip moved to the shared SortableImages component
+// (drag reorder, 2026-12-31); same testIDs via the post-image prefix.
+const sortable = fs.readFileSync(
+  path.join(__dirname, "..", "src", "components", "ui", "SortableImages.js"), "utf8");
+assert(post.includes("<SortableImages"), "sortable strip mounted once in journey");
+assert(sortable.includes("-cover-"), "cover picker kept");
+assert(sortable.includes("-left-"), "reorder kept");
+assert(sortable.includes('"post-image"'), "post-image testID prefix kept");
 
 // Every required surface survives: category, subcategory, intent,
 // taxonomy, title, description, price, location, contact, disclosure.

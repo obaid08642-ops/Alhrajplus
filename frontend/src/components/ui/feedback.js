@@ -63,7 +63,10 @@ export function BottomSheet({ open, onClose, title, children,
                      paddingBottom: "var(--safe-bottom)",
                      transition: dragY != null || reducedMotion()
                          ? "none"
-                         : "height 420ms cubic-bezier(0.34,1.3,0.64,1)",
+                         : "height var(--motion-sheet) var(--motion-sheet-ease)",
+                     animation: reducedMotion()
+                         ? "none"
+                         : "shaarySheetIn var(--motion-sheet) var(--motion-sheet-ease) both",
                      boxShadow: "var(--shadow-sheet)",
                  }}>
                 <div onPointerDown={onPointerDown} onPointerMove={onPointerMove}

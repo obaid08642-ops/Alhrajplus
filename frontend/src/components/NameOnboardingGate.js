@@ -61,7 +61,7 @@ export default function NameOnboardingGate() {
         aria-modal="true"
         aria-labelledby="name-gate-title"
         data-testid="name-onboarding-gate"
-        className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 shadow-2xl"
+        className="shaary-sheet-enter w-full max-w-md bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--border)] p-6 shadow-2xl"
       >
         <div className="flex items-center gap-3 mb-2">
           <span className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center shrink-0">

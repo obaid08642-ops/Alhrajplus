@@ -19,7 +19,7 @@ import NotificationBell from "../components/NotificationBell";
 import { SkeletonListingGrid } from "../components/Skeleton";
 import HomeDiscovery from "../components/HomeDiscovery";
 import InterestsOnboarding from "../components/InterestsOnboarding";
-import { CategoryIcon, ShaaryMark } from "../components/ui";
+import { CategoryIcon, ShaaryMark, PressableScale } from "../components/ui";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { savePublicSnapshot, loadPublicSnapshot, snapshotAgeLabel } from "../publicSnapshot";
@@ -283,7 +283,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
   const renderItem = useCallback((arg) => <View style={{
     width: CARD_W
   }}>
-            <ListingCard listing={plainCopyOf(field(arg, "item"))} />
+            <ListingCard listing={plainCopyOf(field(arg, "item"))} index={field(arg, "index")} />
         </View>, [CARD_W]);
   const keyExtractor = useCallback((item, index) => idOf(field(item, "id")) || `listing-${index}`, []);
   const visibleCats = showAllCats ? liveCategories : liveCategories.slice(0, 8);
@@ -697,14 +697,14 @@ function CategoriesStrip(props) {
   return <View style={{ paddingHorizontal: 14, marginTop: 16 }} testID="home-categories">
             <View style={styles.sectionHeadRow}>
                 <Text style={[styles.sectionTitle, { color: palette.text }]}>{t("الأقسام")}</Text>
-                {total > 8 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? t("عرض أقل") : t("عرض المزيد")} accessibilityState={{ expanded }} onPress={onToggle} style={[styles.toggleBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                {total > 8 && <PressableScale accessibilityRole="button" accessibilityLabel={expanded ? t("عرض أقل") : t("عرض المزيد")} accessibilityState={{ expanded }} onPress={onToggle} style={[styles.toggleBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                         <Text style={[styles.toggleText, { color: palette.primaryText }]}>{expanded ? t("عرض أقل") : t("عرض المزيد")}</Text>
                         <ChevronDown size={13} color={palette.primaryText} style={{
           transform: [{
             rotate: expanded ? "180deg" : "0deg"
           }]
         }} />
-                    </TouchableOpacity>}
+                    </PressableScale>}
             </View>
             <View style={styles.catsGrid}>
                 {cats.map((c, catIndex) => {
@@ -714,16 +714,16 @@ function CategoriesStrip(props) {
         // catalog is Gulf-leaning, so Arabic names pass t() for the
         // selected country's words (EG موبايلات, Gulf جوالات). [i18n-allow: dialect example in comment]
         const name = /[\u0600-\u06FF]/.test(rawName) ? t(rawName) : rawName;
-        return <TouchableOpacity key={catKey || `cat-${catIndex}`} accessibilityRole="button" accessibilityLabel={name} onPress={() => {
+        return <PressableScale key={catKey || `cat-${catIndex}`} accessibilityRole="button" accessibilityLabel={name} onPress={() => {
           if (!catKey) return;
           const now = Date.now();
           if (now - navRef.current < 600) return;
           navRef.current = now;
           navigateOf(nav, "CategoryListings", { categoryKey: catKey, name });
-        }} style={styles.catItem} activeOpacity={0.85} testID={`home-cat-${catKey}`}>
+        }} style={styles.catItem} testID={`home-cat-${catKey}`}>
                             <CategoryIcon category={catKey} size={64} />
                             <Text style={[styles.catName, { color: palette.text }]} numberOfLines={2}>{name}</Text>
-                        </TouchableOpacity>;
+                        </PressableScale>;
       })}
             </View>
         </View>;

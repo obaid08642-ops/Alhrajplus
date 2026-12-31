@@ -158,7 +158,7 @@ export const ICON_STROKE = 1.8;
 export const state = {
     disabledOpacity: 0.55,
     pressedOpacity: 0.88,
-    pressedScale: 0.985,
+    pressedScale: 0.97,
 };
 export const borderWidth = { hairline: 1, strong: 2 };
 
@@ -184,9 +184,21 @@ export const font = {
     title: { fontWeight: "700", fontSize: 19 },
 };
 
+// Motion tokens (owner-approved 2026-12-31; numeric source of
+// truth mirrored in src/motionMath.js MOTION for node tests):
+// rolling number 450ms, press .97/120ms + spring return, card
+// stagger 40ms capped at 8, bottom sheet bezier(.32,.72,0,1) 320ms.
 export const motion = {
     standard: 220,
+    number: 450,
+    press: 120,
+    pressScale: 0.97,
+    stagger: 40,
+    staggerCap: 8,
+    sheet: 320,
+    sheetBezier: [0.32, 0.72, 0, 1],
     spring: { damping: 18, stiffness: 220, mass: 0.9 },
+    pressSpring: { damping: 18, stiffness: 320, mass: 0.7 },
 };
 
 // Neutral soft shadows (identity black), no colored glow.

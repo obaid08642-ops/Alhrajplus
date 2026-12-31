@@ -13,6 +13,8 @@ import {
 } from "../earnedCoins";
 import { colors } from "../theme";
 import { fetchBoostQuote } from "../routeParity";
+import Animated from "react-native-reanimated";
+import { useSheetEntrance } from "./ui/motion";
 
 // Upgrade/featuring modal paid ONLY with referral-earned coins (mobile
 // twin of web EarnedCoinsUpgradeDialog): pick a server package, see
@@ -27,6 +29,7 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
   const num = (v) => Number(v || 0).toLocaleString(locale);
   const dateTime = (iso) => (iso
     ? new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "");
+  const { backdropStyle, sheetStyle } = useSheetEntrance(Boolean(visible));
 
   const [coins, setCoins] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -111,10 +114,12 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
   };
 
   return (
-    <Modal visible={Boolean(visible)} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
-        <View style={[styles.sheet, { backgroundColor: palette.surface }]} testID="earned-coins-upgrade-modal">
+    <Modal visible={Boolean(visible)} transparent animationType="none" onRequestClose={onClose}>
+      <View style={[styles.backdrop, { backgroundColor: "transparent" }]}>
+        <Animated.View style={[{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, backgroundColor: palette.mediaOverlay }, backdropStyle]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ flex: 1 }} />
+        </Animated.View>
+        <Animated.View style={[styles.sheet, { backgroundColor: palette.surface }, sheetStyle]} testID="earned-coins-upgrade-modal">
           <ScrollView>
             <View style={styles.headerRow}>
               <Sparkles size={20} color={palette.warning} />
@@ -251,7 +256,7 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
               )}
             </View>
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

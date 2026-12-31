@@ -92,7 +92,7 @@ import {
 } from './scale-guard.mjs';
 import {
   ACCESS_COOKIE, REFRESH_COOKIE, clearSessionCookies, cookieAuthAllowed,
-  cookieDuplicated, cookieValue, isWebClient,
+  cookieDuplicated, cookieValue, isWebClient, jwtExpired,
   legacyHostOnlyClearCookies, sessionCookies,
 } from './auth-cookies.mjs';
 import {
@@ -796,7 +796,10 @@ async function withCookieAuth(request: Request, env: Env): Promise<Request> {
         if (!isRecord(parsed)) return request;
         body = parsed;
       } catch { return request; }
-      if (typeof body.refresh_token !== 'string' || !body.refresh_token) {
+      // An expired body refresh token (stale fragment replay) must not
+      // shadow a live refresh cookie planted by a later rotation.
+      if (typeof body.refresh_token !== 'string' || !body.refresh_token
+          || jwtExpired(body.refresh_token)) {
         const headers = new Headers(request.headers);
         headers.set('content-type', 'application/json');
         return new Request(request.url, {
@@ -807,8 +810,18 @@ async function withCookieAuth(request: Request, env: Env): Promise<Request> {
     }
     return request;
   }
-  if (headerGet(request, 'authorization')) return request;
   const access = cookieValue(cookieHeader, ACCESS_COOKIE);
+  const authorization = headerGet(request, 'authorization');
+  if (authorization) {
+    // Social logins park the fragment access token in page memory;
+    // after its 1h expiry that stale Bearer shadowed the fresh
+    // HttpOnly cookie on every request (cookie auth was skipped
+    // whenever Authorization existed), so the session died at ~1h
+    // even though refresh had rotated successfully. An expired
+    // Bearer yields to the cookie; a live Bearer still wins.
+    const bearer = /^Bearer\s+(\S+)$/i.exec(authorization.trim())?.[1];
+    if (!access || !bearer || !jwtExpired(bearer)) return request;
+  }
   if (!access) return request;
   const headers = new Headers(request.headers);
   headers.set('authorization', `Bearer ${access}`);
@@ -861,14 +874,24 @@ async function withSessionCookies(
   let data: unknown;
   try { data = JSON.parse(text); } catch { return res; }
   if (!isRecord(data)) return res;
-  const access = safeGet(data, 'access_token');
-  const refresh = safeGet(data, 'refresh_token');
+  const nested = safeGet(data, 'session');
+  const access = safeGet(data, 'access_token')
+    ?? (isRecord(nested) ? safeGet(nested, 'access_token') : undefined);
+  const refresh = safeGet(data, 'refresh_token')
+    ?? (isRecord(nested) ? safeGet(nested, 'refresh_token') : undefined);
   if (typeof access !== 'string' && typeof refresh !== 'string') return res;
   const cookies = sessionCookies(access, refresh, request.url, origin);
   if (cookies.length === 0) return res;
   // Tokens move to HttpOnly cookies; the body the web app (and any
   // XSS in it) can read no longer carries them.
   const { access_token: _a, refresh_token: _r, ...rest } = data;
+  // Social completion mirrors tokens inside `session` too; stripping
+  // only the top level left the long refresh credential readable by
+  // page JS, defeating the HttpOnly move.
+  if (isRecord(rest.session)) {
+    const { access_token: _sa, refresh_token: _sr, ...sessionRest } = rest.session;
+    rest.session = sessionRest;
+  }
   const headers = copyHeaders(res.headers, DROP_RESPONSE_HEADERS);
   headers.set('cache-control', 'no-store');
   for (const cookie of cookies) headers.append('set-cookie', cookie);

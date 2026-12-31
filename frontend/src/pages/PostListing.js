@@ -17,7 +17,7 @@ import {
     visibleFieldErrors as rawVisibleFieldErrors,
     nextEmptyRequiredFieldKey as rawNextEmptyRequiredFieldKey,
 } from "@/lib/postingJourney";
-import { Upload, X, Image as ImageIcon, Video, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown, Box, TriangleAlert, Star, Pencil, Circle } from "lucide-react";
+import { Upload, X, Image as ImageIcon, Video, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown, Box, TriangleAlert, Pencil, Circle } from "lucide-react";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
@@ -44,6 +44,7 @@ import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } fr
 import { privacyRegionsOf } from "@/lib/privacyAck";
 import { stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
 import { advanceToTestId } from "@/lib/formUx";
+import ListingImageGrid from "@/components/listings/ListingImageGrid";
 
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -1109,6 +1110,13 @@ export default function PostListing() {
         if (target < 0 || target >= images.length) return f;
         [images[index], images[target]] = [images[target], images[index]];
         return { ...f, images };
+    });
+    const reorderImages = (next) => setForm((f) => {
+        // dnd-kit hands back the same URL set in a new order; refuse
+        // anything else so a drag can never drop or invent a photo.
+        if (!Array.isArray(next) || next.length !== f.images.length
+            || next.some((u) => !f.images.includes(u))) return f;
+        return { ...f, images: next };
     });
     const makeCover = (index) => setForm((f) => {
         const images = [...f.images];
@@ -2402,26 +2410,26 @@ export default function PostListing() {
     const mediaStrip = (include3dArg = true) => { const include3d = include3dArg !== false; return (
         <div data-testid="media-strip" className="space-y-2">
             <div className="flex flex-wrap gap-2">
-                <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
+                <label className="cursor-pointer min-h-[44px] flex items-center gap-1.5 px-4 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
                     <ImageIcon className="w-4 h-4 text-[var(--primary-text)]" /> {t("gallery")}
                     <input data-testid="upload-images" type="file" accept="image/*" multiple className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "image")} disabled={busy} />
                 </label>
-                <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
+                <label className="cursor-pointer min-h-[44px] flex items-center gap-1.5 px-4 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
                     <CameraIcon className="w-4 h-4 text-[var(--primary-text)]" /> {t("camera")}
                     <input data-testid="capture-camera" type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "image")} disabled={busy} />
                 </label>
-                <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
+                <label className="cursor-pointer min-h-[44px] flex items-center gap-1.5 px-4 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
                     <Video className="w-4 h-4 text-[var(--primary-text)]" /> {tr("فيديو")}
                     <input data-testid="upload-videos" type="file" accept="video/*" className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "video")} disabled={busy} />
                 </label>
-                {include3d && (<label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--primary)]/40 hover:border-[var(--primary)]/60 text-xs font-arabic font-bold text-[var(--text)]">
+                {include3d && (<label className="cursor-pointer min-h-[44px] flex items-center gap-1.5 px-4 rounded-full border border-dashed border-[var(--primary)]/40 hover:border-[var(--primary)]/60 text-xs font-arabic font-bold text-[var(--text)]">
                     <Box className="w-4 h-4 text-[var(--primary-text)]" /> {form.custom_fields.model_3d_url ? tr("استبدال نموذج 3D") : tr("نموذج 3D")}
                     <input data-testid="upload-model-3d" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "model")} disabled={busy} />
                 </label>)}
                 {form.custom_fields.model_3d_url && (
                     <button type="button" data-testid="remove-model-3d"
                         onClick={() => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, model_3d_url: "" } }))}
-                        className="px-3 py-2 rounded-full border border-[var(--danger)]/40 text-[var(--danger)] font-arabic font-bold text-xs hover:bg-[var(--danger)]/10">
+                        className="min-h-[44px] px-4 rounded-full border border-[var(--danger)]/40 text-[var(--danger)] font-arabic font-bold text-xs hover:bg-[var(--danger)]/10">
                         {tr("إزالة نموذج 3D")}
                     </button>
                 )}
@@ -2453,23 +2461,11 @@ export default function PostListing() {
                 </div>
             )}
             {form.images.length > 0 && (
-                <>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                        {form.images.map((src, i) => (
-                            <div key={`${src}-${i}`} className="relative aspect-square rounded-xl overflow-hidden border border-[var(--border)]">
-                                <img src={src} alt="" loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover" />
-                                {i === 0 && <span className="absolute bottom-1 start-1 bg-[var(--primary)] text-[var(--primary-fg)] text-[11px] font-arabic font-bold px-1.5 py-0.5 rounded-full">{tr("الغلاف")}</span>}
-                                <button type="button" data-testid={`remove-img-${i}`} onClick={() => setForm({ ...form, images: form.images.filter((_, idx) => idx !== i) })} aria-label={tr("حذف")} className="absolute top-1 end-1 w-11 h-11 bg-[var(--danger)] text-[var(--on-danger)] rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
-                                <div className="absolute bottom-1 end-1 flex gap-1">
-                                    <button type="button" data-testid={`img-cover-${i}`} onClick={() => makeCover(i)} aria-label={tr("اجعلها الغلاف")} className="w-11 h-11 bg-[var(--media-overlay)] text-[var(--on-media)] rounded-full text-[11px] flex items-center justify-center"><Star className="w-3.5 h-3.5" /></button>
-                                    <button type="button" data-testid={`img-move-prev-${i}`} onClick={() => moveImage(i, -1)} aria-label={tr("نقل للأمام")} className="w-11 h-11 bg-[var(--media-overlay)] text-[var(--on-media)] rounded-full text-[11px]">‹</button>
-                                    <button type="button" data-testid={`img-move-next-${i}`} onClick={() => moveImage(i, 1)} aria-label={tr("نقل للخلف")} className="w-11 h-11 bg-[var(--media-overlay)] text-[var(--on-media)] rounded-full text-[11px]">›</button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                    {form.images.length > 1 && <p className="text-[11px] text-[var(--text-muted)] font-arabic-body">{tr("الصورة الأولى هي الغلاف — استخدم الأسهم للترتيب أو النجمة لاختيار الغلاف")}</p>}
-                </>
+                <ListingImageGrid images={form.images}
+                    onReorder={reorderImages}
+                    onRemove={(i) => setForm((f) => ({ ...f, images: f.images.filter((_, idx) => idx !== i) }))}
+                    onCover={makeCover}
+                    onMove={moveImage} />
             )}
             {form.videos.length > 0 && (
                 <div className="grid grid-cols-2 gap-2">

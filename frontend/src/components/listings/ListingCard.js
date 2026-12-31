@@ -69,7 +69,7 @@ const safeDate=(v)=>(typeof v==="string"||typeof v==="number")
  * services and photo-less listings get a text cover instead of an
  * empty box.
  */
-export default function ListingCard({ listing, compact = true, showPriceAlert = false, eager = false, showHide = true, highlightQuery = "", layout = "grid" }) {
+export default function ListingCard({ listing, compact = true, showPriceAlert = false, eager = false, showHide = true, highlightQuery = "", layout = "grid", staggerEnter = true }) {
     const navigate = useNavigate();
     const isList = layout === "list";
     listing = normListing(listing);
@@ -170,7 +170,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
             to={`/listing/${encodeURIComponent(listing.id)}`}
             onClick={() => { if (listing.id) api.post(`/listings/${encodeURIComponent(listing.id)}/click`).catch(() => {}); }}
             data-testid={`listing-card-${listing.id}`}
-            className={`group bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 cursor-pointer flex ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}
+            className={`${staggerEnter ? "shaary-card-enter " : ""}group bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 cursor-pointer flex ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}
         >
             <div className={`relative overflow-hidden select-none ${isList ? "w-32 sm:w-44 shrink-0 aspect-[4/3] self-stretch" : compact ? "aspect-[4/3]" : "aspect-square"}`} style={cover ? { backgroundImage: `url(${lqipUrl(cover)})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
                 {cover ? (

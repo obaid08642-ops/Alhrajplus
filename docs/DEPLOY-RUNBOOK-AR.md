@@ -27,7 +27,19 @@ Phase 9. لم يُنفَّذ أيٌّ من هذا على إنتاج حقيقي �
 
 ## 1. متغيرات البيئة (اضبط صراحة، لا تعتمد على افتراضي)
 
-حرجة — غيابها أو خطؤها يوقف أو يفتح ثغرة:
+> **تصحيح توصيل (2026-12-31):** الإنتاج Cloudflare Workers + D1
+> (`backend/RETIRED.md`)، والجدول التاريخي أسفله يصف الباك إند
+> المتقاعد (Mongo/Redis/JWT) — لا تزرع أسماءه. الأسماء الحية في
+> `workers/src/env.ts` وتصنيفها في `workers/docs/env-disposition.md`،
+> والحرجة منها: `ENVIRONMENT=production`، `SESSION_SIGNING_KEY`
+> (≥32)، `PUBLIC_SITE_URL`، `CORS_ORIGINS`، `DEFAULT_COUNTRY`،
+> `CRON_SECRET`، وربطات `workers/wrangler.toml`
+> (DB/CACHE/JOBS/MEDIA/CHAT_DO/AUCTION_DO). فحص البيئة المغلق قبل
+> أي نشر (أسماء فقط، لا قيم):
+> `ENVIRONMENT=production python3 tools/check_deploy_env.py`
+> — يفشل مغلقًا عند نقص أي اسم حرج، ويحذّر إن وجد أسماء متقاعدة.
+
+حرجة — غيابها أو خطؤها يوقف أو يفتح ثغرة (جدول تاريخي للباك إند المتقاعد):
 
 | المتغير | ملاحظة |
 |---|---|
@@ -50,7 +62,7 @@ Phase 9. لم يُنفَّذ أيٌّ من هذا على إنتاج حقيقي �
 `WELCOME_COINS_BONUS`, `MONITORING_ALERT_EMAIL`.
 
 قبل أي نشر شغّل فحص البيئة المغلق (لا يطبع قيم أسرار، يخرج 1
-عند أي خطأ): `APP_ENV=production python3 tools/check_deploy_env.py`
+عند أي خطأ): `ENVIRONMENT=production python3 tools/check_deploy_env.py`
 ومزامنة الأسطح الثابتة للدومين:
 `SITE_URL=… python3 tools/sync_site_domain.py --check`.
 

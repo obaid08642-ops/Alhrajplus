@@ -12,6 +12,7 @@ import {
   fill, inviteLink, normalizeCoinsMe, normalizeEconomyConfig,
   normalizeLedger, normalizeReferral, purposeLabelKey,
 } from "@/lib/earnedCoins";
+import AnimatedNumber, { animatedNumberLocales } from "@/components/ui/AnimatedNumber";
 
 // Earned-only coins + referral page (NOT a wallet): balance, ledger,
 // invite link/code, referral counts and the exact server-defined
@@ -78,7 +79,7 @@ export default function CoinsPage() {
       <div className="max-w-md mx-auto px-4 py-10 text-center" data-testid="coins-guest">
         <CoinsIcon className="w-12 h-12 mx-auto mb-3 text-[var(--text-muted)]" />
         <p className="font-arabic-body text-[var(--text-muted)] mb-4">{tr("سجّل دخولك لعرض عملاتك المكتسبة ودعواتك")}</p>
-        <Link to={`/login?returnTo=${encodeURIComponent("/coins")}`} data-testid="coins-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
+        <Link to={`/login?returnTo=${encodeURIComponent("/coins")}`} data-testid="coins-guest-login-btn" className="inline-flex min-h-[48px] items-center bg-[var(--primary)] text-[var(--primary-fg)] px-6 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
       </div>
     );
   }
@@ -103,7 +104,7 @@ export default function CoinsPage() {
       {loadError && (
         <div role="alert" data-testid="coins-load-error" className="bg-[var(--surface)] border border-[var(--danger)] rounded-2xl p-4 mb-5 flex items-center gap-3">
           <p className="flex-1 font-arabic-body text-sm text-[var(--text)]">{tr("تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى.")}</p>
-          <button type="button" onClick={load} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-full font-arabic font-bold text-sm shrink-0">{tr("إعادة المحاولة")}</button>
+          <button type="button" onClick={load} className="inline-flex min-h-[44px] items-center bg-[var(--primary)] text-[var(--primary-fg)] px-5 rounded-full font-arabic font-bold text-sm shrink-0">{tr("إعادة المحاولة")}</button>
         </div>
       )}
 
@@ -113,14 +114,17 @@ export default function CoinsPage() {
           <span className="font-arabic-body text-sm text-[var(--text)]">{tr("رصيد العملات المكتسبة")}</span>
         </div>
         <div className="font-latin font-black text-4xl sm:text-5xl mb-1 tabular-nums text-[var(--warning)]" data-testid="coins-balance">
-          {loading ? "—" : coins?.balance != null ? num(coins.balance) : "—"}
+          {loading ? "—" : coins?.balance != null ? (
+            <AnimatedNumber value={coins.balance} eager animateFrom={0}
+              locales={animatedNumberLocales(lang)} />
+          ) : "—"}
         </div>
         {coins?.expiringSoonAmount > 0 && coins.expiringSoonAt && (
           <p className="text-xs leading-5 font-arabic-body text-[var(--warning)]" data-testid="coins-expiring-soon">
             {fill(tr("ينتهي التمييز في {date}"), { date: dateTime(coins.expiringSoonAt) })}
           </p>
         )}
-        <Link to="/my-listings" data-testid="coins-upgrade-link" className="inline-flex items-center gap-1.5 mt-3 bg-[var(--warning)] text-[var(--on-warning)] px-4 py-2 rounded-full font-arabic font-bold text-sm">
+        <Link to="/my-listings" data-testid="coins-upgrade-link" className="inline-flex min-h-[44px] items-center gap-1.5 mt-3 bg-[var(--warning)] text-[var(--on-warning)] px-5 rounded-full font-arabic font-bold text-sm">
           <Sparkles className="w-4 h-4" />{tr("ترقية الإعلان بالعملات المكتسبة")}
         </Link>
       </section>
@@ -142,9 +146,9 @@ export default function CoinsPage() {
             </span>
           </li>
           <li data-testid="referral-counts">
-            {tr("عدد الإحالات")}: <span className="font-latin font-bold tabular-nums">{referral ? num(referral.invitedCount) : "—"}</span>
+            {tr("عدد الإحالات")}: <span className="font-latin font-bold tabular-nums">{referral ? <AnimatedNumber value={referral.invitedCount} eager locales={animatedNumberLocales(lang)} /> : "—"}</span>
             {referral?.qualifiedCount != null && (
-              <> · {tr("إحالات مؤهلة")}: <span className="font-latin font-bold tabular-nums">{num(referral.qualifiedCount)}</span></>
+              <> · {tr("إحالات مؤهلة")}: <span className="font-latin font-bold tabular-nums"><AnimatedNumber value={referral.qualifiedCount} eager locales={animatedNumberLocales(lang)} /></span></>
             )}
           </li>
         </ul>
@@ -155,11 +159,11 @@ export default function CoinsPage() {
           </div>
         )}
         <div className="flex items-center gap-2">
-          <div className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] truncate font-latin text-xs text-[var(--text)]" data-testid="referral-link" dir="ltr">
+          <div className="flex-1 min-w-0 min-h-[44px] flex items-center bg-[var(--surface-elevated)] rounded-xl px-3 border border-[var(--border)] truncate font-latin text-xs text-[var(--text)]" data-testid="referral-link" dir="ltr">
             {link || "—"}
           </div>
           <button type="button" data-testid="copy-referral-link-btn" onClick={copyLink} disabled={!link}
-            className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2.5 font-arabic font-bold text-xs flex items-center gap-1 shrink-0 disabled:opacity-50">
+            className="min-h-[44px] bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 font-arabic font-bold text-xs flex items-center gap-1.5 shrink-0 disabled:opacity-50">
             <Copy className="w-3.5 h-3.5" />{tr("نسخ رابط الدعوة")}
           </button>
         </div>

@@ -242,7 +242,7 @@ export default function AdminNotificationsPanel() {
                 <div className="space-y-3">
                     <div>
                         <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1">{tr("العنوان")}</label>
-                        <input aria-label={tr("🔥 عرض اليوم!")} data-testid="notif-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value.slice(0, 100) })} maxLength={100} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] outline-none focus:border-[var(--primary)] text-[var(--text)]" placeholder={tr("🔥 عرض اليوم!")} />
+                        <input aria-label={tr("عرض اليوم!")} data-testid="notif-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value.slice(0, 100) })} maxLength={100} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] outline-none focus:border-[var(--primary)] text-[var(--text)]" placeholder={tr("عرض اليوم!")} />
                     </div>
                     <div>
                         <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1">{tr("النص")}</label>

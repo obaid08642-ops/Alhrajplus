@@ -9,6 +9,7 @@ import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 import { PageSEO } from "@/components/SEO";
+import AnimatedNumber from "@/components/ui/AnimatedNumber";
 
 const UNSAFE_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]|[\u{d800}-\u{dbff}](?![\u{dc00}-\u{dfff}])|(?<![\u{d800}-\u{dbff}])[\u{dc00}-\u{dfff}]|[\u{e0000}-\u{e007f}]/gu;
 const cleanText = (v, max = 500) => {
@@ -164,7 +165,7 @@ function DealCard({ deal, layout = "grid" }) {
         ? deal.country_code.trim().toLowerCase() : "";
     const href = cc ? `/${cc}/listing/${encodeURIComponent(deal.id)}` : `/listing/${encodeURIComponent(deal.id)}`;
     return (
-        <Link to={href} data-testid={`deal-card-${deal.id}`} className={`group bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl transition-all flex relative ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}>
+        <Link to={href} data-testid={`deal-card-${deal.id}`} className={`shaary-card-enter group bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl transition-all flex relative ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}>
             {deal.discount_pct != null && deal.discount_pct > 0 && (
             <div className="absolute top-2 start-2 z-10 bg-[var(--danger)] text-[var(--on-danger)] rounded-full px-2.5 py-1 text-[11px] font-bold font-arabic flex items-center gap-1 shadow-lg">
                 <TrendingDown className="w-3 h-3" /> -{deal.discount_pct}%
@@ -184,7 +185,7 @@ function DealCard({ deal, layout = "grid" }) {
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-[2.5em] mb-2 ">{deal.title}</h3>
                 <div className="mt-auto">
                     <div className="flex items-baseline gap-1.5">
-                        <span className="font-heading font-bold text-[19px] text-[var(--text)]">{safeMoney(deal.price)}</span>
+                        <span className="font-heading font-bold text-[19px] text-[var(--text)]">{deal.price != null ? <AnimatedNumber value={deal.price} /> : "—"}</span>
                         <span className="text-[11px] text-[var(--text-muted)] font-arabic-body">{currencyLabelFor(deal)}</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] font-arabic-body mt-0.5">

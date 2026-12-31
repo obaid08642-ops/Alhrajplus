@@ -1,73 +1,140 @@
 #!/usr/bin/env python3
-"""Fail-closed production env checklist (docs/DEPLOY-RUNBOOK-AR.md §1).
+"""Fail-closed production env checklist for the Workers backend.
+
+Production truth is Cloudflare Workers + D1 (backend/RETIRED.md,
+docs/backend-truth/SOURCE-OF-TRUTH.md). The previous version of this
+guard checked the retired Python/Mongo env (MONGO_URL, REDIS_URL,
+JWT_SECRET, ...), so a green run proved nothing about the Worker and
+a red run sent the owner planting names nothing reads.
 
 Reads the process environment only — never prints secret values,
-only names and verdicts. Exit 1 on any error.
+only names and verdicts. Exit 1 on any error. Run it in the shell/CI
+context that holds the same names planted via `wrangler secret put`
+plus the plain vars from workers/wrangler.toml [vars]:
 
-  APP_ENV=production SITE_URL=https://www.example.com ... \
+  ENVIRONMENT=production SESSION_SIGNING_KEY=... PUBLIC_SITE_URL=... \
       python3 tools/check_deploy_env.py
   python3 tools/check_deploy_env.py --list   # names only, no verdict
+
+Every name checked here must be declared in workers/src/env.ts; the
+guard verifies that wiring itself, plus the wrangler bindings the
+code expects (DB, CACHE, JOBS, MEDIA, CHAT_DO, AUCTION_DO).
 """
 import os
+import re
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "backend"))
-import site_config as cfg  # noqa: E402
 
-# (name, required_in_production, note) — mirrors the runbook table.
+# (name, required_in_production, note)
 CHECKS = [
-    ("APP_ENV", True, "must be exactly 'production' for a real launch"),
-    ("SITE_URL", True, "single domain plug-in (FRONTEND_URL legacy alias)"),
-    ("MONGO_URL", True, "database connection"),
-    ("DB_NAME", True, "explicit database name (scripts refuse to guess)"),
-    ("JWT_SECRET", True, ">=32 chars, not a known default"),
-    ("ADMIN_EMAIL", True, "canonical admin"),
-    ("ADMIN_PASSWORD", True, "real value, not a known default"),
-    ("REDIS_URL", True, "readiness is 503 without it in production"),
-    ("MFA_ENCRYPTION_KEY", False, "strongly recommended; else derived from JWT with a log warning"),
-    ("CRON_SECRET", True, "header-only cron auth"),
-    ("CORS_ORIGINS", False, "defaults derive from SITE_URL; if set must include it, never '*' with credentials"),
-    ("BACKEND_PUBLIC_URL", False, "only when the API origin really differs from SITE_URL"),
-    ("BACKGROUND_WORKER_MODE", False, "'leader' on exactly one instance, 'off' elsewhere"),
+    ("ENVIRONMENT", True, "must be exactly 'production' for a real launch"),
+    ("SESSION_SIGNING_KEY", True, ">=32 chars, not a known default; signs every session"),
+    ("PUBLIC_SITE_URL", True, "https origin; canonical/sitemap/OG/app-links derive from it"),
+    ("CORS_ORIGINS", True, "real frontend origins only, never '*' with credentials"),
+    ("DEFAULT_COUNTRY", True, "ISO alpha-2 guest-browse fallback (SA/AE/KW/QA/BH/OM/EG)"),
+    ("CRON_SECRET", True, "header-only auth for /api/cron/* hooks"),
+    ("MFA_ENCRYPTION_KEY", False, "user TOTP enrollment stays off without it"),
+    ("FRAUD_LINKAGE_HASH_KEY", False, "absent = ephemeral per-isolate HMAC key"),
+    ("DEMAND_SIGNAL_SALT", False, "falls back to SESSION_SIGNING_KEY"),
+    ("INDEXNOW_KEY", False, "IndexNow submission stays unconfigured without it"),
+    ("VAPID_PUBLIC_KEY", False, "web push off unless the VAPID pair is planted"),
+    ("VAPID_PRIVATE_KEY", False, "web push off unless the VAPID pair is planted"),
+    ("EXPO_ACCESS_TOKEN", False, "mobile push off without it"),
 ]
+
+# Names from the retired Python/Mongo backend. Planting them does
+# nothing; seeing them means someone followed a stale runbook.
+LEGACY_NAMES = (
+    "APP_ENV", "SITE_URL", "MONGO_URL", "DB_NAME", "JWT_SECRET",
+    "REDIS_URL", "BACKEND_PUBLIC_URL", "BACKGROUND_WORKER_MODE",
+    "SENDER_EMAIL", "FRONTEND_URL", "SEO_FRONTEND_SHELL_URL",
+)
+
 KNOWN_DEFAULTS = {"secret", "changeme", "change-me", "password",
                   "admin", "admin123", "dev-secret", "test"}
+COUNTRIES = {"SA", "AE", "KW", "QA", "BH", "OM", "EG"}
+BINDINGS = ("DB", "CACHE", "JOBS", "MEDIA", "CHAT_DO", "AUCTION_DO")
+
+
+def declared_env_names():
+    text = (ROOT / "workers" / "src" / "env.ts").read_text(encoding="utf-8")
+    return set(re.findall(r"(?m)^\s{2}([A-Z][A-Z0-9_]*)\??:", text))
+
+
+def wrangler_bindings():
+    text = (ROOT / "workers" / "wrangler.toml").read_text(encoding="utf-8")
+    # Binding names only (binding = "X" / name = "X_DO"); ids and
+    # values are never read or printed.
+    names = set(re.findall(r'(?m)^binding\s*=\s*"(\w+)"', text))
+    names |= set(re.findall(r'(?m)^name\s*=\s*"(\w+_DO)"', text))
+    return names
+
+
+def wiring_errors():
+    """The guard itself must stay wired to Workers truth."""
+    errors = []
+    declared = declared_env_names()
+    for name, _required, _note in CHECKS:
+        if name not in declared:
+            errors.append(
+                f"{name} is checked here but not declared in "
+                "workers/src/env.ts (guard drift)")
+    missing = [b for b in BINDINGS if b not in wrangler_bindings()]
+    if missing:
+        errors.append(
+            "workers/wrangler.toml is missing bindings the code "
+            f"expects: {', '.join(missing)}")
+    return errors
 
 
 def check(env):
     errors, warnings = [], []
-    app_env = str(env.get("APP_ENV") or "").strip().lower()
-    # Fail-closed, mirroring the backend: anything not explicitly
-    # dev/test/local is treated as production.
-    production = app_env not in ("dev", "development", "test", "local")
-    if app_env != "production":
+    environment = str(env.get("ENVIRONMENT") or "").strip().lower()
+    # Fail-closed: anything not explicitly dev/test/local is production.
+    production = environment not in ("dev", "development", "test", "local")
+    if environment != "production":
         warnings.append(
-            f"APP_ENV={app_env or '(unset)'} — set APP_ENV=production "
-            "explicitly for a real launch"
+            f"ENVIRONMENT={environment or '(unset)'} — set "
+            "ENVIRONMENT=production explicitly for a real launch"
             + ("" if production else " (non-production checks)"))
-    errors += cfg.env_errors(env, production=production)
     for name, required, _note in CHECKS:
-        if name in ("APP_ENV", "SITE_URL"):
+        if name == "ENVIRONMENT":
             continue
         val = str(env.get(name) or "").strip()
         if production and required and not val:
             errors.append(f"{name} is not set (required in production)")
         elif production and not required and not val:
-            warnings.append(f"{name} not set (optional — see runbook)")
-    jwt = str(env.get("JWT_SECRET") or "")
-    if jwt and (len(jwt) < 32 or jwt.lower() in KNOWN_DEFAULTS):
-        errors.append("JWT_SECRET is too short or a known default")
-    admin_pw = str(env.get("ADMIN_PASSWORD") or "")
-    if admin_pw and admin_pw.lower() in KNOWN_DEFAULTS:
-        errors.append("ADMIN_PASSWORD is a known default")
+            warnings.append(f"{name} not set (optional — feature stays off)")
+    key = str(env.get("SESSION_SIGNING_KEY") or "")
+    if key and (len(key) < 32 or key.lower() in KNOWN_DEFAULTS):
+        errors.append("SESSION_SIGNING_KEY is too short or a known default")
+    site = str(env.get("PUBLIC_SITE_URL") or "").strip()
+    if site:
+        parsed = urlparse(site)
+        if parsed.scheme != "https" or not parsed.netloc:
+            errors.append("PUBLIC_SITE_URL must be an https origin")
     cors = str(env.get("CORS_ORIGINS") or "").strip()
     if production and cors == "*":
         errors.append("CORS_ORIGINS='*' with credentialed CORS is forbidden")
-    mode = str(env.get("BACKGROUND_WORKER_MODE") or "").strip()
-    if mode and mode not in ("leader", "off", "auto"):
-        errors.append(f"BACKGROUND_WORKER_MODE={mode!r} not in leader/off/auto")
+    country = str(env.get("DEFAULT_COUNTRY") or "").strip().upper()
+    if country and country not in COUNTRIES:
+        errors.append(
+            f"DEFAULT_COUNTRY={country!r} is not a supported country")
+    vapid = [bool(str(env.get(n) or "").strip())
+             for n in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY")]
+    if production and any(vapid) and not all(vapid):
+        errors.append(
+            "VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY must be planted as a pair")
+    legacy = [n for n in LEGACY_NAMES if str(env.get(n) or "").strip()]
+    if legacy:
+        warnings.append(
+            "retired-backend names are set and ignored by the Worker: "
+            + ", ".join(legacy)
+            + " (see backend/RETIRED.md; plant the Workers names)")
+    errors += wiring_errors()
     return errors, warnings
 
 

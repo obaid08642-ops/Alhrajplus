@@ -69,7 +69,8 @@
 //     retaining its refresh_hash as a tombstone. Presenting a refresh
 //     token whose row is already revoked is treated as token theft
 //     (reuse): ALL of the user's sessions are revoked and the caller gets
-//     401 refresh_reuse_detected. Consequence, accepted deliberately:
+//     401 refresh_reuse_detected (concurrent-rotation exception
+//     below). Consequence, accepted deliberately:
 //     presenting a refresh token after an explicit logout of that
 //     session also revokes the user's other sessions -- a spent refresh
 //     token should never be presented again, by anyone.
@@ -82,7 +83,10 @@
 //     ROTATION (token_hash carries the ':rot:' marker) within
 //     REFRESH_REUSE_GRACE_MS answers 409 refresh_concurrent with no
 //     revocation: the winner's Set-Cookie / stored token is already
-//     in the shared jar, and the client retries once with it. The
+//     in the shared jar, and the client retries with it (the 409
+//     carries retry_after_seconds). A lost rotateSession CAS is
+//     only a 409 when re-reading the row proves that rotation;
+//     a logout/revoke race keeps the theft response. The
 //     grace window grants no tokens, so a thief replaying inside it
 //     gains nothing; replay after it is still full theft response.
 //   * Sessions are global to the identity, not per-country: changing the
@@ -391,6 +395,17 @@ export async function authenticate(deps, accessToken, nowMs) {
 // Refresh rotation + reuse (theft) detection
 // ---------------------------------------------------------------------------
 
+// A session revoked BY ROTATION moments ago (token_hash carries the
+// ':rot:<successor>' marker rotateSession stamps; logout/revoke-all
+// leave token_hash untouched) -- the concurrent-tab loser, not theft.
+function isConcurrentRotation(session, nowMs) {
+  const revokedAt = sget(session, 'revoked_at');
+  const tokenHash = sget(session, 'token_hash');
+  return isTimestamp(revokedAt) && revokedAt <= nowMs
+    && nowMs - revokedAt <= REFRESH_REUSE_GRACE_MS
+    && typeof tokenHash === 'string' && tokenHash.includes(':rot:');
+}
+
 export async function handleRefresh(deps, input, nowMs) {
   if (!hasSigningKey(deps)) return fail(503, 'provider_not_configured');
   if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
@@ -419,20 +434,8 @@ export async function handleRefresh(deps, input, nowMs) {
     return fail(401, 'invalid_refresh_token');
   }
   if (sget(session, 'revoked_at') != null) {
-    // Concurrent-rotation loser: this row was revoked by a rotation
-    // moments ago (the ':rot:' marker rotateSession stamps into
-    // token_hash), so another tab/socket already holds the successor
-    // credential in the shared jar. Answer 409 so the client retries
-    // once with it; revoking everything here is what killed live
-    // sessions inside the hour. A logout-revoked row has no marker,
-    // and a rotation older than the grace window is replay/theft.
-    const tokenHash = sget(session, 'token_hash');
-    const revokedAt = sget(session, 'revoked_at');
-    if (typeof tokenHash === 'string' && tokenHash.includes(':rot:')
-        && isTimestamp(revokedAt)
-        && nowMs >= revokedAt
-        && nowMs - revokedAt <= REFRESH_REUSE_GRACE_MS) {
-      return fail(409, 'refresh_concurrent');
+    if (isConcurrentRotation(session, nowMs)) {
+      return fail(409, 'refresh_concurrent', { retry_after_seconds: 1 });
     }
     // A spent (rotated or logged-out) refresh token was presented again:
     // treat as theft and revoke every session the user has.
@@ -462,11 +465,17 @@ export async function handleRefresh(deps, input, nowMs) {
   });
   if (!rotated) {
     // Lost a concurrent rotation race: the same refresh token was
-    // spent twice at the same moment (two tabs / socket + REST).
-    // The winner's successor is already in the shared jar; the
-    // client retries once with it. NOT theft -- revoking every
-    // session here logged the owner out inside the hour.
-    return fail(409, 'refresh_concurrent');
+    // spent by a parallel request (second tab / socket refresh).
+    // That is the grace case above, not theft: 409 so the client
+    // retries with the successor cookie instead of every session
+    // being revoked under the winner.
+    const current = await store.getSessionByRefreshHash(
+      await sha256Hex(refreshToken));
+    if (isPlainObject(current) && isConcurrentRotation(current, nowMs)) {
+      return fail(409, 'refresh_concurrent', { retry_after_seconds: 1 });
+    }
+    await store.revokeAllSessions(session.user_id, nowMs);
+    return fail(401, 'refresh_reuse_detected');
   }
   return ok(tokenBody(built, deps));
 }

@@ -13,6 +13,7 @@ export declare function sessionCookies(
   accessToken: unknown, refreshToken: unknown,
   requestUrl: string, origin: string | null,
 ): string[];
+export declare function jwtExpired(token: unknown, nowMs?: number): boolean;
 export declare function clearSessionCookies(
   requestUrl: string, origin: string | null,
 ): string[];

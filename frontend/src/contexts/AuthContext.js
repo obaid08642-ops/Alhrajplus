@@ -230,7 +230,7 @@ export function AuthProvider({ children }) {
                 ? window.location.pathname : "";
             const h = typeof safeGet(window.location, "hash") === "string"
                 ? window.location.hash : "";
-            if (p.startsWith("/auth/callback") || p.startsWith("/auth/google/callback") ||
+            if (p.startsWith("/auth/callback") || p.startsWith("/auth/google/callback") || p.startsWith("/auth/x/callback") || p.startsWith("/auth/snapchat/callback") ||
                 h.includes("access_token=") || h.includes("session_id=") || h.includes("mfa_required=")) {
                 setLoading(false);
                 return;

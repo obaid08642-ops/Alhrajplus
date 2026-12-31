@@ -15,6 +15,7 @@ import {
   normalizeLedger, normalizeReferral, purposeLabelKey,
 } from "../earnedCoins";
 import { colors } from "../theme";
+import { AnimatedNumber } from "../components/ui/motion";
 
 // Earned-only coins + referral screen (NOT a wallet; mobile twin of
 // web CoinsPage): balance, ledger, invite link/code, referral counts
@@ -131,9 +132,13 @@ export default function CoinsScreen({ navigation }) {
           <CoinsIcon size={20} color={palette.warning} />
           <Text style={{ color: palette.text }}>{t("رصيد العملات المكتسبة")}</Text>
         </View>
-        <Text style={styles.balance} testID="coins-balance">
-          {loading ? "—" : coins?.balance != null ? num(coins.balance) : "—"}
-        </Text>
+        {loading || coins?.balance == null ? (
+          <Text style={styles.balance} testID="coins-balance">—</Text>
+        ) : (
+          <AnimatedNumber value={coins.balance} locale={locale}
+                          style={styles.balance} testID="coins-balance"
+                          accessibilityLabel={num(coins.balance)} />
+        )}
         <TouchableOpacity testID="coins-upgrade-link" accessibilityRole="button"
           accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}
           onPress={() => { try { navigation?.navigate?.("MyListings"); } catch (_) {} }}
@@ -235,12 +240,14 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   balance: { fontSize: 42, fontWeight: "900", color: palette.warning, marginVertical: 6 },
   upgradeBtn: {
-    flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start",
+    flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 6, alignSelf: "flex-start", minHeight: 44,
     backgroundColor: palette.warning, borderRadius: 999, paddingHorizontal: 16,
     paddingVertical: 10, marginTop: 8,
   },
   primaryBtn: {
-    flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start",
+    flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 6, alignSelf: "flex-start", minHeight: 44,
     borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10,
   },
   primaryBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 13 },

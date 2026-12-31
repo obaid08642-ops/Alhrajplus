@@ -13,6 +13,7 @@ import { VideoView, useVideoPlayer } from "expo-video";
 import * as Location from "expo-location";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { CategoryIcon } from "../categoryIcons";
+import { SortableImages } from "../components/ui/SortableImages";
 import api, { formatApiError } from "../api";
 import { privacyRegionsOf } from "../privacyAck";
 
@@ -1944,13 +1945,6 @@ function MediaSection({
   const section = (key) => ({
     onLayout: e => onSectionLayout(key, e.nativeEvent.layout.y),
   });
-  const moveImage = (index, dir) => setForm(f => {
-    const images = [...f.images];
-    const target = index + dir;
-    if (target < 0 || target >= images.length) return f;
-    [images[index], images[target]] = [images[target], images[index]];
-    return { ...f, images };
-  });
   const makeCover = (index) => setForm(f => {
     const images = [...f.images];
     const [picked] = images.splice(index, 1);
@@ -1997,22 +1991,19 @@ function MediaSection({
                 <MediaStorageCapsMobile />
                 {(uploadingImg || uploadingVid) && <ActivityIndicator color={palette.primary} style={{ marginTop: 8 }} />}
                 <MediaJobs jobs={mediaJobs} onRetry={onRetryMedia} />
-                {form.images.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-                        {form.images.map((url, i) => <View key={`${url}-${i}`} style={s.thumbWrap}>
-                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("جعلها صورة رئيسية")} onPress={() => makeCover(i)} testID={`post-image-cover-${i}`}>
-                                    <Image source={{ uri: url }} style={s.thumb} />
-                                </TouchableOpacity>
-                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة الصورة")} onPress={() => setForm(f => ({ ...f, images: f.images.filter((_, k) => k !== i) }))} style={s.thumbX} hitSlop={11}>
-                                    <X size={12} color={palette.onPrimary} />
-                                </TouchableOpacity>
-                                {i === 0 && <View style={s.mainImgTag}><Text style={s.mainImgText}>{t("رئيسية")}</Text></View>}
-                                <View style={s.thumbMoveRow}>
-                                    <TouchableOpacity onPress={() => moveImage(i, -1)} style={s.thumbMoveBtn} hitSlop={11} testID={`post-image-left-${i}`} accessibilityRole="button"><Text style={s.thumbMoveText}>‹</Text></TouchableOpacity>
-                                    <TouchableOpacity onPress={() => moveImage(i, 1)} style={s.thumbMoveBtn} hitSlop={11} testID={`post-image-right-${i}`} accessibilityRole="button"><Text style={s.thumbMoveText}>›</Text></TouchableOpacity>
-                                </View>
-                            </View>)}
-                    </ScrollView>}
-                {form.images.length > 1 && <Text style={s.formatHint}>{t("اضغط صورة لجعلها الرئيسية، واستخدم الأسهم للترتيب")}</Text>}
+                {form.images.length > 0 && <SortableImages
+                    images={form.images} palette={palette}
+                    labels={{
+                        cover: t("الرئيسية"),
+                        remove: t("إزالة الصورة"),
+                        makeCover: t("جعلها صورة رئيسية"),
+                        moveBack: t("نقل للخلف"),
+                        moveForward: t("نقل للأمام"),
+                    }}
+                    onReorder={(images) => setForm(f => ({ ...f, images }))}
+                    onRemove={(i) => setForm(f => ({ ...f, images: f.images.filter((_, k) => k !== i) }))}
+                    onMakeCover={makeCover} />}
+                {form.images.length > 1 && <Text style={s.formatHint}>{t("اسحب صورة مطولًا لترتيبها، أو استخدم الأسهم. الأولى هي الرئيسية")}</Text>}
                 {(form.videos || []).length > 0 && <TouchableOpacity
                     onPress={() => setCaptionsOpen(v => !v)} testID="post-captions-toggle"
                     accessibilityState={{ expanded: captionsOpen || hasCaptions }}

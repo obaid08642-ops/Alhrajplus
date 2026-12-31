@@ -1,4 +1,5 @@
 import "react-native-gesture-handler";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { OWN_HOSTS, DEEP_LINK_PREFIXES } from "./src/siteConfig";
 import { parseDeepLink, stripCountryPrefix, isPublicLinkSection, isPublicLinkScreen } from "./src/deepLink";
 import { installLatinDigitsPolicy } from "./src/latinDigits";
@@ -552,6 +553,7 @@ export default function App() {
     // Identity fonts load non-blocking; system fallback until ready.
     useShaaryFonts();
     return (
+        <GestureHandlerRootView style={{ flex: 1 }}>
         <ErrorBoundary>
             <SafeAreaProvider>
                 <DirectionGate>
@@ -585,6 +587,7 @@ export default function App() {
                 </DirectionGate>
             </SafeAreaProvider>
         </ErrorBoundary>
+        </GestureHandlerRootView>
     );
 }
 
