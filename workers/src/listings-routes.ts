@@ -826,17 +826,12 @@ async function browseListings(
   const db = dbForCountry(env, country);
   if (db && typeof db.prepare !== 'function') return internalError();
   if (!db) {
-    // Binding not wired yet (OWNER_STEP): honest empty stub, clearly marked.
-    return json(
-      {
-        items: [], country, country_code: country, limit, total: null, next_cursor: null,
-        // Legacy FastAPI paging keys (cursorPaging reads fuzzy /
-        // total_approx; page is always present there).
-        page: offsetMode ? page : 1, total_approx: true, fuzzy: false,
-        sort: explicitSort ?? 'newest', ...pagingFields, source: 'stub_no_db',
-      },
-      200, headers,
-    );
+    // No DB binding is an outage/misconfiguration, not an empty
+    // marketplace: a 200 empty page masks a broken deploy behind a
+    // plausible "no listings" answer (and shared caches could store
+    // it). Every other route group answers 503 db_not_configured;
+    // browse now does the same (Phase 0 stub retired 2026-12-31).
+    return dbNotConfigured();
   }
   const categoryRaw = url.searchParams.get('category_id');
   const cityRaw = url.searchParams.get('city_id');

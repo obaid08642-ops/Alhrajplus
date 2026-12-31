@@ -1,5 +1,18 @@
 # D1 migrations — numbering decision (2026-12-23)
 
+> **Current state (2026-12-31, main 6d2bfc8b):** migrations run
+> 0001–0078 (81 files + this README; duplicate prefixes 0002/0027/0050
+> are frozen historical names — see below). Next free number is
+> `0079` (`tools/check_migration_numbers.py` is the authority).
+> The 2026-12-23 snapshot below is history, not current state: in
+> particular `0029_gap_routes.sql` exists, and the old "renumber
+> 0050_retention to 0051" correction plan is VOID — 0051 is
+> `0051_referral_coins.sql`. Never renumber any existing file.
+> Which files are applied to live staging/production D1 is an
+> owner/Cloudflare fact (`wrangler d1 migrations list`), not
+> provable from this repo; verify before every apply. Warning
+> stands: 0062 must run exactly once with its code.
+
 ## Current state (verified on main `bcc058b`)
 
 - Duplicate prefixes exist: `0002_country_isolation.sql` +
@@ -66,9 +79,11 @@ Claim the next number only after checking open PR file lists.
 1. For staging and production separately, record the applied set
    (`wrangler d1 migrations list <db> --env <env>`) and keep the
    output with the deploy record. Never print or commit secrets.
-2. If neither `0050` file is applied in an environment, the safe
-   window still exists there: renumber
-   `0050_retention_sweep_indexes.sql` to `0051_...` in one PR,
+2. ~~If neither `0050` file is applied in an environment, renumber
+   `0050_retention_sweep_indexes.sql` to `0051_...`~~ VOID since
+   0051 was claimed by referral coins: do not renumber either 0050
+   file to any number; both names are frozen. (Historical text
+   kept below for the record; it must not be followed.)
    update references/tests, remove `0050` from the guard's frozen
    set in the same PR, rehearse the full lexical chain on a clean
    D1/SQLite, then apply staging first and verify row counts.
@@ -188,3 +203,11 @@ after 0075, before deploying code that relies on the guarantee;
 app writes already carry the actor's own country, so no code
 change is required for the migration itself. `0077_interests_stale_alerts.sql` adds onboarding interests and
 stale-listing seller nudges. Next free number is `0078`.
+
+## Update 2026-12-31 (backend leftovers sweep)
+`0078_freeze_legacy_community_pool.sql` freezes
+`coins_community_pool` + `coins_community_pool_ledger` (0015 stake-burn
+residue; no code reads/writes them since stakes/burning were removed):
+INSERT/UPDATE abort at the DB layer, existing rows stay for audit,
+DELETE remains for erasure/owner cleanup. Next free number is `0079`.
+Apply 0078 any time after 0015; no code change depends on it.

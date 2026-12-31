@@ -35,12 +35,10 @@ END = "# --- END generated STATIC_PAGES ---"
 PAGES = {  # slug -> (web component, Arabic title)
     "terms": ("TermsPage", "الشروط والأحكام"),
     "privacy": ("PrivacyPage", "سياسة الخصوصية"),
-    "refunds": ("RefundsPage", "سياسة الاسترداد ونقاط Coins"),
+    "refunds": ("RefundsPage", "سياسة المجانية وعدم الدفع"),
     "safety": ("SafetyPage", "مركز السلامة"),
 }
 CONTACT_AR = "للاستفسار عن هذه السياسة راسلنا على: contact@shaary.net"
-REFUNDS_EXTRA_AR = ("اذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى "
-                    "نتمكن من التحقق بسرعة.")
 
 
 def _tr_strings(text: str) -> list[str]:
@@ -65,7 +63,7 @@ def _page_body(component: str, table: dict, lang: str) -> str:
     assert len(pairs) % 2 == 0, "section heading/body pairs unbalanced"
     jsx = component.split("];", 1)[1]
     jsx_strings = _tr_strings(jsx)
-    intro = jsx_strings[1] if len(jsx_strings) > 1 else ""
+    intro = jsx_strings[2] if len(jsx_strings) > 2 else ""
 
     def render(s: str) -> str:
         if lang == "ar":
@@ -75,11 +73,11 @@ def _page_body(component: str, table: dict, lang: str) -> str:
             raise SystemExit(f"missing {lang} translation for: {s[:60]}...")
         return entry[lang]
 
-    parts = [render(intro), f"{render('آخر تحديث')}: 2026-12-10"]
+    date_match = re.search(r"آخر تحديث.{0,10}(\d{4}-\d{2}-\d{2})", component)
+    updated = date_match.group(1) if date_match else "2026-12-10"
+    parts = [render(intro), f"{render('آخر تحديث')}: {updated}"]
     for i in range(0, len(pairs), 2):
         parts.append(f"{render(pairs[i])}\n{render(pairs[i + 1])}")
-    if "RefundsPage" in component[:60]:
-        parts.append(render(REFUNDS_EXTRA_AR))
     parts.append(render(CONTACT_AR.rsplit(": ", 1)[0] + ":")
                  + " contact@shaary.net")
     return "\n\n".join(parts)

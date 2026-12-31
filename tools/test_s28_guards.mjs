@@ -8,14 +8,20 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('GA/PostHog load only after analytics consent, no session recording', () => {
   const html = read('frontend/public/index.html');
-  assert.match(html, /hp_analytics_consent/);
-  assert.match(html, /disable_session_recording: true/);
-  assert.doesNotMatch(html, /session_recording: \{/);
+  // Consent gate lives in boot.js; the PostHog loader was moved out
+  // of the inline script into posthog-loader.js (CSP hashes).
+  const boot = read('frontend/public/boot.js');
+  const loaderSrc = read('frontend/public/posthog-loader.js');
+  assert.match(html, /posthog-loader\.js/);
+  assert.match(boot, /hp_analytics_consent/);
+  assert.match(loaderSrc, /disable_session_recording: true/);
+  assert.doesNotMatch(loaderSrc, /session_recording: \{/);
   // PostHog init must sit inside the consent-gated loader, not top level.
-  const loader = html.indexOf('function loadPostHog()');
-  const init = html.indexOf('posthog.init(');
+  const loader = loaderSrc.indexOf('function loadPostHog()');
+  const init = loaderSrc.indexOf('posthog.init(');
   assert.ok(loader !== -1 && init > loader);
-  assert.match(html, /opt_out_capturing/);
+  assert.match(loaderSrc, /__shaaryAnalyticsConsent/);
+  assert.match(loaderSrc, /opt_out_capturing/);
 });
 
 test('load scripts refuse production with no override', () => {
@@ -24,11 +30,15 @@ test('load scripts refuse production with no override', () => {
     'workers/loadtest/k6-staging-tiers.js',
     'workers/scale-paid/load/k6-2x-peak.js',
     'workers/scale-paid/load/k6-ws-chat.js',
+    'workers/loadtest/k6-mixed-operations.js',
   ]) {
     const src = read(f);
     assert.doesNotMatch(src, /ALLOW_PROD|ALLOW_NON_STAGING/, f);
-    assert.match(src, /never run on production/, f);
-    assert.match(src, /staging/, f);
+    // Shared hard guard (S33A), not just a warning comment.
+    assert.match(src, /assertLoad(Target|WsUrl)/, f);
+    assert.match(src, /loadtest\/lib\/guard\.js|\.\/lib\/guard\.js/, f);
+    assert.match(src, /production|staging only/i, f);
+    assert.match(src, /staging/i, f);
   }
 });
 

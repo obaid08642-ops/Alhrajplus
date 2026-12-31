@@ -1108,9 +1108,9 @@ columns are the field map. Country-scoped where a country_code column exists.
 - `viewing_stakes`(viewing_id, role, country_code, user_id, amount, status, code_hash, placed_at, checkin_at, mutual_confirmed, settled_at)
 - `waitlist_entries`(id, country_code, user_id, email_hash, delete_token_hash, category, city, keywords_json, keywords_key, max_price_minor, status, ip_hash, created_at, updated_at)
 
-## Satellite tables (no direct legacy collection)
+## Satellite tables, SEO (no direct legacy collection)
 
-Created by phase migrations as satellites/folds of the collections above; 
+Created by phase migrations as satellites/folds of the collections above;
 columns are the field map. Country-scoped where a country_code column exists.
 
 - `indexnow_submissions`(id, country_code, url, url_hash, status, attempts, last_error, created_at, submitted_at)
@@ -1119,7 +1119,7 @@ columns are the field map. Country-scoped where a country_code column exists.
 - `seo_snapshots`(country_code, path, r2_key, etag, bytes, generated_at)
 - `seo_static_pages`(country_code, slug, title, body, updated_at)
 
-## Post-Phase-0 tables (0028-0074) — dispositioned 2026-12-31
+## Post-Phase-0 tables (0028-0077) — dispositioned 2026-12-31
 
 Every table created after the Phase 0 map above, classified so the
 field-map guard is green with zero unclassified tables. Classes:
@@ -1346,3 +1346,17 @@ migrations, country-scoped wherever a `country_code` column exists.
 - scope: not country-scoped (keyed by nonce hash, like native_token_replays).
 - legacy disposition: ephemeral auth state; never migrated, retention-swept after expiry.
 - columns (4): `nonce_hash`, `provider`, `expires_at`, `created_at`.
+
+### `listing_price_history` (satellite, 0074_listing_price_history.sql)
+
+- purpose: Per-listing asking-price timeline; trigger-recorded `initial`/`change` points plus a declared `backfill` starting point for listings already active+priced at migration time (never a claim about the original asking price).
+- scope: country-scoped; insert/update triggers reject a point whose country differs from its listing's country.
+- legacy disposition: no legacy collection (legacy `sold_price_history` was a category aggregate, not per-listing); born in D1, nothing to migrate.
+- columns (7): `id`, `listing_id`, `country_code`, `price_minor`, `currency_code`, `source`, `recorded_at`.
+
+### `user_interests` (satellite, 0077_interests_stale_alerts.sql)
+
+- purpose: Onboarding interest-picker categories feeding recommendation ranking only; deliberately not follows, so picking an interest never subscribes the user to new-listing alerts.
+- scope: country-scoped; insert/update triggers require the row country to match both the account home country and the category's country.
+- legacy disposition: no legacy collection; born in D1, nothing to migrate.
+- columns (4): `user_id`, `country_code`, `category_id`, `created_at`.
