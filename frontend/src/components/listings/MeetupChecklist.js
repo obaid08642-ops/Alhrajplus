@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr, useI18n } from "@/contexts/I18nContext";
@@ -36,7 +36,7 @@ export default function MeetupChecklist({ listing }) {
         <section data-testid="meetup-checklist"
             className="mt-4 bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-4">
             <h3 className="font-arabic font-black text-[var(--text)] flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-[var(--primary-text)]" />
+                <Icon name="shield" className="w-4 h-4 text-[var(--primary-text)]" />
                 {tr("قائمة فحص عند اللقاء والمعاينة")}
             </h3>
             <ul className="mt-2 space-y-1">

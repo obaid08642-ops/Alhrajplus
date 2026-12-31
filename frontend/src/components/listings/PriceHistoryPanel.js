@@ -157,7 +157,7 @@ export default function PriceHistoryPanel({ listingId }) {
                         <dt className="text-[11px] font-arabic text-[var(--text-muted)] leading-snug">
                             {s.label}
                         </dt>
-                        <dd className={`text-sm sm:text-base font-arabic font-black mt-0.5 ${s.strong
+                        <dd className={`text-sm sm:text-base font-arabic font-bold mt-0.5 ${s.strong
                             ? "text-[var(--success)]" : "text-[var(--text)]"}`}>
                             {s.value}
                         </dd>

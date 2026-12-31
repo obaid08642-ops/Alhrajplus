@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldAlert, Flag, X } from "lucide-react";
+import { Icon } from "../components/ui";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
@@ -144,7 +144,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
             className="mx-3 mt-3 rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-3 text-[var(--text)]"
         >
             <div className="flex items-start gap-2">
-                <ShieldAlert className="w-5 h-5 text-[var(--warning)] shrink-0 mt-0.5" />
+                <Icon name="shieldAlert" className="w-5 h-5 text-[var(--warning)] shrink-0 mt-0.5" />
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm">
                         {tr("تحذير سلامة: قد تكون هذه المحادثة محاولة احتيال")}
@@ -157,7 +157,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                             <span
                                 key={code}
                                 data-testid={`chat-safety-flag-${code}`}
-                                className="text-[12px] font-arabic font-bold rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5"
+                                className="text-[13px] font-arabic font-bold rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5"
                             >
                                 {WARNING_LABELS[code]()}
                             </span>
@@ -171,7 +171,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                             data-testid="chat-safety-report-btn"
                             className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-[var(--danger)] text-[var(--on-danger)] text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
                         >
-                            <Flag className="w-3.5 h-3.5" />
+                            <Icon name="flag" className="w-3.5 h-3.5" />
                             {tr("إبلاغ عن الرسالة")}
                         </button>
                         <Link
@@ -198,7 +198,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                     data-testid="chat-safety-dismiss-btn"
                     className="inline-flex min-h-12 min-w-12 items-center justify-center text-[var(--text-muted)] shrink-0"
                 >
-                    <X className="w-4 h-4" />
+                    <Icon name="close" className="w-4 h-4" />
                 </button>
             </div>
         </div>
@@ -273,7 +273,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
             className="mx-3 mt-3 rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-3 text-[var(--text)]"
         >
             <div className="flex items-start gap-2">
-                <ShieldAlert className="w-5 h-5 text-[var(--danger)] shrink-0 mt-0.5" />
+                <Icon name="shieldAlert" className="w-5 h-5 text-[var(--danger)] shrink-0 mt-0.5" />
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm">
                         {tr("لم تُرسل الرسالة: محتوى محظور في المحادثة")}
@@ -288,7 +288,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                             <span
                                 key={code}
                                 data-testid={`chat-blocked-code-${code}`}
-                                className="text-[12px] font-arabic font-bold rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5"
+                                className="text-[13px] font-arabic font-bold rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5"
                             >
                                 {BLOCK_LABELS[code]()}
                             </span>
@@ -336,7 +336,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                     data-testid="chat-blocked-dismiss-btn"
                     className="inline-flex min-h-12 min-w-12 items-center justify-center text-[var(--text-muted)] shrink-0"
                 >
-                    <X className="w-4 h-4" />
+                    <Icon name="close" className="w-4 h-4" />
                 </button>
             </div>
         </div>

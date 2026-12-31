@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { Check, X, RefreshCw } from "lucide-react";
+import { Icon } from "../../components/ui";
 import RejectListingForm from "@/components/admin/RejectListingForm";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
@@ -84,13 +84,13 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
         <div className="space-y-4" data-testid="overview-panel">
             <div className="flex items-center justify-between">
                 <h2 className="font-arabic font-black text-lg text-[var(--text)]">{tr("نظرة عامة")}</h2>
-                <button type="button" onClick={load} className="flex items-center gap-1.5 min-h-[48px] text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><RefreshCw className="w-3.5 h-3.5" />{tr("تحديث")}</button>
+                <button type="button" onClick={load} className="flex items-center gap-1.5 min-h-[48px] text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><Icon name="refresh" className="w-3.5 h-3.5" />{tr("تحديث")}</button>
             </div>
 
             {countryError && <AdminLoadError message={countryError} onRetry={load} testId="overview-country-error" />}
             {countryData && (
                 <div className="bg-[var(--surface)] border border-[var(--accent)]/50 rounded-2xl p-4" data-testid="overview-country">
-                    <div className="font-arabic font-black text-sm text-[var(--text)] mb-3">{tr("نظرة الدولة")} — {countryData.country_code} · {countryData.currency}</div>
+                    <div className="font-arabic font-bold text-sm text-[var(--text)] mb-3">{tr("نظرة الدولة")} — {countryData.country_code} · {countryData.currency}</div>
                     {actionError && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{actionError}</p>}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {[
@@ -147,8 +147,8 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
                     {pending.length === 0 ? <div className="p-5 text-center text-xs font-arabic-body text-[var(--text-muted)]">{tr("لا شيء بانتظار المراجعة")}</div> : pending.map((l) => (
                         <div key={l.id} className="px-4 py-3 flex flex-wrap items-center gap-2 border-b border-[var(--border)] last:border-0">
                             <div className="flex-1 min-w-0"><div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{l.title || "—"}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body">{l.category || ""} · {l.country_code || ""}</div></div>
-                            <button type="button" disabled={busyId === l.id} data-testid={`overview-approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-50"><Check className="w-3 h-3" />{tr("موافقة")}</button>
-                            <button type="button" data-testid={`overview-reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="bg-[var(--warning)] text-[var(--on-warning)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold flex items-center gap-1 shrink-0"><X className="w-3 h-3" />{tr("رفض")}</button>
+                            <button type="button" disabled={busyId === l.id} data-testid={`overview-approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-50"><Icon name="check" className="w-3 h-3" />{tr("موافقة")}</button>
+                            <button type="button" data-testid={`overview-reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="bg-[var(--warning)] text-[var(--on-warning)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold flex items-center gap-1 shrink-0"><Icon name="close" className="w-3 h-3" />{tr("رفض")}</button>
                             {rejecting === l.id && (
                                 <RejectListingForm listingId={l.id}
                                     onCancel={() => setRejecting(null)}

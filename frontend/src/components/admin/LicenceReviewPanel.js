@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, RefreshCw, X } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { LICENCE_TYPE_LABELS, labelOf } from "@/lib/trustSweep";
@@ -73,7 +73,7 @@ function LicenceRow({ item, onDone }) {
         <div data-testid={`licence-row-${item.user_id}`}
             className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-                <span className="font-arabic font-black text-sm text-[var(--text)]">
+                <span className="font-arabic font-bold text-sm text-[var(--text)]">
                     {item.name || item.user_id}
                 </span>
                 {statusKey && (
@@ -136,13 +136,13 @@ function LicenceRow({ item, onDone }) {
             <div className="flex gap-2">
                 <button type="button" disabled={!!busy} onClick={() => decide(true)}
                     data-testid={`licence-approve-${item.user_id}`}
-                    className="flex items-center gap-1.5 bg-[var(--success)] text-[var(--on-success)] rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-[48px]">
-                    <BadgeCheck className="w-4 h-4" /> {tr("اعتماد التوثيق")}
+                    className="flex items-center gap-1.5 bg-[var(--success)] text-[var(--on-success)] rounded-xl px-4 py-2.5 font-arabic font-bold text-sm disabled:opacity-60 min-h-[48px]">
+                    <Icon name="badgeCheck" className="w-4 h-4" /> {tr("اعتماد التوثيق")}
                 </button>
                 <button type="button" disabled={!!busy} onClick={() => decide(false)}
                     data-testid={`licence-reject-${item.user_id}`}
-                    className="flex items-center gap-1.5 bg-[var(--surface-elevated)] text-[var(--danger)] border border-[var(--border)] rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-[48px]">
-                    <X className="w-4 h-4" /> {tr("رفض")}
+                    className="flex items-center gap-1.5 bg-[var(--surface-elevated)] text-[var(--danger)] border border-[var(--border)] rounded-xl px-4 py-2.5 font-arabic font-bold text-sm disabled:opacity-60 min-h-[48px]">
+                    <Icon name="close" className="w-4 h-4" /> {tr("رفض")}
                 </button>
             </div>
         </div>
@@ -185,14 +185,14 @@ export default function LicenceReviewPanel({ country }) {
                 </span>
                 <button type="button" onClick={load} aria-label={tr("تحديث")}
                     className="ms-auto flex items-center gap-1.5 text-sm font-arabic font-bold text-[var(--text-muted)] min-h-[48px] px-2">
-                    <RefreshCw className="w-4 h-4" /> {tr("تحديث")}
+                    <Icon name="refresh" className="w-4 h-4" /> {tr("تحديث")}
                 </button>
             </div>
             <div className="flex flex-wrap gap-2">
                 {STATUSES.map((s) => (
                     <button type="button" key={s} onClick={() => setStatus(s)}
                         data-testid={`licence-status-${s}`}
-                        className={`rounded-full px-3 py-1.5 text-xs font-arabic font-black min-h-[48px] ${status === s ? "bg-[var(--lime)] text-[var(--brand-black)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                        className={`rounded-full px-3 py-1.5 text-xs font-arabic font-bold min-h-[48px] ${status === s ? "bg-[var(--lime)] text-[var(--brand-black)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                         {tr(STATUS_LABELS[s])}
                     </button>
                 ))}

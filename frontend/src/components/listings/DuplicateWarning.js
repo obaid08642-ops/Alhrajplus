@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { TriangleAlert } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { DUPLICATE_REASON_LABELS, labelKey } from "@/lib/sellerOps";
@@ -48,7 +48,7 @@ export default function DuplicateWarningPanel({ draft, countryCode }) {
         <div data-testid="duplicate-warning-panel" role="alert"
             className="mt-3 rounded-2xl border border-[var(--warning)]/50 bg-[var(--warning)]/5 p-3 space-y-2">
             <div className="flex items-center gap-2">
-                <TriangleAlert className="w-4 h-4 text-[var(--warning)] shrink-0" aria-hidden="true" />
+                <Icon name="triangleAlert" className="w-4 h-4 text-[var(--warning)] shrink-0" aria-hidden="true" />
                 <span className="font-arabic font-bold text-sm text-[var(--text)]">
                     {tr("يبدو أن لديك إعلانًا مشابهًا منشورًا بالفعل")}
                 </span>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, RefreshCw, X } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { confirmDialog } from "@/lib/appDialog";
@@ -119,7 +119,7 @@ function KycRow({ item, onDone }) {
         <div data-testid={`kyc-row-${item.id}`}
             className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-                <span className="font-arabic font-black text-sm text-[var(--text)]">
+                <span className="font-arabic font-bold text-sm text-[var(--text)]">
                     {item.user_name || item.user_id}
                 </span>
                 <span className="rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] px-2 py-0.5 text-xs font-arabic font-bold">
@@ -181,7 +181,7 @@ function KycRow({ item, onDone }) {
                         <button type="button" onClick={() => decide("approve")} disabled={!!busy}
                             data-testid={`kyc-approve-${item.id}`}
                             className="inline-flex items-center gap-1 rounded-xl bg-[var(--success)] text-[var(--on-success)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
-                            <BadgeCheck className="w-4 h-4" />{tr("اعتماد التوثيق")}
+                            <Icon name="badgeCheck" className="w-4 h-4" />{tr("اعتماد التوثيق")}
                         </button>
                         <select aria-label={tr("سبب الرفض")} value={reason}
                             onChange={(e) => setReason(REASONS.some(([code]) => code === e.target.value) ? e.target.value : "unreadable")}
@@ -193,7 +193,7 @@ function KycRow({ item, onDone }) {
                         <button type="button" onClick={() => decide("reject")} disabled={!!busy}
                             data-testid={`kyc-reject-${item.id}`}
                             className="inline-flex items-center gap-1 rounded-xl bg-[var(--danger)] text-[var(--on-danger)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
-                            <X className="w-4 h-4" />{tr("رفض")}
+                            <Icon name="close" className="w-4 h-4" />{tr("رفض")}
                         </button>
                     </>
                 )}
@@ -250,7 +250,7 @@ export default function KycReviewPanel({ country }) {
                 ))}
                 <button type="button" onClick={load} aria-label={tr("إعادة المحاولة")}
                     className="ms-auto rounded-full bg-[var(--surface)] border border-[var(--border)] p-2 text-[var(--text-muted)] min-h-[48px] min-w-[48px] inline-flex items-center justify-center">
-                    <RefreshCw className="w-4 h-4" />
+                    <Icon name="refresh" className="w-4 h-4" />
                 </button>
             </div>
             {loading && <p className="font-arabic text-sm text-[var(--text-muted)]">{tr("جاري التحميل...")}</p>}

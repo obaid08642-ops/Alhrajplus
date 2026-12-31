@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { RefreshCw } from "lucide-react";
+import { Icon } from "../../components/ui";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
 const inputCls = "w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 min-h-12 text-sm text-[var(--text)]";
@@ -105,7 +105,7 @@ export default function ControlsPanel() {
         <div className="space-y-4" data-testid="admin-controls-panel">
             <div className="flex items-center justify-between">
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("تحكمات الموقع")}</h2>
-                <button type="button" onClick={load} className="p-2 min-w-12 min-h-12 flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button>
+                <button type="button" onClick={load} className="p-2 min-w-12 min-h-12 flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><Icon name="refresh" className="w-4 h-4" /></button>
             </div>
             {error && <div className="p-3 rounded-xl bg-[var(--danger)]/10 text-[var(--danger)] text-sm">{error}</div>}
             {loadError && loadedOnce && <AdminLoadError message={loadError} onRetry={load} testId="controls-load-error" />}

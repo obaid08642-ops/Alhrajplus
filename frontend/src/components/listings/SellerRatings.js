@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Star, Trash2 } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -26,7 +26,7 @@ function Stars({ value }) {
     return (
         <span className="inline-flex items-center gap-0.5" aria-label={`${value}/5`}>
             {[1, 2, 3, 4, 5].map((n) => (
-                <Star key={n} className={`w-3.5 h-3.5 ${n <= value
+                <Icon name="star" key={n} className={`w-3.5 h-3.5 ${n <= value
                     ? "fill-[var(--warning)] text-[var(--warning)]" : "text-[var(--text-muted)]"}`} />
             ))}
         </span>
@@ -162,7 +162,7 @@ export default function SellerRatings({ listing }) {
             className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
             <div className="flex items-center justify-between mb-4">
                 <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2">
-                    <Star className="w-4 h-4 fill-[var(--warning)] text-[var(--warning)]" />
+                    <Icon name="star" className="w-4 h-4 fill-[var(--warning)] text-[var(--warning)]" />
                     {tr("التقييمات")}
                 </h2>
                 {aggregate.average !== null && (
@@ -203,7 +203,7 @@ export default function SellerRatings({ listing }) {
                                 data-testid={`seller-rate-star-${n}`}
                                 onClick={() => setStars(n)}
                                 className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center">
-                                <Star className={`w-7 h-7 ${n <= stars
+                                <Icon name="star" className={`w-7 h-7 ${n <= stars
                                     ? "fill-[var(--warning)] text-[var(--warning)]"
                                     : "text-[var(--text-muted)]"}`} />
                             </button>
@@ -226,7 +226,7 @@ export default function SellerRatings({ listing }) {
                                 onClick={removeOwn}
                                 data-testid="seller-rating-delete"
                                 className="rounded-xl bg-[var(--surface-elevated)] text-[var(--danger)] px-4 py-2 min-h-[48px] font-arabic font-bold text-sm disabled:opacity-50 inline-flex items-center gap-1">
-                                <Trash2 className="w-3.5 h-3.5" /> {tr("حذف")}
+                                <Icon name="trash" className="w-3.5 h-3.5" /> {tr("حذف")}
                             </button>
                         )}
                     </div>

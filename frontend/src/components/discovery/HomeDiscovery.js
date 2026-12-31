@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import ListingCard from "@/components/listings/ListingCard";
 import { firstReasonLabel } from "@/lib/recommendationReasons";
+import { readGuestInterests } from "@/lib/interests";
 
 // Phase 4 slice 4W-web items 4+9: home discovery sections backed by
 // GET /listings/trending, /listings/recommended (logged-in),
@@ -146,6 +147,23 @@ export function TrendingSection() {
 
 export function RecommendedSection() {
     const { user } = useAuth();
+    const { country } = useCountry();
+    // Guest onboarding interests live on-device; passing them lets
+    // the server personalize the rail without an account. The
+    // picker dispatches shaary:interests-changed after saving.
+    const [guestInterests, setGuestInterests] = useState(() =>
+        readGuestInterests(
+            typeof window !== "undefined" ? window.localStorage : null,
+            typeof country === "string" ? country : country?.code));
+    useEffect(() => {
+        const refresh = () => setGuestInterests(readGuestInterests(
+            window.localStorage,
+            typeof country === "string" ? country : country?.code));
+        refresh();
+        window.addEventListener("shaary:interests-changed", refresh);
+        return () => window.removeEventListener(
+            "shaary:interests-changed", refresh);
+    }, [country]);
     const [personalize, setPersonalize] = useState(() => {
         try { return localStorage.getItem("hp_personalize") !== "0"; } catch (_) { return true; }
     });
@@ -161,7 +179,10 @@ export function RecommendedSection() {
             {personalize ? tr("إيقاف") : tr("تشغيل")}
         </button>
     );
-    return <DiscoverySection testid="home-recommended" icon={Sparkles} heading={tr("مقترحة لك")} endpoint="/listings/recommended" enabled={!!user} action={action} params={personalize ? {} : { personalize: "0" }} />;
+    const params = !personalize ? { personalize: "0" }
+        : !user && guestInterests.length
+            ? { interests: guestInterests.join(",") } : {};
+    return <DiscoverySection testid="home-recommended" icon={Sparkles} heading={tr("مقترحة لك")} endpoint="/listings/recommended" enabled={!!user || guestInterests.length > 0} action={action} params={params} />;
 }
 
 export function RecentSection() {

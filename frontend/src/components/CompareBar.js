@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Scale, X } from "lucide-react";
+import { Icon } from "../components/ui";
 import { tr } from "@/contexts/I18nContext";
 import { compareIds, onCompareChange, setCompareIds, syncCompareFromAccount } from "@/lib/compareStore";
 import { useAuth } from "@/contexts/AuthContext";
@@ -22,7 +22,7 @@ export default function CompareBar() {
     return (
         <div data-testid="compare-bar"
             className="fixed bottom-20 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:end-6 z-40 flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xl px-3 py-2">
-            <Scale className="w-4 h-4 text-[var(--primary-text)]" />
+            <Icon name="scale" className="w-4 h-4 text-[var(--primary-text)]" />
             <span className="text-xs font-arabic font-bold text-[var(--text)]">
                 {tr("المقارنة")} ({ids.length}/4)
             </span>
@@ -39,7 +39,7 @@ export default function CompareBar() {
             <button type="button" aria-label={tr("مسح المقارنة")}
                 onClick={() => setCompareIds([])}
                 className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)]">
-                <X className="w-4 h-4" />
+                <Icon name="close" className="w-4 h-4" />
             </button>
         </div>
     );

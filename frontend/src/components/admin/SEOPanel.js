@@ -85,7 +85,7 @@ function KeywordEvidence() {
     };
     return (
         <div data-testid="admin-keyword-evidence" className="border-t border-[var(--border)] pt-4 space-y-2">
-            <h4 className="font-arabic font-black text-sm text-[var(--text)]">{tr("أدلة كلمات البحث")}</h4>
+            <h4 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("أدلة كلمات البحث")}</h4>
             <div className="flex gap-2">
                 <input aria-label={tr("الدولة")} value={cc} maxLength={2}
                     onChange={(e) => setCc(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2))}
@@ -136,7 +136,7 @@ function DealPostGenerator() {
     };
     return (
         <div data-testid="admin-deal-post" className="border-t border-[var(--border)] pt-4 space-y-2">
-            <h4 className="font-arabic font-black text-sm text-[var(--text)]">{tr("منشور صفقة للمشاركة اليدوية")}</h4>
+            <h4 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("منشور صفقة للمشاركة اليدوية")}</h4>
             <div className="flex flex-wrap gap-2">
                 <input aria-label={tr("معرّف الإعلان")} value={listingId}
                     maxLength={128} onChange={(e) => setListingId(e.target.value.slice(0, 128))} dir="ltr"

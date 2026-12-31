@@ -369,7 +369,7 @@ export default function AdminNotificationsPanel() {
             {/* Saved + builtin templates */}
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]">
                 <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("قوالب الإشعارات")} <span className="text-xs text-[var(--text-muted)]">({templates.length})</span></h3>
+                    <h3 className="font-arabic font-bold text-base text-[var(--text)]">{tr("قوالب الإشعارات")} <span className="text-xs text-[var(--text-muted)]">({templates.length})</span></h3>
                     <button type="button" onClick={loadTemplates} className="text-xs text-[var(--primary-text)] font-arabic font-bold hover:underline min-h-[48px] min-w-[48px] px-2">{tr("تحديث")}</button>
                 </div>
                 {templatesError ? (

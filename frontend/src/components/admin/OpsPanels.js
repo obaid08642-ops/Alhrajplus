@@ -44,12 +44,22 @@ const normScan=(d)=>{
         orphans.push({public_id:publicId,resource_type:["image","video","raw"].includes(o.resource_type)?o.resource_type:"image",bytes:safeNum(o.bytes,0,1000000000000)});
         if(orphans.length>=200)break;
     }
+    if(!orphans.length&&Array.isArray(d.orphan_keys)){
+        for(const key of d.orphan_keys){
+            const publicId=safeText(key,512).trim();
+            if(!publicId||seen.has(publicId))continue;
+            seen.add(publicId);
+            orphans.push({public_id:publicId,resource_type:"raw",bytes:0});
+            if(orphans.length>=200)break;
+        }
+    }
     const oc=d.orphans_count;
-    return{scanned:safeNum(d.scanned),orphans,orphans_count:typeof oc==="number"&&Number.isFinite(oc)?Math.min(1000000000,Math.max(0,Math.floor(oc))):orphans.length};
+    return{scanned:safeNum(d.scanned),orphans,orphans_count:typeof oc==="number"&&Number.isFinite(oc)?Math.min(1000000000,Math.max(0,Math.floor(oc))):orphans.length,country_code:safeCountry(d.country_code)};
 };
 const normCleanupLog=(data)=>(Array.isArray(data?.items)?data.items:[]).filter(isObj).slice(0,20).map((row)=>({
-    id:safeText(row.id,128),at:safeDate(row.at),listing_id:safeText(row.listing_id,128),
-    summary:isObj(row.summary)?Object.fromEntries(Object.entries(row.summary).slice(0,20).map(([k,v])=>[safeText(k,80),safeText(v,120)]).filter(([k])=>k)):null,
+    id:safeText(row.id,128),at:safeDate(row.at??row.created_at),listing_id:safeText(row.listing_id,128),
+    summary:isObj(row.summary)?Object.fromEntries(Object.entries(row.summary).slice(0,20).map(([k,v])=>[safeText(k,80),safeText(v,120)]).filter(([k])=>k))
+        :{action:safeText(row.action,40),country:safeText(row.country_code,8),dry_run:row.dry_run===1||row.dry_run===true?"1":"0",expired:String(safeNum(row.expired_intents)),orphans:String(safeNum(row.orphan_keys)),deleted:String(safeNum(row.deleted_objects)),freed_bytes:String(safeNum(row.freed_bytes,0,1000000000000))},
 }));
 
 
@@ -188,10 +198,11 @@ export function MediaCleanupPanel() {
             if (!await confirmDialog(`${tr("حذف المحدد")}: ${chosen.length}`)) return;
             setBusy("delete");
             const { data } = await api.post("/admin/media-cleanup/delete", {
+                orphan_keys: chosen.slice(0, 200).map((o) => o.public_id),
                 items: chosen.slice(0, 200).map((o) => ({ public_id: o.public_id, resource_type: o.resource_type })),
-                confirm: "DELETE_MEDIA",
+                confirm: true,
             });
-            const deleted = safeNum(data?.deleted);
+            const deleted = safeNum(data?.deleted_objects ?? data?.deleted);
             toast.success(`${tr("تم حذف الوسائط اليتيمة")}: ${deleted}`);
             setScan((s) => s ? { ...s, orphans: orphans.filter((o) => !selected[o.public_id]), orphans_count: Math.max(0, safeNum(s.orphans_count) - deleted) } : s);
             setSelected({});

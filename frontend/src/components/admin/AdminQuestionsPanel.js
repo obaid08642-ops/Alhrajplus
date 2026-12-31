@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
-import { Check, X, RefreshCw, Flag, HelpCircle } from "lucide-react";
+import { Icon } from "../../components/ui";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Public Replies moderation queue: pending buyer questions and pending
@@ -142,7 +142,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
         <div className="flex flex-wrap gap-1 mt-2" data-testid={testid}>
             {flags.map((c) => (
                 <span key={c} className="inline-flex items-center gap-1 bg-[var(--danger)]/10 text-[var(--danger)] border border-[var(--danger)]/30 text-xs font-arabic-body font-bold px-2 py-0.5 rounded-full">
-                    <Flag className="w-2.5 h-2.5" /> {flagLabel(c)}
+                    <Icon name="flag" className="w-2.5 h-2.5" /> {flagLabel(c)}
                 </span>
             ))}
         </div>
@@ -179,7 +179,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
             <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div>
                     <h2 className="font-arabic font-black text-xl text-[var(--text)] flex items-center gap-2">
-                        <HelpCircle className="w-5 h-5 text-[var(--accent)]" />{tr("مراجعة الأسئلة والأجوبة")}
+                        <Icon name="help" className="w-5 h-5 text-[var(--accent)]" />{tr("مراجعة الأسئلة والأجوبة")}
                     </h2>
                     <p className="text-xs text-[var(--text-muted)]">{tr("أسئلة المشترين وإجابات البائعين بانتظار الاعتماد، الأقدم أولاً")}</p>
                 </div>
@@ -194,7 +194,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                         {COUNTRIES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
                     </select>
                     <button type="button" onClick={load} className="p-2 min-h-[48px] min-w-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")} data-testid="admin-questions-refresh">
-                        <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                        <Icon name="refresh" className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                     </button>
                 </div>
             </div>
@@ -263,7 +263,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                                 onClick={() => act(row, "approve")}
                                 className="bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
                             >
-                                <Check className="w-3 h-3" />{isAnswer ? tr("اعتماد الإجابة") : tr("اعتماد السؤال")}
+                                <Icon name="check" className="w-3 h-3" />{isAnswer ? tr("اعتماد الإجابة") : tr("اعتماد السؤال")}
                             </button>
                             <button type="button"
                                 data-testid={`question-reject-${row.id}`}
@@ -271,7 +271,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                                 onClick={() => act(row, "reject")}
                                 className="bg-[var(--warning)] text-[var(--on-warning)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
                             >
-                                <X className="w-3 h-3" />{isAnswer ? tr("رفض الإجابة") : tr("رفض السؤال")}
+                                <Icon name="close" className="w-3 h-3" />{isAnswer ? tr("رفض الإجابة") : tr("رفض السؤال")}
                             </button>
                         </div>
                     </article>

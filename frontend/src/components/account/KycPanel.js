@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, ShieldCheck } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
@@ -160,13 +160,13 @@ export default function KycPanel() {
     return (
         <section data-testid="kyc-panel" className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] mb-6">
             <div className="flex items-center gap-3 mb-2">
-                <ShieldCheck className="w-6 h-6 text-[var(--success)]" />
+                <Icon name="shield" className="w-6 h-6 text-[var(--success)]" />
                 <h3 className="font-arabic font-black text-base text-[var(--text)]">
                     {tr("توثيق الهوية بالمستند")}
                 </h3>
                 {status.badge_active && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success)]/15 text-[var(--success)]  px-2.5 py-1 text-xs font-arabic font-black">
-                        <BadgeCheck className="w-3.5 h-3.5" />
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success)]/15 text-[var(--success)]  px-2.5 py-1 text-xs font-arabic font-bold">
+                        <Icon name="badgeCheck" className="w-3.5 h-3.5" />
                         {tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}
                     </span>
                 )}
@@ -176,7 +176,7 @@ export default function KycPanel() {
             </p>
             {lock.locked && (
                 <div data-testid="kyc-locked" role="note" className="mb-3 rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-3">
-                    <p className="text-sm font-arabic font-black text-[var(--text)]">{tr(KYC_LOCKED_TITLE_KEY)}</p>
+                    <p className="text-sm font-arabic font-bold text-[var(--text)]">{tr(KYC_LOCKED_TITLE_KEY)}</p>
                     <p className="text-xs leading-6 font-arabic-body text-[var(--text-muted)] mt-1">{tr(KYC_LOCKED_REASON_KEY)}</p>
                     <p className="text-xs leading-6 font-arabic-body text-[var(--text-muted)] mt-1">{tr(IDENTITY_BLOCKED_MEANING_KEY)}</p>
                 </div>

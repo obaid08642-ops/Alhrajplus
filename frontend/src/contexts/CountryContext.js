@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 // Country-switch residue purge: cached browse/feed/search/listing data from
 // the previous country must never render under the new one (strict
 // isolation). Auth/session/language keys are preserved.
-const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache|browse|marketplace|nearby|recommend)/i;
+const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache|browse|marketplace|nearby|recommend|compare)/i;
 const RESIDUE_WORD = /(^|[_-])(ads|posts|geo)([_-]|$)/i;
 const MAX_PURGE_SCAN = 10000;
 export function purgeCountryResidue(storage, keepKeys = []) {
@@ -215,6 +215,14 @@ export function CountryProvider({ children }) {
         let stored = "";
         try { stored = normalizeCountryCode(localStorage.getItem(STORAGE_KEY) || ""); } catch (_) {}
         if (isManualChoice() && isSupportedCountry(stored)) return;
+        if (storedSource() === "link" && isSupportedCountry(stored)) {
+            // Deep-link country: honour it for this start, then
+            // downgrade to an auto "stored" value so the next start
+            // revalidates normally instead of pinning the link.
+            persistCountry(stored, "stored");
+            setCountryState(stored);
+            return;
+        }
         let cancelled = false;
         (async () => {
             let ip = "";
@@ -264,21 +272,26 @@ export function CountryProvider({ children }) {
     // Browsing country only: local state + storage, never a server
     // write. opts is accepted for legacy callers (skipServer) and
     // ignored — there is no server sync to skip any more.
-    const setCountry = useCallback(async (code) => {
+    const setCountry = useCallback(async (code, opts) => {
         const c = normalizeCountryCode(code);
+        // A country named by a deep link (/{cc}/listing/...) applies
+        // for this visit only: source "link" is auto, never manual,
+        // so opening a shared foreign link cannot permanently pin
+        // the browsing market or defeat revalidation.
+        const source = opts && opts.source === "link" ? "link" : "explicit";
         // A malformed or unsupported request is a no-op: never silently
         // move the user to SA.
         if (!isSupportedCountry(c)) return;
         if (c === countryRef.current) {
             // Same code, but an explicit pick makes it manual/sticky:
             // revalidation must never move it afterwards.
-            persistCountry(c, "explicit");
+            persistCountry(c, source);
             return;
         }
         countryRef.current = c;
         try { purgeCountryResidue(localStorage, [STORAGE_KEY, SEEN_PICKER_KEY, SOURCE_KEY, MANUAL_KEY, AUTO_KEY]); }
         catch (_) { /* storage access itself may throw; state still updates */ }
-        persistCountry(c, "explicit");
+        persistCountry(c, source);
         setCountryState(c);
     }, []);
 

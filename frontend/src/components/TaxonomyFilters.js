@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Icon } from "../components/ui";
 import { applicableFields, fetchCatalog, isFieldVisible, storedCountry } from "@/components/TaxonomyFields";
 
 /**
@@ -266,7 +266,7 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
                             onClick={() => setField(f, undefined)}
                             className="flex min-h-12 items-center gap-1 rounded-full px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]"
                         >
-                            {chipLabel(f)} <X className="w-3 h-3" />
+                            {chipLabel(f)} <Icon name="close" className="w-3 h-3" />
                         </button>
                     ))}
                     <button

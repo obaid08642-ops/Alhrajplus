@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
-import { Megaphone, X } from "lucide-react";
+import { Icon } from "../components/ui";
 
 /**
  * Admin-controlled announcement / maintenance banner (controls pack).
@@ -67,14 +67,14 @@ export default function SiteBanner() {
             data-testid="site-banner"
             className={`w-full px-3 py-2 flex items-center justify-center gap-2 text-center text-xs sm:text-sm font-arabic-body ${warning ? "bg-[var(--warning)] text-[var(--warning)]" : "bg-[var(--primary)] text-[var(--primary-fg)]"}`}
         >
-            <Megaphone aria-hidden="true" className="w-4 h-4 shrink-0" />
+            <Icon name="megaphone" aria-hidden="true" className="w-4 h-4 shrink-0" />
             {url ? (
                 <a href={url} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="underline underline-offset-2 font-bold inline-flex items-center min-h-12">{text}</a>
             ) : (
                 <span className="font-bold">{text}</span>
             )}
             <button type="button" onClick={() => setDismissed(true)} className="shrink-0 opacity-80 hover:opacity-100 inline-flex items-center justify-center min-w-12 min-h-12" aria-label="close">
-                <X aria-hidden="true" className="w-4 h-4" />
+                <Icon name="close" aria-hidden="true" className="w-4 h-4" />
             </button>
         </div>
     );

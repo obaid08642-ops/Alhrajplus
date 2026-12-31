@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ShieldAlert } from "lucide-react";
+import { Icon } from "../components/ui";
 import { tr } from "@/contexts/I18nContext";
 
 // Task B: canonical safety warning shown on detail / chat / posting
@@ -17,7 +17,7 @@ export default function SafetyNotice({ compact = false, testId = "safety-notice"
             className={`rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 text-[var(--text)] ${compact ? "p-2.5" : "p-3"}`}
         >
             <div className="flex items-start gap-2">
-                <ShieldAlert aria-hidden="true" className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
+                <Icon name="shieldAlert" aria-hidden="true" className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
                 <p className="text-xs font-arabic-body leading-relaxed flex-1">
                     {tr(SAFETY_NOTICE_AR)}{" "}
                     <Link

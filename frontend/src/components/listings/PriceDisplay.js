@@ -135,7 +135,7 @@ export default function PriceDisplay({ listing, size = "card", className = "" })
 
     if (r.kind === "free") {
         return (
-            <span data-testid="price-display" data-price-kind="free" className={`inline-flex items-center rounded-full bg-[var(--success)] text-[var(--on-success)] font-arabic font-black ${detail ? "px-4 py-1.5 text-lg" : "px-2.5 py-0.5 text-xs"} ${className}`}>
+            <span data-testid="price-display" data-price-kind="free" className={`inline-flex items-center rounded-full bg-[var(--success)] text-[var(--on-success)] font-arabic font-bold ${detail ? "px-4 py-1.5 text-lg" : "px-2.5 py-0.5 text-xs"} ${className}`}>
                 {tr("مجاني")}
             </span>
         );

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useDateFmt } from "@/components/seller/SellerOpsBits";
@@ -138,7 +138,7 @@ export default function SeriousnessAppealsPanel({ country = "ALL" }) {
                 </select>
                 <button type="button" onClick={reload} aria-label={tr("تحديث")}
                     className="ms-auto p-2 min-h-[48px] min-w-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
-                    <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                    <Icon name="refresh" className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
             {error && <AdminLoadError message={error} onRetry={reload} testId="seriousness-load-error" />}

@@ -324,7 +324,7 @@ export default function AIAssistantWidget() {
                     className="w-full h-full rounded-full bg-[var(--primary)] text-[var(--on-primary)] shadow-2xl flex items-center justify-center cursor-grab active:cursor-grabbing relative"
                 >
                     <Sparkles className="w-6 h-6 pointer-events-none" />
-                    <span className="absolute -bottom-1 -end-1 bg-[var(--danger)] text-[var(--on-danger)] text-[12px] font-bold px-1.5 py-0.5 rounded-full pointer-events-none">AI</span>
+                    <span className="absolute -bottom-1 -end-1 bg-[var(--danger)] text-[var(--on-danger)] text-[13px] font-bold px-1.5 py-0.5 rounded-full pointer-events-none">AI</span>
                 </button>
 
                 {/* CLOSE × button — large hitbox, stops drag, hides FAB everywhere */}
@@ -354,11 +354,11 @@ export default function AIAssistantWidget() {
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("المساعد الذكي")}</div>
-                                <div className="font-arabic-body text-[12px] text-[var(--text-muted)]">{tr("اسألني عن أي شيء في شاري")}</div>
+                                <div className="font-arabic-body text-[13px] text-[var(--text-muted)]">{tr("اسألني عن أي شيء في شاري")}</div>
                             </div>
-                            <Link to="/support" data-testid="ai-support-link" onClick={() => setOpen(false)} className="text-[12px] font-arabic-body text-[var(--primary-text)] font-bold min-h-[48px] px-3 py-1 rounded-md inline-flex items-center">{tr("الدعم البشري")}</Link>
+                            <Link to="/support" data-testid="ai-support-link" onClick={() => setOpen(false)} className="text-[13px] font-arabic-body text-[var(--primary-text)] font-bold min-h-[48px] px-3 py-1 rounded-md inline-flex items-center">{tr("الدعم البشري")}</Link>
                             {messages.length > 0 && (
-                                <button type="button" data-testid="ai-reset-btn" onClick={reset} className="text-[12px] font-arabic-body text-[var(--text-muted)] hover:text-[var(--text)] min-h-[48px] px-3 py-1 rounded-md">{tr("جلسة جديدة")}</button>
+                                <button type="button" data-testid="ai-reset-btn" onClick={reset} className="text-[13px] font-arabic-body text-[var(--text-muted)] hover:text-[var(--text)] min-h-[48px] px-3 py-1 rounded-md">{tr("جلسة جديدة")}</button>
                             )}
                             <button type="button" data-testid="ai-close-btn" onClick={() => setOpen(false)} aria-label="Close assistant panel" className="w-12 h-12 shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
                         </div>

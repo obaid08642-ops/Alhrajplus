@@ -85,7 +85,7 @@ export function CreateAuctionPanel({ listing }) {
                     {[3, 7, 14].map((d) => <option key={d} value={d}>{d} {tr("ي")}</option>)}
                 </select>
                 <button type="submit" data-testid="auction-create-submit" disabled={busy || !start}
-                    className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50">
+                    className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 py-3 rounded-xl font-arabic font-bold text-sm disabled:opacity-50">
                     {busy ? tr("جاري التحميل...") : tr("بدء المزاد")}
                 </button>
             </div>
@@ -300,7 +300,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                     </div>
                     {isOwner && (cancelledLocal || state.status === "cancelled"
                         || bidCount === 0 || (state.has_reserve && !reserveMet)) && (
-                        <button type="button" data-testid="auction-relist" onClick={submitRelist} disabled={busy} className="w-full mt-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button type="button" data-testid="auction-relist" onClick={submitRelist} disabled={busy} className="w-full mt-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <RotateCcw className="w-4 h-4" /> {busy ? tr("جاري التحميل...") : tr("تجديد الإعلان")}
                         </button>
                     )}
@@ -311,7 +311,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                         {tr("هذا مزادك — تابع المزايدات هنا مباشرة")}
                     </div>
                     {bidCount === 0 && (
-                        <button type="button" data-testid="auction-cancel" onClick={submitCancel} disabled={busy} className="w-full mt-1 border border-[var(--danger)]/40 text-[var(--danger)] py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button type="button" data-testid="auction-cancel" onClick={submitCancel} disabled={busy} className="w-full mt-1 border border-[var(--danger)]/40 text-[var(--danger)] py-2.5 rounded-xl font-arabic font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Ban className="w-4 h-4" /> {busy ? tr("جاري التحميل...") : `${tr("إلغاء")} ${tr("المزاد")}`}
                         </button>
                     )}
@@ -324,13 +324,13 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                         </label>
                         <div className="flex gap-2">
                             <input aria-label={tr("مبلغ المزايدة")} data-testid="auction-bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => { amountTouchedRef.current = true; setAmount(e.target.value); }} placeholder={`${minRequired}`} className="flex-1 min-w-0 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
-                            <button type="submit" data-testid="auction-bid-submit" disabled={busy || !amount} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center gap-2">
+                            <button type="submit" data-testid="auction-bid-submit" disabled={busy || !amount} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 rounded-xl font-arabic font-bold text-sm disabled:opacity-50 flex items-center gap-2">
                                 <Gavel className="w-4 h-4" /> {busy ? tr("جاري الإيداع...") : tr("زايد الآن")}
                             </button>
                         </div>
                     </form>
                     {buyNow > 0 && topAmount < buyNow && (
-                        <button type="button" data-testid="auction-buy-now" onClick={submitBuyNow} disabled={busy} className="w-full mt-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button type="button" data-testid="auction-buy-now" onClick={submitBuyNow} disabled={busy} className="w-full mt-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] py-3 rounded-xl font-arabic font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Zap className="w-4 h-4" /> {tr("اشتر الآن")} — {fmt(buyNow)} {currency}
                         </button>
                     )}
@@ -357,7 +357,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                             </div>
                             <textarea aria-label={tr("تفاصيل")} data-testid="auction-report-details" value={reportDetails} onChange={(e) => setReportDetails(e.target.value.slice(0, 1000))} placeholder={`${tr("تفاصيل")} (${tr("اختياري")})`} rows={2} className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                             <div className="flex gap-2">
-                                <button type="button" data-testid="auction-report-submit" onClick={submitReport} disabled={busy} className="flex-1 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50">
+                                <button type="button" data-testid="auction-report-submit" onClick={submitReport} disabled={busy} className="flex-1 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-2.5 rounded-xl font-arabic font-bold text-sm disabled:opacity-50">
                                     {busy ? tr("جاري الإرسال...") : tr("إرسال البلاغ")}
                                 </button>
                                 <button type="button" data-testid="report-cancel-btn" onClick={() => { setShowReport(false); setReportDetails(""); }} disabled={busy} className="rounded-xl px-4 py-2.5 font-arabic font-bold text-sm border border-[var(--border)] text-[var(--text)] disabled:opacity-50">
@@ -371,7 +371,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
             {err && <div data-testid="auction-error" className="text-xs text-[var(--danger)] font-arabic-body mt-2">{err}</div>}
             {notice && <div data-testid="auction-notice" className="text-xs text-[var(--success)] font-arabic font-bold mt-2">{notice}</div>}
             {convoId && (
-                <a data-testid="auction-open-conversation" href={`/chat?convo=${encodeURIComponent(convoId)}&listing=${encodeURIComponent(listing.id)}`} className="mt-2 flex items-center justify-center gap-2 w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm">
+                <a data-testid="auction-open-conversation" href={`/chat?convo=${encodeURIComponent(convoId)}&listing=${encodeURIComponent(listing.id)}`} className="mt-2 flex items-center justify-center gap-2 w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-bold text-sm">
                     {tr("فتح المحادثة مع البائع")}
                 </a>
             )}

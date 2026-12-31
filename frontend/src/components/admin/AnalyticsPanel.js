@@ -12,7 +12,7 @@ const safeEvents=(v)=>{if(!Array.isArray(v))return[];const seen=new Set();const 
 const safeTop=(v)=>{if(!Array.isArray(v))return[];const seen=new Set();const out=[];for(const r of v.slice(0,200)){if(!isRec(r))continue;const key=safeText(r.key,200).trim();if(!key||seen.has(key))continue;seen.add(key);out.push({key,count:safeCount(r.count)});if(out.length>=20)break;}return out;};
 const safeListings=(v)=>{if(!Array.isArray(v))return[];const seen=new Set();const out=[];for(const r of v.slice(0,200)){if(!isRec(r))continue;const id=safeText(r.id,128).trim();const title=safeText(r.title,300);const key=id||title;if(!key||seen.has(key))continue;seen.add(key);out.push({id,title,views:safeCount(r.views)});if(out.length>=20)break;}return out;};
 const pct=(v)=>{const n=Number(v);return Number.isFinite(n)?Math.min(100,Math.max(0,n)):0;};
-function StatCard({ label, value }) { return <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]"><div className="text-xs text-[var(--text-muted)] font-arabic-body">{safeText(label,200)}</div><div className="font-latin font-black text-xl text-[var(--text)] mt-1">{safeCount(value).toLocaleString()}</div></div>; }
+function StatCard({ label, value }) { return <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]"><div className="text-xs text-[var(--text-muted)] font-arabic-body">{safeText(label,200)}</div><div className="font-latin font-bold text-xl text-[var(--text)] mt-1">{safeCount(value).toLocaleString()}</div></div>; }
 
 export default function AnalyticsPanel({ country } = {}) {
     const [report, setReport] = useState(null);
@@ -22,10 +22,10 @@ export default function AnalyticsPanel({ country } = {}) {
     // Admin country selector persists hp_admin_country; "ALL" means
     // unscoped. Workers honours country_code; FastAPI overview must
     // too (see gaps report) — sending it is correct either way.
-    const selected = country || (() => {
-        try { return localStorage.getItem("hp_admin_country"); }
-        catch (_) { return null; }
-    })();
+    // Shell selector prop only: reading a device-global stored
+    // admin country here scoped analytics by a previous staff
+    // account's choice.
+    const selected = country || null;
     const countryCode = /^[A-Z]{2}$/.test(selected || "") ? selected : null;
     useEffect(() => {
         let active = true;

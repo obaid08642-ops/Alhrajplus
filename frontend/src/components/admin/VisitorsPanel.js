@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { RefreshCw } from "lucide-react";
+import { Icon } from "../../components/ui";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
 
@@ -12,7 +12,7 @@ const safeDuration=(v)=>{const n=Number(v);return Number.isFinite(n)?Math.min(86
 const safeTime=(v)=>{const t=typeof v==="string"||typeof v==="number"?new Date(v).getTime():NaN;return Number.isFinite(t)&&t>0&&t<=Date.now()+300000?t:0;};
 const safeSessions=(v)=>{if(!Array.isArray(v))return[];const seen=new Set();const out=[];for(const r of v.slice(0,1000)){if(!isRec(r))continue;const id=safeText(r.session_id,128).trim();const key=id||`${safeText(r.last_path,300)}-${out.length}`;if(seen.has(key))continue;seen.add(key);out.push({session_id:key,last_seen:safeTime(r.last_seen),last_path:safeText(r.last_path,500),device_type:safeText(r.device_type,64),os:safeText(r.os,128),browser:safeText(r.browser,128),country_code:safeText(r.country_code,8),source:safeText(r.source,128),duration_ms:safeDuration(r.duration_ms)});if(out.length>=200)break;}return out;};
 const safeRows=(v)=>{if(!Array.isArray(v))return[];const seen=new Set();const out=[];for(const r of v.slice(0,500)){if(!isRec(r))continue;const key=safeText(r.key||r.path||r.device_type,500).trim();if(!key||seen.has(key))continue;seen.add(key);out.push({key,count:safeCount(r.count??r.events)});if(out.length>=50)break;}return out.sort((a,b)=>b.count-a.count);};
-function StatCard({ label, value, suffix }) { return <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]"><div className="text-xs text-[var(--text-muted)] font-arabic-body">{safeText(label,200)}</div><div className="font-latin font-black text-xl text-[var(--text)] mt-1">{safeCount(value).toLocaleString()}{suffix ? ` ${safeText(suffix,64)}` : ""}</div></div>; }
+function StatCard({ label, value, suffix }) { return <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]"><div className="text-xs text-[var(--text-muted)] font-arabic-body">{safeText(label,200)}</div><div className="font-latin font-bold text-xl text-[var(--text)] mt-1">{safeCount(value).toLocaleString()}{suffix ? ` ${safeText(suffix,64)}` : ""}</div></div>; }
 
 export default function VisitorsPanel() {
     const [days, setDays] = useState(7);
@@ -52,8 +52,8 @@ export default function VisitorsPanel() {
     return (
         <div className="space-y-4" data-testid="admin-visitors-panel">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("الزوار والجلسات المباشرة")}</h2><p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("بيانات مجمعة، بدون تخزين IP أو محتوى خاص")}</p></div>
-                <div className="flex gap-2 items-center"><select aria-label={tr("الفترة")} value={days} onChange={(e) => { const v = Number(e.target.value); setDays([1,7,30,90].includes(v) ? v : 7); }} className="min-h-[48px] bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm"><option value={1}>{tr("24 ساعة")}</option><option value={7}>{tr("7 أيام")}</option><option value={30}>{tr("30 يومًا")}</option><option value={90}>{tr("90 يومًا")}</option></select><button type="button" onClick={load} aria-label={tr("تحديث")} className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" title={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button></div>
+                <div><h2 className="font-arabic font-bold text-xl text-[var(--text)]">{tr("الزوار والجلسات المباشرة")}</h2><p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("بيانات مجمعة، بدون تخزين IP أو محتوى خاص")}</p></div>
+                <div className="flex gap-2 items-center"><select aria-label={tr("الفترة")} value={days} onChange={(e) => { const v = Number(e.target.value); setDays([1,7,30,90].includes(v) ? v : 7); }} className="min-h-[48px] bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm"><option value={1}>{tr("24 ساعة")}</option><option value={7}>{tr("7 أيام")}</option><option value={30}>{tr("30 يومًا")}</option><option value={90}>{tr("90 يومًا")}</option></select><button type="button" onClick={load} aria-label={tr("تحديث")} className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" title={tr("تحديث")}><Icon name="refresh" className="w-4 h-4" /></button></div>
             </div>
             {loadError && !loading && <AdminLoadError message={loadError} onRetry={load} testId="visitors-load-error" />}
             {!loadError && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StatCard label={tr("الجلسات المعروضة")} value={sessions.length} /><StatCard label={tr("نشطون آخر دقيقتين")} value={active} /><StatCard label={tr("متوسط مدة الجلسة")} value={avgDuration} suffix={tr("ثانية")} /><StatCard label={tr("الأجهزة المسجلة")} value={breakdown.length} /></div>}

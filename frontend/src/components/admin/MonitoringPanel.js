@@ -33,7 +33,7 @@ const safeHistory = (value) => {
     return out;
 };
 function StatCard({ label, value }) {
-    return <div className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5"><div className="font-latin font-black text-xl text-[var(--primary-text)]">{safeCount(value).toLocaleString()}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{label}</div></div>;
+    return <div className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5"><div className="font-latin font-bold text-xl text-[var(--primary-text)]">{safeCount(value).toLocaleString()}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{label}</div></div>;
 }
 
 export default function MonitoringPanel() {
@@ -86,7 +86,7 @@ export default function MonitoringPanel() {
     return <section className="space-y-4" data-testid="admin-monitoring-panel">
         <div className="bg-[var(--surface)] rounded-2xl p-5 border border-[var(--border)]">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <div><h3 className="font-arabic font-black text-lg text-[var(--text)]">{tr("مراقبة المنصة والفهرسة")}</h3><p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{tr("API وMongo وRedis وrobots وsitemap وSchema صفحة الإعلان وتسليم IndexNow")}</p></div>
+                <div><h3 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("مراقبة المنصة والفهرسة")}</h3><p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{tr("API وMongo وRedis وrobots وsitemap وSchema صفحة الإعلان وتسليم IndexNow")}</p></div>
                 <div className="flex items-center gap-2"><span className={`px-3 py-1 rounded-full text-xs font-arabic font-bold ${statusStyles[latestStatus] || "bg-[var(--text-muted)]/10 text-[var(--text)]"}`}>{statusLabel[latestStatus] || tr("بانتظار الفحص")}</span><button type="button" onClick={sendTestAlert} disabled={alertSending} data-testid="admin-monitoring-test-alert" className="min-h-[48px] px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] font-arabic font-bold text-sm disabled:opacity-50">{alertSending ? tr("جاري الإرسال...") : `${tr("إرسال")} ${tr("اختبار")}`}</button><button type="button" onClick={run} disabled={running} className="min-h-[48px] px-3 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">{running ? tr("جاري الفحص...") : tr("فحص الآن")}</button></div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -110,6 +110,6 @@ export default function MonitoringPanel() {
                 <div className="flex items-center justify-between gap-2"><strong className="font-latin text-sm text-[var(--text)]">{check.name}</strong><span className="text-xs font-latin">{check.status_code || "—"}{check.latency_ms != null ? ` · ${check.latency_ms}ms` : ""}</span></div><p className="text-xs mt-1 font-arabic-body text-[var(--text-muted)]">{check.detail}</p>
             </div>)}
         </div>
-        <div className="bg-[var(--surface)] rounded-2xl p-5 border border-[var(--border)]"><h4 className="font-arabic font-black text-base text-[var(--text)] mb-3">{tr("آخر حالات المراقبة")}</h4><div className="space-y-2">{history.length ? history.map((row) => <div key={row.key} className="flex items-center justify-between gap-3 text-xs border-b border-[var(--border)] pb-2 last:border-0"><span className="font-latin">{formatWhen(row.checked_at)}</span><span className={`px-2 py-1 rounded-full font-arabic ${statusStyles[row.status] || "bg-[var(--surface-sunken)]"}`}>{statusLabel[row.status] || tr("بانتظار الفحص")}</span><span className="font-latin text-[var(--text-muted)]">{row.failed_count} / {row.warning_count}</span></div>) : <p className="text-sm text-[var(--text-muted)] font-arabic">{tr("لا توجد نتائج بعد")}</p>}</div></div>
+        <div className="bg-[var(--surface)] rounded-2xl p-5 border border-[var(--border)]"><h4 className="font-arabic font-bold text-base text-[var(--text)] mb-3">{tr("آخر حالات المراقبة")}</h4><div className="space-y-2">{history.length ? history.map((row) => <div key={row.key} className="flex items-center justify-between gap-3 text-xs border-b border-[var(--border)] pb-2 last:border-0"><span className="font-latin">{formatWhen(row.checked_at)}</span><span className={`px-2 py-1 rounded-full font-arabic ${statusStyles[row.status] || "bg-[var(--surface-sunken)]"}`}>{statusLabel[row.status] || tr("بانتظار الفحص")}</span><span className="font-latin text-[var(--text-muted)]">{row.failed_count} / {row.warning_count}</span></div>) : <p className="text-sm text-[var(--text-muted)] font-arabic">{tr("لا توجد نتائج بعد")}</p>}</div></div>
     </section>;
 }

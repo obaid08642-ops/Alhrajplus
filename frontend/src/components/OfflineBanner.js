@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { WifiOff, RefreshCw, AlertTriangle } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
+import { toast } from "sonner";
 import {
     subscribeSync, flushSyncNow, listDeadSyncTasks,
     retryDeadSyncTask, discardDeadSyncTask,
@@ -50,18 +51,18 @@ export default function OfflineBanner() {
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
             <p className="flex-1 text-xs font-bold font-arabic-body">{label}</p>
             {(effective.state === "pending" || effective.state === "weak") && (
-                <button type="button" onClick={() => flushSyncNow().catch(() => {})}
+                <button type="button" onClick={() => flushSyncNow().catch(() => toast.error(tr("تعذر تنفيذ الإجراء")))}
                     className="min-h-[44px] rounded bg-[var(--media-overlay)] px-3 text-xs font-bold">
                     {tr("مزامنة الآن")}
                 </button>
             )}
             {effective.state === "dead_letter" && dead.slice(0, 3).map((t) => (
                 <span key={t.id} className="flex items-center gap-1">
-                    <button type="button" onClick={() => retryDeadSyncTask(t.id).catch(() => {})}
+                    <button type="button" onClick={() => retryDeadSyncTask(t.id).catch(() => toast.error(tr("تعذر تنفيذ الإجراء")))}
                         className="min-h-[44px] rounded bg-[var(--media-overlay)] px-3 text-xs font-bold">
                         {tr("إعادة المحاولة")}
                     </button>
-                    <button type="button" onClick={() => discardDeadSyncTask(t.id).catch(() => {})}
+                    <button type="button" onClick={() => discardDeadSyncTask(t.id).catch(() => toast.error(tr("تعذر تنفيذ الإجراء")))}
                         className="min-h-[44px] rounded bg-[var(--media-overlay)] px-3 text-xs font-bold">
                         {tr("حذف")}
                     </button>

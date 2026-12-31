@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Scale, Clock } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api from "@/lib/api";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { currencySymbol } from "./DecisionNumbers";
@@ -102,7 +102,7 @@ export function ExpectedDaysLine({ days, className = "" }) {
     return (
         <span data-testid="expected-days-to-sell"
             className={`inline-flex items-center gap-1.5 flex-wrap ${safeText(className, 200)}`}>
-            <Clock className="w-3.5 h-3.5 text-[var(--primary-text)] shrink-0" />
+            <Icon name="clock" className="w-3.5 h-3.5 text-[var(--primary-text)] shrink-0" />
             <span>
                 {tr("مدة البيع المتوقعة")}: {fmt(safeDays.median_days)} {tr("يوم")}
                 {safeDays.p25_days !== null && safeDays.p75_days !== null
@@ -146,7 +146,7 @@ export default function ValuationPanel({ listingId, currency }) {
         return (
             <div data-testid="valuation-panel-empty"
                 className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)] flex items-center gap-2">
-                <Scale className="w-4 h-4 shrink-0 text-[var(--primary-text)]" />
+                <Icon name="scale" className="w-4 h-4 shrink-0 text-[var(--primary-text)]" />
                 <span>
                     <span className="font-arabic font-bold text-[var(--text)]">{tr("كم يساوي؟")}</span>
                     {" — "}{tr("لا إعلانات مشابهة كافية لتقدير موثوق بعد")}
@@ -172,7 +172,7 @@ export default function ValuationPanel({ listingId, currency }) {
         <div data-testid="valuation-panel"
             className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-3 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)]">
             <div className="flex items-center gap-2 flex-wrap">
-                <Scale className="w-4 h-4 shrink-0 text-[var(--primary-text)]" />
+                <Icon name="scale" className="w-4 h-4 shrink-0 text-[var(--primary-text)]" />
                 <span className="font-arabic font-black text-[var(--text)]">{tr("كم يساوي؟")}</span>
                 {sentence && (
                     <span data-testid="valuation-position" className="font-arabic font-bold text-[var(--text)]">

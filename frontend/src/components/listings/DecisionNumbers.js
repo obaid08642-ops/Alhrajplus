@@ -232,7 +232,7 @@ export default function DecisionNumbers({ numbers, currency, countryCode }) {
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body">
                             {tr(decisionLabelKey(row.field, countryCode))}
                         </div>
-                        <div className={`font-latin font-black ${row.emphasis ? "text-lg text-[var(--primary-text)]" : "text-sm text-[var(--text)]"}`}>
+                        <div className={`font-latin font-bold ${row.emphasis ? "text-lg text-[var(--primary-text)]" : "text-sm text-[var(--text)]"}`}>
                             {fmt(row.value)}
                             <span className="text-xs font-arabic-body font-bold text-[var(--text-muted)] ms-1">
                                 {row.months ? tr("شهر") : currency}

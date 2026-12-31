@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { toast } from "sonner";
-import { ChevronLeft, MapPin, Plus, RefreshCw, Search as SearchIcon, X } from "lucide-react";
+import { Icon } from "../../components/ui";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
@@ -268,7 +268,7 @@ export default function LocationsPanel({ country: adminCountry }) {
         <div className="space-y-5" data-testid="locations-panel">
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]">
                 <h2 className="font-arabic font-black text-lg text-[var(--text)] mb-1 flex items-center gap-2">
-                    <MapPin className="w-5 h-5 text-[var(--primary-text)]" /> {tr("المدن والأحياء")}
+                    <Icon name="pin" className="w-5 h-5 text-[var(--primary-text)]" /> {tr("المدن والأحياء")}
                 </h2>
                 <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-3">
                     {tr("المصدر الوحيد للمواقع بمعرّفات ثابتة — التعديلات تظهر مباشرة في منتقي النشر والبحث ولا تُستبدل عند إعادة الاستيراد.")}
@@ -293,7 +293,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                         );
                     })}
                     <button type="button" onClick={() => { load(); loadOverview(); }} className={ghostCls} data-testid="locations-refresh">
-                        <RefreshCw className="w-3.5 h-3.5 inline" /> {tr("تحديث")}
+                        <Icon name="refresh" className="w-3.5 h-3.5 inline" /> {tr("تحديث")}
                     </button>
                 </div>
                 {overviewError && <div className="mt-3"><AdminLoadError message={overviewError} onRetry={loadOverview} testId="locations-overview-error" /></div>}
@@ -317,7 +317,7 @@ export default function LocationsPanel({ country: adminCountry }) {
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]">
                 <div className="flex flex-wrap items-center gap-2 mb-3">
                     <div className="flex items-center gap-2 flex-1 min-w-[200px] bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-2">
-                        <SearchIcon className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                        <Icon name="search" className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
                         <input aria-label={tr("ابحث في كل مستويات الدولة...")}
                             data-testid="locations-search"
                             value={q}
@@ -325,7 +325,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                             placeholder={tr("ابحث في كل مستويات الدولة...")}
                             className="flex-1 bg-transparent outline-none text-sm font-arabic-body text-[var(--text)]"
                         />
-                        {q && <button type="button" onClick={() => setQ("")} aria-label={tr("مسح")} className="p-0.5 min-h-[48px] min-w-[48px] inline-flex items-center justify-center"><X className="w-3.5 h-3.5" /></button>}
+                        {q && <button type="button" onClick={() => setQ("")} aria-label={tr("مسح")} className="p-0.5 min-h-[48px] min-w-[48px] inline-flex items-center justify-center"><Icon name="close" className="w-3.5 h-3.5" /></button>}
                     </div>
                     <select aria-label={tr("المستوى")} data-testid="locations-level" value={level} onChange={(e) => setLevel(LEVELS.includes(e.target.value) ? e.target.value : "")} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] font-arabic">
                         <option value="">{tr("كل المستويات")}</option>
@@ -340,7 +340,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                         {tr("إظهار المعطّلة")}
                     </label>
                     <button type="button" onClick={startCreate} data-testid="locations-create" className={btnCls}>
-                        <Plus className="w-4 h-4 inline" /> {tr("إضافة موقع")}
+                        <Icon name="plus" className="w-4 h-4 inline" /> {tr("إضافة موقع")}
                     </button>
                 </div>
 
@@ -349,7 +349,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                         <button type="button" onClick={() => setStack([])} className="text-[var(--primary-text)] hover:underline min-h-[48px] px-2 inline-flex items-center">{country}</button>
                         {stack.map((node, i) => (
                             <span key={node.id} className="flex items-center gap-1">
-                                <ChevronLeft className="w-3.5 h-3.5 text-[var(--text-muted)] rotate-180" />
+                                <Icon name="chevronLeft" className="w-3.5 h-3.5 text-[var(--text-muted)] rotate-180" />
                                 <button type="button" onClick={() => setStack(stack.slice(0, i + 1))} className="text-[var(--primary-text)] hover:underline min-h-[48px] px-2 inline-flex items-center">
                                     {nodeName(node)}
                                 </button>

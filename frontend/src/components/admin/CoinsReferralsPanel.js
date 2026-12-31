@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Icon } from "../../components/ui";
 import api from "@/lib/api";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 import { tr } from "@/contexts/I18nContext";
@@ -168,7 +168,7 @@ export default function CoinsReferralsPanel() {
           <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("عملات مكتسبة فقط بالإحالة والدعوة — لا شراء ولا شحن ولا محفظة نقدية.")}</p>
         </div>
         <button type="button" onClick={load} className="min-h-[48px] min-w-[48px] p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}>
-          <RefreshCw className="w-4 h-4" />
+          <Icon name="refresh" className="w-4 h-4" />
         </button>
       </div>
 
@@ -193,7 +193,7 @@ export default function CoinsReferralsPanel() {
 
       {config?.packages?.length > 0 && (
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4" data-testid="admin-coins-packages">
-          <h3 className="font-arabic font-black text-sm text-[var(--text)] mb-2">{tr("اختر باقة التمييز")}</h3>
+          <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("اختر باقة التمييز")}</h3>
           <ul className="space-y-1 text-sm font-arabic-body text-[var(--text)]">
             {config.packages.map((p) => (
               <li key={p.id} className="flex justify-between gap-3">
@@ -207,7 +207,7 @@ export default function CoinsReferralsPanel() {
 
       <div className="grid sm:grid-cols-2 gap-3">
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4" data-testid="admin-economy-config">
-          <h3 className="font-arabic font-black text-sm text-[var(--text)] mb-2">{tr("مكافأة العملات")}</h3>
+          <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("مكافأة العملات")}</h3>
           <div className="flex gap-2">
             <input type="number" min="0" max="10000" value={rewardInput}
               onChange={(e) => setRewardInput(e.target.value.slice(0, 6))}
@@ -219,7 +219,7 @@ export default function CoinsReferralsPanel() {
           </div>
         </div>
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4" data-testid="admin-coins-user-lookup">
-          <h3 className="font-arabic font-black text-sm text-[var(--text)] mb-2">{tr("رصيد العملات")}</h3>
+          <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("رصيد العملات")}</h3>
           <div className="flex gap-2">
             <input type="text" value={lookupId} onChange={(e) => setLookupId(e.target.value.slice(0, 128))}
               placeholder="user_id" aria-label="user_id" dir="ltr"
@@ -234,7 +234,7 @@ export default function CoinsReferralsPanel() {
 
       {meetups !== null && meetups.length > 0 && (
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4" data-testid="admin-meetup-stake-disputes">
-          <h3 className="font-arabic font-black text-sm text-[var(--text)] mb-2">{tr("استرداد ضمانات المقابلة القديمة")}</h3>
+          <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("استرداد ضمانات المقابلة القديمة")}</h3>
           <ul className="space-y-2">
             {meetups.map((row) => (
               <li key={`${row.viewing_id}-${row.role}`} className="flex flex-wrap items-center gap-2 text-sm font-arabic-body text-[var(--text)]">

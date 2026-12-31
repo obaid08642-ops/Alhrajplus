@@ -352,6 +352,15 @@ export function IdentitiesPanel() {
     const [rows, setRows] = useState(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
+    // Unlink re-auth: the server answers a bare unlink with
+    // 403 reauth_required + the proof methods this account has
+    // (current_password / otp_code / mfa_code); the form below
+    // collects exactly one and retries with it.
+    const [reauth, setReauth] = useState(null);
+    const [reauthPw, setReauthPw] = useState("");
+    const [reauthCode, setReauthCode] = useState("");
+    const [reauthMfa, setReauthMfa] = useState("");
+    const [reauthNotice, setReauthNotice] = useState("");
     const load = useCallback(async () => {
         setError("");
         try {
@@ -362,6 +371,19 @@ export function IdentitiesPanel() {
         } catch (e) { setRows(null); setError(errText(e, tr("تعذر تحميل طرق الدخول"))); }
     }, []);
     useEffect(() => { load(); }, [load]);
+    const reauthOf = (e) => {
+        const data = isRecord(e?.response?.data) ? e.response.data : null;
+        const code = safeText(data?.code || data?.detail, 64);
+        if (!data || (code !== "reauth_required" && code !== "reauth_failed")) return null;
+        const methods = Array.isArray(data.methods)
+            ? data.methods.filter((m) => ["current_password", "otp_code", "mfa_code"].includes(m))
+            : [];
+        return {
+            methods,
+            channel: ["email", "telegram"].includes(data.channel) ? data.channel : "",
+            destinationMasked: safeText(data.destination_masked, 120),
+        };
+    };
     const unlink = async (row) => {
         const id = safeText(row.id, 128);
         if (!id || busy || (rows && rows.length <= 1)) return;
@@ -376,7 +398,60 @@ export function IdentitiesPanel() {
             await api.post("/auth/me/unlink-identity", { identity_id: id });
             toast.success(tr("تم فصل طريقة الدخول"));
             await load();
-        } catch (e) { toast.error(errText(e, tr("تعذر فصل طريقة الدخول"))); }
+        } catch (e) {
+            const gate = reauthOf(e);
+            if (gate && gate.methods.length) {
+                setReauthPw(""); setReauthCode(""); setReauthMfa("");
+                setReauthNotice("");
+                setReauth({ identityId: id, ...gate });
+            } else {
+                // Includes reauth_no_method (social-only): the mapped
+                // message tells the user to link a method first.
+                toast.error(errText(e, tr("تعذر فصل طريقة الدخول")));
+            }
+        }
+        finally { setBusy(""); }
+    };
+    const sendReauthCode = async () => {
+        if (busy || !reauth) return;
+        const otpRow = (rows || []).find((r) => reauth.channel === "telegram"
+            ? r.provider === "telegram_otp" : r.provider === "email_otp");
+        const identifier = safeText(otpRow?.provider_subject || otpRow?.email, 254);
+        if (!identifier) {
+            setReauthNotice(tr("تعذر إرسال رمز التحقق")); return;
+        }
+        setBusy("reauth-code"); setReauthNotice("");
+        try {
+            await api.post("/auth/otp/request", {
+                channel: reauth.channel || "email",
+                identifier, purpose: "verify_contact",
+            });
+            setReauthNotice(tr("أرسلنا رمز إعادة التأكيد. أدخله ثم أكّد الحذف."));
+        } catch (e) { setReauthNotice(errText(e, tr("تعذر إرسال رمز التحقق"))); }
+        finally { setBusy(""); }
+    };
+    const submitReauth = async () => {
+        if (busy || !reauth) return;
+        const body = { identity_id: reauth.identityId };
+        if (reauthPw) body.current_password = reauthPw;
+        if (reauthCode.trim()) body.code = reauthCode.trim();
+        if (reauthMfa.trim()) body.mfa_code = reauthMfa.trim();
+        if (!body.current_password && !body.code && !body.mfa_code) {
+            setReauthNotice(tr("يلزم تأكيد هويتك قبل هذا التغيير.")); return;
+        }
+        setBusy("reauth"); setReauthNotice("");
+        try {
+            await api.post("/auth/me/unlink-identity", body);
+            setReauth(null); setReauthPw(""); setReauthCode(""); setReauthMfa("");
+            toast.success(tr("تم فصل طريقة الدخول"));
+            await load();
+        } catch (e) {
+            const gate = reauthOf(e);
+            if (gate && gate.methods.length) {
+                setReauth((prev) => prev ? { ...prev, ...gate } : prev);
+            }
+            setReauthNotice(errText(e, tr("تعذر فصل طريقة الدخول")));
+        }
         finally { setBusy(""); }
     };
     return (
@@ -417,6 +492,53 @@ export function IdentitiesPanel() {
                     );
                 })}
             </div>
+            {reauth && (
+                <div className="space-y-2 mt-3 rounded-2xl border border-[var(--border)] p-3"
+                    data-testid="unlink-reauth-panel" role="group"
+                    aria-label={tr("يلزم تأكيد هويتك قبل هذا التغيير.")}>
+                    <p className={muted}>{tr("يلزم تأكيد هويتك قبل هذا التغيير.")}</p>
+                    {reauth.methods.includes("current_password") && (
+                        <input aria-label={tr("كلمة المرور الحالية")} data-testid="unlink-reauth-password"
+                            type="password" autoComplete="current-password" value={reauthPw}
+                            maxLength={PASSWORD_MAX}
+                            onChange={(e) => setReauthPw(e.target.value.slice(0, PASSWORD_MAX))}
+                            placeholder={tr("كلمة المرور الحالية")} className={field} />
+                    )}
+                    {reauth.methods.includes("otp_code") && (
+                        <>
+                            <input aria-label={tr("رمز التأكيد")} data-testid="unlink-reauth-code"
+                                type="text" inputMode="numeric" autoComplete="one-time-code"
+                                value={reauthCode} maxLength={12}
+                                onChange={(e) => setReauthCode(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                                placeholder={tr("رمز التأكيد")} className={field} />
+                            <button type="button" data-testid="unlink-reauth-send-code"
+                                disabled={!!busy} onClick={sendReauthCode} className={`${ghost} hover:bg-[var(--surface-elevated)]`}>
+                                {tr("إرسال رمز إعادة التأكيد")}
+                                {reauth.destinationMasked ? ` (${reauth.destinationMasked})` : ""}
+                            </button>
+                        </>
+                    )}
+                    {reauth.methods.includes("mfa_code") && (
+                        <input aria-label={tr("رمز التحقق بخطوتين")} data-testid="unlink-reauth-mfa"
+                            type="text" autoComplete="one-time-code" value={reauthMfa}
+                            maxLength={32}
+                            onChange={(e) => setReauthMfa(e.target.value.slice(0, 32))}
+                            placeholder={tr("رمز التحقق بخطوتين")} className={field} />
+                    )}
+                    <div className="flex gap-2">
+                        <button type="button" data-testid="unlink-reauth-submit"
+                            disabled={!!busy} onClick={submitReauth} className={`${btn} hover:bg-[var(--primary-hover)]`}>
+                            {busy === "reauth" ? tr("جاري التحميل...") : tr("تأكيد")}
+                        </button>
+                        <button type="button" data-testid="unlink-reauth-cancel"
+                            disabled={!!busy} className={`${ghost} hover:bg-[var(--surface-elevated)]`}
+                            onClick={() => { setReauth(null); setReauthPw(""); setReauthCode(""); setReauthMfa(""); setReauthNotice(""); }}>
+                            {tr("إلغاء")}
+                        </button>
+                    </div>
+                    <Notice text={reauthNotice} testid="unlink-reauth-notice" />
+                </div>
+            )}
             <p className={`${muted} mt-3`}>
                 {tr("لربط بريد جديد استخدم قسم البريد أعلاه. ربط تيليجرام يتم من شاشة الدخول بنفس الحساب.")}
             </p>
