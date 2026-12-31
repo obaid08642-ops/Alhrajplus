@@ -18,11 +18,11 @@ describe("design consistency 2026-12-31", () => {
         const md = renderToString(<Button>نشر</Button>);
         expect(md).toContain("shaary-btn");
         expect(md).toContain('data-variant="primary"');
-        expect(md).toContain("min-height:48px");
+        expect(md).toContain("min-height:52px");
         expect(renderToString(<Button size="sm">x</Button>))
-            .toContain("min-height:44px");
+            .toContain("min-height:48px");
         expect(renderToString(<Button size="lg">x</Button>))
-            .toContain("min-height:52px");
+            .toContain("min-height:56px");
         const loading = renderToString(<Button loading>نشر</Button>);
         expect(loading).toContain("shaary-spinner");
         expect(loading).toContain('aria-busy="true"');

@@ -18,9 +18,8 @@ describe("forms restructure 2026-12-31", () => {
     });
 
     test("choosing category/subcategory/intent auto-advances", () => {
-        expect(post).toContain('advanceToTestId(classificationComplete');
+        expect(post).toContain("if (classificationComplete) setWizardStep(2)");
         expect(post).toContain('"intent-panel" : "subcategory-panel"');
-        expect(post).toContain('advanceToTestId("post-section-details")');
     });
 
     test("one clickable error summary, no duplicated classification error", () => {

@@ -3,7 +3,7 @@
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
   "routes": 630,
-  "tables": 178,
+  "tables": 180,
   "orphans": 0
  },
  "routes": [
@@ -7656,6 +7656,20 @@
    "owner": "notifications-support",
    "retention": "content",
    "created_in": "0019_phase5_trust.sql"
+  },
+  {
+   "table": "taxonomy_option_sets",
+   "item": "U-009",
+   "owner": "reference-config",
+   "retention": "reference",
+   "created_in": "0080_taxonomy_options.sql"
+  },
+  {
+   "table": "taxonomy_options",
+   "item": "U-009",
+   "owner": "reference-config",
+   "retention": "reference",
+   "created_in": "0080_taxonomy_options.sql"
   },
   {
    "table": "telegram_login_nonces",

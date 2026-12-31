@@ -50,7 +50,7 @@ describe("accent text contrast", () => {
 describe("touch floor covers links and checkbox labels", () => {
   const css = read("index.css");
   test("coarse-pointer block floors a[href] and checkbox/radio labels", () => {
-    expect(css).toContain(":where(a[href]) { min-height: 44px; }");
+    expect(css).toContain("a[href] { min-height: 48px; }");
     expect(css).toContain('label:has(> input[type="checkbox"])');
     expect(css).toContain('label:has(> input[type="radio"])');
   });

@@ -47,7 +47,7 @@ describe("shaary identity batch 1", () => {
         const html = renderToString(<Button>نشر</Button>);
         expect(html).toContain("var(--primary)");
         expect(html).toContain("var(--on-primary)");
-        expect(html).toContain("min-height:48px");
+        expect(html).toContain("min-height:52px");
     });
 
     test("notify badge uses coral with black text token", () => {
