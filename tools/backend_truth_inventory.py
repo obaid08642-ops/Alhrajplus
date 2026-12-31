@@ -45,12 +45,16 @@ def classify_tool(rel: str) -> str:
         return "manual-destructive (clean tree + diff review, never CI)"
     if rel in GUARDS:
         return "guard (S24 gate set / ready CI)"
+    # Live/staging probes first: scripts/test_live_*.py are network
+    # probes against a named base, not unit tests, despite the
+    # test_ prefix (which also makes pytest discovery dangerous;
+    # they now refuse to run without an explicit base argument).
+    if "smoke" in name or "staging" in name or "live" in name:
+        return "staging/live probe (manual, owner environment)"
     if name.startswith("test_"):
         return "guard unit test"
     if name.startswith("check_") or name.startswith("audit_"):
         return "check (manual/CI-ready, not in S24 gate set)"
-    if "smoke" in name or "staging" in name or "live" in name:
-        return "staging/live probe (manual, owner environment)"
     if name.startswith(("load_", "bench_")):
         return "load tool (staging only, never production)"
     return "manual utility (documented here, no CI)"
@@ -71,13 +75,13 @@ def render() -> str:
         for base in ("tools", "scripts")
         for p in (ROOT / base).glob("*.py"))
     docs_md = [p for p in ROOT.rglob("*.md")
-               if "node_modules" not in p.parts
-               and "backend-truth" not in p.parts]
+               if "node_modules" not in p.parts]
     claim_dirs = {}
     for d in ("docs", "audit_artifacts", "test_reports"):
-        claim_dirs[d] = len([p for p in (ROOT / d).rglob("*")
-                             if "backend-truth" not in p.parts]) if (ROOT / d).exists() else 0
+        claim_dirs[d] = len(list((ROOT / d).rglob("*.md"))) \
+            if (ROOT / d).exists() else 0
     root_md = len(list(ROOT.glob("*.md")))
+    other_md = len(docs_md) - root_md - sum(claim_dirs.values())
 
     def md5(rel: str) -> str:
         f = ROOT / rel
@@ -136,7 +140,8 @@ def render() -> str:
         f"- ملفات Markdown في الريبو: {len(docs_md)} "
         f"(docs/={claim_dirs['docs']} ملفًا، جذر={root_md}، "
         f"audit_artifacts/={claim_dirs['audit_artifacts']}، "
-        f"test_reports/={claim_dirs['test_reports']}).",
+        f"test_reports/={claim_dirs['test_reports']}، "
+        f"أخرى={other_md}).",
         "- القاعدة الحاكمة من S24: **لا وثيقة ادعاء إغلاق/جاهزية قديمة "
         "دليلٌ حالي**. الدليل الحالي الوحيد: بوابات مشغّلة بأرقام على "
         "commit بعينه + فهرس U-101 + حارس توصيل U-065 + سجل البنود عند "

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
+# DEPRECATED one-off codemod (Emergent era): the i18n guard
+# (tools/check_i18n_guard.py) now prevents new untranslated literals,
+# so this should not be needed. Manual-destructive: clean tree +
+# diff review only, never CI. Requires --i-understand-destructive.
 """Idempotent: ensures `tr` is imported from @/contexts/I18nContext in every JS file that calls tr(...)."""
 import os, re
 
-SRC_DIR = "/app/frontend/src"
+SRC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "src")
 EXCLUDE = {"I18nContext.js", "auto_translations.json"}
 
 CALLS_TR = re.compile(r"\btr\s*\(")
@@ -56,6 +60,13 @@ def main():
                 print(f"  ERROR {path}: {e}")
     print(f"Total: {n}")
 
+
+
+import sys as _sys
+if __name__ == "__main__" and "--i-understand-destructive" not in _sys.argv:
+    print("deprecated destructive codemod; re-run with "
+          "--i-understand-destructive on a clean tree")
+    raise SystemExit(2)
 
 if __name__ == "__main__":
     main()

@@ -66,7 +66,11 @@
         "مارکیٹ",
         "گاڑیاں",
         "جائیداد"
-      ]
+      ],
+      "subtitle": "قریب براہ راست خریدیں بیچیں",
+      "promotional_text": "مفت اشتہار لگائیں، ہر 24 گھنٹے تجدید کریں، اور اپنے شہر کے خریداروں و فروخت کنندگان سے براہ راست رابطہ کریں۔",
+      "title": "شاری: خریدیں اور بیچیں",
+      "ios_keywords": "کلاسیفائیڈ,خرید,فروخت,گاڑیاں,جائیداد,فون,فرنیچر,ملازمتیں,استعمال شدہ"
     },
     "hi": {
       "name": "शारी",
@@ -79,7 +83,11 @@
         "मार्केटप्लेस",
         "कार",
         "रियल एस्टेट"
-      ]
+      ],
+      "subtitle": "आस-पास सीधे खरीदें-बेचें",
+      "promotional_text": "मुफ़्त विज्ञापन लगाएँ, हर 24 घंटे नवीनीकृत करें, और अपने शहर के खरीदारों-विक्रेताओं से सीधे जुड़ें।",
+      "title": "शारी: खरीदें और बेचें",
+      "ios_keywords": "क्लासीफाइड,खरीदें,बेचें,कार,रियल एस्टेट,फोन,फर्नीचर,नौकरियाँ,पुराना"
     },
     "bn": {
       "name": "শারি",
@@ -92,7 +100,11 @@
         "বাজার",
         "গাড়ি",
         "রিয়েল এস্টেট"
-      ]
+      ],
+      "subtitle": "কাছে সরাসরি কেনাবেচা",
+      "promotional_text": "বিনামূল্যে বিজ্ঞাপন দিন, প্রতি ২৪ ঘণ্টায় নবায়ন করুন, এবং আপনার শহরের ক্রেতা-বিক্রেতাদের সঙ্গে সরাসরি যোগাযোগ করুন।",
+      "title": "শারি: কিনুন ও বিক্রি করুন",
+      "ios_keywords": "শ্রেণিবদ্ধ,কেনা,বিক্রি,গাড়ি,রিয়েল এস্টেট,ফোন,আসবাব,চাকরি,ব্যবহৃত"
     },
     "fr": {
       "name": "Shaary",
@@ -105,13 +117,17 @@
         "marché",
         "voitures",
         "immobilier"
-      ]
+      ],
+      "subtitle": "Achetez et vendez près de vous",
+      "promotional_text": "Publiez gratuitement, renouvelez toutes les 24 heures et traitez directement avec acheteurs et vendeurs de votre ville.",
+      "title": "Shaary : achetez et vendez",
+      "ios_keywords": "petites annonces,acheter,vendre,voitures,immobilier,téléphones,meubles,emplois,occasion"
     }
   },
   "release_requirements": {
-    "store_urls": "Les liens officiels App Store, Google Play et AppGallery restent vides tant que leurs identifiants réels ne sont pas provisionnés.",
-    "screenshots": "Chaque locale doit utiliser des captures réelles de la même fonctionnalité, sans promesse de classement, de disponibilité ou de prix non affichée dans l'application.",
-    "privacy": "Les déclarations de confidentialité et de collecte doivent être revues à chaque version avant soumission."
+    "store_urls": "تبقى روابط App Store وGoogle Play وAppGallery فارغة حتى تُنشأ القوائم الحقيقية بمعرّفاتها الفعلية.",
+    "screenshots": "لكل لغة لقطات حقيقية من نفس الميزة، دون وعود ترتيب أو توفر أو أسعار لا تظهر في التطبيق.",
+    "privacy": "تُراجع إعلانات الخصوصية وجمع البيانات في كل إصدار قبل التقديم وتطابق Privacy Manifest."
   },
   "store_limits": {
     "apple_name": 30,

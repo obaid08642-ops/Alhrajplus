@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
+# DEPRECATED one-off codemod (Emergent era): the i18n guard
+# (tools/check_i18n_guard.py) now prevents new untranslated literals,
+# so this should not be needed. Manual-destructive: clean tree +
+# diff review only, never CI. Requires --i-understand-destructive.
+# Also requires the unpinned emergentintegrations package (not in
+# any requirements file); treat as archival until re-pointed.
 """
 Translates extracted Arabic strings to en/ur/hi/bn/fr using Emergent LLM (Gemini).
 Resumable: saves progress to JSON after each batch.
 """
 import os, json, asyncio, sys, time
-from emergentintegrations.llm.chat import LlmChat, UserMessage
+# emergentintegrations is imported lazily in translate_batch_for_lang:
+# it is unpinned/absent here, and the deprecation guard below must
+# be reachable without it.
 
 EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY") or ""
-INPUT = "/app/scripts/arabic_strings.json"
-OUTPUT = "/app/frontend/src/auto_translations.json"
+INPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "arabic_strings.json")
+OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "src", "auto_translations.json")
 BATCH = 25  # strings per LLM call
 LANGS = {"en": "English", "ur": "Urdu (اردو)", "hi": "Hindi", "bn": "Bengali", "fr": "French"}
 
@@ -27,6 +35,7 @@ def save(data):
 
 async def translate_batch_for_lang(strings, lang_code, lang_name):
     """Returns dict {arabic: translated} for the batch."""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
     chat = LlmChat(
         api_key=EMERGENT_KEY,
         session_id=f"i18n-{lang_code}-{int(time.time())}",
@@ -104,6 +113,13 @@ async def main():
                 counts[l] += 1
     print("Coverage:", counts, f"/ {len(strings)}")
 
+
+
+import sys as _sys
+if __name__ == "__main__" and "--i-understand-destructive" not in _sys.argv:
+    print("deprecated destructive codemod; re-run with "
+          "--i-understand-destructive on a clean tree")
+    raise SystemExit(2)
 
 if __name__ == "__main__":
     asyncio.run(main())

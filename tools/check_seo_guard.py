@@ -996,6 +996,7 @@ def check_s5(tree: Tree) -> list[Result]:
     aso = tree.read("docs/SEO-S5-ASO-AR.md")
     app_js = tree.read("frontend/src/App.js")
     mobile = tree.read("mobile/App.js")
+    deep_link = tree.read("mobile/src/deepLink.js")
     results = []
     results.append(Result(
         "s5-association-env-only",
@@ -1008,9 +1009,15 @@ def check_s5(tree: Tree) -> list[Result]:
     results.append(Result(
         "s5-deep-link-map",
         all(t in s5 for t in ("/listing/:id", "/category/:categoryKey",
-                              "/city/:slug", "CityCategory",
-                              "CitySearch"))
-        and "CityCategory" in mobile and "CitySearch" in mobile
+                              "/city/:slug/:categoryKey", "/city/:slug"))
+        and '"app_screen": "CategoryListings"' in s5
+        and '"app_screen": "Search"' in s5
+        and '"CityCategory"' not in s5 and '"CitySearch"' not in s5
+        and 'screen: "Search", params: { slug: a' in deep_link
+        and 'screen: "CategoryListings", params: { slug: a, categoryKey: b'
+        in deep_link
+        and 'Search: "search"' in mobile
+        and 'CategoryListings: "category/:categoryKey"' in mobile
         and '"/seo/deep-links"' in server,
         "web<->app route map covers listing/category/city"))
     results.append(Result(

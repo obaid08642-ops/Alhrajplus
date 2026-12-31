@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
+# DEPRECATED one-off codemod (Emergent era): the i18n guard
+# (tools/check_i18n_guard.py) now prevents new untranslated literals,
+# so this should not be needed. Manual-destructive: clean tree +
+# diff review only, never CI. Requires --i-understand-destructive.
 """
 Extracts all hardcoded Arabic literal strings from JSX files in frontend/src.
-Outputs unique strings to /app/scripts/arabic_strings.json
+Outputs unique strings to scripts/arabic_strings.json
 """
 import os, re, json, sys
 
-SRC_DIR = "/app/frontend/src"
-OUT = "/app/scripts/arabic_strings.json"
+SRC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "src")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "arabic_strings.json")
 
 # Match Arabic chars (unicode block 0600-06FF + 0750-077F)
 ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F]")
@@ -84,6 +88,13 @@ def main():
     print(f"Unique Arabic strings: {len(cleaned)}")
     print(f"Saved to {OUT}")
 
+
+
+import sys as _sys
+if __name__ == "__main__" and "--i-understand-destructive" not in _sys.argv:
+    print("deprecated destructive codemod; re-run with "
+          "--i-understand-destructive on a clean tree")
+    raise SystemExit(2)
 
 if __name__ == "__main__":
     main()

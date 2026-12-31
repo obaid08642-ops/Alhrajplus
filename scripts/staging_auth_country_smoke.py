@@ -7,7 +7,11 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
-BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "https://api.shaary.net"
+# Explicit base required: no production default for a staging probe.
+if len(sys.argv) < 2:
+    print(f"usage: python3 {sys.argv[0]} https://<staging-host>")
+    raise SystemExit(2)
+BASE = sys.argv[1].rstrip("/")
 EMAIL = os.environ.get("STAGING_EMAIL", "")
 PASSWORD = os.environ.get("STAGING_PASSWORD", "")
 

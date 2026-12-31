@@ -4,7 +4,7 @@ Required environment variables:
   PHASE3_TEST_EMAIL
   PHASE3_TEST_PASSWORD
 Optional:
-  PHASE3_BASE_URL (default: Render staging API)
+  PHASE3_BASE_URL (required; no production default)
 
 The script performs only reads plus requests expected to fail *before* any data
 mutation: cross-country listing creation, wrong-country city/currency, and
@@ -18,7 +18,10 @@ from typing import Any
 
 import requests
 
-BASE = os.environ.get("PHASE3_BASE_URL", "https://api.shaary.net/api").rstrip("/")
+BASE = os.environ.get("PHASE3_BASE_URL", "").rstrip("/")
+if not BASE:
+    print("PHASE3_BASE_URL is required (no production default)")
+    raise SystemExit(2)
 EMAIL = os.environ.get("PHASE3_TEST_EMAIL", "")
 PASSWORD = os.environ.get("PHASE3_TEST_PASSWORD", "")
 TIMEOUT = 35
