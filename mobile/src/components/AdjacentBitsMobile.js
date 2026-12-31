@@ -145,10 +145,10 @@ export function ModeBadgeMobile(props) { const { palette } = useThemeMode(); con
         <View style={s.badge} accessibilityRole="text"
             accessibilityLabel={label}>
             {mode === "barter"
-                ? <Repeat size={11} color={safeGet(colors, "primaryFg")} />
+                ? <Repeat size={16} color={safeGet(colors, "primaryFg")} />
                 : mode === "rental"
-                    ? <CalendarDays size={11} color={safeGet(colors, "primaryFg")} />
-                    : <Lock size={11} color={safeGet(colors, "primaryFg")} />}
+                    ? <CalendarDays size={16} color={safeGet(colors, "primaryFg")} />
+                    : <Lock size={16} color={safeGet(colors, "primaryFg")} />}
             <Text style={s.badgeText} accessibilityRole="text"
                 accessibilityLabel={label}>{label}</Text>
         </View>
@@ -217,7 +217,7 @@ export function AdjacentDetailBlocksMobile(props) { const { palette } = useTheme
                 <View style={s.card} accessibilityRole="text"
                     accessibilityLabel={vacTitle}>
                     <View style={s.titleRow}>
-                        <Palmtree size={16} color={safeGet(colors, "primary")} />
+                        <Palmtree size={18} color={safeGet(colors, "primary")} />
                         <Text style={s.title} accessibilityRole="header"
                             accessibilityLabel={vacTitle}>{vacTitle}</Text>
                     </View>
@@ -229,7 +229,7 @@ export function AdjacentDetailBlocksMobile(props) { const { palette } = useTheme
                 <View style={s.card} accessibilityRole="text"
                     accessibilityLabel={reservedTitle}>
                     <View style={s.titleRow}>
-                        <Lock size={16} color={safeGet(colors, "primary")} />
+                        <Lock size={18} color={safeGet(colors, "primary")} />
                         <Text style={s.title} accessibilityRole="header"
                             accessibilityLabel={reservedTitle}>
                             {reservedTitle}</Text>
@@ -243,7 +243,7 @@ export function AdjacentDetailBlocksMobile(props) { const { palette } = useTheme
                 <View style={s.card} accessibilityRole="text"
                     accessibilityLabel={barterTitle}>
                     <View style={s.titleRow}>
-                        <Repeat size={16} color={safeGet(colors, "primary")} />
+                        <Repeat size={18} color={safeGet(colors, "primary")} />
                         <Text style={s.title} accessibilityRole="header"
                             accessibilityLabel={barterTitle}>
                             {barterTitle}</Text>
@@ -260,7 +260,7 @@ export function AdjacentDetailBlocksMobile(props) { const { palette } = useTheme
                 <View style={s.card} accessibilityRole="text"
                     accessibilityLabel={rentalTitle}>
                     <View style={s.titleRow}>
-                        <CalendarDays size={16} color={safeGet(colors, "primary")} />
+                        <CalendarDays size={18} color={safeGet(colors, "primary")} />
                         <Text style={s.title} accessibilityRole="header"
                             accessibilityLabel={rentalTitle}>
                             {rentalTitle}</Text>
@@ -281,7 +281,7 @@ export function AdjacentDetailBlocksMobile(props) { const { palette } = useTheme
                 <View style={s.card} accessibilityRole="text"
                     accessibilityLabel={confirmedTitle}>
                     <View style={s.titleRow}>
-                        <BadgeCheck size={16} color={safeGet(colors, "primary")} />
+                        <BadgeCheck size={18} color={safeGet(colors, "primary")} />
                         <Text style={s.title} accessibilityRole="header"
                             accessibilityLabel={confirmedTitle}>
                             {confirmedTitle}</Text>
@@ -319,7 +319,7 @@ function ActionModal(props) { const { palette } = useThemeMode(); const s = make
                             accessibilityRole="button"
                             style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
                             accessibilityLabel="إغلاق">
-                            <X size={20} color={safeGet(colors, "text")} />
+                            <X size={22} color={safeGet(colors, "text")} />
                         </TouchableOpacity>
                     </View>
                     <ScrollView>{children}</ScrollView>
@@ -398,7 +398,7 @@ export function ReserveActionMobile(props) { const { palette } = useThemeMode();
             <TouchableOpacity style={s.actionBtn}
                 accessibilityRole="button" accessibilityLabel={buttonText}
                 onPress={openOf}>
-                <Lock size={16} color={safeGet(colors, "primary")} />
+                <Lock size={18} color={safeGet(colors, "primary")} />
                 <Text style={s.actionText} accessibilityRole="text"
                     accessibilityLabel={buttonText}>{buttonText}</Text>
             </TouchableOpacity>
@@ -496,7 +496,7 @@ export function RentalActionMobile(props) { const { palette } = useThemeMode(); 
             <TouchableOpacity style={s.actionBtn}
                 accessibilityRole="button" accessibilityLabel={buttonText}
                 onPress={openOf}>
-                <CalendarDays size={16} color={safeGet(colors, "primary")} />
+                <CalendarDays size={18} color={safeGet(colors, "primary")} />
                 <Text style={s.actionText} accessibilityRole="text"
                     accessibilityLabel={buttonText}>{buttonText}</Text>
             </TouchableOpacity>
@@ -688,7 +688,7 @@ export function BundleActionMobile(props) { const { palette } = useThemeMode(); 
                                 checked: selectedSet.has(row.id) }}
                             onPress={() => toggle(row.id)}
                             style={s.checkRow}>
-                            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{selectedSet.has(row.id) ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
+                            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{selectedSet.has(row.id) ? <SquareCheck size={22} color={palette.primaryText} /> : <Square size={22} color={palette.textMuted} />}</View>
                             <Text style={[s.body, { flex: 1 }]}
                                 accessibilityRole="text"
                                 accessibilityLabel={row.title}>
@@ -795,7 +795,7 @@ export function DealConfirmActionMobile(props) { const { palette } = useThemeMod
             <TouchableOpacity style={s.actionBtn}
                 accessibilityRole="button" accessibilityLabel={buttonText}
                 onPress={openOf}>
-                <BadgeCheck size={16} color={safeGet(colors, "primary")} />
+                <BadgeCheck size={18} color={safeGet(colors, "primary")} />
                 <Text style={s.actionText} accessibilityRole="text"
                     accessibilityLabel={buttonText}>{buttonText}</Text>
             </TouchableOpacity>
@@ -828,7 +828,7 @@ export function DealConfirmActionMobile(props) { const { palette } = useThemeMod
                     accessibilityLabel={consentLabel}
                     accessibilityState={{ checked: cleanConsent }}
                     onPress={toggleConsent}>
-                    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{cleanConsent ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
+                    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{cleanConsent ? <SquareCheck size={22} color={palette.primaryText} /> : <Square size={22} color={palette.textMuted} />}</View>
                     <Text style={[s.body, { flex: 1 }]}
                         accessibilityRole="text"
                         accessibilityLabel={consentLabel}>
@@ -954,7 +954,7 @@ export function AuctionRoomPanelMobile(props) { const { palette } = useThemeMode
         <View style={s.card} accessibilityRole="text"
             accessibilityLabel={titleText}>
             <View style={s.titleRow}>
-                <Radio size={16} color={safeGet(colors, "primary")} />
+                <Radio size={18} color={safeGet(colors, "primary")} />
                 <Text style={[s.title, { flex: 1 }]}
                     accessibilityRole="header"
                     accessibilityLabel={titleText}>
@@ -987,7 +987,7 @@ export function AuctionRoomPanelMobile(props) { const { palette } = useThemeMode
                     accessibilityRole="button" accessibilityLabel={sendLabel}
                     accessibilityState={{ disabled: isBusy, busy: isBusy }}
                     onPress={send}>
-                    <Send size={16} color={safeGet(colors, "primaryFg")} />
+                    <Send size={18} color={safeGet(colors, "primaryFg")} />
                 </TouchableOpacity>
             </View>
             {isOwner && (
@@ -1044,7 +1044,7 @@ export function AuctionRoomPanelMobile(props) { const { palette } = useThemeMode
                                 action: "pin",
                                 pinned_message:
                                     cleanDraft.trim().slice(0, 300) })}>
-                            <Pin size={13} color={safeGet(colors, "primary")} />
+                            <Pin size={16} color={safeGet(colors, "primary")} />
                             <Text style={s.smallBtnText}
                                 accessibilityRole="text"
                                 accessibilityLabel={pinLabel}>
@@ -1274,7 +1274,7 @@ export function AdjacentModeFieldMobile(props) { const { palette } = useThemeMod
                                     1, 60, 30) },
                     };
                 })}>
-                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{videoEnabled ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{videoEnabled ? <SquareCheck size={22} color={palette.primaryText} /> : <Square size={22} color={palette.textMuted} />}</View>
                 <Text style={[s.body, { flex: 1 }]}
                     accessibilityRole="text"
                     accessibilityLabel={videoLabel}>
@@ -1308,17 +1308,17 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "full"),
         paddingHorizontal: 8, paddingVertical: 3,
     },
-    badgeText: { color: safeGet(colors, "primaryFg"), fontSize: 11, fontWeight: "700" },
+    badgeText: { color: safeGet(colors, "primaryFg"), fontSize: 12, fontWeight: "700" },
     card: {
         backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
         borderColor: safeGet(colors, "border"), borderRadius: safeGet(radius, "lg"),
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    title: { fontSize: 15, fontWeight: "700", color: safeGet(colors, "text") },
-    body: { fontSize: 13, color: safeGet(colors, "textMuted"), marginTop: 4 },
+    title: { fontSize: 16, fontWeight: "700", color: safeGet(colors, "text") },
+    body: { fontSize: 14, color: safeGet(colors, "textMuted"), marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "700", color: safeGet(colors, "text"),
+        fontSize: 14, fontWeight: "700", color: safeGet(colors, "text"),
         marginTop: 10, marginBottom: 4,
     },
     input: {
@@ -1330,7 +1330,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         flexDirection: "row", alignItems: "center", justifyContent: "center",
         gap: 6, backgroundColor: safeGet(colors, "surfaceElevated"),
         borderRadius: safeGet(radius, "md"), paddingVertical: 12, marginTop: 8,
-        minHeight: 44,
+        minHeight: 48,
     },
     actionText: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
     overlay: {
@@ -1347,7 +1347,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         minHeight: 48,
     },
     primaryBtnText: {
-        color: safeGet(colors, "primaryFg"), fontSize: 15, fontWeight: "700",
+        color: safeGet(colors, "primaryFg"), fontSize: 16, fontWeight: "700",
     },
     checkRow: {
         flexDirection: "row", alignItems: "center", gap: 8,
@@ -1358,22 +1358,22 @@ const makeStyles_s = (palette) => StyleSheet.create({
     chip: {
         borderWidth: 1, borderColor: safeGet(colors, "border"),
         borderRadius: safeGet(radius, "full"), paddingHorizontal: 12,
-        paddingVertical: 8, minHeight: 44, justifyContent: "center",
+        paddingVertical: 8, minHeight: 48, justifyContent: "center",
     },
     chipActive: { backgroundColor: safeGet(colors, "primary"), borderColor: safeGet(colors, "primary") },
-    chipText: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
+    chipText: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
     chipTextActive: { color: safeGet(colors, "primaryFg") },
     sendRow: { flexDirection: "row", gap: 8, marginTop: 10 },
     sendBtn: {
         backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "md"),
-        paddingHorizontal: 14, justifyContent: "center", minHeight: 44,
+        paddingHorizontal: 14, justifyContent: "center", minHeight: 48,
     },
     ownerRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
     smallBtn: {
         flexDirection: "row", alignItems: "center", gap: 4,
         borderWidth: 1, borderColor: safeGet(colors, "border"),
         borderRadius: safeGet(radius, "full"), paddingHorizontal: 12,
-        paddingVertical: 8, minHeight: 44,
+        paddingVertical: 8, minHeight: 48,
     },
     smallBtnText: { fontSize: 12, fontWeight: "700", color: safeGet(colors, "text") },
 });

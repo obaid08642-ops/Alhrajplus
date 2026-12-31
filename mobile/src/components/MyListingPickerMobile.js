@@ -161,7 +161,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     label: { fontSize: 12, fontWeight: "700", color: colorOf("textMuted", palette.textMuted), marginBottom: 6 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 },
     chip: {
-        minHeight: 44, justifyContent: "center", paddingHorizontal: 12,
+        minHeight: 48, justifyContent: "center", paddingHorizontal: 12,
         borderRadius: pillRadius, borderWidth: 1,
         borderColor: colorOf("border", palette.border), backgroundColor: colorOf("surfaceElevated", colorOf("surface", palette.surface)),
         maxWidth: "100%",

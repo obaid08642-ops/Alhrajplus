@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   },
   text: {
     color: colors.onMedia, backgroundColor: colors.mediaOverlay,
-    fontSize: 15, lineHeight: 21, textAlign: "center",
+    fontSize: 16, lineHeight: 21, textAlign: "center",
     paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6,
     overflow: "hidden",
   },

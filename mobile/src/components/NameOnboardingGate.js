@@ -46,7 +46,7 @@ export default function NameOnboardingGate() { const { palette } = useThemeMode(
       <View style={{ flex: 1, justifyContent: "center", padding: 20, backgroundColor: colors.mediaOverlay }}>
         <View testID="name-onboarding-gate" style={{ backgroundColor: colors.bg, borderRadius: 24, padding: 20, gap: 10 }}>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: "900" }}>{t("ما اسمك؟")}</Text>
-          <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19 }}>
+          <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 19 }}>
             {t("سيظهر اسمك للبائعين والمشترين في المحادثات والمكالمات وإعلاناتك، وبدونه لن يعرف الطرف الآخر من يراسله.")}
           </Text>
           <Text style={{ color: colors.text, fontSize: 12, fontWeight: "700" }}>{t("الاسم الكامل")}</Text>
@@ -60,9 +60,9 @@ export default function NameOnboardingGate() { const { palette } = useThemeMode(
             accessibilityLabel={t("الاسم الكامل")}
             autoFocus returnKeyType="done" onSubmitEditing={save}
             onChangeText={(v) => { setValue(v); if (error) setError(""); }}
-            style={{ borderWidth: 1, borderColor: colors.textMuted, borderRadius: 12, paddingHorizontal: 12, minHeight: 52, color: colors.text, fontSize: 15 }}
+            style={{ borderWidth: 1, borderColor: colors.textMuted, borderRadius: 12, paddingHorizontal: 12, minHeight: 52, color: colors.text, fontSize: 16 }}
           />
-          {!!error && <Text testID="name-gate-error" accessibilityRole="alert" style={{ color: colors.danger, fontSize: 13 }}>{error}</Text>}
+          {!!error && <Text testID="name-gate-error" accessibilityRole="alert" style={{ color: colors.danger, fontSize: 14 }}>{error}</Text>}
           <TouchableOpacity testID="name-gate-save" onPress={save} disabled={busy} accessibilityRole="button"
             accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy, busy }}
             style={{ backgroundColor: palette.primary, borderRadius: 12, minHeight: 52, alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : 1 }}>

@@ -79,7 +79,7 @@ export default function NotificationBell({ tintLight = false }) { const { palett
             hitSlop={6}
             activeOpacity={0.8}
         >
-            <Bell size={20} color={light ? palette.surface : palette.text} />
+            <Bell size={22} color={light ? palette.surface : palette.text} />
             {count > 0 && (
                 <View style={styles.badge} testID="notification-bell-badge">
                     <Text style={styles.badgeText}>{count > 99 ? "99+" : count}</Text>
@@ -106,5 +106,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         alignItems: "center", justifyContent: "center",
         borderWidth: 2, borderColor: palette.bg,
     },
-    badgeText: { color: palette.onMedia, fontSize: 11, fontWeight: "700" },
+    badgeText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
 });

@@ -169,7 +169,7 @@ function FlagWarnings(props) { const { palette } = useThemeMode(); const s = mak
         return (
             <View testID="decision-flags-compact" style={s.flagCompactRow}
                 accessible accessibilityRole="text" accessibilityLabel={text}>
-                <AlertTriangle size={11} color={palette.warning} />
+                <AlertTriangle size={16} color={palette.warning} />
                 <Text style={s.flagCompactText} numberOfLines={2}>{text}</Text>
             </View>
         );
@@ -181,7 +181,7 @@ function FlagWarnings(props) { const { palette } = useThemeMode(); const s = mak
                 return (
                     <View key={key} style={s.flagRow} accessible
                         accessibilityRole="text" accessibilityLabel={text}>
-                        <AlertTriangle size={14} color={palette.warning} />
+                        <AlertTriangle size={16} color={palette.warning} />
                         <Text style={s.flagText}>{text}</Text>
                     </View>
                 );
@@ -225,7 +225,7 @@ export function DecisionNumbersLineMobile(props) { const { palette } = useThemeM
         <View testID="decision-numbers-line">
             <View style={s.lineRow} accessible accessibilityRole="text"
                 accessibilityLabel={lineText.slice(0, 500)}>
-                <Calculator size={11} color={palette.primaryHover} />
+                <Calculator size={16} color={palette.primaryHover} />
                 <Text style={s.lineText} numberOfLines={1}>{lineText}</Text>
             </View>
             <FlagWarnings numbers={numbers} compact />
@@ -255,7 +255,7 @@ export default function DecisionNumbersMobile(props) { const { palette } = useTh
     return (
         <View testID="decision-numbers" style={s.block}>
             <View style={s.titleRow}>
-                <Calculator size={16} color={palette.primaryHover} />
+                <Calculator size={18} color={palette.primaryHover} />
                 <Text style={s.title} accessible accessibilityRole="text"
                     accessibilityLabel={title}>{title}</Text>
             </View>
@@ -301,10 +301,10 @@ const makeStyles_s = (palette) => StyleSheet.create({
         paddingHorizontal: 10, paddingVertical: 8,
     },
     cellEmphasis: { backgroundColor: palette.primaryTintBg, borderColor: palette.primaryTintBg },
-    cellLabel: { fontSize: 11, color: palette.textMuted, marginBottom: 2 },
+    cellLabel: { fontSize: 12, color: palette.textMuted, marginBottom: 2 },
     cellValue: { fontSize: 14, fontWeight: "700", color: palette.text },
-    cellValueEmphasis: { fontSize: 17, color: palette.primaryHover },
-    cellUnit: { fontSize: 11, fontWeight: "700", color: palette.textMuted },
+    cellValueEmphasis: { fontSize: 18, color: palette.primaryHover },
+    cellUnit: { fontSize: 12, fontWeight: "700", color: palette.textMuted },
     flagBox: {
         marginTop: 10, borderRadius: 14, borderWidth: 1,
         borderColor: palette.warningBg, backgroundColor: palette.warningBg,
@@ -312,9 +312,9 @@ const makeStyles_s = (palette) => StyleSheet.create({
     },
     flagRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
     flagText: { flex: 1, fontSize: 12, color: palette.text, lineHeight: 17 },
-    disclaimer: { marginTop: 10, fontSize: 11, color: palette.textMuted, lineHeight: 16 },
+    disclaimer: { marginTop: 10, fontSize: 12, color: palette.textMuted, lineHeight: 16 },
     lineRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-    lineText: { flex: 1, fontSize: 11, fontWeight: "700", color: palette.primaryHover },
+    lineText: { flex: 1, fontSize: 12, fontWeight: "700", color: palette.primaryHover },
     flagCompactRow: { flexDirection: "row", alignItems: "flex-start", gap: 4, marginTop: 2 },
-    flagCompactText: { flex: 1, fontSize: 11, fontWeight: "700", color: palette.warning, lineHeight: 12 },
+    flagCompactText: { flex: 1, fontSize: 12, fontWeight: "700", color: palette.warning, lineHeight: 12 },
 });

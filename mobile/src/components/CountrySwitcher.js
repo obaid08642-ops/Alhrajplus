@@ -132,9 +132,9 @@ export default function CountrySwitcher(props = {}) { const { palette } = useThe
                 testID="country-switcher-btn" activeOpacity={0.85}>
                 {cur?.flag ? <Text style={[styles.flag, light && {
         color: palette.onMedia
-      }]}>{cur.flag}</Text> : <Globe2 size={18} color={light ? palette.surface : palette.text} />}
+      }]}>{cur.flag}</Text> : <Globe2 size={20} color={light ? palette.surface : palette.text} />}
                 {cur?.code ? <Text style={[styles.code, light && { color: palette.onMedia }]}>{cur.code}</Text> : null}
-                <ChevronDown size={14} color={light ? palette.onMedia : palette.textMuted} />
+                <ChevronDown size={16} color={light ? palette.onMedia : palette.textMuted} />
             </TouchableOpacity>
 
             <OptionSheet open={open} onClose={closeSheet}
@@ -162,7 +162,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: palette.border,
     borderRadius: 999,
     paddingHorizontal: 12,
-    minHeight: 44
+    minHeight: 48
   },
   btnLight: {
     backgroundColor: palette.onMediaSoft,

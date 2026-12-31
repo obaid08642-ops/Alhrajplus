@@ -95,7 +95,7 @@ export default function NativeVoiceCallWeb(props = {}) { const { palette } = use
 
 const makeStyles_styles = (palette) => StyleSheet.create({
   page: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: palette.brandBlack },
-  title: { color: palette.onMedia, fontSize: 24, fontWeight: "800", textAlign: "center" },
+  title: { color: palette.onMedia, fontSize: 26, fontWeight: "800", textAlign: "center" },
   text: { color: palette.border, marginTop: 12, textAlign: "center" },
   button: { marginTop: 28, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 16, backgroundColor: palette.notify },
   buttonText: { color: palette.onMedia, fontWeight: "700" },

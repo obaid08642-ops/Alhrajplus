@@ -481,7 +481,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
           if (!ok) throw new Error("auction_report_failed");
         }} />
       <View style={styles.headRow}>
-        <Gavel size={18} color={field(safeColors, "accent")} />
+        <Gavel size={20} color={field(safeColors, "accent")} />
         <Text style={styles.title}>{t("المزاد")}</Text>
       </View>
       <View style={styles.topBox}>
@@ -502,7 +502,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
         </View>
         <View style={{ alignItems: "flex-end", gap: 4 }}>
           <View style={styles.countRow}>
-            <Users size={14} color={field(safeColors, "textMuted")} />
+            <Users size={16} color={field(safeColors, "textMuted")} />
             <View testID="auction-bid-count" accessible
                   accessibilityLabel={`${bidCount} ${t("مزايدة")}`}
                   style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -518,8 +518,8 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
       {view.hasReserve && !ended && (
         <View style={styles.reserveRow} testID="auction-reserve">
           {view.reserveMet
-            ? <ShieldCheck size={15} color={palette.success} />
-            : <ShieldAlert size={15} color={palette.warning} />}
+            ? <ShieldCheck size={18} color={palette.success} />
+            : <ShieldAlert size={18} color={palette.warning} />}
           <Text style={[styles.reserveText, { color: view.reserveMet ? palette.success : palette.warning }]}>
             {view.reserveMet ? t("تم بلوغ السعر الاحتياطي") : t("لم يُبلغ السعر الاحتياطي بعد")}
           </Text>
@@ -590,7 +590,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
               style={[styles.bidBtn, (busy || !amount) && { opacity: 0.5 }]}
               testID="auction-bid-submit"
             >
-              <Gavel size={15} color={palette.onMedia} />
+              <Gavel size={18} color={palette.onMedia} />
               <Text style={styles.bidBtnText}>{busy ? t("جاري الإيداع...") : t("زايد الآن")}</Text>
             </TouchableOpacity>
           </View>
@@ -603,7 +603,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
               style={[styles.buyNowBtn, busy && { opacity: 0.5 }]}
               testID="auction-buy-now"
             >
-              <Zap size={15} color={palette.onMedia} />
+              <Zap size={18} color={palette.onMedia} />
               <Text style={styles.bidBtnText}>{t("اشتر الآن")} — {fmt(buyNow)} {t(currency)}</Text>
             </TouchableOpacity>
           )}
@@ -626,9 +626,9 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
             <View key={b.key} style={[styles.bidHistoryRow, i === 0 && styles.bidHistoryTop]}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                 <Text style={styles.bidName}>{b.name || t("مستخدم")}</Text>
-                {b.verified && <BadgeCheck size={14} color={field(safeColors, "primary")} />}
+                {b.verified && <BadgeCheck size={16} color={field(safeColors, "primary")} />}
                 {i === 0 && <Text style={{ color: field(safeColors, "primary"), fontWeight: "800" }}>{t("(الأعلى)")}</Text>}
-                {b.kind === "buy_now" && <><Zap size={14} color={field(safeColors, "accent")} /><Text style={{ color: field(safeColors, "accent"), fontWeight: "800" }}>{t("شراء فوري")}</Text></>}
+                {b.kind === "buy_now" && <><Zap size={16} color={field(safeColors, "accent")} /><Text style={{ color: field(safeColors, "accent"), fontWeight: "800" }}>{t("شراء فوري")}</Text></>}
               </View>
               <Text style={styles.bidAmount}>{fmt(b.amount)} {t(currency)}</Text>
             </View>
@@ -658,7 +658,7 @@ function AuctionCountdown(props) { const { palette } = useThemeMode(); const sty
   const secs = totalSeconds % 60;
   return (
     <View style={styles.countRow}>
-      <Clock size={13} color={remaining && remaining < 3600e3 ? palette.danger : field(safeColors, "textMuted")} />
+      <Clock size={16} color={remaining && remaining < 3600e3 ? palette.danger : field(safeColors, "textMuted")} />
       <Text style={[styles.countText, remaining && remaining < 3600e3 && { color: palette.danger }]} testID="auction-countdown">
         {remaining
           ? `${t("متبقي")} ${days} ${t("ي")} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
@@ -688,9 +688,9 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     alignItems: "flex-end",
     marginBottom: 10,
   },
-  muted: { fontSize: 11, color: field(safeColors, "textMuted"), fontWeight: "600" },
+  muted: { fontSize: 12, color: field(safeColors, "textMuted"), fontWeight: "600" },
   current: { fontSize: 26, fontWeight: "900", color: field(safeColors, "accent") },
-  currency: { fontSize: 11, fontWeight: "700" },
+  currency: { fontSize: 12, fontWeight: "700" },
   countRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   countText: { fontSize: 12, fontWeight: "700", color: field(safeColors, "text") },
   reserveRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
@@ -712,7 +712,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     minHeight: 48,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "800",
     color: field(safeColors, "text"),
   },
@@ -736,18 +736,18 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     justifyContent: "center",
     gap: 6,
   },
-  bidBtnText: { color: palette.onMedia, fontSize: 13, fontWeight: "700" },
+  bidBtnText: { color: palette.onMedia, fontSize: 14, fontWeight: "700" },
   secondaryBtn: {
     borderWidth: 1,
     borderColor: field(safeColors, "border"),
     borderRadius: 12,
-    minHeight: 44,
+    minHeight: 48,
     paddingVertical: 10,
     marginTop: 8,
     alignItems: "center",
     justifyContent: "center",
   },
-  secondaryBtnText: { color: field(safeColors, "text"), fontSize: 13, fontWeight: "700" },
+  secondaryBtnText: { color: field(safeColors, "text"), fontSize: 14, fontWeight: "700" },
   notice: { fontSize: 12, fontWeight: "700", color: palette.success, marginTop: 8 },
   bidHistoryRow: {
     flexDirection: "row",
@@ -761,5 +761,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   bidHistoryTop: { borderWidth: 1, borderColor: field(safeColors, "primary") },
   bidName: { fontSize: 12, color: field(safeColors, "text"), fontWeight: "600" },
-  bidAmount: { fontSize: 13, fontWeight: "700", color: field(safeColors, "text") },
+  bidAmount: { fontSize: 14, fontWeight: "700", color: field(safeColors, "text") },
 });

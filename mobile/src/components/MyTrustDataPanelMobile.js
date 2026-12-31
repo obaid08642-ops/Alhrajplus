@@ -119,7 +119,7 @@ export default function MyTrustDataPanelMobile() {
       backgroundColor: colorOf(palette, "surface", safeGet(colors, "surface")),
     }]}>
       <View style={s.head}>
-        <ShieldCheck size={22} color={safeGet(colors, "primary")} />
+        <ShieldCheck size={24} color={safeGet(colors, "primary")} />
         <Text style={[s.title, { color: text }]}>{t("بياناتي وشاراتي وخصوصيتي")}</Text>
       </View>
       <Text style={[s.body, { color: muted }]}>
@@ -170,10 +170,10 @@ export default function MyTrustDataPanelMobile() {
 const s = StyleSheet.create({
   card: { borderRadius: (Number.isFinite(safeGet(radius, "lg")) && safeGet(radius, "lg") > 0 ? safeGet(radius, "lg") : 20), padding: 16, marginHorizontal: 16, marginBottom: 14, gap: 8 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 15, fontWeight: "700" },
+  title: { fontSize: 16, fontWeight: "700" },
   body: { fontSize: 12, lineHeight: 20, marginTop: 4 },
   bold: { fontWeight: "900" },
   row: { borderWidth: 1, borderRadius: 14, padding: 10 },
-  rowTitle: { fontSize: 13, fontWeight: "700" },
-  rowState: { fontSize: 11, fontWeight: "700" },
+  rowTitle: { fontSize: 14, fontWeight: "700" },
+  rowState: { fontSize: 12, fontWeight: "700" },
 });

@@ -293,10 +293,10 @@ export default function ViewingsPage() {
                                     className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary-text)]">
                                     {v.listing_title || tr("إعلان")}
                                 </Link>
-                                <span className="text-[11px] font-arabic font-bold px-2 py-0.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text-muted)]">
+                                <span className="text-[12px] font-arabic font-bold px-2 py-0.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text-muted)]">
                                     {statusKey ? tr(statusKey) : v.status}
                                 </span>
-                                <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+                                <span className="text-[12px] font-arabic-body text-[var(--text-muted)]">
                                     {v.role === "seller"
                                         ? tr("أنت البائع") : tr("أنت المشتري")}
                                 </span>

@@ -1073,9 +1073,9 @@ const s = StyleSheet.create({
         borderRadius: safeGet(radius, "md"), padding: 10, marginTop: 8,
     },
     cardTitle: {
-        fontSize: 15, fontWeight: "700", color: safeGet(colors, "text"),
+        fontSize: 16, fontWeight: "700", color: safeGet(colors, "text"),
     },
-    body: { fontSize: 13, color: safeGet(colors, "textMuted"), marginTop: 4 },
+    body: { fontSize: 14, color: safeGet(colors, "textMuted"), marginTop: 4 },
     actionsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
         marginTop: 10,
@@ -1083,17 +1083,17 @@ const s = StyleSheet.create({
     btn: {
         borderWidth: 1, borderColor: safeGet(colors, "border"),
         borderRadius: safeGet(radius, "md"), paddingHorizontal: 14,
-        paddingVertical: 10, minHeight: 44,
+        paddingVertical: 10, minHeight: 48,
         justifyContent: "center",
     },
-    btnText: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
+    btnText: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
     primaryBtn: {
         backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "md"),
-        paddingHorizontal: 14, paddingVertical: 10, minHeight: 44,
+        paddingHorizontal: 14, paddingVertical: 10, minHeight: 48,
         justifyContent: "center",
     },
     primaryBtnText: {
-        fontSize: 13, fontWeight: "700", color: safeGet(colors, "primaryFg"),
+        fontSize: 14, fontWeight: "700", color: safeGet(colors, "primaryFg"),
     },
     input: {
         backgroundColor: safeGet(colors, "surfaceElevated"), borderWidth: 1,

@@ -642,7 +642,7 @@ export default function LocationPicker(props) {
           <Text style={styles.label} accessibilityRole="header"
               accessibilityLabel={citySearchTitle}>{citySearchTitle}</Text>
           <View style={styles.search}>
-            <SearchIcon size={16} color={palette.textMuted} />
+            <SearchIcon size={18} color={palette.textMuted} />
             <TextInput value={cityQ} onChangeText={onCityQueryChange}
               accessibilityLabel={citySearchPlaceholder}
               placeholder={citySearchPlaceholder}
@@ -663,7 +663,7 @@ export default function LocationPicker(props) {
                   style={styles.option} testID={`location-city-opt-${item.id}`}>
                   <Text style={styles.optionText} accessibilityRole="text"
                     accessibilityLabel={item.name}>{item.name}</Text>
-                  <Text style={{ fontSize: 11, color: palette.textMuted }}>
+                  <Text style={{ fontSize: 12, color: palette.textMuted }}>
                     {labelFor(t, country, item.level || "adm2")}
                   </Text>
                 </TouchableOpacity>
@@ -672,7 +672,7 @@ export default function LocationPicker(props) {
           )}
           {sel.adm2 ? (
             <View testID="location-selected-summary" style={styles.chipRow}>
-              <MapPin size={14} color={palette.primary} />
+              <MapPin size={16} color={palette.primary} />
               <Text style={[styles.chipText, { flex: 1 }]} numberOfLines={1}>
                 {[sel.adm1, sel.adm2, sel.adm3, sel.city].filter(Boolean)
                   .map((n) => n.name || n.name_short_ar || n.name_ar || "").filter(Boolean).join(" ← ")}
@@ -689,7 +689,7 @@ export default function LocationPicker(props) {
             accessibilityRole="button"
             accessibilityLabel={cascadeToggleText}
             accessibilityState={{ expanded: cascadeOpen }}>
-            <Text style={{ fontSize: 13, fontWeight: "700", color: palette.primary, paddingVertical: 14 }}
+            <Text style={{ fontSize: 14, fontWeight: "700", color: palette.primary, paddingVertical: 14 }}
               accessibilityRole="text" accessibilityLabel={cascadeToggleText}>
               {cascadeToggleText}
             </Text>
@@ -714,13 +714,13 @@ export default function LocationPicker(props) {
                 style={[styles.chip, !prevSelected && styles.chipDisabled]}
                 testID={`location-picker-${lvl}`}
               >
-                <MapPin size={14} color={palette.primary} />
+                <MapPin size={16} color={palette.primary} />
                 <Text style={[styles.chipText, !node && { color: palette.textSubtle }]} numberOfLines={1}
                   accessibilityRole="text"
                   accessibilityLabel={node ? node.name : chooseText}>
                   {node ? node.name : chooseText}
                 </Text>
-                <ChevronDown size={16} color={palette.textMuted} />
+                <ChevronDown size={18} color={palette.textMuted} />
               </TouchableOpacity>
               {node ? (
                 <TouchableOpacity
@@ -731,7 +731,7 @@ export default function LocationPicker(props) {
                   accessibilityLabel={clearLabel}
                   accessibilityState={{ disabled: false }}
                 >
-                  <X size={15} color={palette.textMuted} />
+                  <X size={18} color={palette.textMuted} />
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -760,11 +760,11 @@ export default function LocationPicker(props) {
               <TouchableOpacity accessibilityRole="button" accessibilityLabel={closeLabel}
                 accessibilityState={{ disabled: false }} style={styles.closeBtn}
                 onPress={closeModal} testID="location-picker-close">
-                <X size={22} color={palette.text} />
+                <X size={24} color={palette.text} />
               </TouchableOpacity>
             </View>
             <View style={styles.search}>
-              <SearchIcon size={16} color={palette.textMuted} />
+              <SearchIcon size={18} color={palette.textMuted} />
               <TextInput
                 value={query}
                 onChangeText={onQueryChange}
@@ -800,7 +800,7 @@ export default function LocationPicker(props) {
                       accessibilityLabel={cleanItem.name}>
                       {cleanItem.name}
                     </Text>
-                    {isCur ? <Check size={16} color={palette.primary} /> : null}
+                    {isCur ? <Check size={18} color={palette.primary} /> : null}
                   </TouchableOpacity>
                 );
               }}
@@ -810,7 +810,7 @@ export default function LocationPicker(props) {
                 ) : fetchError ? (
                   <View style={{ padding: 16 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
-                      <TriangleAlert size={14} color={palette.danger} />
+                      <TriangleAlert size={16} color={palette.danger} />
                       <Text style={{ fontSize: 12, color: palette.danger, textAlign: "center" }}
                       accessibilityRole="alert" accessibilityLabel={connErrorText}>{connErrorText}</Text>
                     </View>
@@ -836,9 +836,9 @@ export default function LocationPicker(props) {
 
 const makeStyles = (palette) => StyleSheet.create({
   row: { marginBottom: 10 },
-  label: { fontSize: 13, fontWeight: "700", color: palette.text, marginBottom: 6, textAlign: "right" },
+  label: { fontSize: 14, fontWeight: "700", color: palette.text, marginBottom: 6, textAlign: "right" },
   closeBtn: { width: 44, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: palette.surfaceCard },
-  retryBtn: { minHeight: 44, alignSelf: "center", justifyContent: "center", paddingHorizontal: 16, marginTop: 8 },
+  retryBtn: { minHeight: 48, alignSelf: "center", justifyContent: "center", paddingHorizontal: 16, marginTop: 8 },
   chipRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   chip: {
     flex: 1, flexDirection: "row", alignItems: "center", gap: 8,
@@ -866,12 +866,12 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingHorizontal: 14, minHeight: 52, marginBottom: 10,
     borderWidth: 1, borderColor: palette.border,
   },
-  searchInput: { flex: 1, fontSize: 15, minHeight: 44, color: palette.text, paddingVertical: 0, textAlign: "right" },
+  searchInput: { flex: 1, fontSize: 16, minHeight: 48, color: palette.text, paddingVertical: 0, textAlign: "right" },
   option: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     minHeight: 52, paddingHorizontal: 6,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border,
   },
-  optionText: { fontSize: 15, color: palette.text, flex: 1, textAlign: "right" },
+  optionText: { fontSize: 16, color: palette.text, flex: 1, textAlign: "right" },
   empty: { textAlign: "center", color: palette.textMuted, paddingTop: 32 },
 });

@@ -79,7 +79,7 @@ const s = StyleSheet.create({
     wrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: colorOf("bg", "whitesmoke") },
     title: { fontSize: 18, fontWeight: "900", color: colorOf("text", "black"), textAlign: "center", marginBottom: 12 },
     body: { fontSize: 12, color: colorOf("textMuted", "dimgray"), textAlign: "center", marginBottom: 24 },
-    btn: { backgroundColor: colorOf("primary", "darkorange"), paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, minHeight: 44, justifyContent: "center" },
+    btn: { backgroundColor: colorOf("primary", "darkorange"), paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, minHeight: 48, justifyContent: "center" },
     btnText: { color: colorOf("primaryFg", "black"), fontWeight: "700", fontSize: 14 },
 });
 
@@ -114,7 +114,7 @@ export default class ErrorBoundary extends Component {
             <View style={s.wrap} testID="error-boundary">
                 <Text style={s.title} accessibilityRole="header">{safeTr(() => tr("حدث خطأ غير متوقع"))}</Text>
                 {!!msg && <Text style={s.body} numberOfLines={4}>{msg}</Text>}
-                {!!stack && <Text style={[s.body, { fontSize: 11, opacity: 0.7 }]} numberOfLines={12}>{stack}</Text>}
+                {!!stack && <Text style={[s.body, { fontSize: 12, opacity: 0.7 }]} numberOfLines={12}>{stack}</Text>}
                 <TouchableOpacity onPress={() => { clearRuntimeError(); this.reset(); }} style={s.btn} testID="error-boundary-retry" accessibilityRole="button">
                     <Text style={s.btnText}>{safeTr(() => tr("إعادة المحاولة"))}</Text>
                 </TouchableOpacity>

@@ -132,7 +132,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     card: { borderWidth: 1, borderColor: palette.border, borderRadius: 16, padding: 14, marginBottom: 10, backgroundColor: palette.surface },
     title: { fontSize: 16, fontWeight: "800", color: palette.text },
     meta: { fontSize: 12, color: palette.textMuted, marginTop: 4 },
-    body: { fontSize: 13, color: palette.textMuted, marginTop: 6, lineHeight: 19 },
+    body: { fontSize: 14, color: palette.textMuted, marginTop: 6, lineHeight: 19 },
     hint: { textAlign: "center", padding: 24, color: palette.textMuted },
     error: { color: palette.danger, textAlign: "center", padding: 12 },
     done: { color: palette.success, fontWeight: "800", marginTop: 8 },

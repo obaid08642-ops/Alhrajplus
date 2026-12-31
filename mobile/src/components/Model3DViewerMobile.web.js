@@ -64,7 +64,7 @@ export default function Model3DViewerMobileWeb(props) { const { palette } = useT
   return <View style={styles.root}>
     <Text style={styles.title}>{t("نموذج ثلاثي الأبعاد")}</Text>
     <Text style={styles.text} accessibilityLiveRegion="polite">{t("عرض النموذج ثلاثي الأبعاد متاح في تطبيق الجوال الأصلي.")}</Text>
-    <TouchableOpacity onPress={closeOnce} style={styles.close} accessibilityRole="button" accessibilityLabel={t("إغلاق")}><X size={20} color={palette.onMedia} /></TouchableOpacity>
+    <TouchableOpacity onPress={closeOnce} style={styles.close} accessibilityRole="button" accessibilityLabel={t("إغلاق")}><X size={22} color={palette.onMedia} /></TouchableOpacity>
   </View>;
 }
 
