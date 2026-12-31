@@ -35,16 +35,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 import site_config as cfg  # noqa: E402
 
-# Current canonical host + pre-rename hosts: all are "own" hosts the
-# sync tool must recognise/replace, and legacy ones stay claimed in
-# mobile deep-link config during the transition.
-LEGACY_HOSTS = ["shaary.net", "www.shaary.net",
-                "alhraj.online", "www.alhraj.online", "alhrajplus.com"]
+OWN_HOSTS = ["shaary.net", "www.shaary.net"]
 
 
 def _hosts(env):
     out = []
-    for h in cfg.host_variants(env) + LEGACY_HOSTS:
+    for h in cfg.host_variants(env) + OWN_HOSTS:
         if h not in out:
             out.append(h)
     return out
@@ -131,9 +127,9 @@ def render_cloudbuild_yaml(text, env):
 # markdown proxy pinned the backend origin outside this tool, so a
 # backend migration was manual and unguarded. BACKEND_ORIGIN is its
 # own plug (the API origin may differ from SITE_URL); unset keeps the
-# current Render origin, so --check stays green today and a migration
+# current API origin, so --check stays green today and a migration
 # is one env var + --apply.
-DEFAULT_BACKEND_ORIGIN = "https://alhrajplus.onrender.com"
+DEFAULT_BACKEND_ORIGIN = "https://api.shaary.net"
 
 
 def backend_origin(env):

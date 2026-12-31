@@ -316,6 +316,13 @@ async function sendOtpCode(
   const text =
     'Your Shaary sign-in code is ' + code + '. It expires in ' + minutes +
     ' minutes. If you did not request it, ignore this message.';
+  // Bounded provider wait: a hung Resend/Telegram fetch must fail
+  // the request honestly instead of hanging past the client timeout
+  // with the challenge already minted and the cooldown running.
+  const timeoutInit = (): { signal?: AbortSignal } => {
+    try { return { signal: AbortSignal.timeout(10000) }; }
+    catch { return {}; }
+  };
   try {
     if (channel === 'email') {
       const key = present(env.RESEND_API_KEY) ? env.RESEND_API_KEY : env.EMAIL_API_KEY;
@@ -331,6 +338,7 @@ async function sendOtpCode(
           subject: 'Your Shaary sign-in code',
           text,
         }),
+        ...timeoutInit(),
       });
       return res.ok;
     }
@@ -340,6 +348,7 @@ async function sendOtpCode(
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ chat_id: destination, text }),
+        ...timeoutInit(),
       },
     );
     return res.ok;

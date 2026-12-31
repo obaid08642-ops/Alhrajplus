@@ -59,7 +59,7 @@ class HttpBaseTest(unittest.TestCase):
 class MongoUriTest(unittest.TestCase):
     def test_loopback_accepted(self):
         for uri in ("mongodb://127.0.0.1:27099",
-                    "mongodb://localhost:27099/haraj_load",
+                    "mongodb://localhost:27099/shaary_load",
                     "mongodb://[::1]:27099",
                     "mongodb://127.0.0.1:27099,127.0.0.2:27099/db"):
             self.assertEqual(assert_loopback_mongo_uri(uri, env=ENV), uri)

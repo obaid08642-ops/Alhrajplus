@@ -26,7 +26,7 @@ const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{1,8192}$/;
 
 export function isWebClient(headers) {
   try {
-    const v = headers?.get?.('x-shaary-client') ?? headers?.get?.('x-haraj-client');
+    const v = headers?.get?.('x-shaary-client');
     return typeof v === 'string' && v.trim().toLowerCase() === 'web';
   } catch { return false; }
 }
@@ -46,6 +46,26 @@ export function cookieValue(cookieHeader, name) {
   }
   if (found.length !== 1) return null;
   return TOKEN_RE.test(found[0]) ? found[0] : null;
+}
+
+/** True when the jar carries the same cookie name more than once.
+ *  Legitimate cause: a legacy host-only cookie (planted before the
+ *  Domain=.shaary.net widening) sitting next to the shared-domain
+ *  one. cookieValue() rightly refuses to guess which is live, so
+ *  the router heals the jar instead (host-only clears, below). */
+export function cookieDuplicated(cookieHeader, name) {
+  if (typeof cookieHeader !== 'string' || cookieHeader.length > 16384
+      || typeof name !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
+    return false;
+  }
+  let count = 0;
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() === name) count += 1;
+    if (count > 1) return true;
+  }
+  return false;
 }
 
 function hostOf(urlText) {
@@ -93,50 +113,73 @@ function sessionCookieDomain(requestUrl) {
     ? '.shaary.net' : null;
 }
 
-/** Set-Cookie values for a fresh web session. `origin` is the login
- *  request Origin (may be null for same-origin non-CORS posts). */
-export function sessionCookies(accessToken, refreshToken, requestUrl, origin) {
-  const out = [];
+function cookieSecurity(requestUrl, origin) {
   let secure = false;
   try { secure = new URL(requestUrl).protocol === 'https:'; } catch { /* keep false */ }
   const crossSite = !!origin && !sameSiteHosts(hostOf(origin), hostOf(requestUrl));
   // SameSite=None is only honoured with Secure; on plain-http dev the
   // cross-site case cannot work anyway, so stay Lax there.
-  const sameSite = crossSite && secure ? 'None' : 'Lax';
+  return { secure, sameSite: crossSite && secure ? 'None' : 'Lax' };
+}
+
+/** Max-Age=0 clears for the legacy HOST-ONLY variants (no Domain
+ *  attribute, so the browser applies them to the host it actually
+ *  talked to -- www through the Pages proxy, api direct). Only
+ *  meaningful on Shaary hosts, where the live cookies are
+ *  Domain-scoped; empty elsewhere. Without these, a pre-widening
+ *  host-only cookie (refresh lives 30 days) rides next to the
+ *  shared one, cookieValue() rejects the duplicate pair, and the
+ *  session reads as logged-out right after a successful login and
+ *  dies at the 1h access expiry (owner report 2026-12-31). */
+export function legacyHostOnlyClearCookies(requestUrl, origin) {
+  if (!sessionCookieDomain(requestUrl)) return [];
+  const { secure, sameSite } = cookieSecurity(requestUrl, origin);
+  return [
+    `${ACCESS_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api', maxAge: 0 }),
+    `${REFRESH_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api/auth', maxAge: 0 }),
+  ];
+}
+
+/** Set-Cookie values for a fresh web session. `origin` is the login
+ *  request Origin (may be null for same-origin non-CORS posts). */
+export function sessionCookies(accessToken, refreshToken, requestUrl, origin) {
+  const out = [];
+  const { secure, sameSite } = cookieSecurity(requestUrl, origin);
+  const domain = sessionCookieDomain(requestUrl);
+  let planted = false;
   if (typeof accessToken === 'string' && TOKEN_RE.test(accessToken)) {
+    planted = true;
     out.push(`${ACCESS_COOKIE}=${accessToken}; ` + cookieAttrs({
       secure, sameSite, path: '/api', maxAge: ACCESS_COOKIE_MAX_AGE,
-      domain: sessionCookieDomain(requestUrl),
+      domain,
     }));
   }
   if (typeof refreshToken === 'string' && TOKEN_RE.test(refreshToken)) {
+    planted = true;
     out.push(`${REFRESH_COOKIE}=${refreshToken}; ` + cookieAttrs({
       secure, sameSite, path: '/api/auth', maxAge: REFRESH_COOKIE_MAX_AGE,
-      domain: sessionCookieDomain(requestUrl),
+      domain,
     }));
+  }
+  // Planting the shared-domain cookie must retire any legacy
+  // host-only twin in the same response, or the pair duplicates
+  // and every later cookie read is refused (see above).
+  if (planted && domain) {
+    out.push(...legacyHostOnlyClearCookies(requestUrl, origin));
   }
   return out;
 }
 
 export function clearSessionCookies(requestUrl, origin) {
-  let secure = false;
-  try { secure = new URL(requestUrl).protocol === 'https:'; } catch { /* keep false */ }
-  const crossSite = !!origin && !sameSiteHosts(hostOf(origin), hostOf(requestUrl));
-  const sameSite = crossSite && secure ? 'None' : 'Lax';
+  const { secure, sameSite } = cookieSecurity(requestUrl, origin);
   const domain = sessionCookieDomain(requestUrl);
-  const cleared = [
+  return [
     `${ACCESS_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api', maxAge: 0, domain }),
     `${REFRESH_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api/auth', maxAge: 0, domain }),
+    // Also clear legacy host-only cookies planted before the domain
+    // widening, or a stale one shadows the shared cookie.
+    ...legacyHostOnlyClearCookies(requestUrl, origin),
   ];
-  // Also clear legacy host-only cookies planted before the domain
-  // widening, or a stale one shadows the shared cookie.
-  if (domain) {
-    cleared.push(
-      `${ACCESS_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api', maxAge: 0 }),
-      `${REFRESH_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api/auth', maxAge: 0 }),
-    );
-  }
-  return cleared;
 }
 
 /** May this request authenticate from the access cookie? `originAllowed`

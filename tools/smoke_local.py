@@ -66,7 +66,7 @@ checks, mfa_secret serializer, web-push SSRF + token hijack,
 chat WS token type + typing authorization, limit clamps.
 
 Requires: pip install mongomock-motor (dev only, not in requirements).
-Run:  ~/workspace/.tools/alhraj-venv/bin/python tools/smoke_local.py
+Run:  ~/workspace/.tools/shaary-venv/bin/python tools/smoke_local.py
 """
 import os
 import sys
@@ -74,7 +74,7 @@ import uuid
 
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
-os.environ.setdefault("DB_NAME", "haraj_smoke_local")
+os.environ.setdefault("DB_NAME", "shaary_smoke_local")
 # Local-only admin seed credentials so the admin-controls section can
 # log in through the real auth path (startup seeds this account).
 os.environ.setdefault("ADMIN_EMAIL", "smoke-admin@example.com")
@@ -3126,11 +3126,11 @@ def main():
               != "https://evil.vercel.app",
               f"acao={_rc.headers.get('access-control-allow-origin')}")
         _rc2 = c.options("/api/auth/me", headers={
-            "Origin": "https://haraj-plus-git-main-team.vercel.app",
+            "Origin": "https://www.shaary.net",
             "Access-Control-Request-Method": "GET"})
-        check("r8 CORS own vercel preview reflected",
+        check("r8 CORS own origin reflected",
               _rc2.headers.get("access-control-allow-origin")
-              == "https://haraj-plus-git-main-team.vercel.app",
+              == "https://www.shaary.net",
               f"acao={_rc2.headers.get('access-control-allow-origin')}")
 
         # --- 3. OAuth mobile_redirect allowlist ---
