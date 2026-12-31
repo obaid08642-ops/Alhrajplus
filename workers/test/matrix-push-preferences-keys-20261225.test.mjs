@@ -1,5 +1,5 @@
 // Matrix parity 2026-12-25: GET /api/push/preferences must also emit
-// the 10 canonical flat pref keys (backend push_service.py
+// the 11 canonical flat pref keys (backend push_service.py
 // CANONICAL_NOTIFICATION_PREFS) and PUT must accept them one toggle
 // at a time (web NotificationsPanel), merging like backend
 // _apply_notification_prefs instead of ignoring + resetting the row.
@@ -14,7 +14,7 @@ const KEY = 'test-signing-key-push-preferences-keys';
 const PREF_KEYS = [
   'messages', 'listing_status', 'deals', 'watchlist', 'broadcasts',
   'comments', 'listing_questions', 'price_alerts',
-  'category_alerts', 'jobs',
+  'category_alerts', 'jobs', 'stale_listing_alerts',
 ];
 let currentDb = null;
 
@@ -95,7 +95,7 @@ test('resolver: defaults on, split-out fallbacks, explicit wins', () => {
   assert.equal(explicit.category_alerts, false);
 });
 
-test('GET emits 10 flat keys from stored categories + honest defaults', async () => {
+test('GET emits 11 flat keys from stored categories + honest defaults', async () => {
   const db = makeDb(); const tok = await token('u-eg', 'EG');
   let res = await call(db, '/api/push/preferences', { tok });
   assert.equal(res.status, 200);

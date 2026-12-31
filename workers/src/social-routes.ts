@@ -840,6 +840,111 @@ function attrsBrandModel(row: Record<string, unknown>): {
   };
 }
 
+// --- Onboarding interests (2026-12-31) --------------------------------
+// Explicit category taste picked in the onboarding picker. Stored in
+// user_interests (0077), deliberately NOT in follows: a category
+// follow subscribes to new-listing alerts, an interest only feeds
+// recommendation ranking. Guests keep interests on-device and pass
+// ?interests=slug,slug to recommended; signed-in users persist them
+// on the account via GET/PUT /api/users/me/interests.
+export const INTERESTS_MAX = 12;
+const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+function parseInterestSlugs(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length > INTERESTS_MAX) return null;
+  const out: string[] = [];
+  for (const value of raw) {
+    if (typeof value !== 'string' || !SLUG_RE.test(value)) return null;
+    if (!out.includes(value)) out.push(value);
+  }
+  return out;
+}
+async function resolveInterestCategories(
+  db: D1Database, country: string, slugs: string[],
+): Promise<{ id: string; slug: string; name_ar: string;
+  name_en: string }[] | null> {
+  if (!slugs.length) return [];
+  const ph = slugs.map(() => '?').join(', ');
+  const res: unknown = await db.prepare(
+    'SELECT id, slug, name_ar, name_en FROM categories ' +
+    `WHERE country_code = ? AND is_active = 1 AND slug IN (${ph})`,
+  ).bind(country, ...slugs).all();
+  const rows = safeRows<Record<string, unknown>>(
+    (res as { results?: unknown })?.results)
+    .filter((row) => cleanId(row.id) !== null &&
+      typeof row.slug === 'string' && slugs.includes(row.slug))
+    .map((row) => ({
+      id: row.id as string, slug: row.slug as string,
+      name_ar: safeText(row.name_ar).slice(0, 120),
+      name_en: safeText(row.name_en).slice(0, 120),
+    }));
+  // Every slug must resolve inside THIS country; a foreign/unknown
+  // slug rejects the whole set instead of silently dropping it.
+  return rows.length === slugs.length ? rows : null;
+}
+async function myInterests(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal',
+    '/api/users/me/interests');
+  if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  if (request.method.toUpperCase() === 'PUT') {
+    const body = await readBody(request);
+    const slugs = body ? parseInterestSlugs(body.category_slugs) : null;
+    if (slugs === null) {
+      return errorJson(400, 'interests_invalid', 'interests_invalid');
+    }
+    const categories = await resolveInterestCategories(
+      actor.db, country, slugs);
+    if (categories === null) {
+      return errorJson(422, 'interests_invalid', 'interests_invalid');
+    }
+    const now = Date.now();
+    const statements = [
+      actor.db.prepare(
+        'DELETE FROM user_interests WHERE user_id = ? AND country_code = ?',
+      ).bind(actor.user.id, country),
+      ...categories.map((category) => actor.db.prepare(
+        'INSERT OR IGNORE INTO user_interests ' +
+        '(user_id, country_code, category_id, created_at) VALUES (?, ?, ?, ?)',
+      ).bind(actor.user.id, country, category.id, now)),
+    ];
+    if (typeof actor.db.batch === 'function') {
+      await actor.db.batch(statements);
+    } else {
+      for (const statement of statements) await statement.run();
+    }
+    return jsonNoStore({
+      ok: true, country_code: country,
+      interests: categories, category_slugs: slugs,
+    });
+  }
+  const res: unknown = await actor.db.prepare(
+    'SELECT c.id AS id, c.slug AS slug, c.name_ar AS name_ar, ' +
+    'c.name_en AS name_en FROM user_interests i ' +
+    'JOIN categories c ON c.id = i.category_id ' +
+    'AND c.country_code = i.country_code ' +
+    'WHERE i.user_id = ? AND i.country_code = ? ' +
+    'ORDER BY i.created_at ASC, c.slug ASC LIMIT ?',
+  ).bind(actor.user.id, country, INTERESTS_MAX).all();
+  const interests = safeRows<Record<string, unknown>>(
+    (res as { results?: unknown })?.results)
+    .filter((row) => cleanId(row.id) !== null &&
+      typeof row.slug === 'string' && SLUG_RE.test(row.slug))
+    .map((row) => ({
+      id: row.id, slug: row.slug,
+      name_ar: safeText(row.name_ar).slice(0, 120),
+      name_en: safeText(row.name_en).slice(0, 120),
+    }));
+  return jsonNoStore({
+    ok: true, country_code: country, interests,
+    category_slugs: interests.map((row) => row.slug),
+  });
+}
+
 async function personalizedRecommended(
   ctx: FeedContext, url: URL,
 ): Promise<Record<string, unknown>[] | null> {
@@ -856,7 +961,30 @@ async function personalizedRecommended(
       [rawCity, ctx.country]);
     if (rows[0]?.id === rawCity) explicitCity = rawCity;
   }
-  if (viewerId === null && explicitCity === null) return null;
+  // Guest onboarding interests ride as ?interests=slug,slug (stored
+  // on-device only). Slugs resolve inside the browse country;
+  // unknown/foreign slugs are ignored, never widened. Signed-in
+  // users' account interests are read below instead.
+  let guestInterestIds: string[] = [];
+  const rawInterests = url.searchParams.get('interests');
+  if (rawInterests !== null && rawInterests.length <= 800) {
+    const slugs = parseInterestSlugs(
+      rawInterests.split(',').map((slug) => slug.trim())
+        .filter((slug) => slug !== ''));
+    if (slugs !== null && slugs.length) {
+      const ph = slugs.map(() => '?').join(', ');
+      const rows = await signalRows(ctx,
+        'SELECT id FROM categories WHERE country_code = ? ' +
+        `AND is_active = 1 AND slug IN (${ph})`,
+        [ctx.country, ...slugs]);
+      guestInterestIds = rows
+        .map((row) => cleanId(row.id))
+        .filter((id): id is string => id !== null)
+        .slice(0, INTERESTS_MAX);
+    }
+  }
+  if (viewerId === null && explicitCity === null &&
+      guestInterestIds.length === 0) return null;
 
   const listingSignal = (table: string, tsCol: string) => signalRows(ctx,
     `SELECT l.id AS listing_id, l.category_id, l.city_id, l.region_id, ` +
@@ -866,8 +994,9 @@ async function personalizedRecommended(
     `ORDER BY s.${tsCol} DESC LIMIT 50`,
     [viewerId, ctx.country, ctx.country]);
   const [favorites = [], recent = [], savedSearches = [], follows = [],
-    locationFollows = [], profileRows = []] = viewerId === null
-    ? [[], [], [], [], [], []] as Record<string, unknown>[][]
+    locationFollows = [], profileRows = [], accountInterests = []] =
+    viewerId === null
+    ? [[], [], [], [], [], [], []] as Record<string, unknown>[][]
     : await Promise.all([
       listingSignal('favorites', 'created_at'),
       listingSignal('recent_views', 'viewed_at'),
@@ -887,6 +1016,11 @@ async function personalizedRecommended(
         [viewerId, ctx.country]),
       signalRows(ctx,
         'SELECT profile_json FROM users WHERE id = ? AND country_code = ?',
+        [viewerId, ctx.country]),
+      // Pre-0077 databases simply have no account interests yet.
+      signalRows(ctx,
+        'SELECT category_id AS id FROM user_interests ' +
+        'WHERE user_id = ? AND country_code = ? LIMIT 12',
         [viewerId, ctx.country]),
     ]);
   let homeCityId = explicitCity;
@@ -910,6 +1044,9 @@ async function personalizedRecommended(
       .filter((r) => r.target_type === 'seller')
       .map((r) => r.target_id),
     locationFollows: locationFollows.map((r) => r.id),
+    interestCategories: [
+      ...accountInterests.map((r) => r.id), ...guestInterestIds,
+    ],
     homeCityId,
   }, now);
   if (profile.signalCount === 0 && explicitCity === null) return null;
@@ -1413,6 +1550,12 @@ async function dispatchSocialRoute(
   const rawMethod = request.method.toUpperCase();
   const method = rawMethod === 'HEAD' ? 'GET' : rawMethod;
 
+  if (pathname === '/api/users/me/interests') {
+    if (method !== 'GET' && method !== 'PUT') {
+      return methodNotAllowed(['GET', 'PUT']);
+    }
+    return myInterests(request, env, url);
+  }
   if (pathname === '/api/following') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     return listFollowing(request, env, url);

@@ -56,7 +56,8 @@ export function buildAffinityProfile(signals, now) {
   const profile = {
     categories: new Map(), cities: new Map(), regions: new Map(),
     sellers: new Map(), brands: new Map(), models: new Map(),
-    followedCategories: new Set(), followedSellers: new Set(),
+    followedCategories: new Set(), interestCategories: new Set(),
+    followedSellers: new Set(),
     followedLocations: new Set(), savedSearches: [],
     seenListingIds: new Set(), favoriteListingIds: new Set(),
     homeCityId: cleanId(safeGet(s, 'homeCityId')),
@@ -121,6 +122,11 @@ export function buildAffinityProfile(signals, now) {
   };
   followList(safeGet(s, 'categoryFollows'), profile.followedCategories,
     profile.categories, 2);
+  // Onboarding interests: explicit taste, slightly stronger than a
+  // follow, but NOT a follow (no alert subscription, reason stays
+  // 'your_interests').
+  followList(safeGet(s, 'interestCategories'), profile.interestCategories,
+    profile.categories, 2.2);
   followList(safeGet(s, 'sellerFollows'), profile.followedSellers,
     profile.sellers, 2.5);
   followList(safeGet(s, 'locationFollows'), profile.followedLocations,

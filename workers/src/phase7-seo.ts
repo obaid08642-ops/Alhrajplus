@@ -9,7 +9,7 @@
 // configured:false, never fake submitted), no invented stats/guides.
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
-import { formatMinor, minorToMajor } from './currency.mjs';
+import { formatMinor, minorToMajor, majorToMinor } from './currency.mjs';
 import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, dbNotConfigured } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry, SUPPORTED_COUNTRIES, normalizeArabic } from './logic.mjs';
 import { extractKeywords, cleanAttrs } from './seo-keywords.mjs';
@@ -1562,6 +1562,7 @@ async function priceGuides(db: D1Database, c: Ctx, env: Env): Promise<Row> {
 async function searchListings(
   db: D1Database, c: Ctx, q: string, limit: number,
   sort = 'newest', cursor: { ms: number; id: string | null } | null = null,
+  extraWhere = '', extraBinds: unknown[] = [],
 ): Promise<Row[]> {
   const norm = normalizeArabic(q.slice(0, 200)).trim().slice(0, 200);
   // Backend price sorts rank only real asking prices (_agent_search).
@@ -1572,7 +1573,8 @@ async function searchListings(
   const cursorBinds: unknown[] = cursor === null ? []
     : cursor.id === null ? [cursor.ms] : [cursor.ms, cursor.ms, cursor.id];
   if (!norm) {
-    return listingCards(db, c, priceWhere + cursorWhere, cursorBinds, limit, sort);
+    return listingCards(db, c, priceWhere + cursorWhere + extraWhere,
+      [...cursorBinds, ...extraBinds], limit, sort);
   }
   const terms = norm.split(/\s+/).filter(Boolean).slice(0, 6)
     .map((t) => `"${t.replace(/"/g, '')}"*`).join(' ');
@@ -1582,9 +1584,9 @@ async function searchListings(
       : LISTING_ORDERS[sort] ?? LISTING_ORDERS.newest;
     const results = rowsOf(await db.prepare(
       `${LISTING_SQL} JOIN listings_fts ON listings_fts.listing_id = l.id ` +
-      `WHERE l.country_code = ? AND ${ACTIVE} AND listings_fts.country_code = ? AND listings_fts MATCH ?${priceWhere}${cursorWhere} ` +
+      `WHERE l.country_code = ? AND ${ACTIVE} AND listings_fts.country_code = ? AND listings_fts MATCH ?${priceWhere}${cursorWhere}${extraWhere} ` +
       `ORDER BY ${ftsOrder} LIMIT ?`,
-    ).bind(c.country, Date.now(), c.country, terms, ...cursorBinds,
+    ).bind(c.country, Date.now(), c.country, terms, ...cursorBinds, ...extraBinds,
       safeInt(limit, 1, 500) ?? 20).all<Row>());
     return results.map((r) => cleanListing(r, c.country)).filter((r): r is Row => r !== null);
   } catch (err) {
@@ -1592,8 +1594,8 @@ async function searchListings(
     const like = `%${norm.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
     return listingCards(db, c,
       "AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')" +
-      priceWhere + cursorWhere,
-      [like, like, ...cursorBinds], limit, sort);
+      priceWhere + cursorWhere + extraWhere,
+      [like, like, ...cursorBinds, ...extraBinds], limit, sort);
   }
 }
 
@@ -2374,9 +2376,63 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     }
     const cursor = decodeFeedCursor(singleParam(url, 'cursor'));
     if (cursor !== null && sort !== 'newest') bad('cursor_invalid');
+    // Documented agent/discovery filters (docs/AGENT-API-AR.md):
+    // category/city/min_price/max_price were silently ignored, so a
+    // foreign city or unknown category widened to the whole country.
+    // Category must exist in THIS country (unknown = 400 per doc);
+    // city resolves slug/id/name inside this country only (foreign
+    // or unknown city = exact empty, never the unfiltered country);
+    // prices are major units of this country's currency and exclude
+    // free/on-request rows.
+    const filterWhere: string[] = [];
+    const filterBinds: unknown[] = [];
+    const catFilter = categoryParam(url);
+    if (catFilter !== null) {
+      const row = await categoryRow(c.db, c, catFilter);
+      if (!row) bad('category_unknown');
+      filterWhere.push('AND c.slug = ?'); filterBinds.push(catFilter);
+    }
+    const cityFilter = singleParam(url, 'city');
+    if (cityFilter !== null && cityFilter !== '') {
+      if (cityFilter.length > 120 || hasBadChars(cityFilter)) bad('city_invalid');
+      let cityId: string | null = null;
+      try {
+        const row = await c.db.prepare(
+          'SELECT id FROM locations WHERE country_code = ? AND is_active = 1 ' +
+          "AND level = 'adm2' AND (slug = ? OR id = ? OR name_ar = ? " +
+          'OR name_short_ar = ? OR name_en = ?) LIMIT 1',
+        ).bind(c.country, cityFilter, cityFilter, cityFilter, cityFilter,
+          cityFilter).first<Row>();
+        cityId = isRow(row) && typeof row.id === 'string' ? row.id : null;
+      } catch { cityId = null; }
+      if (cityId === null) filterWhere.push('AND 1 = 0');
+      else { filterWhere.push('AND l.city_id = ?'); filterBinds.push(cityId); }
+    }
+    const priceBound = (name: string): number | null => {
+      const raw = singleParam(url, name);
+      if (raw === null || raw === '') return null;
+      if (!/^\d{1,12}(\.\d{1,3})?$/.test(raw)) bad('price_invalid');
+      const minor = majorToMinor(Number(raw), c.country);
+      if (minor === null) bad('price_invalid');
+      return minor;
+    };
+    const minMinor = priceBound('min_price');
+    const maxMinor = priceBound('max_price');
+    if (minMinor !== null && maxMinor !== null && minMinor > maxMinor) {
+      bad('price_range_invalid');
+    }
+    if (minMinor !== null) {
+      filterWhere.push('AND l.price_minor >= ? AND l.price_minor > 0');
+      filterBinds.push(minMinor);
+    }
+    if (maxMinor !== null) {
+      filterWhere.push('AND l.price_minor <= ? AND l.price_minor > 0');
+      filterBinds.push(maxMinor);
+    }
     // limit+1 proves has_more like backend _agent_search/discovery.
     const fetched = await searchListings(
-      c.db, c, qParam(url), limit + 1, sort, cursor);
+      c.db, c, qParam(url), limit + 1, sort, cursor,
+      filterWhere.length ? ` ${filterWhere.join(' ')}` : '', filterBinds);
     const hasMore = fetched.length > limit;
     const rows = fetched.slice(0, limit);
     const items = rows.map((r) => publicListing(c, r));
@@ -2834,6 +2890,15 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     const cat = categoryParam(url);
     const city = slugParam(url, 'city');
     if (path === '/api/seo/landing') {
+      // A city/category that does not exist in THIS country (foreign
+      // city slug included) is a 404, never a minted canonical_url
+      // under this country's prefix for another country's place.
+      if (cat !== null && !(await categoryRow(c.db, c, cat))) {
+        return notFoundPage();
+      }
+      if (city !== null && !(await cityRow(c.db, c, city))) {
+        return notFoundPage();
+      }
       const rows = await listingCards(c.db, c,
         `${cat ? 'AND c.slug = ?' : ''} ${city ? 'AND loc.slug = ?' : ''}`,
         [...(cat ? [cat] : []), ...(city ? [city] : [])]);

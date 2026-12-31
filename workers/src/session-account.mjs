@@ -16,7 +16,10 @@
 //     (live accounts only: deleted_at IS NULL, matching the partial unique
 //     indexes in migration 0001)
 //   updateUserProfile(userId, patch, nowMs) -> userRow|null
-//     patch keys are column names from PROFILE_COLUMNS only.
+//     patch keys are column names from PROFILE_COLUMNS only. A
+//     country_code change is an account transfer: the D1 store
+//     atomically pauses active old-country listings and revokes
+//     sessions, and stamps paused_listings on the returned row.
 //   getSessionById(id) / getSessionByRefreshHash(hash) -> sessionRow|null
 //   listSessionsByUser(userId) -> sessionRow[] (all rows; handler filters)
 //   createSession(row) -> row
@@ -823,7 +826,9 @@ export async function handleUpdateProfile(deps, auth, input, nowMs) {
   // claim; say so instead of letting routes fail mysteriously.
   return ok(patch.country_code
     ? { ...presented, account_country_transferred: true,
-        requires_relogin: true }
+        requires_relogin: true,
+        paused_listings: Number.isSafeInteger(sget(updated, 'paused_listings'))
+          ? sget(updated, 'paused_listings') : 0 }
     : presented);
 }
 
@@ -1328,6 +1333,40 @@ export function createD1Store(db) {
       const sql =
         `UPDATE users SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = ? ` +
         `WHERE id = ? AND deleted_at IS NULL`;
+      // Account-country transfer (total isolation): atomically pause
+      // the seller's active listings in the OLD country (they must
+      // not stay sellable in a market the account left -- chat/offer
+      // surfaces fence to the account country, so buyers would
+      // message a ghost) and revoke sessions carrying the old
+      // country claim. Same law as gap-routes updateMe.
+      if (typeof body.country_code === 'string') {
+        const current = await this.getUserById(userId);
+        if (isPlainObject(current) &&
+            typeof current.country_code === 'string' &&
+            current.country_code !== body.country_code) {
+          const results = await batch([
+            db.prepare(
+              "UPDATE listings SET status = 'paused', updated_at = ?, " +
+              'version = version + 1 WHERE seller_id = ? AND country_code = ? ' +
+              "AND status = 'active' AND deleted_at IS NULL",
+            ).bind(nowMs, userId, current.country_code),
+            db.prepare(
+              "UPDATE buy_requests SET status = 'closed', updated_at = ? " +
+              "WHERE user_id = ? AND country_code = ? AND status = 'open'",
+            ).bind(nowMs, userId, current.country_code),
+            db.prepare(sql).bind(...cols.map((c) => body[c]), nowMs, userId),
+            db.prepare(SQL.revokeAllSessions).bind(nowMs, userId),
+          ]);
+          if (changesOf(results[2]) !== 1) return null;
+          const fresh = await this.getUserById(userId);
+          if (isPlainObject(fresh)) {
+            const paused = changesOf(results[0]);
+            fresh.paused_listings =
+              Number.isSafeInteger(paused) && paused > 0 ? paused : 0;
+          }
+          return fresh;
+        }
+      }
       const res = await db.prepare(sql).bind(...cols.map((c) => body[c]), nowMs, userId).run();
       if (changesOf(res) !== 1) return null;
       return this.getUserById(userId);
