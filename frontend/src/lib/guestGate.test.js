@@ -144,3 +144,28 @@ describe("guestGate resume-after-login consumers", () => {
     expect(pendingActionRoute(null, member, 2000)).toBeNull();
   });
 });
+
+describe("journey-other: every gated listing action resumes", () => {
+  const actions = ["offer", "report", "favorite", "follow", "watch", "bid", "apply", "viewing"];
+  test("guests are gated with a resume returnTo per action", () => {
+    for (const action of actions) {
+      const d = guestGate(action, guest, { listingId: "lst_9" });
+      expect(d.requiresAuth).toBe(true);
+      expect(d.returnTo).toBe(`/listing/lst_9?resume=${action}`);
+      expect(buildReturnTo(action, { listingId: "lst_9" })).toBe(`/listing/lst_9?resume=${action}`);
+    }
+  });
+  test("pending action round-trips for the new actions", () => {
+    for (const action of actions) {
+      const pending = createPendingAction(action, { listingId: "lst_9" }, 1000);
+      expect(pending.action).toBe(action);
+      expect(resolvePendingAction(pending, member, 2000).returnTo)
+        .toBe(`/listing/lst_9?resume=${action}`);
+    }
+  });
+  test("aliases map onto the new canonical actions", () => {
+    expect(guestGate("make_offer", guest, { listingId: "lst_9" }).action).toBe("offer");
+    expect(guestGate("place_bid", guest, { listingId: "lst_9" }).action).toBe("bid");
+    expect(guestGate("follow_seller", guest, { listingId: "lst_9" }).action).toBe("follow");
+  });
+});

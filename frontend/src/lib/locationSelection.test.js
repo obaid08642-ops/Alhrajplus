@@ -37,6 +37,23 @@ describe("locationSelection malformed inputs", () => {
         )).toBe("Giza");
     });
 
+    test("canonical slug ids reach the submit payload (sa-ruh regression)", () => {
+        expect(selectionToIds({
+            adm1: { id: "sa-central" }, adm2: { id: "sa-ruh" },
+            adm3: { id: "sa-ruh-narjis" },
+        })).toEqual({
+            region_id: "sa-central", city_id: "sa-ruh",
+            district_id: "sa-ruh-narjis", location_id: "sa-ruh-narjis",
+        });
+        expect(selectionToIds({
+            adm2: { id: "eg-c-01" }, city: { id: "lux-village_1" },
+        }).district_id).toBe("lux-village_1");
+        for (const bad of ["", " ", "a b", "a/b", "../x", "__proto__",
+            "constructor", "x".repeat(129), "-lead", "_lead"]) {
+            expect(selectionToIds({ adm2: { id: bad } }).city_id).toBeNull();
+        }
+    });
+
     test("only valid positive integer ids reach the submit payload", () => {
         expect(selectionToIds({
             adm1: { id: { x: 1 } }, adm2: { id: true }, adm3: { id: [5] },

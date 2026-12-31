@@ -314,7 +314,9 @@ api.interceptors.request.use((config) => {
         let cc = null;
         try {
             const raw = typeof localStorage !== "undefined" ? localStorage.getItem("hp_country") : "";
-            if (typeof raw === "string" && /^[A-Za-z]{2}$/.test(raw.trim())) {
+            // Exactly the 7 marketplace countries: an unsupported
+            // stored code must never reach the API as a filter.
+            if (typeof raw === "string" && /^(SA|AE|KW|QA|BH|OM|EG)$/i.test(raw.trim())) {
                 cc = raw.trim().toUpperCase();
             }
         } catch (_) { /* noop */ }

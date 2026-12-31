@@ -46,8 +46,15 @@ function validId(value) {
     }
     if (typeof value === "string") {
         const trimmed = value.trim();
-        return trimmed.length <= 15 && /^[0-9]+$/.test(trimmed)
-            && Number.isSafeInteger(Number(trimmed)) && Number(trimmed) > 0
+        // Canonical location ids are slugs (sa-ruh, eg-c-01, lux-...),
+        // not numbers: a numeric-only guard silently dropped every
+        // picked city/district from the publish/profile/search payload
+        // (city_id_required at publish). Accept the same bounded slug
+        // shape the workers cleanId enforces; legacy numeric ids keep
+        // working as strings.
+        return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(trimmed)
+            && trimmed !== "__proto__" && trimmed !== "constructor"
+            && trimmed !== "prototype"
             ? trimmed : null;
     }
     return null;
