@@ -125,14 +125,33 @@ function LangButton() {
     const safeSetLang = (l) => { try { const f = get(i18n, "setLang"); if (LANGS.includes(l) && typeof f === "function") f(l); } catch (_) {} };
     const [open, setOpen] = useState(false);
     const safeOpen = open === true; const available = safeAvailable; const lang = safeLang;
+    const langWrapRef = useRef(null);
+    useEffect(() => {
+        if (!safeOpen) return undefined;
+        const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+        const onDoc = (e) => {
+            try {
+                if (langWrapRef.current && e
+                    && !langWrapRef.current.contains(e.target)) setOpen(false);
+            } catch (_) { setOpen(false); }
+        };
+        document.addEventListener("keydown", onKey);
+        document.addEventListener("mousedown", onDoc);
+        return () => {
+            document.removeEventListener("keydown", onKey);
+            document.removeEventListener("mousedown", onDoc);
+        };
+    }, [safeOpen]);
     const labels = { auto: "تلقائي (لغة الجهاز)", ar: "🇸🇦 العربية", en: "🇬🇧 English", ur: "🇵🇰 اردو", hi: "🇮🇳 हिन्दी", bn: "🇧🇩 বাংলা", fr: "🇫🇷 Français" }; // i18n-data: language names in their own script
     return (
-        <div className="relative">
+        <div className="relative" ref={langWrapRef}>
             <button
                 type="button"
                 data-testid="auth-lang-btn"
+                aria-haspopup="listbox"
+                aria-expanded={safeOpen}
                 onClick={() => setOpen(!safeOpen)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text)] font-arabic-body hover:border-[var(--primary)]"
+                className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text)] font-arabic-body hover:border-[var(--primary)]"
             >
                 <Globe className="w-3.5 h-3.5" />
                 <span>{safeIsAuto ? labels.auto : (hasOwn(labels, safeLang) ? labels[safeLang] : safeLang)}</span>
@@ -145,7 +164,7 @@ function LangButton() {
                             type="button"
                             data-testid={`auth-lang-opt-${l}`}
                             onClick={() => { safeSetLang(l); setOpen(false); }}
-                            className={`w-full px-4 py-2 text-sm text-start hover:bg-[var(--primary)]/10 ${(l === "auto" ? safeIsAuto : safeLang === l) ? "text-[var(--primary-text)] font-bold" : "text-[var(--text)]"}`}
+                            className={`w-full min-h-11 px-4 py-2 text-sm text-start hover:bg-[var(--primary)]/10 ${(l === "auto" ? safeIsAuto : safeLang === l) ? "text-[var(--primary-text)] font-bold" : "text-[var(--text)]"}`}
                         >
                             {hasOwn(labels, l) ? labels[l] : l}
                         </button>
@@ -674,6 +693,9 @@ export function RegisterPage() {
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Globe className="w-4 h-4 text-[var(--text-muted)]" />
                         <select aria-label={tr("الدولة")} data-testid="reg-country" name="country" autoComplete="country" value={safeForm.country_code} onChange={(e) => { const v = eventValue(e); if (safeCountries.some((c) => c.code === v) || SUPPORTED_COUNTRIES.includes(v)) { countryTouchedRef.current = true; updForm({ country_code: v, city: "", phone: "" }); } }} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                            {safeCountries.length && !safeCountries.some((c) => c.code === safeForm.country_code) && (
+                                <option value={safeForm.country_code}>{safeForm.country_code}</option>
+                            )}
                             {safeCountries.length ? safeCountries.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name_ar} ({c.phone_code})</option>) : SUPPORTED_COUNTRIES.map((code) => <option key={code} value={code}>{code} ({COUNTRY_DIAL[code]})</option>)}
                         </select>
                     </div>

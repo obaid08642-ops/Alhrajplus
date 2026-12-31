@@ -12,6 +12,8 @@ import {
     suggestedTitle,
     generatedDescription,
     makeClientId,
+    visibleFieldErrors,
+    nextEmptyRequiredFieldKey,
 } from "./postingJourney";
 
 const CATS = [{
@@ -122,5 +124,33 @@ describe("postingJourney malformed inputs", () => {
         expect(generatedDescription([{ a: 1 }, "ok", 42])).toBe("ok");
         expect(makeClientId("draft")).toMatch(/^draft-/);
         expect(makeClientId({})).toMatch(/^id-/);
+    });
+
+    test("errors stay hidden until attempt or touch-and-leave", () => {
+        const errors = { title: "t", cf_brand: "b", price: "p" };
+        expect(visibleFieldErrors(errors, {})).toEqual({});
+        expect(visibleFieldErrors(errors, { touched: ["title"] }))
+            .toEqual({ title: "t" });
+        expect(visibleFieldErrors(errors, { attempted: true })).toEqual(errors);
+        expect(visibleFieldErrors(null, { attempted: true })).toEqual({});
+        expect(visibleFieldErrors({ title: 42 }, { attempted: true })).toEqual({});
+    });
+
+    test("auto-advance finds next empty required field, wraps, then done", () => {
+        const fields = [
+            { key: "brand", required: true },
+            { key: "model", required: true },
+            { key: "trim" },
+            { key: "year", required: true },
+        ];
+        expect(nextEmptyRequiredFieldKey(fields, { brand: "Toyota" }, "brand"))
+            .toBe("model");
+        expect(nextEmptyRequiredFieldKey(fields,
+            { brand: "Toyota", model: "Camry" }, "model")).toBe("year");
+        expect(nextEmptyRequiredFieldKey(fields,
+            { model: "Camry", year: 2020 }, "year")).toBe("brand");
+        expect(nextEmptyRequiredFieldKey(fields,
+            { brand: "T", model: "C", year: 2020 }, "year")).toBe("");
+        expect(nextEmptyRequiredFieldKey(null, null, "x")).toBe("");
     });
 });

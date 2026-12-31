@@ -64,7 +64,7 @@ export default function DesignPreviewPage() {
                     <div style={{ display: "grid", gap: 14,
                                   gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
                         <Input label="عنوان الإعلان" placeholder="مثال: آيفون 15 برو" />
-                        <Input label="السعر" placeholder="0" error="أدخل سعرًا صحيحًا" />
+                        <Input label="السعر" placeholder="0" error="أدخل سعرًا صحيحًا" showError />
                         <Select label="المدينة" options={[
                             { value: "riyadh", label: "الرياض" },
                             { value: "jeddah", label: "جدة" },
