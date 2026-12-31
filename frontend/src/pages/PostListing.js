@@ -3286,6 +3286,7 @@ export default function PostListing() {
                                         <input aria-label={ph}
                                             data-testid="contact-phone-input"
                                             type="tel"
+                                            autoComplete="tel-national"
                                             inputMode="tel"
                                             dir="ltr"
                                             placeholder={ph}

@@ -455,7 +455,7 @@ function Navigation() {
                 <Stack.Screen name="Settings" getComponent={getSettingsScreen} options={{ title: t("الإعدادات") }} />
                 <Stack.Screen name="AccountSettings" getComponent={getAccountSettingsScreen} options={{ title: t("إعدادات الحساب") }} />
                 <Stack.Screen name="MfaSecurity" getComponent={getMfaSecurityScreen} options={{ title: t("التحقق بخطوتين") }} />
-                <Stack.Screen name="StaticPage" getComponent={getStaticPageScreen} options={({ route }) => ({ title: t({ terms: "الشروط والأحكام", privacy: "سياسة الخصوصية", about: "عن التطبيق", contact: "تواصل معنا", safety: "مركز السلامة" }[route.params?.slug || route.params?.key] || "") })} />
+                <Stack.Screen name="StaticPage" getComponent={getStaticPageScreen} options={({ route }) => ({ title: t({ terms: "الشروط والأحكام", privacy: "سياسة الخصوصية", about: "عن التطبيق", contact: "تواصل معنا", safety: "مركز السلامة", refunds: "سياسة المجانية وعدم الدفع" }[route.params?.slug || route.params?.key] || "") })} />
                 <Stack.Screen name="SellerProfile" getComponent={getSellerProfileScreen} options={{ title: t("الملف الشخصي للبائع") }} />
                 <Stack.Screen name="Offers" getComponent={getOffersScreen} options={{ title: t("العروض والمفاوضات") }} />
                 <Stack.Screen name="PhoneVerification" getComponent={getPhoneVerificationScreen} options={{ title: t("توثيق رقم الهاتف") }} />

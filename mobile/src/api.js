@@ -571,9 +571,9 @@ function safeRead(obj, key) {
 }
 
 /**
- * Normalizes transport failures for native screens without interpreting payment
- * offers or OAuth challenges. A real provider flow can be added later only
- * after its backend contract is deployed and verified end-to-end.
+ * Normalizes transport failures for native screens. Shaary has no
+ * payments at all: a 402 from any service is an unavailable action,
+ * never a checkout, provider offer or authorization prompt.
  */
 export function getApiErrorContract(err) {
     const response = safeRead(err, "response");
@@ -605,15 +605,15 @@ export function getApiErrorContract(err) {
         retryAfterSeconds: safeRetryAfter(headers),
         retryable: kind === "network_unavailable" || kind === "rate_limited" || kind === "service_unavailable",
         requiresSignIn: kind === "authentication_required",
-        // This is a state marker only. It deliberately exposes no payment URL,
-        // amount, token, or provider until a real MPP contract exists.
+        // State marker only: no payment URL, amount, token or provider
+        // is ever exposed, because no payment flow exists to open.
         paymentRequired: kind === "payment_required",
     };
 }
 
 export function formatApiError(err) {
     const contract = getApiErrorContract(err);
-    if (contract.paymentRequired) return tr("هذه العملية تتطلب تفويض دفع من الخدمة.");
+    if (contract.paymentRequired) return tr("هذه العملية غير متاحة — كل ميزات شاري مجانية ولا توجد مدفوعات داخل المنصة.");
     // S10 (U-119): errors are always translated. The server code wins,
     // Arabic server detail passes through, raw English/snake_case
     // detail never reaches the user.

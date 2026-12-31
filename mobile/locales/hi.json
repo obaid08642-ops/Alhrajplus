@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "infoPlist": {
+      "NSLocationWhenInUseUsageDescription": "ऐप आपके आस-पास के विज्ञापन दिखाने के लिए आपका स्थान उपयोग करता है",
+      "NSCameraUsageDescription": "ऐप विज्ञापनों में फ़ोटो जोड़ने के लिए कैमरा उपयोग करता है",
+      "NSPhotoLibraryUsageDescription": "ऐप विज्ञापनों में फ़ोटो जोड़ने के लिए फ़ोटो लाइब्रेरी उपयोग करता है",
+      "NSMicrophoneUsageDescription": "ऐप वॉइस कॉल और वॉइस संदेशों के लिए माइक्रोफ़ोन उपयोग करता है",
+      "NSFaceIDUsageDescription": "ऐप सुरक्षित साइन-इन के लिए Face ID उपयोग करता है"
+    }
+  }
+}

@@ -55,7 +55,7 @@ const payment = getApiErrorContract({ response: { status: 402, data: { offer: "m
 assert.equal(payment.kind, "payment_required");
 assert.equal(payment.paymentRequired, true);
 assert.equal(payment.retryable, false);
-assert.equal(formatApiError({ response: { status: 402, data: { offer: "must-not-be-displayed" }, headers: {} } }), "هذه العملية تتطلب تفويض دفع من الخدمة.");
+assert.equal(formatApiError({ response: { status: 402, data: { offer: "must-not-be-displayed" }, headers: {} } }), "هذه العملية غير متاحة — كل ميزات شاري مجانية ولا توجد مدفوعات داخل المنصة.");
 
 const auth = getApiErrorContract({ response: { status: 401, data: {}, headers: { "www-authenticate": "Bearer realm=haraj" } } });
 assert.equal(auth.kind, "authentication_required");
@@ -76,7 +76,7 @@ assert.equal(offline.retryable, true);
 // than the old single-file presence check.
 const i18nContext = fs.readFileSync(path.join(__dirname, "..", "src", "I18nContext.js"), "utf8");
 const ERROR_KEYS = [
-  "هذه العملية تتطلب تفويض دفع من الخدمة.",
+  "هذه العملية غير متاحة — كل ميزات شاري مجانية ولا توجد مدفوعات داخل المنصة.",
   "انتهت جلسة الدخول. سجل الدخول ثم أعد المحاولة.",
   "ليس لديك صلاحية لإتمام هذه العملية.",
   "تمت محاولات كثيرة. أعد المحاولة بعد قليل.",

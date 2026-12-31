@@ -777,7 +777,7 @@ export function SearchPage() {
 
             {safeFuzzy && safeQ && safeResults.length > 0 && (
                 <div data-testid="fuzzy-match-banner" className="mb-3 px-4 py-2.5 bg-[var(--accent)]/10 border border-[var(--accent)]/30 rounded-2xl text-sm text-[var(--text)] font-arabic-body flex flex-wrap items-center gap-2">
-                    <SearchIcon className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                    <SearchIcon className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                     <span>{tr("هل تقصد؟")} {didYouMean ? <button type="button" data-testid="did-you-mean-btn" onClick={() => setQ(didYouMean)} className="font-bold underline">{didYouMean}</button> : null} {tr("عرضنا نتائج مشابهة لـ")} <strong>&ldquo;{safeQ}&rdquo;</strong></span>
                 </div>
             )}
