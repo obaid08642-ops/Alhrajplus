@@ -180,7 +180,7 @@ export default function CategoryPage() {
         let cancelled = false;
         api.get("/meta/categories", { params: lang ? { lang } : {} }).then(({ data }) => {
             if (cancelled) return;
-            const cats = cleanList(data, cleanCategory, 200);
+            const cats = cleanList(Array.isArray(data) ? data : data?.items, cleanCategory, 200);
             setCategory(cats.find((c) => c.key === categoryKey) || { key: categoryKey, subcategories: [] });
         }).catch(() => { if (!cancelled) setCategory({ key: categoryKey, subcategories: [] }); });
         return () => { cancelled = true; };

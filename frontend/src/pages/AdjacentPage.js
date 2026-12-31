@@ -197,7 +197,7 @@ export default function AdjacentPage() {
             api.get("/meta/categories").then((res) => {
                 if (seqRef.current !== seq) return;
                 let rows = [];
-                try { rows = cleanCategories(res?.data); } catch (_) { rows = []; }
+                try { rows = cleanCategories(Array.isArray(res?.data) ? res.data : res?.data?.items); } catch (_) { rows = []; }
                 setCategories(rows);
             }).catch(() => { if (seqRef.current === seq) setCategories([]); });
         }

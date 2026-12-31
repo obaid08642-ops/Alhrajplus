@@ -79,10 +79,14 @@ export default function CancelDeletionPage({ mode = "cancel" }) {
                 {state === "loading" && (
                     <Loader2 className="w-6 h-6 mx-auto mt-5 animate-spin text-[var(--primary-text)]" />
                 )}
-                <p className="mt-5">
-                    <Link to="/login"
-                        className="text-sm font-arabic font-bold text-[var(--primary-text)]">
+                <p className="mt-5 flex items-center justify-center gap-4">
+                    <Link to="/login" data-testid="cancel-deletion-login"
+                        className="inline-flex min-h-11 items-center text-sm font-arabic font-bold text-[var(--primary-text)]">
                         {tr("تسجيل الدخول")}
+                    </Link>
+                    <Link to="/" data-testid="cancel-deletion-home"
+                        className="inline-flex min-h-11 items-center text-sm font-arabic font-bold text-[var(--primary-text)]">
+                        {tr("الرئيسية")}
                     </Link>
                 </p>
             </div>

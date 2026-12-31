@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import api, { API_BASE, tokenStore } from "@/lib/api";
+import api, { API_BASE, tokenStore, refreshSession } from "@/lib/api";
 import {
     callSignalRestRequest,
     enqueueReplayable,
@@ -10,9 +10,22 @@ import {
 } from "./chatSocketQueue";
 import { translateServerChatEvent, receiptsSocketFrame } from "./chatContract";
 
-function websocketOriginFromApiBase() {
-    const pageOrigin = typeof window !== "undefined" ? window.location.origin : "";
-    const absoluteApiBase = /^https?:\/\//i.test(API_BASE) ? API_BASE : `${pageOrigin}${API_BASE}`;
+export function websocketOriginFromApiBase(apiBase = API_BASE, pageOrigin = "") {
+    const origin = pageOrigin
+        || (typeof window !== "undefined" ? window.location.origin : "");
+    // Relative /api rides the Pages proxy for HTTP, but a WebSocket
+    // upgrade through that proxy is not guaranteed — connect straight
+    // to the API host on the production site (cookie is scoped to
+    // .shaary.net, Origin www is CORS-allowed server-side).
+    if (!/^https?:\/\//i.test(apiBase)) {
+        try {
+            const host = new URL(origin).hostname.toLowerCase();
+            if (host === "shaary.net" || host === "www.shaary.net") {
+                return "wss://api.shaary.net";
+            }
+        } catch (_) { /* fall through to same-origin */ }
+    }
+    const absoluteApiBase = /^https?:\/\//i.test(apiBase) ? apiBase : `${origin}${apiBase}`;
     return absoluteApiBase.replace(/\/api\/?$/, "").replace(/^http/i, "ws");
 }
 
@@ -44,6 +57,10 @@ export function useChatSocket(conversationId) {
     const reconnectTimer = useRef(null);
     const outboundQueue = useRef([]);
     const [connected, setConnected] = useState(false);
+    // "auth" = session refresh was rejected: reconnecting can never
+    // succeed, so stop and let the UI ask for sign-in instead of
+    // showing "reconnecting" forever.
+    const [connectionError, setConnectionError] = useState(null);
     const userId = user?.id;
     const connectRef = useRef(null);
     const activeRef = useRef(false);
@@ -61,11 +78,22 @@ export function useChatSocket(conversationId) {
 
     const scheduleReconnect = useCallback(() => {
         if (!activeRef.current || reconnectTimer.current) return;
-        const attempt = Math.min(reconnectAttempt.current + 1, 6);
-        reconnectAttempt.current = attempt;
+        // Bounded: a dead session / blocked upgrade must not retry
+        // forever. REST polling already covers the thread; reopening
+        // it (or a fresh login) resets the counter via the effect.
+        if (reconnectAttempt.current >= 10) { setConnectionError("exhausted"); return; }
+        reconnectAttempt.current += 1;
+        const attempt = Math.min(reconnectAttempt.current, 6);
         const delay = Math.min(1000 * 2 ** attempt, 30000); // 2s,4s,8s,16s,30s cap
-        reconnectTimer.current = setTimeout(() => {
+        reconnectTimer.current = setTimeout(async () => {
             reconnectTimer.current = null;
+            if (!activeRef.current) return;
+            // The access cookie lives 1h and a WebSocket bypasses the
+            // axios 401-refresh interceptor: refresh it before the
+            // retry, otherwise every reconnect is a fresh 401.
+            const refreshed = await refreshSession().catch(() => null);
+            if (!activeRef.current) return;
+            if (refreshed === false) { setConnectionError("auth"); return; }
             connectRef.current?.();
         }, delay);
     }, []);
@@ -97,6 +125,7 @@ export function useChatSocket(conversationId) {
         ws.onopen = () => {
             if (wsRef.current !== ws || !activeRef.current) return;
             setConnected(true);
+            setConnectionError(null);
             reconnectAttempt.current = 0;
             const queued = outboundQueue.current.splice(0, outboundQueue.current.length);
             queued.forEach((event) => {
@@ -228,5 +257,17 @@ export function useChatSocket(conversationId) {
         };
     }, []);
 
-    return { send, connected, subscribe };
+    const retryNow = useCallback(() => {
+        setConnectionError(null);
+        reconnectAttempt.current = 0;
+        if (reconnectTimer.current) {
+            clearTimeout(reconnectTimer.current);
+            reconnectTimer.current = null;
+        }
+        refreshSession(true).catch(() => null).then(() => {
+            if (activeRef.current) connectRef.current?.();
+        });
+    }, []);
+
+    return { send, connected, subscribe, connectionError, retryNow };
 }
