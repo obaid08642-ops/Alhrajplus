@@ -286,7 +286,7 @@ async def main_async(apply):
     from motor.motor_asyncio import AsyncIOMotorClient
     client = AsyncIOMotorClient(os.environ.get("MONGO_URL",
                                                "mongodb://localhost:27017"))
-    db = client[os.environ.get("DB_NAME", "haraj_plus_db")]
+    db = client[os.environ["DB_NAME"]]
     result = {}
     for name, transform in (("listings", transform_listing),
                             ("saved_searches", transform_saved_search),

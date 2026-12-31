@@ -19,8 +19,8 @@ APPLE_CLIENT_ID="com.harajplus.web"
 APPLE_TEAM_ID="ABC1234567"
 APPLE_KEY_ID="ABCDE12345"
 APPLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMIGTAg...\n-----END PRIVATE KEY-----"
-APPLE_REDIRECT_URI="https://alhrajplus.onrender.com/api/auth/apple/callback"
-BACKEND_PUBLIC_URL="https://alhrajplus.onrender.com"
+APPLE_REDIRECT_URI="https://api.shaary.net/api/auth/apple/callback"
+BACKEND_PUBLIC_URL="https://api.shaary.net"
 ```
 
 > ⚠️ **مهم**: عند نسخ `APPLE_PRIVATE_KEY` ضع `\n` بدلاً من أسطر فعلية (الباك إند يحول `\n` تلقائياً لأسطر حقيقية).
@@ -42,10 +42,10 @@ BACKEND_PUBLIC_URL="https://alhrajplus.onrender.com"
 - اضغط Continue → Configure → فعّل **Sign In with Apple**
 - في "Web Authentication Configuration":
   - **Primary App ID**: اختر التطبيق من الخطوة 1
-  - **Domains**: `alhrajplus.onrender.com` و `shaary.net` و `shaary.net`
+  - **Domains**: `api.shaary.net` و `shaary.net` و `shaary.net`
   - **Return URLs**: 
     ```
-    https://alhrajplus.onrender.com/api/auth/apple/callback
+    https://api.shaary.net/api/auth/apple/callback
     ```
 - احفظ.
 
@@ -113,7 +113,7 @@ awk '{printf "%s\\n", $0}' AuthKey_ABCDE12345.p8
 | الخدمة | متغير | كيف تحصل عليها |
 |---|---|---|
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | console.cloud.google.com → APIs & Services → Credentials → OAuth 2.0 Client (Web) |
-| Google | `GOOGLE_REDIRECT_URI` | `https://alhrajplus.onrender.com/api/auth/google/callback` |
+| Google | `GOOGLE_REDIRECT_URI` | `https://api.shaary.net/api/auth/google/callback` |
 | X (Twitter) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | developer.twitter.com → Project → User auth settings → OAuth 2.0 |
 | Snapchat | `SNAPCHAT_CLIENT_ID`, `SNAPCHAT_CLIENT_SECRET` | kit.snapchat.com → My Apps → Login Kit |
 | Apple | (أعلاه) | developer.apple.com (يتطلب Apple Developer Program — $99/سنة) |
@@ -139,18 +139,18 @@ GET /api/auth/<provider>/start?mobile_redirect=shaary://auth/callback
 عند تسجيل OAuth client في كل خدمة، **أضف هذه الـ Redirect URIs بالإضافة للويب**:
 
 - **Google Console**:
-  - `https://alhrajplus.onrender.com/api/auth/google/callback` (الويب والموبايل يستخدمانه)
+  - `https://api.shaary.net/api/auth/google/callback` (الويب والموبايل يستخدمانه)
 
 - **X (Twitter)**:
   - `https://shaary.net/auth/x/callback` (الويب)
-  - `https://alhrajplus.onrender.com/api/auth/x/callback-redirect` (الموبايل)
+  - `https://api.shaary.net/api/auth/x/callback-redirect` (الموبايل)
 
 - **Snapchat**:
   - `https://shaary.net/auth/snapchat/callback` (الويب)
-  - `https://alhrajplus.onrender.com/api/auth/snapchat/callback-redirect` (الموبايل)
+  - `https://api.shaary.net/api/auth/snapchat/callback-redirect` (الموبايل)
 
 - **Apple**:
-  - `https://alhrajplus.onrender.com/api/auth/apple/callback` (يكفي — الموبايل والويب يشتركان)
+  - `https://api.shaary.net/api/auth/apple/callback` (يكفي — الموبايل والويب يشتركان)
 
 ---
 
@@ -158,9 +158,9 @@ GET /api/auth/<provider>/start?mobile_redirect=shaary://auth/callback
 
 ```bash
 # الباك إند يجب أن يرجع auth_url:
-curl https://alhrajplus.onrender.com/api/auth/apple/start
+curl https://api.shaary.net/api/auth/apple/start
 # {"auth_url": "https://appleid.apple.com/auth/authorize?..."}
 
 # للموبايل:
-curl "https://alhrajplus.onrender.com/api/auth/apple/start?mobile_redirect=shaary://auth/callback"
+curl "https://api.shaary.net/api/auth/apple/start?mobile_redirect=shaary://auth/callback"
 ```

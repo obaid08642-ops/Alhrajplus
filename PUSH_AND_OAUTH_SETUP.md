@@ -86,7 +86,7 @@ VAPID_CLAIM_EMAIL="mailto:admin@shaary.net"
 ✅ Type of App: Confidential client
 ✅ Callback URI / Redirect URL:
     https://shaary.net/auth/x/callback                       ← الويب
-    https://alhrajplus.onrender.com/api/auth/x/callback-redirect ← الموبايل
+    https://api.shaary.net/api/auth/x/callback-redirect ← الموبايل
 ✅ Website URL: https://shaary.net
 ✅ Terms of service: https://shaary.net/terms
 ✅ Privacy policy: https://shaary.net/privacy
@@ -97,7 +97,7 @@ VAPID_CLAIM_EMAIL="mailto:admin@shaary.net"
 X_CLIENT_ID="<من X Dashboard → Keys and tokens → OAuth 2.0 Client ID>"
 X_CLIENT_SECRET="<من نفس الصفحة → Client Secret>"
 FRONTEND_URL="https://shaary.net"
-BACKEND_PUBLIC_URL="https://alhrajplus.onrender.com"
+BACKEND_PUBLIC_URL="https://api.shaary.net"
 ```
 
 #### Scopes المرسلة (في الكود)
@@ -116,7 +116,7 @@ tweet.read users.read
 
 #### ✅ التحقق
 ```bash
-curl https://alhrajplus.onrender.com/api/auth/x/start
+curl https://api.shaary.net/api/auth/x/start
 # {"auth_url":"https://twitter.com/i/oauth2/authorize?response_type=code&client_id=..."}
 ```
 
@@ -130,7 +130,7 @@ curl https://alhrajplus.onrender.com/api/auth/x/start
 ✅ Status: Production (ليس Development — هذا مهم!)
 ✅ OAuth2 Redirect URLs:
     https://shaary.net/auth/snapchat/callback                      ← الويب
-    https://alhrajplus.onrender.com/api/auth/snapchat/callback-redirect ← الموبايل
+    https://api.shaary.net/api/auth/snapchat/callback-redirect ← الموبايل
 ✅ Scopes requested:
     user.display_name
     user.bitmoji.avatar
@@ -156,7 +156,7 @@ SNAPCHAT_CLIENT_SECRET="<Confidential Client Secret>"
 
 #### ✅ التحقق
 ```bash
-curl https://alhrajplus.onrender.com/api/auth/snapchat/start
+curl https://api.shaary.net/api/auth/snapchat/start
 # {"auth_url":"https://accounts.snapchat.com/accounts/oauth2/auth?..."}
 ```
 
@@ -166,10 +166,10 @@ curl https://alhrajplus.onrender.com/api/auth/snapchat/start
 
 | Provider | Web Callback | Mobile Callback |
 |---|---|---|
-| **Google** | `https://alhrajplus.onrender.com/api/auth/google/callback` | نفس الـ Web (الباك يحول للموبايل تلقائياً) |
-| **Apple** | `https://alhrajplus.onrender.com/api/auth/apple/callback` | نفس الـ Web |
-| **X (Twitter)** | `https://shaary.net/auth/x/callback` | `https://alhrajplus.onrender.com/api/auth/x/callback-redirect` |
-| **Snapchat** | `https://shaary.net/auth/snapchat/callback` | `https://alhrajplus.onrender.com/api/auth/snapchat/callback-redirect` |
+| **Google** | `https://api.shaary.net/api/auth/google/callback` | نفس الـ Web (الباك يحول للموبايل تلقائياً) |
+| **Apple** | `https://api.shaary.net/api/auth/apple/callback` | نفس الـ Web |
+| **X (Twitter)** | `https://shaary.net/auth/x/callback` | `https://api.shaary.net/api/auth/x/callback-redirect` |
+| **Snapchat** | `https://shaary.net/auth/snapchat/callback` | `https://api.shaary.net/api/auth/snapchat/callback-redirect` |
 
 ---
 
@@ -199,16 +199,16 @@ curl https://alhrajplus.onrender.com/api/auth/snapchat/start
 
 ```bash
 # 1. الباك إند يرجع المفتاح
-curl https://alhrajplus.onrender.com/api/push/web/vapid-public-key
+curl https://api.shaary.net/api/push/web/vapid-public-key
 # {"public_key":"BE0k4B5LlV4bF1..."}
 
 # 2. سجّل الدخول كمستخدم عادي
-TOKEN=$(curl -s -X POST https://alhrajplus.onrender.com/api/auth/login \
+TOKEN=$(curl -s -X POST https://api.shaary.net/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"x","password":"y"}' | jq -r .access_token)
 
 # 3. أرسل إشعار تجريبي
-curl -X POST https://alhrajplus.onrender.com/api/push/test \
+curl -X POST https://api.shaary.net/api/push/test \
   -H "Authorization: Bearer $TOKEN"
 # {"success":true,"delivered":{"expo":0,"web":1}}
 ```

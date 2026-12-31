@@ -218,7 +218,7 @@ class RedactingTextFormatter(logging.Formatter):
 
 
 _DEV_ENVS = {"dev", "development", "test", "local"}
-_HANDLER_MARKER = "_haraj_observability_handler"
+_HANDLER_MARKER = "_shaary_observability_handler"
 
 
 def configure_logging(env: Optional[Mapping[str, str]] = None) -> str:

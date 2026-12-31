@@ -34,7 +34,7 @@ Cloud Run kills any container that doesn't bind to `$PORT` within ~240s. Three t
 
 ### 1. Create MongoDB Atlas cluster + whitelist Cloud Run
 1. Go to [MongoDB Atlas](https://cloud.mongodb.com) → Create free M0 cluster.
-2. Database Access → Add user (e.g. `haraj_app`) with `readWrite` on `haraj_plus_db`.
+2. Database Access → Add user (e.g. `shaary_app`) with `readWrite` on `haraj_plus_db`.
 3. Network Access → **Allow access from anywhere** (`0.0.0.0/0`).
    - Cloud Run uses dynamic egress IPs; whitelisting specific IPs is not feasible without a [Direct VPC egress](https://cloud.google.com/run/docs/configuring/vpc-direct-vpc) or Serverless VPC Connector + Cloud NAT.
    - For production-grade IP allowlisting, set up a Serverless VPC Connector + Cloud NAT with a static IP, then whitelist that IP only.
@@ -68,7 +68,7 @@ gcloud secrets create CRON_SECRET --replication-policy=automatic
 openssl rand -hex 24 | gcloud secrets versions add CRON_SECRET --data-file=-
 
 gcloud secrets create ADMIN_PASSWORD --replication-policy=automatic
-echo -n "Admin@HarajPlus2026" | gcloud secrets versions add ADMIN_PASSWORD --data-file=-
+echo -n "Admin@Shaary2026" | gcloud secrets versions add ADMIN_PASSWORD --data-file=-
 ```
 
 Then grant Cloud Run service account access:
@@ -90,17 +90,17 @@ Edit `cloudbuild.yaml` lines under `--set-env-vars` and replace:
 ### 4. Deploy via Cloud Build
 ```bash
 gcloud builds submit --config=cloudbuild.yaml \
-  --substitutions=_SERVICE_NAME=haraj-api,_REGION=me-central1,_ARTIFACT_REPO=haraj-images
+  --substitutions=_SERVICE_NAME=shaary-api,_REGION=me-central1,_ARTIFACT_REPO=shaary-images
 ```
 
 ### 5. Set up Cloud Scheduler for cron jobs
 ```bash
 # Get the Cloud Run URL
-URL=$(gcloud run services describe haraj-api --region me-central1 --format='value(status.url)')
+URL=$(gcloud run services describe shaary-api --region me-central1 --format='value(status.url)')
 SECRET=$(gcloud secrets versions access latest --secret=CRON_SECRET)
 
 # Daily digest at 8 PM Riyadh time
-gcloud scheduler jobs create http haraj-daily-digest \
+gcloud scheduler jobs create http shaary-daily-digest \
   --location=me-central1 \
   --schedule="0 20 * * *" \
   --time-zone="Asia/Riyadh" \
@@ -140,4 +140,4 @@ curl -i ${URL}/api/listings?limit=5
 
 Frontend is a static React build deployed independently to **Firebase Hosting** or **Cloudflare Pages**. See `firebase.json` and root `DEPLOYMENT.md`.
 
-The frontend uses `REACT_APP_BACKEND_URL` env var (set at build time) pointing to your Cloud Run URL, e.g. `https://haraj-api-xxxxxx-uc.a.run.app`.
+The frontend uses `REACT_APP_BACKEND_URL` env var (set at build time) pointing to your Cloud Run URL, e.g. `https://shaary-api-xxxxxx-uc.a.run.app`.

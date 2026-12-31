@@ -184,7 +184,7 @@ def resolve_config(apply, environ=None):
             "--apply requires MONGO_URL and DB_NAME set explicitly; "
             "refusing to write to a default database")
     return (mongo_url or "mongodb://localhost:27017",
-            db_name or "haraj_plus_db")
+            db_name or "shaary_db")
 
 
 async def main_async(apply, batch_size=DEFAULT_BATCH_SIZE, limit=None):

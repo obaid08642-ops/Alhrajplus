@@ -91,7 +91,7 @@ _URL_RE = re.compile(
 
 # Strong payment intent anywhere in the message flags a link. Weak
 # terms (delivery/shipping/bank/account/…) are everyday marketplace
-# vocabulary — "توصيل متوفر، شوف الإعلان haraj.com" is benign — so
+# vocabulary — "توصيل متوفر، شوف الإعلان example.com" is benign — so
 # they only count inside the URL itself (delivery-track.xyz) or
 # glued to the word link/رابط ("رابط التوصيل bit.ly/…"). The bare
 # word رابط/link alone is NOT a payment term: "رابط الإعلان

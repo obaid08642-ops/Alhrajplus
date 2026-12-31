@@ -45,7 +45,7 @@ Run (after the 2127 TTL index exists), dry-run then apply:
     python -m demand_events_backfill            # counts only
     python -m demand_events_backfill --apply    # writes
     python -m demand_events_backfill --apply --country EG
-Env: MONGO_URL (required for CLI), DB_NAME (default haraj_plus_db,
+Env: MONGO_URL (required for CLI), DB_NAME (required,
 same defaults as server.py). Repeat --apply until truncated=false
 and candidates=0; each run is bounded and idempotent.
 """
@@ -264,7 +264,9 @@ async def _main_async(args) -> dict:
     mongo_url = os.environ.get("MONGO_URL", "").strip()
     if not mongo_url:
         raise SystemExit("MONGO_URL env is required")
-    db_name = os.environ.get("DB_NAME", "").strip() or "haraj_plus_db"
+    db_name = os.environ.get("DB_NAME", "").strip()
+    if not db_name:
+        raise SystemExit("DB_NAME env is required")
     client = AsyncIOMotorClient(mongo_url, serverSelectionTimeoutMS=8000)
     try:
         return await backfill_demand_events(
