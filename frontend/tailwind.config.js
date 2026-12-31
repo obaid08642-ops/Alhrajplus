@@ -18,6 +18,8 @@ module.exports = {
                 h2: ['19px', { lineHeight: '1.35', fontWeight: '700' }],
                 body: ['15px', { lineHeight: '1.55' }],
                 small: ['13px', { lineHeight: '1.45' }],
+                caption: ['13px', { lineHeight: '1.45' }],
+                label: ['11px', { lineHeight: '1.4', fontWeight: '700' }],
                 min: ['11px', { lineHeight: '1.4' }],
             },
             borderRadius: {
@@ -26,6 +28,8 @@ module.exports = {
                 sm: 'calc(var(--radius) - 4px)',
                 card: '20px',
                 category: '22px',
+                sheet: '28px',
+                pill: '999px',
                 '4xl': '2rem',
             },
             colors: {
@@ -47,6 +51,12 @@ module.exports = {
                 border: 'hsl(var(--border-shad))',
                 input: 'hsl(var(--input))',
                 ring: 'hsl(var(--ring))',
+            },
+            boxShadow: {
+                card: 'var(--shadow-card)',
+                raised: 'var(--shadow-raised)',
+                sheet: 'var(--shadow-sheet)',
+                dialog: 'var(--shadow-dialog)',
             },
             keyframes: {
                 'accordion-down': { from: { height: '0' }, to: { height: 'var(--radix-accordion-content-height)' } },

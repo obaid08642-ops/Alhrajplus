@@ -862,7 +862,10 @@ export function ResetPasswordPage() {
     return (
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
             <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
-                <div className="flex justify-end mb-2"><LangButton /></div>
+                <div className="flex items-center justify-between mb-2">
+                    <Link to="/login" data-testid="reset-back-login" className="inline-flex min-h-11 items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body"><ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />{tr("العودة")}</Link>
+                    <LangButton />
+                </div>
                 <h1 className="font-arabic font-black text-2xl text-center text-[var(--text)] mb-2">{t("reset_password")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("اختر كلمة مرور قوية وآمنة")}</p>
                 <CapabilitiesNotice failed={capFailed} retry={retryCap} />

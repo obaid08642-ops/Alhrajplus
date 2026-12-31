@@ -1,6 +1,6 @@
 // HomeScreen — full visual parity with web /app/frontend/src/pages/HomePage.js
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { View, Text, ScrollView, TouchableOpacity, FlatList, StyleSheet, RefreshControl, ActivityIndicator, StatusBar, useWindowDimensions, AccessibilityInfo, Animated, AppState } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Pressable, FlatList, StyleSheet, RefreshControl, ActivityIndicator, StatusBar, useWindowDimensions, AccessibilityInfo, Animated, AppState } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Plus, ChevronDown, Search as SearchIcon, Flame, Gavel, Film, MapPinned, Megaphone, CarFront, House, Smartphone, Gift } from "lucide-react-native";
@@ -54,6 +54,23 @@ function rowsOf(v) {
   }
   return out;
 }
+
+// Instant fallback catalog (real taxonomy keys): categories are core
+// home navigation and must never vanish while the request is slow or
+// failing. Live API rows replace it as soon as they arrive.
+const FALLBACK_CATEGORIES = [
+  ["cars", "السيارات", "Cars"], ["realestate", "العقار", "Real estate"], // i18n-data: taxonomy name_ar/name_en fallback data
+  ["phones", "جوالات وتابلت", "Phones & tablets"], ["electronics", "إلكترونيات", "Electronics"], // i18n-data: taxonomy name_ar/name_en fallback data
+  ["jobs", "وظائف", "Jobs"], ["services", "خدمات", "Services"], // i18n-data: taxonomy name_ar/name_en fallback data
+  ["furniture", "الأثاث والمنزل", "Furniture & home"], ["livestock", "مواشي وحيوانات وطيور", "Livestock & pets"], // i18n-data: taxonomy name_ar/name_en fallback data
+  ["personal", "أزياء ومستلزمات شخصية", "Fashion & personal"], ["beauty_health", "صحة وجمال", "Health & beauty"], // i18n-data: taxonomy name_ar/name_en fallback data
+  ["kids", "أطفال ورضع", "Kids & babies"], ["games", "ألعاب إلكترونية", "Video games"], // i18n-data: taxonomy name_ar/name_en fallback data
+  ["sports", "رياضة ولياقة", "Sports & fitness"], ["garden", "نباتات وحدائق", "Plants & garden"], // i18n-data: taxonomy name_ar/name_en fallback data
+  ["books", "كتب ودورات", "Books & courses"], ["food", "أطعمة ومأكولات", "Food"], // i18n-data: taxonomy name_ar/name_en fallback data
+  ["business", "أعمال ومشاريع", "Business"], ["equipment", "معدات وآليات", "Equipment"], // i18n-data: taxonomy name_ar/name_en fallback data
+  ["tickets_events", "تذاكر وفعاليات", "Tickets & events"], ["auctions", "مزادات", "Auctions"], // i18n-data: taxonomy name_ar/name_en fallback data
+].map(([key, name_ar, name_en]) => ({ key, name: name_ar, name_ar, name_en }));
+
 function itemsOf(data) {
   const direct = rowsOf(data);
   return direct.length || Array.isArray(data) ? direct : rowsOf(field(data, "items"));
@@ -132,6 +149,12 @@ export default function HomeScreen() { const { palette } = useThemeMode();
   const fetchRef = useRef(false);
   useEffect(() => () => { aliveRef.current = false; }, []);
   const [categories, setCategories] = useState([]);
+  // Categories used to vanish silently on any fetch failure (catch
+  // swallowed, strip returned null) — owner saw a home with no
+  // categories and no way to retry. Track loading/error explicitly.
+  const [catsLoading, setCatsLoading] = useState(true);
+  const [catsError, setCatsError] = useState(false);
+  const [feedError, setFeedError] = useState(false);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -143,6 +166,22 @@ export default function HomeScreen() { const { palette } = useThemeMode();
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const inflightRef = useRef(false);
+  const fetchCategories = useCallback((current) => {
+    const alive = typeof current === "function" ? current : () => aliveRef.current;
+    if (aliveRef.current) { setCatsLoading(true); }
+    api.get("/meta/categories", {
+      params: {
+        lang,
+        view: "summary"
+      }
+    }).then((response) => {
+      if (!alive()) return;
+      const items = itemsOf(field(response, "data"));
+      setCategories(items);
+      setCatsError(items.length === 0);
+    }).catch(() => { if (alive()) setCatsError(true); })
+      .finally(() => { if (alive()) setCatsLoading(false); });
+  }, [lang]);
   const fetchAll = useCallback(async (reset = false) => {
     if (fetchRef.current) return; // double-tap fetch guard
     fetchRef.current = true;
@@ -155,12 +194,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
     // not wait behind them (the full categories payload measured
     // 713,830 bytes / 2.7 s warm on 2026-12-16, and a categories
     // failure previously discarded a successful feed entirely).
-    api.get("/meta/categories", {
-      params: {
-        lang,
-        view: "summary"
-      }
-    }).then((response) => { if (current()) setCategories(itemsOf(field(response, "data"))); }).catch(() => {});
+    fetchCategories(current);
     try {
       const lists = await api.get("/listings", {
         params: {
@@ -176,11 +210,16 @@ export default function HomeScreen() { const { palette } = useThemeMode();
         setNextCursor(first.nextCursor);
         setHasMore(first.hasMore);
       }
-    } catch (_) {} finally {
+      if (current()) setFeedError(false);
+    } catch (_) {
+      // Was swallowed: a network failure rendered the "be the first
+      // to post" empty state, indistinguishable from an empty market.
+      if (current()) setFeedError(true);
+    } finally {
       fetchRef.current = false;
       if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [lang]);
+  }, [lang, fetchCategories]);
   useEffect(() => {
     fetchAll();
   }, [fetchAll, dataVersion]);
@@ -218,7 +257,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
   }, [page, nextCursor, listings, hasMore, loadingMore]);
   const safeListings = rowsOf(listings);
   // Flight booking is removed from the home surface only (brief).
-  const safeCategories = rowsOf(categories)
+  const liveCategories = rowsOf(categories)
     .filter((c) => !["flights", "flight", "travel_tickets"].includes(idOf(field(c, "key"))));
   const renderItem = useCallback((arg) => <View style={{
     width: CARD_W
@@ -226,11 +265,11 @@ export default function HomeScreen() { const { palette } = useThemeMode();
             <ListingCard listing={plainCopyOf(field(arg, "item"))} />
         </View>, [CARD_W]);
   const keyExtractor = useCallback((item, index) => idOf(field(item, "id")) || `listing-${index}`, []);
-  const visibleCats = showAllCats ? safeCategories : safeCategories.slice(0, 8);
+  const visibleCats = showAllCats ? liveCategories : liveCategories.slice(0, 8);
   const Header = useMemo(() => <View>
             <TopBar nav={nav} insets={insets} t={t} />
             <HomeCarousel nav={nav} />
-            <CategoriesStrip cats={visibleCats} nav={nav} lang={lang} expanded={showAllCats} onToggle={() => setShowAllCats(s => !s)} total={safeCategories.length} />
+            <CategoriesStrip cats={visibleCats} nav={nav} lang={lang} expanded={showAllCats} onToggle={() => setShowAllCats(s => !s)} total={liveCategories.length || FALLBACK_CATEGORIES.length} loading={catsLoading} error={catsError} onRetry={() => fetchCategories()} />
             <HomeChips nav={nav} />
             <HomeDiscovery />
             <View style={styles.sectionHead}>
@@ -239,7 +278,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
                     <Text style={[styles.sectionSub, { color: safePalette.textMuted }]}>{t("إعلانات في مدينتك ومدن قريبة")}</Text>
                 </View>
             </View>
-        </View>, [nav, insets, visibleCats, safeCategories.length, showAllCats, lang, t]);
+        </View>, [nav, insets, visibleCats, liveCategories.length, showAllCats, lang, t, catsLoading, catsError, fetchCategories]);
   return <View style={{
     flex: 1,
     backgroundColor: safePalette.bg
@@ -251,7 +290,12 @@ export default function HomeScreen() { const { palette } = useThemeMode();
       marginBottom: CARD_GAP
     }} contentContainerStyle={{
       paddingBottom: 124
-    }} ListHeaderComponent={Header} renderItem={renderItem} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews ListEmptyComponent={loading ? <SkeletonListingGrid count={8} /> : <View style={[styles.empty, { backgroundColor: safePalette.surface, borderColor: safePalette.border }]} testID="home-feed-empty">
+    }} ListHeaderComponent={Header} renderItem={renderItem} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews ListEmptyComponent={loading ? <SkeletonListingGrid count={8} /> : feedError ? <View style={[styles.empty, { backgroundColor: safePalette.surface, borderColor: safePalette.border }]} testID="home-feed-error">
+                        <Text style={[styles.emptyTitle, { color: safePalette.text }]}>{t("تعذر تحميل الإعلانات")}</Text>
+                        <Pressable testID="home-feed-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => fetchAll(true)} style={{ marginTop: 14, minHeight: 48, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, backgroundColor: safePalette.lime, alignItems: "center", justifyContent: "center" }}>
+                            <Text style={{ color: safePalette.onLime, fontWeight: "700" }}>{t("إعادة المحاولة")}</Text>
+                        </Pressable>
+                    </View> : <View style={[styles.empty, { backgroundColor: safePalette.surface, borderColor: safePalette.border }]} testID="home-feed-empty">
                         <Text style={[styles.emptyTitle, { color: safePalette.text }]}>{t("كن أول من يعلن في مدينتك")}</Text>
                         <TouchableOpacity testID="home-empty-post-btn" accessibilityRole="button" accessibilityLabel={t("أضف إعلانك")} onPress={() => { const navigate = field(nav, "navigate"); if (typeof navigate === "function") navigate("Post"); }} style={{ marginTop: 14, minHeight: 48, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, backgroundColor: safePalette.lime, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 }}>
                             <Plus size={16} color={safePalette.onLime} strokeWidth={3} />
@@ -582,7 +626,7 @@ function HomeChips(props) {
             {items.map((it) => (
                 <TouchableOpacity key={it.to} accessibilityRole="button" accessibilityLabel={it.label}
                     onPress={() => go(it.to)} activeOpacity={0.85} testID={`home-quick-${it.to}`}
-                    style={[styles.chip, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    style={[styles.chip, { backgroundColor: palette.surface, borderColor: palette.border, shadowColor: palette.brandBlack, shadowOpacity: 0.07, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 }]}>
                     <it.Icon size={16} color={palette.primaryStrong} strokeWidth={2.2} />
                     <Text style={[styles.chipLabel, { color: palette.text }]}>{it.label}</Text>
                 </TouchableOpacity>
@@ -592,7 +636,7 @@ function HomeChips(props) {
 
 // ====================== Categories Strip ======================
 function CategoriesStrip(props) {
-  const cats = rowsOf(field(props, "cats"));
+  const rawCats = rowsOf(field(props, "cats"));
   const nav = field(props, "nav");
   const expanded = field(props, "expanded") === true;
   const onToggleRaw = field(props, "onToggle");
@@ -601,12 +645,37 @@ function CategoriesStrip(props) {
   const palette = plainCopyOf(field(plainCopyOf(safeHookValue(useThemeMode)), "palette"));
   const navRef = useRef(0);
   const onToggle = () => { try { if (typeof onToggleRaw === "function") onToggleRaw(); } catch (_) {} };
-  if (!cats.length) return null;
-  return <View style={{ paddingHorizontal: 14, marginTop: 16 }}>
+  const catsLoading = field(props, "loading") === true;
+  const catsError = field(props, "error") === true;
+  const onRetryRaw = field(props, "onRetry");
+  const cats = rawCats.length ? rawCats
+    : (!catsLoading && !catsError
+      ? (expanded ? FALLBACK_CATEGORIES : FALLBACK_CATEGORIES.slice(0, 8)) : []);
+  if (!cats.length) {
+    // Two-row skeleton while loading; explicit retry on failure —
+    // never a silently missing categories section.
+    return <View style={{ paddingHorizontal: 14, marginTop: 16 }} testID={catsLoading ? "home-cats-loading" : "home-cats-error"}>
             <View style={styles.sectionHeadRow}>
                 <Text style={[styles.sectionTitle, { color: palette.text }]}>{t("الأقسام")}</Text>
-                {total > 8 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? t("عرض أقل") : t("عرض الكل")} accessibilityState={{ expanded }} onPress={onToggle} style={styles.toggleBtn}>
-                        <Text style={[styles.toggleText, { color: palette.primaryText }]}>{expanded ? t("عرض أقل") : t("عرض الكل")}</Text>
+            </View>
+            {catsLoading ? <View style={styles.catsGrid} accessibilityLabel={t("جارٍ التحميل...")}>
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <View key={i} style={[styles.catItem, { opacity: 0.45 }]}>
+                    <View style={{ width: 64, height: 64, borderRadius: 22, backgroundColor: palette.skeleton }} />
+                    <View style={{ width: 44, height: 10, borderRadius: 5, backgroundColor: palette.skeleton }} />
+                </View>)}
+            </View> : <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}>
+                <Text style={{ flex: 1, color: palette.textMuted, fontSize: 13, fontWeight: "700" }}>{t("تعذر تحميل الأقسام")}</Text>
+                <Pressable testID="home-cats-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => { try { if (typeof onRetryRaw === "function") onRetryRaw(); } catch (_) {} }} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 999, backgroundColor: palette.lime, alignItems: "center", justifyContent: "center" }}>
+                    <Text style={{ color: palette.onLime, fontWeight: "700", fontSize: 13 }}>{t("إعادة المحاولة")}</Text>
+                </Pressable>
+            </View>}
+        </View>;
+  }
+  return <View style={{ paddingHorizontal: 14, marginTop: 16 }} testID="home-categories">
+            <View style={styles.sectionHeadRow}>
+                <Text style={[styles.sectionTitle, { color: palette.text }]}>{t("الأقسام")}</Text>
+                {total > 8 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? t("عرض أقل") : t("عرض المزيد")} accessibilityState={{ expanded }} onPress={onToggle} style={[styles.toggleBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                        <Text style={[styles.toggleText, { color: palette.primaryText }]}>{expanded ? t("عرض أقل") : t("عرض المزيد")}</Text>
                         <ChevronDown size={13} color={palette.primaryText} style={{
           transform: [{
             rotate: expanded ? "180deg" : "0deg"
@@ -626,7 +695,7 @@ function CategoriesStrip(props) {
           navigateOf(nav, "CategoryListings", { categoryKey: catKey, name });
         }} style={styles.catItem} activeOpacity={0.85} testID={`home-cat-${catKey}`}>
                             <CategoryIcon category={catKey} size={64} />
-                            <Text style={[styles.catName, { color: palette.text }]} numberOfLines={1}>{name}</Text>
+                            <Text style={[styles.catName, { color: palette.text }]} numberOfLines={2}>{name}</Text>
                         </TouchableOpacity>;
       })}
             </View>
@@ -836,9 +905,15 @@ const styles = StyleSheet.create({
   toggleBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
+    gap: 4,
     minHeight: 48,
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 999,
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   toggleText: {
     fontSize: 13,
@@ -847,7 +922,9 @@ const styles = StyleSheet.create({
   catsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    // gap 6 (was 8): 4x23% + 3 gaps overflowed the row below
+    // ~328dp wide, breaking the agreed two-rows-of-four grid.
+    gap: 6,
   },
   catItem: {
     width: "23%",
@@ -858,6 +935,8 @@ const styles = StyleSheet.create({
   },
   catName: {
     fontSize: 13,
+    lineHeight: 17,
+    minHeight: 34,
     fontWeight: "700",
     textAlign: "center",
   },

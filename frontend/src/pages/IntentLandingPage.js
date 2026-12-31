@@ -178,7 +178,7 @@ export default function IntentLandingPage(props) {
     useEffect(() => {
         let cancelled = false;
         safeApiGet("/meta/categories", { params: langParams(lang) })
-            .then((res) => { if (!cancelled) setCategories(cleanCategories(dataOf(res))); })
+            .then((res) => { if (!cancelled) setCategories(cleanCategories(Array.isArray(dataOf(res)) ? dataOf(res) : dataOf(res)?.items)); })
             .catch(() => {});
         return () => { cancelled = true; };
     }, [lang, country]);

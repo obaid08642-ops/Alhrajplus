@@ -162,7 +162,7 @@ export default function AnswerPage() {
         api.get("/meta/categories", { params: { lang: safeLang } })
             .then((res) => {
                 if (!cancelled) {
-                    setCategories(cleanRows(field(res, "data"), cleanCategory, 200));
+                    setCategories(cleanRows(Array.isArray(field(res, "data")) ? field(res, "data") : field(field(res, "data"), "items"), cleanCategory, 200));
                 }
             })
             .catch(() => {});

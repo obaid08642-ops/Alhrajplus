@@ -12,6 +12,7 @@ import { CountryProvider, useCountry } from "@/contexts/CountryContext";
 import { sanitizeReturnTo } from "@/lib/guestGate";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
+import BackBar from "@/components/layout/BackBar";
 import SplashScreen from "@/components/SplashScreen";
 import { detectPlatform } from "@/lib/platform";
 // CountryPicker renders null until showPicker (only set by a user click
@@ -321,6 +322,7 @@ function Layout({ children, hideNav = false }) {
                 <Suspense fallback={null}><SmartAppBanner /></Suspense>
             )}
             {!hideNav && <TopBar />}
+            {!hideNav && <BackBar />}
             <Suspense fallback={null}><NameOnboardingGate /></Suspense>
             <div id="main-content" tabIndex={-1} className="outline-none">
                 {children}
@@ -374,20 +376,20 @@ function AppRouter() {
         )}
         <Routes>
             {DesignPreviewPage && (
-                <Route path="/__design-preview" element={<><NoIndexSEO /><DesignPreviewPage /></>} />
+                <Route path="/__design-preview" element={<><NoIndexSEO /><BackBar /><DesignPreviewPage /></>} />
             )}
-            <Route path="/login" element={<><NoIndexSEO /><AuthRoute><LoginPage /></AuthRoute></>} />
-            <Route path="/register" element={<><NoIndexSEO /><AuthRoute><RegisterPage /></AuthRoute></>} />
-            <Route path="/forgot-password" element={<><NoIndexSEO /><ForgotPasswordPage /></>} />
-            <Route path="/reset-password" element={<><NoIndexSEO /><ResetPasswordPage /></>} />
-            <Route path="/verify-email" element={<><NoIndexSEO /><VerifyEmailPage /></>} />
-            <Route path="/cancel-deletion" element={<><NoIndexSEO /><CancelDeletionPage mode="cancel" /></>} />
-            <Route path="/delete-account" element={<><NoIndexSEO /><CancelDeletionPage mode="confirm-delete" /></>} />
-            <Route path="/download" element={<DownloadPage />} />
-            <Route path="/auth/callback" element={<><NoIndexSEO /><AuthCallback /></>} />
-            <Route path="/auth/google/callback" element={<><NoIndexSEO /><AuthCallback /></>} />
-            <Route path="/auth/x/callback" element={<><NoIndexSEO /><XAuthCallback /></>} />
-            <Route path="/auth/snapchat/callback" element={<><NoIndexSEO /><SnapAuthCallback /></>} />
+            <Route path="/login" element={<><NoIndexSEO /><BackBar /><AuthRoute><LoginPage /></AuthRoute></>} />
+            <Route path="/register" element={<><NoIndexSEO /><BackBar /><AuthRoute><RegisterPage /></AuthRoute></>} />
+            <Route path="/forgot-password" element={<><NoIndexSEO /><BackBar /><ForgotPasswordPage /></>} />
+            <Route path="/reset-password" element={<><NoIndexSEO /><BackBar /><ResetPasswordPage /></>} />
+            <Route path="/verify-email" element={<><NoIndexSEO /><BackBar /><VerifyEmailPage /></>} />
+            <Route path="/cancel-deletion" element={<><NoIndexSEO /><BackBar /><CancelDeletionPage mode="cancel" /></>} />
+            <Route path="/delete-account" element={<><NoIndexSEO /><BackBar /><CancelDeletionPage mode="confirm-delete" /></>} />
+            <Route path="/download" element={<><BackBar /><DownloadPage /></>} />
+            <Route path="/auth/callback" element={<><NoIndexSEO /><BackBar /><AuthCallback /></>} />
+            <Route path="/auth/google/callback" element={<><NoIndexSEO /><BackBar /><AuthCallback /></>} />
+            <Route path="/auth/x/callback" element={<><NoIndexSEO /><BackBar /><XAuthCallback /></>} />
+            <Route path="/auth/snapchat/callback" element={<><NoIndexSEO /><BackBar /><SnapAuthCallback /></>} />
             <Route path="/" element={<Layout><HomePage /></Layout>} />
             {COUNTRY_ROUTE_CODES.map((cc) => (
                 <Route key={`${cc}-home`} path={`/${cc}`} element={<Layout><HomePage /></Layout>} />
@@ -396,10 +398,10 @@ function AppRouter() {
                 <Route key={`${cc}-deals`} path={`/${cc}/deals`} element={<Layout><DealsPage /></Layout>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-register`} path={`/${cc}/register`} element={<><NoIndexSEO /><AuthRoute><RegisterPage /></AuthRoute></>} />
+                <Route key={`${cc}-register`} path={`/${cc}/register`} element={<><NoIndexSEO /><BackBar /><AuthRoute><RegisterPage /></AuthRoute></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-login`} path={`/${cc}/login`} element={<><NoIndexSEO /><AuthRoute><LoginPage /></AuthRoute></>} />
+                <Route key={`${cc}-login`} path={`/${cc}/login`} element={<><NoIndexSEO /><BackBar /><AuthRoute><LoginPage /></AuthRoute></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
                 <Route key={`${cc}-profile`} path={`/${cc}/profile`} element={<><NoIndexSEO /><Layout><ProfilePage /></Layout></>} />
@@ -408,13 +410,13 @@ function AppRouter() {
                 <Route key={`${cc}-settings`} path={`/${cc}/settings`} element={<><NoIndexSEO /><Layout><SettingsPage /></Layout></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-forgot`} path={`/${cc}/forgot-password`} element={<><NoIndexSEO /><ForgotPasswordPage /></>} />
+                <Route key={`${cc}-forgot`} path={`/${cc}/forgot-password`} element={<><NoIndexSEO /><BackBar /><ForgotPasswordPage /></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-reset`} path={`/${cc}/reset-password`} element={<><NoIndexSEO /><ResetPasswordPage /></>} />
+                <Route key={`${cc}-reset`} path={`/${cc}/reset-password`} element={<><NoIndexSEO /><BackBar /><ResetPasswordPage /></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-verify`} path={`/${cc}/verify-email`} element={<><NoIndexSEO /><VerifyEmailPage /></>} />
+                <Route key={`${cc}-verify`} path={`/${cc}/verify-email`} element={<><NoIndexSEO /><BackBar /><VerifyEmailPage /></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
                 <Route key={`${cc}-post`} path={`/${cc}/post`} element={<><NoIndexSEO /><Layout><PostListing /></Layout></>} />
@@ -487,7 +489,7 @@ function AppRouter() {
             <Route path="/notifications" element={<><NoIndexSEO /><Layout><NotificationsPage /></Layout></>} />
             <Route path="/search" element={<><NoIndexSEO /><Layout><SearchPage /></Layout></>} />
             <Route path="/map" element={<><NoIndexSEO /><Layout><MapPage /></Layout></>} />
-            <Route path="/admin" element={<><NoIndexSEO /><AdminRoute><AdminPage /></AdminRoute></>} />
+            <Route path="/admin" element={<><NoIndexSEO /><BackBar /><AdminRoute><AdminPage /></AdminRoute></>} />
             {/* Appeal deep links land on the same console tab. */}
             <Route path="/admin/appeals" element={<Navigate to="/admin?tab=appeals" replace />} />
             <Route path="/reels" element={<><NoIndexSEO /><Layout hideNav><ReelsPage /></Layout></>} />

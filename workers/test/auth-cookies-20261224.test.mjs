@@ -86,6 +86,15 @@ test('cookie helpers: exactly-one value, scopes, SameSite by site relation', () 
   assert.match(cross[0], /SameSite=None; Secure$/);
   const cleared = clearSessionCookies('https://api.example.com/api/auth/logout', null);
   assert.ok(cleared.every((c) => c.includes('Max-Age=0') && c.includes('HttpOnly')));
+  // Shaary production: cookies scoped to .shaary.net so the social
+  // callback on api.* plants a session www.* can send (2026-12-31).
+  const shaary = sessionCookies('aaa.bbb', 'ccc.ddd',
+    'https://api.shaary.net/api/auth/google/callback', 'https://www.shaary.net');
+  assert.ok(shaary.every((c) => c.includes('Domain=.shaary.net')));
+  const shaaryCleared = clearSessionCookies(
+    'https://www.shaary.net/api/auth/logout', null);
+  assert.equal(shaaryCleared.length, 4); // shared + legacy host-only
+  assert.ok(shaaryCleared.every((c) => c.includes('Max-Age=0')));
 });
 
 test('CSRF gate: cookie mutations need client header or trusted Origin; WS needs Origin', () => {

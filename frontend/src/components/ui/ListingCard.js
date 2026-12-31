@@ -22,7 +22,7 @@ export function ListingCard({
         <article style={{
             background: "var(--surface)", color: "var(--text)",
             borderRadius: "var(--radius-card)", border: "1px solid var(--border)",
-            overflow: "hidden", boxShadow: "0 6px 20px var(--media-overlay)",
+            overflow: "hidden", boxShadow: "var(--shadow-card)",
             ...style,
         }}>
             <div style={{ position: "relative", aspectRatio: "4 / 3", background: "var(--surface-sunken)" }}>
@@ -60,9 +60,9 @@ export function ListingCard({
                             background: "var(--surface)",
                             display: "inline-flex", alignItems: "center",
                             justifyContent: "center",
-                            boxShadow: "0 4px 14px var(--media-overlay)",
+                            boxShadow: "var(--shadow-raised)",
                         }}>
-                    <Icon name="heart" size={21} filled={isFav}
+                    <Icon name="heart" size={20} filled={isFav}
                           style={{ color: isFav ? "var(--notify)" : "var(--text-muted)" }} />
                 </button>
             </div>
@@ -93,12 +93,12 @@ export function ListingCard({
                 }}>
                     {city ? (
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                            <Icon name="pin" size={15} />{city}
+                            <Icon name="pin" size={16} />{city}
                         </span>
                     ) : null}
                     {timeLabel ? (
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                            <Icon name="clock" size={15} />{timeLabel}
+                            <Icon name="clock" size={16} />{timeLabel}
                         </span>
                     ) : null}
                 </div>

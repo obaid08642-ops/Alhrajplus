@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { Apple, Smartphone, Globe, Download as DownloadIcon, QrCode } from "lucide-react";
+import { Apple, Smartphone, Globe, Download as DownloadIcon, QrCode, ArrowLeft } from "lucide-react";
+import { Link } from "react-router-dom";
 import { tr } from "@/contexts/I18nContext";
 import { detectPlatform, STORE_URLS, storeUrlFor } from "@/lib/platform";
 import { PageSEO } from "@/components/SEO";
@@ -97,6 +98,7 @@ export default function DownloadPage() {
         <div className="min-h-screen bg-[var(--bg)] flex items-start justify-center px-4 py-10" data-testid="download-page">
             <PageSEO title={tr("حمّل التطبيق")} description={tr("حمّل تطبيق شاري: تجربة أسرع، إشعارات فورية، ودردشة لحظية على جوالك")} path="/download" />
             <div className="w-full max-w-4xl">
+                <Link to="/" data-testid="download-back-home" className="mb-4 inline-flex min-h-11 items-center gap-1 rounded-pill px-3 text-[13px] hover:bg-[var(--surface-elevated)] font-arabic font-bold text-[var(--primary-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"><ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />{tr("الرئيسية")}</Link>
                 {redirectAttempted && (
                     <div data-testid="redirect-notice" className="bg-[var(--primary)]/10 border border-[var(--primary)]/30 text-[var(--primary-text)] rounded-2xl p-3 text-center font-arabic-body text-sm mb-4">
                         {tr("جاري تحويلك إلى المتجر...")} <a className="font-bold underline" href={resolveStoreUrl(platform)}>{tr("اضغط هنا إن لم يتم التحويل")}</a>

@@ -150,7 +150,9 @@ function useChatSocket(convoId) { let r = {}; try { const v = rawUseChatSocket(c
   const send = (msg) => { try { if (typeof r.send !== "function" || !isObj(msg)) return; const type = safeKey(msg.type); if (!["read","typing","call_invite","call_offer","call_answer","call_ice","call_reject","call_hangup","call_accept","call_mute","call_video_toggle","call_renegotiate"].includes(type)) return; const out = { type }; if (safeConvoId(msg.convo_id)) out.convo_id = safeConvoId(msg.convo_id); if (safeId(msg.to)) out.to = safeId(msg.to); if ("is_typing" in msg) out.is_typing = msg.is_typing === true; if (Number.isSafeInteger(msg.seq) && msg.seq > 0) out.seq = msg.seq; if (msg.kind === "recording" || msg.kind === "typing") out.kind = msg.kind; if (typeof msg.call_id === "string") out.call_id = msg.call_id.slice(0,256); if (msg.data && typeof msg.data === "object") out.data = msg.data; r.send(out); } catch (_) {} };
   const subscribe = (event, handler) => { try { if (typeof r.subscribe !== "function" || typeof handler !== "function") return () => {}; const off = r.subscribe(safeKey(event), (ev) => { try { handler(isObj(ev) ? ev : {}); } catch (_) {} }); return typeof off === "function" ? off : () => {}; } catch (_) { return () => {}; } };
   let connected = false; try { connected = r.connected === true; } catch (_) {}
-  return { send, connected, subscribe }; }
+  const connectionError = r.connectionError === "auth" ? "auth" : null;
+  const retryNow = () => { try { if (typeof r.retryNow === "function") r.retryNow(); } catch (_) {} };
+  return { send, connected, subscribe, connectionError, retryNow }; }
 function createScreenQueue(opts) { let raw = null; try { raw = rawCreateScreenQueue(opts); } catch (_) { return null; } if (!isObj(raw)) return null;
   const queue = isObj(raw.queue) ? raw.queue : {};
   return { queue: { enqueue: async (payload) => { try { if (typeof queue.enqueue !== "function" || !isObj(payload)) return null; return await queue.enqueue(payload); } catch (_) { return null; } } },
@@ -695,7 +697,7 @@ export default function ChatPage() {
     const peerTypingTimer = useRef(null);
 
     // Single WS connection
-    const { send: wsSend, connected, subscribe } = useChatSocket(activeConvoId);
+    const { send: wsSend, connected, subscribe, connectionError, retryNow } = useChatSocket(activeConvoId);
 
     // Offline queue wiring (chatQueueWiring): country+user+convo scoped
     // localStorage outbox. Flush on open and on browser "online";
@@ -1653,11 +1655,13 @@ export default function ChatPage() {
                     <div className="p-4 border-b border-[var(--border)] sticky top-0 bg-[var(--surface)] z-10">
                         <div className="flex items-center gap-2">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex-1">{tr("المحادثات")}</h2>
-                            <span className={`text-xs px-2 py-0.5 rounded-full ${connected ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
-                                <span className={`inline-block w-2 h-2 rounded-full align-middle me-1 ${connected ? "bg-[var(--success)]" : "border border-[var(--warning)]/60"}`} />{connected ? tr("مباشر") : tr("جاري إعادة الاتصال...")}
+                            {activeConvoId ? (
+                            <span data-testid="chat-connection-badge" role="status" className={`text-[11px] px-2 py-0.5 rounded-pill ${connected ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
+                                <span className={`inline-block w-2 h-2 rounded-full align-middle me-1 ${connected ? "bg-[var(--success)]" : "border border-[var(--warning)]/60"}`} />{connected ? tr("مباشر") : connectionError === "auth" ? tr("انتهت الجلسة") : connectionError === "exhausted" ? tr("انقطع الاتصال المباشر") : tr("جاري إعادة الاتصال...")}
                             </span>
+                            ) : null}
                             <button type="button" onClick={toggleStarred} data-testid="chat-starred-toggle" aria-label={tr("الرسائل المميزة")} className={`text-xs px-2 py-1 min-h-11 rounded-full border inline-flex items-center gap-1 ${starred !== null ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}><Star className="w-3.5 h-3.5" />{tr("الرسائل المميزة")}</button>
-                            <button type="button" onClick={() => setShowArchived((v) => v !== true)} data-testid="chat-archived-toggle" className={`text-xs px-2 py-1 rounded-full border ${showArchived ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}>{tr("المؤرشفة")}</button>
+                            <button type="button" onClick={() => setShowArchived((v) => v !== true)} data-testid="chat-archived-toggle" className={`text-[11px] px-3 min-h-11 rounded-pill hover:bg-[var(--surface-elevated)] border ${showArchived ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}>{tr("المؤرشفة")}</button>
                             <button type="button" onClick={loadPrivacy} data-testid="chat-privacy-btn" aria-label={tr("خصوصية المحادثة")} className="w-11 h-11 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center"><Shield className="w-4 h-4" /></button>
                         </div>
                         {showPrivacy === true && privacy && (
@@ -1750,10 +1754,10 @@ export default function ChatPage() {
                                 </div>
                                 {c.unread > 0 && <span data-testid="chat-unread-badge" className="bg-[var(--notify)] text-[var(--on-notify)] text-[11px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-bold">{c.unread > 99 ? "99+" : c.unread}</span>}
                             </button>
-                            <div className="flex flex-col gap-1 shrink-0">
-                                <button type="button" onClick={() => toggleConvoState(c, { pinned: !c.pinned })} data-testid={`convo-pin-${c.id}`} aria-label={c.pinned ? tr("إلغاء التثبيت") : tr("تثبيت المحادثة")} title={c.pinned ? tr("مثبتة") : tr("تثبيت المحادثة")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.pinned ? "bg-[var(--primary)]/15 text-[var(--primary-text)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><Pin className="w-3.5 h-3.5" /></button>
-                                <button type="button" onClick={() => toggleConvoState(c, { muted: !c.muted })} data-testid={`convo-mute-${c.id}`} aria-label={c.muted ? tr("إلغاء الكتم") : tr("كتم الإشعارات")} title={c.muted ? tr("مكتومة") : tr("كتم الإشعارات")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.muted ? "bg-[var(--warning)]/15 text-[var(--warning)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><BellOff className="w-3.5 h-3.5" /></button>
-                                <button type="button" onClick={() => toggleConvoState(c, { archived: !c.archived })} data-testid={`convo-archive-${c.id}`} aria-label={c.archived ? tr("إلغاء الأرشفة") : tr("أرشفة المحادثة")} className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><Archive className="w-3.5 h-3.5" /></button>
+                            <div className="flex flex-row gap-0.5 shrink-0">
+                                <button type="button" onClick={() => toggleConvoState(c, { pinned: !c.pinned })} data-testid={`convo-pin-${c.id}`} aria-label={c.pinned ? tr("إلغاء التثبيت") : tr("تثبيت المحادثة")} title={c.pinned ? tr("مثبتة") : tr("تثبيت المحادثة")} className={`min-w-11 min-h-11 rounded-pill flex items-center justify-center ${c.pinned ? "bg-[var(--primary)]/15 text-[var(--primary-text)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><Pin className="w-3.5 h-3.5" /></button>
+                                <button type="button" onClick={() => toggleConvoState(c, { muted: !c.muted })} data-testid={`convo-mute-${c.id}`} aria-label={c.muted ? tr("إلغاء الكتم") : tr("كتم الإشعارات")} title={c.muted ? tr("مكتومة") : tr("كتم الإشعارات")} className={`min-w-11 min-h-11 rounded-pill flex items-center justify-center ${c.muted ? "bg-[var(--warning)]/15 text-[var(--warning)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><BellOff className="w-3.5 h-3.5" /></button>
+                                <button type="button" onClick={() => toggleConvoState(c, { archived: !c.archived })} data-testid={`convo-archive-${c.id}`} aria-label={c.archived ? tr("إلغاء الأرشفة") : tr("أرشفة المحادثة")} className="min-w-11 min-h-11 rounded-pill flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><Archive className="w-3.5 h-3.5" /></button>
                             </div>
                             </div>
                         ))
@@ -1773,7 +1777,7 @@ export default function ChatPage() {
                         <div className="hp-chat-shell">
                             {/* Header */}
                             <div className="flex items-center gap-3 p-3 border-b border-[var(--border)] bg-[var(--surface)]" data-testid="chat-header">
-                                <button type="button" onClick={() => { setActiveConvoId(null); setActiveOther(null); }} className="text-[var(--text-muted)] hover:text-[var(--primary-text)] md:hidden" aria-label={tr("رجوع")}><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
+                                <button type="button" onClick={() => { setActiveConvoId(null); setActiveOther(null); }} className="min-w-11 min-h-11 -ms-2 flex items-center justify-center rounded-pill text-[var(--text-muted)] hover:text-[var(--primary-text)] md:hidden" aria-label={tr("رجوع")} data-testid="chat-back-btn"><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
                                 <div className="w-10 h-10 rounded-full bg-[var(--primary)] text-[var(--on-primary)] flex items-center justify-center font-bold font-arabic text-sm shadow">{activeOther.name ? activeOther.name[0] : "U"}</div>
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{activeOther.name}</div>
@@ -1794,6 +1798,15 @@ export default function ChatPage() {
                                 <button type="button" onClick={async () => { if (!activeConvoId || !claimAction(`delete-convo:${activeConvoId}`)) return; try { if (!await confirmDialog(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => cleanConvos(prev).filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) { toast.error(tr("تعذر حذف المحادثة")); } finally { releaseAction(`delete-convo:${activeConvoId}`); } }} className="w-11 h-11 rounded-full bg-[var(--danger)]/10 text-[var(--danger)] hover:bg-[var(--danger)]/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
                             </div>
 
+                            {connectionError === "auth" && (
+                                <div role="alert" data-testid="chat-session-expired" className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--warning)]/10 px-4 py-3">
+                                    <p className="text-[13px] font-arabic-body text-[var(--text)]">{tr("انتهت جلستك. سجّل الدخول من جديد لمتابعة الرسائل المباشرة.")}</p>
+                                    <span className="flex gap-2">
+                                        <button type="button" data-testid="chat-reconnect-retry" onClick={retryNow} className="min-h-11 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 text-[13px] hover:border-[var(--primary-strong)] font-arabic font-bold text-[var(--text)]">{tr("إعادة المحاولة")}</button>
+                                        <Link to="/login?returnTo=%2Fchat" data-testid="chat-session-login" className="inline-flex min-h-11 items-center rounded-pill bg-[var(--primary)] px-4 text-[13px] font-arabic font-bold text-[var(--on-primary)]">{tr("تسجيل الدخول")}</Link>
+                                    </span>
+                                </div>
+                            )}
                             {/* Listing context card — shown when chat was opened from a listing */}
                             {listingCtx && (
                                 <Link to={`/listing/${listingCtx.slug || listingCtx.id}`} className="hp-chat-listing-card" data-testid="chat-listing-context" onClick={(e) => e.stopPropagation()}>

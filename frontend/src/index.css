@@ -138,6 +138,16 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --radius-pill: 999px;
         --page-margin: 14px;
         --touch-min: 44px;
+        --state-disabled-opacity: 0.55;
+        --state-pressed-opacity: 0.88;
+        --icon-sm: 16px;
+        --icon-md: 20px;
+        --icon-lg: 24px;
+        --icon-stroke: 1.8;
+        --shadow-card: 0 6px 20px rgba(22, 22, 22, 0.08);
+        --shadow-raised: 0 12px 32px -12px rgba(22, 22, 22, 0.28);
+        --shadow-sheet: 0 -12px 40px rgba(22, 22, 22, 0.18);
+        --shadow-dialog: 0 24px 60px rgba(22, 22, 22, 0.22);
         --font-heading: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
         --font-body: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
         --font-ui: var(--font-body);
@@ -242,6 +252,16 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --radius-pill: 999px;
         --page-margin: 14px;
         --touch-min: 44px;
+        --state-disabled-opacity: 0.55;
+        --state-pressed-opacity: 0.88;
+        --icon-sm: 16px;
+        --icon-md: 20px;
+        --icon-lg: 24px;
+        --icon-stroke: 1.8;
+        --shadow-card: 0 6px 20px rgba(0, 0, 0, 0.35);
+        --shadow-raised: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+        --shadow-sheet: 0 -12px 40px rgba(0, 0, 0, 0.50);
+        --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.55);
         --font-heading: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
         --font-body: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
         --font-ui: var(--font-body);
@@ -376,12 +396,60 @@ body.chat-active [data-testid="nav-post-fab"] { display: none !important; }
     body.chat-active .hp-chat-shell { height: 100dvh; }
 }
 
-/* Interaction layer */
+/* Interaction layer (proactive design audit 2026-12-31): one state
+   language for every hand-rolled button, not only ui/primitives.
+   Audit denominators: 853 <button> in 125 files, only 70 carried a
+   hover: class and 5 an active: class, so most buttons gave no
+   pointer feedback at all; disabled buttons still took the press
+   transform. :where() keeps specificity at zero so a component's
+   own utility classes (e.g. disabled:opacity-50) still win. */
 :where(button, [role="button"], a) {
     -webkit-tap-highlight-color: transparent;
-    transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+    transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease,
+        background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
 }
-:where(button, [role="button"]):active { transform: translateY(1px) scale(0.985); }
+:where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(1px) scale(0.985);
+}
+:where(button:disabled, [aria-disabled="true"]) {
+    opacity: var(--state-disabled-opacity);
+    cursor: not-allowed;
+}
+@media (hover: hover) and (pointer: fine) {
+    :where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):hover {
+        filter: brightness(1.04);
+    }
+    /* Shared primitives get token hover fills, not just brightness:
+       primary-hover existed as a token but ui/Button never used it. */
+    .shaary-btn[data-variant="primary"]:not(:disabled):hover { background: var(--primary-hover) !important; filter: none; }
+    .shaary-btn[data-variant="secondary"]:not(:disabled):hover { background: var(--primary-tint-bg) !important; filter: none; }
+    .shaary-btn[data-variant="ghost"]:not(:disabled):hover { background: var(--primary-tint-bg) !important; filter: none; }
+    .shaary-chip:not(:disabled):not([aria-pressed="true"]):hover { border-color: var(--border-strong) !important; }
+    .shaary-tab:not(:disabled):not([aria-selected="true"]):hover { color: var(--text) !important; }
+}
+/* Placeholder text: one token colour in both themes (default UA
+   grey was inconsistent and low-contrast on dark surfaces).
+   text-muted measures 6.33:1 on light surface, 6.63:1 on dark. */
+:where(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
+:where(input, select, textarea):disabled {
+    background: var(--surface-sunken);
+    color: var(--text-muted);
+    cursor: not-allowed;
+}
+/* Spinner keyframes live once here; ui/Button used to inject a
+   <style> tag per rendered instance. */
+@keyframes shaary-spin { to { transform: rotate(360deg); } }
+.shaary-spinner { animation: shaary-spin 0.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .shaary-spinner { animation: none; } }
+/* Forced-colors (Windows HC): keep the focus ring visible. */
+@media (forced-colors: active) {
+    :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+        outline: 2px solid Highlight;
+        box-shadow: none;
+    }
+}
+/* Heading wrap: avoid one-word last lines in Arabic titles. */
+h1, h2, h3 { text-wrap: balance; }
 
 .hp-premium-card {
     content-visibility: auto;
@@ -389,9 +457,8 @@ body.chat-active [data-testid="nav-post-fab"] { display: none !important; }
     border: 1px solid var(--border);
     background: var(--surface);
     border-radius: var(--radius-card);
-    box-shadow: 0 8px 24px rgba(22, 22, 22, 0.06);
+    box-shadow: var(--shadow-card);
 }
-.dark .hp-premium-card { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32); }
 .hp-premium-card:hover { transform: translateY(-2px); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -433,7 +500,7 @@ body.chat-active [data-testid="nav-post-fab"] { display: none !important; }
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 30px;
-    box-shadow: 0 12px 32px -12px rgba(22, 22, 22, 0.28);
+    box-shadow: var(--shadow-raised);
 }
 @supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
     .shaary-bottom-bar {

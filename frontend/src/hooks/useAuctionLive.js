@@ -206,7 +206,18 @@ export function useAuctionLive(listingId, countryCode) {
         stopRef.current = false;
         if (!id) return undefined;
         let base = "";
-        try { base = safeBaseUrl(process.env.REACT_APP_BACKEND_URL); } catch (_) {}
+        try {
+            base = safeBaseUrl(
+                (typeof window !== "undefined" && window.__APP_CONFIG__
+                    && window.__APP_CONFIG__.BACKEND_URL)
+                || process.env.REACT_APP_BACKEND_URL);
+        } catch (_) {}
+        // Production serves the API same-origin (/api via the Pages
+        // proxy, config.js BACKEND_URL=""): without this fallback the
+        // auction socket never even attempted to connect.
+        if (!base && typeof window !== "undefined") {
+            base = safeBaseUrl(window.location.origin);
+        }
         if (!base) return undefined;
         // The listing's own country scopes the socket server-side;
         // without it a non-default-country auction is rejected (1008).

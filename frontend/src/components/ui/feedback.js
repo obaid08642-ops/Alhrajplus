@@ -64,7 +64,7 @@ export function BottomSheet({ open, onClose, title, children,
                      transition: dragY != null || reducedMotion()
                          ? "none"
                          : "height 420ms cubic-bezier(0.34,1.3,0.64,1)",
-                     boxShadow: "0 -12px 40px var(--media-overlay)",
+                     boxShadow: "var(--shadow-sheet)",
                  }}>
                 <div onPointerDown={onPointerDown} onPointerMove={onPointerMove}
                      onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
@@ -109,7 +109,7 @@ export function Dialog({ open, onClose, title, children, actions }) {
                  style={{
                      width: "100%", maxWidth: 420, background: "var(--surface)",
                      color: "var(--text)", borderRadius: "var(--radius-card)",
-                     padding: 22, boxShadow: "0 24px 60px var(--media-overlay)",
+                     padding: 22, boxShadow: "var(--shadow-dialog)",
                      animation: reducedMotion() ? "none" : "fadeUp 260ms cubic-bezier(0.34,1.3,0.64,1) both",
                  }}>
                 {title ? (
@@ -167,7 +167,7 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
             background: "var(--brand-black)", color: "var(--on-media)",
             borderRadius: "var(--radius-pill)", padding: "10px 16px",
             fontFamily: "var(--font-body)", fontSize: "var(--font-size-small)",
-            fontWeight: 700, boxShadow: "0 14px 36px var(--media-overlay)",
+            fontWeight: 700, boxShadow: "var(--shadow-raised)",
             animation: reducedMotion() ? "none" : "fadeUp 300ms cubic-bezier(0.34,1.3,0.64,1) both",
         }}>
             <Icon name={icon} size={18} style={{ color: iconColor }} />
@@ -209,7 +209,7 @@ export function useToasts() {
 }
 
 const skeletonBase = {
-    background: "var(--skeleton)", borderRadius: 10,
+    background: "var(--skeleton)", borderRadius: 12,
     animation: reducedMotion() ? "none" : "shaary-skel 1.4s ease-in-out infinite",
 };
 

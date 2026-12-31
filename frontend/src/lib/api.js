@@ -1,5 +1,6 @@
 import axios from "axios";
 import { AUTH_ERROR_KEYS } from "./authErrors";
+import { shouldAttachBrowseCountry } from "./browseCountry";
 
 // Backend URL resolution order:
 //   1. Runtime override (window.__APP_CONFIG__.BACKEND_URL) — set by
@@ -294,6 +295,8 @@ function setParam(config, key, value) {
         if (config.params[key] === undefined) config.params[key] = value;
     } catch (_) { /* noop */ }
 }
+// Account-scoped surfaces are scoped server-side by the session's
+// account country and REJECT a differing explicit country_code with
 function hasParam(config, key) {
     try {
         if (config.params && typeof config.params.has === "function") return config.params.has(key);
@@ -320,8 +323,13 @@ api.interceptors.request.use((config) => {
                 cc = raw.trim().toUpperCase();
             }
         } catch (_) { /* noop */ }
-        // Don't clobber explicit overrides from callers.
-        if (cc && !hasParam(config, "country_code") && !hasParam(config, "country")) {
+        // Don't clobber explicit overrides from callers. Browsing
+        // country scopes PUBLIC browse only: account surfaces use the
+        // account country server-side and refuse a differing client
+        // country (409 chat / 400 notifications), so attaching it
+        // there broke Messages whenever browsing != account country.
+        if (cc && shouldAttachBrowseCountry(config.url, config.method)
+            && !hasParam(config, "country_code") && !hasParam(config, "country")) {
             setParam(config, "country_code", cc);
         }
         const existingLang = retryHeaderValue(config.headers, "X-Shaary-Language");
@@ -456,6 +464,25 @@ api.interceptors.response.use(
         return Promise.reject(err);
     }
 );
+
+// Explicit session refresh for transports that bypass the axios 401
+// interceptor (chat/auction WebSockets): the access cookie lives 1h,
+// so a socket that keeps failing after that must refresh the cookie
+// before reconnecting instead of looping "reconnecting" forever.
+// Returns true when the session is usable, false on auth rejection.
+let lastRefreshAttemptAt = 0;
+export async function refreshSession(force = false) {
+    const now = Date.now();
+    if (!force && now - lastRefreshAttemptAt < 30000) return null;
+    lastRefreshAttemptAt = now;
+    try {
+        await api.post("/auth/refresh", {});
+        return true;
+    } catch (e) {
+        const status = e?.response?.status;
+        return status === 401 || status === 403 ? false : null;
+    }
+}
 
 let clientContractPromise = null;
 

@@ -32296,5 +32296,40 @@
     "hi": "मानव सहायता",
     "bn": "মানব সহায়তা",
     "fr": "Assistance humaine"
+  },
+  "تعذر تحميل الفئات حالياً.": {
+    "en": "Couldn't load categories right now.",
+    "ur": "زمرے اس وقت لوڈ نہیں ہو سکے۔",
+    "hi": "श्रेणियाँ अभी लोड नहीं हो सकीं।",
+    "bn": "এখন বিভাগ লোড করা যায়নি।",
+    "fr": "Impossible de charger les catégories pour le moment."
+  },
+  "انتهت الجلسة": {
+    "en": "Session expired",
+    "ur": "سیشن ختم ہو گیا",
+    "hi": "सत्र समाप्त हो गया",
+    "bn": "সেশন শেষ হয়েছে",
+    "fr": "Session expirée"
+  },
+  "انتهت جلستك. سجّل الدخول من جديد لمتابعة الرسائل المباشرة.": {
+    "en": "Your session has expired. Sign in again to continue live messages.",
+    "ur": "آپ کا سیشن ختم ہو گیا ہے۔ لائیو پیغامات جاری رکھنے کے لیے دوبارہ سائن ان کریں۔",
+    "hi": "आपका सत्र समाप्त हो गया है। लाइव संदेश जारी रखने के लिए फिर से साइन इन करें।",
+    "bn": "আপনার সেশন শেষ হয়েছে। লাইভ বার্তা চালিয়ে যেতে আবার সাইন ইন করুন।",
+    "fr": "Votre session a expiré. Connectez-vous à nouveau pour continuer les messages en direct."
+  },
+  "انقطع الاتصال المباشر": {
+    "en": "Live connection lost",
+    "ur": "لائیو کنکشن منقطع ہو گیا",
+    "hi": "लाइव कनेक्शन टूट गया",
+    "bn": "লাইভ সংযোগ বিচ্ছিন্ন হয়েছে",
+    "fr": "Connexion en direct perdue"
+  },
+  "تصفح حسب القسم واعثر على ما تريد بسرعة": {
+    "en": "Browse by category and find what you need fast",
+    "ur": "زمرے کے لحاظ سے دیکھیں اور مطلوبہ چیز جلد تلاش کریں",
+    "hi": "श्रेणी के अनुसार देखें और जो चाहिए वह जल्दी पाएं",
+    "bn": "বিভাগ অনুযায়ী দেখুন এবং যা দরকার দ্রুত খুঁজুন",
+    "fr": "Parcourez par catégorie et trouvez vite ce qu'il vous faut"
   }
 }

@@ -3,9 +3,9 @@
 // multi-image upload, AI autofill, location pin, edit mode.
 import { useEffect, useMemo, useState, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
-import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Image, ActivityIndicator, Modal, FlatList, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Image, ActivityIndicator, Modal, FlatList, KeyboardAvoidingView, Platform, I18nManager } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronDown, Search, Video as VideoIcon, Play, Clapperboard, Gavel, Eye, Trash2, RotateCcw, Film, TrendingUp, TriangleAlert, Circle } from "lucide-react-native";
+import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronRight, ChevronDown, Search, Video as VideoIcon, Play, Clapperboard, Gavel, Eye, Trash2, RotateCcw, Film, TrendingUp, TriangleAlert, Circle } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -1404,8 +1404,8 @@ const s = makeStyles(palette);
     backgroundColor: palette.bg
   }}>
             <View style={[s.header, { paddingTop: Math.min(insets.top + 2, insets.top + 4) }]}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={() => navigation.goBack()} style={s.headBtn} hitSlop={8}>
-                    <ChevronLeft size={24} color={palette.text} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} testID="post-back" onPress={() => { try { if (navigation.canGoBack?.()) navigation.goBack(); else navigation.reset?.({ index: 0, routes: [{ name: "Main" }] }); } catch (_) {} }} style={s.headBtn} hitSlop={8}>
+                    {I18nManager.isRTL ? <ChevronRight size={24} color={palette.text} /> : <ChevronLeft size={24} color={palette.text} />}
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
                     <Text style={s.headTitle}>{editId ? t("تعديل الإعلان") : t("نشر الإعلان")}</Text>
@@ -2847,6 +2847,10 @@ const makeStyles = (palette) => StyleSheet.create({
     gap: 8
   },
   headBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
     padding: 6
   },
   headTitle: {
