@@ -272,7 +272,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: palette.border,
     paddingHorizontal: 14,
     minHeight: 52,
-    fontSize: 15,
+    fontSize: 16,
     color: palette.text,
     marginBottom: 10,
     textAlign: "right"
@@ -291,7 +291,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   btnText: {
     color: palette.primaryFg,
     fontWeight: "900",
-    fontSize: 15
+    fontSize: 16
   },
   err: {
     backgroundColor: palette.dangerBg,
@@ -303,7 +303,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   hint: {
     color: palette.textMuted,
-    fontSize: 13,
+    fontSize: 14,
     marginBottom: 8,
     textAlign: "right"
   },

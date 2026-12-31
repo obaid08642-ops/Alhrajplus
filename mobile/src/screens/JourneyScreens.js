@@ -304,7 +304,7 @@ export function PriceAlertsScreen(props) {
 
   return (
     <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
-      <View style={s.headRow}><Bell size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تنبيهات الأسعار")}</Text></View>
+      <View style={s.headRow}><Bell size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تنبيهات الأسعار")}</Text></View>
       <FlatList
         data={rows}
         keyExtractor={(x, i) => idOf(field(x, "id")) || idOf(field(x, "listing_id")) || `alert-${i}`}
@@ -331,7 +331,7 @@ export function PriceAlertsScreen(props) {
               {!!created && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{created}</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => remove(item)} disabled={!listingId || busyId === listingId} style={s.iconBtn} testID={`price-alert-delete-${listingId}`} accessibilityRole="button" accessibilityLabel={t("حذف")} accessibilityState={{ disabled: !listingId || busyId === listingId, busy: busyId === listingId }}>
-              {busyId === listingId ? <ActivityIndicator size="small" color={palette.danger} /> : <Trash2 size={18} color={palette.danger} />}
+              {busyId === listingId ? <ActivityIndicator size="small" color={palette.danger} /> : <Trash2 size={20} color={palette.danger} />}
             </TouchableOpacity>
           </View>
           );
@@ -435,7 +435,7 @@ export function SessionsScreen(props) {
 
   return (
     <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
-      <View style={s.headRow}><ShieldCheck size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("جلسات تسجيل الدخول")}</Text></View>
+      <View style={s.headRow}><ShieldCheck size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("جلسات تسجيل الدخول")}</Text></View>
       <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 6 }}>
         <TouchableOpacity onPress={verifyCurrent} disabled={busyId === "verify"} style={[s.revokeBtn, { minHeight: 48, justifyContent: "center", alignSelf: "flex-start" }, busyId === "verify" && { opacity: 0.5 }]} testID="session-verify" accessibilityRole="button" accessibilityLabel={t("التحقق من الجلسة الحالية")} accessibilityState={{ disabled: busyId === "verify", busy: busyId === "verify" }}>
           {busyId === "verify" ? <ActivityIndicator size="small" color={palette.danger} /> : <Text style={s.revokeText}>{t("التحقق من الجلسة الحالية")}</Text>}
@@ -454,7 +454,7 @@ export function SessionsScreen(props) {
           <TouchableOpacity onPress={logoutAll} disabled={busyId === "all"} style={[s.dangerBtn, busyId === "all" && s.disabled]} testID="sessions-logout-all"
             accessibilityRole="button" accessibilityLabel={t("تسجيل الخروج من كل الأجهزة")}
             accessibilityState={{ disabled: busyId === "all", busy: busyId === "all" }}>
-            <LogOut size={16} color={palette.onMedia} /><Text style={s.dangerBtnText}>{t("تسجيل الخروج من كل الأجهزة")}</Text>
+            <LogOut size={18} color={palette.onMedia} /><Text style={s.dangerBtnText}>{t("تسجيل الخروج من كل الأجهزة")}</Text>
           </TouchableOpacity>
         ) : null}
         renderItem={({ item }) => {
@@ -565,7 +565,7 @@ export function SupportTicketDetailScreen(props) {
 
   return (
     <KeyboardAvoidingView style={[s.root, { backgroundColor: field(palette, "bg") }]} behavior={platformOSOf() === "ios" ? "padding" : undefined}>
-      <View style={s.headRow}><Headset size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تفاصيل تذكرة الدعم")}</Text></View>
+      <View style={s.headRow}><Headset size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تفاصيل تذكرة الدعم")}</Text></View>
       {loading || error || !ticket ? (
         <View style={s.content}>
           <StateBlock loading={loading} error={error} empty={!loading && !error && !ticket} emptyText={t("لا توجد بيانات بعد")} onRetry={load} testID="support-detail" />
@@ -703,7 +703,7 @@ export function CallHistoryScreen(props) {
 
   return (
     <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
-      <View style={s.headRow}><Phone size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("سجل المكالمات الصوتية")}</Text></View>
+      <View style={s.headRow}><Phone size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("سجل المكالمات الصوتية")}</Text></View>
       <FlatList
         data={rows}
         keyExtractor={(x, i) => idOf(field(x, "id")) || `call-${i}`}
@@ -734,7 +734,7 @@ export function CallHistoryScreen(props) {
               testID={`call-history-${idOf(field(item, "id"))}`}
             >
               <View style={[s.callIcon, { backgroundColor: missed ? palette.dangerBg : palette.primaryTintBg }]}>
-                <Icon size={18} color={missed ? palette.danger : field(safeColors, "primary")} />
+                <Icon size={20} color={missed ? palette.danger : field(safeColors, "primary")} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { color: field(palette, "text") }]}>{peerName || (outgoing ? t("مكالمة صوتية صادرة") : t("مكالمة صوتية واردة"))}</Text>
@@ -947,7 +947,7 @@ export function StorefrontSettingsScreen(props) {
   return (
     <KeyboardAvoidingView style={[s.root, { backgroundColor: field(palette, "bg") }]} behavior={platformOSOf() === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <View style={s.headRow}><Store size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("إعدادات واجهة المتجر")}</Text></View>
+        <View style={s.headRow}><Store size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("إعدادات واجهة المتجر")}</Text></View>
         {loading ? <ActivityIndicator color={field(safeColors, "primary")} style={{ padding: 36 }} testID="storefront-loading" /> : (
           <>
             {!!textOf(error, 300) && <Text style={[s.cardSub, { color: palette.danger, marginBottom: 10 }]} accessibilityLiveRegion="polite">{textOf(error, 300)}</Text>}
@@ -1109,7 +1109,7 @@ export function BanAppealScreen() {
   return (
     <KeyboardAvoidingView style={[s.root, { backgroundColor: field(palette, "bg") }]} behavior={platformOSOf() === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" testID="ban-appeal-screen">
-        <View style={s.headRow}><Headset size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("استئناف حظر الحساب")}</Text></View>
+        <View style={s.headRow}><Headset size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("استئناف حظر الحساب")}</Text></View>
         <Text style={[s.cardSub, { color: field(palette, "textMuted"), paddingHorizontal: 14 }]}>
           {t("إذا حُظر حسابك وترى أن القرار غير صحيح، اشرح السبب وسيُراجع استئنافك مجانًا.")}
         </Text>
@@ -1176,18 +1176,18 @@ const makeStyles_s = (palette) => StyleSheet.create({
     borderRadius: 16, padding: 14, marginBottom: 10, ...plainCopyOf(field(safeShadow, "card")),
   },
   columnCard: { flexDirection: "column", alignItems: "stretch" },
-  cardTitle: { fontSize: 15, fontWeight: "700" },
+  cardTitle: { fontSize: 16, fontWeight: "700" },
   cardSub: { fontSize: 12, marginTop: 3, lineHeight: 17 },
   iconBtn: { padding: 8 },
   stateCard: { borderWidth: 1, borderRadius: 16, padding: 22, alignItems: "center", gap: 12 },
-  stateText: { fontSize: 13, textAlign: "center", lineHeight: 20 },
+  stateText: { fontSize: 14, textAlign: "center", lineHeight: 20 },
   retryBtn: { backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
   retryText: { color: palette.onMedia, fontWeight: "700", fontSize: 12 },
   primaryBtn: {
     backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18,
     paddingVertical: 10, alignItems: "center", justifyContent: "center",
   },
-  primaryBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 13 },
+  primaryBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
   dangerBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
     backgroundColor: palette.danger, borderRadius: 16, paddingVertical: 14, marginTop: 6,
@@ -1200,7 +1200,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
   bubbleMine: { alignSelf: "flex-end" },
   bubbleOther: { alignSelf: "flex-start" },
   bubbleText: { fontSize: 14, lineHeight: 20 },
-  bubbleTime: { fontSize: 11, marginTop: 4 },
+  bubbleTime: { fontSize: 12, marginTop: 4 },
   composer: {
     flexDirection: "row", alignItems: "flex-end", gap: 8, borderTopWidth: 1,
     padding: 10, paddingBottom: 18,
@@ -1211,10 +1211,10 @@ const makeStyles_s = (palette) => StyleSheet.create({
   },
   rank: { fontSize: 18, fontWeight: "900", width: 30, textAlign: "center" },
   callIcon: { width: 38, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center" },
-  label: { fontSize: 13, fontWeight: "700", marginTop: 12, marginBottom: 6 },
+  label: { fontSize: 14, fontWeight: "700", marginTop: 12, marginBottom: 6 },
   field: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 12, fontSize: 14 },
   multiline: { minHeight: 92, textAlignVertical: "top" },
   saveBtn: { marginTop: 20, paddingVertical: 14, borderRadius: 16 },
   linkBtn: { alignItems: "center", paddingVertical: 14 },
-  linkText: { fontWeight: "700", fontSize: 13 },
+  linkText: { fontWeight: "700", fontSize: 14 },
 });

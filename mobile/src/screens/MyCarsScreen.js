@@ -185,7 +185,7 @@ export function MyCarsScreen(props) { const { palette } = useThemeMode(); const 
     const insightsFor=(car)=>{const ins=asObj(tryCall(()=>carInsights(cleanCar(car)||{}),null))||{};return{ageYears:clampNum(safeGet(ins,"ageYears"),0,200,null),avgKmPerYear:clampNum(safeGet(ins,"avgKmPerYear"),0,10000000,null),lastService:str(safeGet(ins,"lastService"),64),totalRecordedCost:clampNum(safeGet(ins,"totalRecordedCost"),0,1000000000000,null)};};
 
     if (!user) return (<View testID="my-cars-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
-        <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+        <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={guestLoginText} testID="my-cars-guest-login-btn" onPress={guestLogin} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
             <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{guestLoginText}</Text>
         </TouchableOpacity>
@@ -316,16 +316,16 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     content: { padding: 16, gap: 12 },
     title: { fontSize: 20, fontWeight: "900", color: themeColors.text },
     carTitle: { fontSize: 16, fontWeight: "800", color: themeColors.text },
-    muted: { fontSize: 13, color: themeColors.textMuted },
-    line: { fontSize: 13, color: themeColors.text },
-    error: { fontSize: 13, color: palette.danger },
-    reminder: { fontSize: 13, fontWeight: "700", color: palette.warning },
+    muted: { fontSize: 14, color: themeColors.textMuted },
+    line: { fontSize: 14, color: themeColors.text },
+    error: { fontSize: 14, color: palette.danger },
+    reminder: { fontSize: 14, fontWeight: "700", color: palette.warning },
     card: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 16, padding: 14, gap: 8 },
     trustBox: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 16, padding: 14, gap: 6, marginVertical: 8 },
-    trustTitle: { fontSize: 15, fontWeight: "700", color: themeColors.text },
+    trustTitle: { fontSize: 16, fontWeight: "700", color: themeColors.text },
     row: { flexDirection: "row", alignItems: "center", gap: 8 },
     input: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: themeColors.text, minWidth: 130 },
     btn: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
     sellBtn: { backgroundColor: palette.success, borderColor: palette.success },
-    btnText: { fontWeight: "700", color: themeColors.text, fontSize: 13 },
+    btnText: { fontWeight: "700", color: themeColors.text, fontSize: 14 },
 });

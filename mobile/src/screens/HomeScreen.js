@@ -321,7 +321,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
                     </View> : <View style={[styles.empty, { backgroundColor: safePalette.surface, borderColor: safePalette.border }]} testID="home-feed-empty">
                         <Text style={[styles.emptyTitle, { color: safePalette.text }]}>{t("كن أول من يعلن في مدينتك")}</Text>
                         <TouchableOpacity testID="home-empty-post-btn" accessibilityRole="button" accessibilityLabel={t("أضف إعلانك")} onPress={() => { const navigate = field(nav, "navigate"); if (typeof navigate === "function") navigate("Post"); }} style={{ marginTop: 14, minHeight: 48, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, backgroundColor: safePalette.lime, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 }}>
-                            <Plus size={16} color={safePalette.onLime} strokeWidth={3} />
+                            <Plus size={18} color={safePalette.onLime} strokeWidth={3} />
                             <Text style={{ color: safePalette.onLime, fontWeight: "700" }}>{t("أضف إعلانك")}</Text>
                         </TouchableOpacity>
                     </View>} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchAll(true)} accessibilityLabel={t("تحديث")} tintColor={palette.primary} />} onEndReached={loadMore} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={palette.primary} style={{
@@ -372,7 +372,7 @@ function TopBar(props) {
             </View>
             <View style={styles.topBar}>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث")} onPress={() => go("Search")} style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: palette.border }]} testID="home-search-box">
-                    <SearchIcon size={16} color={palette.textMuted} />
+                    <SearchIcon size={18} color={palette.textMuted} />
                     <Text style={[styles.searchPh, { color: palette.textMuted }]} numberOfLines={1} testID="home-search-placeholder">{searchPlaceholder || t("ابحث...")}</Text>
                 </TouchableOpacity>
             </View>
@@ -588,7 +588,7 @@ function HomeCarousel(props) {
                             <Text style={[styles.carouselTitle, { color: s.fg }]} numberOfLines={1}>{s.title}</Text>
                             <Text style={[styles.carouselSubtitle, { color: s.fg }]} numberOfLines={2}>{s.subtitle}</Text>
                             <View style={[styles.carouselCta, { borderColor: s.fg }]}>
-                                {s.key === "post" ? <Plus size={14} color={s.fg} strokeWidth={3} /> : null}
+                                {s.key === "post" ? <Plus size={16} color={s.fg} strokeWidth={3} /> : null}
                                 <Text style={[styles.carouselCtaText, { color: s.fg }]}>{s.cta}</Text>
                             </View>
                         </View>
@@ -650,7 +650,7 @@ function HomeChips(props) {
                 <TouchableOpacity key={it.to} accessibilityRole="button" accessibilityLabel={it.label}
                     onPress={() => go(it.to)} activeOpacity={0.85} testID={`home-quick-${it.to}`}
                     style={[styles.chip, { backgroundColor: palette.surface, borderColor: palette.border, shadowColor: palette.brandBlack, shadowOpacity: 0.07, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 }]}>
-                    <it.Icon size={16} color={palette.primaryStrong} strokeWidth={2.2} />
+                    <it.Icon size={18} color={palette.primaryStrong} strokeWidth={2.2} />
                     <Text style={[styles.chipLabel, { color: palette.text }]}>{it.label}</Text>
                 </TouchableOpacity>
             ))}
@@ -687,9 +687,9 @@ function CategoriesStrip(props) {
                     <View style={{ width: 44, height: 10, borderRadius: 5, backgroundColor: palette.skeleton }} />
                 </View>)}
             </View> : <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}>
-                <Text style={{ flex: 1, color: palette.textMuted, fontSize: 13, fontWeight: "700" }}>{t("تعذر تحميل الأقسام")}</Text>
-                <Pressable testID="home-cats-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => { try { if (typeof onRetryRaw === "function") onRetryRaw(); } catch (_) {} }} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 999, backgroundColor: palette.lime, alignItems: "center", justifyContent: "center" }}>
-                    <Text style={{ color: palette.onLime, fontWeight: "700", fontSize: 13 }}>{t("إعادة المحاولة")}</Text>
+                <Text style={{ flex: 1, color: palette.textMuted, fontSize: 14, fontWeight: "700" }}>{t("تعذر تحميل الأقسام")}</Text>
+                <Pressable testID="home-cats-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => { try { if (typeof onRetryRaw === "function") onRetryRaw(); } catch (_) {} }} style={{ minHeight: 48, paddingHorizontal: 16, borderRadius: 999, backgroundColor: palette.lime, alignItems: "center", justifyContent: "center" }}>
+                    <Text style={{ color: palette.onLime, fontWeight: "700", fontSize: 14 }}>{t("إعادة المحاولة")}</Text>
                 </Pressable>
             </View>}
         </View>;
@@ -699,7 +699,7 @@ function CategoriesStrip(props) {
                 <Text style={[styles.sectionTitle, { color: palette.text }]}>{t("الأقسام")}</Text>
                 {total > 8 && <PressableScale accessibilityRole="button" accessibilityLabel={expanded ? t("عرض أقل") : t("عرض المزيد")} accessibilityState={{ expanded }} onPress={onToggle} style={[styles.toggleBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                         <Text style={[styles.toggleText, { color: palette.primaryText }]}>{expanded ? t("عرض أقل") : t("عرض المزيد")}</Text>
-                        <ChevronDown size={13} color={palette.primaryText} style={{
+                        <ChevronDown size={16} color={palette.primaryText} style={{
           transform: [{
             rotate: expanded ? "180deg" : "0deg"
           }]
@@ -760,7 +760,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
   },
   brandTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "700",
   },
   loginBtn: {
@@ -789,7 +789,7 @@ const styles = StyleSheet.create({
   },
   searchPh: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
   },
   carouselCard: {
     height: 152,
@@ -804,11 +804,11 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   carouselTitle: {
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: "700",
   },
   carouselSubtitle: {
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     opacity: 0.85,
   },
@@ -825,7 +825,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   carouselCtaText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
   },
   slideArt: {
@@ -878,7 +878,7 @@ const styles = StyleSheet.create({
   },
   segmentBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: "center",
   },
   segmentTrack: {
@@ -907,7 +907,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   chipLabel: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
   },
   sectionHead: {
@@ -922,11 +922,11 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   sectionTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "700",
   },
   sectionSub: {
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 1,
   },
   toggleBtn: {
@@ -943,7 +943,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   toggleText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
   },
   catsGrid: {
@@ -961,7 +961,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   catName: {
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 17,
     minHeight: 34,
     fontWeight: "700",
@@ -975,12 +975,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   emptyTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "700",
     textAlign: "center",
   },
   mutedCenter: {
-    fontSize: 13,
+    fontSize: 14,
     textAlign: "center",
   },
   ctaWrap: {
@@ -990,7 +990,7 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   ctaTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "700",
     marginBottom: 10,
   },

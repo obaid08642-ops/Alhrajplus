@@ -5,8 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet,
-    ActivityIndicator, TextInput, Switch,
+    ActivityIndicator, TextInput,
 } from "react-native";
+import { ToggleSwitch } from "../components/ui/primitives";
 import api from "../api";
 import { colors, radius } from "../theme";
 import { useAuth } from "../AuthContext";
@@ -480,8 +481,9 @@ export function MeetupChecklistMobile({ listing }) {
             <Text style={styles.h2}>{t("قائمة فحص عند اللقاء والمعاينة")}</Text>
             {(data.checklist?.items || []).map((item) => (
                 <View key={item.key} style={styles.checkRow}>
-                    <Switch value={Boolean(checked[item.key])}
-                        onValueChange={(v) => setChecked(
+                    <ToggleSwitch checked={Boolean(checked[item.key])}
+                        label={lang === "ar" ? item.label_ar : item.label_en}
+                        onChange={(v) => setChecked(
                             { ...checked, [item.key]: v })} />
                     <Text style={[styles.note, { flex: 1 }]}>
                         {lang === "ar" ? item.label_ar : item.label_en}
@@ -509,7 +511,7 @@ const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.bg, padding: 16 },
     h1: { fontSize: 22, fontWeight: "900", color: colors.text, marginBottom: 4 },
     h2: { fontSize: 16, fontWeight: "900", color: colors.text, marginTop: 18, marginBottom: 6 },
-    note: { fontSize: 13, color: colors.textMuted, lineHeight: 20, marginBottom: 6 },
+    note: { fontSize: 14, color: colors.textMuted, lineHeight: 20, marginBottom: 6 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8, alignItems: "center" },
     chip: {
         minHeight: 48, paddingHorizontal: 14, borderRadius: 999,
@@ -517,8 +519,8 @@ const styles = StyleSheet.create({
         backgroundColor: colors.surface, justifyContent: "center",
     },
     chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-    chipText: { color: colors.text, fontWeight: "700", fontSize: 13 },
-    chipTextOn: { color: colors.onPrimary, fontWeight: "700", fontSize: 13 },
+    chipText: { color: colors.text, fontWeight: "700", fontSize: 14 },
+    chipTextOn: { color: colors.onPrimary, fontWeight: "700", fontSize: 14 },
     input: {
         minHeight: 48, borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.md || 12, paddingHorizontal: 12,
@@ -540,7 +542,7 @@ const styles = StyleSheet.create({
         borderColor: colors.border, borderRadius: 20, padding: 14,
         marginBottom: 10,
     },
-    entityKind: { fontSize: 11, fontWeight: "700", color: colors.textMuted },
+    entityKind: { fontSize: 12, fontWeight: "700", color: colors.textMuted },
     entityName: { fontSize: 16, fontWeight: "900", color: colors.text, marginVertical: 2 },
     checkRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 },
 });
