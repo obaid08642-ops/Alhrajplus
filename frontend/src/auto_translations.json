@@ -32443,5 +32443,71 @@
     "bn": "অনুসন্ধান মুছুন",
     "hi": "खोज साफ़ करें",
     "ur": "تلاش صاف کریں"
-  }
+  },
+  "أولاً": {
+    "en": "first",
+    "ur": "پہلے",
+    "hi": "पहले",
+    "bn": "আগে",
+    "fr": "d'abord"
+  },
+  "اختر الماركة أولاً": {
+    "en": "Choose the brand first",
+    "ur": "پہلے برانڈ منتخب کریں",
+    "hi": "पहले ब्रांड चुनें",
+    "bn": "আগে ব্র্যান্ড বেছে নিন",
+    "fr": "Choisissez d'abord la marque"
+  },
+  "اختر الموديل أولاً": {
+    "en": "Choose the model first",
+    "ur": "پہلے ماڈل منتخب کریں",
+    "hi": "पहले मॉडल चुनें",
+    "bn": "আগে মডেল বেছে নিন",
+    "fr": "Choisissez d'abord le modèle"
+  },
+  "اكتب 10 أحرف على الأقل لتفعيل الإرسال": {
+    "en": "Write at least 10 characters to enable sending",
+    "ur": "بھیجنے کے لیے کم از کم 10 حروف لکھیں",
+    "hi": "भेजने के लिए कम से कम 10 अक्षर लिखें",
+    "bn": "পাঠাতে কমপক্ষে ১০টি অক্ষর লিখুন",
+    "fr": "Écrivez au moins 10 caractères pour activer l'envoi"
+  },
+  "اكتب حرفين على الأقل للبحث": {
+    "en": "Type at least two characters to search",
+    "ur": "تلاش کے لیے کم از کم دو حروف لکھیں",
+    "hi": "खोजने के लिए कम से कम दो अक्षर लिखें",
+    "bn": "খুঁজতে কমপক্ষে দুটি অক্ষর লিখুন",
+    "fr": "Saisissez au moins deux caractères pour rechercher"
+  },
+  "خصوصية التعبئة الذكية": {
+    "en": "Smart-fill privacy",
+    "ur": "اسمارٹ فل کی پرائیویسی",
+    "hi": "स्मार्ट-फिल गोपनीयता",
+    "bn": "স্মার্ট-ফিল গোপনীয়তা",
+    "fr": "Confidentialité du remplissage intelligent"
+  },
+  "لا": {
+    "en": "No",
+    "ur": "نہیں",
+    "hi": "नहीं",
+    "bn": "না",
+    "fr": "Non"
+  },
+  "لا توجد خيارات متاحة حاليًا": {
+    "en": "No options available right now",
+    "ur": "اس وقت کوئی آپشن دستیاب نہیں",
+    "hi": "अभी कोई विकल्प उपलब्ध नहीं है",
+    "bn": "এখন কোনো বিকল্প নেই",
+    "fr": "Aucune option disponible pour le moment"
+  },
+  "نعم": {
+    "en": "Yes",
+    "ur": "ہاں",
+    "hi": "हाँ",
+    "bn": "হ্যাঁ",
+    "fr": "Oui"
+  },
+  "مملوءة": {"en": "filled", "ur": "بھری ہوئی", "hi": "भरे हुए", "bn": "পূরণ করা", "fr": "remplis"},
+  "اكتب هنا": {"en": "Type here", "ur": "یہاں لکھیں", "hi": "यहाँ लिखें", "bn": "এখানে লিখুন", "fr": "Écrivez ici"},
+  "تخطي إلى الفئة": {"en": "Skip to category", "ur": "زمرے پر جائیں", "hi": "श्रेणी पर जाएं", "bn": "বিভাগে যান", "fr": "Passer à la catégorie"}
 }
