@@ -89,7 +89,7 @@ export default function VerifyEmailPage() {
                 {state === "ok" && (
                     <>
                         <CheckCircle2 className="w-20 h-20 text-[var(--success)] mx-auto mb-4" />
-                        <h1 className="font-arabic font-black text-2xl text-[var(--text)] mb-2">{tr("تم تأكيد البريد ✅")}</h1>
+                        <h1 className="font-arabic font-black text-2xl text-[var(--text)] mb-2">{tr("تم تأكيد البريد")}</h1>
                         <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-6">{msg}</p>
                         <Link to="/" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("الذهاب للرئيسية")}</Link>
                     </>

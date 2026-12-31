@@ -4,7 +4,8 @@
 // Mirrors web AuctionPanel logic; mobile polls /auctions/{id}/bids
 // ({auction, bids}) every 4s while active (existing AuctionsScreen pattern).
 import { useEffect, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, TextInput, StyleSheet, Alert } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, TouchableOpacity, TextInput, StyleSheet } from "react-native";
 import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import api from "../api";
 import { colors } from "../theme";
@@ -325,13 +326,13 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
     if (!listingId || ended || isOwner) return;
     const val = bidAmountOf(amount, minRequired);
     if (val == null) {
-      Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
+      showFeedback(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
       return;
     }
     const amountMinor = Math.round(val * view.minorFactor);
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0
       || amountMinor < Math.round(minRequired * view.minorFactor)) {
-      Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
+      showFeedback(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
       return;
     }
     busyRef.current = true;
@@ -347,7 +348,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
       applyResponseState(res);
       refresh();
     } catch (e) {
-      if (aliveRef.current) Alert.alert(t("تنبيه"), auctionErrorDetailOf(e, t("تعذر إيداع المزايدة")));
+      if (aliveRef.current) showFeedback(t("تنبيه"), auctionErrorDetailOf(e, t("تعذر إيداع المزايدة")));
     } finally {
       busyRef.current = false;
       if (aliveRef.current) setBusy(false);
@@ -358,7 +359,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
     if (busyRef.current) return;
     if (!user) { callOf(onLogin); return; }
     if (!listingId || ended || isOwner || !(buyNow > 0) || topAmount >= buyNow) return;
-    Alert.alert(
+    showFeedback(
       t("اشتر الآن"),
       `${t("شراء فوري بسعر")} ${fmt(buyNow)} ${t(currency)}؟ ${t("سيُنهي هذا المزاد فورًا وتتفق مع البائع على الدفع مباشرة.")}`,
       [
@@ -382,7 +383,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
               setNotice(t("مبروك! اشتريت بسعر الشراء الفوري — تواصل مع البائع لإتمام البيع مباشرة"));
               refresh();
             } catch (e) {
-              if (aliveRef.current) Alert.alert(t("تنبيه"), auctionErrorDetailOf(e, t("تعذر الشراء الفوري")));
+              if (aliveRef.current) showFeedback(t("تنبيه"), auctionErrorDetailOf(e, t("تعذر الشراء الفوري")));
             } finally {
               busyRef.current = false;
               if (aliveRef.current) setBusy(false);
@@ -407,7 +408,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
       refresh();
       return true;
     } catch (e) {
-      if (aliveRef.current) Alert.alert(t("تنبيه"), auctionErrorDetailOf(e, failNotice));
+      if (aliveRef.current) showFeedback(t("تنبيه"), auctionErrorDetailOf(e, failNotice));
       return false;
     } finally {
       busyRef.current = false;
@@ -417,7 +418,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
 
   const submitCancel = () => {
     if (busyRef.current || !isOwner || ended || bidCount > 0 || bidRows.length > 0) return;
-    Alert.alert(t("إلغاء المزاد"), t("سيتم إلغاء هذا المزاد. متابعة؟"), [
+    showFeedback(t("إلغاء المزاد"), t("سيتم إلغاء هذا المزاد. متابعة؟"), [
       { text: t("إلغاء"), style: "cancel" },
       { text: t("إلغاء المزاد"), style: "destructive",
         onPress: () => runAction("cancel", {}, t("تم إلغاء المزاد"),
@@ -427,7 +428,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
 
   const submitRelist = () => {
     if (busyRef.current || !isOwner || !ended) return;
-    Alert.alert(t("إعادة إدراج المزاد"), t("سيتم إعادة إدراج هذا المزاد. متابعة؟"), [
+    showFeedback(t("إعادة إدراج المزاد"), t("سيتم إعادة إدراج هذا المزاد. متابعة؟"), [
       { text: t("إلغاء"), style: "cancel" },
       { text: t("إعادة إدراج المزاد"),
         onPress: () => runAction("relist", {}, t("تمت إعادة إدراج المزاد"),

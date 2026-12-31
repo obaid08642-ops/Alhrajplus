@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
-  ActivityIndicator, Alert, StyleSheet, Text, TextInput,
+  ActivityIndicator, StyleSheet, Text, TextInput,
   TouchableOpacity, View,
 } from "react-native";
 import api from "../api";
@@ -48,7 +49,7 @@ export default function EmployerProfilePanelMobile() { const { palette } = useTh
 
   const save = async () => {
     if (form.company_name.trim().length < 2) {
-      Alert.alert(t("خطأ"), t("أدخل اسم الشركة"));
+      showFeedback(t("خطأ"), t("أدخل اسم الشركة"));
       return;
     }
     setBusy(true);
@@ -62,15 +63,15 @@ export default function EmployerProfilePanelMobile() { const { palette } = useTh
         logo_url: form.logo_url.trim() || null,
         city_id: form.city_id || null,
       });
-      Alert.alert(t("تم"), t("تم حفظ ملف صاحب العمل"));
+      showFeedback(t("تم"), t("تم حفظ ملف صاحب العمل"));
       load();
     } catch (_) {
-      Alert.alert(t("خطأ"), t("تعذر حفظ ملف صاحب العمل"));
+      showFeedback(t("خطأ"), t("تعذر حفظ ملف صاحب العمل"));
     } finally { setBusy(false); }
   };
 
   const remove = () => {
-    Alert.alert(t("تأكيد"), t("حذف ملف صاحب العمل؟ لن تُحذف إعلانات الوظائف المنشورة."), [
+    showFeedback(t("تأكيد"), t("حذف ملف صاحب العمل؟ لن تُحذف إعلانات الوظائف المنشورة."), [
       { text: t("إلغاء"), style: "cancel" },
       {
         text: t("حذف الملف"), style: "destructive",
@@ -78,10 +79,10 @@ export default function EmployerProfilePanelMobile() { const { palette } = useTh
           setBusy(true);
           try {
             await api.delete("/users/me/employer");
-            Alert.alert(t("تم"), t("تم حذف ملف صاحب العمل"));
+            showFeedback(t("تم"), t("تم حذف ملف صاحب العمل"));
             load();
           } catch (_) {
-            Alert.alert(t("خطأ"), t("تعذر حذف ملف صاحب العمل"));
+            showFeedback(t("خطأ"), t("تعذر حذف ملف صاحب العمل"));
           } finally { setBusy(false); }
         },
       },

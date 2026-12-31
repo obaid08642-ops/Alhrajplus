@@ -1,9 +1,9 @@
 // S15 private favorite folders (mobile): owner-only CRUD, add
 // current favorites, view/remove items. Mirrors web folders.
 import { useCallback, useEffect, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
-    View, Text, TextInput, TouchableOpacity, StyleSheet, Alert,
-} from "react-native";
+    View, Text, TextInput, TouchableOpacity, StyleSheet, } from "react-native";
 import api, { formatApiError } from "../api";
 import { useI18n } from "../I18nContext";
 import { colors } from "../theme";
@@ -30,7 +30,7 @@ export default function FavoriteFoldersMobile({ favorites }) { const { palette }
         if (busy) return;
         setBusy(true);
         try { await fn(); await load(); }
-        catch (e) { Alert.alert(formatApiError(e) || t("تعذر تنفيذ الإجراء")); }
+        catch (e) { showFeedback(formatApiError(e) || t("تعذر تنفيذ الإجراء")); }
         finally { setBusy(false); }
     };
     const create = () => {
@@ -90,7 +90,7 @@ export default function FavoriteFoldersMobile({ favorites }) { const { palette }
                         <TouchableOpacity accessibilityRole="button"
                             testID={`folder-rename-${f.id}`}
                             onPress={() => {
-                                if (!name.trim()) { Alert.alert(t("اكتب الاسم الجديد في حقل اسم المجلد أولًا")); return; }
+                                if (!name.trim()) { showFeedback(t("اكتب الاسم الجديد في حقل اسم المجلد أولًا")); return; }
                                 run(async () => {
                                     await api.put(`/favorites/folders/${encodeURIComponent(f.id)}`, { name: name.trim() });
                                     setName("");

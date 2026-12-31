@@ -12,6 +12,7 @@ import {
   normalizeEconomyConfig, normalizeSpendResult, spendPayload,
 } from "../earnedCoins";
 import { colors } from "../theme";
+import { fetchBoostQuote } from "../routeParity";
 
 // Upgrade/featuring modal paid ONLY with referral-earned coins (mobile
 // twin of web EarnedCoinsUpgradeDialog): pick a server package, see
@@ -34,6 +35,7 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
+  const [quote, setQuote] = useState(null);
   const keyRef = useRef("");
   const busyRef = useRef(false);
 
@@ -49,6 +51,9 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
     keyRef.current = "";
     (async () => {
       try {
+        // Advisory server quote parity with web dialog.
+        const q = await fetchBoostQuote(api, listing?.id);
+        if (active && q) setQuote(q);
         const { data } = await api.get("/coins/me");
         let normalized = normalizeCoinsMe(data);
         if (normalized && !normalized.packages.length) {
@@ -121,6 +126,15 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
               {t("عملات مكتسبة فقط بالإحالة والدعوة — لا شراء ولا شحن ولا محفظة نقدية.")}
             </Text>
 
+            {quote?.isBoosted && !done && (
+              <View style={styles.notice} testID="earned-coins-boost-quote">
+                <Text style={[styles.noticeText, { color: palette.text }]}>
+                  {quote.boostedUntil
+                    ? fill(t("الإعلان مميز حالياً حتى {date}"), { date: dateTime(quote.boostedUntil) })
+                    : t("إعلان مميز بالعملات المكتسبة")}
+                </Text>
+              </View>
+            )}
             {current.featured && !done && (
               <View style={styles.notice} testID="earned-coins-already-featured">
                 <Text style={[styles.noticeText, { color: palette.text }]}>

@@ -1,5 +1,6 @@
 // Reusable ListingCard for mobile — mirrors web /app/frontend/src/components/listings/ListingCard.js
-import { View, Text, Image, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import { View, Text, Image, TouchableOpacity, StyleSheet } from "react-native";
+import { showFeedback } from "../feedbackStore";
 import { useNavigation } from "@react-navigation/native";
 import { Heart, MapPin, BadgeCheck, Flame, Camera, Store, User, Scale } from "lucide-react-native";
 import { colors, radius, shadow, font } from "../theme";
@@ -213,7 +214,7 @@ function ListingCard(props) {
         setFavoriteCached(userId, listingId, next);
       } catch (_) {
         if (aliveRef.current) setFav(previous); // rollback
-        try { Alert.alert(t("تعذر تحديث المفضلة، حاول مرة أخرى")); } catch (_) {}
+        try { showFeedback(t("تعذر تحديث المفضلة، حاول مرة أخرى")); } catch (_) {}
       }
     } catch (_) {} finally {
       favRef.current = false;

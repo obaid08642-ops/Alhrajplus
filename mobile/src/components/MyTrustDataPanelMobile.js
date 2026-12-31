@@ -16,6 +16,7 @@ import {
   normalizeSellerTrust, trustMeaningLines, kycLockState,
   IDENTITY_BLOCKED_MEANING_KEY, KYC_LOCKED_REASON_KEY,
 } from "../trust";
+import { fetchMyTrustBadges } from "../routeParity";
 
 const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -44,6 +45,7 @@ export default function MyTrustDataPanelMobile() {
   const [trust, setTrust] = useState(null);
   const [kyc, setKyc] = useState(null);
   const [verification, setVerification] = useState(null);
+  const [myBadges, setMyBadges] = useState(null);
   const seqRef = useRef(0);
   const signedIn = Object.keys(user).length > 0;
 
@@ -64,6 +66,10 @@ export default function MyTrustDataPanelMobile() {
     load("/users/me/trust", setTrust);
     load("/users/me/kyc", setKyc);
     load("/users/me/verification", setVerification);
+    // Own-badges parity with web TrustPage (/trust/badges/me).
+    fetchMyTrustBadges(api).then((b) => {
+      if (seqRef.current === seq) safeSet(setMyBadges, b);
+    });
     return () => { seqRef.current = seq + 1; };
   }, [signedIn]);
 
@@ -149,6 +155,10 @@ export default function MyTrustDataPanelMobile() {
         meaningOf(`tier-${normTrust.tier}`),
         t("يتغير المستوى تلقائيًا مع إشاراتك، والبلاغات المفتوحة قد تخفضه؛ لا يُشترى ولا يُلغى يدويًا"),
         t("لا زر حذف للمستوى؛ إغلاق الحساب من طلب حذف الحساب ينهي ظهوره")) : null}
+      {myBadges && myBadges.badges.length ? row("my-data-badges",
+        t("شاراتي"), `${myBadges.score}/100`,
+        myBadges.badges.map((b) => `${b.earned ? "✓" : "○"} ${b.label || b.key}`).join(" · "),
+        "", "") : null}
       {row("my-data-privacy", t("الخصوصية"), "",
         `${t("يظهر للآخرين: اسمك ومدينتك وشاراتك ومستوى ثقتك، ورقم هاتفك فقط إذا أبقيت إظهاره مفعّلًا.")} ${t("يبقى خاصًا: بريدك ورقم مستندك وبيانات جلستك لا تظهر للمشترين.")}`,
         "",

@@ -2,7 +2,8 @@
  * Phase 4 slice 4W-mobile — home discovery surfaces:
  *   stories strip (story-format listings -> Reels tab),
  *   trending (GET /listings/trending), recommended (GET /listings/recommended),
- *   recently viewed (GET /listings/recent, signed-in only).
+ *   recently viewed (GET /listings/recent, signed-in only),
+ *   latest (GET /discovery/listings — web LatestSection parity).
  * Each section loads independently with its own loading/error/empty state so
  * one failing endpoint never blanks the home feed. Stories come from the
  * dedicated GET /listings/stories feed (story-format listings, country-scoped
@@ -250,6 +251,7 @@ export default function HomeDiscovery() {
     const id = discoveryIdOf(safeGet(item, "id"));
     if (id) api.post(`/listings/stories/${encodeURIComponent(id)}/view`).catch(() => {});
   };
+  const latest = useSection(() => fetchData("/discovery/listings", 10), [dataVersion]);
   const recent = useSection(async () => {
     if (!signedIn) return [];
     return fetchData("/listings/recent", 10);
@@ -329,6 +331,10 @@ export default function HomeDiscovery() {
             {personalize ? tr("تعطيل") : tr("تفعيل")}
           </Text>
         </TouchableOpacity>
+      </SectionShell>
+
+      <SectionShell title={tr("أحدث الإعلانات")} Icon={Sparkles} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={latest} testID="home-latest">
+        <ListingRail items={safeGet(latest, "items")} />
       </SectionShell>
 
       {signedIn && !recentCleared && (

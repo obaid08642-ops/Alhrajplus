@@ -135,8 +135,8 @@ function getAnalyticsIds() { try { return safePrimitives(rawGetAnalyticsIds()); 
 async function confirmDialog(msg) { try { return (await rawConfirmDialog(safeStr(msg, 1000))) === true; } catch (_) { return false; } }
 async function choiceDialog(msg, choices) { try { const r = await rawChoiceDialog(safeStr(msg, 1000), choices); return typeof r === "string" ? r : null; } catch (_) { return null; } }
 async function promptDialog(msg, initial) { try { const r = await rawPromptDialog(safeStr(msg, 1000), safeStr(initial, 200)); return typeof r === "string" ? safeStr(r, 1000) : null; } catch (_) { return null; } }
-const GUEST_ACTIONS = ["reveal_number","contact","comment","publish"];
-function guestGate(action, user, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; const cleanCtx = { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId) }; let r = {}; try { const v = rawGuestGate(act, cleanUser(user), cleanCtx); if (isObj(v)) r = v; } catch (_) {} const fallback = cleanCtx.listingId ? `/listing/${cleanCtx.listingId}` : "/"; const target = safeInternalPath(r.returnTo); return { requiresAuth: r.requiresAuth === true || !user, returnTo: target && target.startsWith("/listing/") ? target : fallback }; }
+const GUEST_ACTIONS = ["reveal_number","contact","comment","publish","offer","report","favorite","follow","watch","bid","apply","viewing"];
+function guestGate(action, user, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; const cleanCtx = { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId) }; let r = {}; try { const v = rawGuestGate(act, cleanUser(user), cleanCtx); if (isObj(v)) r = v; } catch (_) {} const fallback = cleanCtx.listingId ? `/listing/${cleanCtx.listingId}` : "/"; const target = safeInternalPath(r.returnTo); return { requiresAuth: r.requiresAuth === true || !user, returnTo: target && (target.startsWith("/listing/") || target.startsWith("/chat")) ? target : fallback }; }
 function stashPendingAction(storage, action, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; try { rawStashPendingAction(storage, act, { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId) }); } catch (_) {} }
 function cleanComment(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.user_id = safeId(raw.user_id) || safeId(isObj(raw.author) ? raw.author.id : null); } catch (_) { out.user_id = null; } try { out.parent_id = safeId(raw.parent_id); } catch (_) { out.parent_id = null; } try { out.text = safeStr(raw.text, 2000); } catch (_) { out.text = ""; } try { out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { out.client_comment_id = safeStr(raw.client_comment_id, 128); } catch (_) { out.client_comment_id = ""; } try { const a = isObj(raw.author) ? raw.author : {}; out.author = { id: safeId(a.id), name: safeStr(a.name, 200), verified: a.verified === true }; } catch (_) { out.author = { id: null, name: "", verified: false }; } return out; }
 function cleanComments(raw) { return cleanList(raw, cleanComment, 500); }
@@ -160,6 +160,8 @@ export default function ListingDetail() {
     const [revealedPhone, setRevealedPhone] = useState("");
     const [revealBusy, setRevealBusy] = useState(false);
     const revealPhoneRef = useRef(null);
+    const resumeActionRef = useRef(null);
+    const resumeDoneRef = useRef("");
     const [rawCategories, setCategories] = useState([]);
     const [following, setFollowing] = useState(false);
     const [watching, setWatching] = useState(false);
@@ -339,11 +341,16 @@ export default function ListingDetail() {
     useEffect(() => {
         if (!user || !listing) return;
         const resume = new URLSearchParams(location.search).get("resume");
-        if (!["reveal_number","contact","comment"].includes(resume)) return;
+        if (!["reveal_number","contact","comment","offer","report","favorite","follow","watch","bid","apply","viewing"].includes(resume)) return;
+        const resumeKey = `${listing.id}:${resume}`;
+        if (resumeDoneRef.current === resumeKey) return;
+        resumeDoneRef.current = resumeKey;
         try { if (typeof window !== "undefined" && window.history) window.history.replaceState({}, "", `/listing/${listing.id}`); } catch (_) {}
         if (resume === "reveal_number") { try { if (typeof revealPhoneRef.current === "function") revealPhoneRef.current(); } catch (_) {} }
         else if (resume === "contact" && listing.user_id && listing.user_id !== user.id) {
             nav(`/chat?to=${listing.user_id}&listing=${listing.id}`);
+        } else if (resumeActionRef.current && typeof resumeActionRef.current[resume] === "function") {
+            try { resumeActionRef.current[resume](); } catch (_) {}
         } else if (resume === "comment") {
             setTimeout(() => { try { const el = document.querySelector('[data-testid="listing-comment-input"]'); if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }, 120);
             setTimeout(() => { try { const el = document.querySelector('[data-testid="listing-comment-input"]'); if (el && typeof el.focus === "function") el.focus(); } catch (_) {} }, 450);
@@ -353,7 +360,7 @@ export default function ListingDetail() {
 
     const toggleFollow = async () => {
         if (!listing) return;
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
+        if (!user) return goLoginForAction("follow");
         if (!listing.user_id || listing.user_id === user.id || !claimAction("follow")) return;
         try {
             const { data } = await api.post(`/sellers/${listing.user_id}/follow`);
@@ -363,7 +370,7 @@ export default function ListingDetail() {
     };
     const toggleWatch = async () => {
         if (!listing) return;
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
+        if (!user) return goLoginForAction("watch");
         if (!claimAction("watch")) return;
         try {
             if (watching === true) {
@@ -417,7 +424,7 @@ export default function ListingDetail() {
     const isOwner = !!(user && user.id && listing.user_id && user.id === listing.user_id);
 
     const toggleFav = async () => {
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
+        if (!user) return goLoginForAction("favorite");
         if (!claimAction("fav")) return;
         const previous = fav;
         setFav(!previous); // optimistic
@@ -507,7 +514,7 @@ export default function ListingDetail() {
     };
 
     const submitReport = async (reason, details) => {
-        if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; }
+        if (!user) { goLoginForAction("report"); return; }
         if (reportBusy === true || !claimAction("report")) {
             throw new Error("report_busy");
         }
@@ -526,7 +533,7 @@ export default function ListingDetail() {
 
     const submitOffer = async (e) => {
         if (e && typeof e.preventDefault === "function") e.preventDefault();
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
+        if (!user) return goLoginForAction("offer");
         const amount = safeNum(safeOfferAmount);
         if (!amount) return toast.error(tr("أدخل قيمة عرض صحيحة"));
         if (offerSaving === true || !claimAction("offer")) return;
@@ -702,6 +709,16 @@ export default function ListingDetail() {
         } finally { setRevealBusy(false); releaseAction("reveal"); }
     };
     revealPhoneRef.current = revealPhone;
+    resumeActionRef.current = {
+        offer: () => { setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); },
+        report: () => { setReportMessage(""); setShowReport(true); },
+        viewing: () => setShowViewing(true),
+        apply: () => setShowApply(true),
+        bid: () => { try { document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" }); const el = document.querySelector('[data-testid="auction-bid-amount"]'); if (el) setTimeout(() => { try { el.focus(); } catch (_) {} }, 450); } catch (_) {} },
+        favorite: async () => { try { const { data } = await api.get(`/favorites/${listing.id}/check`); if (isObj(data) && data.favorited === true) { setFav(true); return; } } catch (_) {} toggleFav(); },
+        follow: async () => { if (!listing.user_id || listing.user_id === (user && user.id)) return; try { const { data } = await api.get(`/sellers/${listing.user_id}/follow-status`); if (isObj(data) && data.following === true) { setFollowing(true); return; } } catch (_) {} toggleFollow(); },
+        watch: async () => { try { const { data } = await api.get(`/watches`); if (itemsOf(data).some((w) => isObj(w) && safeId(w.listing_id) === listing.id)) { setWatching(true); return; } } catch (_) {} toggleWatch(); },
+    };
     const callSeller = async () => {
         const num = await revealPhone();
         const link = num ? telLink(num, phoneCc) : "";
@@ -810,7 +827,7 @@ export default function ListingDetail() {
                     </>
                 )}
                 {!isOwner && canPriceActions && modeOf(listing) === "standard" && !isReserved(listing) && (
-                    <button data-testid={`make-offer-btn-${variant}`} onClick={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); }} className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
+                    <button data-testid={`make-offer-btn-${variant}`} onClick={() => { if (!user) return goLoginForAction("offer"); setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); }} className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
                         <Tag className="w-4 h-4" /> {tr("قدم عرض سعر")}
                     </button>
                 )}
@@ -818,7 +835,7 @@ export default function ListingDetail() {
                     <MessageCircle className="w-4 h-4" /> {isSeekerListing(listing) ? tr("تواصل") : isJobListing(listing) ? tr("تواصل مع جهة التوظيف") : t("chat_inapp")}
                 </button>
                 {!isOwner && !isJobListing(listing) && (
-                    <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
+                    <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return goLoginForAction("viewing"); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
                         <CalendarClock className="w-4 h-4 text-[var(--primary-text)]" /> {tr("اقترح موعد معاينة")}
                     </button>
                 )}
@@ -835,7 +852,7 @@ export default function ListingDetail() {
                     <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
                 )}
                 {!isOwner && (
-                    <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--danger)]/10 dark:hover:bg-[var(--danger)]/20 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
+                    <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { goLoginForAction("report"); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--danger)]/10 dark:hover:bg-[var(--danger)]/20 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
                         <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
                     </button>
                 )}
@@ -1060,13 +1077,13 @@ export default function ListingDetail() {
 
                     {/* Auction inside the page (4D-4): bid without leaving */}
                     {isAuction && (
-                        <AuctionPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
+                        <AuctionPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => goLoginForAction("bid")} />
                     )}
                     {isOwner && !isAuction && listing.status === "active" && !isJobListing(listing) && (
                         <CreateAuctionPanel listing={listing} />
                     )}
                     {isAuction && (
-                        <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
+                        <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => goLoginForAction("bid")} />
                     )}
                 </div>
 
@@ -1096,7 +1113,7 @@ export default function ListingDetail() {
 
                     {isJobListing(listing) && (
                         <JobDetailSections listing={listing} category={cat}
-                            onApply={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); setShowApply(true); }} />
+                            onApply={() => { if (!user) return goLoginForAction("apply"); setShowApply(true); }} />
                     )}
 
                     {/* Phase 5 (5A): owner-reported car-file trust block */}
@@ -1275,7 +1292,7 @@ export default function ListingDetail() {
                         {isJobListing(listing) && !isSeekerListing(listing) ? (
                             <button
                                 data-testid="listing-sticky-apply-btn"
-                                onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; } setShowApply(true); }}
+                                onClick={() => { if (!user) { goLoginForAction("apply"); return; } setShowApply(true); }}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
                             >
                                 <Send className="w-5 h-5" /> {tr("قدّم الآن")}
@@ -1291,10 +1308,7 @@ export default function ListingDetail() {
                         ) : (
                             <button
                                 data-testid="listing-sticky-contact-btn"
-                                onClick={() => {
-                                    if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; }
-                                    if (listing.seller && listing.seller.id) nav(`/chat?to=${listing.seller.id}&listing_id=${listing.id}`);
-                                }}
+                                onClick={startChat}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[15px] shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
                             >
                                 <MessageCircle className="w-5 h-5" /> {priceInfo.isService ? tr("تواصل") : (isSeekerListing(listing) ? tr("تواصل") : tr("تواصل مع البائع"))}

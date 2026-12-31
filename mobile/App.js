@@ -40,6 +40,7 @@ import AIAssistantFab from "./src/components/AIAssistantFab";
 import { AuthProvider, useAuth } from "./src/AuthContext";
 import NameOnboardingGate from "./src/components/NameOnboardingGate";
 import OfflineBanner from "./src/components/OfflineBanner";
+import { FeedbackHost } from "./src/components/ui/feedback";
 import PushPermissionPriming from "./src/components/PushPermissionPriming";
 import ErrorBoundary from "./src/ErrorBoundary";
 import { I18nProvider } from "./src/I18nContext";
@@ -521,6 +522,10 @@ export default function App() {
                                             <Navigation />
                                         </View>
                                     </View>
+                                    {/* Global Toast/Dialog host for
+                                        showFeedback() — every former
+                                        Alert.alert site renders here. */}
+                                    <FeedbackHost />
                                     <NameOnboardingGate />
                                     <ThemedStatusBar />
                                 </CountryProvider>

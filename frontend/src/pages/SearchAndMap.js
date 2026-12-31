@@ -119,6 +119,7 @@ export function SearchPage() {
     const [hasMore, setHasMore] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const loadMoreInflightRef = useRef(false);
+    const loadMoreSentinelRef = useRef(null);
     // Params of the search currently on screen; load-more must page
     // that exact query, not half-typed filter state.
     const lastSearchParamsRef = useRef(null);
@@ -382,6 +383,16 @@ export function SearchPage() {
             loadMoreInflightRef.current = false;
         }
     };
+
+    useEffect(() => {
+        if (!loadMoreSentinelRef.current || !safeHasMore || typeof IntersectionObserver !== "function") return undefined;
+        const io = new IntersectionObserver(
+            (entries) => { try { if (Array.isArray(entries) && entries[0] && entries[0].isIntersecting === true) loadMoreResults(); } catch (_) {} },
+            { rootMargin: "600px" });
+        io.observe(loadMoreSentinelRef.current);
+        return () => io.disconnect();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [safeHasMore, safeLoadingMore, safeResults.length]);
 
     // Shareable URL (S14): every filter is written to the query
     // string (replace, no history spam); external navigation
@@ -669,7 +680,7 @@ export function SearchPage() {
                         )}
                         <div className="flex gap-2 pt-2 pb-2">
                             <button type="button" data-testid="filters-clear-btn" onClick={clearAllFilters} className="min-h-12 px-5 rounded-full border-2 border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm">{tr("مسح الكل")}</button>
-                            <button type="button" data-testid="filters-apply-btn" onClick={() => setShowFilters(false)} className="flex-1 min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold text-sm">{tr("تطبيق الفلاتر")}</button>
+                            <button type="button" data-testid="filters-apply-btn" onClick={() => setShowFilters(false)} className="flex-1 min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold text-sm">{tr("عرض النتائج")}</button>
                         </div>
                     </div>
             </BottomSheet>
@@ -717,7 +728,7 @@ export function SearchPage() {
                 </div>
             )}
             {!safeLoading && safeHasMore && safeResults.length > 0 && (
-                <div className="mt-5 text-center">
+                <div className="mt-5 text-center" ref={loadMoreSentinelRef}>
                     <button type="button" data-testid="search-load-more" onClick={loadMoreResults} disabled={safeLoadingMore} className="rounded-full bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">
                         {safeLoadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}
                     </button>

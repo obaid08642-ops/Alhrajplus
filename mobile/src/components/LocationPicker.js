@@ -22,9 +22,11 @@
 //   selectionFromPath(path, lang) build selection from /locations/path
 //                                 nodes or a listing's location_path
 //   fetchSelectionById(id, country, lang)  GET /locations/path/{id}
+//   fetchLocationDetail(id, country, lang) GET /locations/get/{id}
 //   resolveLegacySelection({country, lang, city, district})
 //                                 name-only legacy values → selection
 import { useEffect, useMemo, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import { View, Text, TouchableOpacity, Modal, TextInput, FlatList, ActivityIndicator, StyleSheet } from "react-native";
 import { ChevronDown, X, Search as SearchIcon, MapPin, Check, TriangleAlert } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
@@ -85,12 +87,9 @@ const makeTr = (i18n) => (key, max = 500) => {
         return typeof r === "string" && r ? r.slice(0, max) : k;
     } catch { return k; }
 };
-const alertOf = (msg, msg2) => {
-    const fn = safeGet(Alert, "alert");
-    return msg2 === undefined
-        ? callbackOf(fn, Alert, strOf(msg, 1000))
-        : callbackOf(fn, Alert, strOf(msg, 200), strOf(msg2, 1000));
-};
+const alertOf = (msg, msg2) => (msg2 === undefined
+    ? showFeedback(strOf(msg, 1000))
+    : showFeedback(strOf(msg, 200), strOf(msg2, 1000)));
 const reqOf = (method, ...args) => {
     try {
         const fn = safeGet(api, method);
@@ -297,6 +296,31 @@ export async function fetchSelectionById(id, country, lang) {
     } catch { return {}; }
 }
 
+// Canonical node detail (web LocationsPanel showDetail parity, here
+// user-facing): confirms the selected leaf still exists/active in
+// this country and carries its level + ancestor path ids.
+export async function fetchLocationDetail(id, country, lang) {
+    const cleanId = strOf(id, 128).trim();
+    if (!cleanId) return null;
+    try {
+        const res = await reqOf("get",
+            `/locations/get/${encodeURIComponent(cleanId)}`, {
+                params: { country_code: strOf(country, 8),
+                    lang: strOf(lang, 16) || "ar" },
+            });
+        const d = recOf(safeGet(res, "data"));
+        const node = cleanNode(d);
+        if (!node) return null;
+        return {
+            ...node,
+            name: node.name || (strOf(lang, 16) === "ar"
+                ? node.name_ar : node.name_en) || node.name_ar || node.name_en,
+            path_ids: listOf(safeGet(d, "path_ids"), 20, 10)
+                .map((x) => strOf(x, 128)).filter(Boolean),
+        };
+    } catch { return null; }
+}
+
 function exactNameMatch(node, name) {
     const n = strOf(name, 300).trim();
     if (!n || !node || typeof node !== "object") return false;
@@ -355,7 +379,9 @@ export default function LocationPicker(props) {
   const country = strOf(safeGet(pr, "country"), 8) || "SA";
   const value = safeGet(pr, "value");
   const onChange = safeGet(pr, "onChange");
-  const cityFirst = safeGet(pr, "cityFirst") === true;
+  // One search box by default everywhere (web mirror); cascade is
+  // correction-only behind its toggle, never shown alongside search.
+  const cityFirst = safeGet(pr, "cityFirst") !== false;
   const i18n = hookI18n();
   const t = makeTr(i18n);
   const lang = strOf(safeGet(i18n, "lang"), 16) || "ar";
@@ -425,6 +451,20 @@ export default function LocationPicker(props) {
     }
     return out;
   }, [value, country]);
+
+  const [detailRaw, setDetailRaw] = useState(null);
+  const leaf = leafNode(sel);
+  const leafId = leaf ? strOf(leaf.id, 128) : "";
+  useEffect(() => {
+    if (!leafId) { safeSet(setDetailRaw, null); return undefined; }
+    let alive = true;
+    fetchLocationDetail(leafId, country, lang).then((d) => {
+      if (alive) safeSet(setDetailRaw, d);
+    });
+    return () => { alive = false; };
+  }, [leafId, country, lang]);
+  const detail = detailRaw && strOf(safeGet(detailRaw, "id"), 128) === leafId
+      ? detailRaw : null;
 
   const fetchChildren = (lvl, q) => {
     const cleanLvl = LOCATION_LEVELS.includes(lvl) ? lvl : "adm1";
@@ -563,7 +603,7 @@ export default function LocationPicker(props) {
   };
 
   const styles = makeStyles(palette);
-  const showCascade = !cityFirst || cascadeOpen || !sel.adm2;
+  const showCascade = !cityFirst || cascadeOpen;
   const citySearchTitle = t("ابحث عن المدينة أو الحي");
   const citySearchPlaceholder = t("اكتب اسم المدينة أو الحي…");
   const noResultsText = t("لا توجد نتائج");
@@ -612,11 +652,25 @@ export default function LocationPicker(props) {
               ))}
             </View>
           )}
+          {sel.adm2 ? (
+            <View testID="location-selected-summary" style={styles.chipRow}>
+              <MapPin size={14} color={palette.primary} />
+              <Text style={[styles.chipText, { flex: 1 }]} numberOfLines={1}>
+                {[sel.adm1, sel.adm2, sel.adm3, sel.city].filter(Boolean)
+                  .map((n) => n.name || n.name_short_ar || n.name_ar || "").filter(Boolean).join(" ← ")}
+              </Text>
+              <TouchableOpacity onPress={() => handleClear("adm1")}
+                testID="location-selected-clear" accessibilityRole="button"
+                accessibilityLabel={clearLabel} style={styles.clearBtn}>
+                <Text style={{ color: palette.textMuted, fontSize: 14 }}>×</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
           <TouchableOpacity onPress={toggleCascade}
             testID="location-cascade-toggle"
             accessibilityRole="button"
             accessibilityLabel={cascadeToggleText}
-            accessibilityState={{ expanded: showCascade }}>
+            accessibilityState={{ expanded: cascadeOpen }}>
             <Text style={{ fontSize: 12, fontWeight: "800", color: palette.primary, paddingVertical: 6 }}
               accessibilityRole="text" accessibilityLabel={cascadeToggleText}>
               {cascadeToggleText}
@@ -666,6 +720,15 @@ export default function LocationPicker(props) {
           </View>
         );
       })}
+
+      {detail ? (
+        <Text testID="location-detail" accessibilityRole="text"
+          accessibilityLabel={strOf(safeGet(detail, "name"), 300)}
+          style={{ fontSize: 12, color: palette.textMuted, marginBottom: 10, textAlign: "right" }}>
+          {strOf(safeGet(detail, "name"), 300)}
+          {safeGet(detail, "level") ? ` · ${labelFor(t, country, strOf(safeGet(detail, "level"), 32))}` : ""}
+        </Text>
+      ) : null}
 
       <Modal visible={!!openLevel} animationType="slide" transparent onRequestClose={closeModal}>
         <View style={styles.modalBg}>

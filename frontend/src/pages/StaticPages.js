@@ -16,6 +16,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { toast as rawToast } from "sonner";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 import { PageSEO } from "@/components/SEO";
+import { ShaaryMark } from "@/components/ui";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 const LONE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
@@ -497,27 +498,28 @@ export function AboutPage() {
     return (
         <StaticPage title={tr("عن شاري")} path="/about" description={tr("عن شاري: منصة إعلانات مبوبة مباشرة بين البائع والمشتري بدون وسيط")}>
             <div className="flex justify-center mb-4">
-                <img src="/logo-shaary.png" alt={tr("شاري")} width={96} height={96} loading="lazy" decoding="async" className="w-24 h-24 object-contain" />
+                <ShaaryMark size={96} />
             </div>
-            <p>{tr("شاري هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.")}</p>
-            <p>{tr("نهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:")}</p>
+            <p>{tr("شاري منصة إعلانات مبوبة عربية في سبع دول، تصل البائع بالمشتري مباشرة دون وسيط، وكل ميزاتها مجانية.")}</p>
+            <p>{tr("نهدف إلى ربط البائعين والمشترين بتجربة سريعة وسلسة، مع ميزات مثل:")}</p>
             <ul className="list-disc ms-5 space-y-1">
                 <li>{tr("اقتراح السعر بالذكاء الاصطناعي")}</li>
                 <li>{tr("عارض صور احترافي وفيديو")}</li>
                 <li>{tr("شات مباشر بكل الوسائط")}</li>
                 <li>{tr("خرائط وإعلانات قريبة منك")}</li>
-                <li>{tr("5+ لغات لخدمة كل المقيمين")}</li>
+                <li>{tr("6 لغات لخدمة كل المقيمين")}</li>
             </ul>
             <p className="text-center font-bold text-[var(--primary-text)] mt-4">{tr("الإصدار 1.5 — 2026")}</p>
         </StaticPage>
     );
 }
 export function ContactPage() {
-    const [form, setForm] = useState({ subject: "", message: "" });
+    const { user } = useAuth();
+    const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
     const [busy, setBusy] = useState(false);
     const [ok, setOk] = useState(false);
     const busyRef = useRef(false);
-    const safeForm = { subject: safeStr(getF(form, "subject"), 200), message: safeStr(getF(form, "message"), 5000) };
+    const safeForm = { name: safeStr(getF(form, "name"), 100) || safeStr(getF(user, "name"), 100), email: safeStr(getF(form, "email"), 254) || safeEmail(getF(user, "email")), subject: safeStr(getF(form, "subject"), 200), message: safeStr(getF(form, "message"), 4000) };
     const safeBusy = busy === true; const safeOk = ok === true;
     const submit = async (e) => {
         try { e.preventDefault(); } catch (_) {}
@@ -525,8 +527,8 @@ export function ContactPage() {
         busyRef.current = true;
         setBusy(true);
         try {
-            await api.post("/contact", { subject: safeForm.subject.trim(), message: safeForm.message.trim() });
-            setOk(true); setForm({ subject: "", message: "" });
+            await api.post("/contact", { name: safeForm.name.trim(), email: safeForm.email.trim(), subject: safeForm.subject.trim(), message: safeForm.message.trim() });
+            setOk(true); setForm({ name: "", email: "", subject: "", message: "" });
         } catch (_) { toast.error(tr("تعذر إرسال الطلب")); } finally { busyRef.current = false; setBusy(false); }
     };
     return (
@@ -534,14 +536,16 @@ export function ContactPage() {
             <p className="font-bold">{tr("المساعدة والدعم")}</p>
             <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> {CONTACT_EMAIL}</p>
             <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> {SUPPORT_EMAIL}</p>
-            <p>{tr("🌐 الموقع: shaary.net").replace("shaary.net", APEX_HOST)}</p>
-            <p>{tr("💬 آلية التواصل: عند إرسال هذا النموذج تصلنا رسالتك على لوحة الإدارة وسيتم الرد على بريدك الإلكتروني خلال 24-48 ساعة. تأكد من إدخال بريد إلكتروني صحيح.")}</p>
+            <p>{tr("الموقع: shaary.net").replace("shaary.net", APEX_HOST)}</p>
+            <p>{tr("آلية التواصل: عند إرسال هذا النموذج تصلنا رسالتك على لوحة الإدارة وسيتم الرد على بريدك الإلكتروني خلال 24-48 ساعة. تأكد من إدخال بريد إلكتروني صحيح.")}</p>
             {safeOk ? (
-                <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-3 font-bold">{tr("✅ تم استلام رسالتك. سنرد عليك قريباً.")}</div>
+                <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-3 font-bold">{tr("تم استلام رسالتك. سنرد عليك قريباً.")}</div>
             ) : (
                 <form onSubmit={submit} className="space-y-3">
+                    <input aria-label={tr("الاسم")} data-testid="contact-name" required autoComplete="name" value={safeForm.name} onChange={(e) => setForm({ ...safeForm, name: safeStr(e.target.value, 100) })} maxLength={100} placeholder={tr("الاسم")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <input aria-label={tr("البريد الإلكتروني")} data-testid="contact-email" required type="email" autoComplete="email" value={safeForm.email} onChange={(e) => setForm({ ...safeForm, email: safeStr(e.target.value, 254) })} maxLength={254} placeholder={tr("البريد الإلكتروني")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     <input aria-label={tr("الموضوع")} data-testid="contact-subject" required value={safeForm.subject} onChange={(e) => setForm({ ...safeForm, subject: safeStr(e.target.value, 200) })} maxLength={200} placeholder={tr("الموضوع")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                    <textarea aria-label={tr("اكتب رسالتك...")} data-testid="contact-message" required rows={5} value={safeForm.message} onChange={(e) => setForm({ ...safeForm, message: safeStr(e.target.value, 5000) })} maxLength={5000} placeholder={tr("اكتب رسالتك...")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]"></textarea>
+                    <textarea aria-label={tr("اكتب رسالتك...")} data-testid="contact-message" required rows={5} value={safeForm.message} onChange={(e) => setForm({ ...safeForm, message: safeStr(e.target.value, 4000) })} maxLength={4000} placeholder={tr("اكتب رسالتك...")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]"></textarea>
                     <button data-testid="contact-send" disabled={safeBusy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-bold text-sm font-arabic disabled:opacity-50">
                         {safeBusy ? tr("جاري الإرسال...") : tr("إرسال")}
                     </button>

@@ -6,7 +6,8 @@
  * claims document review only, never a platform guarantee.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, TextInput, TouchableOpacity, StyleSheet } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { BadgeCheck, ShieldCheck, Square, SquareCheck } from "lucide-react-native";
 import api, { formatApiError } from "../api";
@@ -43,10 +44,7 @@ export function kycRecordOf(v) {
 const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
 const safeSet = (fn, v) => { try { if (typeof fn === "function") fn(v); } catch { /* degrade */ } };
 const safeAlert = (...args) => {
-  try {
-    const alert = safeGet(Alert, "alert");
-    if (typeof alert === "function") alert.call(Alert, ...args);
-  } catch { /* degrade */ }
+  try { showFeedback(...args); } catch { /* degrade */ }
 };
 const CTRL_RE = /[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 const CTRL_TEST = /[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;

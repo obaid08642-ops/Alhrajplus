@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { StyleSheet, Text, TouchableOpacity } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { BellOff, Eye, EyeOff } from "lucide-react-native";
 import api from "../api";
@@ -147,16 +148,11 @@ export function HideListingButtonMobile(props = {}) { const { palette } = useThe
         cacheHidden(userId, listingId, true);
         callSafely(onHidden);
         try {
-          const alertFn = field(Alert, "alert");
-          if (typeof alertFn === "function") {
-            const r = alertFn.call(Alert, t("تم إخفاء الإعلان"),
+          showFeedback(t("تم إخفاء الإعلان"),
               t("لن يظهر هذا الإعلان في نتائجك بعد الآن"), [
                 { text: t("تراجع"), onPress: () => { unhide().catch(() => {}); } },
                 { text: t("إلغاء"), style: "cancel" },
               ]);
-            const c = field(r, "catch");
-            if (typeof c === "function") c.call(r, () => {});
-          }
         } catch (_) {}
       }
     } catch (_) {} finally { setBusy(false); }

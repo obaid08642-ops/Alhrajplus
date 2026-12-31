@@ -63,6 +63,27 @@ export async function purgeCountryResidue(storage, keepKeys = []) {
 }
 
 const STORAGE_KEY = "hp_country";
+// Mirror of web combined semantics: manual choice (hp_country_manual=1,
+// source "explicit") and a signup/profile choice (source "profile"
+// without the auto marker) are sticky and always win. Every auto result
+// (GPS/IP/device/profile/stored/default) carries hp_country_auto=1 and
+// is revalidated on every start; legacy unmarked values revalidate too
+// and survive via the stored fallback if detection fails. Strict 7 only.
+const SOURCE_KEY = "hp_country_source";
+const MANUAL_KEY = "hp_country_manual";
+const AUTO_KEY = "hp_country_auto";
+const STICKY_SOURCES = new Set(["explicit", "profile"]);
+async function persistCountry(code, source) {
+    await safeAwait(() => AsyncStorage.setItem(STORAGE_KEY, code), null);
+    await safeAwait(() => AsyncStorage.setItem(SOURCE_KEY, source), null);
+    if (source === "explicit" || source === "manual") {
+        await safeAwait(() => AsyncStorage.setItem(MANUAL_KEY, "1"), null);
+        await safeAwait(() => AsyncStorage.removeItem(AUTO_KEY), null);
+    } else {
+        await safeAwait(() => AsyncStorage.setItem(AUTO_KEY, "1"), null);
+        await safeAwait(() => AsyncStorage.removeItem(MANUAL_KEY), null);
+    }
+}
 const FALLBACK_COUNTRY_CODES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 const Ctx = createContext(null);
 
@@ -99,8 +120,22 @@ function cleanCountries(list) {
 }
 
 function supportedCodesFrom(list) {
-    const codes = [...new Set(cleanCountries(list).map((item) => normalizeCountryCode(item.code)))];
+    // Strict isolation: exactly the 7 marketplace countries, whatever
+    // the API list claims. A poisoned/expanded list must never widen
+    // browsing beyond SA/AE/KW/QA/BH/OM/EG.
+    const codes = [...new Set(cleanCountries(list).map((item) => normalizeCountryCode(item.code)))]
+        .filter((code) => FALLBACK_COUNTRY_CODES.includes(code));
     return codes.length ? codes : FALLBACK_COUNTRY_CODES;
+}
+export function resolveCountryChoice({ manual, stored, gps, profile, ip, device } = {}) {
+    const pick = (v) => { const c = normalizeCountryCode(v); return FALLBACK_COUNTRY_CODES.includes(c) ? c : ""; };
+    if (manual && pick(stored)) return { country: pick(stored), source: "manual" };
+    if (pick(gps)) return { country: pick(gps), source: "gps" };
+    if (pick(ip)) return { country: pick(ip), source: "ip" };
+    if (pick(device)) return { country: pick(device), source: "device" };
+    if (pick(profile)) return { country: pick(profile), source: "profile" };
+    if (pick(stored)) return { country: pick(stored), source: "stored" };
+    return { country: "SA", source: "default" };
 }
 
 // Try to resolve country from device GPS (no permission prompt forced — we use
@@ -154,49 +189,67 @@ export function CountryProvider(props) {
                 list = Array.isArray(data) ? data : (Array.isArray(safeGet(data, "items")) ? safeGet(data, "items") : []);
                 list = cleanCountries(list);
                 safeSet(setCountries, list);
-                // 3) If we have a stored value, use it only when it is a supported
-                //    marketplace country. Stale/unsupported ISO codes must never
-                //    reach discovery endpoints and produce a misleading empty feed.
+                // 3) Manual/signup choice always wins (see markers
+                //    above); anything else revalidates below.
                 const normalizedStored = normalizeCountryCode(stored);
                 const supportedCodes = supportedCodesFrom(list);
-                if (normalizedStored && supportedCodes.includes(normalizedStored)) {
+                const manualFlag = await safeAwait(() => AsyncStorage.getItem(MANUAL_KEY), null);
+                const autoFlag = await safeAwait(() => AsyncStorage.getItem(AUTO_KEY), null);
+                const source = await safeAwait(() => AsyncStorage.getItem(SOURCE_KEY), null);
+                const manual = manualFlag === "1"
+                    || (STICKY_SOURCES.has(typeof source === "string" ? source : "")
+                        && autoFlag !== "1");
+                if (manual && supportedCodes.includes(normalizedStored)) {
                     safeSet(setCountryState, normalizedStored);
                     return;
                 }
-                // 4) First install: try GPS → profile country → IP detect → default SA.
-                let cc = "";
-                // 4a) GPS (only if permission already granted — never prompts here)
-                cc = await detectCountryByGPS();
-                // 4b) Profile country (after login)
-                if (!cc) {
-                    const me = await safeAwait(() => api.get("/auth/me"), null);
-                    cc = normalizeCountryCode(safeGet(safeGet(me, "data"), "country_code"));
+                // Show the stored value immediately while revalidating;
+                // a changed detection replaces it below.
+                if (supportedCodes.includes(normalizedStored)) {
+                    safeSet(setCountryState, normalizedStored);
                 }
-                // 4c) IP-based fallback — try our new Geonames detector first
-                //     (multi-provider with internal fallback chain), then the
-                //     legacy /geo endpoint.
-                if (!cc) {
-                    const det = await safeAwait(() => api.get("/locations/detect-country"), null);
-                    cc = normalizeCountryCode(safeGet(safeGet(det, "data"), "country"));
-                }
-                if (!cc) {
+                // 4) Auto: GPS -> IP -> device locale -> profile ->
+                //    stored -> SA. Every source is accepted only if in
+                //    the strict 7; an unsupported value falls through
+                //    instead of blocking the chain. /geo is primary;
+                //    /locations (same cf.country signal) is fallback
+                //    only when /geo yields nothing usable.
+                const pick = (v) => { const c = normalizeCountryCode(v); return supportedCodes.includes(c) ? c : ""; };
+                const gps = pick(await detectCountryByGPS());
+                let ip = "";
+                if (!gps) {
                     const det = await safeAwait(() => api.get("/geo/detect-country"), null);
-                    cc = normalizeCountryCode(safeGet(safeGet(det, "data"), "country"));
+                    ip = pick(safeGet(safeGet(det, "data"), "country"))
+                        || pick(safeGet(safeGet(det, "data"), "country_code"));
                 }
-                // Offline/device fallback: use the region embedded in the OS locale
-                // before falling back to the first configured marketplace country.
-                if (!cc) {
-                    try {
-                        const locale = safeStr(Intl?.DateTimeFormat?.().resolvedOptions?.().locale, 64);
-                        const region = typeof Intl?.Locale === "function" ? new Intl.Locale(locale).region : locale.match(/[-_]([A-Za-z]{2})$/)?.[1];
-                        const regionCode = normalizeCountryCode(region);
-                        if (regionCode && supportedCodes.includes(regionCode)) cc = regionCode;
-                    } catch (_) {}
+                if (!gps && !ip) {
+                    const det = await safeAwait(() => api.get("/locations/detect-country"), null);
+                    ip = pick(safeGet(safeGet(det, "data"), "country"))
+                        || pick(safeGet(safeGet(det, "data"), "country_code"));
                 }
-                cc = normalizeCountryCode(cc);
-                if (!supportedCodes.includes(cc)) cc = supportedCodes.includes("SA") ? "SA" : (supportedCodes[0] || "SA");
+                let device = "";
+                try {
+                    const locale = safeStr(Intl?.DateTimeFormat?.().resolvedOptions?.().locale, 64);
+                    const region = typeof Intl?.Locale === "function" ? new Intl.Locale(locale).region : locale.match(/[-_]([A-Za-z]{2})$/)?.[1];
+                    device = pick(region);
+                } catch (_) {}
+                let profile = "";
+                if (!gps && !ip && !device) {
+                    const me = await safeAwait(() => api.get("/auth/me"), null);
+                    profile = pick(safeGet(safeGet(me, "data"), "country_code"));
+                }
+                const { country: cc, source: ccSource } = resolveCountryChoice({
+                    manual: false, stored: pick(normalizedStored), gps, profile, ip, device,
+                });
+                if (cc !== normalizedStored && normalizedStored) {
+                    await purgeCountryResidue(AsyncStorage, [STORAGE_KEY, SOURCE_KEY, MANUAL_KEY, AUTO_KEY]);
+                    safeSet(setDataVersion, (v) => {
+                        const n = Number(v);
+                        return (Number.isFinite(n) ? Math.min(1000000000, Math.max(0, Math.floor(n))) : 0) + 1;
+                    });
+                }
                 safeSet(setCountryState, cc);
-                await safeAwait(() => AsyncStorage.setItem(STORAGE_KEY, cc), null);
+                await persistCountry(cc, ccSource);
             } catch (_) {
                 // Init must never strand the app unhydrated.
             } finally {
@@ -229,13 +282,13 @@ export function CountryProvider(props) {
         if (busy[requested]) return busy[requested];
         const promise = (async () => {
             const c = requested;
-            await purgeCountryResidue(AsyncStorage, [STORAGE_KEY]);
+            await purgeCountryResidue(AsyncStorage, [STORAGE_KEY, SOURCE_KEY, MANUAL_KEY, AUTO_KEY]);
             safeSet(setCountryState, c);
             safeSet(setDataVersion, (v) => {
                 const n = Number(v);
                 return (Number.isFinite(n) ? Math.min(1000000000, Math.max(0, Math.floor(n))) : 0) + 1;
             });
-            await safeAwait(() => AsyncStorage.setItem(STORAGE_KEY, c), null);
+            await persistCountry(c, "explicit");
             // Browse-only: no server write. Account country and city
             // stay exactly as they were.
         })();

@@ -1,4 +1,4 @@
-import { useEffect, useState, Fragment, useRef, useCallback } from "react";
+import { useEffect, useState, Fragment, useRef, useCallback, lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
@@ -6,9 +6,20 @@ import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { Plus, ChevronDown, Flame, Gavel, Clapperboard, MapPinned, CarFront, Building2, Smartphone, Gift, Megaphone } from "lucide-react";
 import { CategoryIcon } from "@/components/ui";
-import ListingCard from "@/components/listings/ListingCard";
+// ListingCard (trust/decision/price-alert/hide-mute chain) only
+// renders once the listings request resolves, so its chunk loads
+// in parallel with that fetch instead of blocking first paint.
+const ListingCard = lazy(() => import("@/components/listings/ListingCard"));
 import PriceDisplay from "@/components/listings/PriceDisplay";
-import { StoryStrip, TrendingSection, RecommendedSection, RecentSection, LatestSection } from "@/components/discovery/HomeDiscovery";
+// Discovery sections sit below the carousel/categories and each
+// self-fetches: lazy so their code stays out of the entry chunk
+// (first paint is carousel + categories + listing grid).
+const HomeDiscoveryModule = () => import("@/components/discovery/HomeDiscovery");
+const StoryStrip = lazy(() => HomeDiscoveryModule().then((m) => ({ default: m.StoryStrip })));
+const TrendingSection = lazy(() => HomeDiscoveryModule().then((m) => ({ default: m.TrendingSection })));
+const RecommendedSection = lazy(() => HomeDiscoveryModule().then((m) => ({ default: m.RecommendedSection })));
+const RecentSection = lazy(() => HomeDiscoveryModule().then((m) => ({ default: m.RecentSection })));
+const LatestSection = lazy(() => HomeDiscoveryModule().then((m) => ({ default: m.LatestSection })));
 import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from "@/lib/imageOptimizer";
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
 import { PageSEO } from "@/components/SEO";
@@ -212,11 +223,13 @@ export default function HomePage() {
             <HomeCarousel country={homeCc} />
             <CategoriesStrip categories={safeCategories} loading={catsLoading === true} t={t} pickName={pickName} expanded={safeShowAllCats} onToggle={() => setShowAllCats(!safeShowAllCats)} />
             <HomeChips country={homeCc} />
-            <StoryStrip />
-            <TrendingSection />
-            <RecommendedSection />
-            <RecentSection />
-            <LatestSection />
+            <Suspense fallback={null}>
+                <StoryStrip />
+                <TrendingSection />
+                <RecommendedSection />
+                <RecentSection />
+                <LatestSection />
+            </Suspense>
             {safeLoadError && !safeLoading ? (
                 <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-load-error">
                     <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-[20px] p-6 text-center">
@@ -511,13 +524,19 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
                     ))}
                 </div>
             ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                    {safeListings.map((l) => (
-                        <Fragment key={l.id}>
-                            <ListingCard listing={l} compact />
-                        </Fragment>
-                    ))}
-                </div>
+                <Suspense fallback={(
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                        {Array.from({ length: 8 }).map((_, i) => <div key={i} className="aspect-[4/3] rounded-[20px] bg-[var(--skeleton)] animate-pulse"></div>)}
+                    </div>
+                )}>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                        {safeListings.map((l) => (
+                            <Fragment key={l.id}>
+                                <ListingCard listing={l} compact />
+                            </Fragment>
+                        ))}
+                    </div>
+                </Suspense>
             )}
 
             {/* Infinite-scroll sentinel + skeleton row for next page */}

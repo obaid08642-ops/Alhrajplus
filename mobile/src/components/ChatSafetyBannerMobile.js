@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Flag, ShieldAlert, X } from "lucide-react-native";
 import api from "../api";
@@ -47,7 +48,7 @@ const navOf = () => {
 };
 const alertOf = (msg) => {
   try {
-    const r = Alert.alert(msg);
+    const r = showFeedback(msg);
     if (r && typeof r.catch === "function") r.catch(() => {});
   } catch { /* best-effort */ }
 };
