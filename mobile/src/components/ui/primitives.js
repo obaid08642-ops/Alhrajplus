@@ -16,6 +16,7 @@ import Svg, { Path, Circle, Rect } from "react-native-svg";
 import { useThemeMode } from "../../ThemeContext";
 import { font, PAGE_MARGIN, TOUCH_MIN, state as stateTokens, shadow } from "../../theme";
 import { hapticSelection, hapticTap } from "../../haptics";
+import { filterOptions } from "../../pickerFields";
 import { Icon } from "./Icon";
 
 export { useReducedMotion };
@@ -111,7 +112,7 @@ function FieldShell({ label, error, hint, children }) {
                 <Text style={{
                     marginBottom: 6, color: palette.text,
                     fontFamily: font.bodyBoldFamily, fontWeight: "700",
-                    fontSize: 14,
+                    fontSize: 16,
                 }}>{label}</Text>
             ) : null}
             {children}
@@ -180,7 +181,8 @@ export function Input({ label, error, hint, style, disabled, errorVisible, ...re
  *  scrolled to the selection, and loading / empty / load-error
  *  states with retry instead of a dead button. */
 export function OptionSheet({ open, onClose, title, options = [],
-                              selectedKey, onPick, loading, loadError,
+                              selectedKey, selectedKeys, multi, onPick,
+                              loading, loadError,
                               onRetry, clearLabel, onClear,
                               labels = {}, testID, closeTestID }) {
     const { palette } = useThemeMode();
@@ -189,11 +191,12 @@ export function OptionSheet({ open, onClose, title, options = [],
     useEffect(() => { if (open) setQuery(""); }, [open ]);
     const { backdropStyle, sheetStyle } = useSheetEntrance(open);
     if (!open) return null;
-    const q = query.trim().toLowerCase();
-    const rows = (Array.isArray(options) ? options : []).filter((o) => o
-        && (o.key !== undefined && o.key !== null)
-        && (!q || String(o.label || "").toLowerCase().includes(q)
-            || String(o.key).toLowerCase().includes(q)));
+    // Same folded search as the posting pickers (Arabic label,
+    // alef/ta-marbuta folding, Arabic-Indic digits): a brand the
+    // seller found while posting is findable while filtering.
+    const rows = filterOptions(
+        (Array.isArray(options) ? options : []).filter((o) => o
+            && o.key !== undefined && o.key !== null), query);
     const selectedIndex = rows.findIndex((o) => String(o.key) === String(selectedKey));
     const L = {
         close: labels.close || "إغلاق",
@@ -226,7 +229,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                         <Text accessibilityRole="header" style={{
                             flex: 1, color: palette.text,
                             fontFamily: font.headingFamily, fontWeight: "700",
-                            fontSize: 18,
+                            fontSize: 20,
                         }}>{title || ""}</Text>
                         <Pressable accessibilityRole="button" accessibilityLabel={L.close}
                                    testID={closeTestID}
@@ -238,7 +241,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                        backgroundColor: palette.surfaceSunken,
                                        opacity: pressed ? stateTokens.pressedOpacity : 1,
                                    })}>
-                            <Icon name="close" size={20} color={palette.text} />
+                            <Icon name="close" size={22} color={palette.text} />
                         </Pressable>
                     </View>
                     {(options.length > 8) ? (
@@ -304,7 +307,10 @@ export function OptionSheet({ open, onClose, title, options = [],
                                                fontFamily: font.bodyFamily }}>{L.empty}</Text>
                             )}
                             renderItem={({ item }) => {
-                                const selected = String(item.key) === String(selectedKey);
+                                const selected = multi
+                                    ? (Array.isArray(selectedKeys) ? selectedKeys : [])
+                                        .some((k) => String(k) === String(item.key))
+                                    : String(item.key) === String(selectedKey);
                                 return (
                                     <Pressable accessibilityRole="button"
                                                accessibilityLabel={String(item.label || item.key)}
@@ -313,7 +319,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                                onPress={() => {
                                                    hapticSelection();
                                                    onPick?.(item);
-                                                   onClose?.();
+                                                   if (!multi) onClose?.();
                                                }}
                                                style={({ pressed }) => ({
                                                    minHeight: 52,
@@ -329,7 +335,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                         <View style={{ flex: 1 }}>
                                             <Text numberOfLines={1} style={{
                                                 color: selected ? palette.primaryText : palette.text,
-                                                fontSize: 16,
+                                                fontSize: 20,
                                                 fontFamily: selected ? font.bodyBoldFamily : font.bodyFamily,
                                                 fontWeight: selected ? "700" : "400",
                                             }}>{String(item.label || item.key)}</Text>
@@ -340,11 +346,18 @@ export function OptionSheet({ open, onClose, title, options = [],
                                                 }}>{String(item.sublabel)}</Text>
                                             ) : null}
                                         </View>
-                                        {selected ? <Icon name="check" size={22} color={palette.primaryText} /> : null}
+                                        {selected ? <Icon name="check" size={26} color={palette.primaryText} /> : null}
                                     </Pressable>
                                 );
                             }} />
                     )}
+                    {multi && !loading && !loadError ? (
+                        <View style={{ paddingHorizontal: PAGE_MARGIN,
+                                       paddingTop: 10 }}>
+                            <Button testID={testID ? `${testID}-done` : undefined}
+                                    onPress={onClose}>{labels.done || "تم"}</Button>
+                        </View>
+                    ) : null}
                 </Animated.View>
             </View>
         </Modal>
@@ -358,7 +371,8 @@ export function OptionSheet({ open, onClose, title, options = [],
  *  the sheet once options exist (cascade advance: brand -> model). */
 export function Select({ label, error, hint, valueLabel, placeholder,
                          onPress, style, testID, disabled, disabledReason,
-                         options, selectedKey, onChange, loading, loadError,
+                         options, selectedKey, selectedKeys, multi, onChange,
+                         loading, loadError,
                          onRetry, clearLabel, onClear, labels, autoOpen,
                          errorVisible, hideLabel }) {
     const { palette } = useThemeMode();
@@ -369,12 +383,14 @@ export function Select({ label, error, hint, valueLabel, placeholder,
     const autoOpenedRef = useRef(false);
     useEffect(() => {
         if (!autoOpen) { autoOpenedRef.current = false; return; }
-        if (!autoOpenedRef.current && !disabled && Array.isArray(options)
-            && options.length > 0) {
+        // Never auto-open on the manual row alone while the real
+        // list is still loading (brand -> model opened empty).
+        if (!autoOpenedRef.current && !disabled && !loading && !loadError
+            && Array.isArray(options) && options.length > 0) {
             autoOpenedRef.current = true;
             setOpen(true);
         }
-    }, [autoOpen, disabled, options]);
+    }, [autoOpen, disabled, options, loading, loadError]);
     const shownHint = disabled && disabledReason ? disabledReason : hint;
     return (
         <FieldShell label={hideLabel ? undefined : label} error={visibleError} hint={shownHint}>
@@ -413,6 +429,7 @@ export function Select({ label, error, hint, valueLabel, placeholder,
                 <OptionSheet open={open} onClose={() => setOpen(false)}
                              title={label} options={options || []}
                              selectedKey={selectedKey}
+                             selectedKeys={selectedKeys} multi={multi}
                              onPick={(o) => onChange?.(o)}
                              loading={loading} loadError={loadError}
                              onRetry={onRetry} clearLabel={clearLabel}

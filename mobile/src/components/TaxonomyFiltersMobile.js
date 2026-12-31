@@ -1,29 +1,37 @@
-// Generated search filters for mobile (Phase 1 slice 1G).
+// Generated search filters for mobile (category-brand-model-year
+// link, 2027-01-01).
 //
-// One control per `filterable` taxonomy field of the selected category,
-// from the same /meta/categories definition the posting form uses
-// (filters = fields). Values are stable keys sent as cf[field]=value /
-// cf[field][min|max]=n; the backend whitelist-validates them and
-// dual-reads legacy Arabic stored values. Labels arrive localized +
-// dialect-scoped from the server payload.
+// One control per classified taxonomy field of the selected
+// category, from the same /meta/categories definition and the same
+// /meta/catalog + cascade routes the posting form uses, decided by
+// the same pickerFields logic: a brand/model/year/spec the seller
+// picks from a list while posting is the same searchable scroll
+// picker while searching, storing/sending the same key. Fields the
+// taxonomy forgot to flag `filterable` are completed client-side
+// (filterFields.isFilterField) so no category is left without
+// dropdown spec filters. Values go out as cf[field]=value /
+// cf[field][min|max]=n; cfParams expands each value to every
+// stored spelling (boolean 1/true, manual other/Other).
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, Modal, FlatList, TextInput, ActivityIndicator } from "react-native";
-import { X, ChevronDown, Check } from "lucide-react-native";
+import { View, Text, StyleSheet, TouchableOpacity, TextInput } from "react-native";
+import { X } from "lucide-react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
-import { colors, font } from "../theme";
+import { colors } from "../theme";
 import { useThemeMode } from "../ThemeContext";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Select } from "./ui/primitives";
+import { isFieldVisible, resolveFieldVariant } from "./TaxonomyFieldsMobile";
+import {
+  allowsOther, cascadeParent, catalogNameFor, isOtherKey, isYearField,
+  pickerKind, withOtherOption, yearOptions,
+} from "../pickerFields";
+import {
+  IDENTITY_FILTER_ORDER, activeFilterCount, cfParams,
+  dependentFilterKeys, isFilterField, sortFilterFields,
+} from "../filterFields";
 
-// FlatList perf defaults — defined once at module scope.
-const FLAT_PERF = Object.freeze({
-  initialNumToRender: 8,
-  maxToRenderPerBatch: 8,
-  windowSize: 7,
-  removeClippedSubviews: true
-});
-import { isFieldVisible } from "./TaxonomyFieldsMobile";
+export { activeFilterCount, cfParams };
 
 // Throwing getters / null or throwing contexts / malformed taxonomy
 // payloads must never crash the filters: reads degrade, callbacks and
@@ -42,6 +50,7 @@ const textOf = (v, cap) => (typeof v === "string" ? v.slice(0, cap).replace(CTRL
 const scalarText = (v, cap) => {
   if (typeof v === "string") return v.slice(0, cap).replace(CTRL_RE, "");
   if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, cap);
+  if (typeof v === "boolean") return String(v);
   return "";
 };
 const keyOf = (v) => (typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(v) ? v : "");
@@ -66,91 +75,23 @@ const safeCall = (fn) => { try { fn(); } catch { /* best-effort */ } };
 const normalizeOptions = (list) => {
   const seen = new Set();
   const out = [];
-  for (const d of safeSlice(list, 500)) {
+  for (const d of safeSlice(list, 1000)) {
     if (!isRecord(d)) continue;
-    const rawKey = safeGet(d, "key");
-    const key = scalarText(rawKey, 128).trim();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    const labelAr = textOf(safeGet(d, "label_ar"), 200);
+    const key = scalarText(safeGet(d, "key"), 128).trim();
+    const parentValue = scalarText(safeGet(d, "parent_value"), 128).trim();
+    if (!key || seen.has(`${parentValue}|${key}`)) continue;
+    seen.add(`${parentValue}|${key}`);
+    const labels = safeGet(d, "labels");
+    const labelAr = textOf(safeGet(d, "label_ar"), 200)
+      || textOf(safeGet(labels, "ar"), 200);
     const label = textOf(safeGet(d, "label"), 200) || labelAr || key;
-    out.push(Object.freeze({ key, label, label_ar: labelAr }));
+    out.push(Object.freeze({
+      key, label, label_ar: labelAr, parent_value: parentValue,
+      testID: `filter-picker-option-${key}`,
+    }));
   }
   return Object.freeze(out);
 };
-const boundOf = (raw) => {
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
-  if (typeof raw !== "string" || raw.length > 64) return null;
-  const v = raw.trim();
-  if (/^-?\d+(\.\d+)?$/.test(v)) return v;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-  if (!m) return null;
-  const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  return dt.getUTCFullYear() === +m[1] && dt.getUTCMonth() === +m[2] - 1
-    && dt.getUTCDate() === +m[3] ? v : null;
-};
-
-export function cfParams(value) {
-  const params = {};
-  for (const key of safeKeys(value, 100)) {
-    try {
-      if (!keyOf(key)) continue;
-      const v = safeGet(value, key);
-      if (v === undefined || v === null || v === "") continue;
-      if (Array.isArray(v)) {
-        const seen = new Set();
-        const items = [];
-        for (const x of safeSlice(v, 100)) {
-          if (typeof x !== "string" && !(typeof x === "number" && Number.isFinite(x))
-            && typeof x !== "boolean") continue;
-          const item = String(x).slice(0, 128).replace(CTRL_RE, "").trim();
-          if (!item || item.includes(",") || item.includes("[") || item.includes("]")
-            || seen.has(item)) continue;
-          seen.add(item);
-          items.push(item);
-        }
-        if (items.length) params[`cf[${key}]`] = items.join(",");
-      } else if (isRecord(v)) {
-        let lo = boundOf(safeGet(v, "min"));
-        let hi = boundOf(safeGet(v, "max"));
-        if (lo !== null && hi !== null) {
-          const loN = Number(lo); const hiN = Number(hi);
-          if ((Number.isFinite(loN) && Number.isFinite(hiN) && loN > hiN)
-            || (typeof lo === "string" && typeof hi === "string"
-              && lo.includes("-") && hi.includes("-") && lo > hi)) {
-            const tmp = lo; lo = hi; hi = tmp;
-          }
-        }
-        if (lo !== null) params[`cf[${key}][min]`] = lo;
-        if (hi !== null) params[`cf[${key}][max]`] = hi;
-      } else if (typeof v === "string") {
-        const clean = v.slice(0, 500).replace(CTRL_RE, "");
-        if (clean) params[`cf[${key}]`] = clean;
-      } else if ((typeof v === "number" && Number.isFinite(v))
-        || typeof v === "boolean") {
-        params[`cf[${key}]`] = v;
-      }
-    } catch { /* skip malformed entry */ }
-  }
-  return params;
-}
-
-export function activeFilterCount(value) {
-  let count = 0;
-  for (const key of safeKeys(value, 1000)) {
-    try {
-      const v = safeGet(value, key);
-      const scalarActive = (x) => (typeof x === "string" && !!x.replace(CTRL_RE, "").trim())
-        || (typeof x === "number" && Number.isFinite(x)) || x === true;
-      const active = Array.isArray(v) ? safeSlice(v, 100).some(scalarActive)
-        : isRecord(v) ? scalarActive(safeGet(v, "min")) || scalarActive(safeGet(v, "max"))
-        : scalarActive(v);
-      if (active) count += 1;
-    } catch { /* skip malformed entry */ }
-  }
-  return count;
-}
-
 const catalogCache = new Map();
 function fetchCatalog(rawName, rawLang, rawCountry) {
   const name = keyOf(rawName);
@@ -185,8 +126,6 @@ export default function TaxonomyFiltersMobile(props) {
   let palette = colors;
   try { palette = { ...colors, ...(useThemeMode()?.palette || {}) }; } catch (_) {}
   const s = makeStyles(palette);
-  let bottomInset = 20;
-  try { bottomInset = Math.max(20, useSafeAreaInsets()?.bottom || 0); } catch (_) {}
   const category = safeGet(props, "category");
   const subcategory = safeGet(props, "subcategory");
   const value = safeGet(props, "value");
@@ -199,11 +138,11 @@ export default function TaxonomyFiltersMobile(props) {
   const values = isRecord(value) ? value : {};
   const excludeKeys = safeSlice(excludeRaw, 100)
     .map((k) => keyOf(k)).filter(Boolean);
+  const categoryKey = keyOf(safeGet(category, "key"));
   const [catalogs, setCatalogs] = useState({});
-  const [models, setModels] = useState([]);
-  const [picker, setPicker] = useState(null); // {field, options}
-  const [pickerQuery, setPickerQuery] = useState("");
   const [catalogState, setCatalogState] = useState({});
+  const [cascadeOptions, setCascadeOptions] = useState({});
+  const [cascadeState, setCascadeState] = useState({});
   const [retryNonce, setRetryNonce] = useState(0);
   const emitChange = (patch) => {
     try {
@@ -220,31 +159,34 @@ export default function TaxonomyFiltersMobile(props) {
 
   const fields = useMemo(() => {
     const seenFieldKeys = new Set();
-    return safeSlice(safeGet(category, "fields"), 1000)
-    .filter((f) => {
-      try {
-        const fk = isRecord(f) ? keyOf(safeGet(f, "key")) : "";
-        if (!fk || seenFieldKeys.has(fk)) return false;
-        const keep = !!safeGet(f, "filterable")
-          && !excludeKeys.includes(fk)
-          && !!isFieldVisible(f, category, subcategory, values);
-        if (keep) seenFieldKeys.add(fk);
-        return keep;
-      } catch { return false; }
-    }).slice(0, 100);
+    const kept = safeSlice(safeGet(category, "fields"), 1000)
+      .map((f) => (isRecord(f) ? resolveFieldVariant(f, subcategory) : f))
+      .filter((f) => {
+        try {
+          const fk = isRecord(f) ? keyOf(safeGet(f, "key")) : "";
+          if (!fk || seenFieldKeys.has(fk)) return false;
+          const keep = !excludeKeys.includes(fk)
+            && isFilterField(f, categoryKey)
+            && !!isFieldVisible(f, category, subcategory, values);
+          if (keep) seenFieldKeys.add(fk);
+          return keep;
+        } catch { return false; }
+      });
+    return sortFilterFields(kept).slice(0, 100);
   },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [category, subcategory, valuesKey]);
+  [category, subcategory, categoryKey, valuesKey]);
 
   const catalogNames = useMemo(() => [...new Set(fields
-    .map((f) => keyOf(safeGet(f, "catalog")))
-.filter(Boolean))].slice(0, 20),
-  [fields]);
+    .map((f) => keyOf(catalogNameFor(f, categoryKey)))
+    .filter(Boolean))].slice(0, 20),
+  [fields, categoryKey]);
 
   useEffect(() => {
     let alive = true;
     catalogNames.forEach((name) => {
-      safeCall(() => setCatalogState((prev) => ({ ...prev, [name]: "loading" })));
+      safeCall(() => setCatalogState((prev) => (
+        prev[name] === "ready" ? prev : { ...prev, [name]: "loading" })));
       fetchCatalog(name, lang, countryCode).then((data) => {
         if (!alive) return;
         safeCall(() => setCatalogState((prev) => ({
@@ -262,32 +204,84 @@ export default function TaxonomyFiltersMobile(props) {
     return () => { alive = false; };
   }, [catalogNames.join(","), lang, countryCode, retryNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const categoryKey = keyOf(safeGet(category, "key"));
-  const cascadeCatalog = categoryKey === "cars" ? "cars"
-    : categoryKey === "phones" ? "phones" : null;
+  // Cascades exactly as posting: brand -> model (cars/phones/
+  // auctions), compatible_brand -> compatible_model, model -> trim
+  // (cars) / color (phones), from the same dedicated routes, so the
+  // filter value is byte-identical to the posted value.
   const brandValue = textOf(safeGet(values, "brand"), 128);
-  useEffect(() => {
-    if (!cascadeCatalog || !brandValue) {
-      safeCall(() => setModels([]));
-      return undefined;
+  const modelValue = textOf(safeGet(values, "model"), 128);
+  const compatBrandValue = textOf(safeGet(values, "compatible_brand"), 128);
+  const cascadeJobs = useMemo(() => {
+    const jobs = [];
+    const has = (k) => fields.some((f) => keyOf(safeGet(f, "key")) === k);
+    const usable = (v) => v && !isOtherKey(v);
+    if (has("model") && usable(brandValue)) {
+      const parent = cascadeParent({ key: "model" }, categoryKey);
+      if (parent && parent.catalog === "cars") {
+        jobs.push({ key: "model", url: "/meta/car-models",
+          params: { brand: brandValue }, listKey: "models" });
+      } else if (parent && parent.catalog === "phones") {
+        jobs.push({ key: "model", url: "/meta/phone-models",
+          params: { brand: brandValue }, listKey: "models" });
+      }
     }
-    let alive = true;
-    let pending;
-    try {
-      pending = Promise.resolve(api.get(`/meta/catalog/${cascadeCatalog}`,
-        { params: { lang, brand: brandValue } }));
-    } catch {
-      safeCall(() => setModels([]));
-      return undefined;
+    if (has("compatible_model") && usable(compatBrandValue)) {
+      jobs.push({ key: "compatible_model", url: "/meta/car-models",
+        params: { brand: compatBrandValue }, listKey: "models" });
     }
-    pending.then((res) => {
-      if (alive) safeCall(() => setModels(
-        normalizeOptions(safeGet(safeGet(res, "data"), "entries"))));
-    }).catch(() => { if (alive) safeCall(() => setModels([])); });
-    return () => { alive = false; };
-  }, [cascadeCatalog, brandValue, lang]);
+    // Union with taxonomy-search-unify: auctions trim cascades
+    // from the same cars catalog as cars trim.
+    if (has("trim") && ["cars", "auctions"].includes(categoryKey)
+      && usable(brandValue) && usable(modelValue)) {
+      jobs.push({ key: "trim", url: "/meta/car-trims",
+        params: { brand: brandValue, model: modelValue }, listKey: "trims" });
+    }
+    if (has("color") && categoryKey === "phones"
+      && usable(brandValue) && usable(modelValue)) {
+      jobs.push({ key: "color", url: "/meta/phone-variants",
+        params: { brand: brandValue, model: modelValue }, listKey: "color" });
+    }
+    return jobs;
+  }, [fields, categoryKey, brandValue, modelValue, compatBrandValue]);
+  const cascadeJobsKey = JSON.stringify(cascadeJobs);
 
-  if (!isRecord(category) || !fields.length) return null;
+  useEffect(() => {
+    let alive = true;
+    const jobs = JSON.parse(cascadeJobsKey);
+    jobs.forEach((job) => {
+      // Drop the previous parent's options before fetching: a model
+      // from the old brand must never be pickable under the new one.
+      safeCall(() => setCascadeOptions((prev) => ({ ...prev, [job.key]: [] })));
+      safeCall(() => setCascadeState((prev) => ({ ...prev, [job.key]: "loading" })));
+      let pending;
+      try {
+        pending = Promise.resolve(api.get(job.url, { params: job.params }));
+      } catch {
+        safeCall(() => setCascadeState((prev) => ({ ...prev, [job.key]: "error" })));
+        return;
+      }
+      pending.then((res) => {
+        if (!alive) return;
+        const list = safeSlice(safeGet(safeGet(res, "data"), job.listKey), 1000)
+          .map((x) => scalarText(x, 128)).filter(Boolean);
+        safeCall(() => setCascadeOptions((prev) => ({ ...prev, [job.key]: list })));
+        safeCall(() => setCascadeState((prev) => ({ ...prev, [job.key]: "ready" })));
+      }).catch(() => {
+        if (alive) safeCall(() => setCascadeState(
+          (prev) => ({ ...prev, [job.key]: "error" })));
+      });
+    });
+    return () => { alive = false; };
+  }, [cascadeJobsKey, retryNonce]);
+
+  if (!isRecord(category) || !categoryKey) return null;
+  if (!fields.length) {
+    return (
+      <View testID={`taxonomy-filters-${categoryKey}`} style={s.emptyBox}>
+        <Text style={s.emptyText}>{t("لا توجد فلاتر لهذه الفئة")}</Text>
+      </View>
+    );
+  }
 
   const setField = (field, next) => {
     try {
@@ -308,7 +302,9 @@ export default function TaxonomyFiltersMobile(props) {
       } else {
         patch[fieldKey] = next;
       }
-      if (fieldKey === "brand" && cascadeCatalog) delete patch.model;
+      for (const dep of dependentFilterKeys(fieldKey, fields, categoryKey)) {
+        delete patch[dep];
+      }
       emitChange(patch);
     } catch { /* best-effort */ }
   };
@@ -316,31 +312,84 @@ export default function TaxonomyFiltersMobile(props) {
   const optionsFor = (field) => {
     try {
       const fieldKey = keyOf(safeGet(field, "key"));
-      if (fieldKey === "model" && cascadeCatalog) return normalizeOptions(models);
-      const catalogName = keyOf(safeGet(field, "catalog"));
+      if (isYearField(field)) {
+        const dbYears = normalizeOptions(safeGet(field, "options_detail"));
+        return dbYears.length ? dbYears : normalizeOptions(yearOptions(field));
+      }
+      const parent = cascadeParent(field, categoryKey);
+      if (parent && parent.level !== "manual") {
+        const fetched = safeSlice(safeGet(cascadeOptions, fieldKey), 1000);
+        if (fetched.length) {
+          return normalizeOptions(fetched.map((m) => ({ key: m, label: m })));
+        }
+        // Embedded DB options only when scoped to this parent value:
+        // an unscoped model list would offer other brands' models.
+        const parentValue = textOf(safeGet(values, parent.parentKey), 128);
+        const embedded = normalizeOptions(safeGet(field, "options_detail"));
+        if (embedded.some((o) => o.parent_value)) {
+          return embedded.filter((o) => o.parent_value === parentValue);
+        }
+        return [];
+      }
+      const catalogName = keyOf(catalogNameFor(field, categoryKey));
       const catalog = catalogName && isRecord(catalogs)
         ? safeGet(catalogs, catalogName) : null;
       const groups = safeGet(catalog, "groups");
       if (isRecord(groups)) {
         const subList = typeof subcategory === "string"
           ? safeGet(groups, subcategory) : undefined;
-        if (Array.isArray(subList)) return normalizeOptions(subList);
+        if (Array.isArray(subList) && subList.length) {
+          return normalizeOptions(subList);
+        }
         const flat = [];
         for (const groupKey of safeKeys(groups, 100)) {
-          flat.push(...safeSlice(safeGet(groups, groupKey), 100));
-          if (flat.length >= 500) break;
+          flat.push(...safeSlice(safeGet(groups, groupKey), 200));
+          if (flat.length >= 1000) break;
         }
-        const seen = new Set();
-        return normalizeOptions(flat).filter((e) => {
-          if (seen.has(e.key)) return false;
-          seen.add(e.key);
-          return true;
-        });
+        return normalizeOptions(flat);
       }
       const entries = safeGet(catalog, "entries");
       if (Array.isArray(entries) && entries.length) return normalizeOptions(entries);
-      return normalizeOptions(safeGet(field, "options_detail"));
+      const detail = normalizeOptions(safeGet(field, "options_detail"));
+      if (detail.length) return detail;
+      const ftype = textOf(safeGet(field, "field_type"), 32)
+        || textOf(safeGet(field, "type"), 32);
+      if (ftype === "boolean") {
+        return normalizeOptions([
+          { key: "true", label: t("نعم") },
+          { key: "false", label: t("لا") },
+        ]);
+      }
+      return detail;
     } catch { return []; }
+  };
+
+  const pickerStateFor = (field, options) => {
+    const fieldKey = keyOf(safeGet(field, "key"));
+    const parent = cascadeParent(field, categoryKey);
+    if (parent && parent.level !== "manual") {
+      const st = cascadeState[fieldKey];
+      if (st === "error") return { loadError: t("تعذر تحميل الخيارات") };
+      if (st === "loading") return { loading: true };
+      return {};
+    }
+    if (options.length > 1) return {};
+    const catalogName = keyOf(catalogNameFor(field, categoryKey));
+    if (catalogName && !parent) {
+      const st = catalogState[catalogName];
+      if (st === "error") return { loadError: t("تعذر تحميل الخيارات") };
+      if (st === "loading" || !st) return { loading: true };
+    }
+    return {};
+  };
+  const retryPickers = () => {
+    safeCall(() => setCatalogState({}));
+    safeCall(() => setCascadeState({}));
+    safeCall(() => setRetryNonce((n) => n + 1));
+  };
+  const pickerLabels = {
+    close: t("إغلاق"), search: t("ابحث..."), empty: t("لا توجد نتائج"),
+    loading: t("جاري التحميل..."), retry: t("إعادة المحاولة"), done: t("تم"),
   };
 
   const labelOf = (field) => textOf(safeGet(field, "label"), 200)
@@ -355,6 +404,7 @@ export default function TaxonomyFiltersMobile(props) {
       const detail = optionsFor(field);
       const nameOf = (key) => {
         const wanted = scalarText(key, 128);
+        if (isOtherKey(wanted)) return t("أخرى");
         const hit = detail.find((d) => d.key === wanted);
         return hit ? hit.label : wanted;
       };
@@ -374,22 +424,131 @@ export default function TaxonomyFiltersMobile(props) {
     } catch { return false; }
   });
 
+  const renderPicker = (field, { multi = false } = {}) => {
+    const fieldKey = keyOf(safeGet(field, "key"));
+    const label = labelOf(field);
+    const v = safeGet(values, fieldKey);
+    const baseOptions = optionsFor(field);
+    const options = withOtherOption(baseOptions, t("أخرى"),
+      allowsOther(field, categoryKey, baseOptions))
+      .map((o) => ({ ...o, testID: `filter-picker-option-${o.key}` }));
+    const parent = cascadeParent(field, categoryKey);
+    const parentValue = parent ? textOf(safeGet(values, parent.parentKey), 128) : "";
+    const disabled = !!parent && !parentValue;
+    const identity = IDENTITY_FILTER_ORDER.includes(fieldKey);
+    if (multi) {
+      const selected = (Array.isArray(v) ? safeSlice(v, 100) : [v])
+        .map((x) => scalarText(x, 128)).filter(Boolean);
+      const names = selected.map((key) => {
+        const hit = options.find((o) => o.key === key);
+        return hit ? hit.label : key;
+      });
+      return (
+        <View key={fieldKey} style={s.cellFull} testID={`filter-${fieldKey}`}>
+          <Select label={label} multi selectedKeys={selected}
+            valueLabel={names.join(lang === "ar" ? "، " : ", ")} // i18n-data: list separator
+            placeholder={t("الكل")} options={options}
+            labels={pickerLabels} {...pickerStateFor(field, options)}
+            onRetry={retryPickers}
+            clearLabel={selected.length ? t("مسح الكل") : undefined}
+            onClear={() => setField(field, undefined)}
+            testID={`filter-${fieldKey}-picker`}
+            onChange={(o) => {
+              const k = scalarText(safeGet(o, "key"), 128);
+              if (!k) return;
+              setField(field, selected.includes(k)
+                ? selected.filter((x) => x !== k) : [...selected, k]);
+            }} />
+        </View>
+      );
+    }
+    const current = Array.isArray(v)
+      ? scalarText(safeSlice(v, 1)[0], 128) : scalarText(v, 128);
+    const selected = options.find((d) => d.key === current)
+      || (isOtherKey(current) ? { label: t("أخرى") } : null);
+    return (
+      <View key={fieldKey} style={identity ? s.cellFull : s.cell}
+        testID={`filter-${fieldKey}`}>
+        <Select label={label}
+          valueLabel={selected ? selected.label : ""}
+          placeholder={t("الكل")}
+          selectedKey={current || undefined}
+          options={options}
+          disabled={disabled}
+          disabledReason={disabled
+            ? (parent.parentKey === "model"
+              ? t("اختر الموديل أولًا") : t("اختر الماركة أولًا"))
+            : undefined}
+          labels={pickerLabels} {...pickerStateFor(field, options)}
+          onRetry={retryPickers}
+          clearLabel={current ? t("الكل") : undefined}
+          onClear={() => setField(field, undefined)}
+          testID={`filter-${fieldKey}-picker`}
+          onChange={(o) => {
+            const k = scalarText(safeGet(o, "key"), 128);
+            if (k) setField(field, k);
+          }} />
+      </View>
+    );
+  };
+
+  const renderYearRange = (field) => {
+    const fieldKey = keyOf(safeGet(field, "key"));
+    const label = labelOf(field);
+    const v = safeGet(values, fieldKey);
+    const range = isRecord(v) ? v : {};
+    const years = optionsFor(field)
+      .map((o) => ({ ...o, testID: `filter-picker-option-${o.key}` }));
+    const boundPicker = (bound, boundLabel) => {
+      const current = scalarText(safeGet(range, bound), 32);
+      return (
+        <View style={{ flex: 1 }}>
+          <Select label={`${label} — ${boundLabel}`} hideLabel={false}
+            valueLabel={current} placeholder={t("الكل")}
+            selectedKey={current || undefined} options={years}
+            labels={pickerLabels} onRetry={retryPickers}
+            clearLabel={current ? t("الكل") : undefined}
+            onClear={() => setField(field, { ...range, [bound]: "" })}
+            testID={`filter-${fieldKey}-${bound}-picker`}
+            onChange={(o) => {
+              const k = scalarText(safeGet(o, "key"), 32);
+              if (k) setField(field, { ...range, [bound]: k });
+            }} />
+        </View>
+      );
+    };
+    return (
+      <View key={fieldKey} style={s.cellFull} testID={`filter-${fieldKey}`}>
+        <View style={s.rangeRow}>
+          {boundPicker("min", t("من"))}
+          {boundPicker("max", t("إلى"))}
+        </View>
+      </View>
+    );
+  };
+
   const renderField = (field) => {
     const fieldKey = keyOf(safeGet(field, "key"));
     const ftype = textOf(safeGet(field, "field_type"), 32)
       || textOf(safeGet(field, "type"), 32);
     const label = labelOf(field);
     const v = safeGet(values, fieldKey);
+    // Year is a picker list, never typed digits: the main year is a
+    // from/to pair of year pickers, other year fields one picker.
+    if (fieldKey === "year" && isYearField(field)) return renderYearRange(field);
     if (ftype === "multi") {
+      const detail = optionsFor(field);
+      if (detail.length > 12) return renderPicker(field, { multi: true });
       const selected = Array.isArray(v)
         ? safeSlice(v, 100).map((x) => scalarText(x, 128)).filter(Boolean)
         : (scalarText(v, 128) ? [scalarText(v, 128)] : []);
-      const detail = normalizeOptions(safeGet(field, "options_detail"));
+      const options = withOtherOption(detail, t("أخرى"),
+        allowsOther(field, categoryKey, detail));
       return (
         <View key={fieldKey} style={s.cellFull} testID={`filter-${fieldKey}`}>
           <Text style={s.label}>{label}</Text>
           <View style={s.tagsRow}>
-            {detail.map((d) => {
+            {options.map((d) => {
               const isActive = selected.includes(d.key);
               return (
                 <TouchableOpacity
@@ -410,6 +569,13 @@ export default function TaxonomyFiltersMobile(props) {
         </View>
       );
     }
+    if (pickerKind(field, categoryKey) === "picker") return renderPicker(field);
+    // Union with taxonomy-search-unify: a field that ships known
+    // options is a picker over those options, never free text
+    // (classified types already returned above; this covers any
+    // remaining field carrying options_detail).
+    if (!["number", "date"].includes(ftype)
+      && optionsFor(field).length) return renderPicker(field);
     if (ftype === "number" || ftype === "date") {
       const rangeRaw = isRecord(v) ? v : {};
       const range = {
@@ -449,72 +615,23 @@ export default function TaxonomyFiltersMobile(props) {
         </View>
       );
     }
-    if (ftype === "text") {
-      const textValue = scalarText(v, 500);
-      return (
-        <View key={fieldKey} style={s.cell} testID={`filter-${fieldKey}`}>
-          <Text style={s.label}>{label}</Text>
-          <TextInput
-            value={textValue}
-            onChangeText={(text) => setField(field, textOf(text, 500))}
-            placeholderTextColor={palette.textMuted}
-            style={s.input} maxLength={500}
-            accessibilityLabel={label}
-            testID={`filter-${fieldKey}-input`}
-          />
-        </View>
-      );
-    }
-    const detail = optionsFor(field);
-    const current = Array.isArray(v)
-      ? scalarText(safeSlice(v, 1)[0], 128) : scalarText(v, 128);
-    const selected = detail.find((d) => d.key === current);
-    const selectedLabel = selected ? selected.label : "";
-    const disabled = fieldKey === "model" && !!cascadeCatalog && !brandValue;
-    const allLabel = t("الكل");
-    const catalogName = keyOf(safeGet(field, "catalog"));
-    const loadState = !detail.length && catalogName
-      ? catalogState[catalogName] : null;
+    const textValue = scalarText(v, 500);
     return (
-      <View key={fieldKey} style={[s.cell, disabled && { opacity: 0.6 }]} testID={`filter-${fieldKey}`}>
+      <View key={fieldKey} style={s.cell} testID={`filter-${fieldKey}`}>
         <Text style={s.label}>{label}</Text>
-        <TouchableOpacity
-          testID={`filter-${fieldKey}-picker`}
-          disabled={disabled}
-          accessibilityRole="button"
-          accessibilityLabel={`${label}: ${selectedLabel || allLabel}`.slice(0, 500)}
-          accessibilityState={{ disabled }}
-          onPress={() => {
-            safeCall(() => setPickerQuery(""));
-            safeCall(() => setPicker({ field, options: detail, loadState }));
-          }}
-          style={s.pickerBtn}
-        >
-          <Text style={[s.pickerText, { flex: 1 }]} numberOfLines={1}>{selectedLabel || allLabel}</Text>
-          {loadState === "loading"
-            ? <ActivityIndicator size="small" color={palette.primary} />
-            : <ChevronDown size={20} color={palette.textMuted} />}
-        </TouchableOpacity>
-        {disabled ? (
-          <Text style={s.hintText}>{t("اختر الماركة أولًا")}</Text>
-        ) : loadState === "error" ? (
-          <Text style={[s.hintText, { color: palette.danger }]}>{t("تعذر تحميل الخيارات")}</Text>
-        ) : null}
+        <TextInput
+          value={textValue}
+          onChangeText={(text) => setField(field, textOf(text, 500))}
+          placeholderTextColor={palette.textMuted}
+          style={s.input} maxLength={500}
+          accessibilityLabel={label}
+          testID={`filter-${fieldKey}-input`}
+        />
       </View>
     );
   };
 
-  const pickerField = isRecord(picker) ? safeGet(picker, "field") : null;
-  const query = textOf(pickerQuery, 200).toLowerCase();
-  const allPickerOptions = normalizeOptions(safeGet(picker, "options"));
-  const pickerOptions = allPickerOptions
-    .filter((o) => !query || o.label.toLowerCase().includes(query)
-      || o.key.toLowerCase().includes(query))
-    .slice(0, 500);
   const clearLabel = t("مسح الكل");
-  const closeLabel = t("إغلاق");
-  const searchLabel = t("ابحث...");
-
   return (
     <View testID={`taxonomy-filters-${categoryKey}`}>
       {active.length > 0 && (
@@ -525,8 +642,9 @@ export default function TaxonomyFiltersMobile(props) {
             return (
               <TouchableOpacity key={fKey} onPress={() => setField(f, undefined)}
                 accessibilityRole="button" accessibilityLabel={chipText}
-                style={[s.tag, s.tagActive, { flexDirection: "row", alignItems: "center", gap: 4 }]} testID={`filter-chip-${fKey}`}>
-                <Text style={[s.tagText, s.tagTextActive]}>{chipText}</Text><X size={16} color={palette.onPrimary} />
+                style={[s.tag, s.tagActive, { flexDirection: "row", alignItems: "center", gap: 6 }]} testID={`filter-chip-${fKey}`}>
+                <Text style={[s.tagText, s.tagTextActive]}>{chipText}</Text>
+                <X size={18} color={palette.onPrimary} />
               </TouchableOpacity>
             );
           })}
@@ -538,136 +656,33 @@ export default function TaxonomyFiltersMobile(props) {
         </View>
       )}
       <View style={s.grid}>{fields.map(renderField)}</View>
-
-      <Modal visible={!!picker} animationType="slide" transparent
-        onRequestClose={() => safeCall(() => setPicker(null))}>
-        <View style={s.modalBg}>
-          <Pressable accessibilityRole="button" accessibilityLabel={closeLabel}
-            onPress={() => safeCall(() => setPicker(null))}
-            style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
-          <View style={[s.modalSheet, { paddingBottom: bottomInset }]}>
-            <View style={{ alignSelf: "center", width: 44, height: 5, borderRadius: 999, backgroundColor: palette.borderStrong, marginTop: 10 }} />
-            <View style={s.modalHead}>
-              <Text style={s.modalTitle}>{pickerField ? labelOf(pickerField) : ""}</Text>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={closeLabel}
-                onPress={() => safeCall(() => setPicker(null))}
-                style={s.modalCloseX} testID="filter-picker-close">
-                <X size={20} color={palette.text} />
-              </TouchableOpacity>
-            </View>
-            {allPickerOptions.length > 12 && (
-              <TextInput
-                value={textOf(pickerQuery, 200)}
-                onChangeText={(text) => safeCall(() => setPickerQuery(textOf(text, 200)))}
-                placeholder={searchLabel}
-                placeholderTextColor={palette.textMuted}
-                style={[s.input, { margin: 14, marginBottom: 4 }]}
-                maxLength={200} accessibilityLabel={searchLabel}
-                testID="filter-picker-search"
-              />
-            )}
-            <FlatList
-              data={[{ key: "", label: t("الكل") }, ...pickerOptions]}
-              keyExtractor={(item, i) => `${scalarText(safeGet(item, "key"), 128)}-${i}`}
-              ListEmptyComponent={(
-                <View style={{ paddingVertical: 28, alignItems: "center", gap: 10 }}>
-                  {safeGet(picker, "loadState") === "loading" ? (
-                    <><ActivityIndicator color={palette.primary} />
-                    <Text style={s.hintText}>{t("جاري التحميل...")}</Text></>
-                  ) : safeGet(picker, "loadState") === "error" ? (
-                    <><Text style={[s.hintText, { color: palette.danger }]}>{t("تعذر تحميل الخيارات")}</Text>
-                    <TouchableOpacity accessibilityRole="button" testID="filter-picker-retry"
-                      accessibilityLabel={t("إعادة المحاولة")}
-                      onPress={() => {
-                        safeCall(() => setCatalogState({}));
-                        safeCall(() => setRetryNonce((n) => n + 1));
-                        safeCall(() => setPicker(null));
-                      }}
-                      style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 16 }}>
-                      <Text style={{ color: palette.primary, fontWeight: "800" }}>{t("إعادة المحاولة")}</Text>
-                    </TouchableOpacity></>
-                  ) : (
-                    <Text style={s.hintText}>{t("لا توجد نتائج")}</Text>
-                  )}
-                </View>
-              )}
-              renderItem={({ item }) => {
-                const itemKey = scalarText(safeGet(item, "key"), 128);
-                const itemLabel = textOf(safeGet(item, "label"), 200) || itemKey;
-                const pickerKey = keyOf(safeGet(pickerField, "key"));
-                const currentRaw = pickerKey ? safeGet(values, pickerKey) : "";
-                const isSelected = scalarText(
-                  Array.isArray(currentRaw) ? safeSlice(currentRaw, 1)[0] : currentRaw, 128) === itemKey;
-                return (
-                  <TouchableOpacity
-                    testID={`filter-picker-option-${itemKey || "all"}`}
-                    style={[s.pickerRow, isSelected && { backgroundColor: palette.primaryTintBg }]}
-                    accessibilityRole="button" accessibilityLabel={itemLabel}
-                    accessibilityState={{ selected: isSelected }}
-                    onPress={() => {
-                      if (pickerField) setField(pickerField, itemKey);
-                      safeCall(() => setPicker(null));
-                    }}
-                  >
-                    <Text style={[s.pickerRowText, { flex: 1 },
-                      isSelected && { color: palette.primaryText, fontWeight: "800" }]}>{itemLabel}</Text>
-                    {isSelected ? <Check size={20} color={palette.primaryText} /> : null}
-                  </TouchableOpacity>
-                );
-              }}
-              {...FLAT_PERF}
-            />
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
 
 const makeStyles = (palette) => StyleSheet.create({
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  cell: { width: "48.5%" },
-  cellFull: { width: "100%" },
-  label: { fontSize: 14, fontWeight: "700", color: palette.textMuted, marginBottom: 4 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  cell: { width: "48.5%", marginBottom: 4 },
+  cellFull: { width: "100%", marginBottom: 4 },
+  label: { fontSize: 16, fontWeight: "700", color: palette.text, marginBottom: 6 },
   input: {
     flex: 1, backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999,
     paddingHorizontal: 16, minHeight: 52, fontSize: 16, color: palette.text,
   },
-  rangeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  dash: { color: palette.textMuted, fontSize: 14 },
-  pickerBtn: {
-    backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999,
-    paddingHorizontal: 16, minHeight: 52, flexDirection: "row",
-    alignItems: "center", gap: 6,
-  },
-  hintText: { fontSize: 12, color: palette.textMuted, marginTop: 4 },
-  pickerText: { fontSize: 14, fontWeight: "700", color: palette.text },
-  tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 },
+  rangeRow: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  dash: { color: palette.textMuted, fontSize: 16, paddingBottom: 14 },
+  tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
   tag: {
-    backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, paddingHorizontal: 14,
+    backgroundColor: palette.surface, borderWidth: 1.5, borderColor: palette.borderStrong, paddingHorizontal: 16,
     minHeight: 48, justifyContent: "center", borderRadius: 999,
   },
-  tagActive: { backgroundColor: palette.primary },
-  tagText: { fontSize: 12, fontWeight: "700", color: palette.text },
+  tagActive: { backgroundColor: palette.primary, borderColor: palette.primary },
+  tagText: { fontSize: 16, fontWeight: "700", color: palette.text },
   tagTextActive: { color: palette.onPrimary },
-  modalBg: { flex: 1, backgroundColor: palette.mediaOverlay, justifyContent: "flex-end" },
-  modalSheet: {
-    backgroundColor: palette.surface, borderTopLeftRadius: 28,
-    borderTopRightRadius: 28, maxHeight: "80%", paddingBottom: 20,
+  emptyBox: {
+    paddingVertical: 24, paddingHorizontal: 16, alignItems: "center",
+    borderRadius: 16, borderWidth: 1, borderColor: palette.border,
+    backgroundColor: palette.surface,
   },
-  modalHead: {
-    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    padding: 16, borderBottomWidth: 1, borderColor: palette.border,
-  },
-  modalTitle: { fontSize: 20, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
-  modalCloseX: {
-    width: 44, height: 44, borderRadius: 999,
-    backgroundColor: palette.surfaceElevated, alignItems: "center", justifyContent: "center",
-  },
-  pickerRow: {
-    paddingHorizontal: 18, minHeight: 52, flexDirection: "row",
-    alignItems: "center", gap: 8,
-    borderBottomWidth: 1, borderColor: palette.border,
-  },
-  pickerRowText: { fontSize: 14, fontWeight: "600", color: palette.text },
+  emptyText: { fontSize: 16, color: palette.textMuted, textAlign: "center" },
 });

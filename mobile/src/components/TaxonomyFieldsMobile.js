@@ -362,16 +362,20 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
   useEffect(() => { // alive/sequence race guard
     let alive = true;
     if (!isCarCatalog || !textOf(brandValue, 128) || isOtherKey(brandValue)) { setCarModels([]); return () => { alive = false; }; }
+    setCarModels([]);
+    setCascadeState(prev => ({ ...prev, model: "loading" }));
     api.get("/meta/car-models", { params: { brand: textOf(brandValue, 128) } })
-      .then((res) => { if (alive) setCarModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
+      .then((res) => { if (alive) { setCarModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 1000)); setCascadeState(prev => ({ ...prev, model: "ready" })); } })
       .catch(() => { if (alive) { setCarModels([]); setCascadeState(prev => ({ ...prev, model: "error" })); } });
     return () => { alive = false; };
   }, [isCarCatalog, brandValue, retryNonce]);
   useEffect(() => { // compatible_brand -> compatible models
     let alive = true;
     if (!textOf(compatBrandValue, 128) || isOtherKey(compatBrandValue)) { setCompatModels([]); return () => { alive = false; }; }
+    setCompatModels([]);
+    setCascadeState(prev => ({ ...prev, compatible_model: "loading" }));
     api.get("/meta/car-models", { params: { brand: textOf(compatBrandValue, 128) } })
-      .then((res) => { if (alive) setCompatModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
+      .then((res) => { if (alive) { setCompatModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 1000)); setCascadeState(prev => ({ ...prev, compatible_model: "ready" })); } })
       .catch(() => { if (alive) { setCompatModels([]); setCascadeState(prev => ({ ...prev, compatible_model: "error" })); } });
     return () => { alive = false; };
   }, [compatBrandValue, retryNonce]);
@@ -379,16 +383,20 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
     let alive = true;
     if (!isCars || !textOf(brandValue, 128) || !textOf(modelValue, 128)
       || isOtherKey(brandValue) || isOtherKey(modelValue)) { setCarTrims([]); return () => { alive = false; }; }
+    setCarTrims([]);
+    setCascadeState(prev => ({ ...prev, trim: "loading" }));
     api.get("/meta/car-trims", { params: { brand: textOf(brandValue, 128), model: textOf(modelValue, 128) } })
-      .then((res) => { if (alive) setCarTrims(arrOf(recOf(recOf(res).data).trims).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
+      .then((res) => { if (alive) { setCarTrims(arrOf(recOf(recOf(res).data).trims).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 1000)); setCascadeState(prev => ({ ...prev, trim: "ready" })); } })
       .catch(() => { if (alive) { setCarTrims([]); setCascadeState(prev => ({ ...prev, trim: "error" })); } });
     return () => { alive = false; };
   }, [isCars, brandValue, modelValue, retryNonce]);
   useEffect(() => { // alive/sequence race guard
     let alive = true;
     if (!isPhones || !textOf(brandValue, 128) || isOtherKey(brandValue)) { setPhoneModels([]); return () => { alive = false; }; }
+    setPhoneModels([]);
+    setCascadeState(prev => ({ ...prev, model: "loading" }));
     api.get("/meta/phone-models", { params: { brand: textOf(brandValue, 128) } })
-      .then((res) => { if (alive) setPhoneModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
+      .then((res) => { if (alive) { setPhoneModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 1000)); setCascadeState(prev => ({ ...prev, model: "ready" })); } })
       .catch(() => { if (alive) { setPhoneModels([]); setCascadeState(prev => ({ ...prev, model: "error" })); } });
     return () => { alive = false; };
   }, [isPhones, brandValue, retryNonce]);
@@ -396,8 +404,10 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
     let alive = true;
     if (!isPhones || !textOf(brandValue, 128) || !textOf(modelValue, 128)
       || isOtherKey(brandValue) || isOtherKey(modelValue)) { setPhonePalette([]); return () => { alive = false; }; }
+    setPhonePalette([]);
+    setCascadeState(prev => ({ ...prev, color: "loading" }));
     api.get("/meta/phone-variants", { params: { brand: textOf(brandValue, 128), model: textOf(modelValue, 128) } })
-      .then((res) => { if (alive) setPhonePalette(arrOf(recOf(recOf(res).data).color).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
+      .then((res) => { if (alive) { setPhonePalette(arrOf(recOf(recOf(res).data).color).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 1000)); setCascadeState(prev => ({ ...prev, color: "ready" })); } })
       .catch(() => { if (alive) { setPhonePalette([]); setCascadeState(prev => ({ ...prev, color: "error" })); } });
     return () => { alive = false; };
   }, [isPhones, brandValue, modelValue, retryNonce]);
@@ -497,18 +507,27 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
     // Advance: brand -> model, model -> trim (cars), compatible
     // brand -> compatible model. The dependent picker opens itself
     // when its options land; picking nothing there just closes it.
-    if (safeField.key === "brand"
-      && fields.some(f => f.key === "model")) {
-      setCascadeState(prev => ({ ...prev, model: "loading" }));
-      setAutoOpenKey("model");
-    } else if (safeField.key === "model" && isCars
-      && fields.some(f => f.key === "trim")) {
-      setCascadeState(prev => ({ ...prev, trim: "loading" }));
-      setAutoOpenKey("trim");
+    const hasField = (k) => fields.some(f => f.key === k);
+    const openNext = (k) => {
+      setCascadeState(prev => ({ ...prev, [k]: "loading" }));
+      setAutoOpenKey(k);
+    };
+    if (safeField.key === "brand" && hasField("model")) {
+      openNext("model");
+    } else if (safeField.key === "model" && isCars && hasField("trim")) {
+      openNext("trim");
+    } else if (safeField.key === "model" && hasField("year")) {
+      setAutoOpenKey("year");
+    } else if (safeField.key === "model" && isPhones && hasField("color")) {
+      openNext("color");
+    } else if (safeField.key === "trim" && hasField("year")) {
+      setAutoOpenKey("year");
     } else if (safeField.key === "compatible_brand"
-      && fields.some(f => f.key === "compatible_model")) {
-      setCascadeState(prev => ({ ...prev, compatible_model: "loading" }));
-      setAutoOpenKey("compatible_model");
+      && hasField("compatible_model")) {
+      openNext("compatible_model");
+    } else if (safeField.key === "compatible_model"
+      && hasField("compatible_year_from")) {
+      setAutoOpenKey("compatible_year_from");
     } else if (safeField.key === autoOpenKey) {
       setAutoOpenKey("");
     }
@@ -539,13 +558,18 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
     const parent = cascadeParent(field, categoryKey);
     if (parent) {
       const embedded = optionsOf(field.options_detail);
+      const pv = textOf(fieldValue(cf, parent.parentKey), 128);
       if (parent.level === "manual") {
-        const pv = textOf(fieldValue(cf, parent.parentKey), 128);
         const scoped = embedded.filter(
           o => !o.parent_value || o.parent_value === pv);
         return scoped.length ? scoped : embedded;
       }
-      return embedded;
+      // DB options carry parent_value (brand/model): only this
+      // parent's rows may be offered, never every brand's models.
+      if (embedded.some(o => o.parent_value)) {
+        return embedded.filter(o => o.parent_value === pv);
+      }
+      return [];
     }
     const catalogName = idOf(catalogNameFor(field, categoryKey));
     const catalog = catalogName ? recOrNull(recOf(catalogs)[catalogName]) : null;
@@ -568,14 +592,15 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
   // instead of rendering as a dead field or free text. The explicit
   // manual row alone does not count as loaded options.
   const pickerStateFor = (field, options) => {
-    if (options.length > 1) return {};
     const parent = cascadeParent(field, categoryKey);
     if (parent && parent.level !== "manual") {
       const st = cascadeState[field.key];
       if (st === "error") return { loadError: t("تعذر تحميل الخيارات") };
       if (st === "loading") return { loading: true };
+      if (options.length > 1) return {};
       return {};
     }
+    if (options.length > 1) return {};
     const catalogName = idOf(catalogNameFor(field, categoryKey));
     if (catalogName && !parent) {
       const st = catalogState[catalogName];
@@ -587,7 +612,7 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
   };
   const pickerLabels = {
     close: t("إغلاق"), search: t("ابحث..."), empty: t("لا توجد نتائج"),
-    loading: t("جاري التحميل..."), retry: t("إعادة المحاولة"),
+    loading: t("جاري التحميل..."), retry: t("إعادة المحاولة"), done: t("تم"),
   };
   const retryPickers = () => {
     setCatalogState({}); setCascadeState({});
@@ -675,6 +700,40 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
         .map(v => { const hit = matchOption(options, v); return hit ? hit.key : v; })
         .filter((v) => typeof v === "string" || typeof v === "number"))];
       const showOther = selected.some(v => isOtherKey(v));
+      if (options.length > 12) {
+        const names = selected.map(v => {
+          const hit = options.find(o => String(o.key) === String(v));
+          return hit ? hit.label : String(v);
+        });
+        return (
+          <View key={field.key} style={s.fullCell}>
+            <Select label={label} multi selectedKeys={selected}
+              valueLabel={names.join("، ")} placeholder={t("اختر")}
+              options={options} labels={pickerLabels}
+              {...pickerStateFor(field, options)} onRetry={retryPickers}
+              error={fieldError || undefined} errorVisible={!!fieldError}
+              testID={`post-field-${idOf(field.key)}`}
+              onChange={o => {
+                const k = recOf(o).key;
+                if (k === undefined) return;
+                const active = selected.some(v => String(v) === String(k));
+                setField(field, active
+                  ? selected.filter(v => String(v) !== String(k))
+                  : [...selected, k], "picker");
+              }} />
+            {showOther && (
+              <TextInput accessibilityLabel={t("حدد...")}
+                value={textOf(cf[`${field.key}_other`], 200)}
+                onChangeText={v => onChange(
+                  { [`${field.key}_other`]: textOf(v, 200) }, "typing")}
+                maxLength={200} placeholder={t("حدد...")}
+                placeholderTextColor={palette.textMuted}
+                style={[s.input, { marginTop: 8 }]}
+                testID={`post-field-${idOf(field.key)}-other`} />
+            )}
+          </View>
+        );
+      }
       return (
         <View key={field.key} style={s.fullCell}>
           <Text style={s.label}>{label}</Text>
@@ -825,6 +884,22 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
     renderFields.filter(f => !COMPOSITE_CHILDREN.includes(f.key)));
   let primary = grouped.primary;
   let more = grouped.more;
+  if (stepPart === "identity") {
+    // The identity step IS the brand/model/year decision: folding
+    // compatible_model/year into "more details" broke the sequence.
+    const IDENTITY_ORDER = ["brand", "model", "trim", "year",
+      "compatible_brand", "compatible_model",
+      "compatible_year_from", "compatible_year_to"];
+    const rank = (f) => {
+      const i = IDENTITY_ORDER.indexOf(f.key);
+      return i === -1 ? IDENTITY_ORDER.length : i;
+    };
+    primary = [...primary, ...more]
+      .sort((a, b) => rank(a) - rank(b)
+        || clampOf(a.order, -100000, 100000)
+          - clampOf(b.order, -100000, 100000));
+    more = [];
+  }
   const areaField = [...primary, ...more].find(f => f.key === "service_area");
   if (areaField) {
     const needsArea = SERVICE_AREA_SUBCATEGORIES.includes(subcategory);
@@ -854,7 +929,7 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
             onPress={() => { if (!showMore && onMoreToggle) { try { onMoreToggle(); } catch {} } setMoreOpen(v => !v); }}
           >
             <Text style={s.moreTxt}>{`${t("مزيد من التفاصيل")} (${more.length})`}</Text>
-            {showMore ? <ChevronUp size={18} color={palette.text} /> : <ChevronDown size={18} color={palette.text} />}
+            {showMore ? <ChevronUp size={20} color={palette.text} /> : <ChevronDown size={20} color={palette.text} />}
           </TouchableOpacity>
           {showMore && renderRows(toRows(more))}
         </>
@@ -926,23 +1001,23 @@ const makeStyles_s = (palette) => StyleSheet.create({
   box: {
     backgroundColor: palette.surface,
     borderRadius: 16,
-    padding: 12,
+    padding: 14,
     borderWidth: 1,
     borderColor: palette.border,
     marginBottom: 14,
   },
-  title: { fontSize: 16, fontWeight: "800", color: palette.text, marginBottom: 12 },
+  title: { fontSize: 20, fontWeight: "800", color: palette.text, marginBottom: 12 },
   moreBtn: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     backgroundColor: palette.surfaceElevated, borderWidth: 1,
     borderColor: palette.border, borderRadius: 16,
     paddingHorizontal: 14, minHeight: 52, marginBottom: 8,
   },
-  moreTxt: { color: palette.text, fontSize: 14, fontWeight: "700" },
+  moreTxt: { color: palette.text, fontSize: 16, fontWeight: "700" },
   row: { flexDirection: "row", gap: 8, marginBottom: 8 },
   cell: { flex: 1 },
   fullCell: { flex: 1 },
-  label: { fontSize: 14, color: palette.text, marginBottom: 6, fontWeight: "700" },
+  label: { fontSize: 16, color: palette.text, marginBottom: 6, fontWeight: "700" },
   input: {
     backgroundColor: palette.surfaceElevated,
     borderWidth: 1,
@@ -955,8 +1030,8 @@ const makeStyles_s = (palette) => StyleSheet.create({
     color: palette.text,
     fontSize: 16,
   },
-  txt: { color: palette.text, fontSize: 14 },
-  ph: { color: palette.textMuted, fontSize: 14 },
+  txt: { color: palette.text, fontSize: 16 },
+  ph: { color: palette.textMuted, fontSize: 16 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
     borderWidth: 1,
@@ -968,7 +1043,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     backgroundColor: palette.surfaceElevated,
   },
   chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
-  chipText: { color: palette.text, fontSize: 14, fontWeight: "700" },
+  chipText: { color: palette.text, fontSize: 16, fontWeight: "700" },
   chipTextActive: { color: palette.onMedia },
-  errorText: { color: palette.danger, fontSize: 14, marginTop: 6 },
+  errorText: { color: palette.danger, fontSize: 16, marginTop: 6 },
 });

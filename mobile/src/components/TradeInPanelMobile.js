@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import {
   ActivityIndicator, StyleSheet, Text, TextInput,
@@ -8,6 +8,7 @@ import api from "../api";
 import { useI18n } from "../I18nContext";
 import { colors as palette } from "../theme";
 import { useThemeMode } from "../ThemeContext";
+import { Select } from "./ui/primitives";
 
 // S17 trade-in on car detail (mobile). Declared value is the buyer's
 // own number; the difference is an estimate, never a valuation --
@@ -15,7 +16,45 @@ import { useThemeMode } from "../ThemeContext";
 export default function TradeInPanelMobile({ listing, user, onLogin }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
+  const [brand, setBrand] = useState("");
+  const [model, setModel] = useState("");
+  const [year, setYear] = useState("");
+  const [brands, setBrands] = useState([]);
+  const [models, setModels] = useState([]);
+  const cleanCatalog = (data) => {
+    const rows = Array.isArray(data?.entries) ? data.entries : [];
+    const seen = new Set(); const out = [];
+    for (const r of rows.slice(0, 500)) {
+      const key = typeof r?.key === "string" ? r.key.slice(0, 100) : "";
+      const label = typeof r?.label === "string" ? r.label.slice(0, 100) : key;
+      if (!key || seen.has(key)) continue;
+      seen.add(key); out.push({ key, label });
+    }
+    return out;
+  };
+  useEffect(() => {
+    if (!open) return undefined;
+    let cancelled = false;
+    api.get("/meta/catalog/cars")
+      .then(({ data }) => { if (!cancelled) setBrands(cleanCatalog(data)); })
+      .catch(() => { if (!cancelled) setBrands([]); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  useEffect(() => {
+    if (!brand) { setModels([]); return undefined; }
+    let cancelled = false;
+    api.get("/meta/catalog/cars", { params: { brand } })
+      .then(({ data }) => { if (!cancelled) setModels(cleanCatalog(data)); })
+      .catch(() => { if (!cancelled) setModels([]); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brand]);
+  const years = Array.from({ length: new Date().getFullYear() + 1 - 1980 + 1 },
+    (_, i) => { const y = String(new Date().getFullYear() + 1 - i); return { key: y, label: y }; });
+  const title = [brands.find((b) => b.key === brand)?.label || brand,
+    models.find((m) => m.key === model)?.label || model, year]
+    .filter(Boolean).join(" ");
   const [value, setValue] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -54,27 +93,37 @@ export default function TradeInPanelMobile({ listing, user, onLogin }) { const {
       {!open && !result && (
         <TouchableOpacity onPress={() => setOpen(true)}
           style={styles.btn} testID="trade-in-open"
-          accessibilityRole="button">
+          accessibilityRole="button" accessibilityLabel={t("طلب استبدال")}>
           <Text style={styles.btnText}>{t("طلب استبدال")}</Text>
         </TouchableOpacity>
       )}
       {open && !result && (
         <View>
-          <TextInput value={title} maxLength={120}
-            onChangeText={(v) => setTitle(v.slice(0, 120))}
-            placeholder={t("سيارتك الحالية (الماركة والموديل والسنة)")}
-            style={styles.input} testID="trade-in-title" />
+          <Select testID="trade-in-brand" label={t("الماركة")} placeholder={t("الماركة")}
+            options={brands} selectedKey={brand}
+            valueLabel={(brands.find((b) => b.key === brand) || {}).label || brand}
+            onChange={(o) => { setBrand(o.key); setModel(""); }} />
+          <Select testID="trade-in-model" label={t("الموديل")} placeholder={t("الموديل")}
+            options={models} selectedKey={model} disabled={!brand}
+            valueLabel={(models.find((m) => m.key === model) || {}).label || model}
+            onChange={(o) => setModel(o.key)} />
+          <Select testID="trade-in-year" label={t("سنة الصنع")} placeholder={t("سنة الصنع")}
+            options={years} selectedKey={year} valueLabel={year}
+            onChange={(o) => setYear(o.key)} />
           <TextInput value={value} keyboardType="decimal-pad"
+            accessibilityLabel={t("القيمة التي تقدّرها لسيارتك")}
             onChangeText={setValue}
             placeholder={t("القيمة التي تقدّرها لسيارتك")}
             style={styles.input} testID="trade-in-value" />
           <TextInput value={message} maxLength={1000} multiline
+            accessibilityLabel={t("رسالة اختيارية للبائع")}
             onChangeText={(v) => setMessage(v.slice(0, 1000))}
             placeholder={t("رسالة اختيارية للبائع")}
             style={styles.input} testID="trade-in-message" />
-          <TouchableOpacity onPress={submit} disabled={busy}
-            style={styles.btn} testID="trade-in-submit"
-            accessibilityRole="button">
+          <TouchableOpacity onPress={submit} disabled={busy || !brand || !model || !value}
+            style={[styles.btn, (busy || !brand || !model || !value) && { opacity: 0.5 }]} testID="trade-in-submit"
+            accessibilityRole="button" accessibilityLabel={t("إرسال طلب الاستبدال")}
+            accessibilityState={{ disabled: busy || !brand || !model || !value, busy }}>
             {busy
               ? <ActivityIndicator color={palette.onMedia} />
               : <Text style={styles.btnText}>{t("إرسال طلب الاستبدال")}</Text>}
@@ -106,16 +155,16 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     marginVertical: 8, borderWidth: 1, borderColor: palette.border,
   },
   title: { fontSize: 16, fontWeight: "800", color: palette.text },
-  sub: { fontSize: 12, color: palette.textMuted, marginTop: 6, lineHeight: 18 },
+  sub: { fontSize: 14, color: palette.textMuted, marginTop: 6, lineHeight: 18 },
   input: {
     backgroundColor: palette.surfaceElevated || palette.surface,
     borderWidth: 1, borderColor: palette.border, borderRadius: 12,
-    paddingHorizontal: 12, paddingVertical: 10, marginTop: 10,
-    color: palette.text, fontSize: 14,
+    paddingHorizontal: 12, paddingVertical: 10, marginTop: 10, minHeight: 52,
+    color: palette.text, fontSize: 16,
   },
   btn: {
     backgroundColor: palette.primary, borderRadius: 12,
-    paddingVertical: 12, alignItems: "center", marginTop: 12,
+    paddingVertical: 12, alignItems: "center", marginTop: 12, minHeight: 52, justifyContent: "center",
   },
   btnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
 });
