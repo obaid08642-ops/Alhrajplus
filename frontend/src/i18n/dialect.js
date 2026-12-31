@@ -32,7 +32,7 @@ const EG_PHRASES = [
   ["أحدث الإعلانات", "أجدد الإعلانات"], ["إعلانات مميزة", "إعلانات مميزة"], // i18n-data: dialect translation map (dictionary data)
 ];
 const EG_WORDS = [
-  ["جوالات", "موبايلات"], ["جوالك", "موبايلك"], ["الجوال", "الموبايل"], ["جوال", "موبايل"], // i18n-data: dialect translation map (dictionary data)
+  ["جوالات", "موبايلات"], ["جوالك", "موبايلك"], ["جواله", "موبايله"], ["جوالها", "موبايلها"], ["هاتفك", "موبايلك"], ["هاتفه", "موبايله"], ["هاتفها", "موبايلها"], ["الجوال", "الموبايل"], ["جوال", "موبايل"], // i18n-data: dialect translation map (dictionary data)
   ["الممشى", "العداد"], ["القير", "الفتيس"], ["سياكل", "دراجات (عجل)"], ["سيكل", "دراجة (عجلة)"], // i18n-data: dialect translation map (dictionary data)
   ["دبابات", "موتوسيكلات"], ["دباب", "موتوسيكل"], ["وانيت", "بيك أب / ربع نقل"], ["كفرات", "كاوتش"], // i18n-data: dialect translation map (dictionary data)
   ["تقبيل", "تنازل"], ["السيارات", "العربيات"], ["سيارات", "عربيات"], // i18n-data: dialect translation map (dictionary data)
@@ -72,7 +72,7 @@ const GULF_PHRASES = [
   ["كارت الشاشة", "كرت الشاشة"], ["ديب فريزر", "فريزر"], // i18n-data: dialect translation map (dictionary data)
 ];
 const GULF_WORDS = [
-  ["موبايلات", "جوالات"], ["موبايل", "جوال"], ["فابريكا", "وكالة"], ["كاوتش", "كفرات"], // i18n-data: dialect translation map (dictionary data)
+  ["موبايلات", "جوالات"], ["موبايلك", "جوالك"], ["موبايله", "جواله"], ["موبايلها", "جوالها"], ["موبايل", "جوال"], ["فابريكا", "وكالة"], ["كاوتش", "كفرات"], // i18n-data: dialect translation map (dictionary data)
   ["فتيس", "قير"], ["تلاجة", "ثلاجة"], ["أسانسير", "مصعد"], ["ميكروباص", "باص"], // i18n-data: dialect translation map (dictionary data)
   ["أتوبيس", "باص"], ["انتريهات", "مجالس"], ["انتريه", "مجلس"], ["سواقين", "سائقين"], // i18n-data: dialect translation map (dictionary data)
   ["صنايعية", "فنيين"], ["نقاشة", "دهانات"], ["كسر زيرو", "شبه جديد"], ["متبرشم", "جديد بالكرتون"], // i18n-data: dialect translation map (dictionary data)

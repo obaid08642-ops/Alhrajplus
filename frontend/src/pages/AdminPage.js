@@ -248,7 +248,7 @@ export default function AdminPage() {
             {safeNavOpen && <div role="presentation" className="fixed inset-0 bg-[var(--media-overlay)] z-40 lg:hidden" onClick={() => setNavOpen(false)} />}
 
             {/* Sidebar — the admin console has its own identity: always-dark
-                navy with a gold accent, independent of the site theme. */}
+                brand black with a lime accent, independent of the site theme. */}
             <aside className={`fixed inset-y-0 start-0 z-50 w-72 bg-[var(--brand-black)] text-[var(--on-media)] flex-col flex ${safeNavOpen ? "" : "max-lg:hidden"}`} data-testid="admin-sidebar">
                 <div className="flex items-center gap-2.5 px-5 py-5 border-b border-[var(--border-strong)]">
                     <span className="w-9 h-9 rounded-xl bg-[var(--lime)]/15 flex items-center justify-center"><Shield className="w-5 h-5 text-[var(--lime)]" /></span>
@@ -307,7 +307,7 @@ export default function AdminPage() {
             {/* Content */}
             <main className="lg:ps-72">
                 <div className="hidden lg:flex items-center gap-3 px-8 py-5">
-                    <LayoutDashboard className="w-5 h-5 text-[var(--accent)]" />
+                    <LayoutDashboard className="w-5 h-5 text-[var(--accent-text)]" />
                     <h1 className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</h1>
                     {showCountrySelect && <span className="text-xs font-arabic-body text-[var(--text-muted)]">{`${tr("النطاق")}: ${safeAdminCountry}`}</span>}
                     <button type="button" data-testid="admin-palette-open-desktop" onClick={() => setPaletteOpen(true)} className="ms-auto flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text-muted)]"><SearchIcon className="w-4 h-4" />{tr("بحث سريع")}<span className="text-[11px] font-latin bg-[var(--surface-elevated)] rounded px-1.5 py-0.5">Ctrl+K</span></button>
