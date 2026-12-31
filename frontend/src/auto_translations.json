@@ -32023,5 +32023,278 @@
     "hi": "स्थान और प्रकाशन",
     "bn": "অবস্থান ও প্রকাশ",
     "fr": "Emplacement et publication"
+  },
+  "عرض النتائج": {
+    "en": "Show results",
+    "ur": "نتائج دکھائیں",
+    "hi": "परिणाम दिखाएँ",
+    "bn": "ফলাফল দেখুন",
+    "fr": "Afficher les résultats"
+  },
+  "غير المقروءة": {
+    "en": "Unread",
+    "ur": "غیر پڑھی ہوئی",
+    "hi": "अपठित",
+    "bn": "অপঠিত",
+    "fr": "Non lues"
+  },
+  "سجل الدخول لإنشاء تذكرة دعم ومتابعة الردود عليها، أو راسلنا مباشرة دون حساب.": {
+    "en": "Sign in to create a support ticket and follow its replies, or message us directly without an account.",
+    "ur": "سپورٹ ٹکٹ بنانے اور اس کے جوابات دیکھنے کے لیے سائن ان کریں، یا بغیر اکاؤنٹ کے براہ راست پیغام بھیجیں۔",
+    "hi": "सहायता टिकट बनाने और उसके जवाब देखने के लिए साइन इन करें, या बिना खाते के सीधे हमें संदेश भेजें।",
+    "bn": "সাপোর্ট টিকিট তৈরি ও তার উত্তর দেখতে সাইন ইন করুন, অথবা অ্যাকাউন্ট ছাড়াই সরাসরি আমাদের বার্তা পাঠান।",
+    "fr": "Connectez-vous pour créer un ticket d'assistance et suivre ses réponses, ou écrivez-nous directement sans compte."
+  },
+  "الأساسيات": {
+    "en": "Basics",
+    "ur": "بنیادی چیزیں",
+    "hi": "मूल बातें",
+    "bn": "মূল বিষয়",
+    "fr": "L'essentiel"
+  },
+  "صيغة ستوري: اختر الفئة الحقيقية ثم ارفع فيديو قصيرًا": {
+    "en": "Story format: choose the real category, then upload a short video",
+    "ur": "اسٹوری شکل: اصل زمرہ منتخب کریں، پھر مختصر ویڈیو اپ لوڈ کریں",
+    "hi": "स्टोरी प्रारूप: असली श्रेणी चुनें, फिर छोटा वीडियो अपलोड करें",
+    "bn": "স্টোরি ফরম্যাট: আসল বিভাগ বেছে নিন, তারপর ছোট ভিডিও আপলোড করুন",
+    "fr": "Format story : choisissez la vraie catégorie, puis chargez une courte vidéo"
+  },
+  "رابط الترجمة غير صالح: يجب أن يكون رابط https أو مسارًا داخليًا ينتهي بـ .vtt": {
+    "en": "Invalid captions URL: it must be an https link or an internal path ending in .vtt",
+    "fr": "URL de sous-titres invalide : lien https ou chemin interne se terminant par .vtt",
+    "ur": "غلط کیپشن لنک: https لنک یا .vtt پر ختم ہونے والا اندرونی راستہ ہونا چاہیے",
+    "hi": "अमान्य कैप्शन लिंक: https लिंक या .vtt पर समाप्त आंतरिक पथ होना चाहिए",
+    "bn": "ভুল ক্যাপশন লিঙ্ক: https লিঙ্ক বা .vtt দিয়ে শেষ হওয়া অভ্যন্তরীণ পথ হতে হবে"
+  },
+  "تنبيه: مبلغك عشرة أضعاف السعر الحالي أو أكثر — تحقق من صفر زائد": {
+    "en": "Warning: your amount is ten times the current price or more — check for an extra zero",
+    "ur": "انتباہ: آپ کی رقم موجودہ قیمت سے دس گنا یا زیادہ ہے — اضافی صفر چیک کریں",
+    "hi": "चेतावनी: आपकी राशि वर्तमान कीमत से दस गुना या अधिक है — अतिरिक्त शून्य जांचें",
+    "bn": "সতর্কতা: আপনার পরিমাণ বর্তমান দামের দশ গুণ বা তার বেশি — অতিরিক্ত শূন্য আছে কিনা দেখুন",
+    "fr": "Attention : votre montant vaut dix fois le prix actuel ou plus — vérifiez un zéro en trop"
+  },
+  "قبول هذا العرض؟": {
+    "en": "Accept this offer?",
+    "ur": "یہ پیشکش قبول کریں؟",
+    "hi": "यह प्रस्ताव स्वीकार करें?",
+    "bn": "এই অফারটি গ্রহণ করবেন?",
+    "fr": "Accepter cette offre ?"
+  },
+  "سيُحجز الإعلان مؤقتًا وتُفتح محادثة مع الطرف الآخر — الدفع خارج المنصة": {
+    "en": "The listing will be temporarily reserved and a chat with the other party will open — payment is off-platform",
+    "ur": "اشتہار عارضی طور پر محفوظ ہو جائے گا اور دوسرے فریق سے چیٹ کھل جائے گی — ادائیگی پلیٹ فارم سے باہر ہے",
+    "hi": "विज्ञापन अस्थायी रूप से आरक्षित हो जाएगा और दूसरे पक्ष से चैट खुलेगी — भुगतान प्लेटफ़ॉर्म से बाहर है",
+    "bn": "বিজ্ঞাপনটি সাময়িকভাবে সংরক্ষিত হবে এবং অন্য পক্ষের সঙ্গে চ্যাট খুলবে — পেমেন্ট প্ল্যাটফর্মের বাইরে",
+    "fr": "L'annonce sera temporairement réservée et une discussion avec l'autre partie s'ouvrira — le paiement se fait hors plateforme"
+  },
+  "استئناف قرار الإزالة": {
+    "en": "Appeal the removal",
+    "ur": "ہٹانے کے فیصلے پر اپیل کریں",
+    "hi": "हटाने के निर्णय पर अपील करें",
+    "bn": "অপসারণের সিদ্ধান্তের বিরুদ্ধে আপিল করুন",
+    "fr": "Faire appel du retrait"
+  },
+  "سجل سعر الإعلان": {
+    "en": "Listing price history",
+    "ur": "اشتہار کی قیمت کی تاریخ",
+    "hi": "विज्ञापन मूल्य इतिहास",
+    "bn": "বিজ্ঞাপনের দামের ইতিহাস",
+    "fr": "Historique du prix de l'annonce"
+  },
+  "أول سعر معلن": {
+    "en": "First listed price",
+    "ur": "پہلی درج قیمت",
+    "hi": "पहली सूचीबद्ध कीमत",
+    "bn": "প্রথম তালিকাভুক্ত দাম",
+    "fr": "Premier prix affiché"
+  },
+  "أدنى سعر وصل إليه الإعلان": {
+    "en": "Lowest price reached",
+    "ur": "سب سے کم قیمت جو پہنچی",
+    "hi": "सबसे कम पहुँची कीमत",
+    "bn": "সর্বনিম্ন পৌঁছানো দাম",
+    "fr": "Prix le plus bas atteint"
+  },
+  "انخفض السعر بنسبة {pct} منذ أول سعر معلن": {
+    "en": "Price down {pct} since first listed",
+    "ur": "پہلی درج قیمت سے قیمت میں {pct} کمی",
+    "hi": "पहली सूचीबद्ध कीमत से कीमत {pct} कम",
+    "bn": "প্রথম তালিকাভুক্ত দাম থেকে দাম {pct} কমেছে",
+    "fr": "Prix en baisse de {pct} depuis la première publication"
+  },
+  "ارتفع السعر بنسبة {pct} منذ أول سعر معلن": {
+    "en": "Price up {pct} since first listed",
+    "ur": "پہلی درج قیمت سے قیمت میں {pct} اضافہ",
+    "hi": "पहली सूचीबद्ध कीमत से कीमत {pct} अधिक",
+    "bn": "প্রথম তালিকাভুক্ত দাম থেকে দাম {pct} বেড়েছে",
+    "fr": "Prix en hausse de {pct} depuis la première publication"
+  },
+  "لم يتغيّر السعر منذ أول سعر معلن": {
+    "en": "Price unchanged since first listed",
+    "ur": "پہلی درج قیمت سے قیمت تبدیل نہیں ہوئی",
+    "hi": "पहली सूचीबद्ध कीमत से कीमत नहीं बदली",
+    "bn": "প্রথম তালিকাভুক্ত দাম থেকে দাম বদলায়নি",
+    "fr": "Prix inchangé depuis la première publication"
+  },
+  "رسم بياني يوضح تغيّر سعر الإعلان عبر الزمن": {
+    "en": "Chart showing how the listing price changed over time",
+    "ur": "چارٹ جو وقت کے ساتھ اشتہار کی قیمت کی تبدیلی دکھاتا ہے",
+    "hi": "समय के साथ विज्ञापन की कीमत में बदलाव दिखाने वाला चार्ट",
+    "bn": "সময়ের সঙ্গে বিজ্ঞাপনের দামের পরিবর্তন দেখানো চার্ট",
+    "fr": "Graphique montrant l'évolution du prix de l'annonce dans le temps"
+  },
+  "بدأ السعر بـ {first}، وأدنى سعر {lowest}، والسعر الحالي {current}": {
+    "en": "Started at {first}, lowest {lowest}, current price {current}",
+    "ur": "آغاز {first} سے ہوا، سب سے کم {lowest}، موجودہ قیمت {current}",
+    "hi": "शुरुआत {first} से, सबसे कम {lowest}, वर्तमान कीमत {current}",
+    "bn": "শুরু {first} থেকে, সর্বনিম্ন {lowest}, বর্তমান দাম {current}",
+    "fr": "Début à {first}, plus bas {lowest}, prix actuel {current}"
+  },
+  "قد تحتوي الصورة على وجه أو لوحة سيارة. إن أرسلتها للتحليل فقد تصل هذه المناطق إلى مزود الذكاء الاصطناعي الخارجي. يمكنك طمسها أو قصها أولًا، أو الإكمال يدويًا مجانًا دون إرسال.": {
+    "en": "The photo may contain a face or a license plate. If you send it for analysis, those areas may reach the external AI provider. You can blur or crop them first, or continue manually for free without sending.",
+    "ur": "تصویر میں چہرہ یا گاڑی کی نمبر پلیٹ ہو سکتی ہے۔ اگر آپ اسے تجزیے کے لیے بھیجیں تو یہ حصے بیرونی AI فراہم کنندہ تک پہنچ سکتے ہیں۔ آپ پہلے انہیں دھندلا یا کاٹ سکتے ہیں، یا بھیجے بغیر مفت دستی طور پر جاری رکھ سکتے ہیں۔",
+    "hi": "फ़ोटो में चेहरा या वाहन की नंबर प्लेट हो सकती है। यदि आप इसे विश्लेषण के लिए भेजते हैं तो ये हिस्से बाहरी AI प्रदाता तक पहुँच सकते हैं। आप पहले इन्हें धुंधला या काट सकते हैं, या बिना भेजे मुफ़्त में मैन्युअल रूप से जारी रख सकते हैं।",
+    "bn": "ছবিতে মুখ বা গাড়ির নম্বর প্লেট থাকতে পারে। বিশ্লেষণের জন্য পাঠালে এই অংশগুলো বাহ্যিক AI প্রদানকারীর কাছে পৌঁছাতে পারে। আপনি আগে এগুলো ঝাপসা বা কেটে ফেলতে পারেন, অথবা না পাঠিয়ে বিনামূল্যে ম্যানুয়ালি চালিয়ে যেতে পারেন।",
+    "fr": "La photo peut contenir un visage ou une plaque d'immatriculation. Si vous l'envoyez pour analyse, ces zones peuvent parvenir au fournisseur d'IA externe. Vous pouvez d'abord les flouter ou les recadrer, ou continuer manuellement gratuitement sans l'envoyer."
+  },
+  "وجوه محتملة": {
+    "en": "Possible faces",
+    "ur": "ممکنہ چہرے",
+    "hi": "संभावित चेहरे",
+    "bn": "সম্ভাব্য মুখ",
+    "fr": "Visages possibles"
+  },
+  "لوحات محتملة": {
+    "en": "Possible license plates",
+    "ur": "ممکنہ نمبر پلیٹیں",
+    "hi": "संभावित नंबर प्लेटें",
+    "bn": "সম্ভাব্য নম্বর প্লেট",
+    "fr": "Plaques possibles"
+  },
+  "التحقق الآلي من رمز الصورة (OCR) غير مفعّل حاليًا — لم تُمنح الشارة. حاول لاحقًا أو تواصل مع الدعم.": {
+    "en": "Automatic photo-code verification (OCR) is not enabled yet — the badge was not granted. Try later or contact support.",
+    "ur": "تصویر کے کوڈ کی خودکار تصدیق (OCR) ابھی فعال نہیں ہے — بیج نہیں دیا گیا۔ بعد میں کوشش کریں یا سپورٹ سے رابطہ کریں۔",
+    "hi": "फ़ोटो कोड का स्वचालित सत्यापन (OCR) अभी सक्षम नहीं है — बैज नहीं दिया गया। बाद में प्रयास करें या सहायता से संपर्क करें।",
+    "bn": "ছবির কোডের স্বয়ংক্রিয় যাচাই (OCR) এখনো চালু হয়নি — ব্যাজ দেওয়া হয়নি। পরে চেষ্টা করুন বা সহায়তার সঙ্গে যোগাযোগ করুন।",
+    "fr": "La vérification automatique du code photo (OCR) n'est pas encore activée — le badge n'a pas été accordé. Réessayez plus tard ou contactez le support."
+  },
+  "جارٍ التحقق من وسائل الدخول المتاحة… اكتب بريدك الآن ولن يضيع.": {
+    "en": "Checking available sign-in methods… type your email now, it won't be lost.",
+    "ur": "دستیاب سائن ان طریقے چیک کیے جا رہے ہیں… اپنا ای میل ابھی لکھیں، یہ ضائع نہیں ہوگا۔",
+    "hi": "उपलब्ध साइन-इन तरीके जांचे जा रहे हैं… अपना ईमेल अभी लिखें, यह नहीं खोएगा।",
+    "bn": "উপলব্ধ সাইন-ইন পদ্ধতি যাচাই করা হচ্ছে… এখনই আপনার ইমেল লিখুন, এটি হারাবে না।",
+    "fr": "Vérification des méthodes de connexion disponibles… saisissez votre e-mail maintenant, il ne sera pas perdu."
+  },
+  "تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)": {
+    "en": "Optional details (phone, city, invite code)",
+    "ur": "اختیاری تفصیلات (فون، شہر، دعوتی کوڈ)",
+    "hi": "वैकल्पिक विवरण (फ़ोन, शहर, आमंत्रण कोड)",
+    "bn": "ঐচ্ছিক বিবরণ (ফোন, শহর, আমন্ত্রণ কোড)",
+    "fr": "Détails facultatifs (téléphone, ville, code d'invitation)"
+  },
+  "إخفاء التفاصيل الاختيارية": {
+    "en": "Hide optional details",
+    "ur": "اختیاری تفصیلات چھپائیں",
+    "hi": "वैकल्पिक विवरण छिपाएं",
+    "bn": "ঐচ্ছিক বিবরণ লুকান",
+    "fr": "Masquer les détails facultatifs"
+  },
+  "تفاصيل اختيارية (الميزانية، الموقع، الحالة، الكلمات المفتاحية)": {
+    "en": "Optional details (budget, location, condition, keywords)",
+    "ur": "اختیاری تفصیلات (بجٹ، مقام، حالت، کلیدی الفاظ)",
+    "hi": "वैकल्पिक विवरण (बजट, स्थान, स्थिति, कीवर्ड)",
+    "bn": "ঐচ্ছিক বিবরণ (বাজেট, অবস্থান, অবস্থা, কীওয়ার্ড)",
+    "fr": "Détails facultatifs (budget, lieu, état, mots-clés)"
+  },
+  "تصنيف التذكرة وأولويتها (اختياري)": {
+    "en": "Ticket category and priority (optional)",
+    "ur": "ٹکٹ کی قسم اور ترجیح (اختیاری)",
+    "hi": "टिकट श्रेणी और प्राथमिकता (वैकल्पिक)",
+    "bn": "টিকিটের বিভাগ ও অগ্রাধিকার (ঐচ্ছিক)",
+    "fr": "Catégorie et priorité du ticket (facultatif)"
+  },
+  "عرض إشعارات أقدم": {
+    "en": "Show older notifications",
+    "ur": "پرانی اطلاعات دکھائیں",
+    "hi": "पुरानी सूचनाएं दिखाएं",
+    "bn": "পুরনো বিজ্ঞপ্তি দেখান",
+    "fr": "Afficher les notifications plus anciennes"
+  },
+  "نشاطي": {
+    "en": "My activity",
+    "ur": "میری سرگرمی",
+    "hi": "मेरी गतिविधि",
+    "bn": "আমার কার্যকলাপ",
+    "fr": "Mon activité"
+  },
+  "البيع والمكافآت": {
+    "en": "Selling & rewards",
+    "ur": "فروخت اور انعامات",
+    "hi": "बिक्री और पुरस्कार",
+    "bn": "বিক্রয় ও পুরস্কার",
+    "fr": "Vente et récompenses"
+  },
+  "التنبيهات والثقة": {
+    "en": "Alerts & trust",
+    "ur": "الرٹس اور اعتماد",
+    "hi": "अलर्ट और विश्वास",
+    "bn": "সতর্কতা ও আস্থা",
+    "fr": "Alertes et confiance"
+  },
+  "المساعدة والإعدادات": {
+    "en": "Help & settings",
+    "ur": "مدد اور ترتیبات",
+    "hi": "सहायता और सेटिंग्स",
+    "bn": "সাহায্য ও সেটিংস",
+    "fr": "Aide et paramètres"
+  },
+  "لوحة البائع وأدواته": {
+    "en": "Seller dashboard & tools",
+    "ur": "بیچنے والے کا ڈیش بورڈ اور اوزار",
+    "hi": "विक्रेता डैशबोर्ड और उपकरण",
+    "bn": "বিক্রেতার ড্যাশবোর্ড ও টুল",
+    "fr": "Tableau de bord et outils du vendeur"
+  },
+  "أقسام الإعدادات": {
+    "en": "Settings sections",
+    "ur": "ترتیبات کے حصے",
+    "hi": "सेटिंग्स अनुभाग",
+    "bn": "সেটিংস বিভাগ",
+    "fr": "Sections des paramètres"
+  },
+  "المظهر واللغة": {
+    "en": "Appearance & language",
+    "ur": "ظاہری شکل اور زبان",
+    "hi": "रूप और भाषा",
+    "bn": "চেহারা ও ভাষা",
+    "fr": "Apparence et langue"
+  },
+  "الأمان": {
+    "en": "Security",
+    "ur": "حفاظت",
+    "hi": "सुरक्षा",
+    "bn": "নিরাপত্তা",
+    "fr": "Sécurité"
+  },
+  "المساعدة والقانون": {
+    "en": "Help & legal",
+    "ur": "مدد اور قانونی",
+    "hi": "सहायता और कानूनी",
+    "bn": "সাহায্য ও আইনি",
+    "fr": "Aide et mentions légales"
+  },
+  "أنت مسجّل الدخول: أنشئ تذكرة دعم وتابع الردود عليها من حسابك": {
+    "en": "You're signed in: create a support ticket and follow replies from your account",
+    "ur": "آپ سائن ان ہیں: سپورٹ ٹکٹ بنائیں اور اپنے اکاؤنٹ سے جوابات دیکھیں",
+    "hi": "आप साइन इन हैं: सहायता टिकट बनाएं और अपने खाते से उत्तर देखें",
+    "bn": "আপনি সাইন ইন করেছেন: সাপোর্ট টিকিট তৈরি করুন এবং অ্যাকাউন্ট থেকে উত্তর দেখুন",
+    "fr": "Vous êtes connecté : créez un ticket d'assistance et suivez les réponses depuis votre compte"
+  },
+  "الدعم البشري": {
+    "en": "Human support",
+    "ur": "انسانی معاونت",
+    "hi": "मानव सहायता",
+    "bn": "মানব সহায়তা",
+    "fr": "Assistance humaine"
   }
-,"عرض النتائج":{"en": "Show results", "ur": "نتائج دکھائیں", "hi": "परिणाम दिखाएँ", "bn": "ফলাফল দেখুন", "fr": "Afficher les résultats"},"غير المقروءة":{"en": "Unread", "ur": "غیر پڑھی ہوئی", "hi": "अपठित", "bn": "অপঠিত", "fr": "Non lues"},"سجل الدخول لإنشاء تذكرة دعم ومتابعة الردود عليها، أو راسلنا مباشرة دون حساب.":{"en": "Sign in to create a support ticket and follow its replies, or message us directly without an account.", "ur": "سپورٹ ٹکٹ بنانے اور اس کے جوابات دیکھنے کے لیے سائن ان کریں، یا بغیر اکاؤنٹ کے براہ راست پیغام بھیجیں۔", "hi": "सहायता टिकट बनाने और उसके जवाब देखने के लिए साइन इन करें, या बिना खाते के सीधे हमें संदेश भेजें।", "bn": "সাপোর্ট টিকিট তৈরি ও তার উত্তর দেখতে সাইন ইন করুন, অথবা অ্যাকাউন্ট ছাড়াই সরাসরি আমাদের বার্তা পাঠান।", "fr": "Connectez-vous pour créer un ticket d'assistance et suivre ses réponses, ou écrivez-nous directement sans compte."},"الأساسيات":{"en": "Basics", "ur": "بنیادی چیزیں", "hi": "मूल बातें", "bn": "মূল বিষয়", "fr": "L'essentiel"},"صيغة ستوري: اختر الفئة الحقيقية ثم ارفع فيديو قصيرًا":{"en": "Story format: choose the real category, then upload a short video", "ur": "اسٹوری شکل: اصل زمرہ منتخب کریں، پھر مختصر ویڈیو اپ لوڈ کریں", "hi": "स्टोरी प्रारूप: असली श्रेणी चुनें, फिर छोटा वीडियो अपलोड करें", "bn": "স্টোরি ফরম্যাট: আসল বিভাগ বেছে নিন, তারপর ছোট ভিডিও আপলোড করুন", "fr": "Format story : choisissez la vraie catégorie, puis chargez une courte vidéo"},"رابط الترجمة غير صالح: يجب أن يكون رابط https أو مسارًا داخليًا ينتهي بـ .vtt":{"en":"Invalid captions URL: it must be an https link or an internal path ending in .vtt","fr":"URL de sous-titres invalide : lien https ou chemin interne se terminant par .vtt","ur":"غلط کیپشن لنک: https لنک یا .vtt پر ختم ہونے والا اندرونی راستہ ہونا چاہیے","hi":"अमान्य कैप्शन लिंक: https लिंक या .vtt पर समाप्त आंतरिक पथ होना चाहिए","bn":"ভুল ক্যাপশন লিঙ্ক: https লিঙ্ক বা .vtt দিয়ে শেষ হওয়া অভ্যন্তরীণ পথ হতে হবে"}}
+}
