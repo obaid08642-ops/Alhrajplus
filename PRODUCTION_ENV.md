@@ -1,3 +1,10 @@
+> **منسوخ / SUPERSEDED (2026-12-31):** هذا الملف يصف مسار نشر متقاعد
+> (Python/Mongo على Render/Cloud Run/Vercel). مصدر الحقيقة الوحيد
+> للإنتاج: Cloudflare Workers + D1 — انظر
+> `docs/backend-truth/SOURCE-OF-TRUTH.md` و`workers/wrangler.toml`
+> و`workers/docs/env-disposition.md`. لا تتبع خطوات هذا الملف ولا
+> تنسخ منه أي قيمة بيئة.
+
 # 🚀 Production Environment Variables — Shaary
 
 > Complete reference for Render (backend) and Vercel (frontend).

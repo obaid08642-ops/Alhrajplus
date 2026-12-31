@@ -26,16 +26,19 @@ from urllib.parse import quote, urlencode, urlparse, urlunparse, parse_qsl
 
 # ---------------------------------------------------------------------------
 # Deep-link route mapping: web path <-> app screen (single source of truth;
-# mobile/App.js linking config and the AASA components mirror this table).
+# mobile/src/deepLink.js parseDeepLink + mobile/App.js linking config and
+# the AASA components mirror this table). City URLs land on the canonical
+# Search / CategoryListings screens since the 2026-12-31 journey merge
+# removed the CitySearch / CityCategory alias routes.
 # ---------------------------------------------------------------------------
 DEEP_LINK_ROUTES = [
     {"web": "/listing/:id", "app_screen": "ListingDetail",
      "app_path": "listing/:id", "ios_component": "/listing/*"},
     {"web": "/category/:categoryKey", "app_screen": "CategoryListings",
      "app_path": "category/:categoryKey", "ios_component": "/category/*"},
-    {"web": "/city/:slug/:categoryKey", "app_screen": "CityCategory",
+    {"web": "/city/:slug/:categoryKey", "app_screen": "CategoryListings",
      "app_path": "city/:slug/:categoryKey", "ios_component": "/city/*"},
-    {"web": "/city/:slug", "app_screen": "CitySearch",
+    {"web": "/city/:slug", "app_screen": "Search",
      "app_path": "city/:slug", "ios_component": "/city/*"},
     {"web": "/seller/:sellerId", "app_screen": "SellerProfile",
      "app_path": "seller/:sellerId", "ios_component": "/seller/*"},
