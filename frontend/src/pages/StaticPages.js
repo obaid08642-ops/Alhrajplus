@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, Bell, Globe, Shield, FileText, Info, Mail, HelpCircle, Lock, Trash2, Moon } from "lucide-react";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useTheme as rawUseTheme } from "@/contexts/ThemeContext";
@@ -200,7 +200,7 @@ function MfaSecurityPanel() {
                         name="one-time-code" autoComplete="one-time-code" inputMode="numeric"
                         maxLength={64} placeholder={tr("رمز من 6 أرقام")}
                         className="w-full rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm min-h-12" />
-                    <button disabled={safeBusy} onClick={verify}
+                    <button type="button" disabled={safeBusy} onClick={verify}
                         className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold min-h-12">{tr("تأكيد وتفعيل")}</button>
                 </div>
             ) : status === undefined ? null : safeStatus?.enabled ? (
@@ -211,10 +211,10 @@ function MfaSecurityPanel() {
                             name="one-time-code" autoComplete="one-time-code" inputMode="numeric"
                             maxLength={64} placeholder={tr("رمز للتحكم بالحماية")}
                             className="flex-1 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm min-h-12" />
-                        <button disabled={safeBusy} onClick={regenerate}
+                        <button type="button" disabled={safeBusy} onClick={regenerate}
                             className="border border-[var(--border)] px-3 rounded-xl text-xs font-bold text-[var(--text)] min-h-12"
                             data-testid="mfa-regenerate-recovery">{tr("إنشاء رموز جديدة")}</button>
-                        <button disabled={safeBusy} onClick={disable}
+                        <button type="button" disabled={safeBusy} onClick={disable}
                             data-testid="mfa-disable"
                             className="text-[var(--danger)] border border-[var(--danger)]/40 px-3 rounded-xl text-xs font-bold min-h-12">{tr("تعطيل")}</button>
                     </div>
@@ -232,7 +232,7 @@ function MfaSecurityPanel() {
                         placeholder={tr("كلمة المرور الحالية")}
                         className="w-full rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm min-h-12"
                         data-testid="mfa-current-password" />
-                    <button disabled={safeBusy} onClick={enroll}
+                    <button type="button" disabled={safeBusy} onClick={enroll}
                         className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold min-h-12">{tr("تفعيل التحقق بخطوتين")}</button>
                 </div>
             )}
@@ -246,6 +246,21 @@ export function SettingsPage() {
     const { t, lang, setLang, available, tr, isAutoLanguage } = useI18n();
     const { country: browseCountry, setCountry } = useCountry();
     const nav = useNavigate();
+    const location = useLocation();
+    // Journey-remaining settings anchors: /settings#security (and the
+    // legacy ?security=mfa deep link) lands on the exact panel
+    // instead of the top of a long page; chips jump between sections.
+    useEffect(() => {
+        const hash = safeStr(location.hash, 64).replace(/^#/, "");
+        const security = new URLSearchParams(safeStr(location.search, 256)).get("security");
+        const target = ["appearance", "account", "security", "sessions", "notifications", "legal"].includes(hash)
+            ? hash : (security === "mfa" ? "security" : "");
+        if (!target) return undefined;
+        const timer = setTimeout(() => {
+            try { document.getElementById(`settings-${target}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (_) {}
+        }, 120);
+        return () => clearTimeout(timer);
+    }, [location.hash, location.search, user]);
 
     const languageLabel = (code) => ({
         auto: tr("تلقائي حسب الجهاز"),
@@ -260,7 +275,7 @@ export function SettingsPage() {
     // Legal/support only: account controls live in the panels below,
     // exactly once (no duplicate profile/settings menu items).
     const items = [
-        { icon: HelpCircle, label: tr("المساعدة والدعم"), to: "/contact", desc: tr("تواصل معنا، الأسئلة الشائعة") },
+        { icon: HelpCircle, label: tr("المساعدة والدعم"), to: user ? "/support" : "/contact", desc: tr("تواصل معنا، الأسئلة الشائعة") },
         { icon: FileText, label: tr("الشروط والأحكام"), to: "/terms" },
         { icon: Shield, label: tr("سياسة الخصوصية"), to: "/privacy" },
         { icon: Shield, label: tr("مركز السلامة"), to: "/safety", desc: tr("تجنّب الاحتيال وقواعد الدفع والمقابلة الآمنة") },
@@ -283,7 +298,7 @@ export function SettingsPage() {
     return (
         <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-24">
             <div className="flex items-center gap-2 mb-5">
-                <Link to="/profile" className="text-[var(--text-muted)]"><ArrowLeft className="w-5 h-5" /></Link>
+                <Link to="/profile" aria-label={tr("العودة")} className="text-[var(--text-muted)]"><ArrowLeft className="w-5 h-5 rtl:rotate-180" /></Link>
                 <h1 className="font-arabic font-black text-2xl text-[var(--text)]">{tr("الإعدادات")}</h1>
             </div>
 
@@ -306,8 +321,14 @@ export function SettingsPage() {
                 </div>
             )}
 
+            <nav data-testid="settings-anchors" className="flex gap-2 flex-wrap mb-4" aria-label={tr("أقسام الإعدادات")}>
+                {[["appearance", "المظهر واللغة"], ...(user ? [["account", "الحساب"], ["security", "الأمان"], ["sessions", "الجلسات"], ["notifications", "الإشعارات"]] : []), ["legal", "المساعدة والقانون"]].map(([id, label]) => (
+                    <a key={id} href={`#${id}`} data-testid={`settings-anchor-${id}`} className="rounded-full px-3.5 py-1.5 text-xs font-arabic font-bold border bg-[var(--surface)] border-[var(--border)] text-[var(--text)]">{tr(label)}</a>
+                ))}
+            </nav>
+
             {/* Theme + language + browsing country: available to guests too */}
-            <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] mb-3">
+            <div id="settings-appearance" className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] mb-3 scroll-mt-24">
                 <div className="flex items-center justify-between py-2">
                     <div className="flex items-center gap-3">
                         <Moon className="w-5 h-5 text-[var(--primary-text)]" />
@@ -346,13 +367,13 @@ export function SettingsPage() {
                 )}
             </div>
 
-            {user && <AccountSettingsPanels onDeleted={async () => { await logout(); nav("/"); }} />}
-            {user && <MfaSecurityPanel />}
-            {user && <SessionsPanel />}
+            {user && <div id="settings-account" className="scroll-mt-24"><AccountSettingsPanels onDeleted={async () => { await logout(); nav("/"); }} /></div>}
+            {user && <div id="settings-security" className="scroll-mt-24"><MfaSecurityPanel /></div>}
+            {user && <div id="settings-sessions" className="scroll-mt-24"><SessionsPanel /></div>}
             {user && <ResendVerificationButton />}
-            {user && <NotificationsPanel />}
+            {user && <div id="settings-notifications" className="scroll-mt-24"><NotificationsPanel /></div>}
 
-            <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] divide-y divide-[var(--border)] mb-3 overflow-hidden">
+            <div id="settings-legal" className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] divide-y divide-[var(--border)] mb-3 overflow-hidden scroll-mt-24">
                 {items.map((it) => (
                     <Link key={it.to} to={it.to} data-testid={`settings-link-${it.to.slice(1)}`} className="flex items-center gap-3 p-4 hover:bg-[var(--surface-elevated)] min-h-12">
                         <it.icon className="w-5 h-5 text-[var(--primary-text)] shrink-0" />
@@ -538,6 +559,7 @@ export function ContactPage() {
             <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> {SUPPORT_EMAIL}</p>
             <p>{tr("الموقع: shaary.net").replace("shaary.net", APEX_HOST)}</p>
             <p>{tr("آلية التواصل: عند إرسال هذا النموذج تصلنا رسالتك على لوحة الإدارة وسيتم الرد على بريدك الإلكتروني خلال 24-48 ساعة. تأكد من إدخال بريد إلكتروني صحيح.")}</p>
+            {user && <p className="rounded-xl bg-[var(--primary-tint-bg)] border border-[var(--border)] p-3"><Link to="/support" data-testid="contact-support-tickets" className="font-bold text-[var(--primary-text)]">{tr("أنت مسجّل الدخول: أنشئ تذكرة دعم وتابع الردود عليها من حسابك")}</Link></p>}
             {safeOk ? (
                 <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-3 font-bold">{tr("تم استلام رسالتك. سنرد عليك قريباً.")}</div>
             ) : (
@@ -546,7 +568,7 @@ export function ContactPage() {
                     <input aria-label={tr("البريد الإلكتروني")} data-testid="contact-email" required type="email" autoComplete="email" value={safeForm.email} onChange={(e) => setForm({ ...safeForm, email: safeStr(e.target.value, 254) })} maxLength={254} placeholder={tr("البريد الإلكتروني")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     <input aria-label={tr("الموضوع")} data-testid="contact-subject" required value={safeForm.subject} onChange={(e) => setForm({ ...safeForm, subject: safeStr(e.target.value, 200) })} maxLength={200} placeholder={tr("الموضوع")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     <textarea aria-label={tr("اكتب رسالتك...")} data-testid="contact-message" required rows={5} value={safeForm.message} onChange={(e) => setForm({ ...safeForm, message: safeStr(e.target.value, 4000) })} maxLength={4000} placeholder={tr("اكتب رسالتك...")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]"></textarea>
-                    <button data-testid="contact-send" disabled={safeBusy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-bold text-sm font-arabic disabled:opacity-50">
+                    <button type="submit" data-testid="contact-send" disabled={safeBusy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-bold text-sm font-arabic disabled:opacity-50">
                         {safeBusy ? tr("جاري الإرسال...") : tr("إرسال")}
                     </button>
                 </form>

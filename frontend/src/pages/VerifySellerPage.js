@@ -84,7 +84,7 @@ export default function VerifySellerPage() {
                     placeholder="+9665xxxxxxxx"
                     className="field text-left"
                 />
-                <button disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold disabled:opacity-50">
+                <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold disabled:opacity-50">
                     <Search className="w-4 h-4" />{busy ? t("loading") : t("تحقق الآن")}
                 </button>
             </form>

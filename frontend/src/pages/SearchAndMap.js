@@ -880,7 +880,7 @@ export function MapPage() {
                         <option value={0}>{tr("كل المسافات")}</option>
                         {[5, 10, 25, 50, 100].map((km) => <option key={km} value={km}>{km} {tr("كم")}</option>)}
                     </select>
-                    <button data-testid="map-locate-btn" onClick={locate} className="min-h-11 bg-[var(--primary)] text-[var(--on-primary)] rounded-full px-4 font-bold text-[13px] flex items-center gap-1.5 font-arabic">
+                    <button type="button" data-testid="map-locate-btn" onClick={locate} className="min-h-11 bg-[var(--primary)] text-[var(--on-primary)] rounded-full px-4 font-bold text-[13px] flex items-center gap-1.5 font-arabic">
                         {tr("موقعي الحالي")}
                     </button>
                 </div>
