@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import { tr } from "./I18nContext";
 import { arabicErrorKey } from "./accountJourney";
-import { shouldAttachBrowseCountry } from "./browseCountry";
+import { applyBrowseCountry } from "./browseCountry";
 
 function validBackendUrl(raw) {
     try {
@@ -281,12 +281,6 @@ function setParam(config, key, value) {
         if (config.params[key] === undefined) config.params[key] = value;
     } catch (_) { /* noop */ }
 }
-function hasParam(config, key) {
-    try {
-        if (config.params && typeof config.params.has === "function") return config.params.has(key);
-        return !!(config.params && typeof config.params === "object" && config.params[key] !== undefined);
-    } catch (_) { return false; }
-}
 api.interceptors.request.use(async (config) => {
     try {
         if (!config || typeof config !== "object") return config;
@@ -300,13 +294,11 @@ api.interceptors.request.use(async (config) => {
         const ccRaw = await AsyncStorage.getItem("hp_country");
         const cc = typeof ccRaw === "string" && /^(SA|AE|KW|QA|BH|OM|EG)$/i.test(ccRaw.trim())
             ? ccRaw.trim().toUpperCase() : null;
-        // Browsing country scopes PUBLIC browse only: account
-        // surfaces use the account country server-side and refuse a
-        // differing client country (409 chat / 400 notifications).
-        if (cc && shouldAttachBrowseCountry(config.url, config.method)
-            && !hasParam(config, "country_code") && !hasParam(config, "country")) {
-            setParam(config, "country_code", cc);
-        }
+        // Browsing country rides PUBLIC browse surfaces only; account
+        // surfaces are scoped by the account country server-side and
+        // refuse a differing browsing country (409/400). See
+        // browseCountry.js (one mechanism, web + mobile identical).
+        applyBrowseCountry(config, cc);
         const langRaw = await AsyncStorage.getItem(LANGUAGE_KEY);
         const language = (typeof langRaw === "string" ? langRaw : "ar")
             .trim().toLowerCase().split(/[-_]/)[0];

@@ -191,7 +191,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: palette.primaryTintBg,
     backgroundColor: palette.warningBg,
   },
-  title: { fontSize: 14, fontWeight: "800", color: palette.warning, textAlign: "right" },
+  title: { fontSize: 14, fontWeight: "700", color: palette.warning, textAlign: "right" },
   body: { fontSize: 12, color: palette.textMuted, marginTop: 2, textAlign: "right" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   chip: {
@@ -206,8 +206,8 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     backgroundColor: palette.danger, borderRadius: 999,
     paddingHorizontal: 12, paddingVertical: 6,
   },
-  reportText: { color: palette.onMedia, fontSize: 12, fontWeight: "800" },
-  link: { color: palette.warning, fontSize: 12, fontWeight: "800", textDecorationLine: "underline" },
+  reportText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
+  link: { color: palette.warning, fontSize: 12, fontWeight: "700", textDecorationLine: "underline" },
 });
 
 // Task B: hard-block verdict + appeal-safe notice (mobile mirror).

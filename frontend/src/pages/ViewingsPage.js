@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { CalendarClock, MapPin } from "lucide-react";
+import { Icon } from "../components/ui";
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -223,7 +223,7 @@ export default function ViewingsPage() {
         <main className="max-w-3xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
             data-testid="viewings-page">
             <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] flex items-center gap-2">
-                <CalendarClock className="w-6 h-6 text-[var(--primary-text)]" />
+                <Icon name="calendarClock" className="w-6 h-6 text-[var(--primary-text)]" />
                 {tr("مواعيد المعاينة")}
             </h1>
             <p className="mt-1 text-sm font-arabic-body text-[var(--text-muted)]">
@@ -290,7 +290,7 @@ export default function ViewingsPage() {
                             className={`bg-[var(--surface)] border rounded-3xl p-4 space-y-2 ${String(v.id) === String(focusId) ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/30" : "border-[var(--border)]"}`}>
                             <div className="flex flex-wrap items-center gap-2">
                                 <Link to={v.listing_id != null ? `/listing/${encodeURIComponent(v.listing_id)}` : "/"}
-                                    className="font-arabic font-black text-sm text-[var(--text)] hover:text-[var(--primary-text)]">
+                                    className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary-text)]">
                                     {v.listing_title || tr("إعلان")}
                                 </Link>
                                 <span className="text-[11px] font-arabic font-bold px-2 py-0.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text-muted)]">
@@ -303,11 +303,11 @@ export default function ViewingsPage() {
                             </div>
                             <p className="text-sm font-arabic-body text-[var(--text)] flex flex-wrap items-center gap-x-3 gap-y-1">
                                 <span className="inline-flex items-center gap-1">
-                                    <CalendarClock className="w-4 h-4 text-[var(--primary-text)]" />
+                                    <Icon name="calendarClock" className="w-4 h-4 text-[var(--primary-text)]" />
                                     {at ? at.toLocaleString() : ""}
                                 </span>
                                 <span className="inline-flex items-center gap-1">
-                                    <MapPin className="w-4 h-4 text-[var(--primary-text)]" />
+                                    <Icon name="pin" className="w-4 h-4 text-[var(--primary-text)]" />
                                     {v.place_name}
                                 </span>
                             </p>

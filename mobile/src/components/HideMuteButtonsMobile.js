@@ -258,5 +258,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     backgroundColor: palette.surfaceElevated,
   },
   chipActive: { backgroundColor: palette.warningBg },
-  chipText: { fontSize: 12, fontWeight: "800", color: palette.text },
+  chipText: { fontSize: 12, fontWeight: "700", color: palette.text },
 });

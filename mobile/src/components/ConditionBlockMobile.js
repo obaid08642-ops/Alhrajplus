@@ -312,7 +312,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4,
     },
     chipSmall: { paddingHorizontal: 6, paddingVertical: 1 },
-    chipText: { fontSize: 12, fontWeight: "900" },
+    chipText: { fontSize: 12, fontWeight: "700" },
     chipTextSmall: { fontSize: 11 },
     badgeChip: { backgroundColor: palette.primaryTintBg, borderColor: palette.primaryTintBg },
     badgeChipText: { color: palette.primaryHover, fontWeight: "800" },
@@ -327,7 +327,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     },
     dot: { width: 8, height: 8, borderRadius: 999 },
     cellLabel: { fontSize: 11, color: palette.textMuted, flexShrink: 1 },
-    cellValue: { fontSize: 13, fontWeight: "800", color: palette.text, marginStart: "auto", textAlign: "right" },
+    cellValue: { fontSize: 13, fontWeight: "700", color: palette.text, marginStart: "auto", textAlign: "right" },
     disclaimerRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 10 },
     disclaimer: { flex: 1, fontSize: 11, color: palette.textMuted, lineHeight: 16 },
 });

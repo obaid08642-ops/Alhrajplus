@@ -80,7 +80,7 @@ const s = StyleSheet.create({
     title: { fontSize: 18, fontWeight: "900", color: colorOf("text", "black"), textAlign: "center", marginBottom: 12 },
     body: { fontSize: 12, color: colorOf("textMuted", "dimgray"), textAlign: "center", marginBottom: 24 },
     btn: { backgroundColor: colorOf("primary", "darkorange"), paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, minHeight: 44, justifyContent: "center" },
-    btnText: { color: colorOf("primaryFg", "black"), fontWeight: "900", fontSize: 14 },
+    btnText: { color: colorOf("primaryFg", "black"), fontWeight: "700", fontSize: 14 },
 });
 
 export default class ErrorBoundary extends Component {

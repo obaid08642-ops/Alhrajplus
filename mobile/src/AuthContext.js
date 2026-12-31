@@ -9,6 +9,7 @@ import { consumeOAuthPending } from "./oauthPending";
 import { classifySession, isAuthRejection } from "./accountJourney";
 import { disableBiometric } from "./biometric";
 import { purgePrivateDataOnLogout } from "./syncWiring";
+import { resetCompareLocal } from "./compareStore";
 
 // Last verified profile, cached so an offline cold start with a
 // stored credential shows the account (unverified) instead of
@@ -350,6 +351,7 @@ export function AuthProvider(props) {
         await bestEffort(() => cacheUser(null));
         // S21 shared device: no outbox/chat/draft/media residue.
         await bestEffort(() => purgePrivateDataOnLogout());
+        await bestEffort(() => resetCompareLocal());
         safeSet(setUser, false);
         safeSet(setSessionState, "guest");
         safeSet(setMfaChallenge, null);

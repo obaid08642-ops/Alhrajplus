@@ -1,6 +1,6 @@
 import "react-native-gesture-handler";
 import { OWN_HOSTS, DEEP_LINK_PREFIXES } from "./src/siteConfig";
-import { parseDeepLink, stripCountryPrefix } from "./src/deepLink";
+import { parseDeepLink, stripCountryPrefix, isPublicLinkSection, isPublicLinkScreen } from "./src/deepLink";
 import { installLatinDigitsPolicy } from "./src/latinDigits";
 
 installLatinDigitsPolicy();
@@ -159,12 +159,13 @@ function TabsNavigator() {
     );
 }
 
-// S21: global sync coordinator follows account + browsing country.
+// S21: global sync coordinator follows the account (account country).
 function SyncBridge() {
     const { user } = useAuth();
-    const { country } = useCountry();
     const userId = user && typeof user === "object" ? user.id : null;
-    const cc = country || (user && user.country_code) || null;
+    // Account country, never browsing: queued work belongs to the
+    // account and must not strand when browsing switches market.
+    const cc = (user && user.country_code) || null;
     useEffect(() => {
         if (userId && cc) startSyncCoordinator({ userId, countryCode: cc });
         else stopSyncCoordinator();
@@ -182,6 +183,7 @@ function PushPrimingBridge() {
 function Navigation() {
     const { palette } = useThemeMode();
     const { user, loading, sessionState, refresh } = useAuth();
+    const { setCountry: setBrowseCountry } = useCountry();
     const { t } = useI18n();
     // Container-level ref — works OUTSIDE any navigator (unlike useNavigation).
     // Passed down to the global floating FAB so it can navigate without hooks.
@@ -247,12 +249,22 @@ function Navigation() {
         getStateFromPath: (path, options) => {
             const parsed = parseDeepLink(`https://${OWN_HOSTS[0]}/${String(path).replace(/^\/+/, "")}`, OWN_HOSTS);
             if (parsed.ok) {
+                // The link's country is authoritative for public
+                // surfaces: switch browsing (visit-only "link"
+                // source) or the screen fetches under the stored
+                // market. Account screens never move browsing.
+                if (parsed.country && isPublicLinkScreen(parsed.screen)) {
+                    try { setBrowseCountry(parsed.country, { source: "link" }); } catch (_) {}
+                }
                 return { routes: [{ name: parsed.screen, params: parsed.params }] };
             }
             if (parsed.reason === "country_conflict" || parsed.reason === "country_unsupported") {
                 return undefined;
             }
             const { path: stripped, country } = stripCountryPrefix(path);
+            if (country && isPublicLinkSection(String(stripped).split(/[/?#]/)[0])) {
+                try { setBrowseCountry(country, { source: "link" }); } catch (_) {}
+            }
             const state = defaultGetStateFromPath(stripped, options);
             if (state && country) {
                 let route = state.routes?.[state.routes.length - 1];

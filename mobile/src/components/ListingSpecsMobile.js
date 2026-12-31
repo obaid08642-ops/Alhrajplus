@@ -279,12 +279,12 @@ export default function ListingSpecsMobile(props) { const { palette } = useTheme
 
 const makeStyles_s = (palette) => StyleSheet.create({
   title: { fontSize: 16, fontWeight: "900", color: palette.text, marginTop: 18, marginBottom: 8 },
-  groupTitle: { fontSize: 13, fontWeight: "800", color: palette.textMuted, marginTop: 10, marginBottom: 6 },
+  groupTitle: { fontSize: 13, fontWeight: "700", color: palette.textMuted, marginTop: 10, marginBottom: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   cell: {
     width: "48.5%", backgroundColor: palette.surfaceCard, borderRadius: 14,
     paddingHorizontal: 12, paddingVertical: 10,
   },
   label: { fontSize: 11, color: palette.textMuted, marginBottom: 2 },
-  value: { fontSize: 13, fontWeight: "800", color: palette.text },
+  value: { fontSize: 13, fontWeight: "700", color: palette.text },
 });

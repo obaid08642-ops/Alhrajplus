@@ -302,9 +302,9 @@ const makeStyles_s = (palette) => StyleSheet.create({
     },
     cellEmphasis: { backgroundColor: palette.primaryTintBg, borderColor: palette.primaryTintBg },
     cellLabel: { fontSize: 11, color: palette.textMuted, marginBottom: 2 },
-    cellValue: { fontSize: 14, fontWeight: "900", color: palette.text },
+    cellValue: { fontSize: 14, fontWeight: "700", color: palette.text },
     cellValueEmphasis: { fontSize: 17, color: palette.primaryHover },
-    cellUnit: { fontSize: 11, fontWeight: "800", color: palette.textMuted },
+    cellUnit: { fontSize: 11, fontWeight: "700", color: palette.textMuted },
     flagBox: {
         marginTop: 10, borderRadius: 14, borderWidth: 1,
         borderColor: palette.warningBg, backgroundColor: palette.warningBg,
@@ -314,7 +314,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     flagText: { flex: 1, fontSize: 12, color: palette.text, lineHeight: 17 },
     disclaimer: { marginTop: 10, fontSize: 11, color: palette.textMuted, lineHeight: 16 },
     lineRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-    lineText: { flex: 1, fontSize: 11, fontWeight: "800", color: palette.primaryHover },
+    lineText: { flex: 1, fontSize: 11, fontWeight: "700", color: palette.primaryHover },
     flagCompactRow: { flexDirection: "row", alignItems: "flex-start", gap: 4, marginTop: 2 },
-    flagCompactText: { flex: 1, fontSize: 11, fontWeight: "800", color: palette.warning, lineHeight: 12 },
+    flagCompactText: { flex: 1, fontSize: 11, fontWeight: "700", color: palette.warning, lineHeight: 12 },
 });

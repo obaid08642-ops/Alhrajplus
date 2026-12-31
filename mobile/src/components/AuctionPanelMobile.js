@@ -681,17 +681,17 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   current: { fontSize: 26, fontWeight: "900", color: field(safeColors, "accent") },
   currency: { fontSize: 11, fontWeight: "700" },
   countRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  countText: { fontSize: 12, fontWeight: "800", color: field(safeColors, "text") },
+  countText: { fontSize: 12, fontWeight: "700", color: field(safeColors, "text") },
   reserveRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
-  reserveText: { fontSize: 12, fontWeight: "800" },
+  reserveText: { fontSize: 12, fontWeight: "700" },
   endedBox: {
     backgroundColor: palette.primaryTintBg,
     borderRadius: 14,
     padding: 12,
     alignItems: "center",
   },
-  endedText: { fontSize: 14, fontWeight: "900", color: field(safeColors, "text"), textAlign: "center" },
-  label: { fontSize: 12, fontWeight: "800", color: field(safeColors, "text"), marginBottom: 6 },
+  endedText: { fontSize: 14, fontWeight: "700", color: field(safeColors, "text"), textAlign: "center" },
+  label: { fontSize: 12, fontWeight: "700", color: field(safeColors, "text"), marginBottom: 6 },
   bidRow: { flexDirection: "row", gap: 8 },
   bidInput: {
     flex: 1,
@@ -723,7 +723,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     justifyContent: "center",
     gap: 6,
   },
-  bidBtnText: { color: palette.onMedia, fontSize: 13, fontWeight: "900" },
+  bidBtnText: { color: palette.onMedia, fontSize: 13, fontWeight: "700" },
   secondaryBtn: {
     borderWidth: 1,
     borderColor: field(safeColors, "border"),
@@ -733,8 +733,8 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  secondaryBtnText: { color: field(safeColors, "text"), fontSize: 13, fontWeight: "900" },
-  notice: { fontSize: 12, fontWeight: "800", color: palette.success, marginTop: 8 },
+  secondaryBtnText: { color: field(safeColors, "text"), fontSize: 13, fontWeight: "700" },
+  notice: { fontSize: 12, fontWeight: "700", color: palette.success, marginTop: 8 },
   bidHistoryRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -747,5 +747,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   bidHistoryTop: { borderWidth: 1, borderColor: field(safeColors, "primary") },
   bidName: { fontSize: 12, color: field(safeColors, "text"), fontWeight: "600" },
-  bidAmount: { fontSize: 13, fontWeight: "900", color: field(safeColors, "text") },
+  bidAmount: { fontSize: 13, fontWeight: "700", color: field(safeColors, "text") },
 });

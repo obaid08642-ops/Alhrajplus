@@ -39,7 +39,7 @@ export function GiveawayBadgeMobile({ listing }) {
             borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2,
             marginBottom: 3, minHeight: 22, justifyContent: "center",
         }}>
-            <Text style={{ color: colors.onSuccess, fontSize: 11, fontWeight: "900" }}>
+            <Text style={{ color: colors.onSuccess, fontSize: 11, fontWeight: "700" }}>
                 {t(GIVEAWAY_KIND_LABELS[block.kind])}
                 {block.claimed ? ` · ${t("تم الاستلام")}` : ""}
                 {block.pickupOnly && !block.claimed ? ` · ${t("استلام شخصي")}` : ""}
