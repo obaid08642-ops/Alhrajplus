@@ -62,6 +62,9 @@ import {
   statusAfterEdit,
   suggestFtsQuery,
   schemaFieldsOf,
+  canonicalizeAttrsAgainstSchema,
+  customFieldMatchValues,
+  equivalentFieldKeys,
   validateAttrsAgainstSchema,
   validateListingInput,
   type ListingDbRow,
@@ -200,6 +203,21 @@ export const LISTING_COLUMNS =
   'l.boosted_until, l.boost_kind, l.boost_strength, ' +
   '(u.phone_e164 IS NOT NULL) AS seller_has_phone, u.status AS seller_status, u.deleted_at AS seller_deleted_at';
 const RANK_EXPR = 'bm25(listings_fts, 0, 0, 10.0, 1.0, 3.0)';
+// Condition bucket shared by the search condition filter and its
+// facet: the listings.condition column when present, else derived
+// from the taxonomy attrs.condition posting value (legacy rows
+// posted before the column derivation existed). Mirrors
+// deriveListingCondition in listings.mjs.
+const CONDITION_BUCKET_EXPR =
+  "CASE WHEN l.condition IN ('new', 'used', 'refurbished') " +
+  'THEN l.condition ' +
+  "WHEN LOWER(CAST(json_extract(l.attrs_json, '$.condition') AS TEXT)) " +
+  "IN ('new', 'new_sealed', 'new_with_tags', " +
+  "'\u062c\u062f\u064a\u062f', '\u062c\u062f\u064a\u062f\u0629') THEN 'new' " +
+  "WHEN LOWER(CAST(json_extract(l.attrs_json, '$.condition') AS TEXT)) " +
+  "= 'refurbished' THEN 'refurbished' " +
+  "WHEN json_extract(l.attrs_json, '$.condition') IS NOT NULL " +
+  "THEN 'used' END";
 const PUBLIC_PREDICATE =
   "l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
   "AND (l.expires_at IS NULL OR l.expires_at > ?) " +
@@ -944,11 +962,18 @@ async function browseListings(
       }
       const entry = byKey.get(m[1]!) ?? { key: m[1]! };
       if (m[2]) {
-        const n = Number(rawValue);
-        if (!Number.isFinite(n)) {
-          return errorJson(400, 'filter_invalid', 'filter_invalid');
+        // Numeric bounds compare numerically; ISO date bounds
+        // (event_date, delivery_date...) compare as text. A date
+        // bound used to 400 the whole browse request.
+        if (/^\d{4}-\d{2}-\d{2}$/.test(rawValue.trim())) {
+          entry[m[2] as 'min' | 'max'] = rawValue.trim() as unknown as number;
+        } else {
+          const n = Number(rawValue);
+          if (!Number.isFinite(n)) {
+            return errorJson(400, 'filter_invalid', 'filter_invalid');
+          }
+          entry[m[2] as 'min' | 'max'] = n;
         }
-        entry[m[2] as 'min' | 'max'] = n;
       } else {
         const values = rawValue.split(',').map((v) => v.trim())
           .filter((v) => v !== '' && v.length <= 100).slice(0, 20);
@@ -1328,7 +1353,8 @@ async function browseListings(
   if (minPrice !== null) addFilter('price', ' AND l.price_minor >= ?', minPrice);
   if (maxPrice !== null) addFilter('price', ' AND l.price_minor <= ?', maxPrice);
   if (conditionFilter !== null && conditionFilter !== 'invalid') {
-    addFilter('condition', ' AND l.condition = ?', conditionFilter);
+    addFilter('condition',
+      ` AND (${CONDITION_BUCKET_EXPR}) = ?`, conditionFilter);
   }
   // Legacy client filters (see parsing above); category tree filter
   // is applied with the canonical filters above.
@@ -1440,17 +1466,88 @@ async function browseListings(
       country, country, now);
   }
   for (const f of cfFilters) {
-    const expr = `json_extract(l.attrs_json, '$.${f.key}')`;
+    // Taxonomy single-source matching (union of both slices): the
+    // filter sends the stable value_key posting stored; stored
+    // listings may still carry a legacy Arabic label, a case
+    // variant ('Other'/'128GB'), a boolean (stored JSON true ->
+    // CAST '1'; absent counts as false, e.g. negotiable is only
+    // stored when true), a multi array (features/amenities:
+    // membership, never whole-JSON equality), or the legacy field
+    // name (make/car_brand for brand). Expand each wanted value to
+    // every stored form meaning the same choice -- the same
+    // customFieldMatchValues law saved-search matching uses -- and
+    // match scalar or array membership, case-insensitively.
+    // Expansion and key count are capped so a filter flood cannot
+    // exceed D1's bound-parameter budget.
+    const keys = equivalentFieldKeys(f.key)
+      .filter((k) => /^[a-z0-9_]{1,64}$/.test(k)).slice(0, 6);
     if (f.values) {
-      addFilter('other',
-        ` AND CAST(${expr} AS TEXT) IN (${f.values.map(() => '?').join(',')})`,
-        ...f.values);
+      const expanded = new Set<string>();
+      let wantsFalse = false;
+      for (const v of f.values) {
+        for (const m of customFieldMatchValues(f.key, v)) {
+          expanded.add(String(m).toLowerCase());
+        }
+        const lower = v.trim().toLowerCase();
+        if (lower === 'true' || lower === '1') {
+          expanded.add('true'); expanded.add('1');
+        }
+        if (lower === 'false' || lower === '0') {
+          expanded.add('false'); expanded.add('0');
+          wantsFalse = true;
+        }
+        if (['other', '\u0623\u062e\u0631\u0649', '\u0622\u062e\u0631']
+            .includes(lower)) {
+          expanded.add('other');
+          expanded.add('\u0623\u062e\u0631\u0649');
+          expanded.add('\u0622\u062e\u0631');
+        }
+      }
+      let matchValues = [...expanded].slice(0, 60);
+      // Bound total binds (D1 100-parameter ceiling shared with the
+      // rest of browse): a flood shape keeps the exact wanted
+      // values only instead of failing the whole query.
+      if (matchValues.length * keys.length * 2 > 90) {
+        matchValues = f.values.map((v) => v.trim().toLowerCase());
+      }
+      const marks = matchValues.map(() => '?').join(',');
+      const parts: string[] = [];
+      const binds: string[] = [];
+      for (const k of keys) {
+        const expr = `json_extract(l.attrs_json, '$.${k}')`;
+        parts.push(
+          `(LOWER(CAST(${expr} AS TEXT)) IN (${marks}) OR EXISTS ` +
+          `(SELECT 1 FROM json_each(CASE WHEN ` +
+          `json_type(l.attrs_json, '$.${k}') = 'array' ` +
+          `THEN ${expr} ELSE '[]' END) je ` +
+          `WHERE LOWER(CAST(je.value AS TEXT)) IN (${marks}))` +
+          (wantsFalse ? ` OR ${expr} IS NULL` : '') + ')');
+        binds.push(...matchValues, ...matchValues);
+      }
+      addFilter('other', ` AND (${parts.join(' OR ')})`, ...binds);
     }
-    if (f.min !== undefined) {
-      addFilter('other', ` AND CAST(${expr} AS REAL) >= ?`, f.min);
-    }
-    if (f.max !== undefined) {
-      addFilter('other', ` AND CAST(${expr} AS REAL) <= ?`, f.max);
+    if (f.min !== undefined || f.max !== undefined) {
+      // Numeric bounds compare numerically; ISO date bounds
+      // (event_date, delivery_date...) arrive as text and compare
+      // as text. Min and max must hold on the SAME stored key
+      // (canonical or one legacy alias), never split across keys.
+      const parts: string[] = [];
+      const binds: Array<number | string> = [];
+      for (const k of keys) {
+        const conds: string[] = [];
+        for (const bound of ['min', 'max'] as const) {
+          const v = f[bound] as number | string | undefined;
+          if (v === undefined) continue;
+          const op = bound === 'min' ? '>=' : '<=';
+          const cast = typeof v === 'string' ? 'TEXT' : 'REAL';
+          conds.push(
+            `CAST(json_extract(l.attrs_json, '$.${k}') AS ${cast})` +
+            ` ${op} ?`);
+          binds.push(v);
+        }
+        parts.push(`(${conds.join(' AND ')})`);
+      }
+      addFilter('other', ` AND (${parts.join(' OR ')})`, ...binds);
     }
   }
   if (cursor !== null) {
@@ -1766,9 +1863,10 @@ async function browseListings(
           'location',
           ' GROUP BY l.city_id ORDER BY n DESC, loc.slug ASC LIMIT 24'),
         facetQuery(
-          'l.condition AS value, COUNT(*) AS n', '', 'condition',
-          " AND l.condition IN ('new', 'used', 'refurbished')" +
-          ' GROUP BY l.condition ORDER BY n DESC LIMIT 3'),
+          `(${CONDITION_BUCKET_EXPR}) AS value, COUNT(*) AS n`,
+          '', 'condition',
+          ` AND (${CONDITION_BUCKET_EXPR}) IS NOT NULL` +
+          ` GROUP BY (${CONDITION_BUCKET_EXPR}) ORDER BY n DESC LIMIT 3`),
         facetQuery(
           'COUNT(*) AS total, ' +
           'SUM(CASE WHEN l.price_minor > 0 THEN 1 ELSE 0 END) AS priced, ' +
@@ -4108,6 +4206,103 @@ export async function runPublishPipeline(
   return { status, autoApproved };
 }
 
+/** taxonomy_options alias map for canonicalization:
+ *  fieldKey -> { lowercased value_key/label_ar/label_en -> value_key }
+ *  for the values actually supplied, read country-fenced from the
+ *  same tables the posting pickers and search filters serve.
+ *  Set-key mapping mirrors the picker contract: catalog cars/phones
+ *  fields read `<catalog>.<field>`, other catalogs read the catalog
+ *  set itself (electronics_brands...), everything else reads
+ *  `<rootCategory>.<field>`. Empty on pre-0080/failure. */
+async function loadTaxonomyAliases(
+  db: D1Database, country: string, rootSlug: string,
+  fields: Array<Record<string, unknown>>,
+  attrs: Record<string, unknown>,
+): Promise<Record<string, Record<string, string>>> {
+  const out: Record<string, Record<string, string>> = {};
+  try {
+    const setToFields = new Map<string, Set<string>>();
+    const wanted = new Set<string>();
+    for (const field of fields) {
+      const key = typeof field.key === 'string' ? field.key : '';
+      if (!key || key.length > 128 || !(key in attrs)) continue;
+      const raw = attrs[key];
+      const scalars = Array.isArray(raw) ? raw.slice(0, 50) : [raw];
+      let any = false;
+      for (const v of scalars) {
+        if ((typeof v === 'string' || typeof v === 'number') &&
+            String(v).trim() && String(v).length <= 200) {
+          wanted.add(String(v).trim().toLowerCase());
+          any = true;
+        }
+      }
+      if (!any) continue;
+      const catalog = typeof field.catalog === 'string'
+        ? field.catalog : '';
+      const sets = catalog === 'cars' || catalog === 'phones'
+        ? [`${catalog}.${key}`]
+        : catalog ? [catalog]
+        : rootSlug ? [`${rootSlug}.${key}`] : [];
+      if (rootSlug) sets.push(`${rootSlug}.${key}`);
+      for (const setKey of sets) {
+        if (!/^[A-Za-z0-9._-]{1,80}$/.test(setKey)) continue;
+        if (!setToFields.has(setKey)) setToFields.set(setKey, new Set());
+        setToFields.get(setKey)!.add(key);
+      }
+    }
+    const setKeys = [...setToFields.keys()].slice(0, 40);
+    const values = [...wanted].slice(0, 64);
+    if (!setKeys.length || !values.length) return out;
+    const setMarks = setKeys.map(() => '?').join(', ');
+    const valMarks = values.map(() => '?').join(', ');
+    const { results } = await db.prepare(
+      'SELECT country_code, set_key, subcategory_key, parent_value, ' +
+      'value_key, label_ar, label_en, is_active FROM taxonomy_options ' +
+      `WHERE country_code IN (?, '*') AND set_key IN (${setMarks}) ` +
+      `AND (lower(value_key) IN (${valMarks}) ` +
+      `OR lower(label_ar) IN (${valMarks}) ` +
+      `OR lower(label_en) IN (${valMarks})) LIMIT 1000`,
+    ).bind(country, ...setKeys, ...values, ...values, ...values)
+      .all<Record<string, unknown>>();
+    // Country row beats universal; an inactive country row excludes
+    // the value for this country only (never canonicalize into it).
+    const winners = new Map<string, Record<string, unknown>>();
+    for (const row of Array.isArray(results) ? results : []) {
+      if (!isPlainObj(row)) continue;
+      const scope = [row.set_key, row.subcategory_key ?? '',
+        row.parent_value ?? '', row.value_key].join('|');
+      const prev = winners.get(scope);
+      if (!prev || (prev.country_code === '*' &&
+          row.country_code === country)) {
+        winners.set(scope, row);
+      }
+    }
+    for (const row of winners.values()) {
+      if (row.is_active === 0 || row.is_active === false) continue;
+      const setKey = typeof row.set_key === 'string' ? row.set_key : '';
+      const valueKey = typeof row.value_key === 'string'
+        ? row.value_key : '';
+      if (!valueKey || valueKey.length > 200) continue;
+      // One stored form for the manual row everywhere: 'other'
+      // (some catalog variant rows still carry 'Other').
+      const canonical = valueKey.toLowerCase() === 'other'
+        ? 'other' : valueKey;
+      for (const fieldKey of setToFields.get(setKey) ?? []) {
+        if (!out[fieldKey]) out[fieldKey] = {};
+        for (const alias of [row.value_key, row.label_ar, row.label_en]) {
+          if (typeof alias === 'string' && alias.trim()) {
+            const norm = alias.trim().toLowerCase();
+            if (!(norm in out[fieldKey])) out[fieldKey][norm] = canonical;
+          }
+        }
+      }
+    }
+  } catch {
+    return {};
+  }
+  return out;
+}
+
 /** Server-side category attrs contract (S17): merge parent +
  *  subcategory schema fields and validate the listing attrs.
  *  Returns an error Response (422 with field names) or null.
@@ -4130,18 +4325,35 @@ export async function validateCategoryAttrs(
   }
   let fields = schemaFieldsOf(cat.attrs_schema_json);
   let subcategory: string | null = null;
+  let rootSlug = typeof cat.slug === 'string' ? cat.slug : '';
   if (cat.parent_id) {
     subcategory = typeof cat.slug === 'string' ? cat.slug : null;
     const parent = await db.prepare(
-      'SELECT attrs_schema_json FROM categories ' +
+      'SELECT slug, attrs_schema_json FROM categories ' +
       'WHERE id = ? AND country_code = ? AND is_active = 1',
     ).bind(cat.parent_id, country)
-      .first<{ attrs_schema_json: string | null }>();
+      .first<{ slug: string; attrs_schema_json: string | null }>();
     if (parent) {
+      if (typeof parent.slug === 'string' && parent.slug) {
+        rootSlug = parent.slug;
+      }
       fields = [...schemaFieldsOf(parent.attrs_schema_json), ...fields];
     }
   }
   if (fields.length === 0) return null;
+  // Taxonomy single-source law: canonicalize stored values to the
+  // taxonomy_options value_key vocabulary the posting pickers and
+  // the search filters both read, BEFORE validation/storage, on
+  // every write path that funnels through here (create, edit,
+  // draft publish). The DB lookup is targeted at the supplied
+  // values only and country-fenced (universal '*' rows + this
+  // country's overrides; a country is_active=0 exclusion wins and
+  // never canonicalizes into the excluded value). Pre-0080 or any
+  // DB failure degrades to schema + legacy-alias canonicalization.
+  const dbAliases = await loadTaxonomyAliases(
+    db, country, rootSlug, fields, attrs);
+  Object.assign(attrs, canonicalizeAttrsAgainstSchema(
+    fields, attrs, subcategory, dbAliases));
   const verdict = validateAttrsAgainstSchema(fields, attrs, subcategory);
   if (verdict.ok) return null;
   return errorJson(422, 'attrs_invalid', 'attrs_invalid',

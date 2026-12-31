@@ -164,6 +164,33 @@ test('cf scalar, list and range filters over attrs_json', async () => {
   assert.deepEqual(ids(r.json), ['l-2020']);
 });
 
+test('cf matches stored multi arrays, booleans and manual other', async () => {
+  const db = makeDb();
+  seed(db, 'l-multi', { attrs: {
+    brand: 'Toyota', model: 'Camry', year: 2021,
+    features: ['sunroof', 'leather'], finance_available: true } });
+  seed(db, 'l-other', { attrs: {
+    brand: 'other', brand_other: 'Tecno', finance_available: false } });
+  seed(db, 'l-legacy', { attrs: { brand: 'Other' } });
+  let r = await browse(db,
+    '/api/listings?country=EG&cf[brand]=Toyota&cf[model]=Camry&cf[year][min]=2021&cf[year][max]=2021');
+  assert.deepEqual(ids(r.json), ['l-multi']);
+  r = await browse(db, '/api/listings?country=EG&cf[features]=leather');
+  assert.deepEqual(ids(r.json), ['l-multi'], 'multi element matches');
+  r = await browse(db, '/api/listings?country=EG&cf[finance_available]=true');
+  assert.deepEqual(ids(r.json), ['l-multi'], 'boolean true matches stored 1');
+  r = await browse(db, '/api/listings?country=EG&cf[finance_available]=false');
+  // Union law (cf-spec-filters-20270101): absent counts as false --
+  // optional booleans are only stored when answered, legacy rows
+  // may lack the key entirely; 'no' must not hide them. l-legacy
+  // has no finance_available key, so it matches alongside stored 0.
+  assert.deepEqual(ids(r.json).sort(), ['l-legacy', 'l-other'],
+    'boolean false matches stored 0 and absent');
+  r = await browse(db, '/api/listings?country=EG&cf[brand]=other');
+  assert.deepEqual(ids(r.json).sort(), ['l-legacy', 'l-other'],
+    'manual other matches both stored spellings');
+});
+
 test('invalid filter values are 400, never silently unfiltered', async () => {
   const db = makeDb();
   seed(db, 'l-1');

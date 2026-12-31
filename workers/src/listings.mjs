@@ -232,6 +232,27 @@ export function filterSignature(parts) {
 // ---------------------------------------------------------------------------
 const PRICE_TYPES = ['fixed', 'negotiable', 'free', 'on_request', 'auction'];
 const CONDITIONS = ['new', 'used', 'refurbished'];
+// Taxonomy condition keys (attrs.condition, the posting picker) ->
+// listings.condition column vocabulary (search condition filter +
+// facets). Posting clients send only attrs.condition, so without
+// this derivation the column stayed NULL and the condition
+// filter/facet never matched a posted listing.
+const CONDITION_BUCKETS = {
+  new: 'new', new_sealed: 'new', new_with_tags: 'new',
+  refurbished: 'refurbished',
+  used: 'used', like_new: 'used', excellent: 'used',
+  very_good: 'used', good: 'used', damaged: 'used',
+  needs_repair: 'used', antique: 'used', for_parts: 'used',
+};
+export function deriveListingCondition(attrsCondition) {
+  if (typeof attrsCondition !== 'string') return null;
+  const text = attrsCondition.trim();
+  if (!text) return null;
+  const legacy = legacyValueAliasTarget('condition', text);
+  const key = (typeof legacy === 'string' ? legacy : text)
+    .trim().toLowerCase();
+  return CONDITION_BUCKETS[key] ?? null;
+}
 
 function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -318,6 +339,14 @@ export function validateListingInput(rawBody, opts) {
     if (attrsJson === null || attrsJson.length > 8192) {
       errors.push('attrs_invalid');
     } else value.attrs = JSON.parse(attrsJson);
+  }
+  // Posting pickers write attrs.condition; the search condition
+  // filter/facets read the listings.condition column. Derive the
+  // column from the same taxonomy value when no explicit top-level
+  // condition was sent, so the two can never disagree.
+  if (!has('condition') && isPlainObject(value.attrs)) {
+    const derived = deriveListingCondition(value.attrs.condition);
+    if (derived) value.condition = derived;
   }
   for (const [field, min, max] of [['lat', -90, 90], ['lng', -180, 180]]) {
     if (has(field)) {
@@ -1687,7 +1716,7 @@ const LEGACY_FIELD_KEY_ALIASES = {
   mileage: 'kilometers',
   nationality_required: 'nationality_preference',
 };
-function equivalentFieldKeys(fieldKey) {
+export function equivalentFieldKeys(fieldKey) {
   const keys = new Set([fieldKey]);
   for (const [legacy, target] of
       Object.entries(LEGACY_FIELD_KEY_ALIASES)) {
@@ -2185,6 +2214,173 @@ export function validateAttrsAgainstSchema(fields, attrs, subcategory) {
     }
   }
   return { ok: errors.length === 0, errors };
+}
+
+// --- canonical stored values (taxonomy single-source law) -----------
+// Posting pickers, search filters and facets must speak ONE value
+// vocabulary: the taxonomy_options value_key (migration 0080) /
+// schema option key. Validation above historically ACCEPTED the key,
+// any localized label, or a legacy Arabic label and stored whichever
+// form arrived, while cf[...] browse filters matched the stored text
+// exactly -- so a listing saved as a label (or 'Other', or '128GB')
+// was invisible to the same choice picked in the filter ('other',
+// '128gb'). Canonicalization runs before validation/storage on every
+// write path: a known label/legacy/case variant becomes its stable
+// key; an unknown manual value is left untouched (it stays out of
+// the picker lists, which read taxonomy_options only, and remains
+// findable by its exact cf value). dbOptionAliases maps
+// fieldKey -> { lowercased alias -> value_key } built by the route
+// from taxonomy_options for the listing's country (universal rows +
+// that country's overrides); schema options and the legacy alias
+// table are the pre-0080 fallback vocabulary.
+const OTHER_ALIASES = new Set([
+  'other', '\u0623\u062e\u0631\u0649', '\u0622\u062e\u0631',
+]);
+function schemaOptionAliasMap(field) {
+  const map = new Map();
+  const add = (alias, key) => {
+    if ((typeof alias === 'string' || typeof alias === 'number') &&
+        typeof key === 'string' && key) {
+      const norm = String(alias).trim().toLowerCase();
+      if (norm && !map.has(norm)) map.set(norm, key);
+    }
+  };
+  const detail = Array.isArray(field.options_detail)
+    ? field.options_detail : [];
+  for (const opt of detail) {
+    if (!isPlainObject(opt)) continue;
+    const key = typeof opt.key === 'string' ? opt.key
+      : typeof opt.value === 'string' ? opt.value : null;
+    if (!key) continue;
+    for (const k of ['key', 'value', 'label', 'label_ar', 'label_en']) {
+      add(opt[k], key);
+    }
+    if (isPlainObject(opt.labels)) {
+      for (const v of Object.values(opt.labels)) add(v, key);
+    }
+  }
+  const plain = Array.isArray(field.options) ? field.options : [];
+  for (const opt of plain) {
+    if (typeof opt === 'string' || typeof opt === 'number') {
+      add(opt, String(opt));
+    } else if (isPlainObject(opt)) {
+      const key = typeof opt.key === 'string' ? opt.key
+        : typeof opt.value === 'string' ? opt.value : null;
+      if (!key) continue;
+      for (const k of ['key', 'value', 'label', 'label_ar', 'label_en']) {
+        add(opt[k], key);
+      }
+      if (isPlainObject(opt.labels)) {
+        for (const v of Object.values(opt.labels)) add(v, key);
+      }
+    }
+  }
+  return map;
+}
+function canonicalScalar(field, value, dbAliases) {
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return value;
+  }
+  const text = String(value).trim();
+  if (!text) return value;
+  const lower = text.toLowerCase();
+  // DB vocabulary first: it is the single source both pickers read.
+  if (dbAliases && Object.hasOwn(dbAliases, lower)) {
+    return dbAliases[lower];
+  }
+  const schemaMap = schemaOptionAliasMap(field);
+  if (schemaMap.has(lower)) return schemaMap.get(lower);
+  const legacy = legacyValueAliasTarget(field.key, text);
+  if (typeof legacy === 'string') {
+    // A legacy Arabic label of a DB value whose canonical key is a
+    // proper name (brand 'Toyota') resolves through the DB map when
+    // present; the legacy stable key is the fallback form.
+    if (dbAliases && Object.hasOwn(dbAliases, legacy.toLowerCase())) {
+      return dbAliases[legacy.toLowerCase()];
+    }
+    return legacy;
+  }
+  if (OTHER_ALIASES.has(lower)) return 'other';
+  return text;
+}
+/** Returns a shallow copy of attrs with taxonomy values in their
+ *  canonical stored form. Unknown/manual values pass through. */
+export function canonicalizeAttrsAgainstSchema(
+  fields, attrs, subcategory, dbOptionAliases = {},
+) {
+  const values = isPlainObject(attrs) ? attrs : {};
+  const out = { ...values };
+  const list = Array.isArray(fields) ? fields : [];
+  // One merged def per key: a catalog/select def beats a text def of
+  // the same key (cars model is catalog for cars_used, text for
+  // motorcycles; both store the same vocabulary).
+  const rank = (type) => (type === 'catalog' || type === 'select' ||
+      type === 'multi' || type === 'boolean' || type === 'number' ||
+      type === 'integer' ? 1 : 0);
+  const byKey = new Map();
+  for (const field of list) {
+    if (!isPlainObject(field) || typeof field.key !== 'string' ||
+        !field.key || field.key.length > 128) continue;
+    const type = String(field.type ?? field.field_type ?? '')
+      .trim().toLowerCase();
+    const prev = byKey.get(field.key);
+    if (!prev || rank(type) > rank(prev.type)) {
+      byKey.set(field.key, { field, type });
+    }
+  }
+  const aliasesOf = (key) => {
+    const raw = isPlainObject(dbOptionAliases)
+      ? dbOptionAliases[key] : null;
+    return isPlainObject(raw) ? raw : null;
+  };
+  for (const [key, { field, type }] of byKey) {
+    if (SYSTEM_ATTRS_KEYS.has(key)) continue;
+    if (!Object.hasOwn(out, key)) continue;
+    const value = out[key];
+    if (value === undefined || value === null || value === '') continue;
+    if (type === 'number' || type === 'integer' || type === 'range') {
+      if (typeof value === 'string' &&
+          /^-?\d+(\.\d+)?$/.test(value.trim())) {
+        out[key] = Number(value);
+      }
+    } else if (type === 'boolean' || type === 'checkbox' ||
+        type === 'toggle') {
+      if (typeof value === 'string') {
+        const t = value.trim().toLowerCase();
+        if (['true', '1', 'yes', '\u0646\u0639\u0645'].includes(t)) {
+          out[key] = true;
+        } else if (['false', '0', 'no', '\u0644\u0627'].includes(t)) {
+          out[key] = false;
+        }
+      } else if (value === 1 || value === 0) {
+        out[key] = value === 1;
+      }
+    } else if (type === 'multi' || type === 'multiselect' ||
+        type === 'checkboxes' || type === 'tags') {
+      const arr = Array.isArray(value) ? value : [value];
+      const mapped = arr.map(
+        (v) => canonicalScalar(field, v, aliasesOf(key)));
+      out[key] = [...new Set(mapped)];
+    } else if (type === 'select' || type === 'radio' ||
+        type === 'catalog') {
+      out[key] = canonicalScalar(field, value, aliasesOf(key));
+    } else if (aliasesOf(key)) {
+      // Text-typed but catalog-fed in the clients (phones color,
+      // electronics model, kids/sports brand): canonicalize only on
+      // a DB vocabulary hit, never mangle genuine free text.
+      const hit = canonicalScalar(field, value, aliasesOf(key));
+      if (hit !== value &&
+          !(typeof value === 'string' &&
+            OTHER_ALIASES.has(value.trim().toLowerCase()))) {
+        out[key] = hit;
+      } else if (typeof value === 'string' &&
+          OTHER_ALIASES.has(value.trim().toLowerCase()) &&
+          Object.hasOwn(aliasesOf(key), 'other')) {
+        out[key] = aliasesOf(key).other;
+      }
+    }
+  }
+  return out;
 }
 
 /** Field defs from one attrs_schema_json blob ({} when absent). */
