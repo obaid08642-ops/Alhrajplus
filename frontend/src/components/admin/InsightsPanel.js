@@ -50,7 +50,7 @@ export default function InsightsPanel({ country = "ALL" }) {
         <div className="space-y-6" data-testid="admin-insights-panel">
             <div className="flex items-center justify-between">
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("تقارير السوق")}</h2>
-                <button onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button>
+                <button type="button" onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button>
             </div>
             {error && <AdminLoadError message={error} onRetry={load} testId="insights-load-error" />}
 
@@ -122,7 +122,7 @@ export default function InsightsPanel({ country = "ALL" }) {
                 <section data-testid="admin-market-gap">
                     <div className="flex items-center justify-between mb-2">
                         <h3 className="font-arabic font-bold text-[var(--text)]">{tr("رادار فجوات السوق")}</h3>
-                        <button onClick={() => { const rows = gaps.rows || []; const csv = ["country,category,city,zero_searches,buy_requests,active_listings,gap_score,action", ...rows.map((r) => [r.country_code, r.category, r.city, r.zero_searches, r.buy_requests, r.active_listings, r.gap_score, r.action].map((x) => `"${String(x ?? "").replaceAll('"', '""')}"`).join(","))].join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" })); a.download = "market-gap.csv"; a.click(); URL.revokeObjectURL(a.href); }} className="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-arabic">{tr("تصدير CSV")}</button>
+                        <button type="button" onClick={() => { const rows = gaps.rows || []; const csv = ["country,category,city,zero_searches,buy_requests,active_listings,gap_score,action", ...rows.map((r) => [r.country_code, r.category, r.city, r.zero_searches, r.buy_requests, r.active_listings, r.gap_score, r.action].map((x) => `"${String(x ?? "").replaceAll('"', '""')}"`).join(","))].join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" })); a.download = "market-gap.csv"; a.click(); URL.revokeObjectURL(a.href); }} className="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-arabic">{tr("تصدير CSV")}</button>
                     </div>
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-2">{tr("طلب بلا عرض: بحث بلا نتائج وطلبات شراء مقابل الإعلانات النشطة، لكل دولة وفئة ومدينة")}</p>
                     {(gaps.rows || []).length === 0 && <div className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد بيانات بعد")}</div>}

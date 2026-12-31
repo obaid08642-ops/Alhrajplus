@@ -128,7 +128,7 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
         <div className="flex items-center gap-2 mb-1">
           <Sparkles className="w-5 h-5 text-[var(--warning)]" />
           <h2 className="flex-1 font-arabic font-black text-base text-[var(--text)]">{tr("ترقية الإعلان بالعملات المكتسبة")}</h2>
-          <button onClick={onClose} aria-label={tr("إغلاق")} className="p-1.5 rounded-full hover:bg-[var(--surface-elevated)] text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} aria-label={tr("إغلاق")} className="p-1.5 rounded-full hover:bg-[var(--surface-elevated)] text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
         </div>
         <p className="text-xs font-arabic-body text-[var(--text-muted)] mb-4">{tr("عملات مكتسبة فقط بالإحالة والدعوة — لا شراء ولا شحن ولا محفظة نقدية.")}</p>
 
@@ -200,9 +200,9 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
         {error && <div role="alert" className="mt-3 text-xs font-arabic-body text-[var(--danger)]">{error}</div>}
 
         <div className="flex gap-2 mt-5">
-          <button onClick={onClose} className="flex-1 rounded-full border border-[var(--border)] px-4 py-2.5 font-arabic font-bold text-sm text-[var(--text)]">{done ? tr("إغلاق") : tr("إلغاء")}</button>
+          <button type="button" onClick={onClose} className="flex-1 rounded-full border border-[var(--border)] px-4 py-2.5 font-arabic font-bold text-sm text-[var(--text)]">{done ? tr("إغلاق") : tr("إلغاء")}</button>
           {!done && (
-            <button onClick={confirm} disabled={busy || loading || !product || insufficient || balance === null}
+            <button type="button" onClick={confirm} disabled={busy || loading || !product || insufficient || balance === null}
               data-testid="earned-coins-confirm-btn"
               className="flex-[2] rounded-full bg-[var(--warning)] hover:bg-[var(--warning)] text-[var(--on-warning)] px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}

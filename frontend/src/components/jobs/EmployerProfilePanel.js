@@ -106,7 +106,7 @@ export default function EmployerProfilePanel() {
                         className={inputCls} />
                 </label>
                 <div className="sm:col-span-2 flex flex-wrap gap-2">
-                    <button data-testid="employer-save" disabled={busy}
+                    <button type="submit" data-testid="employer-save" disabled={busy}
                         className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-5 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">
                         {busy ? tr("جارٍ الحفظ...") : tr("حفظ الملف")}
                     </button>

@@ -5,6 +5,7 @@ import api, { formatApiError } from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
 import { confirmDialog } from "@/lib/appDialog";
+import { bidSummary } from "@/lib/bidGuard";
 import { REPORT_REASONS, REPORT_REASON_LABELS, normalizeReportReason } from "@/lib/reportReasons";
 
 // Server prices in true ISO minor units (*_minor; x1000 for
@@ -93,13 +94,18 @@ export function CreateAuctionPanel({ listing }) {
     );
 }
 
-export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
+export default function AuctionPanel({ listing, user, isOwner, onLogin, initialAmount }) {
     const { lang } = useI18n();
     const state = listing.auction_state || {};
     const live = useAuctionLive(listing.id, listing.country_code);
     const [bids, setBids] = useState([]);
-    const [amount, setAmount] = useState("");
-    const amountTouchedRef = useRef(false);
+    // Resumed bid: the amount typed before sign-in prefills the box
+    // and counts as touched, so the live-minimum prefill below never
+    // overwrites the guest's own number.
+    const resumedAmount = typeof initialAmount === "string"
+        && /^\d{1,13}(\.\d{1,2})?$/.test(initialAmount) ? initialAmount : "";
+    const [amount, setAmount] = useState(resumedAmount);
+    const amountTouchedRef = useRef(!!resumedAmount);
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
     const [notice, setNotice] = useState("");
@@ -153,12 +159,22 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
 
     const submitBid = async (e) => {
         e.preventDefault();
-        if (!user) { onLogin?.(); return; }
+        if (!user) { onLogin?.(amount, "bid"); return; }
         const val = parseFloat(amount);
         if (!Number.isFinite(val) || val < minRequired) {
             setErr(`${tr("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${tr("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
             return;
         }
+        // P4: summary confirmation + >=10x extra-zero guard.
+        const summary = bidSummary({ amount: val, current, starting, minRequired });
+        const summaryText = `${tr("المزايدة على")} ${listing.title || ""}\n`
+            + `${tr("مبلغ المزايدة")}: ${fmt(val)} ${currency}\n`
+            + `${topAmount ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}: ${fmt(current)} ${currency}\n`
+            + `${tr("متابعة؟")}`;
+        if (!await confirmDialog(summaryText)) return;
+        if (summary.tenfold && !await confirmDialog(
+            `${tr("تنبيه: مبلغك عشرة أضعاف السعر الحالي أو أكثر — تحقق من صفر زائد")}\n`
+            + `${tr("مبلغ المزايدة")}: ${fmt(val)} ${currency}\n${tr("متابعة؟")}`)) return;
         setErr(""); setNotice(""); setBusy(true);
         try {
             await api.post(`/auctions/${listing.id}/bid`, { amount_minor: majorToMinor(val, listing.currency_code || listing.country_code), client_bid_id: newClientBidId() });
@@ -171,7 +187,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     };
 
     const submitBuyNow = async () => {
-        if (!user) { onLogin?.(); return; }
+        if (!user) { onLogin?.("", "bid"); return; }
         if (!await confirmDialog(`${tr("شراء فوري بسعر")} ${fmt(buyNow)} ${currency}؟ ${tr("سيُغلق المزاد وتُفتح محادثة مع البائع — لا دفع عبر المنصة، تتفقان مباشرة على الاستلام والدفع.")} ${tr("متابعة؟")}`)) return;
         setErr(""); setNotice(""); setBusy(true);
         try {
@@ -221,7 +237,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     };
 
     const submitReport = async () => {
-        if (!user) { onLogin?.(); return; }
+        if (!user) { onLogin?.("", "report"); return; }
         const reason = normalizeReportReason(reportReason);
         setErr(""); setNotice(""); setBusy(true);
         try {
@@ -284,7 +300,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                     </div>
                     {isOwner && (cancelledLocal || state.status === "cancelled"
                         || bidCount === 0 || (state.has_reserve && !reserveMet)) && (
-                        <button data-testid="auction-relist" onClick={submitRelist} disabled={busy} className="w-full mt-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button type="button" data-testid="auction-relist" onClick={submitRelist} disabled={busy} className="w-full mt-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <RotateCcw className="w-4 h-4" /> {busy ? tr("جاري التحميل...") : tr("تجديد الإعلان")}
                         </button>
                     )}
@@ -295,7 +311,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                         {tr("هذا مزادك — تابع المزايدات هنا مباشرة")}
                     </div>
                     {bidCount === 0 && (
-                        <button data-testid="auction-cancel" onClick={submitCancel} disabled={busy} className="w-full mt-1 border border-[var(--danger)]/40 text-[var(--danger)] py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button type="button" data-testid="auction-cancel" onClick={submitCancel} disabled={busy} className="w-full mt-1 border border-[var(--danger)]/40 text-[var(--danger)] py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Ban className="w-4 h-4" /> {busy ? tr("جاري التحميل...") : `${tr("إلغاء")} ${tr("المزاد")}`}
                         </button>
                     )}
@@ -308,13 +324,13 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                         </label>
                         <div className="flex gap-2">
                             <input aria-label={tr("مبلغ المزايدة")} data-testid="auction-bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => { amountTouchedRef.current = true; setAmount(e.target.value); }} placeholder={`${minRequired}`} className="flex-1 min-w-0 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
-                            <button data-testid="auction-bid-submit" disabled={busy || !amount} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center gap-2">
+                            <button type="submit" data-testid="auction-bid-submit" disabled={busy || !amount} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center gap-2">
                                 <Gavel className="w-4 h-4" /> {busy ? tr("جاري الإيداع...") : tr("زايد الآن")}
                             </button>
                         </div>
                     </form>
                     {buyNow > 0 && topAmount < buyNow && (
-                        <button data-testid="auction-buy-now" onClick={submitBuyNow} disabled={busy} className="w-full mt-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button type="button" data-testid="auction-buy-now" onClick={submitBuyNow} disabled={busy} className="w-full mt-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Zap className="w-4 h-4" /> {tr("اشتر الآن")} — {fmt(buyNow)} {currency}
                         </button>
                     )}
@@ -322,7 +338,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
             )}
             {!isOwner && (
                 <div className="mt-3">
-                    <button type="button" data-testid="auction-report-toggle" onClick={() => (user ? setShowReport((v) => !v) : onLogin?.())} className="text-xs font-arabic font-bold text-[var(--text-muted)] inline-flex items-center gap-1">
+                    <button type="button" data-testid="auction-report-toggle" onClick={() => (user ? setShowReport((v) => !v) : onLogin?.("", "report"))} className="text-xs font-arabic font-bold text-[var(--text-muted)] inline-flex items-center gap-1">
                         <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
                     </button>
                     {showReport && (

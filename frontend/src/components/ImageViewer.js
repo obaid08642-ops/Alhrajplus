@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { X, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from "lucide-react";
-import { tr } from "@/contexts/I18nContext";
+import { tr, useI18n } from "@/contexts/I18nContext";
 import useFocusTrap from "../hooks/useFocusTrap";
 
 const MAX_ZOOM = 5;
@@ -38,6 +38,7 @@ function ImageViewerDialog({ images = [], initialIndex = 0, onClose, alt = "" })
     const pinchRef = useRef({ dist: 0, startZoom: 1 });
     const lastTapRef = useRef(0);
     const dialogRef = useFocusTrap();
+    const { isRTL } = useI18n();
 
     const next = () => { if (safeImages.length) setIdx((i) => (Math.floor(finiteOr0(i)) + 1) % safeImages.length); };
     const prev = () => { if (safeImages.length) setIdx((i) => (Math.floor(finiteOr0(i)) - 1 + safeImages.length) % safeImages.length); };
@@ -55,8 +56,10 @@ function ImageViewerDialog({ images = [], initialIndex = 0, onClose, alt = "" })
     useEffect(() => {
         const onKey = (e) => {
             if (e.key === "Escape") safeOnClose?.();
-            if (e.key === "ArrowLeft") next();
-            if (e.key === "ArrowRight") prev();
+            // Forward is left in RTL, right in LTR (defect-hunt
+            // 2026-12-31: LTR users got reversed arrow keys).
+            if (e.key === "ArrowLeft") { if (isRTL) next(); else prev(); }
+            if (e.key === "ArrowRight") { if (isRTL) prev(); else next(); }
             if (e.key === "+" || e.key === "=") setZoom((z) => clampZoom(clampZoom(z) + 0.5));
             if (e.key === "-") setZoom((z) => clampZoom(clampZoom(z) - 0.5));
         };
@@ -65,7 +68,7 @@ function ImageViewerDialog({ images = [], initialIndex = 0, onClose, alt = "" })
         document.body.style.overflow = "hidden";
         return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prevOverflow; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [safeImages.length, safeOnClose]);
+    }, [safeImages.length, safeOnClose, isRTL]);
 
     useEffect(() => { setZoom(1); setOffset({ x: 0, y: 0 }); }, [idx]);
 
@@ -171,10 +174,11 @@ function ImageViewerDialog({ images = [], initialIndex = 0, onClose, alt = "" })
 
             {showNav && (
                 <>
-                    {/* Previous (right side in RTL) */}
-                    <button type="button" data-testid="iv-prev" onClick={prev} aria-label={tr("السابق")} className="absolute end-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] active:bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronRight className="w-6 h-6" /></button>
-                    {/* Next (left side in RTL) */}
-                    <button type="button" data-testid="iv-next" onClick={next} aria-label={tr("التالي")} className="absolute start-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] active:bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronLeft className="w-6 h-6" /></button>
+                    {/* Prev/next sides match the listing gallery
+                        (defect-hunt 2026-12-31: they were swapped, so
+                        opening the viewer flipped the controls). */}
+                    <button type="button" data-testid="iv-prev" onClick={prev} aria-label={tr("السابق")} className="absolute start-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] active:bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronRight className="w-6 h-6 rtl:rotate-0 ltr:rotate-180" /></button>
+                    <button type="button" data-testid="iv-next" onClick={next} aria-label={tr("التالي")} className="absolute end-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] active:bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronLeft className="w-6 h-6 rtl:rotate-0 ltr:rotate-180" /></button>
                 </>
             )}
 

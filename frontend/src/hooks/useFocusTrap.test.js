@@ -4,8 +4,8 @@ describe("focusableWithin", () => {
     test("returns enabled focusables in DOM order, skips disabled/hidden", () => {
         document.body.innerHTML = `
             <div id="dlg">
-                <button id="a">a</button>
-                <button id="b" disabled>b</button>
+                <button type="button" id="a">a</button>
+                <button type="button" id="b" disabled>b</button>
                 <a id="c" href="/x">c</a>
                 <span id="d" tabindex="0" aria-hidden="true">d</span>
                 <input id="e" />

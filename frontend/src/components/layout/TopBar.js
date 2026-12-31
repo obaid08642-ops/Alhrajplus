@@ -6,6 +6,7 @@ import { loginUrlFor } from "@/lib/guestGate";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import api from "@/lib/api";
+import { toast } from "sonner";
 // Search-suggestion highlighting only renders inside the open
 // suggestions dropdown: lazy so it stays out of the entry chunk.
 const HighlightedText = lazy(() => import("@/lib/highlight"));
@@ -180,7 +181,7 @@ export default function TopBar() {
         try {
             await api.delete("/search/history", { data: { query: hid } });
             setHistory((h) => h.filter((x) => x.id !== hid));
-        } catch (err) { /* silent */ } finally { historyBusyRef.current.delete(hid); }
+        } catch (err) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { historyBusyRef.current.delete(hid); }
     };
 
     const clearAllHistory = async () => {
@@ -189,7 +190,7 @@ export default function TopBar() {
         try {
             await api.delete("/search/history", { data: { all: true } });
             setHistory([]);
-        } catch (err) { /* silent */ } finally { clearBusyRef.current = false; }
+        } catch (err) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { clearBusyRef.current = false; }
     };
 
     const startVoice = () => {
