@@ -5,6 +5,7 @@
 // payments: the PIN receipts handover only.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
+import { confirmWith } from "../bidGuard";
 import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet,
     ActivityIndicator, RefreshControl, TextInput,
@@ -573,11 +574,18 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                     <>
                                         <TouchableOpacity accessibilityRole="button"
                                             style={s.actionBtn}
-                                            onPress={() => act(offer.id,
-                                                () => api.post(
-                                                    `/seller-offers/${encId(offer.id)}/respond`,
-                                                    { action: "accept" }),
-                                                "قُبل العرض — الدفع خارج المنصة")}>
+                                            onPress={async () => {
+                                                // P4: confirm before accepting.
+                                                const summaryText = `${textOf(offer.listing_title, 160)}\n`
+                                                    + `${moneyTextOf(offer.amount)} ${currencyOf(offer.currency_code)}\n`
+                                                    + `${t("سيُحجز الإعلان مؤقتًا وتُفتح محادثة مع الطرف الآخر — الدفع خارج المنصة")}`;
+                                                if (!await confirmWith(showFeedback, t, t("قبول هذا العرض؟"), summaryText, t("قبول العرض"))) return;
+                                                act(offer.id,
+                                                    () => api.post(
+                                                        `/seller-offers/${encId(offer.id)}/respond`,
+                                                        { action: "accept" }),
+                                                    "قُبل العرض — الدفع خارج المنصة");
+                                            }}>
                                             <Text style={s.actionText}>
                                                 {t("قبول العرض")}</Text>
                                         </TouchableOpacity>

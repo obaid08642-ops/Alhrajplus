@@ -13,6 +13,7 @@ import { VideoView, useVideoPlayer } from "expo-video";
 import * as Location from "expo-location";
 import { CategoryIcon } from "../categoryIcons";
 import api, { formatApiError } from "../api";
+import { privacyRegionsOf } from "../privacyAck";
 
 // FlatList perf defaults — defined once at module scope.
 const FLAT_PERF = {
@@ -511,10 +512,20 @@ const s = makeStyles(palette);
   const persistDraft = (opts = {}) => {
     const run = async () => {
       const currentForm = formRef.current;
-      const meta = draftMetaRef.current;
+      let meta = draftMetaRef.current;
       if (!currentForm || !user?.id) return null;
       if (!meta?.id && !isMeaningfulDraft(currentForm) && !opts.createEvenIfEmpty) return null;
       if (conflictDraft && !opts.force) return null;
+      // Mint client_draft_id BEFORE the create attempt and keep it
+      // in meta: an offline-queued draft_save (and every retry)
+      // carries the same id, so the idempotent create can never
+      // fork a second draft for one local draft.
+      let clientDraftId = meta?.clientDraftId || null;
+      if (!meta?.id && !clientDraftId) {
+        clientDraftId = makeClientId("mobile-draft");
+        meta = { id: null, version: null, kind: editId ? "edit" : "create", clientDraftId };
+        setDraftMeta(meta); draftMetaRef.current = meta;
+      }
       const payload = buildDraftPayload(currentForm, stepRef.current, country?.code,
         { publishKey: publishKeyRef.current, aiReview: aiReviewRef.current });
       const serialized = JSON.stringify(payload);
@@ -523,7 +534,6 @@ const s = makeStyles(palette);
       try {
         let saved;
         if (!meta?.id) {
-          const clientDraftId = meta?.clientDraftId || makeClientId("mobile-draft");
           const { data } = await api.post("/users/me/listing-drafts", {
             kind: editId ? "edit" : "create",
             listing_id: editId || null,
@@ -571,6 +581,7 @@ const s = makeStyles(palette);
               lane: `draft:${localKey || "create"}`,
               payload: {
                 draft_id: meta?.id || null,
+                client_draft_id: clientDraftId,
                 base_version: meta?.version || null,
                 kind: editId ? "edit" : "create",
                 listing_id: editId || null,
@@ -687,6 +698,34 @@ const s = makeStyles(palette);
       ? t("انتهت حصة الذكاء الاصطناعي اليوم — أكمل النشر يدويًا مجانًا")
       : t("الذكاء الاصطناعي غير متاح حاليًا — أكمل النشر يدويًا مجانًا");
   };
+  // U-038: server face/plate heuristic stops the send (422) before
+  // any provider call. Warn with counts; resend the SAME payload
+  // (same idempotency key; gate precedes the quota ledger) only on
+  // explicit ack. Decline/dismiss rethrows into the manual
+  // fallback -- photo stays attached, posting stays free.
+  const postAutofillWithPrivacyAck = async (payload) => {
+    try {
+      return await api.post("/ai/listing-autofill", payload);
+    } catch (e) {
+      const regions = privacyRegionsOf(e);
+      if (!regions) throw e;
+      const ok = await new Promise((resolve) => {
+        showFeedback(
+          t("التعبئة بالذكاء الاصطناعي"),
+          `${t("قد تحتوي الصورة على وجه أو لوحة سيارة. إن أرسلتها للتحليل فقد تصل هذه المناطق إلى مزود الذكاء الاصطناعي الخارجي. يمكنك طمسها أو قصها أولًا، أو الإكمال يدويًا مجانًا دون إرسال.")} (${t("وجوه محتملة")}: ${regions.faces}، ${t("لوحات محتملة")}: ${regions.plates})`,
+          [
+            { text: t("أفهم، أكمل"), onPress: () => resolve(true) },
+            { text: t("إلغاء"), style: "cancel",
+              onPress: () => resolve(false) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) }
+        );
+      });
+      if (!ok) throw e;
+      return api.post("/ai/listing-autofill",
+        { ...payload, privacy_ack: true });
+    }
+  };
   const aiAutofill = async () => {
     try {
       const asset = await _captureForAI();
@@ -704,7 +743,7 @@ const s = makeStyles(palette);
       }
       let data = null;
       try {
-        ({ data } = await api.post("/ai/listing-autofill", {
+        ({ data } = await postAutofillWithPrivacyAck({
           image_base64: ai.imageBase64,
           image_quality: ai.quality || undefined,
           idempotency_key: makeClientId("ai"),
@@ -780,7 +819,7 @@ const s = makeStyles(palette);
       }
       let data = null;
       try {
-        ({ data } = await api.post("/ai/listing-autofill", {
+        ({ data } = await postAutofillWithPrivacyAck({
           image_base64: frame.base64,
           image_quality: frame.quality || undefined,
           idempotency_key: makeClientId("ai"),
@@ -1238,31 +1277,42 @@ const s = makeStyles(palette);
       return;
     }
     setBusy(true);
+    // Mint the publish key and freeze the publish-time extras
+    // BEFORE persistDraft: the draft payload (ai_state.publish_key)
+    // and an offline-queued publish for a brand-new draft must
+    // carry the exact same key/auction/VIN/IMEI as the online
+    // attempt — generating the key after the save left a failed
+    // first save with no key and nothing queueable.
+    if (!publishKeyRef.current) publishKeyRef.current = makeClientId("publish");
+    const idKind = identifierKindFor(form.category);
+    const idValue = identifierValue.trim();
+    const auctionPayload = auctionPublishPayload(form);
+    const identifierPayload = idKind && idValue ? { [idKind]: idValue }
+      : idKind && identifierClear ? { [idKind]: null } : {};
     try {
+      if (localKey) await AsyncStorage.setItem(localKey, JSON.stringify({
+        form: snapshotForm(formRef.current), step: stepRef.current,
+        meta: draftMetaRef.current, publishKey: publishKeyRef.current,
+        aiReview: aiReviewRef.current,
+      })).catch(() => {});
       // Publish through the draft endpoint (idempotent): save latest
       // state first, then publish with a stable key so a network retry
       // returns the same listing instead of duplicating it.
       const meta = await persistDraft({ createEvenIfEmpty: true, throwOnError: true });
       const draftId = meta?.id || draftMetaRef.current?.id;
       if (!draftId) throw new Error(t("تعذر حفظ المسودة قبل النشر"));
-      if (!publishKeyRef.current) publishKeyRef.current = makeClientId("publish");
       if (localKey) await AsyncStorage.setItem(localKey, JSON.stringify({
         form: snapshotForm(formRef.current), step: stepRef.current,
         meta: draftMetaRef.current, publishKey: publishKeyRef.current,
         aiReview: aiReviewRef.current,
       })).catch(() => {});
-      const idKind = identifierKindFor(form.category);
-      const idValue = identifierValue.trim();
-      const auctionPayload = auctionPublishPayload(form);
       const { data } = await api.post(`/users/me/listing-drafts/${encId(draftId)}/publish`, {
         idempotency_key: publishKeyRef.current,
         ...(auctionPayload ? { auction: auctionPayload } : {}),
         ...(form.defects_declaration
           ? { defects_declaration: form.defects_declaration } : {}),
         // Publish-time only; explicit null clears on edit.
-        ...(idKind && idValue ? { [idKind]: idValue } : {}),
-        ...(idKind && !idValue && identifierClear
-          ? { [idKind]: null } : {}),
+        ...identifierPayload,
       });
       const listingId = data?.listing_id || data?.listing?.id;
       // Remember last category/contact as visible shortcuts/defaults.
@@ -1292,6 +1342,11 @@ const s = makeStyles(palette);
             draft_id: draftMetaRef.current?.id || null,
             local_draft_key: localKey,
             defects_declaration: form.defects_declaration || null,
+            // Same frozen extras as the online attempt: auction
+            // terms and VIN/IMEI (or explicit clear) must survive
+            // the offline queue, not silently drop.
+            ...(auctionPayload ? { auction: auctionPayload } : {}),
+            ...identifierPayload,
           },
         }).catch(() => null);
         queuedPublish = Boolean(r && r.ok);
@@ -2644,10 +2699,18 @@ function MarketPriceHint({ form, country, onPick }) {
       : null;
   }
   const fmt = (n) => Number(n).toLocaleString();
+  // Backend confidence: high|medium|low|very_low (none handled above).
+  // Unknown values degrade to the low label, never render raw.
+  const confLabel = data.confidence === "high" ? t("ثقة عالية")
+    : data.confidence === "medium" ? t("ثقة متوسطة")
+    : t("ثقة منخفضة");
+  const confStyle = data.confidence === "high" ? s.mpConfHigh
+    : data.confidence === "medium" ? s.mpConfMid
+    : s.mpConfLow;
   return <View style={s.mpBox} testID="market-price-hint">
             <View style={s.mpHeaderRow}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><TrendingUp size={15} color={palette.primary} /><Text style={s.mpTitle}>{t("متوسط السوق")}</Text></View>
-                <Text style={[s.mpConf, s.mpConfMid]}>{confLabel}</Text>
+                <Text style={[s.mpConf, confStyle]}>{confLabel}</Text>
             </View>
             <View style={s.mpRangeRow}>
                 <View style={s.mpCell}><Text style={s.mpCellLabel}>{t("منخفض")}</Text><Text style={s.mpCellVal}>{fmt(data.p25)}</Text></View>

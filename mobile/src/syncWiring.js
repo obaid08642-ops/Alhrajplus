@@ -27,7 +27,7 @@ let identity = null;
 let timer = null;
 let bound = false;
 let manualDataSaver = false;
-let lastNet = { online: null, type: null };
+let lastNet = { online: null, type: null, cellularGeneration: null };
 const listeners = new Set();
 let lastSnapshot = { state: "online", pending: 0, dead: 0, network: "online", dataSaver: false };
 AsyncStorage.getItem("hp_data_saver").then((v) => { manualDataSaver = v === "1"; }).catch(() => {});
@@ -36,7 +36,10 @@ export function currentNetwork() {
   return classifyNetwork({
     online: lastNet.online,
     type: lastNet.type,
-    effectiveType: lastNet.type === "cellular" ? "3g" : undefined,
+    // Real generation from NetInfo (connectivity.js): 4g/5g is not
+    // weak, unknown generation is not fabricated as 3g.
+    effectiveType: lastNet.type === "cellular"
+      ? (lastNet.cellularGeneration || undefined) : undefined,
     manualDataSaver,
   });
 }
@@ -87,6 +90,20 @@ export function subscribeSync(fn) {
 }
 export function getSyncSnapshot() { return lastSnapshot; }
 
+// Persist upload progress into the queued task (media_id/url) so a
+// retry reuses it; the blob itself is deleted only after the final
+// send/attach succeeds, never right after the upload.
+async function persistTaskProgress(task, patch) {
+  try {
+    if (engine && typeof engine.updateTaskPayload === "function") {
+      await engine.updateTaskPayload(task.id, patch);
+    }
+  } catch (_) { /* blob kept; a retry may re-upload, never loses media */ }
+}
+async function deleteBlobAfterSuccess(task) {
+  if (task.blob_ref) { try { await deleteMediaBlob(task.blob_ref); } catch (_) {} }
+}
+
 const executors = {
   async chat_text(task) {
     const p = task.payload;
@@ -111,7 +128,7 @@ const executors = {
       });
       mediaId = out.media?.id || null;
       if (!mediaId) throw new Error("upload_failed");
-      await deleteMediaBlob(task.blob_ref);
+      await persistTaskProgress(task, { media_id: mediaId, media_url: out.url || null });
     }
     await api.post("/chat/send", {
       receiver_id: p.receiver_id, listing_id: p.listing_id || null,
@@ -120,30 +137,39 @@ const executors = {
       reply_to: p.reply_to ? { id: p.reply_to } : null,
       client_message_id: task.idempotency_key,
     });
+    await deleteBlobAfterSuccess(task);
     return { ok: true };
   },
   async media_upload(task) {
     const p = task.payload;
-    const rec = task.blob_ref ? await getMediaBlob(task.blob_ref) : null;
-    if (!rec) { const e = new Error("media_blob_missing"); e.permanent = true; throw e; }
-    const out = await uploadSignedUri({
-      api, uri: rec.uri, kind: p.kind || "image", scope: p.scope || "listing",
-      mimeType: rec.type || p.mime_type,
-      width: p.width || undefined, height: p.height || undefined,
-      durationMs: p.duration_ms || undefined,
-    });
-    await deleteMediaBlob(task.blob_ref);
-    if (p.local_draft_key && out.url) {
+    // A previous attempt may already have uploaded: reuse the
+    // persisted media_id/url instead of uploading a duplicate.
+    let mediaUrl = p.media_url || p.url || null;
+    if (!mediaUrl) {
+      const rec = task.blob_ref ? await getMediaBlob(task.blob_ref) : null;
+      if (!rec) { const e = new Error("media_blob_missing"); e.permanent = true; throw e; }
+      const out = await uploadSignedUri({
+        api, uri: rec.uri, kind: p.kind || "image", scope: p.scope || "listing",
+        mimeType: rec.type || p.mime_type,
+        width: p.width || undefined, height: p.height || undefined,
+        durationMs: p.duration_ms || undefined,
+      });
+      if (!out.url) throw new Error("upload_failed");
+      mediaUrl = out.url;
+      await persistTaskProgress(task, { media_id: out.media?.id || null, media_url: mediaUrl });
+    }
+    if (p.local_draft_key && mediaUrl) {
       try {
         const snap = JSON.parse((await AsyncStorage.getItem(p.local_draft_key)) || "null");
         if (snap && snap.form) {
           const field = p.kind === "video" ? "videos" : "images";
           const arr = Array.isArray(snap.form[field]) ? snap.form[field] : [];
-          if (!arr.includes(out.url)) snap.form[field] = [...arr, out.url];
+          if (!arr.includes(mediaUrl)) snap.form[field] = [...arr, mediaUrl];
           await AsyncStorage.setItem(p.local_draft_key, JSON.stringify(snap));
         }
       } catch (_) {}
     }
+    await deleteBlobAfterSuccess(task);
     return { ok: true };
   },
   async draft_save(task) {
@@ -158,14 +184,18 @@ const executors = {
     } else {
       const { data } = await api.post("/users/me/listing-drafts", {
         kind: p.kind || "create", listing_id: p.listing_id || undefined,
+        // Same client_draft_id the screen minted: idempotent create,
+        // a retry can never fork a second draft.
+        client_draft_id: p.client_draft_id || undefined,
         country_code: p.country_code || undefined, payload: p.draft_payload,
       });
-      meta = { id: data?.id, version: data?.version };
+      meta = { id: data?.id, version: data?.version,
+        clientDraftId: data?.client_draft_id || p.client_draft_id || null };
     }
     if (p.local_draft_key && meta?.id) {
       try {
         const snap = JSON.parse((await AsyncStorage.getItem(p.local_draft_key)) || "null");
-        if (snap) { snap.meta = meta; await AsyncStorage.setItem(p.local_draft_key, JSON.stringify(snap)); }
+        if (snap) { snap.meta = { ...(snap.meta || {}), ...meta }; await AsyncStorage.setItem(p.local_draft_key, JSON.stringify(snap)); }
       } catch (_) {}
     }
     return { ok: true };
@@ -184,6 +214,10 @@ const executors = {
       idempotency_key: task.idempotency_key,
       ...(p.auction ? { auction: p.auction } : {}),
       ...(p.defects_declaration ? { defects_declaration: p.defects_declaration } : {}),
+      // Publish-time identifiers queued with the task (explicit
+      // null = clear on edit, exactly like the online publish).
+      ...("vin" in p ? { vin: p.vin } : {}),
+      ...("imei" in p ? { imei: p.imei } : {}),
     });
     if (p.local_draft_key) { try { await AsyncStorage.removeItem(p.local_draft_key); } catch (_) {} }
     return { ok: true };

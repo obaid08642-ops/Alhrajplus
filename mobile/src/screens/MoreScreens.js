@@ -5,7 +5,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { showFeedback } from "../feedbackStore";
 import { SUPPORT_EMAIL, CONTACT_EMAIL } from "../siteConfig";
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput } from "react-native";
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Linking, Share } from "react-native";
 import api, { formatApiError } from "../api";
 import { theme, shadow } from "../theme";
 import { useI18n, stripStatusEmoji } from "../I18nContext";
@@ -254,13 +254,23 @@ export function NotificationsScreen({
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // Journey-remaining: cursor pagination past the first 100.
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const load = useCallback(async () => {
     if (!user) { setLoading(false); return; }
     setLoading(true); setError("");
-    try { const res = await api.get("/notifications", { params: { limit: 100 } }); const data = recOf(res).data; setItems(rowsOf(Array.isArray(data) ? data : recOf(data).items)); }
+    try { const res = await api.get("/notifications", { params: { limit: 100 } }); const data = recOf(res).data; setItems(rowsOf(Array.isArray(data) ? data : recOf(data).items)); const cur = recOf(data).next_cursor; setNextCursor(typeof cur === "string" && cur.length <= 200 ? cur : null); }
     catch (e) { setError(t("تعذر تحميل الإشعارات")); }
     finally { setLoading(false); }
   }, [user, t]);
+  const loadMore = async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try { const res = await api.get("/notifications", { params: { limit: 100, cursor: nextCursor } }); const data = recOf(res).data; const more = rowsOf(Array.isArray(data) ? data : recOf(data).items); setItems((xs) => { const seen = new Set(rowsOf(xs).map((n) => idOf(recOf(n).id))); return [...rowsOf(xs), ...more.filter((n) => !seen.has(idOf(recOf(n).id)))]; }); const cur = recOf(data).next_cursor; setNextCursor(typeof cur === "string" && cur.length <= 200 && cur !== nextCursor ? cur : null); }
+    catch (e) { setError(t("تعذر تحميل الإشعارات")); }
+    finally { setLoadingMore(false); }
+  };
   useEffect(() => { load(); return onNotificationReceived(load); }, [load]);
   const open = async rawN => { const n = recOf(rawN); if (!idOf(n.id)) return; // missing-id: no action
     return onceAsync(`notif-open-${idOf(n.id)}`, async () => { // double-tap act guard
@@ -326,6 +336,7 @@ export function NotificationsScreen({
                   {!item.read && <View style={s.notifDot} />}
                 </TouchableOpacity>;
               }}
+              ListFooterComponent={nextCursor ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("عرض إشعارات أقدم")} accessibilityState={{ disabled: loadingMore, busy: loadingMore }} disabled={loadingMore} onPress={loadMore} testID="notifications-load-more" style={{ alignSelf: "center", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, marginTop: 8 }}><Text style={{ color: palette.text, fontWeight: "800" }}>{loadingMore ? t("جاري التحميل...") : t("عرض إشعارات أقدم")}</Text></TouchableOpacity> : null}
               ListEmptyComponent={<View style={{ padding: 60, alignItems: "center" }}>
                 <Bell size={48} color={palette.textMuted || palette.text} />
                 <Text style={[s.muted, { marginTop: 12 }]}>{t("لا توجد إشعارات")}</Text>
@@ -904,13 +915,13 @@ export function SavedSearchesScreen({
   const toggleMute = async item => {
     const id = idOf(recOf(item).id); if (!id) return;
     const muted = recOf(item).alerts_enabled === false || mutedSearches.has(id);
-    try { await api.patch(`/search/saved/${encId(id)}`, { alerts_enabled: muted }); load(); } catch (_) {}
+    try { await api.patch(`/search/saved/${encId(id)}`, { alerts_enabled: muted }); load(); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الإجراء")); }
   };
   const del = async id => {
     try {
       if (!idOf(id)) return; await api.delete(`/search/saved/${encId(id)}`);
       load();
-    } catch (_) {}
+    } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الإجراء")); }
   };
   if (!user) return (<View testID="saved-searches-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
