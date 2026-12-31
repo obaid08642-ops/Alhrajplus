@@ -161,10 +161,18 @@ export function agentRateLimit(env: unknown): number {
 }
 
 export function abuseRateLimitFor(
-  method: unknown, pathname: unknown, env?: unknown,
+  method: unknown, rawPathname: unknown, env?: unknown,
 ): AbuseRateLimit | null {
-  if (typeof method !== 'string' || typeof pathname !== 'string'
-      || pathname.length === 0 || pathname.length > 2048) return null;
+  if (typeof method !== 'string' || typeof rawPathname !== 'string'
+      || rawPathname.length === 0 || rawPathname.length > 2048) return null;
+  // Normalize exactly like the dispatchers that accept slash variants
+  // (phase5-coins collapses duplicate slashes and strips trailing
+  // ones before routing): an exact-match cap here was skipped by
+  // POST /api/coins/spend/ while the handler still spent coins, and
+  // the guest-writable analytics/referral caps fell the same way.
+  // Capping a spelling another handler 404s is harmless.
+  const pathname = rawPathname.replace(/\/{2,}/g, '/')
+    .replace(/\/+$/, '') || '/';
   const m = method.toUpperCase();
   if (m === 'POST' && pathname === '/api/mcp') {
     return { scope: 'agent-mcp', limit: agentRateLimit(env), windowMs: 60_000 };

@@ -75,6 +75,9 @@ export const PHASE5_COINS_ROUTES = [
 
 type Body = Record<string, unknown>;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Earned-upgrade stacking ceiling: boosted_until may reach at
+ *  most 30 days past the spend moment (see spendOnListing). */
+export const MAX_BOOST_STACK_MS = 30 * DAY_MS;
 const err = (status: number, code: string, extra: Body = {}): Response =>
   errorJson(status, code, code, extra);
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -419,9 +422,11 @@ async function optionalPrivate(
  *  frozen audit history and can never fund a spend. */
 export const SPENDABLE_REASONS = [
   'referral', 'boost_spend', 'feature_spend', 'expiry',
+  'referral_clawback', 'referral_clawback_reversal',
 ] as const;
 const SPENDABLE_SQL =
-  "reason IN ('referral', 'boost_spend', 'feature_spend', 'expiry')";
+  "reason IN ('referral', 'boost_spend', 'feature_spend', 'expiry', " +
+  "'referral_clawback', 'referral_clawback_reversal')";
 
 interface LedgerRow {
   id: string;
@@ -720,6 +725,208 @@ export async function expireReferralCoins(
     }
   }
   return { coins_expired: coinsExpired, warnings_sent: warningsSent };
+}
+
+
+// --- referral clawback (2026-12-31) ------------------------------------------
+
+/** A credited invitee who is later banned/deleted by a HUMAN
+ *  decision (never an automatic ban -- this sweep only reacts to a
+ *  status a human/admin or the account owner already set) loses
+ *  the referrer their credit, inside 180 days of qualification
+ *  (the coin-lot lifetime). Suspended invitees are NOT clawed
+ *  back: suspension is temporary and reviewable. The debit is the
+ *  credit minus any portion that already expired unused (that
+ *  portion gave no benefit; debiting it again would double-count).
+ *  If the coins were already spent, the balance goes negative as
+ *  a debt future referral credits repay first (spend gate sums the
+ *  ledger, display clamps at 0); balance_after stays >= 0 per the
+ *  ledger CHECK. A human unban reverses a ban-caused clawback
+ *  exactly once; a deleted invitee never reverses. Idempotent via
+ *  clawback:{eventId} / clawback-reversal:{eventId} keys and the
+ *  referral_events.clawed_back_at stamp (migration 0075); a
+ *  pre-0075 database simply has nothing to sweep yet. */
+export const CLAWBACK_WINDOW_MS = 180 * DAY_MS;
+export async function clawbackReferralCoins(
+  db: D1Database, country: string, cfg: CoinsConfig,
+  now: number = Date.now(),
+): Promise<{ clawed_back: number; coins_clawed: number; reversed: number }> {
+  const out = { clawed_back: 0, coins_clawed: 0, reversed: 0 };
+  interface Cand {
+    id: string; referrer_id: string; invitee_id: string;
+    invitee_status: string; invitee_deleted_at: number | null;
+    credit_id: string; credit_delta: number; expired_portion: number;
+  }
+  let candidates: Cand[] = [];
+  try {
+    const { results } = await db.prepare(
+      'SELECT e.id, e.referrer_id, e.invitee_id, ' +
+      'inv.status AS invitee_status, ' +
+      'inv.deleted_at AS invitee_deleted_at, ' +
+      'c.id AS credit_id, c.delta AS credit_delta, ' +
+      'COALESCE((SELECT SUM(-x.delta) FROM coins_ledger x ' +
+      "WHERE x.user_id = e.referrer_id AND x.country_code = e.country_code " +
+      "AND x.reason = 'expiry' " +
+      "AND json_extract(x.meta_json, '$.lot_id') = c.id), 0) " +
+      'AS expired_portion ' +
+      'FROM referral_events e ' +
+      'JOIN users inv ON inv.id = e.invitee_id ' +
+      'JOIN coins_ledger c ON c.idempotency_key = ' +
+      "'referral:' || e.id || ':referrer' " +
+      "WHERE e.country_code = ? AND e.status = 'qualified' " +
+      'AND e.clawed_back_at IS NULL ' +
+      'AND e.qualified_at IS NOT NULL AND e.qualified_at >= ? ' +
+      'AND c.created_at >= ? AND c.delta > 0 ' +
+      "AND (inv.status IN ('banned', 'deleted') " +
+      'OR inv.deleted_at IS NOT NULL) ' +
+      'ORDER BY e.qualified_at ASC LIMIT 50',
+    ).bind(country, now - CLAWBACK_WINDOW_MS, cfg.epoch_ms)
+      .all<Cand>();
+    if (Array.isArray(results)) candidates = results;
+  } catch {
+    return out; // pre-0075 schema: nothing to claw back yet
+  }
+  for (const ev of candidates) {
+    if (!ev || safeId(ev.id) === null ||
+        safeId(ev.referrer_id) === null ||
+        safeId(ev.credit_id) === null ||
+        !isStrictInt(ev.credit_delta, 1, 1000000)) continue;
+    const reason = ev.invitee_status === 'banned' &&
+        ev.invitee_deleted_at === null
+      ? 'invitee_banned' : 'invitee_deleted';
+    const expired = Math.max(0, Math.min(ev.credit_delta,
+      Math.trunc(Number(ev.expired_portion) || 0)));
+    const debit = ev.credit_delta - expired;
+    try {
+      if (debit <= 0) {
+        // Whole credit already expired unused: stamp only, no
+        // ledger movement (delta <> 0 law).
+        const res = await db.prepare(
+          'UPDATE referral_events SET clawed_back_at = ?, ' +
+          'clawback_reason = ? WHERE id = ? AND country_code = ? ' +
+          'AND clawed_back_at IS NULL',
+        ).bind(now, reason, ev.id, country).run();
+        if (changesOf(res) > 0) out.clawed_back += 1;
+        continue;
+      }
+      const key = `clawback:${ev.id}`;
+      const ledgerId = newId();
+      const batch = await db.batch([
+        db.prepare(
+          'INSERT INTO coins_ledger (id, user_id, country_code, delta, ' +
+          'balance_after, reason, ref_type, ref_id, idempotency_key, ' +
+          'created_at, expires_at, meta_json) ' +
+          'SELECT ?, ?, ?, ?, ' +
+          'MAX((SELECT COALESCE(SUM(delta), 0) FROM coins_ledger ' +
+          `WHERE user_id = ? AND country_code = ? AND ${SPENDABLE_SQL} ` +
+          'AND created_at >= ?) - ?, 0), ' +
+          "'referral_clawback', 'referral_event', ?, ?, ?, NULL, ? " +
+          'WHERE NOT EXISTS (SELECT 1 FROM coins_ledger ' +
+          'WHERE idempotency_key = ?) ' +
+          'AND EXISTS (SELECT 1 FROM referral_events ' +
+          'WHERE id = ? AND country_code = ? ' +
+          'AND clawed_back_at IS NULL)',
+        ).bind(
+          ledgerId, ev.referrer_id, country, -debit,
+          ev.referrer_id, country, cfg.epoch_ms, debit,
+          ev.id, key, now,
+          JSON.stringify({
+            referral_event_id: ev.id, credit_ledger_id: ev.credit_id,
+            expired_portion: expired, reason,
+          }),
+          key, ev.id, country,
+        ),
+        db.prepare(
+          'UPDATE referral_events SET clawed_back_at = ?, ' +
+          'clawback_reason = ? WHERE id = ? AND country_code = ? ' +
+          'AND clawed_back_at IS NULL AND EXISTS ' +
+          '(SELECT 1 FROM coins_ledger WHERE id = ?)',
+        ).bind(now, reason, ev.id, country, ledgerId),
+        auditStmt(db, country, ev.referrer_id, 'system',
+          'coins.referral_clawback', 'referral_event', ev.id,
+          { amount: debit, reason, expired_portion: expired },
+          now, ledgerId),
+        notifyStmt(db, {
+          userId: ev.referrer_id, country, kind: 'coins_clawback',
+          params: { amount: debit },
+          deepLink: '/coins', dedupeKey: `coins_clawback:${ev.id}`,
+          now, gateLedgerId: ledgerId,
+        }),
+      ]);
+      if (batchChanges(batch, 0) > 0) {
+        out.clawed_back += 1;
+        out.coins_clawed += debit;
+      }
+    } catch { continue; }
+  }
+  // Human unban reverses a ban-caused clawback exactly once.
+  interface Rev {
+    id: string; referrer_id: string; claw_delta: number;
+  }
+  let reversals: Rev[] = [];
+  try {
+    const { results } = await db.prepare(
+      'SELECT e.id, e.referrer_id, c.delta AS claw_delta ' +
+      'FROM referral_events e ' +
+      'JOIN users inv ON inv.id = e.invitee_id ' +
+      'JOIN coins_ledger c ON c.idempotency_key = ' +
+      "'clawback:' || e.id " +
+      "WHERE e.country_code = ? AND e.status = 'qualified' " +
+      "AND e.clawback_reason = 'invitee_banned' " +
+      "AND inv.status = 'active' AND inv.deleted_at IS NULL " +
+      'AND c.delta < 0 ORDER BY e.clawed_back_at ASC LIMIT 50',
+    ).bind(country).all<Rev>();
+    if (Array.isArray(results)) reversals = results;
+  } catch { return out; }
+  for (const ev of reversals) {
+    if (!ev || safeId(ev.id) === null ||
+        safeId(ev.referrer_id) === null ||
+        !isStrictInt(ev.claw_delta, -1000000, -1)) continue;
+    const amount = -ev.claw_delta;
+    const key = `clawback-reversal:${ev.id}`;
+    const ledgerId = newId();
+    try {
+      const batch = await db.batch([
+        db.prepare(
+          'INSERT INTO coins_ledger (id, user_id, country_code, delta, ' +
+          'balance_after, reason, ref_type, ref_id, idempotency_key, ' +
+          'created_at, expires_at, meta_json) ' +
+          'SELECT ?, ?, ?, ?, ' +
+          'MAX((SELECT COALESCE(SUM(delta), 0) FROM coins_ledger ' +
+          `WHERE user_id = ? AND country_code = ? AND ${SPENDABLE_SQL} ` +
+          'AND created_at >= ?) + ?, 0), ' +
+          "'referral_clawback_reversal', 'referral_event', ?, ?, ?, ?, ? " +
+          'WHERE NOT EXISTS (SELECT 1 FROM coins_ledger ' +
+          'WHERE idempotency_key = ?)',
+        ).bind(
+          ledgerId, ev.referrer_id, country, amount,
+          ev.referrer_id, country, cfg.epoch_ms, amount,
+          ev.id, key, now, now + cfg.coins_expiry_days * DAY_MS,
+          JSON.stringify({ referral_event_id: ev.id }),
+          key,
+        ),
+        db.prepare(
+          'UPDATE referral_events SET clawed_back_at = NULL, ' +
+          'clawback_reason = NULL WHERE id = ? AND country_code = ? ' +
+          "AND clawback_reason = 'invitee_banned' AND EXISTS " +
+          '(SELECT 1 FROM coins_ledger WHERE id = ?)',
+        ).bind(ev.id, country, ledgerId),
+        auditStmt(db, country, ev.referrer_id, 'system',
+          'coins.referral_clawback_reversed', 'referral_event', ev.id,
+          { amount }, now, ledgerId),
+        notifyStmt(db, {
+          userId: ev.referrer_id, country,
+          kind: 'coins_clawback_reversed',
+          params: { amount },
+          deepLink: '/coins',
+          dedupeKey: `coins_clawback_reversed:${ev.id}`,
+          now, gateLedgerId: ledgerId,
+        }),
+      ]);
+      if (batchChanges(batch, 0) > 0) out.reversed += 1;
+    } catch { continue; }
+  }
+  return out;
 }
 
 // --- referral qualification -------------------------------------------------
@@ -1104,6 +1311,7 @@ async function refreshActorCoins(
   // Lazy qualification + expiry so balances are right even between
   // cron sweeps. Both are idempotent and bounded.
   await qualifyReferrals(actor.db, actor.user.country_code, cfg, now);
+  await clawbackReferralCoins(actor.db, actor.user.country_code, cfg, now);
   await expireCoinsForUser(
     actor.db, actor.user.id, actor.user.country_code, cfg, now);
 }
@@ -1429,6 +1637,20 @@ async function spendOnListing(
   const durationMs = product.duration_hours * 60 * 60 * 1000;
   const boostedUntil =
     Math.max(listing.boosted_until ?? 0, now) + durationMs;
+  // Boost stacking cap (2026-12-31): earned upgrades may extend a
+  // listing at most 30 days ahead of now, however many coins the
+  // seller earned. Without a cap a coin-rich seller could pin a
+  // listing for a year in one sitting; the cap keeps the earned
+  // visibility window bounded and re-earn/re-spend meaningful.
+  // Refused spends charge nothing (checked before the debit, and
+  // gated again inside the debit statement against races).
+  if (boostedUntil > now + MAX_BOOST_STACK_MS) {
+    return err(409, 'boost_stack_cap', {
+      boosted_until_ms: listing.boosted_until,
+      max_boosted_until_ms: now + MAX_BOOST_STACK_MS,
+      max_stack_days: MAX_BOOST_STACK_MS / DAY_MS,
+    });
+  }
   const results = await actor.db.batch([
     actor.db.prepare(
       'INSERT INTO coins_ledger (id, user_id, country_code, delta, ' +
@@ -1444,11 +1666,15 @@ async function spendOnListing(
       'AND created_at >= ?) >= ? ' +
       'AND NOT EXISTS (SELECT 1 FROM coins_ledger ' +
       'WHERE idempotency_key = ?) ' +
-      // Listing must still be own + active at write time.
+      // Listing must still be own + active at write time, and the
+      // extension must stay inside the stacking cap (race gate:
+      // a concurrent spend that already extended past the cap
+      // makes this debit land zero rows instead of over-stacking).
       'AND EXISTS (SELECT 1 FROM listings WHERE id = ? ' +
       'AND country_code = ? AND seller_id = ? ' +
       "AND status = 'active' AND deleted_at IS NULL " +
-      'AND (expires_at IS NULL OR expires_at > ?)) ' +
+      'AND (expires_at IS NULL OR expires_at > ?) ' +
+      'AND COALESCE(boosted_until, 0) <= ?) ' +
       // Concurrent upgraded-listing limit (extending an already
       // upgraded listing never counts against itself).
       'AND ((SELECT COUNT(*) FROM listings WHERE seller_id = ? ' +
@@ -1469,6 +1695,7 @@ async function spendOnListing(
       actor.user.id, actor.user.country_code, cfg.epoch_ms, product.cost,
       idempotencyKey,
       listingId, actor.user.country_code, actor.user.id, now,
+      now + MAX_BOOST_STACK_MS - durationMs,
       actor.user.id, actor.user.country_code, listingId, now,
       cfg.concurrent_featured_limit,
       listingId, now,
@@ -1649,6 +1876,8 @@ async function listingBoostQuote(
     boost_kind: active ? listing.boost_kind : null,
     badge: active ? 'earned_upgrade' : null,
     boosted_until: active && until ? iso(until) : null,
+    max_boosted_until_ms: now + MAX_BOOST_STACK_MS,
+    max_stack_days: MAX_BOOST_STACK_MS / DAY_MS,
     purchasable: false,
     earn_via: ['referral_invite'],
   });

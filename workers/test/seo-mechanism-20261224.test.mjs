@@ -172,8 +172,10 @@ test('mobile deep-link routing: all formats, conflict/foreign rejected', () => {
     ['shaary://listing/toyota-1', 'ListingDetail', null],
     ['shaary://eg/listing/toyota-1', 'ListingDetail', 'EG'],
     ['https://shaary.net/sa/category/vehicles', 'CategoryListings', 'SA'],
-    ['https://shaary.net/eg/city/cairo/vehicles', 'CityCategory', 'EG'],
-    ['https://shaary.net/city/cairo', 'CitySearch', null],
+    // Journey merge canonicalised the CityCategory/CitySearch alias
+    // screens away; city URLs land on CategoryListings/Search.
+    ['https://shaary.net/eg/city/cairo/vehicles', 'CategoryListings', 'EG'],
+    ['https://shaary.net/city/cairo', 'Search', null],
   ];
   for (const [url, screen, cc] of ok) {
     const r = parseDeepLink(url, hosts);

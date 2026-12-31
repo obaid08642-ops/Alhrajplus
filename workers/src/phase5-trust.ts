@@ -1097,16 +1097,30 @@ async function handleAppeal(
     ?? strField(body, 'message', 2000, 1);
   if (reason === null) return invalid('reason');
   const country = actor.user.country_code;
-  const listing = await actor.db.prepare(
-    'SELECT id, status FROM listings WHERE id = ? AND seller_id = ? ' +
-    'AND country_code = ? AND deleted_at IS NULL',
-  ).bind(listingId, actor.user.id, country)
-    .first<{ id: string; status: string }>();
+  // Rejected/hidden AND admin-removed (deleted, not yet purged)
+  // listings are appealable: the listing_removed notification
+  // routes here, so a removed listing must have a real appeal.
+  // purged_at arrives with migration 0062; pre-0062 DBs fall back
+  // to the unfiltered read rather than breaking every appeal.
+  let listing: { id: string; status: string } | null = null;
+  try {
+    listing = await actor.db.prepare(
+      'SELECT id, status FROM listings WHERE id = ? AND seller_id = ? ' +
+      'AND country_code = ? AND purged_at IS NULL',
+    ).bind(listingId, actor.user.id, country)
+      .first<{ id: string; status: string }>();
+  } catch {
+    listing = await actor.db.prepare(
+      'SELECT id, status FROM listings WHERE id = ? AND seller_id = ? ' +
+      'AND country_code = ?',
+    ).bind(listingId, actor.user.id, country)
+      .first<{ id: string; status: string }>();
+  }
   if (!isPlainObj(listing) || listing.id !== listingId ||
       !boundedStr(listing.status, 32) || !STATUS_RE.test(listing.status)) {
     return notFound('listing');
   }
-  if (listing.status !== 'rejected' && listing.status !== 'hidden') {
+  if (!['rejected', 'hidden', 'deleted'].includes(listing.status)) {
     return errorJson(409, 'appeal_not_available', 'appeal_not_available',
       { listing_status: listing.status });
   }

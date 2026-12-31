@@ -25,9 +25,12 @@
 //   confidential client (client_secret / Apple client-secret JWT stays
 //   server-side), so a leaked code alone cannot be exchanged.
 //   State is single-purpose, provider-bound and expires (default 10 min).
-//   It is NOT single-use (no server store in this slice): replay inside
-//   the TTL still needs a fresh provider code, which providers make
-//   single-use; document-and-accept, revisit if a KV/D1 nonce store lands.
+//   Since migration 0075 it is also single-use: the callback claims
+//   SHA-256(provider:nonce) in oauth_state_nonces (injected
+//   deps.consumeStateNonce) before the code exchange, so replaying
+//   the same state inside its TTL fails closed even with a fresh
+//   provider code. Without the injected store (unit harnesses) the
+//   claim is skipped; the routed worker always wires it.
 //
 // Account resolution (resolveAccountPlan, pure):
 //   1. Existing (provider, subject) identity -> that user, always. The
@@ -1464,6 +1467,30 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   });
   if (!stateResult.ok) {
     return errorResponse(400, 'invalid_state', { provider: p, reason: stateResult.reason });
+  }
+  // Single-use claim (0075): burn the state nonce BEFORE exchanging
+  // the code, so a replayed state can never reach a second exchange
+  // or session. A store error fails closed (503), never open.
+  const consumeNonce = sget(d, 'consumeStateNonce');
+  if (consumeNonce !== undefined) {
+    if (typeof consumeNonce !== 'function') {
+      return errorResponse(503, 'state_store_unavailable', { provider: p });
+    }
+    let claimed = false;
+    try {
+      claimed = await consumeNonce({
+        provider: p,
+        nonce: stateResult.payload.nonce,
+        expiresAtMs: stateResult.payload.exp,
+        nowMs,
+      }) === true;
+    } catch {
+      return errorResponse(503, 'state_store_unavailable', { provider: p });
+    }
+    if (!claimed) {
+      return errorResponse(400, 'invalid_state',
+        { provider: p, reason: 'state_replayed' });
+    }
   }
   const fetchRaw = sget(d, 'fetchImpl');
   const fetchImpl = fetchRaw === undefined ? fetch : fetchRaw;
