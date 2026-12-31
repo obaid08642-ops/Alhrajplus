@@ -602,7 +602,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
                               "return_pending"].includes(field(item, "status")) && (
                                 <View>
                                     <View style={s.titleRow}>
-                                        <Camera size={14}
+                                        <Camera size={16}
                                             color={safeColors.primary} />
                                         <Text style={s.label}>
                                             {t("روابط صور الحالة (رابط في كل سطر)")}
@@ -708,7 +708,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
             {tab === "vacation" && user && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <Palmtree size={18} color={palette.primary} />
+                        <Palmtree size={20} color={palette.primary} />
                         <Text style={s.cardTitle}>{t("وضع الإجازة")}</Text>
                     </View>
                     <Text style={s.body}>
@@ -750,7 +750,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
                                 accessibilityState={{ checked: vacPauseNotifs === true }}
                                 onPress={() => setVacPauseNotifs(
                                     (v) => v !== true)}>
-                                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{vacPauseNotifs ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
+                                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{vacPauseNotifs ? <SquareCheck size={22} color={palette.primaryText} /> : <Square size={22} color={palette.textMuted} />}</View>
                                 <Text style={[s.body, { flex: 1 }]}>
                                     {t("إيقاف الإشعارات غير الأساسية أثناء الإجازة")}
                                 </Text>
@@ -819,20 +819,20 @@ const makeStyles_s = (palette) => StyleSheet.create({
     screen: { flex: 1, backgroundColor: palette.bg },
     content: { padding: 16, paddingBottom: 48 },
     h1: { fontSize: 20, fontWeight: "900", color: palette.text },
-    body: { fontSize: 13, color: palette.textMuted, marginTop: 4 },
+    body: { fontSize: 14, color: palette.textMuted, marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "700", color: palette.text,
+        fontSize: 14, fontWeight: "700", color: palette.text,
         marginTop: 10, marginBottom: 4,
     },
     chipsRow: { gap: 8, paddingVertical: 10 },
     chip: {
         borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 14,
-        paddingVertical: 9, minHeight: 44, justifyContent: "center",
+        paddingVertical: 9, minHeight: 48, justifyContent: "center",
         backgroundColor: palette.surface,
     },
     chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
-    chipText: { fontSize: 13, fontWeight: "700", color: palette.text },
+    chipText: { fontSize: 14, fontWeight: "700", color: palette.text },
     chipTextActive: { color: palette.primaryFg },
     card: {
         backgroundColor: palette.surface, borderWidth: 1,
@@ -840,9 +840,9 @@ const makeStyles_s = (palette) => StyleSheet.create({
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    cardTitle: { fontSize: 15, fontWeight: "700", color: palette.text },
+    cardTitle: { fontSize: 16, fontWeight: "700", color: palette.text },
     statusPill: {
-        fontSize: 11, fontWeight: "700", color: palette.primary,
+        fontSize: 12, fontWeight: "700", color: palette.primary,
         backgroundColor: palette.surfaceElevated, borderRadius: safeRadius.full,
         paddingHorizontal: 8, paddingVertical: 3, overflow: "hidden",
     },
@@ -852,16 +852,16 @@ const makeStyles_s = (palette) => StyleSheet.create({
     btn: {
         borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.md, paddingHorizontal: 14,
-        paddingVertical: 10, minHeight: 44, justifyContent: "center",
+        paddingVertical: 10, minHeight: 48, justifyContent: "center",
     },
-    btnText: { fontSize: 13, fontWeight: "700", color: palette.text },
+    btnText: { fontSize: 14, fontWeight: "700", color: palette.text },
     primaryBtn: {
         backgroundColor: palette.primary, borderRadius: safeRadius.md,
-        paddingHorizontal: 14, paddingVertical: 10, minHeight: 44,
+        paddingHorizontal: 14, paddingVertical: 10, minHeight: 48,
         justifyContent: "center",
     },
     primaryBtnText: {
-        fontSize: 13, fontWeight: "700", color: palette.primaryFg,
+        fontSize: 14, fontWeight: "700", color: palette.primaryFg,
     },
     input: {
         backgroundColor: palette.surfaceElevated, borderWidth: 1,

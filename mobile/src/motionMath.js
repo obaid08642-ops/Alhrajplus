@@ -125,3 +125,46 @@ export function dragShiftSlots(index, from, target) {
     if (from > target && index < from && index >= target) return 1;
     return 0;
 }
+
+/** Liquid motion (owner request 2027-01-01): applied where it helps
+ *  a fast classifieds marketplace — glass bottom bar, tab pill
+ *  glide, toggle squash, search expand, skeleton handoff,
+ *  origin-aware menus, button-to-progress, hold-to-confirm (danger
+ *  only), liquid heart. Magnetic buttons and velocity tilt are
+ *  rejected: they move touch targets, burn pointer-tracking work
+ *  on listing grids, and fight vestibular comfort. */
+export const LIQUID_MOTION = Object.freeze({
+    glassAlphaLight: 0.82,
+    glassAlphaDark: 0.86,
+    pillSpring: Object.freeze({ damping: 20, stiffness: 260, mass: 0.8 }),
+    squashScaleX: 0.94,
+    squashScaleY: 1.06,
+    holdMs: 900,
+    heartMs: 420,
+    searchExpandMs: 280,
+    menuMs: 220,
+});
+
+/** "#RRGGBB" + alpha -> "#RRGGBBAA"; anything else returns the
+ *  input unchanged (solid fallback, never a broken colour). */
+export function hexWithAlpha(color, alpha) {
+    if (typeof color !== "string") return color;
+    const m = color.trim().match(/^#([0-9a-fA-F]{6})$/);
+    const a = typeof alpha === "number" && Number.isFinite(alpha)
+        ? Math.min(1, Math.max(0, alpha)) : 1;
+    if (!m) return color;
+    const aa = Math.round(a * 255).toString(16).padStart(2, "0");
+    return `#${m[1]}${aa}`;
+}
+
+/** Hold-to-confirm progress 0..1 from elapsed ms. */
+export function holdProgressOf(elapsedMs, holdMs = LIQUID_MOTION.holdMs) {
+    const total = Number.isFinite(holdMs) && holdMs > 0 ? holdMs : LIQUID_MOTION.holdMs;
+    const elapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
+    return Math.min(1, elapsed / total);
+}
+
+/** Liquid heart pops only on favouriting, never on mount/unfav. */
+export function liquidHeartShouldPop(previous, next) {
+    return previous === false && next === true;
+}

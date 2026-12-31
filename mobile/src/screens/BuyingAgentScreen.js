@@ -274,7 +274,7 @@ const makeStyles = (palette) => StyleSheet.create({
     content: { padding: 16, paddingBottom: 48 },
     title: { fontSize: 20, fontWeight: "800", color: palette.text },
     note: {
-        marginTop: 10, padding: 12, borderRadius: 16, fontSize: 13,
+        marginTop: 10, padding: 12, borderRadius: 16, fontSize: 14,
         color: palette.muted, backgroundColor: palette.surface,
         borderWidth: 1, borderColor: palette.border,
     },
@@ -291,13 +291,13 @@ const makeStyles = (palette) => StyleSheet.create({
         justifyContent: "center",
     },
     primaryText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
-    error: { marginTop: 10, fontSize: 13, color: palette.warning || palette.muted },
+    error: { marginTop: 10, fontSize: 14, color: palette.warning || palette.muted },
     card: {
         marginTop: 16, padding: 14, borderRadius: 18,
         backgroundColor: palette.surface, borderWidth: 1,
         borderColor: palette.border,
     },
-    cardTitle: { fontSize: 15, fontWeight: "700", color: palette.text, marginTop: 8 },
+    cardTitle: { fontSize: 16, fontWeight: "700", color: palette.text, marginTop: 8 },
     field: { marginTop: 4 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
     chip: {
@@ -306,6 +306,6 @@ const makeStyles = (palette) => StyleSheet.create({
         justifyContent: "center", backgroundColor: palette.surface,
     },
     chipText: { fontSize: 12, fontWeight: "700", color: palette.text },
-    body: { marginTop: 6, fontSize: 13, color: palette.text },
+    body: { marginTop: 6, fontSize: 14, color: palette.text },
     resultTitle: { fontSize: 14, fontWeight: "700", color: palette.primaryText || palette.text },
 });
