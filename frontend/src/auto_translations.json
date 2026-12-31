@@ -32408,5 +32408,61 @@
     "hi": "फ़ोटो {n} / {total} का पुनःक्रमण रद्द",
     "bn": "ছবি {n} / {total} পুনর্বিন্যাস বাতিল",
     "fr": "Réordonnancement de la photo {n} sur {total} annulé"
+  },
+  "تعذر تحميل الخيارات": {
+    "en": "Could not load options",
+    "ur": "اختیارات لوڈ نہیں ہو سکے",
+    "hi": "विकल्प लोड नहीं हो सके",
+    "bn": "বিকল্প লোড করা যায়নি",
+    "fr": "Impossible de charger les options"
+  },
+  "الماركة والموديل والسنة": {
+    "en": "Brand, model and year",
+    "ur": "برانڈ، ماڈل اور سال",
+    "hi": "ब्रांड, मॉडल और वर्ष",
+    "bn": "ব্র্যান্ড, মডেল ও বছর",
+    "fr": "Marque, modèle et année"
+  },
+  "الحالة والمواصفات": {
+    "en": "Condition and specs",
+    "ur": "حالت اور خصوصیات",
+    "hi": "स्थिति और विशेषताएँ",
+    "bn": "অবস্থা ও বৈশিষ্ট্য",
+    "fr": "État et caractéristiques"
+  },
+  "الوصف والعيوب": {
+    "en": "Description and defects",
+    "ur": "تفصیل اور نقائص",
+    "hi": "विवरण और दोष",
+    "bn": "বিবরণ ও ত্রুটি",
+    "fr": "Description et défauts"
+  },
+  "مراجعة ونشر": {
+    "en": "Review and publish",
+    "ur": "جائزہ اور اشاعت",
+    "hi": "समीक्षा और प्रकाशन",
+    "bn": "পর্যালোচনা ও প্রকাশ",
+    "fr": "Vérifier et publier"
+  },
+  "خطوة": {
+    "en": "Step",
+    "ur": "مرحلہ",
+    "hi": "चरण",
+    "bn": "ধাপ",
+    "fr": "Étape"
+  },
+  "اضغط مطولاً للتأكيد": {
+    "en": "Press and hold to confirm",
+    "ur": "تصدیق کے لیے دبائے رکھیں",
+    "hi": "पुष्टि के लिए दबाकर रखें",
+    "bn": "নিশ্চিত করতে চেপে ধরে রাখুন",
+    "fr": "Maintenez appuyé pour confirmer"
+  },
+  "السعر من أكبر من السعر إلى — سنبدّلهما عند عرض النتائج": {
+    "en": "The from-price is higher than the to-price — we will swap them when showing results",
+    "ur": "از قیمت، تا قیمت سے زیادہ ہے — نتائج دکھاتے وقت ہم انہیں بدل دیں گے",
+    "hi": "'से' कीमत 'तक' कीमत से अधिक है — परिणाम दिखाते समय हम उन्हें बदल देंगे",
+    "bn": "'থেকে' দাম 'পর্যন্ত' দামের চেয়ে বেশি — ফলাফল দেখানোর সময় আমরা সেগুলো বদলে দেব",
+    "fr": "Le prix de départ est supérieur au prix maximum — nous les inverserons à l'affichage des résultats"
   }
 }
