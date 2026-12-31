@@ -238,7 +238,7 @@ export default function TaxonomyFiltersMobile(props) {
 
   const catalogNames = useMemo(() => [...new Set(fields
     .map((f) => keyOf(safeGet(f, "catalog")))
-    .filter((name) => name && name !== "cars" && name !== "phones"))].slice(0, 20),
+.filter(Boolean))].slice(0, 20),
   [fields]);
 
   useEffect(() => {
@@ -493,7 +493,7 @@ export default function TaxonomyFiltersMobile(props) {
           <Text style={[s.pickerText, { flex: 1 }]} numberOfLines={1}>{selectedLabel || allLabel}</Text>
           {loadState === "loading"
             ? <ActivityIndicator size="small" color={palette.primary} />
-            : <ChevronDown size={18} color={palette.textMuted} />}
+            : <ChevronDown size={20} color={palette.textMuted} />}
         </TouchableOpacity>
         {disabled ? (
           <Text style={s.hintText}>{t("اختر الماركة أولًا")}</Text>
@@ -526,7 +526,7 @@ export default function TaxonomyFiltersMobile(props) {
               <TouchableOpacity key={fKey} onPress={() => setField(f, undefined)}
                 accessibilityRole="button" accessibilityLabel={chipText}
                 style={[s.tag, s.tagActive, { flexDirection: "row", alignItems: "center", gap: 4 }]} testID={`filter-chip-${fKey}`}>
-                <Text style={[s.tagText, s.tagTextActive]}>{chipText}</Text><X size={12} color={palette.onPrimary} />
+                <Text style={[s.tagText, s.tagTextActive]}>{chipText}</Text><X size={16} color={palette.onPrimary} />
               </TouchableOpacity>
             );
           })}
@@ -552,7 +552,7 @@ export default function TaxonomyFiltersMobile(props) {
               <TouchableOpacity accessibilityRole="button" accessibilityLabel={closeLabel}
                 onPress={() => safeCall(() => setPicker(null))}
                 style={s.modalCloseX} testID="filter-picker-close">
-                <X size={18} color={palette.text} />
+                <X size={20} color={palette.text} />
               </TouchableOpacity>
             </View>
             {allPickerOptions.length > 12 && (
@@ -583,7 +583,7 @@ export default function TaxonomyFiltersMobile(props) {
                         safeCall(() => setRetryNonce((n) => n + 1));
                         safeCall(() => setPicker(null));
                       }}
-                      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 16 }}>
+                      style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 16 }}>
                       <Text style={{ color: palette.primary, fontWeight: "800" }}>{t("إعادة المحاولة")}</Text>
                     </TouchableOpacity></>
                   ) : (
@@ -611,7 +611,7 @@ export default function TaxonomyFiltersMobile(props) {
                   >
                     <Text style={[s.pickerRowText, { flex: 1 },
                       isSelected && { color: palette.primaryText, fontWeight: "800" }]}>{itemLabel}</Text>
-                    {isSelected ? <Check size={18} color={palette.primaryText} /> : null}
+                    {isSelected ? <Check size={20} color={palette.primaryText} /> : null}
                   </TouchableOpacity>
                 );
               }}
@@ -628,10 +628,10 @@ const makeStyles = (palette) => StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   cell: { width: "48.5%" },
   cellFull: { width: "100%" },
-  label: { fontSize: 13, fontWeight: "700", color: palette.textMuted, marginBottom: 4 },
+  label: { fontSize: 14, fontWeight: "700", color: palette.textMuted, marginBottom: 4 },
   input: {
     flex: 1, backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999,
-    paddingHorizontal: 16, minHeight: 52, fontSize: 15, color: palette.text,
+    paddingHorizontal: 16, minHeight: 52, fontSize: 16, color: palette.text,
   },
   rangeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   dash: { color: palette.textMuted, fontSize: 14 },
@@ -641,11 +641,11 @@ const makeStyles = (palette) => StyleSheet.create({
     alignItems: "center", gap: 6,
   },
   hintText: { fontSize: 12, color: palette.textMuted, marginTop: 4 },
-  pickerText: { fontSize: 13, fontWeight: "700", color: palette.text },
+  pickerText: { fontSize: 14, fontWeight: "700", color: palette.text },
   tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 },
   tag: {
     backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, paddingHorizontal: 14,
-    minHeight: 44, justifyContent: "center", borderRadius: 999,
+    minHeight: 48, justifyContent: "center", borderRadius: 999,
   },
   tagActive: { backgroundColor: palette.primary },
   tagText: { fontSize: 12, fontWeight: "700", color: palette.text },
@@ -659,7 +659,7 @@ const makeStyles = (palette) => StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     padding: 16, borderBottomWidth: 1, borderColor: palette.border,
   },
-  modalTitle: { fontSize: 19, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
+  modalTitle: { fontSize: 20, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
   modalCloseX: {
     width: 44, height: 44, borderRadius: 999,
     backgroundColor: palette.surfaceElevated, alignItems: "center", justifyContent: "center",

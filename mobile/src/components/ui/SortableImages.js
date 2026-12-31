@@ -97,7 +97,7 @@ function SortableItem({
                        opacity: (dir < 0 ? index === 0 : index === count - 1)
                            ? 0.35 : pressed ? 0.8 : 1,
                    })}>
-            <Icon name={icon} size={18} color={palette.text} />
+            <Icon name={icon} size={20} color={palette.text} />
         </Pressable>
     );
 
@@ -125,7 +125,7 @@ function SortableItem({
                             paddingHorizontal: 8, paddingVertical: 3,
                         }}>
                             <Text style={{
-                                color: palette.onLime, fontSize: 11,
+                                color: palette.onLime, fontSize: 12,
                                 fontWeight: "700",
                             }}>{labels.cover}</Text>
                         </View>
@@ -141,7 +141,7 @@ function SortableItem({
                                    alignItems: "center", justifyContent: "center",
                                    opacity: pressed ? 0.8 : 1,
                                })}>
-                        <Icon name="close" size={14} color={palette.onDanger} />
+                        <Icon name="close" size={16} color={palette.onDanger} />
                     </Pressable>
                 </View>
             </GestureDetector>

@@ -101,7 +101,7 @@ export function SellerResponseTimeLineMobile({ data } = {}) { const { palette } 
     return (
         <View testID="seller-response-time" style={s.row} accessible
             accessibilityLabel={samplesLabel ? `${label} ${samplesLabel}` : label}>
-            <MessageCircle size={14} color={colorOf("primaryHover", palette.primary)} />
+            <MessageCircle size={16} color={colorOf("primaryHover", palette.primary)} />
             <Text style={s.label}>{label}</Text>
             {samples !== null && (
                 <Text style={s.samples}>{samplesLabel}</Text>

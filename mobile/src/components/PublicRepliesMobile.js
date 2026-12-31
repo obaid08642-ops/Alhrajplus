@@ -255,7 +255,7 @@ export default function PublicRepliesMobile(props) { const { palette } = useThem
                 <View key={q.id} style={[styles.card, focusQuestionId === q.id && styles.focused]}>
                     <View style={styles.meta}>
                         <Text style={styles.author}>{q.author.name || t("مستخدم")}</Text>
-                        {q.author.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}
+                        {q.author.verified && <CheckCircle2 size={16} color={theme.colors.primary} />}
                         {q.status === "pending" && <Text style={styles.badge}>{t("بانتظار المراجعة")}</Text>}
                         {q.status === "hidden" && <Text style={styles.badge}>{t("سؤال مخفي")}</Text>}
                     </View>
@@ -291,32 +291,32 @@ export default function PublicRepliesMobile(props) { const { palette } = useThem
                         <View style={styles.actions}>
                             {isSeller && q.status === "approved" && (
                                 <TouchableOpacity onPress={() => hide(q)} accessibilityRole="button" accessibilityLabel={t("إخفاء السؤال")} style={styles.action}>
-                                    <EyeOff size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إخفاء السؤال")}</Text>
+                                    <EyeOff size={16} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إخفاء السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
                             {isSeller && q.status === "hidden" && (
                                 <TouchableOpacity onPress={() => unhide(q)} accessibilityRole="button" accessibilityLabel={t("إظهار السؤال")} style={styles.action}>
-                                    <Eye size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إظهار السؤال")}</Text>
+                                    <Eye size={16} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إظهار السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
                             {isSeller && q.answer ? (
                                 <TouchableOpacity onPress={() => removeAnswer(q)} accessibilityRole="button" accessibilityLabel={t("حذف")} style={styles.action}>
-                                    <Trash2 size={14} color={colors.danger} /><Text style={[styles.actionText, { color: colors.danger }]}>{t("حذف")}</Text>
+                                    <Trash2 size={16} color={colors.danger} /><Text style={[styles.actionText, { color: colors.danger }]}>{t("حذف")}</Text>
                                 </TouchableOpacity>
                             ) : null}
                             {replyIdOf(user.id) !== null && replyIdOf(user.id) === q.asker_id && (
                                 <TouchableOpacity onPress={() => remove(q)} accessibilityRole="button" accessibilityLabel={t("حذف السؤال")} style={styles.action}>
-                                    <Trash2 size={14} color={colors.danger} /><Text style={[styles.actionText, { color: colors.danger }]}>{t("حذف السؤال")}</Text>
+                                    <Trash2 size={16} color={colors.danger} /><Text style={[styles.actionText, { color: colors.danger }]}>{t("حذف السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
                             {replyIdOf(user.id) !== q.asker_id && q.status === "approved" && (
                                 <TouchableOpacity onPress={() => report(q, "question")} accessibilityRole="button" accessibilityLabel={t("الإبلاغ عن السؤال")} style={styles.action}>
-                                    <Flag size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("الإبلاغ عن السؤال")}</Text>
+                                    <Flag size={16} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("الإبلاغ عن السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
                             {!isSeller && q.answer?.status === "approved" && (
                                 <TouchableOpacity onPress={() => report(q, "answer")} accessibilityRole="button" accessibilityLabel={t("إبلاغ")} style={styles.action}>
-                                    <Flag size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إبلاغ")}</Text>
+                                    <Flag size={16} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إبلاغ")}</Text>
                                 </TouchableOpacity>
                             )}
                         </View>
@@ -339,22 +339,22 @@ export default function PublicRepliesMobile(props) { const { palette } = useThem
 const makeStyles_styles = (palette) => StyleSheet.create({
     sectionTitle: { marginTop: 18, marginBottom: 8, color: palette.text, fontWeight: "900", fontSize: 16 },
     composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginBottom: 12 },
-    input: { flex: 1, minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
+    input: { flex: 1, minHeight: 48, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
     answerInput: { backgroundColor: palette.surface },
     submit: { backgroundColor: palette.primary, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
     submitText: { color: palette.primaryFg, fontWeight: "700", fontSize: 12 },
     login: { borderRadius: 14, paddingVertical: 12, marginBottom: 12, backgroundColor: palette.surfaceElevated, alignItems: "center" },
-    loginText: { color: palette.primary, fontWeight: "700", fontSize: 13 },
+    loginText: { color: palette.primary, fontWeight: "700", fontSize: 14 },
     errorRow: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginBottom: 8 },
     errorText: { color: palette.danger, fontSize: 12, flex: 1 },
     retry: { color: palette.primary, fontWeight: "700", fontSize: 12 },
-    empty: { color: palette.textMuted, fontSize: 13, marginBottom: 8 },
+    empty: { color: palette.textMuted, fontSize: 14, marginBottom: 8 },
     card: { backgroundColor: palette.surfaceElevated, borderRadius: 14, padding: 12, marginBottom: 8 },
     focused: { borderWidth: 2, borderColor: palette.primary },
     meta: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 5, flexWrap: "wrap" },
     author: { color: palette.text, fontWeight: "700", fontSize: 12 },
-    badge: { color: palette.warning, fontWeight: "700", fontSize: 11 },
-    body: { color: palette.text, fontSize: 13, lineHeight: 19 },
+    badge: { color: palette.warning, fontWeight: "700", fontSize: 12 },
+    body: { color: palette.text, fontSize: 14, lineHeight: 19 },
     answer: { marginTop: 8, marginStart: 12, borderStartWidth: 2, borderStartColor: palette.primary, paddingStart: 10 },
     answerLabel: { color: palette.primary, fontWeight: "700", fontSize: 12 },
     waiting: { color: palette.textMuted, fontSize: 12, marginTop: 4 },

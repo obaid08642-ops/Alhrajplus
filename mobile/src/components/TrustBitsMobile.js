@@ -180,7 +180,7 @@ export function DisclosureFieldMobile(props) { const { palette } = useThemeMode(
         <View testID="disclosure-field" style={s.card}
             accessibilityRole="text" accessibilityLabel={titleText}>
             <View style={s.titleRow}>
-                <ShieldCheck size={16} color={safeGet(colors, "primary")} />
+                <ShieldCheck size={18} color={safeGet(colors, "primary")} />
                 <Text style={s.title} accessibilityRole="header"
                     accessibilityLabel={titleText}>{titleText}</Text>
             </View>
@@ -378,7 +378,7 @@ export function RiskPreviewMobile(props) { const { palette } = useThemeMode(); c
             accessibilityRole="text" accessibilityLabel={titleText}
             style={[s.card, level === "high" && s.cardWarn]}>
             <View style={s.titleRow}>
-                <ShieldAlert size={16} color={safeGet(colors, "primary")} />
+                <ShieldAlert size={18} color={safeGet(colors, "primary")} />
                 <Text style={s.title} accessibilityRole="header"
                     accessibilityLabel={titleText}>{titleText}</Text>
                 {!!levelText && (
@@ -389,7 +389,7 @@ export function RiskPreviewMobile(props) { const { palette } = useThemeMode(); c
             </View>
             {reasonTexts.length > 0 ? reasonTexts.map((text, i) => (
                 <View key={text + "-" + i} style={s.tipRow}>
-                    <TriangleAlert size={13} color={colors.warning} />
+                    <TriangleAlert size={16} color={colors.warning} />
                     <Text style={[s.tipText, { flex: 1 }]}
                         accessibilityRole="text"
                         accessibilityLabel={text}>{text}</Text>
@@ -435,7 +435,7 @@ export function DisclosureBlockMobile(props) { const { palette } = useThemeMode(
         <View testID="disclosure-block" style={s.detailCard}
             accessibilityRole="text" accessibilityLabel={titleText}>
             <View style={s.titleRow}>
-                <ShieldCheck size={17} color={safeGet(colors, "primary")} />
+                <ShieldCheck size={20} color={safeGet(colors, "primary")} />
                 <Text style={s.detailTitle} accessibilityRole="header"
                     accessibilityLabel={titleText}>{titleText}</Text>
             </View>
@@ -556,7 +556,7 @@ export function PricePercentileBadgeMobile(props) { const { palette } = useTheme
             </Text>
             {!!warning && (
                 <View style={s.tipRow}>
-                    <TriangleAlert size={14} color={palette.warning} />
+                    <TriangleAlert size={16} color={palette.warning} />
                     <Text testID="price-percentile-warning"
                         accessibilityRole="alert"
                         accessibilityLabel={warningText}
@@ -602,7 +602,7 @@ export function SafetyTipsMobile(props) { const { palette } = useThemeMode(); co
             accessibilityLabel={shownTexts[0] || ""}>
             {shownTexts.map((text, i) => (
                 <View key={text + "-" + i} style={s.tipRow}>
-                    <ShieldCheck size={13} color={safeGet(colors, "primary")} />
+                    <ShieldCheck size={16} color={safeGet(colors, "primary")} />
                     <Text style={[s.tipText, { flex: 1 }]}
                         accessibilityRole="text"
                         accessibilityLabel={text}>{text}</Text>
@@ -715,7 +715,7 @@ export function ViewingProposeModal(props) { const { palette } = useThemeMode();
                     contentContainerStyle={{ padding: 18, gap: 10 }}>
                     <View style={[s.titleRow, { justifyContent: "space-between" }]}>
                         <View style={s.titleRow}>
-                            <CalendarClock size={18} color={safeGet(colors, "primary")} />
+                            <CalendarClock size={20} color={safeGet(colors, "primary")} />
                             <Text style={s.detailTitle}
                                 accessibilityRole="header"
                                 accessibilityLabel={titleText}>
@@ -726,7 +726,7 @@ export function ViewingProposeModal(props) { const { palette } = useThemeMode();
                             accessibilityRole="button"
                             accessibilityLabel={closeLabel}
                             testID="viewing-close">
-                            <X size={20} color={safeGet(colors, "textMuted")} />
+                            <X size={22} color={safeGet(colors, "textMuted")} />
                         </TouchableOpacity>
                     </View>
                     <Text style={s.hint} accessibilityRole="text"
@@ -833,8 +833,8 @@ const makeStyles_s = (palette) => StyleSheet.create({
     title: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
     detailTitle: { fontSize: 16, fontWeight: "900", color: safeGet(colors, "text") },
     label: { fontSize: 12, fontWeight: "700", color: safeGet(colors, "text") },
-    hint: { fontSize: 11, color: safeGet(colors, "textMuted"), lineHeight: 16 },
-    body: { fontSize: 13, color: safeGet(colors, "text"), lineHeight: 19 },
+    hint: { fontSize: 12, color: safeGet(colors, "textMuted"), lineHeight: 16 },
+    body: { fontSize: 14, color: safeGet(colors, "text"), lineHeight: 19 },
     error: { fontSize: 12, fontWeight: "700", color: palette.danger },
     radioRow: { flexDirection: "row", gap: 8 },
     radio: {
@@ -845,7 +845,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     radioActive: {
         backgroundColor: safeGet(colors, "primary"), borderColor: safeGet(colors, "primary"),
     },
-    radioText: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
+    radioText: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
     radioTextActive: { color: safeGet(colors, "primaryFg") },
     chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     chip: {
@@ -870,7 +870,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         flexDirection: "row", alignItems: "flex-start", gap: 6,
         marginTop: 4,
     },
-    tipText: { fontSize: 11, color: safeGet(colors, "text"), lineHeight: 16 },
+    tipText: { fontSize: 12, color: safeGet(colors, "text"), lineHeight: 16 },
     modalBg: {
         flex: 1, backgroundColor: palette.mediaOverlay,
         justifyContent: "flex-end",
@@ -885,23 +885,23 @@ const makeStyles_s = (palette) => StyleSheet.create({
         paddingVertical: 14, alignItems: "center",
     },
     submitText: {
-        color: safeGet(colors, "primaryFg"), fontSize: 15, fontWeight: "700",
+        color: safeGet(colors, "primaryFg"), fontSize: 16, fontWeight: "700",
     },
-    meaningText: { fontSize: 11, color: safeGet(colors, "textMuted"), lineHeight: 17, marginTop: 2 },
+    meaningText: { fontSize: 12, color: safeGet(colors, "textMuted"), lineHeight: 17, marginTop: 2 },
     checklistCard: {
         borderWidth: 1, borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         borderRadius: safeGet(radius, "lg"), padding: 12, marginTop: 8, gap: 4,
         backgroundColor: safeGet(colors, "surface"),
     },
     checklistHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-    checklistTitle: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
-    checklistRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 8, minHeight: 44 },
+    checklistTitle: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
+    checklistRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 8, minHeight: 48 },
     checklistBox: { fontSize: 16, color: safeGet(colors, "primary") },
     checklistActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
     checklistBtn: {
         borderWidth: 1, borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         borderRadius: safeGet(radius, "md"), paddingHorizontal: 14,
-        paddingVertical: 10, minHeight: 44, justifyContent: "center",
+        paddingVertical: 10, minHeight: 48, justifyContent: "center",
     },
     checklistBtnText: { fontSize: 12, fontWeight: "700", color: safeGet(colors, "text") },
 });
@@ -992,7 +992,7 @@ export function SafeMeetingChecklistMobile(props) { const { palette } = useTheme
     return (
         <View testID="safe-meeting-checklist" style={s.checklistCard}>
             <View style={s.checklistHead}>
-                <ShieldCheck size={15} color={safeGet(colors, "primary")} />
+                <ShieldCheck size={18} color={safeGet(colors, "primary")} />
                 <Text style={[s.checklistTitle, { flex: 1 }]}>{tr("قائمة اللقاء الآمن")}</Text>
                 <Text testID="safe-meeting-progress" style={s.meaningText}>{progress}</Text>
             </View>
@@ -1008,7 +1008,7 @@ export function SafeMeetingChecklistMobile(props) { const { palette } = useTheme
                         accessibilityState={{ checked: active }}
                         onPress={() => persist(safeMeetingToggle(checked, code))}
                         style={s.checklistRow}>
-                        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{active ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}</View>
+                        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{active ? <SquareCheck size={22} color={palette.primaryText} /> : <Square size={22} color={palette.textMuted} />}</View>
                         <Text style={[s.tipText, { flex: 1 }]}>{label}</Text>
                     </TouchableOpacity>
                 );

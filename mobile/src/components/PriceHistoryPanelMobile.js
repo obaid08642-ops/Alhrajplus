@@ -105,12 +105,12 @@ export default function PriceHistoryPanelMobile({ listingId }) {
             accessible
             accessibilityLabel={`${t("سجل سعر الإعلان")}. ${summary}${changeText ? `. ${changeText}` : ""}`}>
             <View style={s.headerRow}>
-                <History size={16} color={palette.primaryText} />
+                <History size={18} color={palette.primaryText} />
                 <Text style={s.title}>{t("سجل سعر الإعلان")}</Text>
                 {!!changeText && (
                     <View testID="price-history-change"
                         style={[s.badge, { backgroundColor: tone.badgeBg }]}>
-                        <Icon size={14} color={tone.badgeText} />
+                        <Icon size={16} color={tone.badgeText} />
                         <Text style={[s.badgeText, { color: tone.badgeText }]}>
                             {changeText}
                         </Text>
@@ -169,18 +169,18 @@ const makeStyles = (palette) => StyleSheet.create({
         flexDirection: "row", alignItems: "center", gap: 6,
         borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5,
     },
-    badgeText: { fontSize: 11, fontWeight: "700" },
+    badgeText: { fontSize: 12, fontWeight: "700" },
     datesRow: {
         flexDirection: "row", justifyContent: "space-between", marginTop: 2,
     },
-    dateText: { fontSize: 11, color: palette.textMuted },
+    dateText: { fontSize: 12, color: palette.textMuted },
     statsRow: { flexDirection: "row", gap: 8, marginTop: 12 },
     statCell: {
         flex: 1, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 10,
         backgroundColor: palette.surfaceElevated, alignItems: "center",
     },
     statLabel: {
-        fontSize: 11, color: palette.textMuted, textAlign: "center",
+        fontSize: 12, color: palette.textMuted, textAlign: "center",
     },
     statValue: {
         fontSize: 14, fontWeight: "700", color: palette.text, marginTop: 2,

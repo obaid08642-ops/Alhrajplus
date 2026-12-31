@@ -3,11 +3,14 @@
 // targets, safe-area header, haptics (user can switch off).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator, FlatList, Modal, Pressable, StyleSheet,
+    ActivityIndicator, FlatList, I18nManager, Modal, Pressable, StyleSheet,
     Text, TextInput, View,
 } from "react-native";
-import Animated from "react-native-reanimated";
-import { PressableScale, useReducedMotion, useSheetEntrance } from "./motion";
+import Animated, {
+    useAnimatedStyle, useSharedValue, withSpring, withTiming,
+} from "react-native-reanimated";
+import { LIQUID_MOTION, holdProgressOf } from "../../motionMath";
+import { ButtonProgressBar, PressableScale, useReducedMotion, useSheetEntrance } from "./motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Circle, Rect } from "react-native-svg";
 import { useThemeMode } from "../../ThemeContext";
@@ -43,9 +46,9 @@ export function useOptimisticToggle(initial, commit, onError) {
 }
 
 const BUTTON_SIZES = {
-    sm: { minHeight: 44, paddingHorizontal: 16, fontSize: 13 },
-    md: { minHeight: 48, paddingHorizontal: 22, fontSize: 15 },
-    lg: { minHeight: 52, paddingHorizontal: 28, fontSize: 15 },
+    sm: { minHeight: 48, paddingHorizontal: 18, fontSize: 14 },
+    md: { minHeight: 52, paddingHorizontal: 24, fontSize: 16 },
+    lg: { minHeight: 56, paddingHorizontal: 30, fontSize: 16 },
 };
 
 export function Button({ variant = "primary", size = "md", loading, disabled, icon,
@@ -79,18 +82,23 @@ export function Button({ variant = "primary", size = "md", loading, disabled, ic
                        justifyContent: "center", gap: 8,
                        opacity: isDisabled ? stateTokens.disabledOpacity
                            : pressed ? stateTokens.pressedOpacity : 1,
+                       overflow: "hidden",
                        ...(variant === "ghost" || isDisabled ? null : shadow.card),
                        ...StyleSheet.flatten(style),
                    }}>
             {loading
                 ? <ActivityIndicator color={v.fg} />
-                : icon ? <Icon name={icon} size={20} color={v.fg} /> : null}
+                : icon ? <Icon name={icon} size={22} color={v.fg} /> : null}
             {typeof children === "string" ? (
                 <Text style={{
                     color: v.fg, fontFamily: font.bodyBoldFamily,
                     fontWeight: "700", fontSize: sz.fontSize,
                 }}>{children}</Text>
             ) : children}
+            {loading ? (
+                <ButtonProgressBar color={palette.lime}
+                                   testID={testID ? `${testID}-progress` : undefined} />
+            ) : null}
         </PressableScale>
     );
 }
@@ -103,19 +111,19 @@ function FieldShell({ label, error, hint, children }) {
                 <Text style={{
                     marginBottom: 6, color: palette.text,
                     fontFamily: font.bodyBoldFamily, fontWeight: "700",
-                    fontSize: 13,
+                    fontSize: 14,
                 }}>{label}</Text>
             ) : null}
             {children}
             {error ? (
                 <Text accessibilityRole="alert" style={{
                     marginTop: 6, color: palette.danger,
-                    fontFamily: font.bodyFamily, fontSize: 13,
+                    fontFamily: font.bodyFamily, fontSize: 14,
                 }}>{error}</Text>
             ) : hint ? (
                 <Text style={{
                     marginTop: 6, color: palette.textMuted,
-                    fontFamily: font.bodyFamily, fontSize: 13,
+                    fontFamily: font.bodyFamily, fontSize: 14,
                 }}>{hint}</Text>
             ) : null}
         </View>
@@ -148,11 +156,11 @@ export function Input({ label, error, hint, style, disabled, errorVisible, ...re
                        onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
                        onBlur={(e) => { setFocused(false); setTouched(true); rest.onBlur?.(e); }}
                        style={{
-                           minHeight: 52, borderRadius: 999,
+                           minHeight: 56, borderRadius: 999,
                            paddingHorizontal: 18,
                            backgroundColor: palette.surface,
                            color: palette.text,
-                           fontFamily: font.bodyFamily, fontSize: 15,
+                           fontFamily: font.bodyFamily, fontSize: 16,
                            borderWidth: 2,
                            borderColor: visibleError ? palette.danger
                                : focused && !disabled ? palette.primaryStrong
@@ -218,7 +226,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                         <Text accessibilityRole="header" style={{
                             flex: 1, color: palette.text,
                             fontFamily: font.headingFamily, fontWeight: "700",
-                            fontSize: 17,
+                            fontSize: 18,
                         }}>{title || ""}</Text>
                         <Pressable accessibilityRole="button" accessibilityLabel={L.close}
                                    testID={closeTestID}
@@ -230,7 +238,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                        backgroundColor: palette.surfaceSunken,
                                        opacity: pressed ? stateTokens.pressedOpacity : 1,
                                    })}>
-                            <Icon name="close" size={18} color={palette.text} />
+                            <Icon name="close" size={20} color={palette.text} />
                         </Pressable>
                     </View>
                     {(options.length > 8) ? (
@@ -244,7 +252,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                            minHeight: 48, borderRadius: 999,
                                            paddingHorizontal: 16,
                                            backgroundColor: palette.surfaceSunken,
-                                           color: palette.text, fontSize: 15,
+                                           color: palette.text, fontSize: 16,
                                            fontFamily: font.bodyFamily,
                                        }} />
                         </View>
@@ -285,7 +293,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                                borderBottomColor: palette.border,
                                                opacity: pressed ? stateTokens.pressedOpacity : 1,
                                            })}>
-                                    <Text style={{ color: palette.danger, fontSize: 15,
+                                    <Text style={{ color: palette.danger, fontSize: 16,
                                                    fontFamily: font.bodyBoldFamily,
                                                    fontWeight: "700" }}>{clearLabel}</Text>
                                 </Pressable>
@@ -321,7 +329,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                         <View style={{ flex: 1 }}>
                                             <Text numberOfLines={1} style={{
                                                 color: selected ? palette.primaryText : palette.text,
-                                                fontSize: 15,
+                                                fontSize: 16,
                                                 fontFamily: selected ? font.bodyBoldFamily : font.bodyFamily,
                                                 fontWeight: selected ? "700" : "400",
                                             }}>{String(item.label || item.key)}</Text>
@@ -332,7 +340,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                                 }}>{String(item.sublabel)}</Text>
                                             ) : null}
                                         </View>
-                                        {selected ? <Icon name="check" size={20} color={palette.primaryText} /> : null}
+                                        {selected ? <Icon name="check" size={22} color={palette.primaryText} /> : null}
                                     </Pressable>
                                 );
                             }} />
@@ -395,11 +403,11 @@ export function Select({ label, error, hint, valueLabel, placeholder,
                 <Text numberOfLines={1} style={{
                     flex: 1,
                     color: valueLabel ? palette.text : palette.textMuted,
-                    fontFamily: font.bodyFamily, fontSize: 15,
+                    fontFamily: font.bodyFamily, fontSize: 16,
                 }}>{valueLabel || placeholder || ""}</Text>
                 {loading
                     ? <ActivityIndicator size="small" color={palette.primary} />
-                    : <Icon name="chevronDown" size={20} color={palette.textMuted} />}
+                    : <Icon name="chevronDown" size={22} color={palette.textMuted} />}
             </Pressable>
             {hasPicker ? (
                 <OptionSheet open={open} onClose={() => setOpen(false)}
@@ -440,17 +448,17 @@ export function CollapsibleSection({ title, summary, expanded, onToggle,
                            flexDirection: "row", alignItems: "center", gap: 8,
                            opacity: pressed ? stateTokens.pressedOpacity : 1,
                        })}>
-                <Text style={{ flex: 1, color: palette.text, fontSize: 15,
+                <Text style={{ flex: 1, color: palette.text, fontSize: 16,
                                fontFamily: font.bodyBoldFamily, fontWeight: "700" }}>
                     {title}
                 </Text>
                 {!isOpen && summary ? (
                     <Text numberOfLines={1} style={{
-                        maxWidth: "45%", color: palette.textMuted, fontSize: 13,
+                        maxWidth: "45%", color: palette.textMuted, fontSize: 14,
                         fontFamily: font.bodyFamily,
                     }}>{summary}</Text>
                 ) : null}
-                <Icon name="chevronDown" size={20} color={palette.textMuted} />
+                <Icon name="chevronDown" size={22} color={palette.textMuted} />
             </Pressable>
             {isOpen ? (
                 <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>{children}</View>
@@ -458,7 +466,7 @@ export function CollapsibleSection({ title, summary, expanded, onToggle,
             {error ? (
                 <Text accessibilityRole="alert" style={{
                     paddingHorizontal: 16, paddingBottom: 12, color: palette.danger,
-                    fontSize: 13, fontFamily: font.bodyFamily,
+                    fontSize: 14, fontFamily: font.bodyFamily,
                 }}>{error}</Text>
             ) : null}
         </View>
@@ -476,7 +484,7 @@ export function NotifyBadge({ count, style }) {
         }}>
             <Text style={{
                 color: palette.onNotify, fontFamily: font.bodyBoldFamily,
-                fontWeight: "700", fontSize: 11, fontVariant: ["tabular-nums"],
+                fontWeight: "700", fontSize: 12, fontVariant: ["tabular-nums"],
             }}>{count > 99 ? "99+" : String(count)}</Text>
         </View>
     );
@@ -486,7 +494,7 @@ export function Chip({ selected, count, children, onPress, style, testID, disabl
     const { palette } = useThemeMode();
     const [pressed, setPressed] = useState(false);
     return (
-        <PressableScale testID={testID} accessibilityRole="button" disabled={disabled}
+        <PressableScale squash testID={testID} accessibilityRole="button" disabled={disabled}
                    accessibilityState={{ selected: !!selected, disabled: !!disabled }}
                    onPressIn={() => setPressed(true)}
                    onPressOut={() => setPressed(false)}
@@ -505,7 +513,7 @@ export function Chip({ selected, count, children, onPress, style, testID, disabl
             <Text style={{
                 color: selected ? palette.onPrimary : palette.text,
                 fontFamily: font.bodyBoldFamily, fontWeight: "700",
-                fontSize: 13,
+                fontSize: 14,
             }}>{children}</Text>
             {count != null ? <NotifyBadge count={count} /> : null}
         </PressableScale>
@@ -514,16 +522,48 @@ export function Chip({ selected, count, children, onPress, style, testID, disabl
 
 export function Tabs({ tabs = [], value, onChange, style }) {
     const { palette } = useThemeMode();
+    const reduced = useReducedMotion();
+    const layouts = useRef({});
+    const pillX = useSharedValue(0);
+    const pillW = useSharedValue(0);
+    const pillReady = useRef(false);
+    const movePill = useCallback(() => {
+        const layout = layouts.current[String(value)];
+        if (!layout) return;
+        if (!pillReady.current || reduced) {
+            pillX.value = layout.x; pillW.value = layout.width;
+            pillReady.current = true;
+            return;
+        }
+        pillX.value = withSpring(layout.x, LIQUID_MOTION.pillSpring);
+        pillW.value = withSpring(layout.width, LIQUID_MOTION.pillSpring);
+    }, [value, reduced, pillX, pillW]);
+    useEffect(() => { movePill(); }, [movePill]);
+    const pillStyle = useAnimatedStyle(() => ({
+        transform: [{ translateX: pillX.value }],
+        width: pillW.value,
+        opacity: pillW.value > 0 ? 1 : 0,
+    }));
     return (
         <View accessibilityRole="tablist" style={{
+            position: "relative",
             flexDirection: "row", gap: 4, padding: 4, borderRadius: 999,
             backgroundColor: palette.surfaceSunken, ...style,
         }}>
+            <Animated.View pointerEvents="none" testID="tabs-pill" style={[{
+                position: "absolute", top: 4, bottom: 4, left: 0,
+                borderRadius: 999, backgroundColor: palette.surface,
+                ...shadow.soft,
+            }, pillStyle]} />
             {tabs.map((t) => {
                 const active = t.value === value;
                 return (
                     <Pressable key={String(t.value)} accessibilityRole="tab"
                                disabled={!!t.disabled}
+                               onLayout={(e) => {
+                                   layouts.current[String(t.value)] = e.nativeEvent.layout;
+                                   if (t.value === value) movePill();
+                               }}
                                accessibilityState={{ selected: active, disabled: !!t.disabled }}
                                onPress={() => { hapticSelection(); onChange?.(t.value); }}
                                style={({ pressed }) => ({
@@ -531,25 +571,145 @@ export function Tabs({ tabs = [], value, onChange, style }) {
                                    borderRadius: 999, flexDirection: "row",
                                    alignItems: "center", justifyContent: "center",
                                    gap: 6,
-                                   backgroundColor: active ? palette.surface : "transparent",
+                                   backgroundColor: "transparent",
                                    opacity: t.disabled ? stateTokens.disabledOpacity
                                        : pressed ? stateTokens.pressedOpacity : 1,
                                    transform: [{ scale: pressed && !t.disabled ? stateTokens.pressedScale : 1 }],
-                                   ...(active ? shadow.soft : null),
                                })}>
                         {t.icon ? (
-                            <Icon name={t.icon} size={18}
+                            <Icon name={t.icon} size={20}
                                   color={active ? palette.primaryStrong : palette.textMuted} />
                         ) : null}
                         <Text style={{
                             color: active ? palette.primaryStrong : palette.textMuted,
                             fontFamily: font.bodyBoldFamily, fontWeight: "700",
-                            fontSize: 13,
+                            fontSize: 14,
                         }}>{t.label}</Text>
                         {t.count != null ? <NotifyBadge count={t.count} /> : null}
                     </Pressable>
                 );
             })}
+        </View>
+    );
+}
+
+/** Toggle switch with squash (mobile): knob stretches while
+ *  pressed and springs across. Orange = on; lime stays the add
+ *  action. role=switch with checked state, 48pt target. */
+export function ToggleSwitch({ checked, onChange, label, disabled, testID }) {
+    const { palette } = useThemeMode();
+    const reduced = useReducedMotion();
+    const pos = useSharedValue(checked ? 1 : 0);
+    const squash = useSharedValue(1);
+    useEffect(() => {
+        pos.value = reduced ? (checked ? 1 : 0)
+            : withSpring(checked ? 1 : 0, { damping: 16, stiffness: 300, mass: 0.7 });
+    }, [checked, reduced, pos]);
+    const knobStyle = useAnimatedStyle(() => ({
+        transform: [
+            // Checked rests at the inline-start side (mirrors web);
+            // off slides toward inline-end, sign flips in RTL.
+            { translateX: (1 - pos.value) * (I18nManager.isRTL ? -20 : 20) },
+            { scaleX: squash.value },
+            { scaleY: 2 - squash.value },
+        ],
+    }));
+    return (
+        <Pressable testID={testID} accessibilityRole="switch"
+                   accessibilityLabel={label}
+                   accessibilityState={{ checked: !!checked, disabled: !!disabled }}
+                   disabled={disabled}
+                   onPressIn={() => { if (!reduced) squash.value = withTiming(1.35, { duration: 120 }); }}
+                   onPressOut={() => { squash.value = reduced ? 1 : withSpring(1, { damping: 14, stiffness: 300, mass: 0.7 }); }}
+                   onPress={() => { hapticSelection(); onChange?.(!checked); }}
+                   style={{
+                       width: 56, height: 48, alignItems: "center",
+                       justifyContent: "center",
+                       opacity: disabled ? stateTokens.disabledOpacity : 1,
+                   }}>
+            <View style={{
+                width: 44, height: 24, borderRadius: 999, padding: 2,
+                backgroundColor: checked ? palette.primary : palette.border,
+            }}>
+                <Animated.View style={[{
+                    width: 20, height: 20, borderRadius: 999,
+                    backgroundColor: palette.surface, ...shadow.soft,
+                }, knobStyle]} />
+            </View>
+        </Pressable>
+    );
+}
+
+/** Hold-to-confirm, dangerous irreversible actions ONLY (account
+ *  deletion). A tap does nothing; ~900ms of sustained press fills
+ *  the bar and only then fires onConfirm. Fill is timer-driven so
+ *  it stays visible under reduced motion. */
+export function HoldToConfirmButton({ onConfirm, holdMs = LIQUID_MOTION.holdMs,
+                                      disabled, style, textStyle, children,
+                                      hint, hintStyle, testID,
+                                      accessibilityLabel }) {
+    const { palette } = useThemeMode();
+    const [progress, setProgress] = useState(0);
+    const timerRef = useRef(null);
+    const startRef = useRef(0);
+    const doneRef = useRef(false);
+    const stop = useCallback(() => {
+        if (timerRef.current) clearInterval(timerRef.current);
+        timerRef.current = null;
+        if (!doneRef.current) setProgress(0);
+    }, []);
+    useEffect(() => () => {
+        if (timerRef.current) clearInterval(timerRef.current);
+    }, []);
+    const begin = () => {
+        if (disabled || doneRef.current || timerRef.current) return;
+        startRef.current = Date.now();
+        timerRef.current = setInterval(() => {
+            const p = holdProgressOf(Date.now() - startRef.current, holdMs);
+            setProgress(p);
+            if (p >= 1) {
+                clearInterval(timerRef.current);
+                timerRef.current = null;
+                doneRef.current = true;
+                try { hapticTap(); } catch (_) {}
+                onConfirm?.();
+                setTimeout(() => { doneRef.current = false; setProgress(0); }, 600);
+            }
+        }, 30);
+    };
+    return (
+        <View>
+            <Pressable testID={testID} accessibilityRole="button"
+                       accessibilityLabel={accessibilityLabel
+                           || (typeof children === "string" ? children : undefined)}
+                       accessibilityHint={hint}
+                       accessibilityState={{ disabled: !!disabled }}
+                       disabled={disabled}
+                       onPressIn={begin} onPressOut={stop}
+                       style={[{
+                           minHeight: 52, borderRadius: 16, overflow: "hidden",
+                           alignItems: "center", justifyContent: "center",
+                           backgroundColor: palette.dangerBg,
+                           opacity: disabled ? stateTokens.disabledOpacity : 1,
+                       }, StyleSheet.flatten(style)]}>
+                <View pointerEvents="none" style={{
+                    position: "absolute", start: 0, top: 0, bottom: 0,
+                    width: `${Math.round(progress * 100)}%`,
+                    backgroundColor: palette.danger, opacity: 0.28,
+                }} />
+                {typeof children === "string" ? (
+                    <Text style={[{
+                        color: palette.danger, fontFamily: font.bodyBoldFamily,
+                        fontWeight: "700", fontSize: 16,
+                    }, textStyle]}>{children}</Text>
+                ) : children}
+            </Pressable>
+            {hint ? (
+                <Text style={[{
+                    marginTop: 6, textAlign: "center", color: palette.textMuted,
+                    fontFamily: font.bodyFamily, fontSize: 12,
+                }, hintStyle]}>{hint}</Text>
+            ) : null}
         </View>
     );
 }
@@ -591,7 +751,7 @@ export function Header({ title = "شاري", actions, onLogoPress, style, testID
                 <ShaaryMark size={36} />
                 <Text style={{
                     color: palette.text, fontFamily: font.headingFamily,
-                    fontWeight: "700", fontSize: 19,
+                    fontWeight: "700", fontSize: 20,
                 }}>{title}</Text>
             </Pressable>
             {actions ? (

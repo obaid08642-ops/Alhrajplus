@@ -144,7 +144,7 @@ export function ExpectedDaysLineMobile(props) {
         + (view.samples ? ` · ${fmt(view.samples)} ${t("إعلان مباع فعلياً")}` : "");
     return (
         <View testID="expected-days-to-sell" style={s.daysRow} accessible accessibilityRole="text" accessibilityLabel={text.slice(0, 500)}>
-            <Clock size={14} color={safeGet(colors, "primaryHover")} />
+            <Clock size={16} color={safeGet(colors, "primaryHover")} />
             <Text style={s.bodyText}>{text}</Text>
         </View>
     );
@@ -190,7 +190,7 @@ export default function ValuationPanelMobile(props) {
         if (!view.insufficient) return null;
         return (
             <View testID="valuation-panel-empty" style={[s.panel, s.panelRow]} accessible accessibilityRole="text" accessibilityLabel={t("كم يساوي؟")}>
-                <Scale size={16} color={safeGet(colors, "primaryHover")} />
+                <Scale size={18} color={safeGet(colors, "primaryHover")} />
                 <Text style={[s.bodyText, s.flexText]}>
                     <Text style={s.boldText}>{t("كم يساوي؟")}</Text>
                     {" — "}{t("لا إعلانات مشابهة كافية لتقدير موثوق بعد")}
@@ -224,7 +224,7 @@ export default function ValuationPanelMobile(props) {
     return (
         <View testID="valuation-panel" style={s.panel} accessible accessibilityRole="text" accessibilityLabel={(estimateText || t("كم يساوي؟")).slice(0, 500)}>
             <View style={s.headRow}>
-                <Scale size={16} color={safeGet(colors, "primaryHover")} />
+                <Scale size={18} color={safeGet(colors, "primaryHover")} />
                 <Text style={s.headText}>{t("كم يساوي؟")}</Text>
                 {!!sentence && (
                     <Text testID="valuation-position" style={s.boldText}>{sentence}</Text>
@@ -253,14 +253,14 @@ const s = StyleSheet.create({
     panelRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     headRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
     headText: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
-    boldText: { fontSize: 13, fontWeight: "700", color: safeGet(colors, "text") },
-    bodyText: { fontSize: 13, color: safeGet(colors, "textMuted"), lineHeight: 19 },
+    boldText: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
+    bodyText: { fontSize: 14, color: safeGet(colors, "textMuted"), lineHeight: 19 },
     flexText: { flex: 1 },
     estimateText: { marginTop: 6 },
     confidenceChip: {
         borderRadius: 999, borderWidth: 1, borderColor: safeGet(colors, "border"),
         backgroundColor: safeGet(colors, "surfaceCard"), paddingHorizontal: 8, paddingVertical: 1,
     },
-    confidenceText: { fontSize: 11, fontWeight: "700", color: safeGet(colors, "textMuted") },
+    confidenceText: { fontSize: 12, fontWeight: "700", color: safeGet(colors, "textMuted") },
     daysRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
 });

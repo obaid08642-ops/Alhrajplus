@@ -85,7 +85,7 @@ export default function PushPermissionPriming({ signedIn }) {
 
   return (
     <View style={styles.card} testID="push-priming">
-      <Bell size={20} color={palette.primary} />
+      <Bell size={22} color={palette.primary} />
       <View style={styles.texts}>
         <Text style={styles.title}>
           {mode === "settings"
@@ -142,17 +142,17 @@ const makeStyles = (palette) => StyleSheet.create({
     borderColor: palette.border, backgroundColor: palette.surface,
   },
   texts: { flex: 1, gap: 4 },
-  title: { color: palette.text, fontSize: 15, fontWeight: "700" },
-  body: { color: palette.textMuted, fontSize: 13, lineHeight: 19 },
+  title: { color: palette.text, fontSize: 16, fontWeight: "700" },
+  body: { color: palette.textMuted, fontSize: 14, lineHeight: 19 },
   actions: { flexDirection: "row", gap: 8, marginTop: 8 },
   enableBtn: {
     paddingHorizontal: 16, paddingVertical: 9, borderRadius: 10,
     backgroundColor: palette.primary,
   },
-  enableText: { color: palette.onPrimary, fontSize: 13, fontWeight: "700" },
+  enableText: { color: palette.onPrimary, fontSize: 14, fontWeight: "700" },
   laterBtn: {
     paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10,
     borderWidth: 1, borderColor: palette.border,
   },
-  laterText: { color: palette.text, fontSize: 13, fontWeight: "700" },
+  laterText: { color: palette.text, fontSize: 14, fontWeight: "700" },
 });

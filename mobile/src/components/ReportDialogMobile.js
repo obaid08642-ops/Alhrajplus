@@ -140,18 +140,18 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
-    minHeight: 44, justifyContent: "center", borderRadius: 999,
+    minHeight: 48, justifyContent: "center", borderRadius: 999,
     borderWidth: 1, borderColor: palette.border, paddingHorizontal: 12,
   },
   chipActive: { backgroundColor: palette.danger, borderColor: palette.danger },
-  chipText: { fontSize: 13, fontWeight: "700", color: palette.brandBlack },
+  chipText: { fontSize: 14, fontWeight: "700", color: palette.brandBlack },
   chipTextActive: { color: palette.onMedia },
   input: {
     borderWidth: 1, borderColor: palette.border, borderRadius: 12,
     paddingHorizontal: 12, paddingVertical: 10, minHeight: 72,
     color: palette.brandBlack, textAlign: "right",
   },
-  error: { color: palette.danger, fontSize: 13, fontWeight: "700", marginTop: 10, textAlign: "right" },
+  error: { color: palette.danger, fontSize: 14, fontWeight: "700", marginTop: 10, textAlign: "right" },
   actions: { flexDirection: "row", gap: 10, marginTop: 16 },
   submit: {
     flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: palette.danger,

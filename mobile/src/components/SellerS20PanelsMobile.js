@@ -213,17 +213,17 @@ const makeStyles_s = (palette) => StyleSheet.create({
     row: { gap: 4, borderBottomWidth: 1, borderBottomColor: palette.border, paddingBottom: 8 },
     btnRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
     btn: {
-        minHeight: 44, paddingHorizontal: 16, borderRadius: 12,
+        minHeight: 48, paddingHorizontal: 16, borderRadius: 12,
         backgroundColor: palette.primary, alignItems: "center", justifyContent: "center",
     },
     btnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
     btnAlt: {
-        minHeight: 44, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1,
+        minHeight: 48, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1,
         borderColor: palette.border, alignItems: "center", justifyContent: "center",
     },
     btnAltText: { color: palette.text, fontWeight: "700", fontSize: 14 },
     chip: {
-        minHeight: 44, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1,
+        minHeight: 48, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1,
         borderColor: palette.border, alignItems: "center", justifyContent: "center",
     },
     chipText: { color: palette.text, fontWeight: "700", fontSize: 12 },

@@ -125,7 +125,7 @@ export function QualitySummaryMobile(props) { const { palette } = useThemeMode()
     return (
         <View testID="quality-summary" accessibilityRole="summary" accessibilityLabel={`${t("جودة الإعلان")}: ${pctOf(score)}/100`}>
             <View style={[s.chip, { backgroundColor: tone.bg, alignSelf: "flex-start" }]}>
-                <Gauge size={12} color={tone.fg} />
+                <Gauge size={16} color={tone.fg} />
                 <Text style={[s.chipText, { color: tone.fg }]}>
                     {t("جودة الإعلان")}: {pctOf(score)}/100{gradeKey ? ` — ${t(gradeKey)}` : ""}
                 </Text>
@@ -200,7 +200,7 @@ export function QualityScorePanelMobile(props) { const { palette } = useThemeMod
     return (
         <View testID="quality-score-panel" style={s.panel} accessibilityLiveRegion="polite">
             <View style={s.rowWrap}>
-                <Gauge size={16} color={palette.primaryHover} />
+                <Gauge size={18} color={palette.primaryHover} />
                 <Text style={s.panelTitle}>{t("جودة الإعلان")}</Text>
                 <Text testID="quality-score-value" style={s.scoreValue}>{score}/100</Text>
                 {!!gradeKey && <Text style={s.gradeText}>{t(gradeKey)}</Text>}
@@ -263,7 +263,7 @@ export function DuplicateWarningPanelMobile(props) { const { palette } = useThem
     return (
         <View testID="duplicate-warning-panel" style={s.panel} accessibilityLiveRegion="polite">
             <View style={s.rowWrap}>
-                <TriangleAlert size={16} color={palette.warning || palette.primaryHover} />
+                <TriangleAlert size={18} color={palette.warning || palette.primaryHover} />
                 <Text style={s.panelTitle}>{t("يبدو أن لديك إعلانًا مشابهًا منشورًا بالفعل")}</Text>
             </View>
             {rows.map((m) => {
@@ -316,7 +316,7 @@ export function AppealBlockMobile(props) { const { palette } = useThemeMode(); c
         <View testID={`appeal-block-${idOf(listing.id)}`} style={s.dangerPanel}>
             <View style={s.rowWrap}>
                 <View style={[s.chip, { backgroundColor: palette.dangerBg }]}>
-                    <TriangleAlert size={12} color={palette.danger} />
+                    <TriangleAlert size={16} color={palette.danger} />
                     <Text style={[s.chipText, { color: palette.danger }]}>{t("مرفوض")}</Text>
                 </View>
                 {!!reasonKey && (
@@ -406,7 +406,7 @@ export function ReconfirmPromptMobile(props) { const { palette } = useThemeMode(
     return (
         <View testID={`reconfirm-prompt-${idOf(item.id)}`} style={s.warnPanel}>
             <View style={s.rowWrap}>
-                <Clock size={14} color={palette.warning} />
+                <Clock size={16} color={palette.warning} />
                 <Text style={s.strongText}>
                     {t("هل ما زال هذا الإعلان متاحًا؟")}
                     {reasonKey ? <Text style={s.mutedInline}> ({t(reasonKey)})</Text> : null}
@@ -461,7 +461,7 @@ export function ReportTimelineMobile(props) { const { palette } = useThemeMode()
             })}
             {sla && (sla.targetHours != null || sla.dueAt) && (
                 <View style={s.rowWrap}>
-                    <Clock size={12} color={palette.textMuted} />
+                    <Clock size={16} color={palette.textMuted} />
                     <Text style={s.mutedNote}>
                         {sla.targetHours != null
                             ? `${t("الهدف الزمني للمراجعة")}: ${countOf(sla.targetHours)} ${t("ساعة")}` : ""}
@@ -486,8 +486,8 @@ const makeStyles_s = (palette) => StyleSheet.create({
         flexDirection: "row", alignItems: "center", gap: 4,
         borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3,
     },
-    chipText: { fontSize: 11, fontWeight: "700" },
-    tipText: { fontSize: 11, color: palette.textMuted, marginTop: 4 },
+    chipText: { fontSize: 12, fontWeight: "700" },
+    tipText: { fontSize: 12, color: palette.textMuted, marginTop: 4 },
     panel: {
         marginTop: 12, borderWidth: 1, borderColor: palette.border,
         backgroundColor: palette.surface, borderRadius: safeRadius.lg || 16,
@@ -516,11 +516,11 @@ const makeStyles_s = (palette) => StyleSheet.create({
         flexDirection: "row", justifyContent: "space-between",
         alignItems: "baseline", gap: 8,
     },
-    breakdownLabel: { flex: 1, fontSize: 11, color: palette.text },
-    breakdownPoints: { fontSize: 11, color: palette.textMuted },
-    mutedNote: { fontSize: 11, color: palette.textMuted, lineHeight: 16 },
-    mutedInline: { fontSize: 11, color: palette.textMuted },
-    finePrint: { fontSize: 11, color: palette.textMuted, lineHeight: 14 },
+    breakdownLabel: { flex: 1, fontSize: 12, color: palette.text },
+    breakdownPoints: { fontSize: 12, color: palette.textMuted },
+    mutedNote: { fontSize: 12, color: palette.textMuted, lineHeight: 16 },
+    mutedInline: { fontSize: 12, color: palette.textMuted },
+    finePrint: { fontSize: 12, color: palette.textMuted, lineHeight: 14 },
     strongText: { fontSize: 12, fontWeight: "700", color: palette.text },
     bodyText: { fontSize: 12, color: palette.text, lineHeight: 17 },
     appealStatus: { fontSize: 12, fontWeight: "700", color: palette.primaryHover },
