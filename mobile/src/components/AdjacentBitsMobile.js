@@ -339,6 +339,8 @@ export function ReserveActionMobile(props) { const { palette } = useThemeMode();
     const listing = safeGet(p, "listing");
     const user = safeGet(p, "user");
     const navigation = safeGet(p, "navigation");
+    const onLogin = safeGet(p, "onLogin");
+    const autoOpen = safeGet(p, "autoOpen") === true;
     const listingId = idOf(safeGet(listing, "id"));
     const [open, setOpen] = useState(false);
     const [hours, setHours] = useState("24");
@@ -372,8 +374,17 @@ export function ReserveActionMobile(props) { const { palette } = useThemeMode();
     };
     const openOf = () => {
         if (user) safeSet(setOpen, true);
+        else if (typeof onLogin === "function") { try { onLogin(); } catch { /* best-effort */ } }
         else navOf(navigation, "navigate", "Login");
     };
+    // Journey-remaining: resume-after-login reopens this exact modal.
+    const autoOpenedRef = useRef(false);
+    useEffect(() => {
+        if (autoOpen && user && !autoOpenedRef.current) {
+            autoOpenedRef.current = true;
+            safeSet(setOpen, true);
+        }
+    }, [autoOpen, user]);
     return (
         <>
             <TouchableOpacity style={s.actionBtn}
@@ -413,6 +424,8 @@ export function RentalActionMobile(props) { const { palette } = useThemeMode(); 
     const listing = safeGet(p, "listing");
     const user = safeGet(p, "user");
     const navigation = safeGet(p, "navigation");
+    const onLogin = safeGet(p, "onLogin");
+    const autoOpen = safeGet(p, "autoOpen") === true;
     const listingId = idOf(safeGet(listing, "id"));
     const [open, setOpen] = useState(false);
     const [start, setStart] = useState("");
@@ -459,8 +472,17 @@ export function RentalActionMobile(props) { const { palette } = useThemeMode(); 
     };
     const openOf = () => {
         if (user) safeSet(setOpen, true);
+        else if (typeof onLogin === "function") { try { onLogin(); } catch { /* best-effort */ } }
         else navOf(navigation, "navigate", "Login");
     };
+    // Journey-remaining: resume-after-login reopens this exact modal.
+    const autoOpenedRef = useRef(false);
+    useEffect(() => {
+        if (autoOpen && user && !autoOpenedRef.current) {
+            autoOpenedRef.current = true;
+            safeSet(setOpen, true);
+        }
+    }, [autoOpen, user]);
     return (
         <>
             <TouchableOpacity style={s.actionBtn}
@@ -508,6 +530,8 @@ export function BundleActionMobile(props) { const { palette } = useThemeMode(); 
     const listing = safeGet(p, "listing");
     const user = safeGet(p, "user");
     const navigation = safeGet(p, "navigation");
+    const onLogin = safeGet(p, "onLogin");
+    const autoOpen = safeGet(p, "autoOpen") === true;
     const listingId = idOf(safeGet(listing, "id"));
     const sellerId = idOf(safeGet(listing, "user_id"));
     const [open, setOpen] = useState(false);
@@ -621,8 +645,17 @@ export function BundleActionMobile(props) { const { palette } = useThemeMode(); 
     };
     const openOf = () => {
         if (user) safeSet(setOpen, true);
+        else if (typeof onLogin === "function") { try { onLogin(); } catch { /* best-effort */ } }
         else navOf(navigation, "navigate", "Login");
     };
+    // Journey-remaining: resume-after-login reopens this exact modal.
+    const autoOpenedRef = useRef(false);
+    useEffect(() => {
+        if (autoOpen && user && !autoOpenedRef.current) {
+            autoOpenedRef.current = true;
+            safeSet(setOpen, true);
+        }
+    }, [autoOpen, user]);
     return (
         <>
             <TouchableOpacity style={s.actionBtn}

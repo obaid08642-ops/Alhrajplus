@@ -115,7 +115,7 @@ const getBanAppealScreen = () => require("./src/screens/JourneyScreens").BanAppe
 const getCallHistoryScreen = () => require("./src/screens/JourneyScreens").CallHistoryScreen;
 const getStorefrontSettingsScreen = () => require("./src/screens/JourneyScreens").StorefrontSettingsScreen;
 import { theme, colors } from "./src/theme";
-import { registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
+import { initNotifications, registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
 import { registerVoipPush } from "./src/calls/voipPush";
 import { useI18n } from "./src/I18nContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -186,6 +186,11 @@ function Navigation() {
     // Passed down to the global floating FAB so it can navigate without hooks.
     const navRef = useNavigationContainerRef();
 
+    // Listeners + Android channels bind at startup for everyone
+    // (guest taps must route; channels must pre-exist any push).
+    // Only token registration below is gated on login.
+    useEffect(() => { initNotifications(); }, []);
+
     useEffect(() => {
         if (user) {
             registerForNotifications();
@@ -224,7 +229,7 @@ function Navigation() {
             if (!value) return;
             try {
                 const parsed = new URL(value);
-                const allowed = parsed.protocol === "shaary:" || OWN_HOSTS.includes(parsed.hostname);
+                const allowed = parsed.protocol === "shaary:" || parsed.protocol === "harajplus:" || OWN_HOSTS.includes(parsed.hostname);
                 if (!allowed) return;
                 const listingId = parsed.pathname.match(/^\/listing\/([^/?#]+)/)?.[1];
                 trackEvent("screen_view", { path: parsed.pathname || "/", listing_id: listingId, category: "app_deep_link" });
@@ -237,7 +242,7 @@ function Navigation() {
 
     // Deep-link config so notifications/URLs route to the right screen.
     const linking = {
-        prefixes: [Linking.createURL("/"), "shaary://", ...DEEP_LINK_PREFIXES],
+        prefixes: [Linking.createURL("/"), "shaary://", "harajplus://", ...DEEP_LINK_PREFIXES],
         getStateFromPath: (path, options) => {
             const parsed = parseDeepLink(`https://${OWN_HOSTS[0]}/${String(path).replace(/^\/+/, "")}`, OWN_HOSTS);
             if (parsed.ok) {
@@ -269,16 +274,16 @@ function Navigation() {
                 },
                 ListingDetail: "listing/:id",
                 SellerProfile: "seller/:sellerId",
-                Storefront: "store/:storeSlug",
                 Company: "company/:employerId",
                 MyApplications: "my-applications",
                 Chat: "chat-thread/:to?",
                 CategoryListings: "category/:categoryKey",
-                // S5 deep-link map (backend/seo_s5.py DEEP_LINK_ROUTES):
-                // /city/:slug/:categoryKey -> category list in that
-                // city; /city/:slug -> Search pre-filtered by city.
-                CityCategory: "city/:slug/:categoryKey",
-                CitySearch: "city/:slug",
+                // S5 city/store/static/trust-transparency URLs are
+                // canonicalised in src/deepLink.js parseDeepLink
+                // (city -> Search/CategoryListings, store ->
+                // SellerProfile, terms/... -> StaticPage,
+                // trust-transparency -> Trust); the alias route
+                // names were removed in the journey merge.
                 Categories: "categories",
                 Search: "search",
                 Map: "map",
@@ -327,12 +332,6 @@ function Navigation() {
                 SavedSearches: "saved-searches",
                 Following: "following",
                 StaticPage: "page/:slug",
-                Terms: "terms",
-                Privacy: "privacy",
-                About: "about",
-                Contact: "contact",
-                Safety: "safety",
-                TrustTransparency: "trust-transparency",
                 VerifyEmail: "verify-email",
                 Login: "login",
                 Register: "register",
@@ -387,8 +386,6 @@ function Navigation() {
                 <Stack.Screen name="Search" getComponent={getSearchScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Categories" getComponent={getCategoriesScreen} options={{ title: t("التصنيفات") }} />
                 <Stack.Screen name="CategoryListings" getComponent={getCategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || "" })} />
-                <Stack.Screen name="CityCategory" getComponent={getCategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || "" })} />
-                <Stack.Screen name="CitySearch" getComponent={getSearchScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Notifications" getComponent={getNotificationsScreen} options={{ title: t("الإشعارات") }} />
                 <Stack.Screen name="NotifSettings" getComponent={getNotifSettingsScreen} options={{ title: t("إعدادات الإشعارات") }} />
                 <Stack.Screen name="SavedSearches" getComponent={getSavedSearchesScreen} options={{ title: t("الأبحاث المحفوظة") }} />
@@ -397,9 +394,8 @@ function Navigation() {
                 <Stack.Screen name="Settings" getComponent={getSettingsScreen} options={{ title: t("الإعدادات") }} />
                 <Stack.Screen name="AccountSettings" getComponent={getAccountSettingsScreen} options={{ title: t("إعدادات الحساب") }} />
                 <Stack.Screen name="MfaSecurity" getComponent={getMfaSecurityScreen} options={{ title: t("التحقق بخطوتين") }} />
-                <Stack.Screen name="StaticPage" getComponent={getStaticPageScreen} options={{ title: "" }} />
+                <Stack.Screen name="StaticPage" getComponent={getStaticPageScreen} options={({ route }) => ({ title: t({ terms: "الشروط والأحكام", privacy: "سياسة الخصوصية", about: "عن التطبيق", contact: "تواصل معنا", safety: "مركز السلامة" }[route.params?.slug || route.params?.key] || "") })} />
                 <Stack.Screen name="SellerProfile" getComponent={getSellerProfileScreen} options={{ title: t("الملف الشخصي للبائع") }} />
-                <Stack.Screen name="Storefront" getComponent={getSellerProfileScreen} options={{ title: t("الملف الشخصي للبائع") }} />
                 <Stack.Screen name="Offers" getComponent={getOffersScreen} options={{ title: t("العروض والمفاوضات") }} />
                 <Stack.Screen name="PhoneVerification" getComponent={getPhoneVerificationScreen} options={{ title: t("توثيق رقم الهاتف") }} />
                 <Stack.Screen name="Map" getComponent={getMapScreen} options={{ title: t("الخريطة") }} />
@@ -429,12 +425,6 @@ function Navigation() {
                 <Stack.Screen name="ForgotPassword" getComponent={getForgotPasswordScreen} options={{ title: t("نسيت كلمة المرور؟") }} />
                 <Stack.Screen name="ResetPassword" getComponent={getResetPasswordScreen} options={{ title: t("إعادة تعيين كلمة المرور") }} />
                 <Stack.Screen name="VerifyEmail" getComponent={getVerifyEmailScreen} options={{ title: t("تأكيد البريد الإلكتروني") }} />
-                <Stack.Screen name="Terms" getComponent={getStaticPageScreen} initialParams={{ slug: "terms" }} options={{ title: t("الشروط والأحكام") }} />
-                <Stack.Screen name="Privacy" getComponent={getStaticPageScreen} initialParams={{ slug: "privacy" }} options={{ title: t("سياسة الخصوصية") }} />
-                <Stack.Screen name="About" getComponent={getStaticPageScreen} initialParams={{ slug: "about" }} options={{ title: t("عن التطبيق") }} />
-                <Stack.Screen name="Contact" getComponent={getStaticPageScreen} initialParams={{ slug: "contact" }} options={{ title: t("تواصل معنا") }} />
-                <Stack.Screen name="Safety" getComponent={getStaticPageScreen} initialParams={{ slug: "safety" }} options={{ title: t("مركز السلامة") }} />
-                <Stack.Screen name="TrustTransparency" getComponent={getTrustSweepScreen} options={{ title: t("مركز الثقة — التقييم الأعمى والجدية والتوثيق") }} />
             </Stack.Navigator>
             {/* Global floating AI assistant — draggable, closable, persists position.
                 Receives the container ref so it can navigate without using

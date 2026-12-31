@@ -83,6 +83,10 @@ function attachListeners() {
   // handler signature used to throw inside the native callback.
   on("answerCall", (payload) => {
     const callId = callIdOf(fieldOf(payload, "callUUID"));
+    // Mark answered BEFORE emitting so end-handlers can tell a
+    // rejected ringing call from an answered-then-ended one.
+    const known = knownCalls.get(callId);
+    if (known) rememberCall(callId, { ...known, answered: true });
     emit({ type: "answer", callId, call: knownCalls.get(callId) });
   });
   on("endCall", (payload) => {
@@ -181,6 +185,8 @@ export async function showOutgoingNativeCall(args) {
 export function markNativeCallConnected(rawCallId) {
   const callId = callIdOf(rawCallId);
   if (!callId) return;
+  const known = knownCalls.get(callId);
+  if (known) rememberCall(callId, { ...known, answered: true, connected: true });
   try {
     if (platformOf() === "android") RNCallKeep.setCurrentCallActive(callId);
     else RNCallKeep.reportConnectedOutgoingCallWithUUID(callId);

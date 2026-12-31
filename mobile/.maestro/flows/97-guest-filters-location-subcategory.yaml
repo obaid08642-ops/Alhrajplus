@@ -2,8 +2,8 @@ appId: com.harajplus.app
 ---
 # Guest filters modal uncovered ids: filter-location-clear and
 # filter-subcategory-<key> (SearchScreen.js FiltersModal).
-# City deep link shaary://city/riyadh (App.js CitySearch ->
-# SearchScreen, slug seeds filters.locationId) makes the
+# City deep link shaary://city/riyadh (deepLink.js -> Search
+# screen, slug seeds filters.locationId) makes the
 # location-clear button render deterministically with no API
 # dependency; it is tapped (local modal state only, nothing
 # applied). Subcategory chips need GET /meta/categories, so the

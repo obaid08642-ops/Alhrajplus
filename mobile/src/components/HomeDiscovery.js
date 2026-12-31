@@ -18,6 +18,7 @@ import { useNavigation } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Clock, Film, Flame, Sparkles } from "lucide-react-native";
 import api from "../api";
+import { showFeedback } from "../feedbackStore";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useI18n, tr as globalTr } from "../I18nContext";
@@ -342,11 +343,11 @@ export default function HomeDiscovery() {
           <ListingRail items={safeGet(recent, "items")} />
           <View style={{ flexDirection: "row", gap: 16, paddingHorizontal: 14, paddingTop: 6 }}>
             <TouchableOpacity accessibilityRole="button" testID="recent-clear" style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 8 }}
-              onPress={async () => { try { await api.delete("/listings/recent"); } catch (_) {} setRecentCleared(true); }}>
+              onPress={async () => { try { await api.delete("/listings/recent"); setRecentCleared(true); } catch (_) { showFeedback(tr("تعذر تنفيذ الإجراء")); } }}>
               <Text style={s.retryText}>{tr("مسح السجل")}</Text>
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" testID="recent-stop" style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 8 }}
-              onPress={async () => { try { await api.put("/listings/recent/preference", { enabled: false }); } catch (_) {} setRecentCleared(true); }}>
+              onPress={async () => { try { await api.put("/listings/recent/preference", { enabled: false }); setRecentCleared(true); } catch (_) { showFeedback(tr("تعذر تنفيذ الإجراء")); } }}>
               <Text style={s.retryText}>{tr("إيقاف التسجيل")}</Text>
             </TouchableOpacity>
           </View>

@@ -3,9 +3,14 @@
 //
 // What exists today: CallKit/ConnectionService UI via
 // nativeCallSystem, the shaary_calls MAX channel, USE_FULL_SCREEN_INTENT
-// + MANAGE_OWN_CALLS permissions, UIBackgroundModes voip, and a backend
+// + MANAGE_OWN_CALLS permissions, and a backend
 // that stores token_kind='voip'|'fcm' separately from Expo tokens and
 // refuses to send them down the Expo transport.
+//
+// UIBackgroundModes deliberately has NO "voip" entry until that
+// module exists: declaring the mode without PushKit registration
+// invites App Store rejection for an unused background mode. Re-add
+// "voip" in app.json in the same change that lands PushKit.
 //
 // What does NOT exist yet (owner/platform, never faked here): the
 // native PushKit/FCM module in the binary and the APNs VoIP / FCM
@@ -16,7 +21,7 @@
 // on the Expo high-priority call push fallback.
 import { Platform } from "react-native";
 import api from "../api";
-import { showIncomingNativeCall } from "./nativeCallSystem";
+import { showIncomingNativeCall, endNativeCall } from "./nativeCallSystem";
 
 const UNSAFE_CHARS = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
 function clean(value, max) {
@@ -49,8 +54,34 @@ export function parseIncomingCallWake(raw) {
         typeof data.conversation_id === "string" ? data.conversation_id
           : typeof data.convo_id === "string" ? data.convo_id : "", 256),
       call_id: callId,
+      caller_name: clean(
+        typeof data.caller_name === "string" ? data.caller_name : "", 128),
+      hasVideo: data.call_kind === "video" || data.hasVideo === true,
     },
   };
+}
+
+const CALL_CANCEL_TYPES = new Set([
+  "call_cancelled", "call_canceled", "call_cancel",
+  "incoming_call_cancelled", "incoming_call_canceled",
+  "call_ended", "missed_call",
+]);
+export function parseCallCancelWake(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "";
+  const data = raw.data && typeof raw.data === "object" ? raw.data : raw;
+  const type = clean(data.type, 64);
+  const state = clean(
+    typeof data.state === "string" ? data.state
+      : typeof data.status === "string" ? data.status : "", 64);
+  const cancelled = CALL_CANCEL_TYPES.has(type)
+    || (type === "incoming_call"
+      && ["cancelled", "canceled", "ended", "missed", "rejected"]
+        .includes(state));
+  if (!cancelled) return "";
+  const callId = clean(
+    typeof data.call_id === "string" ? data.call_id
+      : typeof data.callId === "string" ? data.callId : "", 256);
+  return callId && !/\s/.test(callId) ? callId : "";
 }
 
 export function voipPushAvailability() {
@@ -88,6 +119,10 @@ export function registerVoipPush() {
         } catch (_) { /* next launch re-registers */ }
       },
       async (rawPayload) => {
+        // Remote cancel wake: dismiss ringing native UI instead
+        // of leaving a ghost call after the caller hung up.
+        const cancel = parseCallCancelWake(rawPayload);
+        if (cancel) { endNativeCall(cancel, "remote"); return; }
         const wake = parseIncomingCallWake(rawPayload);
         if (!wake) return;
         await showIncomingNativeCall({
