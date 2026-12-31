@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tr } from "@/contexts/I18nContext";
+import { Icon } from "./ui";
+import { advanceToTestId } from "@/lib/formUx";
 import {
     REPORT_REASONS, REPORT_REASON_LABELS, normalizeReportReason,
 } from "@/lib/reportReasons";
@@ -61,8 +63,8 @@ export default function ReportDialog({
                     </h2>
                     <button type="button" disabled={busy}
                         onClick={() => { if (typeof onClose === "function") onClose(); }}
-                        className="text-[var(--text-muted)] text-xl min-w-12 min-h-12"
-                        aria-label={tr("إغلاق")}>×</button>
+                        className="text-[var(--text-muted)] min-w-12 min-h-12 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-elevated)]"
+                        aria-label={tr("إغلاق")}><Icon name="close" className="w-5 h-5" /></button>
                 </div>
                 <div data-testid="report-context-snapshot"
                     className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5 mb-3">
@@ -83,7 +85,7 @@ export default function ReportDialog({
                 </label>
                 <select aria-label={tr("اختر سبب الإبلاغ")} value={reason}
                     data-testid="report-reason-select"
-                    onChange={(e) => setReason(normalizeReportReason(e.target.value))}
+                    onChange={(e) => { setReason(normalizeReportReason(e.target.value)); advanceToTestId("report-details-input", { delay: 0 }); }}
                     className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 min-h-12 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3">
                     {REPORT_REASONS.map((code) => (
                         <option key={code} value={code}>

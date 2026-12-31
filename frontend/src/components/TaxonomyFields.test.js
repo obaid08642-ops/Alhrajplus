@@ -1,6 +1,9 @@
-import {
+import React from "react";
+import { renderToString } from "react-dom/server";
+import TaxonomyFields, {
     groupFieldsByProminence,
     missingRequiredFields,
+    resolveCatalogOptions,
 } from "./TaxonomyFields";
 
 // One-page posting journey: basics = server-required + identity naming
@@ -57,5 +60,98 @@ describe("groupFieldsByProminence (one-page basics)", () => {
             .toEqual(["year", "seller_type"]);
         expect(missingRequiredFields(cat, "",
             { year: 2020, seller_type: "individual" })).toEqual([]);
+    });
+});
+
+describe("catalog options fallback (no dead dropdowns)", () => {
+    const brand = { key: "brand", field_type: "catalog", catalog: "cars",
+        options_detail: [{ key: "Toyota", label: "Toyota" }] };
+
+    test("empty/missing catalog payload falls back to embedded options", () => {
+        expect(resolveCatalogOptions(brand, null, "")).toHaveLength(1);
+        expect(resolveCatalogOptions(brand, { entries: [] }, ""))
+            .toEqual([{ key: "Toyota", label: "Toyota", label_ar: "" }]);
+        expect(resolveCatalogOptions(brand, { groups: {} }, "x")).toHaveLength(1);
+        expect(resolveCatalogOptions(brand,
+            { entries: [{ key: "Kia", label: "Kia" }] }, ""))
+            .toEqual([{ key: "Kia", label: "Kia", label_ar: "" }]);
+    });
+
+    test("optional field without prominence collapses, required stays", () => {
+        const { primary, more } = groupFieldsByProminence([
+            { key: "a" },
+            { key: "b", required: true },
+        ]);
+        expect(primary.map((f) => f.key)).toEqual(["b"]);
+        expect(more.map((f) => f.key)).toEqual(["a"]);
+    });
+});
+
+describe("TaxonomyFields render (owner screenshot regressions)", () => {
+    const category = { key: "cars", fields: [
+        { key: "brand", label: "الماركة", field_type: "catalog",
+            catalog: "cars", required: true, prominence: "primary",
+            group: "identity",
+            options_detail: [{ key: "Toyota", label: "Toyota" }] },
+        { key: "model", label: "الموديل", field_type: "catalog",
+            catalog: "cars", required: true, prominence: "primary",
+            group: "identity", options_detail: [] },
+        { key: "condition", label: "الحالة", field_type: "select",
+            required: true, prominence: "primary", group: "condition",
+            options_detail: [{ key: "used", label: "مستعمل" }] },
+        { key: "seller_type", label: "نوع البائع", field_type: "select",
+            required: true, prominence: "secondary", group: "commerce",
+            suggest_from: "profile:account_type",
+            options_detail: [{ key: "individual", label: "فرد" }] },
+        { key: "sunroof", label: "فتحة سقف", field_type: "boolean",
+            prominence: "secondary", group: "specs",
+            options_detail: [{ key: "true", label: "نعم" }] },
+    ] };
+    const render = (value) => renderToString(React.createElement(
+        TaxonomyFields, { category, subcategory: "cars_used", value,
+            onChange: () => {}, tr: (v) => v, lang: "ar" }));
+
+    test("brand/condition options render; model is free text, not dead", () => {
+        const html = render({ brand: "Toyota" });
+        expect(html).toContain("Toyota");
+        expect(html).toContain("مستعمل");
+        // model: no catalog options yet -> text input with same testid
+        expect(html).toMatch(/<input[^>]*data-testid="field-model"/);
+        expect(html).not.toMatch(/<select[^>]*disabled[^>]*data-testid="field-model"/);
+    });
+
+    test("filled suggested optional does not expand optional fields", () => {
+        const html = render({ brand: "Toyota", seller_type: "individual" });
+        expect(html).toContain('data-testid="taxonomy-more-details"');
+        expect(html).not.toContain('data-testid="field-sunroof"');
+        expect(html).not.toContain('data-testid="field-seller_type"');
+    });
+});
+
+describe("normalizeTaxonomyOptions (broken-dropdown root cause)", () => {
+    const { normalizeTaxonomyOptions } = require("./TaxonomyFields");
+    test("boolean yes/no keys are kept, not dropped to an empty select", () => {
+        const out = normalizeTaxonomyOptions([
+            { key: true, label_ar: "نعم", label_en: "Yes",
+                labels: { ar: "نعم", en: "Yes" } },
+            { key: false, label_ar: "لا", label_en: "No",
+                labels: { ar: "لا", en: "No" } },
+        ], 2000, "ar");
+        expect(out.map((o) => o.key)).toEqual(["true", "false"]);
+        expect(out.map((o) => o.label)).toEqual(["نعم", "لا"]);
+    });
+    test("labels follow the UI language", () => {
+        const out = normalizeTaxonomyOptions([
+            { key: true, label_ar: "نعم", label_en: "Yes",
+                labels: { ar: "نعم", en: "Yes" } },
+        ], 2000, "en");
+        expect(out[0].label).toBe("Yes");
+    });
+    test("duplicates and malformed rows are dropped, numeric keys kept", () => {
+        const out = normalizeTaxonomyOptions([
+            { key: 2024, label_ar: "2024" }, { key: "2024" },
+            null, {}, { key: {} },
+        ]);
+        expect(out.map((o) => o.key)).toEqual(["2024"]);
     });
 });

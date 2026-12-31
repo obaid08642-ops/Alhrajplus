@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import api from "@/lib/api";
 import { Icon } from "../components/ui";
+import { advanceToTestId, localizedNodeLabel, optionKeyOf } from "@/lib/formUx";
 
 /**
  * Taxonomy-driven custom fields (Phase 1 slice 1E).
@@ -36,20 +37,24 @@ const safeBound = (v) => (typeof v === "number" && Number.isFinite(v) ? v
     : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))
         ? Number(v) : undefined);
 const clip = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
-function normOptions(raw, cap = 2000) {
+function normOptions(raw, cap = 2000, lang = "ar") {
     const seen = new Set(); const out = [];
     for (const d of Array.isArray(raw) ? raw : []) {
         if (!isRecord(d)) continue;
-        const key = safeText(d.key, 128);
+        // Boolean taxonomy fields ship option keys true/false (and a
+        // few catalogs numeric keys). safeText dropped them, leaving
+        // a disabled dropdown with only "—" that looked broken.
+        const key = optionKeyOf(d.key);
         if (!key || seen.has(key)) continue;
         seen.add(key);
         out.push({ key,
-            label: safeText(d.label, 200) || safeText(d.label_ar, 200) || key,
+            label: localizedNodeLabel(d, lang) || key,
             label_ar: safeText(d.label_ar, 200) });
         if (out.length >= cap) break;
     }
     return out;
 }
+export { normOptions as normalizeTaxonomyOptions };
 function normFields(raw) {
     const seen = new Set(); const out = [];
     for (const f of Array.isArray(raw) ? raw : []) {
@@ -230,8 +235,7 @@ export function groupFieldsByProminence(fields) {
         if ((f.required && !f.suggest_from)
             || BASICS_COMPOSITE_KEYS.includes(f.key)
             || (f.prominence === "primary" && f.group === "identity"
-                && !BASICS_IDENTITY_EXCLUDE.has(f.key))
-            || !f.prominence) {
+                && !BASICS_IDENTITY_EXCLUDE.has(f.key))) {
             primary.push(f);
         } else {
             more.push(f);
@@ -279,6 +283,24 @@ export function missingRequiredFields(category, subcategory, values, excludeKeys
             && !(f.key === "experience" && !isEmpty(normValues(values).experience_level)));
 }
 
+/** Catalog options with the field's embedded options_detail as the
+ *  fallback whenever the catalog payload is missing OR empty (a 200
+ *  with entries: [] must not blank a field that ships real options,
+ *  e.g. car/phone brands). Grouped catalogs fall back the same way. */
+export function resolveCatalogOptions(field, data, subcategory, lang = "ar") {
+    const embedded = normOptions(isRecord(field) ? field.options_detail : null, 2000, lang);
+    if (!isRecord(data)) return embedded;
+    if (isRecord(data.groups)) {
+        const sub = safeText(subcategory, 100);
+        const grouped = normOptions(Array.isArray(data.groups[sub])
+            ? data.groups[sub]
+            : Object.values(data.groups).flat(), 2000, lang);
+        return grouped.length ? grouped : embedded;
+    }
+    const entries = normOptions(data.entries, 2000, lang);
+    return entries.length ? entries : embedded;
+}
+
 export default function TaxonomyFields({
     category,
     subcategory,
@@ -295,6 +317,7 @@ export default function TaxonomyFields({
     forceMoreOpen = false,
     context = {},
     onMoreToggle = null,
+    onFieldFilled = null,
     currency = "",
 }) {
     const values = normValues(value);
@@ -356,7 +379,7 @@ export default function TaxonomyFields({
         setCascade({ models: [], trims: [] });
         fetchCatalog(cascadeCatalog, langSafe, { brand: brandValue }).then((data) => {
             if (!cancelled) {
-                setCascade((c) => ({ ...c, models: normOptions(data?.entries) }));
+                setCascade((c) => ({ ...c, models: normOptions(data?.entries, 2000, langSafe) }));
             }
         });
         return () => { cancelled = true; };
@@ -371,7 +394,7 @@ export default function TaxonomyFields({
         setCascade((c) => (c.trims.length ? { ...c, trims: [] } : c));
         fetchCatalog("cars", langSafe, { brand: brandValue, model: modelValue }).then((data) => {
             if (!cancelled) {
-                setCascade((c) => ({ ...c, trims: normOptions(data?.entries) }));
+                setCascade((c) => ({ ...c, trims: normOptions(data?.entries, 2000, langSafe) }));
             }
         });
         return () => { cancelled = true; };
@@ -459,21 +482,27 @@ export default function TaxonomyFields({
         }
         if (field.key === "model" && cascadeCatalog === "cars") patch.trim = "";
         emit(patch);
+        // Decisive choice advances: brand opens focus on model, model
+        // on trim, instead of leaving the user to hunt the next field.
+        if (next && field.key === "brand" && cascadeCatalog) {
+            advanceToTestId("field-model", { delay: 120 });
+        } else if (next && field.key === "model" && cascadeCatalog === "cars") {
+            advanceToTestId("field-trim", { delay: 120 });
+        }
     };
 
     const catalogOptions = (field) => {
-        if (field.key === "model" && cascadeCatalog) return cascade.models;
-        if (field.key === "trim" && cascadeCatalog === "cars") return cascade.trims;
+        if (field.key === "model" && cascadeCatalog) {
+            return cascade.models.length ? cascade.models
+                : normOptions(field.options_detail, 2000, langSafe);
+        }
+        if (field.key === "trim" && cascadeCatalog === "cars") {
+            return cascade.trims.length ? cascade.trims
+                : normOptions(field.options_detail, 2000, langSafe);
+        }
         const cc = storedCountry();
         const data = catalogs[`${safeKey(field.catalog)}|${langSafe}|${cc}`];
-        if (!isRecord(data)) return normOptions(field.options_detail);
-        if (isRecord(data.groups)) {
-            return normOptions(Array.isArray(data.groups[sub])
-                ? data.groups[sub]
-                : Object.values(data.groups).flat());
-        }
-        return normOptions(Array.isArray(data.entries)
-            ? data.entries : field.options_detail);
+        return resolveCatalogOptions(field, data, sub, langSafe);
     };
 
     const grouped = groupFieldsByProminence(
@@ -491,14 +520,15 @@ export default function TaxonomyFields({
         if (needsArea) primary = [...primary, areaField];
         else more = [areaField, ...more];
     }
-    // Editing a listing with stored secondary values: start expanded so
-    // existing data is never hidden behind the collapse. A service_area
-    // still equal to the city default is not a reason to expand.
-    const moreHasValues = more.some((f) => !isEmpty(values[f.key])
+    // Optional fields stay collapsed until the seller opens them (or a
+    // validation error inside forces the section open). Filled values —
+    // including suggested defaults like seller_type/service_area — only
+    // show as a count on the toggle, never auto-expand the whole list.
+    const moreFilledCount = more.filter((f) => !isEmpty(values[f.key])
         && !(f.key === "service_area"
-            && String(values[f.key]) === safeText(safeContext.city, 200)));
+            && String(values[f.key]) === safeText(safeContext.city, 200))).length;
     const moreHasError = more.some((f) => safeErrors[f.key]);
-    const showMore = forceMoreOpen === true || moreHasError || moreOpen || moreHasValues;
+    const showMore = forceMoreOpen === true || moreHasError || moreOpen;
 
     const fieldByKey = (key) => fields.find((f) => f.key === key);
     const renderCell = (field) => {
@@ -514,16 +544,16 @@ export default function TaxonomyFields({
                         <input aria-label={tr("من")} type="number" inputMode="numeric" min="0" data-testid="field-salary_min"
                             value={safeInputValue(values.salary_min)} placeholder={tr("من")}
                             onChange={(e) => emit({ salary_min: clip(e.target.value, 20) })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-2xl min-h-[48px] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-latin" />
                         <input aria-label={tr("إلى")} type="number" inputMode="numeric" min="0" data-testid="field-salary_max"
                             value={safeInputValue(values.salary_max)} placeholder={tr("إلى")}
                             onChange={(e) => emit({ salary_max: clip(e.target.value, 20) })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-2xl min-h-[48px] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-latin" />
                         <select aria-label={tr("فترة الراتب")} data-testid="field-salary_period" value={safeText(values.salary_period, 64)}
                             onChange={(e) => emit({ salary_period: e.target.value })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
-                            <option value="">—</option>
-                            {normOptions(period?.options_detail).map((d) => (
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-2xl min-h-[48px] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30">
+                            <option value="">{tr("اختر")}</option>
+                            {normOptions(period?.options_detail, 2000, langSafe).map((d) => (
                                 <option key={d.key} value={d.key}>{d.label}</option>
                             ))}
                         </select>
@@ -542,23 +572,23 @@ export default function TaxonomyFields({
             return (
                 <div key="pricing-composite" className="col-span-2" data-testid="pricing-composite">
                     <span className="block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1">
-                        {safeText(field.label, 200) || safeText(field.label_ar, 200) || field.key} {field.required && <span className="text-[var(--danger)]">*</span>}
+                        {localizedNodeLabel(field, langSafe) || field.key} {field.required && <span className="text-[var(--primary-text)]">*</span>}
                         {safeCurrency ? ` (${safeCurrency})` : ""}
                     </span>
                     <div className="grid grid-cols-2 gap-2">
                         <select aria-label={tr("نوع التسعير")} data-testid="field-pricing_type"
                             value={values.pricing_type === "negotiable" ? "" : safeText(values.pricing_type, 64)}
                             onChange={(e) => emit({ pricing_type: e.target.value })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
-                            <option value="">—</option>
-                            {normOptions(field.options_detail).filter((d) => d.key !== "negotiable").map((d) => (
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-2xl min-h-[48px] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30">
+                            <option value="">{tr("اختر")}</option>
+                            {normOptions(field.options_detail, 2000, langSafe).filter((d) => d.key !== "negotiable").map((d) => (
                                 <option key={d.key} value={d.key}>{d.label}</option>
                             ))}
                         </select>
                         <input aria-label={tr("الأجر")} type="number" inputMode="numeric" min="0" data-testid="field-rate"
                             value={safeInputValue(values.rate)} placeholder={tr("الأجر")}
                             onChange={(e) => emit({ rate: clip(e.target.value, 20) })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-2xl min-h-[48px] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-latin" />
                     </div>
                     <button type="button" data-testid="pricing-negotiable-toggle"
                         onClick={() => emit({
@@ -585,9 +615,21 @@ export default function TaxonomyFields({
                     (field.key === "model" && cascadeCatalog && !brandValue)
                     || (field.key === "trim" && cascadeCatalog === "cars" && !modelValue)
                 }
+                disabledReason={
+                    field.key === "model" && cascadeCatalog && !brandValue
+                        ? tr("اختر الماركة أولاً")
+                        : field.key === "trim" && cascadeCatalog === "cars" && !modelValue
+                            ? tr("اختر الموديل أولاً") : ""
+                }
+                lang={langSafe}
                 tr={tr}
                 error={safeErrors[field.key]}
                 onChange={(next) => setField(field, next)}
+                onFilled={(next) => {
+                    if (typeof onFieldFilled === "function") {
+                        onFieldFilled(field.key, next);
+                    }
+                }}
                 onOtherChange={(next) => emit({ [`${field.key}_other`]: next })}
             />
         );
@@ -595,7 +637,7 @@ export default function TaxonomyFields({
 
     return (
         <div
-            className="bg-[var(--surface)] rounded-2xl p-3 border border-[var(--border)] space-y-2"
+            className="bg-[var(--surface)] rounded-[20px] p-3.5 border border-[var(--border)] space-y-2.5 shadow-sm"
             data-testid={`taxonomy-fields-${catKey}`}
         >
             {safeTitle !== null && safeTitle !== "" && (
@@ -614,9 +656,18 @@ export default function TaxonomyFields({
                         type="button"
                         onClick={() => { if (!showMore && typeof onMoreToggle === "function") onMoreToggle(); setMoreOpen((v) => !v); }}
                         data-testid="taxonomy-more-details"
-                        className="w-full min-h-[48px] flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-arabic font-bold text-[var(--text)]"
+                        aria-expanded={showMore}
+                        className="w-full min-h-[48px] flex items-center justify-between rounded-2xl border border-dashed border-[var(--primary)]/50 bg-[var(--primary-tint-bg)] px-3 py-2 text-xs font-arabic font-bold text-[var(--text)] transition-colors hover:border-[var(--primary)]"
                     >
-                        <span>{tr("مزيد من التفاصيل")} ({more.length})</span>
+                        <span className="inline-flex items-center gap-1.5">
+                            <Icon name="filter" className="w-4 h-4 text-[var(--primary-text)]" />
+                            {tr("مزيد من التفاصيل")} ({more.length})
+                            {moreFilledCount > 0 && (
+                                <span className="rounded-full bg-[var(--primary)] text-[var(--on-primary)] px-1.5 py-0.5 text-[11px] leading-none">
+                                    {moreFilledCount} {tr("مملوءة")}
+                                </span>
+                            )}
+                        </span>
                         {showMore ? <Icon name="chevronUp" className="w-4 h-4" /> : <Icon name="chevronDown" className="w-4 h-4" />}
                     </button>
                     {showMore && (
@@ -630,26 +681,29 @@ export default function TaxonomyFields({
     );
 }
 
-function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, onChange, onOtherChange, error }) {
+function FieldCell({ field, value, otherValue, options, disabled, disabledReason, lang, tr: trProp, onChange, onOtherChange, onFilled, error }) {
     const tr = typeof trProp === "function" ? trProp : (v) => safeText(v, 500);
     const emit = typeof onChange === "function" ? onChange : () => {};
     const emitOther = typeof onOtherChange === "function" ? onOtherChange : () => {};
     const safeError = safeText(error, 500);
-    const label = safeText(field.label, 200) || safeText(field.label_ar, 200) || field.key;
+    const label = localizedNodeLabel(field, lang) || field.key;
     const ftype = safeText(field.field_type, 32) || safeText(field.type, 32);
     const testid = `field-${field.key}`;
 
     const labelEl = (
-        <span className="block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1">
-            {label} {field.required && <span className="text-[var(--danger)]">*</span>}
+        <span className="flex items-baseline gap-1 text-xs font-arabic font-bold text-[var(--text-muted)] mb-1.5">
+            <span>{label}</span>
+            {field.required
+                ? <span aria-hidden="true" className="text-[var(--primary-text)]">*</span>
+                : <span className="text-[11px] font-normal">({tr("اختياري")})</span>}
         </span>
     );
-    const inputCls = `w-full min-h-[48px] bg-[var(--surface-elevated)] border ${safeError ? "border-[var(--danger)]" : "border-[var(--border)]"} rounded-xl px-2 py-2 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)] disabled:cursor-not-allowed`;
+    const inputCls = `w-full min-h-[48px] bg-[var(--surface-elevated)] border ${safeError ? "border-[var(--danger)]" : "border-[var(--border)]"} rounded-2xl px-3 py-2 text-sm text-[var(--text)] font-arabic-body outline-none transition-colors focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 disabled:cursor-not-allowed`;
     const errorEl = safeError ? <p className="text-xs text-[var(--danger)] font-arabic-body mt-1" data-testid={`${testid}-error`}>{safeError}</p> : null;
 
     if (ftype === "multi") {
         const selected = normSelected(value);
-        const detail = normOptions(field.options_detail);
+        const detail = normOptions(field.options_detail, 2000, lang);
         const known = new Set(detail.map((d) => String(d.key)));
         const extras = selected.filter((v) => !known.has(String(v)));
         const toggle = (key) => {
@@ -657,7 +711,22 @@ function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, on
                 ? selected.filter((v) => String(v) !== String(key))
                 : [...selected, key];
             emit(next);
+            if (next.length && typeof onFilled === "function") onFilled(next);
         };
+        if (!detail.length && !extras.length) {
+            return (
+                <div className="col-span-2">
+                    {labelEl}
+                    <input type="text" data-testid={testid} aria-label={label}
+                        value={selected.join("، ")}
+                        onChange={(e) => emit(clip(e.target.value, 200)
+                            ? [clip(e.target.value, 200)] : [])}
+                        placeholder={tr("اكتب هنا")}
+                        className={inputCls} />
+                    {errorEl}
+                </div>
+            );
+        }
         return (
             <div className="col-span-2" data-testid={testid}>
                 {labelEl}
@@ -668,11 +737,13 @@ function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, on
                             <button
                                 key={String(d.key)}
                                 type="button"
+                                aria-pressed={active}
                                 onClick={() => toggle(d.key)}
-                                className={`inline-flex min-h-[48px] items-center rounded-full px-2.5 py-1 text-xs font-arabic font-bold border transition-all ${active
-                                    ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
-                                    : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
+                                className={`inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-1 text-xs font-arabic font-bold border transition-all ${active
+                                    ? "bg-[var(--primary)] text-[var(--on-primary)] border-[var(--primary)] shadow-sm"
+                                    : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)] hover:border-[var(--primary)]/60"}`}
                             >
+                                {active && <Icon name="check" className="w-3.5 h-3.5" />}
                                 {d.label || d.label_ar || d.key}
                             </button>
                         );
@@ -681,6 +752,7 @@ function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, on
                         <button
                             key={String(v)}
                             type="button"
+                            aria-pressed={true}
                             onClick={() => toggle(v)}
                             className="inline-flex min-h-[48px] items-center rounded-full px-2.5 py-1 text-xs font-arabic font-bold border bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
                         >
@@ -694,7 +766,13 @@ function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, on
     }
 
     if (ftype === "select" || ftype === "catalog" || ftype === "boolean") {
-        const detail = normOptions(ftype === "catalog" ? options : field.options_detail);
+        let detail = normOptions(ftype === "catalog" ? options : field.options_detail, 2000, lang);
+        // A boolean field whose options did not arrive still asks
+        // yes/no instead of rendering a dead empty dropdown.
+        if (ftype === "boolean" && !detail.length) {
+            detail = [{ key: "true", label: tr("نعم") },
+                { key: "false", label: tr("لا") }];
+        }
         const current = typeof value === "boolean" ? String(value)
             : safeText(value, 200);
         const known = new Set(detail.map((d) => String(d.key)));
@@ -705,25 +783,57 @@ function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, on
             } else {
                 emit(raw);
             }
+            if (raw !== "" && typeof onFilled === "function") onFilled(raw);
         };
+        // No options at all (catalog failed/empty, model list missing):
+        // free-text entry instead of a dead disabled dropdown — the
+        // seller can always complete the field, server still validates.
+        if (!detail.length && !disabled) {
+            return (
+                <label className="block">
+                    {labelEl}
+                    <input type="text" data-testid={testid}
+                        value={current}
+                        onChange={(e) => emit(clip(e.target.value, 200))}
+                        onBlur={(e) => {
+                            if (e.target.value.trim()
+                                && typeof onFilled === "function") {
+                                onFilled(e.target.value.trim());
+                            }
+                        }}
+                        placeholder={tr("اكتب هنا")}
+                        aria-invalid={safeError ? "true" : undefined}
+                        className={inputCls} />
+                    {errorEl}
+                </label>
+            );
+        }
         return (
             <label className={`block ${disabled ? "opacity-60" : ""}`}>
                 {labelEl}
-                <select
-                    disabled={disabled || !detail.length}
-                    value={current}
-                    onChange={(e) => handle(e.target.value)}
-                    data-testid={testid}
-                    className={inputCls}
-                >
-                    <option value="">—</option>
-                    {showLegacy && <option value={current}>{current}</option>}
-                    {detail.map((d) => (
-                        <option key={d.key} value={d.key}>
-                            {d.label}
-                        </option>
-                    ))}
-                </select>
+                <span className="relative block">
+                    <select
+                        disabled={disabled || !detail.length}
+                        value={current}
+                        onChange={(e) => handle(e.target.value)}
+                        data-testid={testid}
+                        aria-label={label}
+                        aria-invalid={safeError ? "true" : undefined}
+                        aria-describedby={safeError ? `${testid}-error` : undefined}
+                        className={`${inputCls} appearance-none pe-9 ${current ? "" : "text-[var(--text-muted)]"}`}
+                    >
+                        <option value="">{disabled && disabledReason
+                            ? disabledReason : tr("اختر")}</option>
+                        {showLegacy && <option value={current}>{current}</option>}
+                        {detail.map((d) => (
+                            <option key={d.key} value={d.key}>
+                                {d.label}
+                            </option>
+                        ))}
+                    </select>
+                    <Icon name="chevronDown"
+                        className="w-4 h-4 text-[var(--primary-text)] pointer-events-none absolute end-3 top-1/2 -translate-y-1/2" />
+                </span>
                 {current === "other" && (
                     <input aria-label={tr("حدد...")}
                         type="text"
@@ -731,9 +841,18 @@ function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, on
                         onChange={(e) => emitOther(clip(e.target.value, 200))}
                         placeholder={tr("حدد...")}
                         data-testid={`${testid}-other`}
+                        ref={(el) => { if (el && document.activeElement !== el) el.focus(); }}
                         className={`${inputCls} mt-1.5`}
                     />
                 )}
+                {(disabled && disabledReason) || !detail.length ? (
+                    <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1"
+                        data-testid={`${testid}-hint`}>
+                        {disabled && disabledReason
+                            ? disabledReason
+                            : tr("لا توجد خيارات متاحة حاليًا")}
+                    </p>
+                ) : null}
                 {errorEl}
             </label>
         );
@@ -761,6 +880,7 @@ function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, on
                 data-testid={testid}
                 className={`${inputCls} ${ftype === "number" || ftype === "date" || ftype === "datetime" ? "font-latin" : ""}`}
                 aria-invalid={safeError ? "true" : undefined}
+                aria-describedby={safeError ? `${testid}-error` : undefined}
             />
             {errorEl}
         </label>

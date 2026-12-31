@@ -3,6 +3,7 @@
 // >=44px; focus ring is the strong double ring from index.css.
 import React, { useCallback, useId, useRef, useState } from "react";
 import { Icon } from "./Icon";
+import { visibleFieldError } from "@/lib/formUx";
 
 const reducedMotion = () =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -121,45 +122,72 @@ const fieldStyle = (focused, error) => ({
     outline: "none",
 });
 
-export function Input({ label, error, hint, id, style, disabled, ...rest }) {
+export function Input({ label, error, hint, id, style, disabled,
+                        showError, onFocus, onBlur, ...rest }) {
     const [focused, setFocused] = useState(false);
+    const [touched, setTouched] = useState(false);
     const autoId = useId();
     const inputId = id || autoId;
-    const messageId = (error || hint) ? `${inputId}-msg` : undefined;
+    // Never red before the field was touched (or the caller forces
+    // errors visible after a submit attempt via showError).
+    const shownError = visibleFieldError(error,
+        { touched, submitAttempted: showError === true });
+    const messageId = (shownError || hint) ? `${inputId}-msg` : undefined;
     return (
-        <FieldShell label={label} error={error} hint={hint} htmlFor={inputId}
+        <FieldShell label={label} error={shownError} hint={hint} htmlFor={inputId}
                     messageId={messageId}>
-            <input id={inputId} aria-label={label} aria-invalid={!!error}
+            <input {...rest} id={inputId} aria-label={label}
+                   aria-invalid={!!shownError}
                    aria-describedby={messageId} disabled={disabled}
-                   onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
-                   onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
-                   style={{ ...fieldStyle(focused && !disabled, error),
+                   onFocus={(e) => { setFocused(true); onFocus?.(e); }}
+                   onBlur={(e) => { setFocused(false); setTouched(true); onBlur?.(e); }}
+                   style={{ ...fieldStyle(focused && !disabled, shownError),
                             opacity: disabled ? "var(--state-disabled-opacity)" : 1,
-                            ...style }} {...rest} />
+                            ...style }} />
         </FieldShell>
     );
 }
 
-export function Select({ label, error, hint, id, options = [], style, disabled, ...rest }) {
+export function Select({ label, error, hint, id, options = [], style,
+                         disabled, placeholder, showError, value,
+                         onFocus, onBlur, ...rest }) {
     const [focused, setFocused] = useState(false);
+    const [touched, setTouched] = useState(false);
     const autoId = useId();
     const selectId = id || autoId;
-    const messageId = (error || hint) ? `${selectId}-msg` : undefined;
+    const shownError = visibleFieldError(error,
+        { touched, submitAttempted: showError === true });
+    const messageId = (shownError || hint) ? `${selectId}-msg` : undefined;
+    const safeOptions = Array.isArray(options) ? options : [];
+    // A value with no matching option rendered blank (or as the first
+    // option) — the classic "dropdown is broken" look. Show the
+    // placeholder instead until a real option is chosen.
+    const current = value == null ? "" : String(value);
+    const unmatched = current !== ""
+        && !safeOptions.some((o) => String(o.value) === current);
     return (
-        <FieldShell label={label} error={error} hint={hint} htmlFor={selectId}
+        <FieldShell label={label} error={shownError} hint={hint} htmlFor={selectId}
                     messageId={messageId}>
             <span style={{ position: "relative", display: "block" }}>
-                <select id={selectId} aria-label={label} aria-invalid={!!error}
-                        aria-describedby={messageId} disabled={disabled}
-                        onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
-                        onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
+                <select {...rest} id={selectId} aria-label={label}
+                        aria-invalid={!!shownError}
+                        aria-describedby={messageId}
+                        disabled={disabled || !safeOptions.length}
+                        {...(value === undefined ? {}
+                            : { value: unmatched ? "" : current })}
+                        onFocus={(e) => { setFocused(true); onFocus?.(e); }}
+                        onBlur={(e) => { setFocused(false); setTouched(true); onBlur?.(e); }}
                         style={{
-                            ...fieldStyle(focused && !disabled, error),
+                            ...fieldStyle(focused && !disabled, shownError),
                             appearance: "none", paddingInlineEnd: 44,
-                            opacity: disabled ? "var(--state-disabled-opacity)" : 1,
+                            opacity: disabled || !safeOptions.length
+                                ? "var(--state-disabled-opacity)" : 1,
                             ...style,
-                        }} {...rest}>
-                    {options.map((o) => (
+                        }}>
+                    {placeholder != null || unmatched ? (
+                        <option value="">{placeholder || ""}</option>
+                    ) : null}
+                    {safeOptions.map((o) => (
                         <option key={String(o.value)} value={o.value}>{o.label}</option>
                     ))}
                 </select>
