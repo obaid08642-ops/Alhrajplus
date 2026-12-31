@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { createRequire } from 'node:module';
 import { handlePhase7Route, submitListingIndexNow, drainIndexNowQueue } from '../src/phase7-seo.ts';
 import { extractKeywords } from '../src/seo-keywords.mjs';
 import { normalizeArabic } from '../src/logic.mjs';
@@ -191,8 +192,9 @@ test('mobile deep-link routing: all formats, conflict/foreign rejected', () => {
 });
 
 test('android intentFilters cover country-prefixed canonical paths', () => {
-  const app = JSON.parse(readFileSync(new URL('../../mobile/app.json', import.meta.url), 'utf8'));
-  const data = app.expo.android.intentFilters.flatMap((f) => f.data);
+  const require = createRequire(import.meta.url);
+  const deeplinks = require('../../mobile/app.config.deeplinks.js');
+  const data = deeplinks.intentFilters().flatMap((f) => f.data);
   for (const cc of ['sa', 'ae', 'kw', 'qa', 'bh', 'om', 'eg'])
     for (const kind of ['listing', 'category', 'city'])
       assert.ok(data.some((d) => d.pathPrefix === `/${cc}/${kind}/`), `${cc}/${kind}`);

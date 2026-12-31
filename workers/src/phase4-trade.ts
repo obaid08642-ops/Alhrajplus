@@ -57,7 +57,7 @@
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import {
-  majorToMinor as isoMajorToMinor, minorToMajor,
+  currencyForCountry, majorToMinor as isoMajorToMinor, minorToMajor,
 } from './currency.mjs';
 import {
   dbNotConfigured, isActor, optionalActor, readBody, requireActor,
@@ -1475,19 +1475,20 @@ async function createBuyRequestRoute(
   if (countOf(open) >= 20) {
     return errorJson(422, 'buy_request_open_limit', 'buy_request_open_limit');
   }
-  const currency = await actor.db.prepare(
-    'SELECT currency_code FROM countries WHERE code = ?',
-  ).bind(country).first<{ currency_code: string }>();
+  // The 7 supported countries each have exactly one currency
+  // (currency.mjs COUNTRY_CURRENCY, mirrored by the countries seed).
+  // Never write the ISO no-currency code into a real row: it
+  // poisons minor-unit scaling and price display downstream. An
+  // unmapped country here is a config error, answered honestly.
+  const currencyCode = currencyForCountry(country);
+  if (!currencyCode) return dbNotConfigured();
   const row: BuyRequestRow = {
     id: crypto.randomUUID(), country_code: country, user_id: actor.user.id,
     title, category_slug: categorySlug, subcategory_slug: subcategorySlug,
     keywords_json: JSON.stringify(keywords), condition,
     description: description ?? '', budget_min_minor: budgetMin,
     budget_max_minor: budgetMax,
-    currency_code: isPlainObj(currency) &&
-      typeof currency.currency_code === 'string' &&
-      CURRENCY_RE.test(currency.currency_code)
-      ? currency.currency_code : 'XXX',
+    currency_code: currencyCode,
     city_name: cityName, region_id: locationIds.region_id ?? null,
     city_id: locationIds.city_id ?? null,
     district_id: locationIds.district_id ?? null,
@@ -2240,6 +2241,11 @@ async function createBundleRoute(
   if (new Set(listings.map((l) => l.currency_code)).size !== 1) {
     return validationError(['bundle_currency_mismatch']);
   }
+  const bundleCurrency = listings[0]?.currency_code ??
+    currencyForCountry(country);
+  if (!bundleCurrency || !CURRENCY_RE.test(bundleCurrency)) {
+    return validationError(['bundle_currency_mismatch']);
+  }
   const totals = bundleTotals(listings.map((l) => l.price_minor), discount);
   if (!totals) return validationError(['bundle_unpriced_listing']);
   const recent = await actor.db.prepare(
@@ -2258,7 +2264,7 @@ async function createBundleRoute(
       id: l.id, title: stripInvisible(l.title).slice(0, 120),
       price_minor: l.price_minor,
     }))),
-    currency_code: listings[0]?.currency_code ?? 'XXX',
+    currency_code: bundleCurrency,
     subtotal_minor: totals.subtotal, discount_percent: discount,
     counter_discount_percent: null, discount_amount_minor: totals.discount,
     total_minor: totals.total, agreed_total_minor: null, message,
@@ -2582,7 +2588,7 @@ async function respondSellerOfferRoute(
         ).bind(
           crypto.randomUUID(), country, row.listing_id, row.seller_id,
           row.buyer_id, row.amount_minor, row.amount_minor, row.amount_minor,
-          row.currency_code ?? 'XXX', row.message, now, actor.user.id,
+          row.currency_code ?? currencyForCountry(country) ?? '', row.message, now, actor.user.id,
           JSON.stringify([{ action: 'accept_seller_offer', by: actor.user.id, at: iso(now), amount_minor: row.amount_minor }]),
           row.expires_at, now, now,
         ).run();

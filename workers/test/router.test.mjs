@@ -44,22 +44,11 @@ test('GET /api/auth/providers: all false when nothing is configured', async () =
   });
 });
 
-test('guest browse without DB binding is an honest empty stub page', async () => {
+test('guest browse without DB binding is 503, never a fake empty page', async () => {
   const res = await handleRequest(req('/api/listings?country=sa&limit=5'), {});
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), {
-    items: [],
-    country: 'SA',
-    country_code: 'SA',
-    limit: 5,
-    total: null,
-    next_cursor: null,
-    page: 1,
-    total_approx: true,
-    fuzzy: false,
-    sort: 'newest',
-    source: 'stub_no_db',
-  });
+  assert.equal(res.status, 503);
+  const body = await res.json();
+  assert.equal(body.error ?? body.code, 'db_not_configured');
 });
 
 test('guest browse with DB queries D1 with mandatory country predicate', async () => {

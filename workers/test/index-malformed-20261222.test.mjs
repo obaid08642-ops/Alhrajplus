@@ -128,7 +128,9 @@ test('cache: duplicate/conflicting country never stored; poisoned entry ignored'
         status: 500, headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' },
       }));
     const res = await handleRequest(req('/api/listings?country=EG', { headers: ip() }), {});
-    assert.equal(res.status, 200);
+    // No DB binding: honest 503 (Phase 0 empty stub retired
+    // 2026-12-31), and the poisoned cache entry is never served.
+    assert.equal(res.status, 503);
     assert.ok(!(await res.text()).includes('poison'));
   } finally { delete globalThis.caches; }
 });

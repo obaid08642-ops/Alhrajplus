@@ -10,6 +10,15 @@ import { publicListing, slimCardListing } from '../src/listings.mjs';
 
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 
+// Empty-but-wired D1: public browse/cache behavior must be proven
+// against a real (empty) database answer, not the retired Phase 0
+// no-DB stub (browse without a binding is 503 since 2026-12-31).
+const emptyDbEnv = { DB: { prepare: () => ({ bind: () => ({
+  all: async () => ({ results: [] }),
+  first: async () => null,
+  run: async () => ({ meta: { changes: 0 } }),
+}) }) } };
+
 test('etagMatches: exact, weak, list and star match; garbage never does', () => {
   const etag = '"sha256-abc123"';
   assert.equal(etagMatches(etag, etag), true);
@@ -25,7 +34,7 @@ test('etagMatches: exact, weak, list and star match; garbage never does', () => 
 
 test('router: public GET carries ETag and revalidates to a bodyless 304', async () => {
   const first = await handleRequest(
-    req('/api/listings?country_code=EG&limit=5'), {});
+    req('/api/listings?country_code=EG&limit=5'), emptyDbEnv);
   assert.equal(first.status, 200);
   const etag = first.headers.get('etag');
   assert.match(etag, /^"sha256-[0-9a-f]{32}"$/);
@@ -36,7 +45,7 @@ test('router: public GET carries ETag and revalidates to a bodyless 304', async 
     const res = await handleRequest(
       req('/api/listings?country_code=EG&limit=5', {
         headers: { 'if-none-match': inm },
-      }), {});
+      }), emptyDbEnv);
     assert.equal(res.status, 304, inm);
     assert.equal(res.headers.get('etag'), etag);
     assert.match(res.headers.get('cache-control'), /^public, /);
@@ -46,7 +55,7 @@ test('router: public GET carries ETag and revalidates to a bodyless 304', async 
   const miss = await handleRequest(
     req('/api/listings?country_code=EG&limit=5', {
       headers: { 'if-none-match': '"sha256-00000000000000000000000000000000"' },
-    }), {});
+    }), emptyDbEnv);
   assert.equal(miss.status, 200);
   assert.equal(await miss.text(), body);
 });
@@ -58,7 +67,7 @@ test('router: credentialed and no-store responses never get an ETag/304', async 
         authorization: 'Bearer test-token',
         'if-none-match': '*',
       },
-    }), {});
+    }), emptyDbEnv);
   assert.notEqual(authed.status, 304);
   assert.equal(authed.headers.get('etag'), null);
 
