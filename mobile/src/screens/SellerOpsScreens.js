@@ -6,6 +6,7 @@
 // The reports payload carries no reported-user or admin identity, and
 // neither do these screens.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet,
     ActivityIndicator, RefreshControl,
@@ -107,7 +108,7 @@ function errorTextOf(err, fallback) {
   } catch (_) { return fallback; }
 }
 function alertOf(title, message, buttons) {
-  try { Alert.alert(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
+  try { showFeedback(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
 }
 
 const safeColors = plainCopyOf(colors);

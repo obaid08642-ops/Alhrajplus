@@ -34,7 +34,7 @@ assert.ok(ctx.includes("applyAuthResponse(response)"), "session shape shared wit
 const more = read("mobile/src/screens/MoreScreens.js");
 assert.ok(more.includes('quietRow("quiet_start"'), "mobile quiet start UI");
 assert.ok(more.includes('quietRow("quiet_end"'), "mobile quiet end UI");
-assert.ok(more.includes('"/users/me/notifications/settings"'), "mobile settings endpoint");
+assert.ok(more.includes('"/push/preferences"'), "mobile settings endpoint (web parity; same store as the former /users/me/notifications/settings alias)");
 
 const panel = read("frontend/src/components/NotificationsPanel.js");
 assert.ok(panel.includes('data-testid="pref-quiet-hours"'), "web quiet UI");

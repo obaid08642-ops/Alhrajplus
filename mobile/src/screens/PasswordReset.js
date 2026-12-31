@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from "react-native";
 import api, { formatApiError } from "../api";
 import { theme, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -124,7 +125,7 @@ export function ResetPasswordScreen({
         token: cleanToken,
         new_password: pw
       });
-      Alert.alert(t("تم تغيير كلمة المرور بنجاح"));
+      showFeedback(t("تم تغيير كلمة المرور بنجاح"));
       goTo(navigation, "Login");
     } catch (e) {
       if (aliveRef.current) setErr(errText(e, t("حدث خطأ. حاول مرة أخرى.")));

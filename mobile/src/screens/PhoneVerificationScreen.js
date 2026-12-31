@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, ScrollView } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView } from "react-native";
 import { ShieldCheck, Smartphone, ArrowLeft } from "lucide-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useAuth } from "../AuthContext";
@@ -88,7 +89,7 @@ export default function PhoneVerificationScreen() {
       await api.post("/auth/phone-verification/confirm", { phone: phoneClean, code: codeClean.trim(), country_code: countryCode });
       if (typeof refresh === "function") { try { await refresh(); } catch (_) {} }
       setStage("verified");
-      tryCall(() => Alert.alert(t("تم التحقق"), t("أصبح رقم حسابك صالحًا للاستخدام في الإعلانات")), undefined);
+      tryCall(() => showFeedback(t("تم التحقق"), t("أصبح رقم حسابك صالحًا للاستخدام في الإعلانات")), undefined);
       return true;
     } catch (e) {
       setError(phoneChannelRefusal(e) ? t(PHONE_NO_CHANNEL_REFUSAL_KEY) : detailText(e, t("تعذر تأكيد رمز التحقق")));

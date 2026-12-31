@@ -7,8 +7,9 @@
  * never fabricates rows. Shapes are taken from backend/server.py.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
-  ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Platform,
+  ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
@@ -282,7 +283,7 @@ export function PriceAlertsScreen(props) {
   const remove = (item) => { // double-tap delete guard
     const listingId = idOf(field(item, "listing_id"));
     if (!listingId || busyRef.current.has(listingId)) return; // missing-id: no delete
-    Alert.alert(t("حذف تنبيه السعر؟"), textOf(field(item, "title"), 300), [
+    showFeedback(t("حذف تنبيه السعر؟"), textOf(field(item, "title"), 300), [
       { text: t("إلغاء"), style: "cancel" },
       {
         text: t("حذف"), style: "destructive",
@@ -294,7 +295,7 @@ export function PriceAlertsScreen(props) {
             await api.delete(`/price-alerts/${encodeURIComponent(listingId)}`);
             setRows((xs) => rowsOf(xs).filter((x) => idOf(field(x, "listing_id")) !== listingId));
           } catch (e) {
-            Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر حذف تنبيه السعر")));
+            showFeedback(t("خطأ"), errorTextOf(e, t("تعذر حذف تنبيه السعر")));
           } finally { busyRef.current.delete(listingId); setBusyId(""); }
         },
       },
@@ -353,6 +354,7 @@ export function SessionsScreen(props) {
   const palette = usePaletteOf();
   const s = makeStyles_s(palette);
   const [busyId, setBusyId] = useState("");
+  const [verifyState, setVerifyState] = useState("");
   const { rows, setRows, loading, error, load } = useListLoader(async () => {
     if (!user) return [];
     const res = await api.get("/auth/sessions");
@@ -361,6 +363,26 @@ export function SessionsScreen(props) {
 
   if (!user) return <GuestGate testID="sessions-guest" returnTo="Sessions" />;
 
+  // Web SessionsPanel parity: GET /auth/session/verify proves the
+  // current device session and surfaces its expiry.
+  const verifyCurrent = async () => {
+    if (busyRef.current.has("verify")) return;
+    busyRef.current.add("verify");
+    setBusyId("verify");
+    setVerifyState("");
+    try {
+      const res = await api.get("/auth/session/verify");
+      const data = plainCopyOf(field(res, "data"));
+      setVerifyState(field(data, "valid") === true
+        ? `${t("الجلسة الحالية")}${textOf(field(data, "expires_at"), 64) ? ` · ${textOf(field(data, "expires_at"), 64).slice(0, 10)}` : ""}`
+        : t("تعذر تحميل الجلسات"));
+    } catch (e) {
+      setVerifyState(errorTextOf(e, t("تعذر تحميل الجلسات")));
+    } finally {
+      busyRef.current.delete("verify");
+      setBusyId("");
+    }
+  };
   const finishLogout = async () => {
     try { if (typeof logout === "function") await logout(); } catch (_) { /* still navigate */ }
     navTo("Main", { screen: "HomeTab" });
@@ -369,7 +391,7 @@ export function SessionsScreen(props) {
     const sessionId = idOf(field(session, "id"));
     if (!sessionId || busyRef.current.has(sessionId)) return; // missing-id: no revoke
     const isCurrent = field(session, "current") === true;
-    Alert.alert(t("إلغاء هذه الجلسة؟"), isCurrent ? t("هذه جلستك الحالية؛ سيتم تسجيل خروجك.") : "", [
+    showFeedback(t("إلغاء هذه الجلسة؟"), isCurrent ? t("هذه جلستك الحالية؛ سيتم تسجيل خروجك.") : "", [
       { text: t("إلغاء"), style: "cancel" },
       {
         text: t("إلغاء الجلسة"), style: "destructive",
@@ -382,7 +404,7 @@ export function SessionsScreen(props) {
             if (isCurrent) { await finishLogout(); return; }
             setRows((xs) => rowsOf(xs).filter((x) => idOf(field(x, "id")) !== sessionId));
           } catch (e) {
-            Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر إلغاء الجلسة")));
+            showFeedback(t("خطأ"), errorTextOf(e, t("تعذر إلغاء الجلسة")));
           } finally { busyRef.current.delete(sessionId); setBusyId(""); }
         },
       },
@@ -390,7 +412,7 @@ export function SessionsScreen(props) {
   };
   const logoutAll = () => { // double-tap logout-all guard
     if (busyRef.current.has("all")) return;
-    Alert.alert(t("تسجيل الخروج من كل الأجهزة"), t("سيتم تسجيل خروجك من كل الأجهزة. متابعة؟"), [
+    showFeedback(t("تسجيل الخروج من كل الأجهزة"), t("سيتم تسجيل خروجك من كل الأجهزة. متابعة؟"), [
       { text: t("إلغاء"), style: "cancel" },
       {
         text: t("تسجيل الخروج"), style: "destructive",
@@ -402,7 +424,7 @@ export function SessionsScreen(props) {
             await api.post("/auth/sessions/logout-all");
             await finishLogout();
           } catch (e) {
-            Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر إلغاء الجلسة")));
+            showFeedback(t("خطأ"), errorTextOf(e, t("تعذر إلغاء الجلسة")));
             busyRef.current.delete("all");
             setBusyId("");
           }
@@ -414,6 +436,12 @@ export function SessionsScreen(props) {
   return (
     <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
       <View style={s.headRow}><ShieldCheck size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("جلسات تسجيل الدخول")}</Text></View>
+      <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 6 }}>
+        <TouchableOpacity onPress={verifyCurrent} disabled={busyId === "verify"} style={[s.revokeBtn, { minHeight: 48, justifyContent: "center", alignSelf: "flex-start" }, busyId === "verify" && { opacity: 0.5 }]} testID="session-verify" accessibilityRole="button" accessibilityLabel={t("التحقق من الجلسة الحالية")} accessibilityState={{ disabled: busyId === "verify", busy: busyId === "verify" }}>
+          {busyId === "verify" ? <ActivityIndicator size="small" color={palette.danger} /> : <Text style={s.revokeText}>{t("التحقق من الجلسة الحالية")}</Text>}
+        </TouchableOpacity>
+        {!!verifyState && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]} testID="session-verify-state">{verifyState}</Text>}
+      </View>
       <FlatList
         data={rows}
         keyExtractor={(x, i) => idOf(field(x, "id")) || `session-${i}`}
@@ -528,7 +556,7 @@ export function SupportTicketDetailScreen(props) {
         await load();
       }
     } catch (e) {
-      if (aliveRef.current) Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر إرسال الرد")));
+      if (aliveRef.current) showFeedback(t("خطأ"), errorTextOf(e, t("تعذر إرسال الرد")));
     } finally {
       sendBusyRef.current = false;
       if (aliveRef.current) setSending(false);
@@ -572,7 +600,7 @@ export function SupportTicketDetailScreen(props) {
                           const { Linking } = require("react-native");
                           await Linking.openURL(url);
                         }
-                      } catch (_) { Alert.alert(t("خطأ"), t("تعذر تحميل البيانات")); }
+                      } catch (_) { showFeedback(t("خطأ"), t("تعذر تحميل البيانات")); }
                     }}>
                     <Text style={[s.cardSub, { color: field(safeColors, "primary"), fontWeight: "800" }]}>
                       {textOf(field(att, "file_name"), 180) || t("مرفق")}
@@ -587,7 +615,7 @@ export function SupportTicketDetailScreen(props) {
                     try {
                       await api.post(`/support/tickets/${encodeURIComponent(ticketId)}/${close ? "close" : "reopen"}`);
                       await load();
-                    } catch (e) { Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر حفظ البيانات"))); }
+                    } catch (e) { showFeedback(t("خطأ"), errorTextOf(e, t("تعذر حفظ البيانات"))); }
                   }}>
                   <Text style={[s.cardSub, { color: field(safeColors, "primary"), fontWeight: "800" }]}>
                     {textOf(field(ticket, "status"), 64) === "closed" ? t("إعادة فتح التذكرة") : t("إغلاق التذكرة")}
@@ -820,14 +848,14 @@ export function StorefrontSettingsScreen(props) {
         set(kind === "logo" ? "store_logo" : "store_cover", uploaded.url);
       }
     } catch (e) {
-      if (aliveRef.current) Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر رفع الصورة")));
+      if (aliveRef.current) showFeedback(t("خطأ"), errorTextOf(e, t("تعذر رفع الصورة")));
     } finally { if (aliveRef.current) setUploading(""); }
   };
 
   const save = async () => {
     if (saveBusyRef.current) return;
     if (invalidStoreDays(hours).length) {
-      Alert.alert(t("خطأ"), t("تحقق من ساعات العمل: وقت الإغلاق لا يساوي وقت الفتح."));
+      showFeedback(t("خطأ"), t("تحقق من ساعات العمل: وقت الإغلاق لا يساوي وقت الفتح."));
       return;
     }
     const safeForm = plainCopyOf(form);
@@ -842,9 +870,9 @@ export function StorefrontSettingsScreen(props) {
         business_hours: serializeStoreHours(hours),
       });
       try { if (typeof refresh === "function") await refresh(); } catch (_) { /* saved already */ }
-      if (aliveRef.current) Alert.alert(t("تم"), t("تم حفظ إعدادات المتجر"));
+      if (aliveRef.current) showFeedback(t("تم"), t("تم حفظ إعدادات المتجر"));
     } catch (e) {
-      if (aliveRef.current) Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر حفظ إعدادات المتجر")));
+      if (aliveRef.current) showFeedback(t("خطأ"), errorTextOf(e, t("تعذر حفظ إعدادات المتجر")));
     } finally {
       saveBusyRef.current = false;
       if (aliveRef.current) setSaving(false);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
-  ActivityIndicator, Alert, RefreshControl, ScrollView, Share,
+  ActivityIndicator, RefreshControl, ScrollView, Share,
   StyleSheet, Text, TouchableOpacity, View,
 } from "react-native";
 import { Coins as CoinsIcon, Gift, Share2, Sparkles, Users } from "lucide-react-native";
@@ -96,7 +97,7 @@ export default function CoinsScreen({ navigation }) {
     try {
       await Share.share({ message: link, url: link });
     } catch (_) {
-      try { Alert.alert(t("خطأ"), t("تعذر نسخ رابط الدعوة")); } catch (_) {}
+      try { showFeedback(t("خطأ"), t("تعذر نسخ رابط الدعوة")); } catch (_) {}
     }
   };
 

@@ -47,6 +47,7 @@
     "/api/sitemaps/sellers/{}.xml": "crawler/agent/SEO surface, not an app client call [U-060/site-config]",
     "/api/sitemaps/static.xml": "crawler/agent/SEO surface, not an app client call [U-060/site-config]",
     "/api/telegram/webhook": "scheduler/webhook/callback surface, not a client call [U-022/auth]",
+    "/api/users/me/notifications/settings": "legacy alias of /api/push/preferences (same store) kept for old clients; mobile migrated to /push/preferences [alert-toast-parity]",
     "/api/ws/auctions/{}": "ops/realtime surface, not a REST client call [U-024/realtime]",
     "/api/ws/chat": "ops/realtime surface, not a REST client call [U-024/realtime]",
     "/auth.md": "agent/auth documentation surface, fetched by agents not app clients [final-routes]",

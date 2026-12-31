@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useCallback, useLayoutEffect } from "react";
+import { showFeedback } from "../feedbackStore";
 import { SITE_URL } from "../siteConfig";
-import { View, Text, FlatList, ScrollView, StyleSheet, useWindowDimensions, Image, TouchableOpacity, ActivityIndicator, Share, Alert, StatusBar, PanResponder } from "react-native";
+import { View, Text, FlatList, ScrollView, StyleSheet, useWindowDimensions, Image, TouchableOpacity, ActivityIndicator, Share, StatusBar, PanResponder } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Volume2, VolumeX, Play, Film, Heart, Share2, MapPin, X, Flag, Ban, Eye } from "lucide-react-native";
@@ -17,6 +18,7 @@ import { setFavoriteCached } from "../listingFlags";
 import { cleanReels, isTimeoutError, reelReportPayload, REEL_REPORT_REASONS } from "../reelsMap";
 import { REPORT_REASON_LABELS } from "../reportReasons";
 import ReportDialogMobile from "../components/ReportDialogMobile";
+import CaptionOverlay from "../components/CaptionOverlay";
 import { colors } from "../theme";
 import { useThemeMode } from "../ThemeContext";
 
@@ -505,21 +507,22 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
     if (!payload) throw new Error("reel_report_payload_missing");
     await api.post("/reports", { ...payload, details });
     setReportDialogReason(null);
-    Alert.alert(t("تم إرسال البلاغ"));
+    showFeedback(t("تم إرسال البلاغ"));
   };
   const onBlockSeller = async () => {
     if (!sellerId) return;
     if (!user) { navigateOf(nav, "Login", { returnTo: "Main", returnParams: { screen: "ReelsTab" } }); return; }
     try {
       await api.post(`/blocks/${encodeURIComponent(sellerId)}`);
-      Alert.alert(t("تم حظر البائع"));
+      showFeedback(t("تم حظر البائع"));
       if (typeof onBlock === "function") onBlock(sellerId);
-    } catch (_) { Alert.alert(t("تعذر حظر البائع")); }
+    } catch (_) { showFeedback(t("تعذر حظر البائع")); }
   };
 
   return <TouchableOpacity activeOpacity={0.95} onPress={onTapVideo} style={[styles.reel, { width, height }]} testID={`reel-${itemId}`} accessibilityRole="button" accessibilityLabel={title || t("إعلان")} accessibilityState={{ disabled: !videoUrl && !itemId, selected: userPaused }}>
             {imageUrl ? <Image source={{ uri: imageUrl }} style={[styles.media, styles.poster]} resizeMode="cover" /> : null}
-            {videoUrl ? <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} /> : !imageUrl ? <View style={[styles.media, {
+            {videoUrl ? <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} /> : null}
+            {videoUrl ? <CaptionOverlay player={player} captionsUrl={textOf(field(item, "captions_url"), 2048)} testID={`reel-captions-${itemId}`} /> : !imageUrl ? <View style={[styles.media, {
       backgroundColor: palette.brandBlack
     }]} /> : null}
 

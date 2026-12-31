@@ -3,8 +3,9 @@
  * lightweight screens to bring the mobile app to feature parity with the web.
  */
 import { useEffect, useState, useCallback } from "react";
+import { showFeedback } from "../feedbackStore";
 import { SUPPORT_EMAIL, CONTACT_EMAIL } from "../siteConfig";
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert } from "react-native";
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput } from "react-native";
 import api, { formatApiError } from "../api";
 import { theme, shadow } from "../theme";
 import { useI18n, stripStatusEmoji } from "../I18nContext";
@@ -428,11 +429,11 @@ export function SettingsScreen({
                     try {
                       const res = await api.post("/auth/resend-verification", { email: textOf(user.email, 254).trim() });
                       const data = recOf(recOf(res).data);
-                      Alert.alert(t("إعادة إرسال بريد التحقق"),
+                      showFeedback(t("إعادة إرسال بريد التحقق"),
                         data.already_verified === true ? t("بريدك موثّق بالفعل")
                         : data.sent === false ? t("تعذر إرسال بريد التحقق") : t("تم"));
                     }
-                    catch (e) { Alert.alert(t("إعادة إرسال بريد التحقق"), formatApiError(e)); }
+                    catch (e) { showFeedback(t("إعادة إرسال بريد التحقق"), formatApiError(e)); }
                 })}>
                     <Bell size={17} color={palette.primary} /><Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
                 </TouchableOpacity>}
@@ -511,14 +512,14 @@ export function MfaSecurityScreen({ navigation }) {
   };
   const disable = () => {
     if (busy || !textOf(code, 12).trim()) return;
-    Alert.alert(t("تعطيل التحقق بخطوتين"), t("ستفقد حماية إضافية لحسابك وستحتاج تسجيل الدخول مجددًا. هل أنت متأكد؟"), [
+    showFeedback(t("تعطيل التحقق بخطوتين"), t("ستفقد حماية إضافية لحسابك وستحتاج تسجيل الدخول مجددًا. هل أنت متأكد؟"), [
       { text: t("إلغاء"), style: "cancel" },
       { text: t("تعطيل"), style: "destructive", onPress: disableConfirmed },
     ]);
   };
   const regenerateRecoveryCodes = () => {
     if (!recoveryCode.trim() || busy) return;
-    Alert.alert(t("إنشاء رموز استرداد جديدة"), t("ستُلغى رموز الاسترداد القديمة فورًا. هل أنت متأكد؟"), [
+    showFeedback(t("إنشاء رموز استرداد جديدة"), t("ستُلغى رموز الاسترداد القديمة فورًا. هل أنت متأكد؟"), [
       { text: t("إلغاء"), style: "cancel" },
       { text: t("إنشاء"), style: "destructive", onPress: regenerateConfirmed },
     ]);
@@ -1179,7 +1180,7 @@ export function NotifSettingsScreen({ navigation }) {
     if (!user) { setLoaded(true); return; }
     setLoaded(false);
     setLoadError(false);
-    api.get("/users/me/notifications/settings").then(({
+    api.get("/push/preferences").then(({
       data
     }) => {
       setPrefs(recOf(data));
@@ -1204,9 +1205,11 @@ export function NotifSettingsScreen({ navigation }) {
       [k]: next
     }));
     try {
-      await api.put("/users/me/notifications/settings", {
-        [k]: next
-      });
+      // /push/preferences (web NotificationsPanel parity): the email
+      // toggle is channels.email there; every other row is a flat
+      // canonical pref key.
+      await api.put("/push/preferences",
+        k === "email_notifications" ? { channels: { email: next } } : { [k]: next });
     } catch (_) {
       // Revert the optimistic flip: a failed PUT must not leave the
       // switch showing a state the server never stored.
@@ -1220,7 +1223,7 @@ export function NotifSettingsScreen({ navigation }) {
       const prev = prefs[key];
       setPrefs(p => ({ ...recOf(p), [key]: next }));
       try {
-        await api.put("/users/me/notifications/settings", { [key]: next });
+        await api.put("/push/preferences", { [key]: next });
       } catch (_) {
         setPrefs(p => ({ ...recOf(p), [key]: prev }));
       }

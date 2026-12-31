@@ -2,9 +2,10 @@
 // showroom/agency entities, entity page, meetup checklist.
 // No subscription/payment/coins on any surface.
 import { useCallback, useEffect, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet,
-    ActivityIndicator, Alert, TextInput, Switch,
+    ActivityIndicator, TextInput, Switch,
 } from "react-native";
 import api from "../api";
 import { colors, radius } from "../theme";
@@ -63,14 +64,14 @@ export function FreeSectionScreen({ navigation }) {
             await api.post(
                 `/giveaway/claims/${encodeURIComponent(claimRow.id)}/decide`,
                 { action, country_code: cc });
-            Alert.alert(t("تم حسم الطلب"));
+            showFeedback(t("تم حسم الطلب"));
             loadClaims(); load();
-        } catch (e) { Alert.alert(errText(e, t("تعذر تنفيذ الإجراء"))); }
+        } catch (e) { showFeedback(errText(e, t("تعذر تنفيذ الإجراء"))); }
     };
 
     const claim = (item) => {
         if (!user) { navigation.navigate("Login"); return; }
-        Alert.alert(t("طلب عطاء"),
+        showFeedback(t("طلب عطاء"),
             t("أتعهد أن أستخدم ما أستلمه بنفسي وألا أعيد بيعه"),
             [{ text: t("إلغاء"), style: "cancel" },
              { text: t("إرسال الطلب"), onPress: async () => {
@@ -78,9 +79,9 @@ export function FreeSectionScreen({ navigation }) {
                      await api.post(
                          `/listings/${encodeURIComponent(item.id)}/giveaway/claim`,
                          { pledge_no_resale: true, country_code: cc });
-                     Alert.alert(t("تم إرسال طلبك — سيصلك رد المعطي"));
+                     showFeedback(t("تم إرسال طلبك — سيصلك رد المعطي"));
                      loadClaims();
-                 } catch (e) { Alert.alert(errText(e, t("تعذر تنفيذ الإجراء"))); }
+                 } catch (e) { showFeedback(errText(e, t("تعذر تنفيذ الإجراء"))); }
              } }]);
     };
 
@@ -214,7 +215,7 @@ export function EntitiesScreen({ navigation }) {
                 { kind, name: name.trim(), city: city.trim() || null,
                   country_code: cc });
             navigation.navigate("Entity", { entityId: data.slug || data.id });
-        } catch (e) { Alert.alert(errText(e, t("تعذر تنفيذ الإجراء"))); }
+        } catch (e) { showFeedback(errText(e, t("تعذر تنفيذ الإجراء"))); }
         finally { setBusy(false); }
     };
 
@@ -224,7 +225,7 @@ export function EntitiesScreen({ navigation }) {
                 `/seller-entities/${encodeURIComponent(entity.id)}/members/me/respond`,
                 { action, country_code: cc });
             load();
-        } catch (e) { Alert.alert(errText(e, t("تعذر تنفيذ الإجراء"))); }
+        } catch (e) { showFeedback(errText(e, t("تعذر تنفيذ الإجراء"))); }
     };
 
     const card = (e) => (
@@ -343,11 +344,11 @@ export function EntityScreen({ route, navigation }) {
                 `/seller-entities/${encodeURIComponent(entity.id)}/audit`,
                 { params: { country_code: cc } });
             setAudit(Array.isArray(data?.items) ? data.items : []);
-        } catch (e) { Alert.alert(errText(e, t("تعذر تنفيذ الإجراء"))); }
+        } catch (e) { showFeedback(errText(e, t("تعذر تنفيذ الإجراء"))); }
     };
     const act = async (fn) => {
         try { await fn(); load(); }
-        catch (e) { Alert.alert(errText(e, t("تعذر تنفيذ الإجراء"))); }
+        catch (e) { showFeedback(errText(e, t("تعذر تنفيذ الإجراء"))); }
     };
 
     return (

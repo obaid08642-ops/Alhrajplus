@@ -1,9 +1,11 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Share, FlatList, useWindowDimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
+import { showFeedback } from "../feedbackStore";
+import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Share, FlatList, useWindowDimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
 import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, MoreHorizontal, Tag, Box, CalendarClock, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import api, { formatApiError } from "../api";
+import { reportShareOpen } from "../routeParity";
 import { firstReasonLabel } from "../recommendationReasons";
 import { SITE_URL } from "../siteConfig";
 import { theme, colors, font } from "../theme";
@@ -142,6 +144,11 @@ export default function ListingDetailScreen({
   const palette = paletteOf(recOf(useThemeMode()).palette);
   const styles = makeStyles(palette);
   const id = idOf(recOf(recOf(route).params).id); // missing-id: no action
+  // Shared-link landing parity with web ?share=: count the open
+  // once per mount (server dedupes per visitor too).
+  const shareParam = idOf(recOf(recOf(route).params).share);
+  useEffect(() => { if (shareParam) reportShareOpen(api, shareParam); },
+    [shareParam]);
   const user = recOf(useAuth()).user || null;
   const insets = insetsOf(useSafeAreaInsets());
 
@@ -348,6 +355,9 @@ export default function ListingDetailScreen({
     } else if (resume === "contact") {
       resumeDoneRef.current = key;
       resumeActionRef.current?.openChat?.();
+    } else if (["offer", "report", "favorite", "follow"].includes(resume)) {
+      resumeDoneRef.current = key;
+      resumeActionRef.current?.[resume]?.();
     }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -424,9 +434,9 @@ export default function ListingDetailScreen({
   const toggleFav = async () => {
     if (!tapGuard("listing-fav")) return; // double-tap guard
     if (!user) {
-      const pending = createPendingAction("comment", { listingId: id, sellerId: listing?.seller?.id });
+      const pending = createPendingAction("favorite", { listingId: id, sellerId: listing?.seller?.id });
       if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
-      goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id, resume: "comment" } });
+      goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id, resume: "favorite" } });
       return;
     }
     const previous = fav;
@@ -493,7 +503,7 @@ export default function ListingDetailScreen({
       setCommentError(detailOf(e) || t("تعذر نشر التعليق"));
     } finally { setCommentBusy(false); }
   };
-  const deleteComment = comment => Alert.alert(t("حذف التعليق"), t("هل تريد حذف تعليقك؟"), [{ text: t("إلغاء"), style: "cancel" }, { text: t("حذف"), style: "destructive", onPress: async () => { try { await api.delete(`/listing-comments/${encId(comment.id)}`); await refreshComments(); } catch (e) { setCommentError(detailOf(e) || t("تعذر حذف التعليق")); } } }]);
+  const deleteComment = comment => showFeedback(t("حذف التعليق"), t("هل تريد حذف تعليقك؟"), [{ text: t("إلغاء"), style: "cancel" }, { text: t("حذف"), style: "destructive", onPress: async () => { try { await api.delete(`/listing-comments/${encId(comment.id)}`); await refreshComments(); } catch (e) { setCommentError(detailOf(e) || t("تعذر حذف التعليق")); } } }]);
   const reportComment = comment => setReportDialog({ kind: "comment", id: comment.id, preview: comment.text || "" });
   const submitReport = async (reason, details) => {
     const target = reportDialog;
@@ -506,10 +516,10 @@ export default function ListingDetailScreen({
           target_type: "listing", target_id: id, reason, details,
         });
       }
-      Alert.alert(t("تم"), t("تم استلام بلاغك"));
+      showFeedback(t("تم"), t("تم استلام بلاغك"));
     } catch (e) {
       if (target.kind === "comment") setCommentError(detailOf(e) || t("تعذر إرسال البلاغ"));
-      Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ"));
+      showFeedback(t("خطأ"), t("تعذر إرسال البلاغ"));
       throw e;
     }
   };
@@ -518,13 +528,13 @@ export default function ListingDetailScreen({
       const {
         data
       } = await api.post(`/listings/${encId(id)}/republish`);
-      Alert.alert(t("تم"), textOf(recOf(data).message, 500) || t("تم التجديد"));
+      showFeedback(t("تم"), textOf(recOf(data).message, 500) || t("تم التجديد"));
     } catch (e) {
-      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التجديد"));
+      showFeedback(t("خطأ"), detailOf(e) || t("تعذر التجديد"));
     }
   };
   const markSold = () => {
-    Alert.alert(t("تأكيد"), t("هل تم بيع المنتج؟"), [{
+    showFeedback(t("تأكيد"), t("هل تم بيع المنتج؟"), [{
       text: t("إلغاء"),
       style: "cancel"
     }, {
@@ -532,10 +542,10 @@ export default function ListingDetailScreen({
       onPress: async () => {
         try {
           await api.post(`/listings/${encId(id)}/mark-sold`);
-          Alert.alert(t("تم"), t("شكراً لك! نتمنى لك بيعاً موفقاً دائماً"));
+          showFeedback(t("تم"), t("شكراً لك! نتمنى لك بيعاً موفقاً دائماً"));
           navigation.goBack();
         } catch (e) {
-          Alert.alert(t("خطأ"), t("تعذر التحديث"));
+          showFeedback(t("خطأ"), t("تعذر التحديث"));
         }
       }
     }]);
@@ -549,12 +559,14 @@ export default function ListingDetailScreen({
         status: l.status === "paused" ? "active" : "paused"
       }));
     } catch (e) {
-      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التحديث"));
+      showFeedback(t("خطأ"), detailOf(e) || t("تعذر التحديث"));
     }
   };
   const toggleFollowSeller = async () => {
     if (!user) {
-      goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } });
+      const pending = createPendingAction("follow", { listingId: id, sellerId: listing?.seller?.id });
+      if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
+      goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id, resume: "follow" } });
       return;
     }
     const sellerId = listing?.seller?.id;
@@ -565,14 +577,14 @@ export default function ListingDetailScreen({
       } = await api.post(`/sellers/${encId(sellerId)}/follow`);
       setFollowing(!!data?.following);
     } catch (e) {
-      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التحديث"));
+      showFeedback(t("خطأ"), detailOf(e) || t("تعذر التحديث"));
     }
   };
   const submitOffer = async () => {
     if (offerBusy || !tapGuard("listing-offer")) return; // double-tap guard
     const amount = moneyOf(offerVal) ?? 0;
     if (!amount || amount <= 0) {
-      Alert.alert(t("خطأ"), t("أدخل سعراً صحيحاً"));
+      showFeedback(t("خطأ"), t("أدخل سعراً صحيحاً"));
       return;
     }
     // S18 amount warnings: above asking / far below asking needs an
@@ -583,7 +595,7 @@ export default function ListingDetailScreen({
       ? "above" : asking > 0 && amount * 4 < asking ? "below" : "";
     if (warning) {
       const confirmed = await new Promise((resolve) => {
-        Alert.alert(t("قدم عرض سعر"),
+        showFeedback(t("قدم عرض سعر"),
           warning === "above"
             ? t("عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟")
             : t("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"),
@@ -606,15 +618,15 @@ export default function ListingDetailScreen({
       setOfferOpen(false);
       setOfferVal("");
       setOfferMessage("");
-      Alert.alert(t("تم"), t("تم إرسال عرضك للبائع بنجاح"));
+      showFeedback(t("تم"), t("تم إرسال عرضك للبائع بنجاح"));
     } catch (e) {
-      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر إرسال العرض"));
+      showFeedback(t("خطأ"), detailOf(e) || t("تعذر إرسال العرض"));
     } finally { setOfferBusy(false); }
   };
   const submitWatchPrice = async () => {
     const target = moneyOf(priceAlertVal) ?? 0;
     if (!target || target <= 0) {
-      Alert.alert(t("خطأ"), t("أدخل سعراً صحيحاً"));
+      showFeedback(t("خطأ"), t("أدخل سعراً صحيحاً"));
       return;
     }
     try {
@@ -624,21 +636,21 @@ export default function ListingDetailScreen({
       setWatching(true);
       setPriceAlertOpen(false);
       setPriceAlertVal("");
-      Alert.alert(t("تم"), t("تم تفعيل التنبيه"));
+      showFeedback(t("تم"), t("تم تفعيل التنبيه"));
     } catch (e) {
-      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التفعيل"));
+      showFeedback(t("خطأ"), detailOf(e) || t("تعذر التفعيل"));
     }
   };
   const removeWatch = async () => {
     try {
       await api.delete(`/price-alerts/${encId(id)}`);
       setWatching(false);
-      Alert.alert(t("تم"), t("تم إلغاء التنبيه"));
+      showFeedback(t("تم"), t("تم إلغاء التنبيه"));
     } catch (_) {}
   };
   const openInMaps = () => {
     if (!listing.lat || !listing.lng) {
-      Alert.alert(t("غير متاح"), t("لا توجد إحداثيات لهذا الإعلان"));
+      showFeedback(t("غير متاح"), t("لا توجد إحداثيات لهذا الإعلان"));
       return;
     }
     safeOpen(Linking, `https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`).catch(() => {});
@@ -712,7 +724,7 @@ export default function ListingDetailScreen({
       setNumberShown(true);
       return num;
     } catch (e) {
-      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التحديث"));
+      showFeedback(t("خطأ"), detailOf(e) || t("تعذر التحديث"));
       return "";
     } finally { setRevealBusy(false); }
   };
@@ -741,7 +753,12 @@ export default function ListingDetailScreen({
     });
   };
   const reportListing = () => setReportDialog({ kind: "listing" });
-  resumeActionRef.current = { revealNumber, openChat };
+  resumeActionRef.current = { revealNumber, openChat,
+    offer: () => setOfferOpen(true),
+    report: () => reportListing(),
+    favorite: async () => { try { const { data } = await api.get(`/favorites/${encId(listing.id)}/check`); if (recOf(data).favorited === true) { setFav(true); return; } } catch (_) {} toggleFav(); },
+    follow: async () => { const sid = listing?.seller?.id; if (!sid) return; try { const { data } = await api.get(`/sellers/${encId(sid)}/follow-status`); if (recOf(data).following === true) { setFollowing(true); return; } } catch (_) {} toggleFollowSeller(); },
+  };
 
   return <View style={[styles.wrap, { backgroundColor: palette.bg }]} {...listingSwipeResponder.panHandlers}>
         <ReportDialogMobile visible={!!reportDialog}
@@ -826,16 +843,16 @@ export default function ListingDetailScreen({
                     </TouchableOpacity>}
                     <TouchableOpacity onPress={async () => {
         const archived = listing.status === "archived" || listing.is_archived === true;
-        Alert.alert(t("تأكيد"), archived ? t("استعادة الإعلان من الأرشيف؟ قد يعود للمراجعة قبل الظهور.") : t("أرشفة الإعلان؟ سيختفي من القوائم ويمكنك استعادته أي وقت."), [{
+        showFeedback(t("تأكيد"), archived ? t("استعادة الإعلان من الأرشيف؟ قد يعود للمراجعة قبل الظهور.") : t("أرشفة الإعلان؟ سيختفي من القوائم ويمكنك استعادته أي وقت."), [{
           text: t("إلغاء"), style: "cancel"
         }, {
           text: archived ? t("استعادة") : t("أرشفة"),
           onPress: async () => {
             try {
               await api.post(`/listings/${encId(id)}/${archived ? "restore" : "archive"}`);
-              Alert.alert(t("تم"), archived ? t("تمت استعادة الإعلان") : t("تمت أرشفة الإعلان"));
+              showFeedback(t("تم"), archived ? t("تمت استعادة الإعلان") : t("تمت أرشفة الإعلان"));
               setReloadKey(k => k + 1);
-            } catch (e) { Alert.alert(t("خطأ"), t("تعذر تنفيذ الإجراء")); }
+            } catch (e) { showFeedback(t("خطأ"), t("تعذر تنفيذ الإجراء")); }
           }
         }]);
       }} style={[styles.smallBtn, {
@@ -844,7 +861,7 @@ export default function ListingDetailScreen({
                         <Text style={styles.smallBtnText}>{listing.status === "archived" || listing.is_archived === true ? t("استعادة من الأرشيف") : t("أرشفة")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={async () => {
-        Alert.alert(t("تأكيد"), t("نسخ الإعلان كإعلان جديد؟ سيمر النسخ بالمراجعة قبل النشر."), [{
+        showFeedback(t("تأكيد"), t("نسخ الإعلان كإعلان جديد؟ سيمر النسخ بالمراجعة قبل النشر."), [{
           text: t("إلغاء"), style: "cancel"
         }, {
           text: t("نسخ الإعلان"),
@@ -852,9 +869,9 @@ export default function ListingDetailScreen({
             try {
               const { data } = await api.post(`/listings/${encId(id)}/copy`);
               const copyId = recOf(data).id || recOf(recOf(data).listing).id;
-              Alert.alert(t("تم"), t("تم نسخ الإعلان وهو قيد المراجعة"));
+              showFeedback(t("تم"), t("تم نسخ الإعلان وهو قيد المراجعة"));
               if (copyId) goNav(navigation, "ListingDetail", { id: copyId });
-            } catch (e) { Alert.alert(t("خطأ"), t("تعذر نسخ الإعلان")); }
+            } catch (e) { showFeedback(t("خطأ"), t("تعذر نسخ الإعلان")); }
           }
         }]);
       }} style={[styles.smallBtn, {
@@ -864,7 +881,7 @@ export default function ListingDetailScreen({
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => {
         // S17 three explicit choices; cancel sends NOTHING.
-        Alert.alert(t("ماذا تريد أن تفعل بهذا الإعلان؟"), t("الحذف قابل للاستعادة خلال 30 يوماً من إعلاناتي."), [{
+        showFeedback(t("ماذا تريد أن تفعل بهذا الإعلان؟"), t("الحذف قابل للاستعادة خلال 30 يوماً من إعلاناتي."), [{
           text: t("إلغاء"),
           style: "cancel"
         }, {
@@ -872,10 +889,10 @@ export default function ListingDetailScreen({
           onPress: async () => {
             try {
               await api.post(`/listings/${encId(id)}/mark-sold`);
-              Alert.alert(t("تم"), t("شكراً لك! نتمنى لك بيعاً موفقاً دائماً"));
+              showFeedback(t("تم"), t("شكراً لك! نتمنى لك بيعاً موفقاً دائماً"));
               navigation.goBack();
             } catch (e) {
-              Alert.alert(t("خطأ"), t("تعذر التحديث"));
+              showFeedback(t("خطأ"), t("تعذر التحديث"));
             }
           }
         }, {
@@ -886,10 +903,10 @@ export default function ListingDetailScreen({
               const { data } = await api.delete(`/listings/${encId(id)}`);
               const until = typeof recOf(data).restore_until === "number"
                 ? new Date(recOf(data).restore_until).toLocaleDateString() : "";
-              Alert.alert(t("تم الحذف"), until ? `${t("قابل للاستعادة حتى")} ${until}` : "");
+              showFeedback(t("تم الحذف"), until ? `${t("قابل للاستعادة حتى")} ${until}` : "");
               navigation.goBack();
             } catch (e) {
-              Alert.alert(t("خطأ"), t("تعذر الحذف"));
+              showFeedback(t("خطأ"), t("تعذر الحذف"));
             }
           }
         }]);
@@ -967,7 +984,7 @@ export default function ListingDetailScreen({
                         {!!listing.seller?.created_at && <Text style={styles.sellerCity}>{`${t("انضم في")} ${dateTextOf(listing.seller?.created_at)}`}</Text>}
                         <SellerResponseTimeLineMobile data={sellerResponseTime} />
                     </View>
-                    {!isOwner && listing.seller?.id && user && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn" accessibilityRole="button">
+                    {!isOwner && listing.seller?.id && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn" accessibilityRole="button">
                             <Text style={[styles.followBtnText, following && {
             color: palette.text
           }]}>
@@ -1007,7 +1024,7 @@ export default function ListingDetailScreen({
                         <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn" accessibilityRole="button">
                             <Share2 size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مشاركة الإعلان")}</Text>
                         </TouchableOpacity>
-                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })} style={styles.moreBtn} testID="mobile-make-offer" accessibilityRole="button">
+                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => { if (!gateGuest("offer")) setOfferOpen(true); }} style={styles.moreBtn} testID="mobile-make-offer" accessibilityRole="button">
                                 <Tag size={14} color={palette.primary} />
                                 <Text style={styles.moreBtnText}>{t("قدم عرض سعر")}</Text>
                             </TouchableOpacity>}
@@ -1029,7 +1046,7 @@ export default function ListingDetailScreen({
                         <TouchableOpacity onPress={() => goNav(navigation, "StaticPage", { slug: "safety" })} style={styles.moreBtn} testID="mobile-detail-safety-link" accessibilityRole="button">
                                 <ShieldAlert size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مركز السلامة")}</Text>
                             </TouchableOpacity>
-                        {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })} style={styles.moreBtn} testID="mobile-report-btn" accessibilityRole="button">
+                        {!isOwner && <TouchableOpacity onPress={() => { if (!gateGuest("report")) reportListing(); }} style={styles.moreBtn} testID="mobile-report-btn" accessibilityRole="button">
                                 <Flag size={14} color={palette.danger} /><Text style={[styles.moreBtnText, { color: palette.danger }]}>{t("الإبلاغ")}</Text>
                             </TouchableOpacity>}
                     </View>}
@@ -1094,7 +1111,7 @@ export default function ListingDetailScreen({
                     accessibilityState={{ selected: compareIds.includes(String(listing.id)) }}
                     onPress={async () => {
                         const r = await toggleCompare(listing.id);
-                        if (!r.ok) Alert.alert(t("المقارنة"), t("يمكنك مقارنة 4 إعلانات كحد أقصى"));
+                        if (!r.ok) showFeedback(t("المقارنة"), t("يمكنك مقارنة 4 إعلانات كحد أقصى"));
                     }}
                     style={styles.openMapsBtn}>
                     <Text style={styles.openMapsText}>{compareIds.includes(String(listing.id)) ? t("في المقارنة — إزالة") : t("أضف للمقارنة")} ({compareIds.length}/4)</Text>
