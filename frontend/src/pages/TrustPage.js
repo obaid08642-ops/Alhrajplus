@@ -106,7 +106,7 @@ function Card({ title, status, children, actions }) {
                 <h3 className="flex-1 min-w-0 font-bold text-sm text-[var(--text)] line-clamp-1">
                     {safeStr(title, 500)}</h3>
                 {status && (
-                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[11px] font-bold">
+                    <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary-text)] px-2 py-0.5 text-[12px] font-bold">
                         {safeStr(status, 200)}</span>
                 )}
             </div>
@@ -484,7 +484,7 @@ export default function TrustPage({ initialTab } = {}) {
                                             ? tr("تقييمك للطرف الآخر")
                                             : tr("تقييم الطرف الآخر لك")}
                                             {item.stars != null
-                                                ? <>{" · "}{item.stars}{" "}<Icon name="star" aria-hidden="true" className="inline w-3.5 h-3.5 align-[-2px] fill-[var(--warning)] text-[var(--warning)]" /></> : ""}</p>
+                                                ? <>{" · "}{item.stars}{" "}<Icon name="star" aria-hidden="true" className="inline w-4 h-4 align-[-2px] fill-[var(--warning)] text-[var(--warning)]" /></> : ""}</p>
                                         {item.comment && <p>{item.comment}</p>}
                                         {item.created_at && (
                                             <p className="font-latin text-xs">
