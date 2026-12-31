@@ -5,9 +5,10 @@
 // against a real server contract or says honestly that it is not
 // available yet; there are no dead buttons.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showFeedback } from "../feedbackStore";
 import {
     View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
-    Alert, Share, Image,
+    Share, Image,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -25,6 +26,7 @@ import {
     normalizeDeletionStatus, maskEmail,
 } from "../accountJourney";
 import { useThemeMode } from "../ThemeContext";
+import { validateNewPassword, PASSWORD_MAX } from "../passwordPolicy";
 
 const PROVIDER_LABELS = {
     google: "Google", apple: "Apple", x: "X", snapchat: "Snapchat",
@@ -60,6 +62,10 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
     const [emailCooldown, setEmailCooldown] = useState(0);
     const [passwordAvailable, setPasswordAvailable] = useState(false);
     const [passwordResetAvailable, setPasswordResetAvailable] = useState(false);
+    // In-app password change (web parity: POST /auth/me/password).
+    const [pwCurrent, setPwCurrent] = useState("");
+    const [pwNext, setPwNext] = useState("");
+    const [pwConfirm, setPwConfirm] = useState("");
     const [emailOtpAvailable, setEmailOtpAvailable] = useState(false);
     const [bioAvailable, setBioAvailable] = useState(false);
     const [bioEnabled, setBioEnabled] = useState(false);
@@ -226,6 +232,30 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
         await loadIdentities();
     }, t("تم تغيير البريد الإلكتروني."));
 
+    const hasPasswordIdentity = Array.isArray(identities) &&
+        identities.some((i) => i && i.provider === "password");
+
+    const changePasswordInApp = () => {
+        const pwError = validateNewPassword(pwNext);
+        if (pwError) { setError(t(pwError)); return; }
+        if (pwNext !== pwConfirm) {
+            setError(t("كلمتا المرور غير متطابقتين")); return;
+        }
+        if (!pwCurrent) {
+            setError(t("أدخل كلمة المرور الحالية أولاً.")); return;
+        }
+        return run("password-change", async () => {
+            await api.post("/auth/me/password", {
+                current_password: pwCurrent,
+                new_password: pwNext,
+            });
+            setPwCurrent(""); setPwNext(""); setPwConfirm("");
+            // Stored biometric credentials hold the old password.
+            await disableBiometric().catch(() => {});
+            setBioEnabled(false);
+        }, t("تم تغيير كلمة المرور"));
+    };
+
     const requestPasswordChange = () => run("password", async () => {
         if (!user.email) throw new Error("invalid_email");
         await api.post("/auth/forgot-password", { email: user.email });
@@ -239,7 +269,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
             setError(t("لا يمكن فك آخر طريقة دخول لحسابك."));
             return;
         }
-        Alert.alert(
+        showFeedback(
             t("فك طريقة الدخول"),
             t("لن تتمكن من الدخول بهذه الطريقة بعد فكها. هل أنت متأكد؟"),
             [
@@ -320,7 +350,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
             setError(t("أعد تأكيد هويتك بكلمة المرور أو رمز التحقق بخطوتين قبل الحذف."));
             return;
         }
-        Alert.alert(
+        showFeedback(
             t("طلب حذف الحساب"),
             t("سيُخفى حسابك وإعلاناتك وتُلغى جلساتك، ثم يُحذف نهائيًا بعد مهلة المراجعة. صدّر بياناتك قبل المتابعة إن أردت الاحتفاظ بها."),
             [
@@ -389,7 +419,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
 
     const moveAccount = (code) => {
         if (code === user.country_code) return;
-        Alert.alert(
+        showFeedback(
             t("نقل دولة الحساب"),
             t("نقل الحساب يغيّر دولة حسابك ويمسح مدينتك المحفوظة، ولا يغيّر إعلاناتك الحالية. هل أنت متأكد؟"),
             [
@@ -478,6 +508,40 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
             </Section>
 
             <Section title={t("كلمة المرور والتحقق بخطوتين")}>
+                {passwordAvailable && hasPasswordIdentity ? (
+                    <>
+                        <TextInput
+                            value={pwCurrent}
+                            onChangeText={(v) => setPwCurrent(v.slice(0, PASSWORD_MAX))}
+                            maxLength={PASSWORD_MAX} secureTextEntry style={styles.input}
+                            autoComplete="current-password" autoCapitalize="none"
+                            accessibilityLabel={t("كلمة المرور الحالية")}
+                            placeholder={t("كلمة المرور الحالية")}
+                            testID="account-password-current"
+                        />
+                        <TextInput
+                            value={pwNext}
+                            onChangeText={(v) => setPwNext(v.slice(0, PASSWORD_MAX))}
+                            maxLength={PASSWORD_MAX} secureTextEntry style={styles.input}
+                            autoComplete="new-password" autoCapitalize="none"
+                            accessibilityLabel={t("كلمة المرور الجديدة")}
+                            placeholder={t("كلمة المرور الجديدة")}
+                            testID="account-password-new"
+                        />
+                        <TextInput
+                            value={pwConfirm}
+                            onChangeText={(v) => setPwConfirm(v.slice(0, PASSWORD_MAX))}
+                            maxLength={PASSWORD_MAX} secureTextEntry style={styles.input}
+                            autoComplete="new-password" autoCapitalize="none"
+                            accessibilityLabel={t("تأكيد كلمة المرور")}
+                            placeholder={t("تأكيد كلمة المرور")}
+                            testID="account-password-confirm"
+                        />
+                        <TouchableOpacity style={styles.ghostBtn} onPress={changePasswordInApp} disabled={!!busy} testID="account-password-submit" accessibilityRole="button">
+                            <Text style={styles.ghostText}>{t("تغيير كلمة المرور")}</Text>
+                        </TouchableOpacity>
+                    </>
+                ) : null}
                 {passwordResetAvailable ? (
                     <TouchableOpacity style={styles.ghostBtn} onPress={requestPasswordChange} disabled={!!busy} testID="account-password-change" accessibilityRole="button">
                         <Text style={styles.ghostText}>{t("تغيير كلمة المرور عبر رابط بريدي")}</Text>

@@ -3,6 +3,7 @@
 // suggestion logic stay auditable (and mirror the web journey's rules).
 
 import { declarationError, disclosureRequired } from "./trust";
+import { sanitizeCaptionUrl } from "./captions";
 export const PRICE_MODES = Object.freeze(["fixed", "negotiable", "on_request", "free"]);
 
 const isRecord = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -85,6 +86,16 @@ const mediaOf = v => {
       out.push(s);
     } else if (typeof x === "string" && x) out.push(x.slice(0, 2048));
   }
+  return out;
+};
+
+// Seller-supplied WebVTT captions, positional with videos[] (web
+// parity). Invalid entries become empty slots, never a hostile
+// URL; trailing empties are dropped.
+export const captionsOf = v => {
+  const out = (Array.isArray(v) ? v.slice(0, 5) : [])
+    .map((c) => sanitizeCaptionUrl(typeof c === "string" ? c : "") || "");
+  while (out.length && !out[out.length - 1]) out.pop();
   return out;
 };
 const LISTING_MODES = Object.freeze(["standard", "barter", "rental"]);
@@ -345,6 +356,7 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
     custom_fields: customFields,
     images: mediaOf(f.images).slice(0, 30),
     videos: mediaOf(f.videos).slice(0, 5),
+    video_captions: captionsOf(f.video_captions),
     region_id: idOf(f.region_id),
     city_id: idOf(f.city_id),
     district_id: idOf(f.district_id),
@@ -410,6 +422,7 @@ export function formFromDraft(draftIn, base) {
     custom_fields: cleanCustomFields(draft.custom_fields),
     images: mediaOf(draft.images).slice(0, 30),
     videos: mediaOf(draft.videos).slice(0, 5),
+    video_captions: captionsOf(draft.video_captions),
     city: capStr(strOrEmpty(draft.city), 200),
     district: capStr(strOrEmpty(draft.district), 200),
     region: capStr(strOrEmpty(draft.region), 200),
@@ -517,7 +530,8 @@ export function readinessItems(form, cat, missingTaxonomy) {
         || Boolean(strOf(f.subcategory)),
     },
     { key: "title", done: strOf(f.title).length >= 4 },
-    { key: "description", done: strOf(f.description).length >= 5 },
+    // Description optional (web mirror; server accepts empty).
+    { key: "description", done: strOf(f.description).length >= 5, optional: true },
     { key: "location", done: Boolean(idOf(f.city_id) || strOf(f.city)) },
     { key: "taxonomy", done: !missingTaxonomy },
   ];
