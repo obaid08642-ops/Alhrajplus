@@ -84,7 +84,8 @@ export function ForgotPasswordScreen({
                             <Text style={styles.btnText}>{t("إعادة تعيين كلمة المرور")}</Text>
                         </TouchableOpacity>
                     </> : <>
-                        <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" />
+                        <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" autoFocus
+                            returnKeyType="send" onSubmitEditing={submit} />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال رابط الاستعادة")} accessibilityState={{ disabled: busy || !email.trim(), busy }} onPress={submit} disabled={busy || !email.trim()} style={[styles.btn, (busy || !email.trim()) && styles.btnDisabled]} testID="mobile-forgot-submit">
                             <Text style={styles.btnText}>{busy ? "..." : t("إرسال رابط الاستعادة")}</Text>
                         </TouchableOpacity>
@@ -108,6 +109,7 @@ export function ResetPasswordScreen({
   const { t } = useI18n();
   const passwordCapability = usePasswordCapability();
   const [token, setToken] = useState(String(route?.params?.token || "")); // deep-link ?token= was dropped
+  const pwRef = useRef(null);
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -139,8 +141,15 @@ export function ResetPasswordScreen({
             <View style={styles.card}>
                 <Text style={styles.title}>{t("إعادة تعيين كلمة المرور")}</Text>
                 {err ? <Text style={styles.err}>{err}</Text> : null}
-                <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={palette.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" textContentType="oneTimeCode" style={styles.input} testID="mobile-reset-token" />
-                <TextInput accessibilityLabel={t("كلمة المرور الجديدة")} placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={palette.textMuted} value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" textContentType="newPassword" style={styles.input} maxLength={128} testID="mobile-reset-password" />
+                <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={palette.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" textContentType="oneTimeCode" style={styles.input} testID="mobile-reset-token"
+                    autoFocus={!token} returnKeyType="next"
+                    onSubmitEditing={() => pwRef.current?.focus()} />
+                <TextInput accessibilityLabel={t("كلمة المرور الجديدة")} placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={palette.textMuted} value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" textContentType="newPassword" style={styles.input} maxLength={128} testID="mobile-reset-password"
+                    ref={pwRef} autoFocus={!!token} returnKeyType="go"
+                    onSubmitEditing={submit} />
+                {pw.length > 0 && pw.length < 8 ? (
+                    <Text style={styles.hint}>{t("كلمة المرور 8 أحرف على الأقل")}</Text>
+                ) : null}
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy || !token.trim() || pw.length < 8, busy }} onPress={submit} disabled={busy || !token.trim() || pw.length < 8} style={[styles.btn, (busy || !token.trim() || pw.length < 8) && styles.btnDisabled]} testID="mobile-reset-submit">
                     <Text style={styles.btnText}>{busy ? "..." : t("حفظ")}</Text>
                 </TouchableOpacity>
@@ -262,15 +271,16 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: palette.border,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
+    minHeight: 52,
+    fontSize: 15,
     color: palette.text,
     marginBottom: 10,
     textAlign: "right"
   },
   btn: {
     backgroundColor: palette.primary,
-    paddingVertical: 14,
+    minHeight: 54,
+    justifyContent: "center",
     borderRadius: theme.radius.md,
     alignItems: "center",
     marginTop: 6
@@ -289,6 +299,12 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     padding: 10,
     borderRadius: theme.radius.md,
     marginBottom: 10,
+    textAlign: "right"
+  },
+  hint: {
+    color: palette.textMuted,
+    fontSize: 13,
+    marginBottom: 8,
     textAlign: "right"
   },
   success: {

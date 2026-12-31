@@ -830,7 +830,8 @@ function Chip(props) { const label = textOf(recOf(props).label, 200); const onCl
   const t = tOf(recOf(useI18n()).t);
   return <View style={s.chip}>
             <Text style={s.chipText}>{label}</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} onPress={onClose} hitSlop={6}><X size={12} color={palette.primary} /></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} onPress={onClose}
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><X size={14} color={palette.primary} /></TouchableOpacity>
         </View>;
 }
 function FiltersModal(props) { const safeProps = recOf(props); const visible = !!safeProps.visible; const onClose = fnOf(safeProps.onClose); const filters = recOf(safeProps.filters); const setFilters = fnOf(safeProps.setFilters); const categories = rowsOf(safeProps.categories, "key"); const facets = recOf(safeProps.facets); const country = recOf(safeProps.country); const onApply = fnOf(safeProps.onApply); const onClear = fnOf(safeProps.onClear);
@@ -841,6 +842,13 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
   // and doesn't share SORT_OPTIONS from the parent SearchScreen scope.
   const SORT_OPTIONS = SORT_KEYS.map(o => ({ key: o.key, label: t(o.labelKey) }));
   const [local, setLocal] = useState(() => recOf(filters));
+  const filterScrollRef = useRef(null);
+  const subSectionY = useRef(0);
+  // Trust filters are secondary: folded unless one is already on,
+  // so category/location/price/specs read first.
+  const [trustOpen, setTrustOpen] = useState(false);
+  const trustActive = !!(local.sellerType || local.minTrust || local.minRating
+    || local.phoneVerifiedOnly || local.verifiedOnly || local.confirmedDealsOnly);
   useEffect(() => {
     if (visible) setLocal(recOf(filters));
   }, [visible, filters]);
@@ -851,17 +859,18 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
   return <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
             <View style={s.modalBg}>
+                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <View style={[s.modalSheet, { paddingBottom: Math.max(12, clampOf(insets.bottom, 0, 60)) }]}>
                     <View style={{ alignSelf: "center", width: 44, height: 5, borderRadius: 999, backgroundColor: palette.borderStrong, marginTop: 10 }} />
                     <View style={s.modalHead}>
                         <Text style={s.modalTitle}>{t("الفلاتر")}</Text>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={18} color={palette.text} /></TouchableOpacity>
                     </View>
-                    <ScrollView style={{
+                    <ScrollView ref={filterScrollRef} style={{
           maxHeight: "75%"
         }} contentContainerStyle={{
           padding: 14
-        }}>
+        }} keyboardShouldPersistTaps="handled">
                         {/* Sort */}
                         <Text style={s.sectionLabel}>{t("الترتيب")}</Text>
                         <View style={s.tagsRow}>
@@ -890,8 +899,17 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
             })} placeholder={t("إلى")} placeholderTextColor={palette.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-max" />
                         </View>
 
-                        {/* Slice C trust filters */}
-                        <Text style={s.sectionLabel}>{t("فلاتر الثقة")}</Text>
+                        {/* Slice C trust filters — secondary, folded by default */}
+                        <TouchableOpacity testID="filter-trust-toggle" accessibilityRole="button"
+                            accessibilityState={{ expanded: trustOpen || trustActive }}
+                            onPress={() => setTrustOpen(v => !v)}
+                            style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 52 }}>
+                            <Text style={[s.sectionLabel, { marginTop: 0 }]}>{t("فلاتر الثقة")}</Text>
+                            <Text style={{ color: palette.primary, fontWeight: "800", fontSize: 13 }}>
+                                {(trustOpen || trustActive) ? t("إخفاء") : t("إظهار")}
+                            </Text>
+                        </TouchableOpacity>
+                        {(trustOpen || trustActive) && <>
                         <Text testID="trust-filter-meaning" style={{ fontSize: 11, lineHeight: 16, color: palette.textMuted, textAlign: "right" }}>{t("الهاتف الموثّق يعني إثبات ملكية الرقم، والبائع الموثّق يعني ترخيصًا مُراجَعًا لا تحقق هوية، والصفقة المؤكدة أكّدها الطرفان على المنصة — سجل سابق لا ضمان لصفقتك.")}</Text>
                         <Text style={s.sectionLabel}>{t("نوع البائع")}</Text>
                         <View style={s.tagsRow}>
@@ -917,6 +935,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                                 </TouchableOpacity>)}
                         </View>
 
+                        </>}
                         {/* City — Geonames cascading picker (محافظة → مركز → حي → قرية) */}
                         <Text style={s.sectionLabel}>{t("الموقع")}</Text>
                         <LocationPicker
@@ -934,8 +953,8 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                             }}
                         />
                         {(local.locationId || local.city) ? (
-                            <TouchableOpacity testID="filter-location-clear" onPress={() => setLocal({ ...local, location: {}, locationId: null, locationLabel: "", city: "" })} style={{ alignSelf: "flex-start", marginTop: 6 }}>
-                                <Text style={{ color: palette.danger, fontSize: 11, fontWeight: "700" }}>{t("مسح فلتر الموقع")}</Text>
+                            <TouchableOpacity testID="filter-location-clear" accessibilityRole="button" onPress={() => setLocal({ ...local, location: {}, locationId: null, locationLabel: "", city: "" })} style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}>
+                                <Text style={{ color: palette.danger, fontSize: 13, fontWeight: "700" }}>{t("مسح فلتر الموقع")}</Text>
                             </TouchableOpacity>
                         ) : null}
 
@@ -953,18 +972,22 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                         {/* Category */}
                         <Text style={s.sectionLabel}>{t("التصنيف")}</Text>
                         <View style={s.tagsRow}>
-                            {categories.filter(c => c.key !== "all").map(c => <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: local.category === c.key }} key={idOf(c.key)} testID={`filter-category-${c.key}`} onPress={() => setLocal({
-              ...local,
-              category: local.category === c.key ? "" : c.key,
-              subcategory: "",
-              cf: {}
-            })} style={[s.tag, local.category === c.key && s.tagActive]}>
+                            {categories.filter(c => c.key !== "all").map(c => <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: local.category === c.key }} key={idOf(c.key)} testID={`filter-category-${c.key}`} onPress={() => {
+              const nextCategory = local.category === c.key ? "" : c.key;
+              setLocal({ ...local, category: nextCategory, subcategory: "", cf: {} });
+              // Advance to the subcategory/specs that just appeared.
+              if (nextCategory) {
+                setTimeout(() => filterScrollRef.current?.scrollTo({
+                  y: Math.max(0, subSectionY.current - 8), animated: true,
+                }), 150);
+              }
+            }} style={[s.tag, local.category === c.key && s.tagActive]}>
                                     <Text style={[s.tagText, local.category === c.key && s.tagTextActive]}>{textOf(c.name || c.name_ar, 120)}{(() => { const facet = (Array.isArray(facets.categories) ? facets.categories : []).find((f) => recOf(f).slug === c.key); return facet ? ` (${recOf(facet).count})` : ""; })()}</Text>
                                 </TouchableOpacity>)}
                         </View>
 
                         {/* Subcategory + generated taxonomy filters (1G) */}
-                        {local.category ? <>
+                        {local.category ? <View onLayout={e => { subSectionY.current = e.nativeEvent.layout.y; }}>
                             <Text style={s.sectionLabel}>{t("التصنيف الفرعي")}</Text>
                             <View style={s.tagsRow}>
                                 {rowsOf(recOf(categories.find(c => c.key === local.category)).subcategories, "key").map(sub => <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: local.subcategory === sub.key }} key={idOf(sub.key)} testID={`filter-subcategory-${sub.key}`} onPress={() => setLocal({
@@ -981,7 +1004,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                                 value={recOf(local.cf)}
                                 onChange={cf => setLocal({ ...local, cf: recOf(cf) })}
                             />
-                        </> : null}
+                        </View> : null}
                     </ScrollView>
 
                     {/* Footer */}
@@ -1269,7 +1292,7 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center"
   },
   sectionLabel: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "800",
     color: palette.text,
     marginTop: 14,

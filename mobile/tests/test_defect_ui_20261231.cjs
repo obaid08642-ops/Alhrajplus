@@ -26,11 +26,13 @@ assert.ok(
   "trust-transparency notification must open the transparency tab"
 );
 
+// Forms restructure: the taxonomy picker is the shared OptionSheet;
+// its backdrop dismiss stays labelled (in primitives now).
 const taxonomy = read("src/components/TaxonomyFieldsMobile.js");
+const primitives = read("src/components/ui/primitives.js");
 assert.ok(
-  /accessibilityLabel=\{t\("إغلاق"\)\}[^>]*onPress=\{\(\) => setOpen\(false\)\} style=\{s\.backdrop\}/.test(taxonomy) ||
-    /onPress=\{\(\) => setOpen\(false\)\} style=\{s\.backdrop\}[^>]*accessibilityLabel/.test(taxonomy) ||
-    taxonomy.includes('style={s.backdrop}') && taxonomy.includes('accessibilityLabel={t("إغلاق")}'),
+  taxonomy.includes("Select") && primitives.includes("OptionSheet")
+    && primitives.includes("accessibilityLabel={L.close}"),
   "picker backdrop dismiss must be labelled"
 );
 
