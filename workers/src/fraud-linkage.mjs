@@ -63,7 +63,15 @@ const DIAL_CODES = {
   IN: '91', BD: '880', ID: '62', MY: '60', US: '1', GB: '44', FR: '33',
 };
 
-const EPHEMERAL_KEY = crypto.getRandomValues(new Uint8Array(32));
+// Lazy: Cloudflare forbids random generation in global scope
+// (deploy validation 10021); first handler call creates it.
+let EPHEMERAL_KEY = null;
+function ephemeralKey() {
+  if (!EPHEMERAL_KEY) {
+    EPHEMERAL_KEY = crypto.getRandomValues(new Uint8Array(32));
+  }
+  return EPHEMERAL_KEY;
+}
 const enc = new TextEncoder();
 
 async function hmacHex(keyMaterial, text) {
@@ -85,7 +93,7 @@ export async function signalHash(kind, canonical, plantedKey) {
   const material = typeof plantedKey === 'string' && plantedKey.trim()
     ? new Uint8Array(await crypto.subtle.digest(
       'SHA-256', enc.encode(plantedKey.trim())))
-    : EPHEMERAL_KEY;
+    : ephemeralKey();
   return hmacHex(material, `${kind}:${canonical}`);
 }
 
