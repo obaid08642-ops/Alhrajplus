@@ -99,7 +99,7 @@ export function PriceDropLabel({ listing }) {
     return (
         <p data-testid="price-drop-label"
             className="inline-flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)] bg-[var(--primary)]/10 border border-[var(--primary)]/30 rounded-full px-2.5 py-1">
-            <TrendingDown className="w-3.5 h-3.5" />
+            <TrendingDown className="w-4 h-4" />
             {tr("السعر ينخفض تلقائيًا")} {label.pct}%{" "}
             {tr("كل")} {label.interval_days} {tr("يوم")}
             {label.next_drop_at && (

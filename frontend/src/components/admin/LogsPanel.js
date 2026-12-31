@@ -56,11 +56,11 @@ export default function LogsPanel() {
         <div className="flex flex-wrap items-center gap-2">
             <input aria-label={tr("بحث في السجلات")} data-testid="logs-filter" value={query} onChange={(e) => setQuery(e.target.value.slice(0, 80))} placeholder={tr("بحث بالإجراء أو الأدمن أو الهدف...")} className="flex-1 min-w-[220px] bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 min-h-[48px] text-sm font-arabic-body text-[var(--text)]" />
             <button type="button" data-testid="logs-export-csv" onClick={() => downloadCsv("admin-audit-logs.csv", toCsv(["action", "admin_id", "target_id", "ts"], visible.map((l) => [cleanText(l.action, 120), cleanText(l.admin_id, 128), cleanText(l.target_id, 128), cleanText(l.ts, 64)])))} className="min-h-[48px] px-3 rounded-xl text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)]">CSV</button>
-            <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{visible.length}/{logs.length}</span>
+            <span className="text-[12px] font-arabic-body text-[var(--text-muted)]">{visible.length}/{logs.length}</span>
         </div>
         {auditSummary(logs).length > 0 && (
             <div className="flex flex-wrap gap-1.5" data-testid="logs-summary">
-                {auditSummary(logs).map((r) => <button key={r.action} type="button" onClick={() => setQuery(r.action)} className="px-2.5 min-h-[44px] rounded-full bg-[var(--surface-elevated)] text-[11px] font-latin font-bold text-[var(--text-muted)]">{r.action} · {r.count}</button>)}
+                {auditSummary(logs).map((r) => <button key={r.action} type="button" onClick={() => setQuery(r.action)} className="px-2.5 min-h-[44px] rounded-full bg-[var(--surface-elevated)] text-[12px] font-latin font-bold text-[var(--text-muted)]">{r.action} · {r.count}</button>)}
             </div>
         )}
         <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">

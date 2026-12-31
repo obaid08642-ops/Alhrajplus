@@ -52,7 +52,7 @@ export default function FollowTargetButton({ kind, target, label }) {
             className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border transition-all font-arabic disabled:opacity-50 ${following
                 ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
                 : "bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] border-[var(--border)]"}`}>
-            {following ? <BellOff className="w-3.5 h-3.5" /> : <BellRing className="w-3.5 h-3.5" />}
+            {following ? <BellOff className="w-4 h-4" /> : <BellRing className="w-4 h-4" />}
             {following ? tr("متابَع — إلغاء") : (label || tr("متابعة جديدها"))}
             {followers !== null && <span>({followers})</span>}
         </button>

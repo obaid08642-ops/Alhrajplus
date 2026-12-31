@@ -76,7 +76,7 @@ export default function ReportDialog({
                             {contextPreview.trim().slice(0, 500)}
                         </p>
                     ) : null}
-                    <p className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-1">
+                    <p className="text-[12px] font-arabic-body text-[var(--text-muted)] mt-1">
                         {tr("سيحفظ النظام نسخة من المحتوى المُبلَّغ عنه وقت الإرسال ليراها المراجع، حتى لو حُذف أو عُدّل لاحقًا.")}
                     </p>
                 </div>

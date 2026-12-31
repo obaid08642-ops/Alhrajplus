@@ -322,7 +322,7 @@ export default function AdminNotificationsPanel() {
                                 <option value="weekly">{tr("أسبوعي")}</option>
                             </select>
                             <button type="button" data-testid="notif-schedule-btn" onClick={scheduleSend} disabled={schedBusy} className="bg-[var(--warning)] text-[var(--on-warning)] px-4 py-2 min-h-[48px] rounded-full font-arabic font-bold text-xs flex items-center gap-1.5 disabled:opacity-50">
-                                <Clock className="w-3.5 h-3.5 inline-block align-[-2px]" /> {schedBusy ? tr("جاري...") : editingScheduleId ? tr("حفظ التعديل") : tr("جدولة")}
+                                <Clock className="w-4 h-4 inline-block align-[-2px]" /> {schedBusy ? tr("جاري...") : editingScheduleId ? tr("حفظ التعديل") : tr("جدولة")}
                             </button>
                             {editingScheduleId && (
                                 <button type="button" data-testid="notif-edit-cancel" onClick={() => { resetForm(); setSchedAt(""); }} className="px-3 py-2 min-h-[48px] rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold text-[var(--text)]">{tr("إلغاء التعديل")}</button>
@@ -331,7 +331,7 @@ export default function AdminNotificationsPanel() {
                     </div>
                     <div className="flex gap-2 flex-wrap items-center">
                         <button type="button" data-testid="notif-preview-btn" onClick={previewAudience} className="px-4 py-2 min-h-[48px] rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold text-[var(--text)] flex items-center gap-1.5">
-                            <Target className="w-3.5 h-3.5" /> {tr("معاينة الجمهور")}
+                            <Target className="w-4 h-4" /> {tr("معاينة الجمهور")}
                         </button>
                         {preview && (
                             <span data-testid="notif-preview-result" className="text-xs font-arabic-body text-[var(--text-muted)]">
@@ -421,8 +421,8 @@ export default function AdminNotificationsPanel() {
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{s.title}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 mt-0.5">{s.body}</div>
                                     <div className="flex items-center gap-2 mt-2 flex-wrap text-xs font-arabic-body">
-                                        <span className="bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 rounded-full font-bold"><Clock className="w-3 h-3 inline-block align-[-1px]" /> {s.send_at ? new Date(s.send_at).toLocaleString("ar") : ""}</span>
-                                        <span className="bg-[var(--primary)]/15 text-[var(--primary-text)] px-2 py-0.5 rounded-full font-bold"><Target className="w-3 h-3 inline-block align-[-1px]" /> {s.target}{s.country_code ? ` • ${s.country_code}` : ""}</span>
+                                        <span className="bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 rounded-full font-bold"><Clock className="w-3.5 h-3.5 inline-block align-[-1px]" /> {s.send_at ? new Date(s.send_at).toLocaleString("ar") : ""}</span>
+                                        <span className="bg-[var(--primary)]/15 text-[var(--primary-text)] px-2 py-0.5 rounded-full font-bold"><Target className="w-3.5 h-3.5 inline-block align-[-1px]" /> {s.target}{s.country_code ? ` • ${s.country_code}` : ""}</span>
                                         {s.recurrence && s.recurrence !== "none" && <span className="bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 rounded-full font-bold">{s.recurrence === "daily" ? tr("يومي") : tr("أسبوعي")}</span>}
                                     </div>
                                 </div>

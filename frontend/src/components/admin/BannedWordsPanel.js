@@ -125,7 +125,7 @@ export default function BannedWordsPanel() {
                                 </span>
                             </div>
                             <div className="col-span-2 text-center">
-                                <button type="button" aria-label={tr("حذف الكلمة")} data-testid={`bw-del-${it.word}`} onClick={() => remove(it.word)} disabled={busy} className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center text-[var(--danger)] hover:bg-[var(--danger)]/10 p-1.5 rounded-full disabled:opacity-50"><Icon name="trash" className="w-3.5 h-3.5" /></button>
+                                <button type="button" aria-label={tr("حذف الكلمة")} data-testid={`bw-del-${it.word}`} onClick={() => remove(it.word)} disabled={busy} className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center text-[var(--danger)] hover:bg-[var(--danger)]/10 p-1.5 rounded-full disabled:opacity-50"><Icon name="trash" className="w-4 h-4" /></button>
                             </div>
                         </div>
                     ))}

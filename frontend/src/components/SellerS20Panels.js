@@ -150,7 +150,7 @@ export default function SellerS20Panels() {
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                             {arr(funnel.stages).map((s) => (
                                 <div key={s.key} className="rounded-2xl bg-[var(--surface-elevated)] p-3">
-                                    <div className="text-[11px] font-arabic-body text-[var(--text-muted)]">{tr(STAGE_AR[s.key] || s.key)}</div>
+                                    <div className="text-[12px] font-arabic-body text-[var(--text-muted)]">{tr(STAGE_AR[s.key] || s.key)}</div>
                                     <div className="font-latin font-black text-lg text-[var(--text)]">{num(s.count).toLocaleString()}</div>
                                 </div>
                             ))}

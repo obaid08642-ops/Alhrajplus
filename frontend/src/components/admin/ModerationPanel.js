@@ -127,9 +127,9 @@ export default function ModerationPanel({ country = "ALL" }) {
                         )}
                     </div>
                     <div className="flex gap-2 shrink-0 flex-wrap">
-                        <button type="button" disabled={busy} data-testid={`approve-${l.id}`} onClick={() => approve(l.id)} className="min-h-[48px] bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Icon name="check" className="w-3 h-3" />{tr("موافقة")}</button>
-                        <button type="button" disabled={busy} data-testid={`reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="min-h-[48px] bg-[var(--warning)] text-[var(--on-warning)] px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Icon name="close" className="w-3 h-3" />{tr("رفض")}</button>
-                        <button type="button" disabled={busy} data-testid={`delete-${l.id}`} onClick={() => del(l.id)} className="min-h-[48px] bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Icon name="trash" className="w-3 h-3" />{tr("حذف")}</button>
+                        <button type="button" disabled={busy} data-testid={`approve-${l.id}`} onClick={() => approve(l.id)} className="min-h-[48px] bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Icon name="check" className="w-3.5 h-3.5" />{tr("موافقة")}</button>
+                        <button type="button" disabled={busy} data-testid={`reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="min-h-[48px] bg-[var(--warning)] text-[var(--on-warning)] px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Icon name="close" className="w-3.5 h-3.5" />{tr("رفض")}</button>
+                        <button type="button" disabled={busy} data-testid={`delete-${l.id}`} onClick={() => del(l.id)} className="min-h-[48px] bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Icon name="trash" className="w-3.5 h-3.5" />{tr("حذف")}</button>
                     </div>
                     {rejecting === l.id && (
                         <RejectListingForm listingId={l.id}

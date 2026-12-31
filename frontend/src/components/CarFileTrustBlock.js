@@ -65,7 +65,7 @@ export default function CarFileTrustBlock({ carFile }) {
             </p>
             <div className="flex flex-wrap gap-2 text-xs font-arabic font-bold">
                 <span className="rounded-full bg-[var(--surface)] px-2.5 py-1 flex items-center gap-1">
-                    <Wrench aria-hidden="true" className="w-3.5 h-3.5" />
+                    <Wrench aria-hidden="true" className="w-4 h-4" />
                     {serviceCount} {tr("سجل صيانة")}
                 </span>
                 {lastService && (
@@ -74,7 +74,7 @@ export default function CarFileTrustBlock({ carFile }) {
                     </span>
                 )}
                 <span className="rounded-full bg-[var(--surface)] px-2.5 py-1 flex items-center gap-1">
-                    <TriangleAlert aria-hidden="true" className="w-3.5 h-3.5" />
+                    <TriangleAlert aria-hidden="true" className="w-4 h-4" />
                     {accidentsCount === 0
                         ? tr("لا حوادث مسجلة من المالك")
                         : `${accidentsCount} ${tr("حادث مسجل من المالك")}`}
@@ -89,7 +89,7 @@ export default function CarFileTrustBlock({ carFile }) {
                     return (
                         <span key={key}
                             className={`rounded-full px-2.5 py-1 flex items-center gap-1 ${tone}`}>
-                            <FileCheck2 aria-hidden="true" className="w-3.5 h-3.5" />
+                            <FileCheck2 aria-hidden="true" className="w-4 h-4" />
                             {tr(label)}: {doc.status === "valid" ? tr("سارية")
                                 : doc.status === "expiring" ? tr("تنتهي قريبًا")
                                 : doc.status === "expired" ? tr("منتهية") : tr("غير مسجلة")}
