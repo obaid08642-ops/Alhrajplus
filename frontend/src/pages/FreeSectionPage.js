@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
 import ListingCard from "@/components/listings/ListingCard";
+import CityPicker from "@/components/CityPicker";
 import { CLAIM_STATUS_LABELS, GIVEAWAY_KIND_LABELS } from "@/lib/freeGrowth";
 
 // S32b (U-083): free / giveaway / reuse section. Intentional zero
@@ -107,16 +108,16 @@ export default function FreeSectionPage() {
                         {k ? `${tr(GIVEAWAY_KIND_LABELS[k])} (${facets[k] || 0})` : tr("الكل")}
                     </button>
                 ))}
-                <input value={city} onChange={(e) => setCity(e.target.value)}
-                    placeholder={tr("المدينة")} aria-label={tr("المدينة")}
-                    className="min-h-12 px-3 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic-body text-sm" />
+                <CityPicker country={cc} value={city} testId="free-city-filter"
+                    className="w-52 max-w-full"
+                    onChange={(name) => setCity(name)} />
                 <Link to="/post" className="min-h-12 inline-flex items-center px-4 rounded-full bg-[var(--success)] text-[var(--on-success)] font-arabic font-bold text-sm">
                     {tr("اعرض شيئًا مجانًا")}
                 </Link>
             </div>
             {loading ? <p className="mt-8 font-arabic-body text-[var(--text-muted)]">{tr("جاري التحميل...")}</p>
                 : items.length === 0
-                    ? <p className="mt-8 font-arabic-body text-[var(--text-muted)]" data-testid="free-empty">{tr("لا عطاءات متاحة حاليًا في دولتك")}</p>
+                    ? <p className="mt-8 font-arabic-body text-[var(--text-muted)]" data-testid="free-empty">{city ? tr("لا توجد نتائج") : tr("لا عطاءات متاحة حاليًا في دولتك")}</p>
                     : (
                         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mt-5">
                             {items.map((item) => (

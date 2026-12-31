@@ -82,7 +82,7 @@ export default function EmployerProfilePanel() {
         } finally { setBusy(false); }
     };
 
-    const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body";
+    const inputCls = "w-full min-h-12 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body";
     return (
         <section data-testid="employer-profile-panel"
             className="mb-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">

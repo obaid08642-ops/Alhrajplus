@@ -59,7 +59,7 @@ const safeGet = (o, k) => { try { return o?.[k]; } catch (_) { return undefined;
  *   we seed from user.country_code; otherwise localStorage wins.
  */
 
-const COUNTRIES = [
+export const COUNTRIES = [
     { code: "SA", flag: "🇸🇦", name_ar: "السعودية", dial: "+966" },
     { code: "AE", flag: "🇦🇪", name_ar: "الإمارات", dial: "+971" },
     { code: "KW", flag: "🇰🇼", name_ar: "الكويت", dial: "+965" },

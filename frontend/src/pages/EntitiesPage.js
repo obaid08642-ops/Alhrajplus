@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
 import ListingCard from "@/components/listings/ListingCard";
+import CityPicker from "@/components/CityPicker";
 import { ENTITY_KIND_LABELS } from "@/lib/freeGrowth";
 import { fill } from "@/lib/earnedCoins";
 
@@ -115,14 +116,13 @@ export function EntitiesPage() {
                     <input id="entity-create-name" value={form.name} maxLength={100} placeholder={tr("اسم المعرض أو الوكالة")}
                         aria-label={tr("اسم المعرض أو الوكالة")}
                         onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} />
-                    <input value={form.city} maxLength={80} placeholder={tr("المدينة")}
-                        aria-label={tr("المدينة")}
-                        onChange={(e) => setForm({ ...form, city: e.target.value })} className={inputCls} />
+                    <CityPicker country={cc} value={form.city} testId="entity-create-city"
+                        onChange={(city) => setForm((f) => ({ ...f, city }))} />
                     <input value={form.description} maxLength={1000} placeholder={tr("وصف قصير")}
                         aria-label={tr("وصف قصير")}
                         onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputCls} />
                 </div>
-                <button type="button" disabled={busy} onClick={() => user ? create()
+                <button type="button" disabled={busy || (!!user && form.name.trim().length < 3)} onClick={() => user ? create()
                     : navigate(`/login?returnTo=${encodeURIComponent("/entities")}`)}
                     data-testid="entity-create"
                     className="mt-3 min-h-12 px-6 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black disabled:opacity-50">
@@ -245,10 +245,8 @@ export function EntityPage() {
                             aria-label={tr("اسم المعرض أو الوكالة")}
                             onChange={(e) => setEdit({ ...editForm, name: e.target.value })}
                             className="w-full min-h-12 px-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic-body text-sm" />
-                        <input value={editForm.city} maxLength={80}
-                            aria-label={tr("المدينة")} placeholder={tr("المدينة")}
-                            onChange={(e) => setEdit({ ...editForm, city: e.target.value })}
-                            className="w-full min-h-12 px-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic-body text-sm" />
+                        <CityPicker country={cc} value={editForm.city} testId="entity-edit-city"
+                            onChange={(city) => setEdit({ ...editForm, city })} />
                         <input value={editForm.description} maxLength={1000}
                             aria-label={tr("وصف قصير")} placeholder={tr("وصف قصير")}
                             onChange={(e) => setEdit({ ...editForm, description: e.target.value })}

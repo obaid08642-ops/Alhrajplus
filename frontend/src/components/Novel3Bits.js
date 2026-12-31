@@ -125,6 +125,27 @@ export function Novel3Hub({ user, countryCode }) {
     const [guardReportOpen, setGuardReportOpen] = useState(false);
     const [hold, setHold] = useState(0);
     const [waitCat, setWaitCat] = useState("");
+    const [waitCats, setWaitCats] = useState([]);
+    useEffect(() => {
+        let cancelled = false;
+        api.get("/meta/categories", { params: { view: "summary" } })
+            .then(({ data }) => {
+                if (cancelled) return;
+                const items = Array.isArray(data?.items) ? data.items
+                    : Array.isArray(data) ? data : [];
+                const seen = new Set(); const out = [];
+                for (const c of items.slice(0, 60)) {
+                    if (!isRecord(c)) continue;
+                    const key = safeText(c.key, 64);
+                    const label = safeText(c.name_ar, 100) || safeText(c.name, 100) || key;
+                    if (!key || key === "all" || seen.has(key)) continue;
+                    seen.add(key); out.push({ key, label });
+                }
+                setWaitCats(out);
+            })
+            .catch(() => { if (!cancelled) setWaitCats([]); });
+        return () => { cancelled = true; };
+    }, []);
     const [waitPrice, setWaitPrice] = useState("");
     const [otherId, setOtherId] = useState("");
     const [deadline, setDeadline] = useState("");
@@ -234,9 +255,6 @@ export function Novel3Hub({ user, countryCode }) {
                     </ul>
                 ) : null}
                 <MyListingPicker value={listingId} onChange={(v) => setListingId(safeId(v))} countryCode={cc} />
-                <input aria-label={tr("حقل")} className={field} value={listingId}
-                    onChange={(e) => setListingId(clip(e.target.value, 128))}
-                    placeholder={tr("معرّف الإعلان")} />
                 <div className="flex flex-wrap gap-2">
                     <button type="button" className={btn} disabled={!lid}
                         onClick={() => show("chains", () => api.get(
@@ -372,10 +390,16 @@ export function Novel3Hub({ user, countryCode }) {
             <section className={card}>
                 <h3 className={titleCls}>{tr("قائمة انتظار السلعة النادرة")}</h3>
                 <div className="flex gap-2">
-                    <input aria-label={tr("حقل")} className={field} value={waitCat}
-                        onChange={(e) => setWaitCat(clip(e.target.value, 100))}
-                        placeholder={tr("الفئة")} />
-                    <input aria-label={tr("حقل")} className={field} value={waitPrice}
+                    <select aria-label={tr("الفئة")} className={field} value={waitCat}
+                        onChange={(e) => setWaitCat(
+                            waitCats.some((c) => c.key === e.target.value)
+                                ? e.target.value : "")}>
+                        <option value="">{tr("اختر الفئة")}</option>
+                        {waitCats.map((c) => (
+                            <option key={c.key} value={c.key}>{c.label}</option>
+                        ))}
+                    </select>
+                    <input aria-label={tr("سقف السعر")} className={field} value={waitPrice}
                         inputMode="numeric"
                         onChange={(e) => setWaitPrice(clip(e.target.value, 20))}
                         placeholder={tr("سقف السعر")} />

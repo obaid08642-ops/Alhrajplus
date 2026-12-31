@@ -909,7 +909,7 @@ export function SearchablePicker({
                     className="w-4 h-4 shrink-0 text-[var(--primary-text)]" />
             </button>
             {open && !disabled && (
-                <span className="absolute z-30 mt-1.5 block w-full min-w-[220px] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-lg"
+                <span className="absolute start-0 z-30 mt-1.5 block w-full min-w-[220px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-lg"
                     data-testid={`${testid}-list`}>
                     {options.length > 8 && (
                         <span className="flex items-center gap-2 border-b border-[var(--border)] px-3">
