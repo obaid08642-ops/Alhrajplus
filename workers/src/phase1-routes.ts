@@ -31,7 +31,9 @@ import {
 } from './mfa.mjs';
 import { mfaGateResponse, mfaGateBody, handleMfaLoginVerify } from './mfa-gate.ts';
 import { adminMfaRequired } from './admin-gate.ts';
-import { verifyOtpChallenge, maskDestination, PASSWORD_POLICY } from './auth.mjs';
+import {
+  verifyOtpChallenge, maskDestination, PASSWORD_POLICY, generateOtpCode,
+} from './auth.mjs';
 import { cookieValue, ACCESS_COOKIE } from './auth-cookies.mjs';
 
 type Body = Record<string, unknown>;
@@ -374,6 +376,28 @@ async function createSocialUser(env: Env, plan: AccountPlan): Promise<UserRow> {
 
 function socialDeps(env: Env, d: SessionAccountDeps) {
   return {
+    // Single-use OAuth state (0075): claim the nonce hash before
+    // code exchange. Unique conflict = replay (false); any other
+    // store error propagates so the callback fails closed (503).
+    consumeStateNonce: async (args: {
+      provider: string; nonce: string; expiresAtMs: number;
+      nowMs: number;
+    }) => {
+      const hash = await sha256Hex(`${args.provider}:${args.nonce}`);
+      try {
+        const res = await env.DB!.prepare(
+          'INSERT INTO oauth_state_nonces ' +
+          '(nonce_hash, provider, expires_at, created_at) ' +
+          'VALUES (?, ?, ?, ?)',
+        ).bind(hash, args.provider,
+          Math.max(args.expiresAtMs, args.nowMs), args.nowMs).run();
+        return metaChanges(res) === 1;
+      } catch (err) {
+        if (/unique|constraint/i.test(
+          String((err as Error)?.message ?? err))) return false;
+        throw err;
+      }
+    },
     findIdentityUser: async (provider: SocialProfile['provider'], subject: string) => {
       const idn: unknown = await d.store.getIdentityByProviderSubject(provider, subject);
       if (idn === null || idn === undefined) return null;
@@ -1535,8 +1559,11 @@ async function handlePhoneVerification(
         expires_in: Math.round(PHONE_PROOF_TTL_MS / 1000),
       });
     }
-    // sms_otp: code delivered to the claimed number itself.
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    // sms_otp: code delivered to the claimed number itself. CSPRNG
+    // via the shared generator (rejection sampling, leading zeros
+    // allowed) -- Math.random is state-recoverable and must never
+    // mint a verification code.
+    const code = generateOtpCode();
     const codeHash = await sha256Hex('phone_sms:' + user.id + ':' + phone + ':' + code);
     requireBatch(await db.batch([
       db.prepare('DELETE FROM phone_verifications WHERE user_id = ?').bind(user.id),
@@ -1858,6 +1885,41 @@ async function verifyReauth(env: Env, d: SessionAccountDeps,
     return null;
   }
   return errorJson(403, 'reauth_failed', 'reauth_failed', { methods });
+}
+
+// Unlink re-auth (2026-12-31): removing a login method is a
+// credential change, so a session alone never unlinks. Target and
+// last-method checks run first (same 404/409 contract as before),
+// then the same proof set as deletion/password-change
+// (current_password / OTP code / mfa_code via verifyReauth).
+// Social-only accounts get 403 reauth_no_method with the
+// link_email/link_telegram alternatives -- never a silent bypass.
+async function handleUnlinkRoute(
+  request: Request, env: Env, d: SessionAccountDeps,
+  auth: { user: UserRow }, now: number,
+): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
+  const listed: unknown = await d.store.listIdentities(auth.user.id);
+  const identities = Array.isArray(listed)
+    ? listed.filter((i) => isRow(i) && cleanId(i.id)) : [];
+  let target: Record<string, unknown> | null = null;
+  if (typeof body.identity_id === 'string' && body.identity_id) {
+    target = identities.find((i) => i.id === body.identity_id) ?? null;
+  } else if (typeof body.provider === 'string' && body.provider) {
+    target = identities.find((i) => i.provider === body.provider) ?? null;
+  } else {
+    return errorJson(400, 'identity_required', 'identity_required');
+  }
+  if (!target) {
+    return errorJson(404, 'identity_not_found', 'identity_not_found');
+  }
+  if (identities.length <= 1) {
+    return errorJson(409, 'last_login_method', 'last_login_method');
+  }
+  const reauth = await verifyReauth(env, d, auth.user, body);
+  if (reauth) return reauth;
+  return send(await handleUnlinkIdentity(d, auth as never, body, now));
 }
 
 async function scheduleDeletion(env: Env, user: UserRow): Promise<Response> {
@@ -2324,7 +2386,7 @@ async function handlePhase1Inner(
         : methodNotAllowed(['POST']);
     case '/api/auth/me/unlink-identity':
       return method === 'POST'
-        ? send(await handleUnlinkIdentity(d, auth as never, await readBody(request), now))
+        ? handleUnlinkRoute(request, env, d, auth, now)
         : methodNotAllowed(['POST']);
     default:
       if (sessionMatch) {

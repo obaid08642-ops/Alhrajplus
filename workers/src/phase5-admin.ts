@@ -32,7 +32,7 @@ import {
 import { parseReportContext } from './report-context.mjs';
 import {
   loadCoinsConfig, validateCoinsConfigPatch, qualifyReferrals,
-  expireReferralCoins, coinsBalance,
+  expireReferralCoins, clawbackReferralCoins, coinsBalance,
 } from './phase5-coins.ts';
 import {
   linkAccounts, enqueueLinkReviews, listLinkReviews, decideLinkReview,
@@ -2740,6 +2740,108 @@ async function listingsBulkDelete(ctx: Ctx, request: Request, url: URL): Promise
   });
 }
 
+
+async function listingsBulkHide(ctx: Ctx, request: Request, url: URL): Promise<Response> {
+  // Aggregate moderation hide (2026-12-31), the reversible sibling
+  // of bulk-delete: a human moderator hides many listings at once
+  // (spam wave / fraud ring) without deleting anything. Same
+  // safety shape as bulk-delete: dry_run defaults TRUE, a real
+  // hide requires confirm="HIDE_LISTINGS" plus a reason the seller
+  // sees in my-listings (moderation_reason) and can appeal, ids
+  // deduped/capped at 500, country-fenced, and the moderator's
+  // own listings are fenced out (never self-moderation). Only
+  // active/pending_review rows transition (moderatorTransition
+  // law); already-hidden/other rows are counted, never forced.
+  // Sellers are notified per listing; IndexNow drops the URLs.
+  const body = await readBody(request);
+  if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
+  const rawIds = body.ids ?? [];
+  if (!Array.isArray(rawIds) ||
+      rawIds.some((i) => typeof i !== 'string' || i.trim() === '')) {
+    return bad('ids_invalid');
+  }
+  if (rawIds.length > 500) return bad('ids_invalid');
+  const ids = [...new Set((rawIds as string[]).map((i) => i.trim()))];
+  if (!ids.length || ids.some((i) => cleanId(i) === null)) {
+    return bad('ids_invalid');
+  }
+  const reason = str(body.reason, 500);
+  const dryRun = body.dry_run ?? true;
+  if (typeof dryRun !== 'boolean') return bad('dry_run_invalid');
+  if (!dryRun && body.confirm !== 'HIDE_LISTINGS') {
+    return bad('confirm_required');
+  }
+  if (!dryRun && (!reason || reason.length < 3)) {
+    return bad('reason_required');
+  }
+  const binds: unknown[] = [ctx.country, ctx.actor.user.id, ...ids];
+  const where = 'country_code = ? AND seller_id <> ? ' +
+    'AND deleted_at IS NULL ' +
+    `AND id IN (${ids.map(() => '?').join(',')})`;
+  const found = await ctx.db.prepare(
+    'SELECT id, slug, status, published_at, seller_id, title, version ' +
+    `FROM listings WHERE ${where} ORDER BY created_at ASC, id ASC LIMIT 500`,
+  ).bind(...binds).all<Row>();
+  const rows = safeRows(found?.results)
+    .filter((row) => typeof row.id === 'string' &&
+      cleanId(row.id) !== null);
+  const hideable = rows.filter((row) =>
+    ['active', 'pending_review'].includes(String(row.status)));
+  if (dryRun) {
+    return jsonNoStore({
+      dry_run: true, matched: rows.length,
+      hideable: hideable.length,
+      ids: hideable.map((r) => r.id),
+      skipped: rows.length - hideable.length,
+      country: ctx.country,
+    });
+  }
+  const now = Date.now();
+  let hidden = 0;
+  const hiddenRows: Row[] = [];
+  for (const row of hideable) {
+    const res = await ctx.db.prepare(
+      "UPDATE listings SET status = 'hidden', moderation_reason = ?, " +
+      'moderated_at = ?, moderated_by = ?, version = version + 1, ' +
+      'updated_at = ? WHERE id = ? AND country_code = ? ' +
+      'AND deleted_at IS NULL AND seller_id <> ? ' +
+      "AND status IN ('active', 'pending_review')",
+    ).bind(reason, now, ctx.actor.user.id, now, row.id, ctx.country,
+      ctx.actor.user.id).run();
+    if (changesOf(res) > 0) {
+      hidden += changesOf(res);
+      hiddenRows.push(row);
+    }
+  }
+  await indexNowBulkHook(ctx.env, ctx.db, ctx.country,
+    hiddenRows.filter(wasPublicListing));
+  for (let i = 0; i < hiddenRows.length; i += 25) {
+    await Promise.all(hiddenRows.slice(i, i + 25).map((row) => {
+      const lid = row.id as string;
+      const title = typeof row.title === 'string' && row.title.trim()
+        ? row.title.trim().slice(0, 120) : lid;
+      return notifyDecision(ctx, {
+        userId: row.seller_id, kind: 'listing_hidden',
+        params: { listing_id: lid, title, decision: 'hide', reason },
+        deepLink: '/my-listings',
+        dedupeKey: `admin_decision:${lid}:hide:` +
+          `${typeof row.version === 'number' ? row.version : now}`,
+      });
+    }));
+  }
+  await audit(ctx, 'admin.listings.bulk_hide', 'listing', null,
+    reason ?? 'admin.listings.bulk_hide',
+    { requested: ids.length, matched: rows.length, hidden,
+      ids: hiddenRows.map((r) => r.id).slice(0, 100) });
+  return jsonNoStore({
+    dry_run: false, hidden, matched: rows.length,
+    skipped: rows.length - hidden,
+    requested: ids.length, country: ctx.country,
+  });
+}
+
 async function demoListingsDelete(ctx: Ctx, request: Request, url: URL): Promise<Response> {
   const body = request.method.toUpperCase() === 'DELETE'
     ? await readBody(request) : {};
@@ -3572,8 +3674,8 @@ async function appealDecide(
   // Human-only side effects, each explicit in the request:
   if (status === 'approved' && kind === 'listing' && appeal.listing_id) {
     const up = await ctx.db.prepare(
-      "UPDATE listings SET status = 'pending_review', version = version + 1, updated_at = ? " +
-      "WHERE id = ? AND country_code = ? AND status IN ('rejected','hidden')",
+      "UPDATE listings SET status = 'pending_review', deleted_at = NULL, version = version + 1, updated_at = ? " +
+      "WHERE id = ? AND country_code = ? AND status IN ('rejected','hidden','deleted')",
     ).bind(now, appeal.listing_id, ctx.country).run();
     sideEffect = changesOf(up) > 0 ? 'listing_pending_review' : 'listing_unchanged';
   }
@@ -4370,6 +4472,8 @@ export interface Phase5CronSummary {
   countries: Record<string, {
     listings_expired: number; legacy_boost_markers_cleared: number;
     referrals_qualified: number; coins_expired: number;
+    referrals_clawed_back: number; coins_clawed_back: number;
+    clawbacks_reversed: number;
     coin_warnings_sent: number;
     counters_flushed: number; monitoring_snapshot: boolean; errors: string[];
   }>;
@@ -4404,6 +4508,8 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
     const entry = {
       listings_expired: 0, legacy_boost_markers_cleared: 0,
       referrals_qualified: 0, coins_expired: 0, coin_warnings_sent: 0,
+      referrals_clawed_back: 0, coins_clawed_back: 0,
+      clawbacks_reversed: 0,
       counters_flushed: 0, monitoring_snapshot: false, errors: [] as string[],
     };
     summary.countries[country] = entry;
@@ -4456,6 +4562,10 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
       const cfg = await loadCoinsConfig(db, country);
       entry.referrals_qualified =
         await qualifyReferrals(db, country, cfg, now);
+      const claw = await clawbackReferralCoins(db, country, cfg, now);
+      entry.referrals_clawed_back = claw.clawed_back;
+      entry.coins_clawed_back = claw.coins_clawed;
+      entry.clawbacks_reversed = claw.reversed;
       const expiry = await expireReferralCoins(db, country, cfg, now);
       entry.coins_expired = expiry.coins_expired;
       entry.coin_warnings_sent = expiry.warnings_sent;
@@ -5226,6 +5336,7 @@ async function handlePhase5AdminRouteInner(
   if (get && p === 'listings/pending') return adminListings(ctx, url, true);
   if (get && p === 'listings/lifecycle') return listingLifecycle(ctx, url);
   if (method === 'POST' && p === 'listings/bulk-delete') return listingsBulkDelete(ctx, request, url);
+  if (method === 'POST' && p === 'listings/bulk-hide') return listingsBulkHide(ctx, request, url);
   const listingAction = p.match(/^listings\/([^/]+)\/(approve|reject)$/);
   if (method === 'POST' && listingAction) {
     return listingDecide(ctx, request, url, safeDecode(listingAction[1]!) ?? '',

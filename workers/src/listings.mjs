@@ -151,7 +151,7 @@ function b64urlDecode(text) {
 
 export function encodeCursor(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const { kind, country, sig, key, id, sort, boost, fq } = input;
+  const { kind, country, sig, key, id, sort, boost, fq, tie } = input;
   for (const v of [kind, country, sig]) {
     if (typeof v !== 'string' || v.length === 0 || v.length > 64) return null;
   }
@@ -167,12 +167,19 @@ export function encodeCursor(input) {
       !(typeof fq === 'string' && fq.length >= 1 && fq.length <= 200)) {
     return null;
   }
+  // Relevance tie-break score (proximity/trust/popularity bucket,
+  // listings-routes rel_tie): part of the keyset tuple in relevance
+  // mode only, bounded so a forged cursor cannot widen the tuple.
+  if (tie !== undefined &&
+      !(typeof tie === 'number' && Number.isInteger(tie) &&
+        tie >= 0 && tie <= 999)) return null;
   const payload = { v: 1, kind, country, sig, key, id };
   if (typeof fq === 'string') payload.fq = fq;
   if (typeof sort === 'number') payload.sort = sort;
   // Earned-upgrade strength is part of the keyset tuple: upgraded
   // listings rank first (transparently, with a badge) until expiry.
   if (typeof boost === 'number') payload.boost = boost;
+  if (typeof tie === 'number') payload.tie = tie;
   return b64urlEncode(JSON.stringify(payload));
 }
 
@@ -199,6 +206,9 @@ export function decodeCursor(raw, opts) {
   if (parsed.fq !== undefined &&
       !(typeof parsed.fq === 'string' && parsed.fq.length >= 1 &&
         parsed.fq.length <= 200)) return null;
+  if (parsed.tie !== undefined &&
+      !(typeof parsed.tie === 'number' && Number.isInteger(parsed.tie) &&
+        parsed.tie >= 0 && parsed.tie <= 999)) return null;
   return parsed;
 }
 
@@ -347,6 +357,11 @@ const OWNER_TRANSITIONS = {
   renew: { from: ['active', 'paused', 'expired'], to: 'active' },
   'mark-sold': { from: ['active', 'paused'], to: 'sold' },
   republish: { from: ['expired', 'sold', 'paused', 'rejected'], to: 'pending_review' },
+  // Unified relist (2026-12-31): one owner verb for bringing a
+  // finished listing back, exactly the republish transition and
+  // pipeline. Hidden (moderation) and active listings cannot
+  // relist: hidden goes through appeal, active through renew/copy.
+  relist: { from: ['expired', 'sold', 'paused', 'rejected'], to: 'pending_review' },
   publish: { from: ['draft'], to: 'pending_review' },
 };
 const MODERATOR_TRANSITIONS = {

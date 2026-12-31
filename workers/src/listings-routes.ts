@@ -179,6 +179,7 @@ interface ListingJoinRow extends ListingDbRow {
   boost_kind?: string | null;
   boost_strength?: number | null;
   boost_live_strength?: number;
+  rel_tie?: number;
 }
 export interface Actor {
   user: UserRow;
@@ -388,7 +389,7 @@ const safeEncodeCursor = (payload: Parameters<typeof encodeCursor>[0]): string |
     return typeof encoded === 'string' && encoded.length <= 1024 ? encoded : null;
   } catch { return null; }
 };
-interface SafeCursor { key: number; id: string; sort?: number; boost?: number; fq?: string }
+interface SafeCursor { key: number; id: string; sort?: number; boost?: number; fq?: string; tie?: number }
 const safeCursor = (raw: unknown): SafeCursor | null => {
   if (!isPlainObj(raw)) return null;
   const key = finiteNum(raw.key);
@@ -400,6 +401,9 @@ const safeCursor = (raw: unknown): SafeCursor | null => {
   if (raw.fq !== undefined &&
       !(typeof raw.fq === 'string' && raw.fq.length >= 1 &&
         raw.fq.length <= 200)) return null;
+  if (raw.tie !== undefined &&
+      !(typeof raw.tie === 'number' && Number.isInteger(raw.tie) &&
+        raw.tie >= 0 && raw.tie <= 999)) return null;
   return raw as unknown as SafeCursor;
 };
 
@@ -726,6 +730,31 @@ function parseNonNegativeInt(raw: string | null): number | null {
   return Number.isFinite(n) ? Math.trunc(n) : null;
 }
 
+// Relevance trust terms read columns added by later migrations
+// (licence 0020, phone proof 0055). A database that has not run
+// them yet must degrade those terms to 0, never 500 the search;
+// probe once per database binding and cache.
+const trustColumnsCache = new WeakMap<object, Promise<Set<string>>>();
+function trustColumns(db: D1Database): Promise<Set<string>> {
+  let cached = trustColumnsCache.get(db);
+  if (!cached) {
+    cached = (async () => {
+      try {
+        const rows = await db.prepare(
+          "SELECT name FROM pragma_table_info('users') " +
+          "WHERE name IN ('licence_verified_at', 'phone_proof_method')",
+        ).all<{ name: string }>();
+        return new Set((rows.results ?? []).map((r) => r.name));
+      } catch {
+        // Probe failure: assume the migrated schema (production).
+        return new Set(['licence_verified_at', 'phone_proof_method']);
+      }
+    })();
+    trustColumnsCache.set(db, cached);
+  }
+  return cached;
+}
+
 async function browseListings(
   request: Request,
   env: Env,
@@ -763,6 +792,23 @@ async function browseListings(
   }
   let lat: number | null = null;
   let lng: number | null = null;
+  // Relevance proximity signal: coordinates are optional there, so a
+  // malformed pair is ignored (never a 422 breaking existing search
+  // clients); nearest/farthest keep the hard requirement below.
+  const relevanceCoords = explicitSort === null &&
+    (url.searchParams.get('q') ?? '').trim() !== '';
+  if (relevanceCoords) {
+    const latRaw = url.searchParams.get('lat') ??
+      url.searchParams.get('latitude');
+    const lngRaw = url.searchParams.get('lng') ??
+      url.searchParams.get('longitude');
+    const la = latRaw === null || latRaw.trim() === '' ? NaN : Number(latRaw);
+    const ln = lngRaw === null || lngRaw.trim() === '' ? NaN : Number(lngRaw);
+    if (Number.isFinite(la) && la >= -90 && la <= 90 &&
+        Number.isFinite(ln) && ln >= -180 && ln <= 180) {
+      lat = la; lng = ln;
+    }
+  }
   if (explicitSort === 'nearest' || explicitSort === 'farthest') {
     const latRaw = url.searchParams.get('lat') ?? url.searchParams.get('latitude');
     const lngRaw = url.searchParams.get('lng') ?? url.searchParams.get('longitude');
@@ -798,6 +844,13 @@ async function browseListings(
   const regionRaw = url.searchParams.get('region_id');
   const categoryId = categoryRaw ? cleanId(categoryRaw) : null;
   const cityId = cityRaw ? cleanId(cityRaw) : null;
+  // Relevance-only proximity hint (not a filter): same-city listings
+  // win relevance ties. Folded into the cursor signature below.
+  const nearCityRaw = url.searchParams.get('near_city_id');
+  const nearCityId = nearCityRaw ? cleanId(nearCityRaw) : null;
+  if (nearCityRaw && nearCityId === null) {
+    return errorJson(400, 'filter_invalid', 'filter_invalid');
+  }
   const districtId = districtRaw ? cleanId(districtRaw) : null;
   const regionId = regionRaw ? cleanId(regionRaw) : null;
   if ((categoryRaw && categoryId === null) || (cityRaw && cityId === null) ||
@@ -1002,7 +1055,7 @@ async function browseListings(
     cleanId(viewer.user.id) !== null ? viewer.user.id : null;
   const sigRaw: unknown = filterSignature([
     categoryId, cityId, districtId, regionId, minPrice, maxPrice, normalizeArabic(q), hideForViewer,
-    sort, lat, lng, JSON.stringify(trustSig),
+    sort, lat, lng, nearCityId, JSON.stringify(trustSig),
   ]);
   if (typeof sigRaw !== 'string' || sigRaw.length > 128) return internalError();
   const sig = sigRaw;
@@ -1010,6 +1063,13 @@ async function browseListings(
   const cursor = cursorRaw === null || cursorRaw.length > 512
     ? null : safeCursor(decodeCursor(cursorRaw, { kind, country, sig }));
   if (cursorRaw !== null && cursor === null) {
+    return errorJson(400, 'invalid_cursor', 'invalid_cursor');
+  }
+  // Pre-tie relevance cursors cannot page the new tuple honestly
+  // (they would skip/duplicate rows at equal BM25+boost): refuse
+  // explicitly so the client restarts from page 1.
+  if (sort === 'relevance' && cursor !== null &&
+      cursor.tie === undefined) {
     return errorJson(400, 'invalid_cursor', 'invalid_cursor');
   }
   // fastest_response ranks a bounded pool in memory (medians are
@@ -1082,11 +1142,69 @@ async function browseListings(
   const boostedExpr =
     '(CASE WHEN l.boost_kind IS NOT NULL AND l.boosted_until > ? ' +
     'THEN MAX(COALESCE(l.boost_strength, 0), 1) ELSE 0 END)';
-  const binds: unknown[] = [now, ...primaryBinds];
+  // Relevance tie-break score (2026-12-31): after BM25 and the
+  // earned-upgrade tiebreak, before recency. Bounded integer so it
+  // can ride the keyset cursor: city proximity (same near_city 30,
+  // else coordinate distance buckets 30/20/10) dominates seller
+  // trust (licence 8 + proven phone 4 + verified email 2 + account
+  // >=90d 1 = 15 max), which dominates popularity/quality buckets
+  // (views + 5*favorites + 2*clicks; 6/4/2/1). Every input is a
+  // column of the already country-fenced row/seller join -- no new
+  // query, no cross-country signal, no paid input. Non-relevance
+  // sorts keep the constant 0 and their exact old ordering.
+  const relBinds: unknown[] = [];
+  let relTieExpr = '0';
+  if (sort === 'relevance') {
+    const proxParts: string[] = [];
+    if (nearCityId !== null) {
+      proxParts.push('(CASE WHEN l.city_id = ? THEN 30 ELSE 0 END)');
+      relBinds.push(nearCityId);
+    }
+    if (lat !== null && lng !== null) {
+      const dist2 =
+        '((l.lat - ?) * (l.lat - ?) + (l.lng - ?) * (l.lng - ?))';
+      proxParts.push(
+        `(CASE WHEN l.lat IS NULL OR l.lng IS NULL THEN 0 ` +
+        `WHEN ${dist2} < 0.01 THEN 30 WHEN ${dist2} < 0.25 THEN 20 ` +
+        `WHEN ${dist2} < 1 THEN 10 ELSE 0 END)`);
+      for (let i = 0; i < 3; i += 1) relBinds.push(lat, lat, lng, lng);
+    }
+    // Scalar MAX needs >=2 args in SQLite (1-arg MAX is aggregate).
+    const proximity = proxParts.length > 1
+      ? `MAX(${proxParts.join(', ')})`
+      : proxParts.length === 1 ? proxParts[0]! : '0';
+    relBinds.push(now - 90 * 86_400_000);
+    const trustCols = await trustColumns(db);
+    const licenceTerm = trustCols.has('licence_verified_at')
+      ? '(CASE WHEN u.licence_verified_at IS NOT NULL THEN 8 ELSE 0 END)'
+      : '0';
+    const phoneTerm = trustCols.has('phone_proof_method')
+      ? "(CASE WHEN u.phone_verified_at IS NOT NULL AND " +
+        "u.phone_proof_method IN ('telegram_contact', 'sms_otp') " +
+        'THEN 4 ELSE 0 END)'
+      : '0';
+    relTieExpr =
+      `(${proximity} + ${licenceTerm} + ${phoneTerm}` +
+      ' + (CASE WHEN u.email_verified_at IS NOT NULL THEN 2 ELSE 0 END)' +
+      ' + (CASE WHEN u.created_at <= ? THEN 1 ELSE 0 END)' +
+      ' + (CASE WHEN (COALESCE(l.view_count, 0) + ' +
+      '5 * COALESCE(l.favorite_count, 0) + ' +
+      '2 * COALESCE(l.click_count, 0)) >= 1000 THEN 6 ' +
+      'WHEN (COALESCE(l.view_count, 0) + ' +
+      '5 * COALESCE(l.favorite_count, 0) + ' +
+      '2 * COALESCE(l.click_count, 0)) >= 200 THEN 4 ' +
+      'WHEN (COALESCE(l.view_count, 0) + ' +
+      '5 * COALESCE(l.favorite_count, 0) + ' +
+      '2 * COALESCE(l.click_count, 0)) >= 50 THEN 2 ' +
+      'WHEN (COALESCE(l.view_count, 0) + ' +
+      '5 * COALESCE(l.favorite_count, 0) + ' +
+      '2 * COALESCE(l.click_count, 0)) >= 10 THEN 1 ELSE 0 END))';
+  }
+  const binds: unknown[] = [now, ...primaryBinds, ...relBinds];
   let sql: string;
   const selectCols =
     `${LISTING_COLUMNS}, ${boostedExpr} AS boost_live_strength, ` +
-    `${primaryExpr} AS sort_key`;
+    `${primaryExpr} AS sort_key, ${relTieExpr} AS rel_tie`;
   if (fts === null) {
     sql =
       `SELECT ${selectCols} FROM listings l JOIN users u ON u.id = l.seller_id ` +
@@ -1259,9 +1377,11 @@ async function browseListings(
       value: cursor.boost ?? 0, exprBinds: [now] as unknown[] };
     const primaryPart = { expr: primaryExpr, dir: primaryDir,
       value: cursor.key, exprBinds: primaryBinds };
+    const tiePart = { expr: relTieExpr, dir: 'DESC' as const,
+      value: cursor.tie ?? 0, exprBinds: relBinds };
     const tuple: { expr: string; dir: 'ASC' | 'DESC'; value: unknown; exprBinds: unknown[] }[] = [
       ...(sort === 'relevance'
-        ? [primaryPart, boostPart] : [boostPart, primaryPart]),
+        ? [primaryPart, boostPart, tiePart] : [boostPart, primaryPart]),
       ...(hasSortAtTiebreak
         ? [{ expr: 'l.sort_at', dir: 'DESC' as const, value: cursor.sort ?? 0, exprBinds: [] as unknown[] }]
         : []),
@@ -1323,7 +1443,7 @@ async function browseListings(
   } else {
     sql += sort === 'relevance'
       ? ` ORDER BY sort_key ${primaryDir}, boost_live_strength DESC` +
-        ', l.sort_at DESC' + `, l.id ${idDir} LIMIT ?`
+        ', rel_tie DESC, l.sort_at DESC' + `, l.id ${idDir} LIMIT ?`
       : ` ORDER BY boost_live_strength DESC, sort_key ${primaryDir}` +
         (hasSortAtTiebreak ? ', l.sort_at DESC' : '') +
         `, l.id ${idDir} LIMIT ?`;
@@ -1353,7 +1473,7 @@ async function browseListings(
           { country, synonyms: synonymMap ?? undefined });
         if (typeof relaxedFts !== 'string' ||
             relaxedFts.length > 8192) continue;
-        const ftsBindIndex = primaryBinds.length + 4;
+        const ftsBindIndex = primaryBinds.length + relBinds.length + 4;
         if (binds[ftsBindIndex] !== fts) break;
         const retryBinds = [...binds];
         retryBinds[ftsBindIndex] = relaxedFts;
@@ -1404,7 +1524,7 @@ async function browseListings(
             { country, synonyms: synonymMap ?? undefined });
           if (typeof correctedFts !== 'string' ||
               correctedFts.length > 8192) continue;
-          const ftsBindIndex = primaryBinds.length + 4;
+          const ftsBindIndex = primaryBinds.length + relBinds.length + 4;
           if (binds[ftsBindIndex] !== fts) break outer;
           const retryBinds = [...binds];
           retryBinds[ftsBindIndex] = correctedFts;
@@ -1489,6 +1609,11 @@ async function browseListings(
             Number.isInteger(last.boost_live_strength)
             ? Math.max(0, Math.min(10, last.boost_live_strength)) : 0,
           ...(hasSortAtTiebreak ? { sort: finiteNum(last.sort_at) ?? 0 } : {}),
+          ...(sort === 'relevance'
+            ? { tie: typeof last.rel_tie === 'number' &&
+                Number.isInteger(last.rel_tie)
+                ? Math.max(0, Math.min(999, last.rel_tie)) : 0 }
+            : {}),
           ...(fuzzyQuery ? { fq: fuzzyQuery } : {}),
         })
       : null;
@@ -4878,6 +5003,10 @@ async function ownerAction(
   id: string,
   action: string,
 ): Promise<Response> {
+  // Unified relist: normalize to the canonical republish path so
+  // transition, risk hold, pipeline and response can never drift
+  // between the two verbs.
+  if (action === 'relist') action = 'republish';
   const actor = await requireActor(request, env, 'publish', `/api/listings/${id}/${action}`);
   if (!isActor(actor)) return actor.error;
   const existing = await loadOwnedListing(actor, id);
@@ -5430,6 +5559,180 @@ async function suggest(request: Request, env: Env, url: URL): Promise<Response> 
         .map((r) => ({ title: r.title as string })), country },
     200,
     publicCacheHeaders(country, explicit),
+  );
+}
+
+// Price history / price insights (migration 0074): the asking-price
+// timeline recorded by the listings triggers. Public for a publicly
+// visible listing (same visibility law as listingDetail: active, not
+// expired/deleted, seller active) under the ONE resolved country --
+// a foreign-country id is indistinguishable from missing. A draft,
+// deleted or otherwise non-public listing's history is owner /
+// same-country moderator / admin preview only, never shared-cached.
+// Points are the latest 500 in ascending recorded order (truncated
+// says when older points exist); summary first/lowest/count come
+// from aggregates over the FULL history, current is the listing's
+// live price_minor (null when the price was removed -- the recorded
+// points stay). change_percent is vs the first recorded point and
+// null when that point is 0/absent or current is null; a 'backfill'
+// first point is a declared starting point, not the original price,
+// and first_source says so. Pre-0074 D1 answers an honest 503.
+const PRICE_HISTORY_POINT_CAP = 500;
+const PRICE_HISTORY_SOURCES = new Set(['initial', 'change', 'backfill']);
+async function listingPriceHistory(
+  request: Request,
+  env: Env,
+  url: URL,
+  id: string,
+): Promise<Response> {
+  const resolved = resolveRequestCountry(request, url, env);
+  if ('error' in resolved) return resolved.error;
+  const { country, explicit } = resolved;
+  const db = dbForCountry(env, country);
+  if (!db) return dbNotConfigured();
+  const now = Date.now();
+  const row: unknown = await db.prepare(
+    'SELECT l.id, l.country_code, l.seller_id, l.price_minor, ' +
+    'l.currency_code, l.status, l.expires_at, l.deleted_at, ' +
+    'u.status AS seller_status, u.deleted_at AS seller_deleted_at ' +
+    'FROM listings l JOIN users u ON u.id = l.seller_id ' +
+    'WHERE l.id = ? AND l.country_code = ?',
+  ).bind(id, country).first();
+  if (!isPlainObj(row) || row.id !== id ||
+      row.country_code !== country ||
+      cleanId(row.seller_id) === null ||
+      typeof row.currency_code !== 'string' ||
+      !CURRENCY_RE.test(row.currency_code) ||
+      typeof row.status !== 'string' || row.status.length > 32 ||
+      !(row.price_minor === null ||
+        (finiteNum(row.price_minor) !== null &&
+          Number.isInteger(row.price_minor) &&
+          (row.price_minor as number) >= 0)) ||
+      !optFinite(row.expires_at) || !optFinite(row.deleted_at) ||
+      !optFinite(row.seller_deleted_at) ||
+      typeof row.seller_status !== 'string' ||
+      row.seller_status.length > 32) {
+    return listingNotFound();
+  }
+  const publiclyVisible =
+    row.status === 'active' &&
+    (row.deleted_at ?? null) === null &&
+    (row.expires_at === null || row.expires_at === undefined ||
+      (row.expires_at as number) > now) &&
+    row.seller_status === 'active' &&
+    (row.seller_deleted_at ?? null) === null;
+  let preview = false;
+  if (!publiclyVisible) {
+    const actor = await optionalActor(request, env);
+    const canPreview = actor !== null &&
+      (actor.user.id === row.seller_id ||
+        (actor.user.country_code === country &&
+          (actor.user.role === 'moderator' ||
+            actor.user.role === 'admin')));
+    if (!canPreview) return listingNotFound();
+    preview = true;
+  }
+  let pointRows: unknown[];
+  let agg: unknown;
+  let firstRow: unknown;
+  try {
+    const found = await db.prepare(
+      'SELECT price_minor, currency_code, source, recorded_at ' +
+      'FROM listing_price_history ' +
+      'WHERE listing_id = ? AND country_code = ? ' +
+      'ORDER BY recorded_at DESC, id DESC LIMIT ?',
+    ).bind(id, country, PRICE_HISTORY_POINT_CAP + 1).all();
+    pointRows = safeRows(found?.results);
+    agg = await db.prepare(
+      'SELECT COUNT(*) AS n, MIN(price_minor) AS lowest, ' +
+      'MAX(price_minor) AS highest, MIN(recorded_at) AS first_at, ' +
+      'MAX(recorded_at) AS last_at FROM listing_price_history ' +
+      'WHERE listing_id = ? AND country_code = ?',
+    ).bind(id, country).first();
+    firstRow = await db.prepare(
+      'SELECT price_minor, source, recorded_at ' +
+      'FROM listing_price_history ' +
+      'WHERE listing_id = ? AND country_code = ? ' +
+      'ORDER BY recorded_at ASC, id ASC LIMIT 1',
+    ).bind(id, country).first();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (/listing_price_history|no such table/i.test(msg)) {
+      return errorJson(503, 'price_history_not_migrated',
+        'price_history_not_migrated');
+    }
+    throw err;
+  }
+  const truncated = pointRows.length > PRICE_HISTORY_POINT_CAP;
+  const points = pointRows
+    .slice(0, PRICE_HISTORY_POINT_CAP)
+    .reverse()
+    .flatMap((p) => {
+      if (!isPlainObj(p) ||
+          finiteNum(p.price_minor) === null ||
+          !Number.isInteger(p.price_minor) ||
+          (p.price_minor as number) < 0 ||
+          typeof p.currency_code !== 'string' ||
+          !CURRENCY_RE.test(p.currency_code) ||
+          typeof p.source !== 'string' ||
+          !PRICE_HISTORY_SOURCES.has(p.source) ||
+          finiteNum(p.recorded_at) === null ||
+          (p.recorded_at as number) <= 0) return [];
+      return [{
+        price_minor: p.price_minor as number,
+        currency_code: p.currency_code,
+        source: p.source,
+        recorded_at: isoOrNull(p.recorded_at),
+        recorded_at_ms: Math.trunc(p.recorded_at as number),
+      }];
+    });
+  const aggObj = isPlainObj(agg) ? agg : {};
+  const count = safeCount(aggObj.n);
+  const saneMinor = (v: unknown): number | null =>
+    finiteNum(v) !== null && Number.isInteger(v) && (v as number) >= 0
+      ? v as number : null;
+  const first = isPlainObj(firstRow) ? firstRow : null;
+  const firstPrice = first ? saneMinor(first.price_minor) : null;
+  const firstSource = first && typeof first.source === 'string' &&
+    PRICE_HISTORY_SOURCES.has(first.source) ? first.source : null;
+  const currentPrice = row.price_minor as number | null;
+  const changeMinor = firstPrice !== null && currentPrice !== null
+    ? currentPrice - firstPrice : null;
+  const changePercent = firstPrice !== null && firstPrice > 0 &&
+    currentPrice !== null
+    ? Math.round(((currentPrice - firstPrice) / firstPrice) * 10000) / 100
+    : null;
+  const summary = {
+    count,
+    first_price_minor: firstPrice,
+    first_source: firstSource,
+    first_recorded_at: isoOrNull(
+      first ? first.recorded_at : aggObj.first_at),
+    lowest_price_minor: saneMinor(aggObj.lowest),
+    highest_price_minor: saneMinor(aggObj.highest),
+    current_price_minor: currentPrice,
+    change_minor: changeMinor,
+    change_percent: changePercent,
+    last_recorded_at: isoOrNull(aggObj.last_at),
+  };
+  return json(
+    {
+      listing_id: id,
+      country_code: country,
+      currency_code: row.currency_code,
+      points,
+      truncated,
+      summary,
+      // Flat mirrors of the summary for card/detail clients.
+      first_price_minor: summary.first_price_minor,
+      lowest_price_minor: summary.lowest_price_minor,
+      current_price_minor: summary.current_price_minor,
+      change_percent: summary.change_percent,
+    },
+    200,
+    preview
+      ? { 'cache-control': 'private, no-store', 'x-country-code': country }
+      : publicCacheHeaders(country, explicit),
   );
 }
 
@@ -6033,7 +6336,7 @@ async function duplicateCheck(request: Request, env: Env): Promise<Response> {
   return jsonNoStore({ matches: matches.slice(0, 5), country_code: country });
 }
 
-const OWNER_ACTIONS = ['pause', 'resume', 'renew', 'mark-sold', 'republish', 'publish'];
+const OWNER_ACTIONS = ['pause', 'resume', 'renew', 'mark-sold', 'republish', 'publish', 'relist'];
 // Legacy Phase 2 sub-resources not built in this slice: never swallow them
 // as listing ids (they must 404 as unbuilt routes, not listing_not_found).
 const RESERVED_SEGMENTS = new Set([
@@ -6109,7 +6412,7 @@ async function dispatchListingsRoute(
     return listingDetail(request, env, url, slug, true);
   }
   const action = pathname.match(
-    /^\/api\/listings\/([^/]+)\/(pause|resume|renew|mark-sold|republish|publish|archive|restore|copy|moderate|reveal-contact|contact|similar)$/,
+    /^\/api\/listings\/([^/]+)\/(pause|resume|renew|mark-sold|republish|publish|relist|archive|restore|copy|moderate|reveal-contact|contact|similar|price-history)$/,
   );
   if (action) {
     const id = safeDecode(action[1]!);
@@ -6118,6 +6421,10 @@ async function dispatchListingsRoute(
     if (name === 'similar') {
       if (method !== 'GET') return methodNotAllowed(['GET']);
       return similarListings(request, env, url, id);
+    }
+    if (name === 'price-history') {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      return listingPriceHistory(request, env, url, id);
     }
     if (name === 'contact') {
       if (method !== 'GET') return methodNotAllowed(['GET']);

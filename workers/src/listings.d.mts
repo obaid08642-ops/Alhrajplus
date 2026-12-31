@@ -17,6 +17,8 @@ export declare function encodeCursor(input: {
   id: string;
   sort?: number;
   boost?: number;
+  fq?: string;
+  tie?: number;
 }): string;
 export interface ListingCursor {
   v: 1;
@@ -27,6 +29,8 @@ export interface ListingCursor {
   id: string;
   sort?: number;
   boost?: number;
+  fq?: string;
+  tie?: number;
 }
 export declare function decodeCursor(
   raw: unknown,
