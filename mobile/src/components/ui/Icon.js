@@ -6,8 +6,10 @@ import {
     Home, Search, Heart, MessageCircle, User, Plus, Bell, MapPin,
     Clock, ChevronDown, X, Check, Star, Phone, Share2, Bookmark,
     SlidersHorizontal, Grid2x2, List, CircleAlert, Inbox, RefreshCw,
-    Settings, ShieldCheck, Tag, Eye, ArrowLeft, Camera,
-    Image as ImageIcon, Send, Ellipsis,
+    Settings, ShieldCheck, Tag, Eye, ArrowLeft, ArrowRight, Camera,
+    Image as ImageIcon, Send, Ellipsis, ChevronLeft, ChevronRight,
+    Trash2, Flag, Sparkles, Users, BadgeCheck, Download, Globe,
+    Gavel, EyeOff, Pencil,
 } from "lucide-react-native";
 import { useThemeMode } from "../../ThemeContext";
 
@@ -16,14 +18,20 @@ const ICONS = {
     user: User, plus: Plus, bell: Bell, pin: MapPin, clock: Clock,
     chevronDown: ChevronDown, close: X, check: Check, star: Star,
     phone: Phone, share: Share2, bookmark: Bookmark,
-    filter: SlidersHorizontal, grid: Grid2x2, list: List,
+    filter: SlidersHorizontal,
+    grid: Grid2x2, list: List,
     alert: CircleAlert, inbox: Inbox, refresh: RefreshCw,
     settings: Settings, shield: ShieldCheck, tag: Tag, eye: Eye,
-    arrowLeft: ArrowLeft, camera: Camera, image: ImageIcon,
+    arrowLeft: ArrowLeft, arrowRight: ArrowRight,
+    chevronLeft: ChevronLeft, chevronRight: ChevronRight,
+    camera: Camera, image: ImageIcon,
     send: Send, more: Ellipsis,
+    trash: Trash2, flag: Flag, sparkles: Sparkles, users: Users,
+    badgeCheck: BadgeCheck, download: Download, globe: Globe,
+    gavel: Gavel, eyeOff: EyeOff, pencil: Pencil,
 };
 
-export function Icon({ name, size = 24, color, filled = false, label }) {
+export function Icon({ name, size = 24, color, filled = false, strokeWidth = 1.8, label }) {
     const { palette } = useThemeMode();
     const Cmp = ICONS[name];
     if (!Cmp) return null;
@@ -35,7 +43,7 @@ export function Icon({ name, size = 24, color, filled = false, label }) {
     };
     const resolved = tokens[color] || color || palette.text;
     return (
-        <Cmp size={size} color={resolved} strokeWidth={1.8}
+        <Cmp size={size} color={resolved} strokeWidth={strokeWidth}
              fill={filled ? resolved : "none"}
              accessibilityLabel={label}
              accessible={!!label} />

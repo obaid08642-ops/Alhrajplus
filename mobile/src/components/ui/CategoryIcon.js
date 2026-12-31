@@ -60,6 +60,68 @@ function shapes(palette) {
             <Rect x="6" y="12" width="36" height="25" rx="5" fill={P} />
             <Rect x="10.5" y="16.5" width="27" height="16" rx="3" fill={T} />
         </>),
+        wrench: (<>
+            <Path d="M31 6a9 9 0 0 0-8.6 11.4L8 31.8a5 5 0 1 0 7 7l14.4-14.4A9 9 0 0 0 41 15.8l-6.2 6.2-5.6-1.5-1.5-5.6L34 9A9 9 0 0 0 31 6z" fill={P} />
+            <Circle cx="11.5" cy="35.5" r="2.4" fill={T} />
+        </>),
+        baby: (<>
+            <Circle cx="24" cy="17" r="8" fill={T} />
+            <Path d="M10 42c1.5-8 7-12 14-12s12.5 4 14 12z" fill={P} />
+            <Circle cx="21" cy="16" r="1.6" fill={B} /><Circle cx="27" cy="16" r="1.6" fill={B} />
+            <Path d="M21 21a4 4 0 0 0 6 0" fill="none" stroke={B} strokeWidth="2" strokeLinecap="round" />
+        </>),
+        book: (<>
+            <Path d="M12 8h20a6 6 0 0 1 6 6v26H18a6 6 0 0 1-6-6z" fill={P} />
+            <Path d="M12 34a6 6 0 0 1 6-6h20v12H18a6 6 0 0 1-6-6z" fill={T} />
+            <Rect x="18" y="15" width="13" height="4" rx="2" fill={T} />
+        </>),
+        dumbbell: (<>
+            <Rect x="4" y="17" width="6" height="14" rx="3" fill={T} />
+            <Rect x="38" y="17" width="6" height="14" rx="3" fill={T} />
+            <Rect x="11" y="13" width="7" height="22" rx="3" fill={P} />
+            <Rect x="30" y="13" width="7" height="22" rx="3" fill={P} />
+            <Rect x="18" y="21" width="12" height="6" fill={B} />
+        </>),
+        laptop: (<>
+            <Rect x="11" y="10" width="26" height="20" rx="3" fill={P} />
+            <Rect x="14.5" y="13.5" width="19" height="13" rx="2" fill={T} />
+            <Path d="M7 34h34l-2.6 5H9.6z" fill={B} />
+            <Circle cx="24" cy="20" r="3.4" fill={P} />
+        </>),
+        utensils: (<>
+            <Path d="M12 6v9a4 4 0 0 0 4 4v23a2.5 2.5 0 0 1-5 0V19a4 4 0 0 1-4-4V6h3v8h2V6h3v8h2V6z" fill={P} />
+            <Path d="M33 6c4 5 5 11 2.6 16H32v20a2.5 2.5 0 0 1-5 0V6z" fill={T} />
+        </>),
+        ticket: (<>
+            <Path d="M7 15a3 3 0 0 1 3-3h28a3 3 0 0 1 3 3v5a5 5 0 0 0 0 10v3a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3v-3a5 5 0 0 0 0-10z" fill={P} />
+            <Path d="M30 14v20" stroke={T} strokeWidth="3" strokeDasharray="3.5 4" strokeLinecap="round" />
+            <Path d="m17 18 1.8 3.7L23 22.3l-3 2.9.7 4.1L17 27.4l-3.7 1.9.7-4.1-3-2.9 4.2-.6z" fill={T} />
+        </>),
+        building: (<>
+            <Path d="M13 42V12a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v30z" fill={P} />
+            <Path d="M32 42V22h7a2 2 0 0 1 2 2v18z" fill={T} />
+            <Rect x="18" y="15" width="4.5" height="4.5" rx="1.2" fill={T} /><Rect x="25" y="15" width="4.5" height="4.5" rx="1.2" fill={T} />
+            <Rect x="18" y="23" width="4.5" height="4.5" rx="1.2" fill={T} /><Rect x="25" y="23" width="4.5" height="4.5" rx="1.2" fill={T} />
+            <Rect x="20.5" y="33" width="5" height="9" rx="2.5" fill={B} />
+        </>),
+        forklift: (<>
+            <Path d="M8 32V18h11l4 8h7v6z" fill={P} />
+            <Rect x="12" y="21" width="7" height="7" rx="2" fill={T} />
+            <Rect x="34" y="9" width="3.6" height="27" rx="1.8" fill={B} />
+            <Path d="M37.6 36h7v3.4h-7z" fill={T} />
+            <Rect x="38" y="14" width="7" height="9" rx="2" fill={T} />
+            <Circle cx="15" cy="37" r="4.4" fill={B} /><Circle cx="28" cy="37" r="4.4" fill={B} />
+            <Circle cx="15" cy="37" r="1.8" fill={T} /><Circle cx="28" cy="37" r="1.8" fill={T} />
+        </>),
+        heartPulse: (<>
+            <Path d="M24 41S7 30.5 7 18.6A8.6 8.6 0 0 1 24 13a8.6 8.6 0 0 1 17 5.6C41 30.5 24 41 24 41z" fill={P} />
+            <Path d="M11 24h8l3-6 4.5 11 3-5H37" fill="none" stroke={T} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+        </>),
+        gavel: (<>
+            <Rect x="21" y="5" width="17" height="8" rx="3" fill={P} transform="rotate(38 29 9)" />
+            <Path d="M26 15l11 15a3.4 3.4 0 1 1-5.4 4L21 19z" fill={T} />
+            <Rect x="7" y="38" width="24" height="4.6" rx="2.3" fill={B} />
+        </>),
         all: (<>
             <Rect x="8" y="8" width="14" height="14" rx="5" fill={P} />
             <Rect x="26" y="8" width="14" height="14" rx="5" fill={T} />
@@ -73,13 +135,13 @@ function shapes(palette) {
 // Backend taxonomy key -> shape in this replaceable set. Unknown keys
 // fall back to the "all" grid; never an emoji or a generic outline icon.
 const CATEGORY_SHAPES = {
-    cars: "car", realestate: "home", phones: "phone", electronics: "tv",
+    cars: "car", realestate: "home", phones: "phone", electronics: "laptop",
     furniture: "sofa", personal: "shirt", jobs: "briefcase",
-    pets: "paw", livestock: "paw", services: "wrench", equipment: "wrench",
+    pets: "paw", livestock: "paw", services: "wrench", equipment: "forklift",
     games: "gamepad", kids: "baby", books: "book", books_courses: "book",
-    sports: "dumbbell", garden: "leaf", food: "leaf",
-    beauty_health: "gem", business: "briefcase", tickets_events: "watch",
-    auctions: "gem", all: "all",
+    sports: "dumbbell", garden: "leaf", food: "utensils",
+    beauty_health: "heartPulse", business: "building", tickets_events: "ticket",
+    auctions: "gavel", all: "all",
 };
 export function categoryShapeFor(key) {
     return CATEGORY_SHAPES[key] || "all";
@@ -93,9 +155,14 @@ export function CategoryIcon({ category = "all", size = 64, label }) {
               style={{
                   width: size, height: size, borderRadius: 22,
                   backgroundColor: palette.categoryBg,
+                  borderWidth: 1, borderColor: palette.primaryTint,
+                  shadowColor: palette.primary, shadowOpacity: 0.18,
+                  shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
+                  elevation: 2,
                   alignItems: "center", justifyContent: "center",
               }}>
-            <Svg width={size * 0.72} height={size * 0.72} viewBox="0 0 48 48">
+            <Svg width={size * 0.76} height={size * 0.76} viewBox="0 0 48 48">
+                <Ellipse cx="24" cy="44" rx="13" ry="2.4" fill={palette.primary} opacity="0.14" />
                 {all[category] || all[categoryShapeFor(category)]}
             </Svg>
         </View>

@@ -58,7 +58,32 @@ function safeListingPage(data, opts) { let raw = null; try { raw = rawListingPag
 function nextListingPageParams(opts) { let raw = {}; try { raw = rawNextListingPageParams({ cursor: safeCursor(opts && opts.cursor), page: safeInt(opts && opts.page, 10000) || 1, sort: safeSort(opts && opts.sort) }); } catch (_) { raw = {}; } const out = {}; try { if (isObj(raw)) { const cursor = safeCursor(raw.cursor); if (cursor) out.cursor = cursor; const page = safeInt(raw.page, 10000); if (page > 0) out.page = page; } } catch (_) {} return out; }
 function appendUniqueById(prev, next) { const base = cleanListings(prev); const incoming = cleanListings(next); let merged = null; try { merged = rawAppendUniqueById(base, incoming); } catch (_) { merged = null; } const cleaned = cleanListings(merged); if (cleaned.length) return cleaned.slice(0, 500); const seen = new Set(base.map((x) => x.id)); return [...base, ...incoming.filter((x) => !seen.has(x.id))].slice(0, 500); }
 
-function cleanCategories(raw) { return cleanList(raw, cleanCategory, 200); }
+function cleanCategories(raw) {
+    // /meta/categories answers { items: [...] }; treating the wrapper
+    // as the list silently emptied the home categories section.
+    const rows = Array.isArray(raw) ? raw : (isObj(raw) && Array.isArray(raw.items) ? raw.items : []);
+    const out = [], seen = new Set();
+    for (const it of rows.slice(0, 200)) {
+        let c = null; try { c = cleanCategory(it); } catch (_) { c = null; }
+        if (c && c.key && !seen.has(c.key)) { seen.add(c.key); out.push(c); }
+    }
+    return out;
+}
+// Instant fallback catalog (real taxonomy keys): the categories grid
+// is core home navigation and must never vanish while the request is
+// slow or failing. Live API rows replace it as soon as they arrive.
+const FALLBACK_CATEGORIES = [
+    ["cars", "السيارات", "Cars"], ["realestate", "العقار", "Real estate"], // i18n-data: taxonomy name_ar/name_en fallback data
+    ["phones", "جوالات وتابلت", "Phones & tablets"], ["electronics", "إلكترونيات", "Electronics"], // i18n-data: taxonomy name_ar/name_en fallback data
+    ["jobs", "وظائف", "Jobs"], ["services", "خدمات", "Services"], // i18n-data: taxonomy name_ar/name_en fallback data
+    ["furniture", "الأثاث والمنزل", "Furniture & home"], ["livestock", "مواشي وحيوانات وطيور", "Livestock & pets"], // i18n-data: taxonomy name_ar/name_en fallback data
+    ["personal", "أزياء ومستلزمات شخصية", "Fashion & personal"], ["beauty_health", "صحة وجمال", "Health & beauty"], // i18n-data: taxonomy name_ar/name_en fallback data
+    ["kids", "أطفال ورضع", "Kids & babies"], ["games", "ألعاب إلكترونية", "Video games"], // i18n-data: taxonomy name_ar/name_en fallback data
+    ["sports", "رياضة ولياقة", "Sports & fitness"], ["garden", "نباتات وحدائق", "Plants & garden"], // i18n-data: taxonomy name_ar/name_en fallback data
+    ["books", "كتب ودورات", "Books & courses"], ["food", "أطعمة ومأكولات", "Food"], // i18n-data: taxonomy name_ar/name_en fallback data
+    ["business", "أعمال ومشاريع", "Business"], ["equipment", "معدات وآليات", "Equipment"], // i18n-data: taxonomy name_ar/name_en fallback data
+    ["tickets_events", "تذاكر وفعاليات", "Tickets & events"], ["auctions", "مزادات", "Auctions"], // i18n-data: taxonomy name_ar/name_en fallback data
+].map(([key, name_ar, name_en]) => ({ key, name: name_ar, name_ar, name_en, subcategories: [] }));
 function optimizeImage(v, opts) { const u = safeUrl(v); if (!u) return ""; try { const r = rawOptimizeImage(u, opts); return safeUrl(r) || u; } catch (_) { return u; } }
 function buildSrcSet(v, widths) { const u = safeUrl(v); if (!u) return undefined; try { const r = rawBuildSrcSet(u, Array.isArray(widths) ? widths.filter((w) => Number.isInteger(w) && w > 0 && w <= 4096).slice(0, 8) : []); if (typeof r !== "string" || r.length > 4096) return undefined; const parts = r.split(",").map((x) => x.trim()).filter(Boolean); if (!parts.length || parts.length > 8) return undefined; for (const part of parts) { const bits = part.split(/\s+/); if (!safeUrl(bits[0])) return undefined; if (bits[1] && !/^\d+w$/.test(bits[1])) return undefined; } return parts.join(", "); } catch (_) { return undefined; } }
 function safeStorage() { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch (_) { return null; } }
@@ -72,6 +97,7 @@ export default function HomePage() {
     const country = (() => { try { const r = rawUseCountry(); return isObj(r) ? safeCountry(r.country) : ""; } catch (_) { return ""; } })();
     const [categories, setCategories] = useState([]);
     const [catsLoading, setCatsLoading] = useState(true);
+    const [catsError, setCatsError] = useState(false);
     const [listings, setListings] = useState([]);
     const [loading, setLoading] = useState(true);
     const [layout, setLayout] = useState(() => { try { const st = safeStorage(); return st && st.getItem("hp_layout") === "wide" ? "wide" : "grid"; } catch { return "grid"; } });
@@ -91,7 +117,7 @@ export default function HomePage() {
     const lastLoadTsRef = useRef(0);
     // Flight booking is removed from the home surface only (brief);
     // the feature and its routes elsewhere are untouched.
-    const safeCategories = cleanCategories(categories)
+    const liveCategories = cleanCategories(categories)
         .filter((c) => !["flights", "flight", "travel_tickets"].includes(c.key));
     const safeListings = cleanListings(listings);
     const safeLayout = layout === "wide" ? "wide" : "grid";
@@ -114,9 +140,13 @@ export default function HomePage() {
     useEffect(() => {
         let cancelled = false;
         setCatsLoading(true);
+        setCatsError(false);
         api.get("/meta/categories", { params: lang ? { lang, view: "summary" } : { view: "summary" } })
-            .then((cats) => { if (!cancelled) setCategories(cleanCategories(cats && cats.data)); })
-            .catch(() => { if (!cancelled) setCategories([]); })
+            // Workers returns { items, country }; the Python backend
+            // returns a bare array. Reading only the array form left
+            // the home categories section permanently empty in prod.
+            .then((cats) => { if (!cancelled) setCategories(cleanCategories(Array.isArray(cats?.data) ? cats.data : cats?.data?.items)); })
+            .catch(() => { if (!cancelled) { setCategories([]); setCatsError(true); } })
             .finally(() => { if (!cancelled) setCatsLoading(false); });
         return () => { cancelled = true; };
     }, [country, lang, reloadKey]);
@@ -221,7 +251,7 @@ export default function HomePage() {
                 path={homeCc ? `/${homeCc}` : "/"}
                 alternates={[...["sa", "ae", "kw", "qa", "bh", "om", "eg"].map((c) => ({ lang: `ar-${c.toUpperCase()}`, path: `/${c}` })), { lang: "x-default", path: "/" }]} />
             <HomeCarousel country={homeCc} />
-            <CategoriesStrip categories={safeCategories} loading={catsLoading === true} t={t} pickName={pickName} expanded={safeShowAllCats} onToggle={() => setShowAllCats(!safeShowAllCats)} />
+            <CategoriesStrip categories={liveCategories} loading={catsLoading === true} error={catsError === true} onRetry={() => setReloadKey((k) => (safeInt(k, 1000000) % 1000000) + 1)} t={t} pickName={pickName} expanded={safeShowAllCats} onToggle={() => setShowAllCats(!safeShowAllCats)} />
             <HomeChips country={homeCc} />
             <Suspense fallback={null}>
                 <StoryStrip />
@@ -431,7 +461,7 @@ function HomeChips({ country = "" }) {
             <div className="flex gap-2 overflow-x-auto pb-1" data-testid="home-chips">
                 {items.map((it) => (
                     <Link key={it.testid} to={it.to} data-testid={it.testid}
-                        className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 font-arabic text-[13px] font-bold text-[var(--text)] transition-colors hover:border-[var(--primary-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                        className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 font-arabic text-[13px] font-bold text-[var(--text)] transition-colors hover:border-[var(--primary-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                         <it.Icon className="h-4 w-4 text-[var(--primary-strong)]" aria-hidden="true" />
                         {it.label}
                     </Link>
@@ -441,44 +471,69 @@ function HomeChips({ country = "" }) {
     );
 }
 
-function CategoriesStrip({ categories, loading, t, pickName, expanded, onToggle }) {
+function CategoriesStrip({ categories, loading, error, onRetry, t, pickName, expanded, onToggle }) {
     const safeCats = cleanCategories(categories);
+    const cats = safeCats.length ? safeCats : FALLBACK_CATEGORIES;
     const safeExpanded = expanded === true;
     const safeT = (v) => { try { const r = typeof t === "function" ? t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
-    const safePick = (c) => { try { const r = typeof pickName === "function" ? pickName(c) : ""; return safeStr(r, 300); } catch (_) { return ""; } };
+    const safePick = (c) => { try { const r = typeof pickName === "function" ? pickName(c) : ""; return safeStr(r, 300) || safeStr(c && c.name_ar, 300) || safeStr(c && c.key, 300); } catch (_) { return safeStr(c && c.key, 300); } };
     const safeToggle = () => { try { if (typeof onToggle === "function") onToggle(); } catch (_) {} };
-    const visibleCount = safeExpanded ? Math.min(safeCats.length, 200) : 8;
-    const visible = safeCats.slice(0, visibleCount);
     if (loading === true && safeCats.length === 0) {
         return (
             <section className="max-w-7xl mx-auto px-[14px] sm:px-6" aria-busy="true" data-testid="categories-loading">
                 <div className="h-6 w-32 rounded-lg bg-[var(--surface-elevated)] animate-pulse mb-3"></div>
-                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-3">
+                <div className="grid grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3">
                     {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-[104px] rounded-[22px] bg-[var(--skeleton)] animate-pulse"></div>)}
                 </div>
             </section>
         );
     }
-    if (safeCats.length === 0) return null;
+    if (safeCats.length === 0) {
+        // A failed categories request is a visible, retryable state --
+        // silently returning null is what made the section "absent".
+        if (error !== true) return null;
+        return (
+            <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="categories-error">
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-4">
+                    <p className="font-arabic-body text-[13px] text-[var(--text-muted)]">{tr("تعذر تحميل الفئات حالياً.")}</p>
+                    <button type="button" data-testid="categories-retry" onClick={() => { try { if (typeof onRetry === "function") onRetry(); } catch (_) {} }} className="min-h-[48px] rounded-pill bg-[var(--primary)] px-5 font-arabic text-[13px] hover:opacity-90 font-bold text-[var(--on-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("إعادة المحاولة")}</button>
+                </div>
+            </section>
+        );
+    }
+    // Collapsed = exactly two rows at every width (4x2 / 6x2 / 8x2);
+    // rows beyond the breakpoint stay mounted but hidden so expanding
+    // is instant and layout never jumps.
+    const visible = safeExpanded ? cats : cats.slice(0, 16);
+    const rowClass = (i) => {
+        if (safeExpanded || i < 8) return "flex";
+        if (i < 12) return "hidden sm:flex";
+        return "hidden lg:flex";
+    };
     return (
-        <section className="max-w-7xl mx-auto px-[14px] sm:px-6">
-            <div className="flex items-center justify-between mb-3">
-                <h2 className="font-arabic font-bold text-[19px] text-[var(--text)]">{safeT("sec_categories")}</h2>
-                <button type="button" data-testid="toggle-categories" onClick={safeToggle} className="min-h-[48px] px-2 text-[13px] text-[var(--primary-text)] font-bold font-arabic flex items-center gap-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
-                    {safeExpanded ? tr("عرض أقل") : tr("عرض الكل")} <ChevronDown className={`w-3.5 h-3.5 transition-transform ${safeExpanded ? "rotate-180" : ""}`} />
-                </button>
+        <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-categories" aria-busy={loading === true || undefined}>
+            <div className="flex items-end justify-between gap-3 mb-3">
+                <div>
+                    <h2 className="font-arabic font-bold text-[19px] leading-tight text-[var(--text)]">{safeT("sec_categories")}</h2>
+                    <p className="font-arabic-body text-[13px] text-[var(--text-muted)]">{tr("تصفح حسب القسم واعثر على ما تريد بسرعة")}</p>
+                </div>
+                {cats.length > 8 && (
+                    <button type="button" data-testid="toggle-categories" onClick={safeToggle} aria-expanded={safeExpanded}
+                        className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 font-arabic text-[13px] font-bold text-[var(--primary-text)] shadow-[0_2px_10px_color-mix(in_srgb,var(--brand-black)_8%,transparent)] transition hover:border-[var(--primary-strong)] hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                        {safeExpanded ? tr("عرض أقل") : tr("عرض المزيد")}
+                        <ChevronDown className={`w-4 h-4 transition-transform motion-reduce:transition-none ${safeExpanded ? "rotate-180" : ""}`} aria-hidden="true" />
+                    </button>
+                )}
             </div>
-            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-3">
-                {visible.map((c, i) => {
-                    return (
-                        <Link key={c.key} to={`/category/${encodeURIComponent(c.key)}`} data-testid={`cat-${c.key}`}
-                            className="group flex min-h-[48px] flex-col items-center gap-1.5 rounded-[22px] p-1 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] animate-fade-up"
-                            style={{ animationDelay: `${Math.min(i, 50) * 20}ms` }}>
-                            <CategoryIcon category={c.key} size={64} />
-                            <span className="font-arabic font-bold text-[13px] text-[var(--text)] text-center line-clamp-1">{safePick(c)}</span>
-                        </Link>
-                    );
-                })}
+            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-x-2 gap-y-3 sm:gap-x-3 sm:gap-y-4" data-testid="home-categories-grid">
+                {visible.map((c, i) => (
+                    <Link key={c.key} to={`/category/${encodeURIComponent(c.key)}`} data-testid={`cat-${c.key}`}
+                        className={`group min-h-[48px] flex-col items-center gap-1.5 rounded-[22px] p-1 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] animate-fade-up ${rowClass(i)}`}
+                        style={{ animationDelay: `${Math.min(i, 50) * 20}ms` }}>
+                        <CategoryIcon category={c.key} size={64} />
+                        <span className="font-arabic font-bold text-[13px] leading-snug text-[var(--text)] text-center line-clamp-2" style={{ minHeight: 34 }}>{safePick(c)}</span>
+                    </Link>
+                ))}
             </div>
         </section>
     );

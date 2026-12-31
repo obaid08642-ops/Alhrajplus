@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeMode } from "../../ThemeContext";
-import { font, PAGE_MARGIN } from "../../theme";
+import { font, PAGE_MARGIN, shadow, state as stateTokens } from "../../theme";
 import { hapticSelection, hapticSuccess } from "../../haptics";
 import { Button, useReducedMotion } from "./primitives";
 import {
@@ -78,7 +78,7 @@ export function BottomSheet({ open, onClose, title, children,
                     onStartShouldSetResponder={() => true}
                     style={{
                         height, maxHeight: vh * 0.96,
-                        backgroundColor: palette.surface,
+                        backgroundColor: palette.surface, ...shadow.cardLarge,
                         borderTopStartRadius: 28, borderTopEndRadius: 28,
                         paddingBottom: insets.bottom,
                     }}>
@@ -125,6 +125,7 @@ export function Dialog({ open, onClose, title, children, actions, testID }) {
                 <View testID={testID} onStartShouldSetResponder={() => true} style={{
                     width: "100%", maxWidth: 420, borderRadius: 20,
                     backgroundColor: palette.surface, padding: 22,
+                    ...shadow.cardLarge,
                 }}>
                     {title ? (
                         <Text style={{
@@ -166,6 +167,7 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
             flexDirection: "row", alignItems: "center", gap: 10,
             backgroundColor: palette.brandBlack, borderRadius: 999,
             paddingHorizontal: 16, paddingVertical: 8, maxWidth: 520,
+            ...shadow.cardLarge,
         }}>
             <Icon name={icon} size={18} color={iconColor} />
             <Text style={{
@@ -175,7 +177,10 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
             {actionLabel ? (
                 <Pressable accessibilityRole="button"
                            onPress={() => { hapticSuccess(); onAction?.(); onDismiss?.(); }}
-                           style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}>
+                           style={({ pressed }) => ({
+                               minHeight: 44, justifyContent: "center", paddingHorizontal: 6,
+                               opacity: pressed ? stateTokens.pressedOpacity : 1,
+                           })}>
                     <Text style={{
                         color: palette.lime, fontFamily: font.bodyBoldFamily,
                         fontWeight: "700", fontSize: 13,
@@ -184,10 +189,11 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
             ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="close"
                        onPress={onDismiss}
-                       style={{
+                       style={({ pressed }) => ({
                            minWidth: 44, minHeight: 44, alignItems: "center",
                            justifyContent: "center",
-                       }}>
+                           opacity: pressed ? stateTokens.pressedOpacity : 1,
+                       })}>
                 <Icon name="close" size={16} color={palette.onMedia} />
             </Pressable>
         </View>
@@ -243,7 +249,7 @@ export function Skeleton({ variant = "text", lines = 3, style }) {
     const opacity = usePulse();
     const block = (s) => (
         <Animated.View style={{
-            backgroundColor: palette.skeleton, borderRadius: 10,
+            backgroundColor: palette.skeleton, borderRadius: 12,
             opacity, ...s,
         }} />
     );

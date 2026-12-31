@@ -32,7 +32,8 @@ import { NavigationContainer, useNavigationContainerRef, getStateFromPath as def
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, Appearance, View, I18nManager, Text, AppState } from "react-native";
+import { ActivityIndicator, Appearance, View, I18nManager, Text, AppState, TouchableOpacity } from "react-native";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import FloatingTabBar from "./src/components/FloatingTabBar";
@@ -114,7 +115,6 @@ const getSupportTicketDetailScreen = () => require("./src/screens/JourneyScreens
 const getBanAppealScreen = () => require("./src/screens/JourneyScreens").BanAppealScreen;
 const getCallHistoryScreen = () => require("./src/screens/JourneyScreens").CallHistoryScreen;
 const getStorefrontSettingsScreen = () => require("./src/screens/JourneyScreens").StorefrontSettingsScreen;
-import { theme, colors } from "./src/theme";
 import { initNotifications, registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
 import { registerVoipPush } from "./src/calls/voipPush";
 import { useI18n } from "./src/I18nContext";
@@ -180,6 +180,7 @@ function PushPrimingBridge() {
 }
 
 function Navigation() {
+    const { palette } = useThemeMode();
     const { user, loading, sessionState, refresh } = useAuth();
     const { t } = useI18n();
     // Container-level ref — works OUTSIDE any navigator (unlike useNavigation).
@@ -343,8 +344,8 @@ function Navigation() {
 
     if (loading) {
         return (
-            <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: theme.colors.bg }}>
-                <ActivityIndicator size="large" color={theme.colors.primary} />
+            <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: palette.bg }}>
+                <ActivityIndicator size="large" color={palette.primary} />
             </View>
         );
     }
@@ -356,13 +357,38 @@ function Navigation() {
             onReady={() => setNotificationNavigationRef(navRef.current)}
         >
             <Stack.Navigator
-                screenOptions={{
-                    headerStyle: { backgroundColor: colors.surface, height: 52 },
-                    headerTitleStyle: { fontWeight: "800", color: colors.text, fontSize: 15 },
-                    headerTintColor: colors.primary,
+                screenOptions={({ navigation }) => ({
+                    headerStyle: { backgroundColor: palette.surface, height: 52 },
+                    headerTitleStyle: { fontWeight: "800", color: palette.text, fontSize: 15 },
+                    headerTintColor: palette.navActive,
                     headerShadowVisible: false,
                     headerTitleAlign: "center",
-                }}
+                    // Deep-link / notification cold start mounts a stack
+                    // screen as the FIRST route: the native header then
+                    // shows no back button and there is no bottom bar,
+                    // trapping the user. Always render our own back:
+                    // pop when possible, otherwise land on Main tabs.
+                    headerLeft: ({ canGoBack }) => {
+                        const BackIcon = I18nManager.isRTL ? ChevronRight : ChevronLeft;
+                        return (
+                            <TouchableOpacity
+                                testID="stack-header-back"
+                                accessibilityRole="button"
+                                accessibilityLabel={t("العودة")}
+                                hitSlop={8}
+                                style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+                                onPress={() => {
+                                    try {
+                                        if (canGoBack) navRef.current?.goBack();
+                                        else navRef.current?.reset({ index: 0, routes: [{ name: "Main" }] });
+                                    } catch (_) {}
+                                }}
+                            >
+                                <BackIcon size={24} color={palette.navActive} />
+                            </TouchableOpacity>
+                        );
+                    },
+                })}
             >
                 {/* Main tabs are accessible to guests too — auth-required actions push Login */}
                 <Stack.Screen name="Main" component={TabsNavigator} options={{ headerShown: false }} />
@@ -431,15 +457,15 @@ function Navigation() {
                 useNavigation (which would crash since it's outside any navigator). */}
             <AIAssistantFab navRef={navRef} />
             {sessionState === "unverified" && (
-                <View testID="session-unverified-banner" style={{ position: "absolute", bottom: 84, left: 16, right: 16, backgroundColor: "#FEF3C7", borderRadius: 14, padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: "#92400E", textAlign: "right" }}>
+                <View testID="session-unverified-banner" style={{ position: "absolute", bottom: 84, left: 16, right: 16, backgroundColor: palette.warningBg, borderRadius: 16, padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: palette.warning, textAlign: "auto" }}>
                         {t("تعذر التحقق من جلستك بسبب الاتصال. حسابك ما زال مسجلًا على هذا الجهاز.")}
                     </Text>
                     <Text
                         testID="session-unverified-retry"
                         accessibilityRole="button"
                         onPress={() => { try { refresh(); } catch (_) {} }}
-                        style={{ fontSize: 13, fontWeight: "900", color: "#92400E" }}
+                        style={{ fontSize: 13, fontWeight: "700", color: palette.warning, paddingVertical: 12, paddingHorizontal: 8 }}
                     >
                         {t("إعادة المحاولة")}
                     </Text>

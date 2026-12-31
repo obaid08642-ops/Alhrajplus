@@ -9,7 +9,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Circle, Rect } from "react-native-svg";
 import { useThemeMode } from "../../ThemeContext";
-import { font, PAGE_MARGIN, TOUCH_MIN } from "../../theme";
+import { font, PAGE_MARGIN, TOUCH_MIN, state as stateTokens, shadow } from "../../theme";
 import { hapticSelection, hapticTap } from "../../haptics";
 import { Icon } from "./Icon";
 
@@ -52,8 +52,15 @@ export function useOptimisticToggle(initial, commit, onError) {
     return [value, toggle, pending];
 }
 
-export function Button({ variant = "primary", loading, disabled, icon,
+const BUTTON_SIZES = {
+    sm: { minHeight: 44, paddingHorizontal: 16, fontSize: 13 },
+    md: { minHeight: 48, paddingHorizontal: 22, fontSize: 15 },
+    lg: { minHeight: 52, paddingHorizontal: 28, fontSize: 15 },
+};
+
+export function Button({ variant = "primary", size = "md", loading, disabled, icon,
                          children, onPress, style, accessibilityLabel, testID }) {
+    const sz = BUTTON_SIZES[size] || BUTTON_SIZES.md;
     const { palette } = useThemeMode();
     const variants = {
         primary: { bg: palette.primary, fg: palette.onPrimary, border: "transparent" },
@@ -71,13 +78,16 @@ export function Button({ variant = "primary", loading, disabled, icon,
                    disabled={isDisabled}
                    onPress={(e) => { hapticTap(); onPress?.(e); }}
                    style={({ pressed }) => ({
-                       minHeight: 48, minWidth: TOUCH_MIN, paddingHorizontal: 22,
+                       minHeight: sz.minHeight, minWidth: TOUCH_MIN,
+                       paddingHorizontal: sz.paddingHorizontal,
                        borderRadius: 999, backgroundColor: v.bg,
                        borderWidth: 2, borderColor: v.border,
                        flexDirection: "row", alignItems: "center",
                        justifyContent: "center", gap: 8,
-                       opacity: isDisabled ? 0.55 : pressed ? 0.88 : 1,
-                       transform: [{ scale: pressed && !isDisabled ? 0.985 : 1 }],
+                       opacity: isDisabled ? stateTokens.disabledOpacity
+                           : pressed ? stateTokens.pressedOpacity : 1,
+                       ...(variant === "ghost" || isDisabled ? null : shadow.card),
+                       transform: [{ scale: pressed && !isDisabled ? stateTokens.pressedScale : 1 }],
                        ...style,
                    })}>
             {loading
@@ -86,7 +96,7 @@ export function Button({ variant = "primary", loading, disabled, icon,
             {typeof children === "string" ? (
                 <Text style={{
                     color: v.fg, fontFamily: font.bodyBoldFamily,
-                    fontWeight: "700", fontSize: 15,
+                    fontWeight: "700", fontSize: sz.fontSize,
                 }}>{children}</Text>
             ) : children}
         </Pressable>
@@ -120,12 +130,13 @@ function FieldShell({ label, error, hint, children }) {
     );
 }
 
-export function Input({ label, error, hint, style, ...rest }) {
+export function Input({ label, error, hint, style, disabled, ...rest }) {
     const { palette } = useThemeMode();
     const [focused, setFocused] = useState(false);
     return (
         <FieldShell label={label} error={error} hint={hint}>
-            <TextInput accessibilityLabel={label}
+            <TextInput accessibilityLabel={label} editable={!disabled}
+                       accessibilityState={{ disabled: !!disabled }}
                        placeholderTextColor={palette.textMuted}
                        onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
                        onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
@@ -137,8 +148,9 @@ export function Input({ label, error, hint, style, ...rest }) {
                            fontFamily: font.bodyFamily, fontSize: 15,
                            borderWidth: 2,
                            borderColor: error ? palette.danger
-                               : focused ? palette.primaryStrong
+                               : focused && !disabled ? palette.primaryStrong
                                : palette.borderStrong,
+                           opacity: disabled ? stateTokens.disabledOpacity : 1,
                            ...style,
                        }} {...rest} />
         </FieldShell>
@@ -148,21 +160,25 @@ export function Input({ label, error, hint, style, ...rest }) {
 /** Select as a pressable field; options open in a BottomSheet
  *  supplied by the caller (onPress) to keep one sheet pattern. */
 export function Select({ label, error, hint, valueLabel, placeholder,
-                         onPress, style, testID }) {
+                         onPress, style, testID, disabled }) {
     const { palette } = useThemeMode();
     return (
         <FieldShell label={label} error={error} hint={hint}>
             <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
+                       disabled={disabled}
+                       accessibilityState={{ disabled: !!disabled }}
                        onPress={() => { hapticTap(); onPress?.(); }}
-                       style={{
+                       style={({ pressed }) => ({
                            minHeight: 52, borderRadius: 999,
                            paddingHorizontal: 18, flexDirection: "row",
                            alignItems: "center", justifyContent: "space-between",
                            backgroundColor: palette.surface,
                            borderWidth: 2,
                            borderColor: error ? palette.danger : palette.borderStrong,
+                           opacity: disabled ? stateTokens.disabledOpacity
+                               : pressed ? stateTokens.pressedOpacity : 1,
                            ...style,
-                       }}>
+                       })}>
                 <Text style={{
                     color: valueLabel ? palette.text : palette.textMuted,
                     fontFamily: font.bodyFamily, fontSize: 15,
@@ -184,27 +200,30 @@ export function NotifyBadge({ count, style }) {
         }}>
             <Text style={{
                 color: palette.onNotify, fontFamily: font.bodyBoldFamily,
-                fontWeight: "700", fontSize: 11,
+                fontWeight: "700", fontSize: 11, fontVariant: ["tabular-nums"],
             }}>{count > 99 ? "99+" : String(count)}</Text>
         </View>
     );
 }
 
-export function Chip({ selected, count, children, onPress, style, testID }) {
+export function Chip({ selected, count, children, onPress, style, testID, disabled }) {
     const { palette } = useThemeMode();
     return (
-        <Pressable testID={testID} accessibilityRole="button"
-                   accessibilityState={{ selected: !!selected }}
+        <Pressable testID={testID} accessibilityRole="button" disabled={disabled}
+                   accessibilityState={{ selected: !!selected, disabled: !!disabled }}
                    onPress={() => { hapticSelection(); onPress?.(); }}
-                   style={{
+                   style={({ pressed }) => ({
                        minHeight: TOUCH_MIN, paddingHorizontal: 16,
                        borderRadius: 999, flexDirection: "row",
                        alignItems: "center", gap: 6,
                        backgroundColor: selected ? palette.primary : palette.surface,
                        borderWidth: 2,
                        borderColor: selected ? "transparent" : palette.border,
+                       opacity: disabled ? stateTokens.disabledOpacity
+                           : pressed ? stateTokens.pressedOpacity : 1,
+                       transform: [{ scale: pressed && !disabled ? stateTokens.pressedScale : 1 }],
                        ...style,
-                   }}>
+                   })}>
             <Text style={{
                 color: selected ? palette.onPrimary : palette.text,
                 fontFamily: font.bodyBoldFamily, fontWeight: "700",
@@ -226,15 +245,19 @@ export function Tabs({ tabs = [], value, onChange, style }) {
                 const active = t.value === value;
                 return (
                     <Pressable key={String(t.value)} accessibilityRole="tab"
-                               accessibilityState={{ selected: active }}
+                               disabled={!!t.disabled}
+                               accessibilityState={{ selected: active, disabled: !!t.disabled }}
                                onPress={() => { hapticSelection(); onChange?.(t.value); }}
-                               style={{
+                               style={({ pressed }) => ({
                                    flex: 1, minHeight: TOUCH_MIN,
                                    borderRadius: 999, flexDirection: "row",
                                    alignItems: "center", justifyContent: "center",
                                    gap: 6,
                                    backgroundColor: active ? palette.surface : "transparent",
-                               }}>
+                                   opacity: t.disabled ? stateTokens.disabledOpacity
+                                       : pressed ? stateTokens.pressedOpacity : 1,
+                                   ...(active ? shadow.soft : null),
+                               })}>
                         {t.icon ? (
                             <Icon name={t.icon} size={18}
                                   color={active ? palette.primaryStrong : palette.textMuted} />
@@ -281,10 +304,11 @@ export function Header({ title = "شاري", actions, onLogoPress, style, testID
         }}>
             <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title}
                        onPress={onLogoPress}
-                       style={{
+                       style={({ pressed }) => ({
                            flexDirection: "row", alignItems: "center", gap: 8,
-                           minHeight: TOUCH_MIN,
-                       }}>
+                           minHeight: TOUCH_MIN, paddingHorizontal: 4,
+                           opacity: pressed ? stateTokens.pressedOpacity : 1,
+                       })}>
                 <ShaaryMark size={36} />
                 <Text style={{
                     color: palette.text, fontFamily: font.headingFamily,

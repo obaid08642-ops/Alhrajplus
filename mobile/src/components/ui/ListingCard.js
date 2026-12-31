@@ -61,7 +61,7 @@ export function ListingCard({
                                backgroundColor: palette.surface,
                                alignItems: "center", justifyContent: "center",
                            }}>
-                    <Icon name="heart" size={21} filled={isFav}
+                    <Icon name="heart" size={20} filled={isFav}
                           color={isFav ? palette.notify : palette.textMuted} />
                 </Pressable>
             </View>
@@ -83,7 +83,7 @@ export function ListingCard({
                 }}>
                     {city ? (
                         <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
-                            <Icon name="pin" size={15} color="muted" />
+                            <Icon name="pin" size={16} color="muted" />
                             <Text style={{
                                 color: palette.textMuted,
                                 fontFamily: font.bodyFamily, fontSize: 13,
@@ -92,7 +92,7 @@ export function ListingCard({
                     ) : null}
                     {timeLabel ? (
                         <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
-                            <Icon name="clock" size={15} color="muted" />
+                            <Icon name="clock" size={16} color="muted" />
                             <Text style={{
                                 color: palette.textMuted,
                                 fontFamily: font.bodyFamily, fontSize: 13,
