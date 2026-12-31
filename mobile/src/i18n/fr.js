@@ -3332,4 +3332,7 @@ module.exports = {
     "المساعدة والقانون": "Aide et mentions légales",
     "أنت مسجّل الدخول: أنشئ تذكرة دعم وتابع الردود عليها من حسابك": "Vous êtes connecté : créez un ticket d'assistance et suivez les réponses depuis votre compte",
     "الدعم البشري": "Assistance humaine",
+    "تعذر فتح المحادثة": "Impossible d'ouvrir la conversation",
+    "تعذر تحميل الأقسام": "Impossible de charger les catégories",
+    "تعذر تحميل الإعلانات": "Impossible de charger les annonces",
 };
