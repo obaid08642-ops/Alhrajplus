@@ -709,7 +709,11 @@ function CategoriesStrip(props) {
             <View style={styles.catsGrid}>
                 {cats.map((c, catIndex) => {
         const catKey = idOf(field(c, "key"));
-        const name = textOf(field(c, "name"), 200) || textOf(field(c, "name_ar"), 200) || textOf(field(c, "name_en"), 200) || catKey;
+        const rawName = textOf(field(c, "name"), 200) || textOf(field(c, "name_ar"), 200) || textOf(field(c, "name_en"), 200) || catKey;
+        // API names arrive country-dialected; the instant fallback
+        // catalog is Gulf-leaning, so Arabic names pass t() for the
+        // selected country's words (EG موبايلات, Gulf جوالات). [i18n-allow: dialect example in comment]
+        const name = /[\u0600-\u06FF]/.test(rawName) ? t(rawName) : rawName;
         return <TouchableOpacity key={catKey || `cat-${catIndex}`} accessibilityRole="button" accessibilityLabel={name} onPress={() => {
           if (!catKey) return;
           const now = Date.now();

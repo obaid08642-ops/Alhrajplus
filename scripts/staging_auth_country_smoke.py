@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
-BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "https://alhrajplus.onrender.com"
+BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "https://api.shaary.net"
 EMAIL = os.environ.get("STAGING_EMAIL", "")
 PASSWORD = os.environ.get("STAGING_PASSWORD", "")
 

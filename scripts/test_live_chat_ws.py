@@ -4,7 +4,7 @@ import sys
 import websockets
 
 async def main():
-    base = (sys.argv[1] if len(sys.argv) > 1 else 'wss://alhrajplus.onrender.com').rstrip('/')
+    base = (sys.argv[1] if len(sys.argv) > 1 else 'wss://api.shaary.net').rstrip('/')
     uri = base + '/api/ws/chat'
     try:
         async with websockets.connect(uri, open_timeout=20, close_timeout=5) as ws:

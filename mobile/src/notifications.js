@@ -157,8 +157,8 @@ export function routeFromUrl(rawUrl) {
     let url = rawUrl.trim().replace(UNSAFE_CHARS, "").replace(/\\/g, "/");
     // Backend normally sends a relative path; tolerate absolute frontend URLs too.
     try {
-        if (/^(?:shaary|harajplus):\/\//i.test(url)) {
-            // Own custom scheme (incl. legacy alias): the first
+        if (/^shaary:\/\//i.test(url)) {
+            // Own custom scheme: the first
             // segment rides in the host slot (shaary://chat/{id}).
             const parsed = new URL(url);
             const host = parsed.hostname.toLowerCase();

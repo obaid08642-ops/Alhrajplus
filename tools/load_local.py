@@ -10,7 +10,7 @@ Caveat: mongomock is single-process in-memory Python — absolute numbers
 are a LOWER bound vs real Mongo + multiple uvicorn workers; relative
 bottlenecks (which endpoint degrades first) are the signal.
 
-Run: ~/workspace/.tools/alhraj-venv/bin/python tools/load_local.py [stages]
+Run: ~/workspace/.tools/shaary-venv/bin/python tools/load_local.py [stages]
   e.g. tools/load_local.py 100,500,1000,5000
 """
 import asyncio
@@ -24,7 +24,7 @@ import uuid
 
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
-os.environ.setdefault("DB_NAME", "haraj_load_local")
+os.environ.setdefault("DB_NAME", "shaary_load_local")
 os.environ.setdefault("ADMIN_EMAIL", "load-admin@example.com")
 os.environ.setdefault("ADMIN_PASSWORD", "LoadAdmin@123")
 os.environ.setdefault("BACKGROUND_WORKER_MODE", "off")

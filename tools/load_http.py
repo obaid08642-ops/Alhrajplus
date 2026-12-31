@@ -3,7 +3,7 @@
 
 Prereqs (local only):
   mongod --dbpath /tmp/mongodata --port 27099 --fork --logpath /tmp/mongod.log
-  cd backend && MONGO_URL=mongodb://127.0.0.1:27099 DB_NAME=haraj_load \
+  cd backend && MONGO_URL=mongodb://127.0.0.1:27099 DB_NAME=shaary_load \
     APP_ENV=test BACKGROUND_WORKER_MODE=off RATE_LIMIT_*=1000000 \
     uvicorn server:app --port 8123 --workers 2
 Run: python tools/load_http.py 100,500,1000,5000 20
@@ -31,7 +31,7 @@ BASE = assert_loopback_http_base(
     os.environ.get("LOAD_BASE", "http://127.0.0.1:8123"))
 MONGO = assert_loopback_mongo_uri(
     os.environ.get("LOAD_MONGO", "mongodb://127.0.0.1:27099"))
-DB = os.environ.get("LOAD_DB", "haraj_load")
+DB = os.environ.get("LOAD_DB", "shaary_load")
 random.seed(42)
 CARS = [("تويوتا", "كامري"), ("هيونداي", "النترا"), ("نيسان", "باترول"),
         ("كيا", "سيراتو"), ("فورد", "توروس"), ("شيفروليه", "تاهو")]

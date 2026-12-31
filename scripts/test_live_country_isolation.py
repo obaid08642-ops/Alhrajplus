@@ -2,7 +2,7 @@ import json
 import sys
 import requests
 
-base = sys.argv[1].rstrip('/') if len(sys.argv) > 1 else 'https://alhrajplus.onrender.com/api'
+base = sys.argv[1].rstrip('/') if len(sys.argv) > 1 else 'https://api.shaary.net/api'
 checks = {
     'listings': ('/listings', {'limit': 100}),
     'search': ('/search', {'q': 'a', 'limit': 100}),

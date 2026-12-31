@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exact AST route-coverage recount: backend routes vs tools/smoke_local.py.
 
-Method (round-8 map, ~/workspace/alhraj-audit/route-coverage-map.md):
+Method (round-8 map, route-coverage map):
 - Routes: AST walk of backend/server.py + backend/locations.py for
   @app/@api/@admin_router/@router decorators. Prefixes: app='', api='/api',
   admin_router='/api/admin', locations router='/api/locations' (verify mount).

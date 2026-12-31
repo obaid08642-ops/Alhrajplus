@@ -1,5 +1,5 @@
 // Mobile notif/call/deep-link defect fixes (2026-12-31):
-// startup listeners+channels, harajplus:// prefix, chat/{id} and
+// startup listeners+channels, shaary:// prefix, chat/{id} and
 // deal-receipt/{id} routes, routeFromUrl scheme/host validation,
 // call hasVideo/convo_id/cancel, global CallKit answer/end.
 import assert from "node:assert/strict";
@@ -21,9 +21,10 @@ const own = ["www.shaary.net", "shaary.net"];
 let r = parseDeepLink("shaary://chat/cv_123", own);
 assert.equal(r.ok, true); assert.equal(r.screen, "Chat");
 assert.equal(r.params.convo, "cv_123");
-r = parseDeepLink("harajplus://chat/cv_9?call_id=call_1&video=1", own);
+r = parseDeepLink("shaary://chat/cv_9?call_id=call_1&video=1", own);
 assert.equal(r.screen, "Chat"); assert.equal(r.params.call_id, "call_1");
 assert.equal(r.params.video, true);
+assert.equal(parseDeepLink("harajplus://chat/cv_9", own).ok, false, "pre-rename scheme retired");
 r = parseDeepLink("shaary://deal-receipt/rc_1?code=ABC123", own);
 assert.equal(r.ok, true); assert.equal(r.screen, "Adjacent");
 assert.equal(r.params.tab, "dealtools");
@@ -40,8 +41,8 @@ assert.ok(notif.includes("attachListenersOnce();\n    return ensureAndroidChanne
 assert.ok(app.includes("if (user) {\n            registerForNotifications();"),
   "token registration still gated on login");
 
-// 3) harajplus:// prefix + deal-receipt/chat navigation targets.
-assert.ok(app.includes('"shaary://", "harajplus://"'), "legacy scheme prefix");
+// 3) shaary:// prefix + deal-receipt/chat navigation targets.
+assert.ok(app.includes('"shaary://"') && !app.includes("harajplus://"), "only shaary scheme prefix");
 assert.ok(notif.includes('safeNavigate(url, "Adjacent", {'), "deal-receipt route");
 assert.ok(read("src/screens/AdjacentScreens.js").includes("dealReceiptId={idOf"),
   "adjacent threads receipt params");
@@ -49,7 +50,7 @@ assert.ok(read("src/components/Novel2Bits.js").includes("deepReceiptCode"),
   "receipt code prefilled, confirm stays manual");
 
 // 4) routeFromUrl accepts own schemes, rejects foreign https hosts.
-assert.ok(notif.includes("(?:shaary|harajplus):\\/\\/"), "own schemes accepted");
+assert.ok(notif.includes("shaary:\\/\\/"), "own scheme accepted");
 assert.ok(notif.includes("OWN_HOSTS.includes(parsed.hostname.toLowerCase())"),
   "https host checked against OWN_HOSTS");
 assert.ok(notif.includes('import { OWN_HOSTS } from "./siteConfig";'));

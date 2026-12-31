@@ -775,7 +775,7 @@ const s = makeStyles(palette);
     const toggle = event.type === "call_mute" || event.type === "call_video_toggle";
     setNativeCallSignals(previous => !toggle && previous.some(item => `${item.type}:${item.call_id}:${JSON.stringify(item.data || {})}` === key) ? previous : [...previous, event].slice(-64));
   }, []);
-  const incomingRingtone = useAudioPlayer(require("../../assets/audio/alhrajplus-call-ringtone.mp3"));
+  const incomingRingtone = useAudioPlayer(require("../../assets/audio/shaary-call-ringtone.mp3"));
   const isSystemCallId = useCallback((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || ""), []);
   // Reply-to state — was missing in last build which caused
   // "Property 'replyTo' doesn't exist" crash at line 805 when the composer

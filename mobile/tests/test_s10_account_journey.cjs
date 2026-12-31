@@ -36,14 +36,14 @@ const gg = loadPure("src/guestGate.js", [
 
 // --- Provider capabilities: unconfigured = no dead button/form ---
 eq(aj.normalizeProviders({}), {
-  google: false, apple: false, x: false, snapchat: false,
+  google: false, apple: false, appleNative: false, x: false, snapchat: false,
   telegram: false, emailOtp: false, password: false,
   passwordLogin: false, passwordRegister: false, passwordReset: false,
 }, "empty providers all closed");
 eq(aj.normalizeProviders({ password_optional: true }).password, false,
   "password_optional never resurrects dead password form");
 eq(aj.normalizeProviders({ password: true, email_otp: true, telegram_otp: true }),
-  { google: false, apple: false, x: false, snapchat: false, telegram: true, emailOtp: true, password: true, passwordLogin: true, passwordRegister: true, passwordReset: false },
+  { google: false, apple: false, appleNative: false, x: false, snapchat: false, telegram: true, emailOtp: true, password: true, passwordLogin: true, passwordRegister: true, passwordReset: false },
   "explicit capabilities open");
 eq(aj.normalizeProviders({ password_auth: true }).passwordLogin, true,
   "password_auth opens login");
@@ -131,8 +131,12 @@ eq(gg.pendingActionRoute(gg.createPendingAction("comment", { listingId: "L1" }),
 
 // --- Screen wiring ---
 const auth = read("src/screens/AuthScreens.js");
-ok(auth.includes('field(data, "password") === true'), "password capability fail-closed");
-ok(auth.includes('field(data, "email_otp") === true'), "email otp capability fail-closed");
+// Capabilities come from the single normalizeProviders mapping
+// (fail-closed, password aliases); hand-rolling dropped
+// passwordLogin/passwordRegister and hid the password form.
+ok(auth.includes("setProviders(normalizeProviders(data))"), "providers via normalizeProviders");
+ok(auth.includes("providers.passwordLogin === true"), "password login capability read");
+ok(auth.includes("providers.passwordRegister === true"), "password register capability read");
 ok(auth.includes("passwordAvailable && !otpMode"), "password form gated");
 ok(auth.includes("emailOtpAvailable && otpMode"), "otp form gated");
 ok(auth.includes("register-country-picker"), "multi-country register picker");
