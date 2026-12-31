@@ -39,7 +39,7 @@ node mobile/scripts/seed-e2e-staging.mjs
 استبدل:
 
 ```yaml
-  EXPO_PUBLIC_BACKEND_URL: ${{ vars.E2E_BACKEND_URL || 'https://alhrajplus.onrender.com' }}
+  EXPO_PUBLIC_BACKEND_URL: ${{ vars.E2E_BACKEND_URL || 'https://api.shaary.net' }}
 ```
 
 بـ:

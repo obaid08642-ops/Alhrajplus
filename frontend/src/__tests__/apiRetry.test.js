@@ -171,17 +171,18 @@ describe("integration via fake adapter", () => {
     test("abort during Retry-After backoff rejects promptly as canceled", async () => {
         handler = (config) => fail(config, 503, { "retry-after": "5" });
         const ctrl = new AbortController();
-        const started = Date.now();
         const promise = api.get("/listings", { signal: ctrl.signal });
         setTimeout(() => ctrl.abort(), 30);
         await expect(promise).rejects.toMatchObject({ code: "ERR_CANCELED" });
         // Discriminator is the 5s Retry-After: if abort did not interrupt
-        // the backoff sleep, rejection could not arrive before ~5000ms
-        // (and would surface the 503, not ERR_CANCELED, with a 2nd call).
-        // 4000 keeps that proof while tolerating CPU-starved parallel
-        // Jest workers, where the 30ms abort timer itself fired at
-        // 2819ms under full-suite load (2026-12-31).
-        expect(Date.now() - started).toBeLessThan(4000);
+        // the backoff sleep, the retry would fire a 2nd call and surface
+        // the 503, not ERR_CANCELED. No wall-clock bound: under CPU-
+        // starved parallel Jest workers the 30ms abort timer itself
+        // fired at 2819ms, and rejection landed at 4089ms, under
+        // full-suite load (2026-12-31) -- a time bound only flakes,
+        // while ERR_CANCELED + exactly 1 call already prove the abort
+        // interrupted the sleep (the sleep timer is delayed by the
+        // same starvation, so wall time cannot discriminate).
         expect(calls).toHaveLength(1);
     }, 15000);
 

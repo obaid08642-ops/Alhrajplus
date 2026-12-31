@@ -1585,11 +1585,13 @@
   {
    "path": "/api/auth/apple/callback",
    "methods": [
-    "GET"
+    "GET",
+    "POST"
    ],
    "item": "U-022",
    "owner": "auth",
    "sources": [
+    "phase1-routes.ts",
     "social-auth.mjs"
    ]
   },
@@ -1607,11 +1609,13 @@
   {
    "path": "/api/auth/apple/start",
    "methods": [
-    "GET"
+    "GET",
+    "POST"
    ],
    "item": "U-022",
    "owner": "auth",
    "sources": [
+    "phase1-routes.ts",
     "social-auth.mjs"
    ]
   },
@@ -1629,22 +1633,26 @@
   {
    "path": "/api/auth/google/callback",
    "methods": [
-    "GET"
+    "GET",
+    "POST"
    ],
    "item": "U-022",
    "owner": "auth",
    "sources": [
+    "phase1-routes.ts",
     "social-auth.mjs"
    ]
   },
   {
    "path": "/api/auth/google/start",
    "methods": [
-    "GET"
+    "GET",
+    "POST"
    ],
    "item": "U-022",
    "owner": "auth",
    "sources": [
+    "phase1-routes.ts",
     "social-auth.mjs"
    ]
   },
@@ -2006,11 +2014,13 @@
   {
    "path": "/api/auth/snapchat/callback",
    "methods": [
-    "GET"
+    "GET",
+    "POST"
    ],
    "item": "U-022",
    "owner": "auth",
    "sources": [
+    "phase1-routes.ts",
     "social-auth.mjs"
    ]
   },
@@ -2028,11 +2038,13 @@
   {
    "path": "/api/auth/snapchat/start",
    "methods": [
-    "GET"
+    "GET",
+    "POST"
    ],
    "item": "U-022",
    "owner": "auth",
    "sources": [
+    "phase1-routes.ts",
     "social-auth.mjs"
    ]
   },
@@ -2072,11 +2084,13 @@
   {
    "path": "/api/auth/x/callback",
    "methods": [
-    "GET"
+    "GET",
+    "POST"
    ],
    "item": "U-022",
    "owner": "auth",
    "sources": [
+    "phase1-routes.ts",
     "social-auth.mjs"
    ]
   },
@@ -2094,11 +2108,13 @@
   {
    "path": "/api/auth/x/start",
    "methods": [
-    "GET"
+    "GET",
+    "POST"
    ],
    "item": "U-022",
    "owner": "auth",
    "sources": [
+    "phase1-routes.ts",
     "social-auth.mjs"
    ]
   },
