@@ -73,11 +73,24 @@ export function sameSiteHosts(a, b) {
   return registrable(a) === registrable(b);
 }
 
-function cookieAttrs({ secure, sameSite, path, maxAge }) {
+function cookieAttrs({ secure, sameSite, path, maxAge, domain }) {
   const parts = [`Path=${path}`, `Max-Age=${maxAge}`, 'HttpOnly',
     `SameSite=${sameSite}`];
+  if (domain) parts.push(`Domain=${domain}`);
   if (secure) parts.push('Secure');
   return parts.join('; ');
+}
+
+/** Session cookies must ride BOTH www.shaary.net (Pages proxy) and
+ *  api.shaary.net (OAuth callback host): host-only cookies planted by
+ *  the social callback never reached the site, so the session died
+ *  on reload and Messages errored/reconnected forever (owner report
+ *  2026-12-31). Scope to the registrable Shaary domain only — never
+ *  widen for any other host. */
+function sessionCookieDomain(requestUrl) {
+  const host = hostOf(requestUrl);
+  return host && (host === 'shaary.net' || host.endsWith('.shaary.net'))
+    ? '.shaary.net' : null;
 }
 
 /** Set-Cookie values for a fresh web session. `origin` is the login
@@ -93,11 +106,13 @@ export function sessionCookies(accessToken, refreshToken, requestUrl, origin) {
   if (typeof accessToken === 'string' && TOKEN_RE.test(accessToken)) {
     out.push(`${ACCESS_COOKIE}=${accessToken}; ` + cookieAttrs({
       secure, sameSite, path: '/api', maxAge: ACCESS_COOKIE_MAX_AGE,
+      domain: sessionCookieDomain(requestUrl),
     }));
   }
   if (typeof refreshToken === 'string' && TOKEN_RE.test(refreshToken)) {
     out.push(`${REFRESH_COOKIE}=${refreshToken}; ` + cookieAttrs({
       secure, sameSite, path: '/api/auth', maxAge: REFRESH_COOKIE_MAX_AGE,
+      domain: sessionCookieDomain(requestUrl),
     }));
   }
   return out;
@@ -108,10 +123,20 @@ export function clearSessionCookies(requestUrl, origin) {
   try { secure = new URL(requestUrl).protocol === 'https:'; } catch { /* keep false */ }
   const crossSite = !!origin && !sameSiteHosts(hostOf(origin), hostOf(requestUrl));
   const sameSite = crossSite && secure ? 'None' : 'Lax';
-  return [
-    `${ACCESS_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api', maxAge: 0 }),
-    `${REFRESH_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api/auth', maxAge: 0 }),
+  const domain = sessionCookieDomain(requestUrl);
+  const cleared = [
+    `${ACCESS_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api', maxAge: 0, domain }),
+    `${REFRESH_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api/auth', maxAge: 0, domain }),
   ];
+  // Also clear legacy host-only cookies planted before the domain
+  // widening, or a stale one shadows the shared cookie.
+  if (domain) {
+    cleared.push(
+      `${ACCESS_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api', maxAge: 0 }),
+      `${REFRESH_COOKIE}=; ` + cookieAttrs({ secure, sameSite, path: '/api/auth', maxAge: 0 }),
+    );
+  }
+  return cleared;
 }
 
 /** May this request authenticate from the access cookie? `originAllowed`
