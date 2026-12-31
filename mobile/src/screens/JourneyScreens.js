@@ -975,7 +975,7 @@ export function StorefrontSettingsScreen(props) {
                     style={[s.revokeBtn, { borderWidth: 1, borderRadius: 999,
                       borderColor: field(palette, "border"),
                       backgroundColor: closed ? palette.dangerBg : field(palette, "surface") }]}>
-                    <Text style={{ fontWeight: "800", fontSize: 12,
+                    <Text style={{ fontWeight: "700", fontSize: 12,
                       color: closed ? palette.danger : field(palette, "textMuted") }}>{t("مغلق")}</Text>
                   </TouchableOpacity>
                   {["open", "close"].map((f) => (
@@ -995,7 +995,7 @@ export function StorefrontSettingsScreen(props) {
                     testID={`storefront-day-${key}-copy`}
                     accessibilityRole="button" accessibilityLabel={t("نسخ إلى كل الأيام")}
                     style={s.revokeBtn}>
-                    <Text style={{ fontWeight: "800", fontSize: 12, color: field(safeColors, "primary") }}>{t("نسخ إلى كل الأيام")}</Text>
+                    <Text style={{ fontWeight: "700", fontSize: 12, color: field(safeColors, "primary") }}>{t("نسخ إلى كل الأيام")}</Text>
                   </TouchableOpacity>
                 </View>
               );
@@ -1176,26 +1176,26 @@ const makeStyles_s = (palette) => StyleSheet.create({
     borderRadius: 16, padding: 14, marginBottom: 10, ...plainCopyOf(field(safeShadow, "card")),
   },
   columnCard: { flexDirection: "column", alignItems: "stretch" },
-  cardTitle: { fontSize: 15, fontWeight: "800" },
+  cardTitle: { fontSize: 15, fontWeight: "700" },
   cardSub: { fontSize: 12, marginTop: 3, lineHeight: 17 },
   iconBtn: { padding: 8 },
   stateCard: { borderWidth: 1, borderRadius: 16, padding: 22, alignItems: "center", gap: 12 },
   stateText: { fontSize: 13, textAlign: "center", lineHeight: 20 },
   retryBtn: { backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
-  retryText: { color: palette.onMedia, fontWeight: "800", fontSize: 12 },
+  retryText: { color: palette.onMedia, fontWeight: "700", fontSize: 12 },
   primaryBtn: {
     backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18,
     paddingVertical: 10, alignItems: "center", justifyContent: "center",
   },
-  primaryBtnText: { color: palette.onMedia, fontWeight: "900", fontSize: 13 },
+  primaryBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 13 },
   dangerBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
     backgroundColor: palette.danger, borderRadius: 16, paddingVertical: 14, marginTop: 6,
   },
-  dangerBtnText: { color: palette.onMedia, fontWeight: "900", fontSize: 14 },
+  dangerBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
   disabled: { opacity: 0.55 },
   revokeBtn: { paddingHorizontal: 10, paddingVertical: 8 },
-  revokeText: { color: palette.danger, fontWeight: "800", fontSize: 12 },
+  revokeText: { color: palette.danger, fontWeight: "700", fontSize: 12 },
   bubble: { maxWidth: "85%", borderWidth: 1, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 10, marginBottom: 10 },
   bubbleMine: { alignSelf: "flex-end" },
   bubbleOther: { alignSelf: "flex-start" },
@@ -1211,10 +1211,10 @@ const makeStyles_s = (palette) => StyleSheet.create({
   },
   rank: { fontSize: 18, fontWeight: "900", width: 30, textAlign: "center" },
   callIcon: { width: 38, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center" },
-  label: { fontSize: 13, fontWeight: "800", marginTop: 12, marginBottom: 6 },
+  label: { fontSize: 13, fontWeight: "700", marginTop: 12, marginBottom: 6 },
   field: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 12, fontSize: 14 },
   multiline: { minHeight: 92, textAlignVertical: "top" },
   saveBtn: { marginTop: 20, paddingVertical: 14, borderRadius: 16 },
   linkBtn: { alignItems: "center", paddingVertical: 14 },
-  linkText: { fontWeight: "800", fontSize: 13 },
+  linkText: { fontWeight: "700", fontSize: 13 },
 });

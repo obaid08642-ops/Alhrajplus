@@ -46,7 +46,6 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import NativeVoiceCall from "../components/NativeVoiceCall";
 import { callStartErrorText } from "../calls/callStartError";
-import { useCountry } from "../CountryContext";
 import { createScreenQueue, queueStorageKey } from "../chatQueueWiring";
 import { guestGate, createPendingAction } from "../guestGate";
 import { resizeImageAsset } from "../mediaResize";
@@ -55,7 +54,7 @@ import { Skeleton, ErrorState, useReducedMotion } from "../components/ui";
 import { hapticSelection, hapticError } from "../haptics";
 import { fetchConnectivity } from "../connectivity";
 import { enqueueSyncTask } from "../syncWiring";
-import { putMediaBlobFromUri } from "../mediaBlobStore";
+import { putMediaBlobFromUri, deleteMediaBlob } from "../mediaBlobStore";
 import { makeIdempotencyKey } from "../syncEngine";
 import { pickerOptions, validateAsset } from "../mediaCompression";
 import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
@@ -604,7 +603,7 @@ const s = makeStyles(palette);
                     <TextInput value={search} onChangeText={(v) => setSearch(textOf(v, 2000))} placeholder={t("ابحث عن محادثة...")} placeholderTextColor={palette.textMuted} style={s.searchInput} maxLength={2000} />
                 </View>
             </View>
-            {globalSearch && search.trim().length >= 2 ? <FlatList data={globalSearch.results} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-global-search-results" contentContainerStyle={{ paddingBottom: 130 }} ListHeaderComponent={<Text style={{ padding: 14, fontWeight: "800", color: palette.textMuted, fontSize: 12 }}>{t("نتائج البحث")}</Text>} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا نتائج")}</Text>} ListFooterComponent={globalSearch.nextCursor ? <TouchableOpacity testID="chat-global-search-more" onPress={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)} style={{ padding: 14, minHeight: 44, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: palette.primary, fontWeight: "800" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({ item: m }) => { const c = convos.find(x => x.id === (m.conversation_id || m.convo_id)); const otherId = c ? c.other_id : idOf(m.other_id); const otherName = c ? c.other_name : textOf(m.other_name, 120); return <TouchableOpacity disabled={!otherId} testID={`global-search-msg-${m.id}`} onPress={() => otherId && openThread({ id: otherId, name: otherName, avatar: c ? c.other_avatar : null, verified: c ? c.other_verified : false }, c ? c.id : (m.conversation_id || m.convo_id))} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: otherId ? 1 : 0.6 }} accessibilityRole="button"><Search size={16} color={palette.textMuted} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 11 }}>{otherName || ""}</Text></View></TouchableOpacity>; }} /> : starred !== null ? <FlatList data={starred} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified }, c.id)} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: c ? 1 : 0.6 }} accessibilityRole="button"><Star size={16} color={palette.warning} fill={palette.warning} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos && convos.length === 0 ? <View testID="chat-list-skeleton" style={{ padding: 14 }}><Skeleton variant="list" lines={6} /></View>
+            {globalSearch && search.trim().length >= 2 ? <FlatList data={globalSearch.results} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-global-search-results" contentContainerStyle={{ paddingBottom: 130 }} ListHeaderComponent={<Text style={{ padding: 14, fontWeight: "700", color: palette.textMuted, fontSize: 12 }}>{t("نتائج البحث")}</Text>} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا نتائج")}</Text>} ListFooterComponent={globalSearch.nextCursor ? <TouchableOpacity testID="chat-global-search-more" onPress={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)} style={{ padding: 14, minHeight: 44, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: palette.primary, fontWeight: "700" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({ item: m }) => { const c = convos.find(x => x.id === (m.conversation_id || m.convo_id)); const otherId = c ? c.other_id : idOf(m.other_id); const otherName = c ? c.other_name : textOf(m.other_name, 120); return <TouchableOpacity disabled={!otherId} testID={`global-search-msg-${m.id}`} onPress={() => otherId && openThread({ id: otherId, name: otherName, avatar: c ? c.other_avatar : null, verified: c ? c.other_verified : false }, c ? c.id : (m.conversation_id || m.convo_id))} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: otherId ? 1 : 0.6 }} accessibilityRole="button"><Search size={16} color={palette.textMuted} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 11 }}>{otherName || ""}</Text></View></TouchableOpacity>; }} /> : starred !== null ? <FlatList data={starred} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified }, c.id)} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: c ? 1 : 0.6 }} accessibilityRole="button"><Star size={16} color={palette.warning} fill={palette.warning} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos && convos.length === 0 ? <View testID="chat-list-skeleton" style={{ padding: 14 }}><Skeleton variant="list" lines={6} /></View>
             : convosError && convos.length === 0 ? <View testID="chat-list-error" style={{ padding: 14 }}>
                 <ErrorState title={t("تعذر تحميل المحادثات")} retryLabel={t("إعادة المحاولة")}
                     onRetry={() => { setLoadingConvos(true); loadConvos(); }} />
@@ -759,7 +758,6 @@ const s = makeStyles(palette);
   const [uploading, setUploading] = useState(false);
   const [voiceCallVisible, setVoiceCallVisible] = useState(false);
   const [callVideo, setCallVideo] = useState(false);
-  const country = textOf(recOf(useCountry()).country, 8); // country code whitelist shape
   const [incomingCall, setIncomingCall] = useState(null);
   const [incomingCallAccepted, setIncomingCallAccepted] = useState(false);
   const [outgoingCall, setOutgoingCall] = useState(null);
@@ -831,14 +829,14 @@ const s = makeStyles(palette);
   // draining them under whoever is signed in is a cross-account
   // leak. When country/user is unknown this is null and the
   // fallback fails closed instead of writing an unscoped queue.
-  const stampedKey = queueStorageKey(country || user?.country_code, convoId, user?.id);
+  const stampedKey = queueStorageKey(user?.country_code, convoId, user?.id); // account country, not browsing
   const outboxKey = stampedKey ? `${stampedKey}_fallback` : null;
 
   // Offline queue wiring (chatQueueWiring): country+user+convo scoped
   // AsyncStorage outbox, same client_message_id on retry.
   const screenQueue = useMemo(() => createScreenQueue({
     storage: AsyncStorage,
-    countryCode: country || user?.country_code,
+    countryCode: user?.country_code,
     convoId,
     userId: user?.id,
     isOnline: async () => (await fetchConnectivity()).online !== false,
@@ -852,7 +850,7 @@ const s = makeStyles(palette);
         ? { ...sent, pending: false, queued: false, failed: false } : m));
       return true;
     },
-  }), [country, user?.country_code, user?.id, convoId]);
+  }), [user?.country_code, user?.id, convoId]);
 
   // Returns true only when the item actually landed in a durable
   // queue — the caller must not show queued:true on a refused or
@@ -877,6 +875,85 @@ const s = makeStyles(palette);
       return true;
     } catch (_) { return false; }
   }, [outboxKey, screenQueue]);
+
+  // Chat-media offline producer: the sync engine's chat_media
+  // executor existed with no producer, so a failed image/video/
+  // document/voice/location send was simply lost. On a transient
+  // failure (offline, 5xx, 408, 429) the media is stored durably
+  // (blob cap in mediaBlobStore) and queued under the SAME
+  // client_message_id as the live attempt, so a lost-ack retry can
+  // never duplicate. Permanent rejections (blocked/invalid) are
+  // never queued. Over-cap media refuses visibly instead of
+  // queueing a URI the OS may reclaim.
+  const queueChatMedia = useCallback(async (job) => {
+    let blobRef = null;
+    if (!job.mediaId && job.uri) {
+      blobRef = makeIdempotencyKey("blob");
+      const stored = await putMediaBlobFromUri(blobRef, job.uri, { type: job.mimeType || "" })
+        .catch(() => ({ ok: false, reason: "storage" }));
+      if (!stored.ok) return { queued: false, reason: stored.reason || "storage" };
+    }
+    if (!job.mediaId && !blobRef && !job.location) return { queued: false, reason: "invalid" };
+    const r = await enqueueSyncTask({
+      kind: "chat_media",
+      lane: `chat:${convoId || other.id}`,
+      idempotency_key: job.clientMessageId,
+      blob_ref: blobRef,
+      payload: {
+        receiver_id: other.id,
+        listing_id: listing?.id || null,
+        kind: job.kind,
+        text: job.text || "",
+        mime_type: job.mimeType || null,
+        duration_ms: job.durationMs || null,
+        voice_duration_ms: job.kind === "audio" ? (job.durationMs || null) : null,
+        location: job.location || null,
+        media_id: job.mediaId || null,
+        width: job.width || null,
+        height: job.height || null,
+      },
+    }).catch(() => null);
+    if (!r || !r.ok) {
+      if (blobRef) deleteMediaBlob(blobRef).catch(() => {});
+      return { queued: false, reason: (r && r.reason) || "no_session" };
+    }
+    // Queued bubble so the sender sees the media is saved, not lost.
+    setMessages(m => [...m, {
+      id: job.clientMessageId,
+      client_message_id: job.clientMessageId,
+      sender_id: user.id,
+      receiver_id: other.id,
+      kind: job.kind,
+      text: job.text || "",
+      image: job.kind === "image" ? job.uri : null,
+      voice: job.kind === "audio" ? job.uri : null,
+      video: job.kind === "video" ? job.uri : null,
+      document: job.kind === "document" ? job.uri : null,
+      location: job.location || null,
+      voice_duration_ms: job.kind === "audio" ? (job.durationMs || null) : null,
+      created_at: new Date().toISOString(),
+      reactions: {},
+      pending: true,
+      queued: true,
+    }]);
+    return { queued: r.ok === true };
+  }, [convoId, other.id, listing?.id, user.id]);
+  const mediaSendFailed = useCallback(async (error, job, errorLabel) => {
+    const status = error?.response?.status ?? error?.status;
+    const transient = !status || status >= 500 || status === 408 || status === 429;
+    if (transient) {
+      const r = await queueChatMedia(job);
+      if (r.queued) {
+        showFeedback(t("حُفظ على الجهاز وسيُرسل عند عودة الاتصال"));
+        return;
+      }
+      if (r.reason === "too_large") {
+        showFeedback(t("خطأ"), t("الوسائط أكبر من أن تُحفظ للإرسال لاحقًا — حاول مجددًا عند عودة الاتصال"));
+        return;
+      }
+    }
+    showFeedback(t("خطأ"), errorLabel);
+  }, [queueChatMedia, t]);
 
   const flushOutbox = useCallback(async () => {
     // Country+user-scoped queue first, then this account's stamped
@@ -1484,6 +1561,8 @@ const s = makeStyles(palette);
   // The server re-validates at upload intent, fail-closed.
   const sendChatMedia = async (kind, asset, mimeType, durationMs) => {
     setUploading(true);
+    const clientMessageId = makeIdempotencyKey("chat-media");
+    let mediaId = null;
     try {
       const out = await uploadSignedUri({
         api, uri: asset.uri, kind, scope: "chat", mimeType,
@@ -1491,16 +1570,22 @@ const s = makeStyles(palette);
         width: asset.width || null, height: asset.height || null,
       });
       if (!out.url || !out.media?.id) throw new Error("upload_failed");
+      mediaId = out.media.id;
       const { data } = await api.post("/chat/send", {
         receiver_id: other.id,
         listing_id: listing?.id || null,
-        client_message_id: `${user.id}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+        client_message_id: clientMessageId,
         kind,
-        media_id: out.media.id,
+        media_id: mediaId,
         text: "",
       });
       const sent = sentMsgOf(data);
       if (sent) setMessages(m => [...m, sent]);
+    } catch (e) {
+      await mediaSendFailed(e, {
+        clientMessageId, kind, uri: asset.uri, mimeType, durationMs,
+        mediaId, width: asset.width || null, height: asset.height || null,
+      }, t("فشل الرفع"));
     } finally {
       setUploading(false);
     }
@@ -1568,29 +1653,41 @@ const s = makeStyles(palette);
       const uploadUri = resized.main.uri;
       const isWebp = true;
       setUploading(true);
-      const out = await uploadSignedUri({
-        api, uri: uploadUri, kind: "image", scope: "chat",
-        mimeType: isWebp ? "image/webp" : "image/jpeg",
-        thumbUri: resized.ok && resized.thumb?.uri ? resized.thumb.uri : null,
-        thumbMimeType: "image/webp",
-        width: resized.ok && resized.main?.width ? resized.main.width : asset.width,
-        height: resized.ok && resized.main?.height ? resized.main.height : asset.height,
-        thumbWidth: resized.ok && resized.thumb?.width ? resized.thumb.width : null,
-        thumbHeight: resized.ok && resized.thumb?.height ? resized.thumb.height : null,
-      });
-      if (out.url && out.media?.id) {
+      const clientMessageId = makeIdempotencyKey("chat-media");
+      let mediaId = null;
+      try {
+        const out = await uploadSignedUri({
+          api, uri: uploadUri, kind: "image", scope: "chat",
+          mimeType: isWebp ? "image/webp" : "image/jpeg",
+          thumbUri: resized.ok && resized.thumb?.uri ? resized.thumb.uri : null,
+          thumbMimeType: "image/webp",
+          width: resized.ok && resized.main?.width ? resized.main.width : asset.width,
+          height: resized.ok && resized.main?.height ? resized.main.height : asset.height,
+          thumbWidth: resized.ok && resized.thumb?.width ? resized.thumb.width : null,
+          thumbHeight: resized.ok && resized.thumb?.height ? resized.thumb.height : null,
+        });
+        if (!out.url || !out.media?.id) throw new Error("upload_failed");
+        mediaId = out.media.id;
         const {
           data
         } = await api.post("/chat/send", {
           receiver_id: other.id,
           listing_id: listing?.id || null,
-          client_message_id: `${user.id}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+          client_message_id: clientMessageId,
           kind: "image",
-          media_id: out.media.id,
+          media_id: mediaId,
           text: imageCaption.trim() || ""
         });
         const sent = sentMsgOf(data);
         if (sent) setMessages(m => [...m, sent]);
+      } catch (e) {
+        // Queue the EXIF-stripped resized file, never the original.
+        await mediaSendFailed(e, {
+          clientMessageId, kind: "image", uri: uploadUri,
+          mimeType: "image/webp", text: imageCaption.trim() || "", mediaId,
+          width: resized.main?.width || asset.width || null,
+          height: resized.main?.height || asset.height || null,
+        }, t("تعذر إرسال الصورة"));
       }
     } catch (_) {
       showFeedback(t("خطأ"), t("تعذر إرسال الصورة"));
@@ -1642,18 +1739,27 @@ const s = makeStyles(palette);
           ts: new Date().toISOString(),
         }]);
       } else {
-        const {
-          data
-        } = await api.post("/chat/send", {
-          receiver_id: other.id,
-          listing_id: listing?.id || null,
-          client_message_id: `${user.id}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
-          kind: "location",
-          location: coords,
-          text: ""
-        });
-        const sent = sentMsgOf(data);
-        if (sent) setMessages(m => [...m, sent]);
+        // Static pin queues offline like other chat media; a live
+        // share never does (a stale live share would lie about time).
+        const clientMessageId = makeIdempotencyKey("chat-media");
+        try {
+          const {
+            data
+          } = await api.post("/chat/send", {
+            receiver_id: other.id,
+            listing_id: listing?.id || null,
+            client_message_id: clientMessageId,
+            kind: "location",
+            location: coords,
+            text: ""
+          });
+          const sent = sentMsgOf(data);
+          if (sent) setMessages(m => [...m, sent]);
+        } catch (e) {
+          await mediaSendFailed(e, {
+            clientMessageId, kind: "location", location: coords,
+          }, t("تعذر إرسال الموقع"));
+        }
       }
     } catch (_) {
       showFeedback(t("خطأ"), t("تعذر إرسال الموقع"));
@@ -1690,24 +1796,33 @@ const s = makeStyles(palette);
         } catch (_) {}
         if (!uri) return;
         setUploading(true);
-        const out = await uploadSignedUri({
-          api, uri, kind: "audio", scope: "chat",
-          mimeType: "audio/mp4", durationMs: duration_ms || null,
-        });
-        if (out.url && out.media?.id) {
+        const clientMessageId = makeIdempotencyKey("chat-media");
+        let mediaId = null;
+        try {
+          const out = await uploadSignedUri({
+            api, uri, kind: "audio", scope: "chat",
+            mimeType: "audio/mp4", durationMs: duration_ms || null,
+          });
+          if (!out.url || !out.media?.id) throw new Error("upload_failed");
+          mediaId = out.media.id;
           const {
             data
           } = await api.post("/chat/send", {
             receiver_id: other.id,
             listing_id: listing?.id || null,
-            client_message_id: `${user.id}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+            client_message_id: clientMessageId,
             kind: "audio",
-            media_id: out.media.id,
+            media_id: mediaId,
             voice_duration_ms: duration_ms,
             text: ""
           });
           const sent = sentMsgOf(data);
           if (sent) setMessages(m => [...m, sent]);
+        } catch (e) {
+          await mediaSendFailed(e, {
+            clientMessageId, kind: "audio", uri, mimeType: "audio/mp4",
+            durationMs: duration_ms, mediaId,
+          }, t("تعذر التسجيل"));
         }
         setUploading(false);
       } else {
@@ -1813,10 +1928,10 @@ const s = makeStyles(palette);
               const cycle = { everyone: "partners", partners: "nobody", nobody: "everyone" };
               const lastSeenLabel = priv.last_seen === "everyone" ? t("الجميع") : priv.last_seen === "nobody" ? t("لا أحد") : t("جهات محادثاتي فقط");
               showFeedback(t("خصوصية المحادثة"), "", [
-                { text: `${t("آخر ظهور")}: ${lastSeenLabel}`, onPress: () => api.put("/chat/privacy", { last_seen: cycle[priv.last_seen] || "partners" }).catch(() => {}) },
-                { text: `${t("إظهار حالة الاتصال")}: ${priv.online ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { online: !priv.online }).catch(() => {}) },
-                { text: `${t("مؤشرات القراءة")}: ${priv.read_receipts ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { read_receipts: !priv.read_receipts }).catch(() => {}) },
-                { text: `${t("مؤشر الكتابة")}: ${priv.typing ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { typing: !priv.typing }).catch(() => {}) },
+                { text: `${t("آخر ظهور")}: ${lastSeenLabel}`, onPress: () => api.put("/chat/privacy", { last_seen: cycle[priv.last_seen] || "partners" }).catch(() => showFeedback(t("خطأ"), t("تعذر حفظ الخصوصية"))) },
+                { text: `${t("إظهار حالة الاتصال")}: ${priv.online ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { online: !priv.online }).catch(() => showFeedback(t("خطأ"), t("تعذر حفظ الخصوصية"))) },
+                { text: `${t("مؤشرات القراءة")}: ${priv.read_receipts ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { read_receipts: !priv.read_receipts }).catch(() => showFeedback(t("خطأ"), t("تعذر حفظ الخصوصية"))) },
+                { text: `${t("مؤشر الكتابة")}: ${priv.typing ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { typing: !priv.typing }).catch(() => showFeedback(t("خطأ"), t("تعذر حفظ الخصوصية"))) },
                 { text: t("إلغاء"), style: "cancel" },
               ]);
             } catch (_) { showFeedback(t("خطأ"), t("تعذر حفظ الخصوصية")); }
@@ -1870,7 +1985,7 @@ const s = makeStyles(palette);
                 <TouchableOpacity testID="chat-propose-viewing-btn"
                     onPress={() => setShowViewing(true)}
                     style={{ alignSelf: "flex-start", marginHorizontal: 12, marginTop: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: palette.primaryTintBg }} accessibilityRole="button">
-                    <Text style={{ fontSize: 12, fontWeight: "800", color: palette.primary }}>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: palette.primary }}>
                         {t("اقترح موعد معاينة")}
                     </Text>
                 </TouchableOpacity>
@@ -1957,7 +2072,7 @@ const s = makeStyles(palette);
 
             {pinnedMsgs.length > 0 ? (
               <View testID="chat-pinned-messages" style={{ margin: 12, marginBottom: 0, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surfaceElevated }}>
-                <Text style={{ fontWeight: "900", color: palette.primaryText, fontSize: 12 }}>{t("رسائل مثبتة")} ({pinnedMsgs.length})</Text>
+                <Text style={{ fontWeight: "700", color: palette.primaryText, fontSize: 12 }}>{t("رسائل مثبتة")} ({pinnedMsgs.length})</Text>
                 {pinnedMsgs.map(pm => (
                   <TouchableOpacity key={pm.id} testID={`pinned-jump-${pm.id}`} style={{ minHeight: 44, justifyContent: "center" }}
                     onPress={() => { const idx = messages.findIndex(m => m.id === pm.id); if (idx >= 0) listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 }); }} accessibilityRole="button">
@@ -2046,7 +2161,7 @@ const s = makeStyles(palette);
             {blocked && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: palette.surfaceElevated }} testID="chat-blocked-banner">
                 <Text style={{ flex: 1, color: palette.danger, fontSize: 12.5, fontWeight: "700" }}>{t("هذا المستخدم محظور")}</Text>
                 <TouchableOpacity onPress={toggleBlock} testID="chat-unblock-btn" accessibilityRole="button">
-                    <Text style={{ color: palette.danger, fontWeight: "900", fontSize: 12.5 }}>{t("إلغاء حظر المستخدم")}</Text>
+                    <Text style={{ color: palette.danger, fontWeight: "700", fontSize: 12.5 }}>{t("إلغاء حظر المستخدم")}</Text>
                 </TouchableOpacity>
             </View>}
 
@@ -2462,7 +2577,7 @@ function MessageBubble({
                               showFeedback(t("خطأ"), t("تعذر إيقاف مشاركة الموقع"));
                             } finally { setShareBusy(false); }
                           }} style={{ paddingVertical: 6 }} testID={`live-location-stop-${liveShareId}`} accessibilityRole="button">
-                            <Text style={{ color: palette.danger, fontWeight: "900", fontSize: 12 }}>{shareBusy ? t("جاري الحفظ...") : t("إيقاف مشاركة الموقع")}</Text>
+                            <Text style={{ color: palette.danger, fontWeight: "700", fontSize: 12 }}>{shareBusy ? t("جاري الحفظ...") : t("إيقاف مشاركة الموقع")}</Text>
                           </TouchableOpacity>}
                         </View>;
                       })() : showText ? <Text style={[s.bubbleText, isMine && {
@@ -2479,7 +2594,7 @@ function MessageBubble({
           color: palette.onBubbleOwn
         }]}>{fmtTime(m.ts || m.created_at)}</Text>
                     {isMine && (
-                      m.failed ? <Text style={{ color: palette.danger, fontSize: 12, fontWeight: "900" }}>!</Text>
+                      m.failed ? <Text style={{ color: palette.danger, fontSize: 12, fontWeight: "700" }}>!</Text>
                       : m.pending ? <Check size={13} color={palette.onBubbleOwn} />
                       : m.read ? <CheckCheck size={14} color={palette.onBubbleOwn} strokeWidth={3} />
                       : m.delivered ? <CheckCheck size={14} color={palette.onBubbleOwn} strokeWidth={3} />

@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { showFeedback } from "../feedbackStore";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Modal } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Pressable, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Modal } from "react-native";
 import { ChevronLeft, Globe, Fingerprint } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
-import { colors, radius, shadow } from "../theme";
+import { colors, radius, shadow, state as stateTokens } from "../theme";
 import { useThemeMode } from "../ThemeContext";
 import api, { formatApiError } from "../api";
 import { signInWithGoogle, signInWithApple, signInWithX, signInWithSnapchat, signInWithTelegram } from "../socialAuth";
@@ -708,6 +708,7 @@ export function RegisterScreen(props) {
   const [otpCode, setOtpCode] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [optionalOpen, setOptionalOpen] = useState(false);
+  const [countryOpen, setCountryOpen] = useState(false);
   useEffect(() => {
     if (otpCooldown <= 0) return undefined;
     const timer = setTimeout(() => setOtpCooldown((v) => Math.max(0, v - 1)), 1000);
@@ -881,6 +882,20 @@ export function RegisterScreen(props) {
       if (aliveRef.current) setBusy(false);
     }
   };
+  // A complete 6-digit register code submits itself, exactly like
+  // login OTP; the ref makes each distinct code fire at most once
+  // (a wrong code stays editable, resend clears it).
+  const registerOtpAutoRef = useRef("");
+  useEffect(() => {
+    if (!otpSent || busy || passwordAvailable || !emailOtpAvailable) return;
+    if (!/^\d{6}$/.test(textOf(otpCode, 12))) {
+      registerOtpAutoRef.current = ""; return;
+    }
+    if (registerOtpAutoRef.current === otpCode) return;
+    registerOtpAutoRef.current = otpCode;
+    submit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otpCode, otpSent, passwordAvailable, emailOtpAvailable]);
   const resendRegisterOtp = async () => {
     if (busyRef.current || otpCooldown > 0) return;
     busyRef.current = true;
@@ -911,13 +926,22 @@ export function RegisterScreen(props) {
                     <TextInput placeholder={t("الاسم الكامل")} placeholderTextColor={palette.textMuted} value={form.name} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), name: textOf(v, 100) }))} autoComplete="name" textContentType="name" accessibilityLabel={t("الاسم الكامل")} style={styles.input} />
                     <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={form.email} maxLength={254} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), email: textOf(v, 254) }))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} />
                     <Text style={styles.enableBioText}>{t("دولة الحساب")}</Text>
+                    {!countryOpen ? (
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }} testID="register-country-summary">
+                            <Text style={styles.langRowText}>{t(COUNTRY_NAMES_AR[form.country_code] || form.country_code)}</Text>
+                            <Pressable accessibilityRole="button" accessibilityLabel={t("تغيير")} accessibilityState={{ expanded: false }} onPress={() => setCountryOpen(true)} testID="register-country-change" style={({ pressed }) => [{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                                <Text style={[styles.linkText, { color: palette.primaryText }]}>{t("تغيير")}</Text>
+                            </Pressable>
+                        </View>
+                    ) : (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 }} testID="register-country-picker">
                         {SUPPORTED_COUNTRIES.map((code) => (
-                            <TouchableOpacity key={code} accessibilityRole="button" accessibilityLabel={t(COUNTRY_NAMES_AR[code])} accessibilityState={{ selected: form.country_code === code }} onPress={() => setForm((prev) => ({ ...plainCopyOf(prev), country_code: code, countryTouched: "1", phone: "" }))} style={[styles.langRow, form.country_code === code && styles.langRowActive, { borderWidth: 1, borderColor: palette.border }]} testID={`register-country-${code}`}>
-                                <Text style={[styles.langRowText, form.country_code === code && { color: palette.primaryText, fontWeight: "900" }]}>{t(COUNTRY_NAMES_AR[code])}</Text>
-                            </TouchableOpacity>
+                            <Pressable key={code} accessibilityRole="button" accessibilityLabel={t(COUNTRY_NAMES_AR[code])} accessibilityState={{ selected: form.country_code === code }} onPress={() => { setForm((prev) => ({ ...plainCopyOf(prev), country_code: code, countryTouched: "1", phone: "" })); setCountryOpen(false); }} style={({ pressed }) => [styles.langRow, form.country_code === code && styles.langRowActive, { borderWidth: 1, borderColor: palette.border }, pressed && { opacity: stateTokens.pressedOpacity }]} testID={`register-country-${code}`}>
+                                <Text style={[styles.langRowText, form.country_code === code && { color: palette.primaryText }]}>{t(COUNTRY_NAMES_AR[code])}</Text>
+                            </Pressable>
                         ))}
                     </View>
+                    )}
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")} accessibilityState={{ expanded: optionalOpen || !!initialRef }} onPress={() => setOptionalOpen(!(optionalOpen || !!initialRef))} style={styles.linkWrap} testID="register-optional-toggle"><Text style={styles.linkText}>{(optionalOpen || !!initialRef) ? t("إخفاء التفاصيل الاختيارية") : t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</Text></TouchableOpacity>
                     {(optionalOpen || !!initialRef) && <TextInput placeholder={t("المدينة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.city} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), city: textOf(v, 100) }))} autoComplete="address-level2" accessibilityLabel={t("المدينة (اختياري)")} style={styles.input} testID="register-city-input" />}
                     {passwordAvailable && <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={palette.textMuted} value={form.password} maxLength={256} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), password: textOf(v, 256) }))} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="register-password-input" />}

@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
     },
     chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
     chipText: { color: colors.text, fontWeight: "700", fontSize: 13 },
-    chipTextOn: { color: colors.onPrimary, fontWeight: "900", fontSize: 13 },
+    chipTextOn: { color: colors.onPrimary, fontWeight: "700", fontSize: 13 },
     input: {
         minHeight: 48, borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.md || 12, paddingHorizontal: 12,
@@ -529,18 +529,18 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary, justifyContent: "center",
         alignItems: "center", alignSelf: "flex-start",
     },
-    primaryText: { color: colors.onPrimary, fontWeight: "900", fontSize: 14 },
+    primaryText: { color: colors.onPrimary, fontWeight: "700", fontSize: 14 },
     claimBtn: {
         minHeight: 48, borderRadius: 16, backgroundColor: colors.success,
         justifyContent: "center", alignItems: "center", margin: 4,
     },
-    claimText: { color: colors.onSuccess, fontWeight: "900", fontSize: 14 },
+    claimText: { color: colors.onSuccess, fontWeight: "700", fontSize: 14 },
     entityCard: {
         backgroundColor: colors.surface, borderWidth: 1,
         borderColor: colors.border, borderRadius: 20, padding: 14,
         marginBottom: 10,
     },
-    entityKind: { fontSize: 11, fontWeight: "900", color: colors.textMuted },
+    entityKind: { fontSize: 11, fontWeight: "700", color: colors.textMuted },
     entityName: { fontSize: 16, fontWeight: "900", color: colors.text, marginVertical: 2 },
     checkRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 },
 });
