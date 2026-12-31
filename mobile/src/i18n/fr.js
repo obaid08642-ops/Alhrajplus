@@ -3380,4 +3380,6 @@ module.exports = {
   "مراجعة ونشر": "Vérifier et publier",
   "خطوة": "Étape",
   "رجوع": "Retour",
+  "تعذر تحميل الفئات": "Impossible de charger les catégories",
+  "لا توجد فلاتر لهذه الفئة": "Aucun filtre pour cette catégorie",
 };

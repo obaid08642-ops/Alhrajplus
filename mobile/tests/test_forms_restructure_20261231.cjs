@@ -45,15 +45,17 @@ assert(taxonomy.includes("catalogCache.delete(cacheKey)"),
   "failed catalog not cached for the session");
 assert(filters.includes("catalogCache.delete(cacheKey)"),
   "filters: failed catalog not cached");
-assert(taxonomy.includes('setAutoOpenKey("model")'), "brand advances to model");
-assert(taxonomy.includes('setAutoOpenKey("trim")'), "model advances to trim");
+assert(taxonomy.includes('openNext("model")'), "brand advances to model");
+assert(taxonomy.includes('openNext("trim")'), "model advances to trim");
+assert(taxonomy.includes('setAutoOpenKey("year")'), "model/trim advances to year");
 assert(taxonomy.includes("DateTimePicker"), "native date picker");
 assert(!taxonomy.includes('placeholder={type === "date" ? "YYYY-MM-DD"'),
   "no YYYY-MM-DD typing test");
 assert(taxonomy.includes("اختر الماركة أولًا"), "disabled reason shown");
 assert(/chip: \{[^}]*minHeight: 48/.test(taxonomy), "multi chips >=48");
-assert(filters.includes("ChevronDown"), "filter picker has a chevron");
-assert(filters.includes("filter-picker-retry"), "filter picker retry state");
+assert(filters.includes("<Select"), "filters use the shared picker");
+assert(primitives.includes('name="chevronDown"'), "picker has a chevron");
+assert(filters.includes("onRetry={retryPickers}"), "filter picker retry state");
 
 // 3. Posting hierarchy + advance: category first, chosen category
 // folds to a summary, AI/drafts below, advance after each choice,

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { COUNTRIES } from "@/contexts/CountryContext";
 import { Icon } from "../../components/ui";
 import { confirmDialog } from "@/lib/appDialog";
 import AdminLoadError from "@/components/admin/AdminLoadError";
@@ -102,7 +103,7 @@ export default function ListingsPanel({ country = "ALL" }) {
                     <option value="pending">{tr("بانتظار")}</option>
                     <option value="rejected">{tr("مرفوض")}</option>
                 </select>
-                <input aria-label={tr("الدولة (SA)")} data-testid="filter-country" placeholder={tr("الدولة (SA)")} value={filters.country_code} onChange={(e) => { setSkip(0); setFilters({ ...filters, country_code: e.target.value.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() }); }} className="min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm uppercase" />
+                <select aria-label={tr("الدولة")} data-testid="filter-country" value={COUNTRIES.some((c) => c.code === filters.country_code) ? filters.country_code : ""} onChange={(e) => { setSkip(0); setFilters({ ...filters, country_code: COUNTRIES.some((c) => c.code === e.target.value) ? e.target.value : "" }); }} className="min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm"><option value="">{tr("كل الدول")}</option>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{tr(c.name_ar)}</option>)}</select>
                 <div className="col-span-2 sm:col-span-5 flex flex-wrap items-center gap-2">
                     <button type="button" data-testid="filter-flagged-toggle" onClick={() => { setSkip(0); setFilters({ ...filters, flagged: !filters.flagged }); }} className={`px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1.5 border ${filters.flagged ? "bg-[var(--danger)] text-[var(--on-danger)] border-[var(--danger)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
                         <Icon name="flag" className="w-3.5 h-3.5" /> {tr("الإعلانات المرفوع عنها علامات فقط")}

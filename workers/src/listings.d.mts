@@ -54,6 +54,8 @@ export interface ListingInputValue {
   draft?: boolean;
   client_id?: string;
 }
+export declare function deriveListingCondition(
+  attrsCondition: unknown): string | null;
 export declare function validateListingInput(
   body: unknown,
   options?: { partial?: boolean },
@@ -304,3 +306,8 @@ export declare function validateAttrsAgainstSchema(
 ): { ok: boolean; errors: string[] };
 export declare function schemaFieldsOf(
   attrsSchemaJson: unknown): Array<Record<string, unknown>>;
+export declare function equivalentFieldKeys(fieldKey: string): string[];
+export declare function canonicalizeAttrsAgainstSchema(
+  fields: unknown, attrs: unknown, subcategory: unknown,
+  dbOptionAliases?: Record<string, Record<string, string>>,
+): Record<string, unknown>;

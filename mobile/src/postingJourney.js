@@ -614,7 +614,8 @@ export function sellerTypeDefault(user) {
 // into "more details" so the first screen shows basics only.
 
 const PICKER_TYPES = new Set(["select", "multi", "catalog", "boolean"]);
-export const IDENTITY_FIELD_KEYS = Object.freeze(["brand", "model", "condition"]);
+export const IDENTITY_FIELD_KEYS = Object.freeze(["brand", "model", "trim", "year", "condition",
+  "compatible_brand", "compatible_model", "compatible_year_from", "compatible_year_to"]);
 const fieldTypeOf = f => normKey(fieldOf(f, "field_type")) || normKey(fieldOf(f, "type"));
 
 export function normalizePickerOptions(field, labels = {}) {
@@ -640,6 +641,9 @@ export function normalizePickerOptions(field, labels = {}) {
     const label = labelFor(entry, key);
     out.push(Object.freeze({
       key, label, label_ar: capStr(strOf(fieldOf(entry, "label_ar")) || label, 200),
+      // Cascade scope (model rows carry their brand): dropping it
+      // made every brand offer every model.
+      parent_value: capStr(strOf(fieldOf(entry, "parent_value")), 128),
     }));
   };
   const detail = fieldOf(field, "options_detail");
@@ -665,19 +669,16 @@ function prepareField(field, labels, primaryState) {
   if (!isRecord(field)) return field;
   const type = fieldTypeOf(field);
   const options = PICKER_TYPES.has(type) ? normalizePickerOptions(field, labels) : null;
-  const hasCatalog = Boolean(strOf(fieldOf(field, "catalog")));
   const next = { ...snapRecord(field, 100) };
   if (options && options.length) {
     next.options_detail = options;
     next.options = Object.freeze(options.map(o => o.key));
   }
-  // No options and no catalog to fetch them from: free-text fallback,
-  // explicitly — the renderer must never open an empty picker.
-  if (PICKER_TYPES.has(type) && !(options && options.length) && !hasCatalog) {
-    next.field_type = "text";
-    next.type = "text";
-    next.picker_fallback = "free_text";
-  }
+  // A classified field stays a picker even when its option data has
+  // not arrived: the sheet shows loading/empty/retry plus the
+  // explicit manual row where allowed. Demoting it to free text
+  // (the old fallback) stored unmatchable values no filter could
+  // ever select again.
   // Design §3 identity only: brand/model/condition plus whatever the
   // server requires stay visible; every other spec — optional primary
   // included — folds into "more details" instead of posing as basic.

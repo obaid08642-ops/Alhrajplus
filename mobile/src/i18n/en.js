@@ -3380,4 +3380,6 @@ module.exports = {
   "مراجعة ونشر": "Review and publish",
   "خطوة": "Step",
   "رجوع": "Back",
+  "تعذر تحميل الفئات": "Could not load categories",
+  "لا توجد فلاتر لهذه الفئة": "No filters for this category",
 };

@@ -131,7 +131,7 @@ export default function BuyingAgentPage() {
     };
 
     const setF = (key, value) => setFilters((f) => ({ ...(f || {}), [key]: value }));
-    const inputCls = "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]";
+    const inputCls = "w-full min-h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]";
     const labelCls = "block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1";
 
     return (

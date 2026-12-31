@@ -121,16 +121,6 @@ export default function ReauditGapsPage({ embedded = false } = {}) {
             setSharePack(isObj(r?.data) ? { qr_payload: safeStr(r.data.qr_payload, 2048) } : null);
         } catch (e) { fail(e); } finally { end("share"); }
     };
-    const tradeIn = async () => {
-        if (!lid || !begin("trade")) return;
-        setError("");
-        try {
-            await api.post(`/listings/${lid}/trade-in`, {
-                trade_in_value: 0, trade_in_title: tr("طلبات الاستبدال"), country_code: cc,
-            });
-            setNotice(tr("طلبات الاستبدال"));
-        } catch (e) { fail(e); } finally { end("trade"); }
-    };
     const scheduleRenew = async () => {
         if (!lid || !begin("renew")) return;
         setError("");
@@ -139,7 +129,7 @@ export default function ReauditGapsPage({ embedded = false } = {}) {
                 listing_id: lid,
                 run_at: new Date(Date.now() + 86400000).toISOString(),
             });
-            setNotice(tr("أدوات البائع والبحث"));
+            setNotice(tr("جُدول التجديد"));
         } catch (e) { fail(e); } finally { end("renew"); }
     };
     const previewReply = async () => {
@@ -598,9 +588,9 @@ export default function ReauditGapsPage({ embedded = false } = {}) {
 
             <Section title={tr("أدوات البائع والبحث")} testId="multi-location">
                 <div className="flex gap-2">
-                    <input aria-label={tr("أدوات البائع والبحث")} className={inputCls} value={places}
+                    <input aria-label={tr("ابحث عن مدينة...")} className={inputCls} value={places}
                         placeholder={tr("ابحث عن مدينة...")} onChange={(e) => setPlaces(e.target.value)} />
-                    <button type="button" className={btnCls} onClick={searchPlaces}>{tr("احسب")}</button>
+                    <button type="button" className={btnCls} onClick={searchPlaces}>{tr("بحث")}</button>
                 </div>
                 <ul className="text-sm text-[var(--text)]">
                     {placeResults.map((i) => <li key={i.id}>{i.title}</li>)}
@@ -608,15 +598,14 @@ export default function ReauditGapsPage({ embedded = false } = {}) {
                 <MyListingPicker value={listingId} onChange={setListingId} countryCode={country} />
                 <div className="flex flex-wrap gap-2">
                     <button type="button" className={btnCls} onClick={loadSharePack}>QR</button>
-                    <button type="button" className={btnCls} onClick={tradeIn}>{tr("طلبات الاستبدال")}</button>
-                    <button type="button" className={btnCls} onClick={scheduleRenew}>{tr("معاينة")}</button>
+                    <button type="button" className={btnCls} onClick={scheduleRenew}>{tr("جدولة تجديد غدًا")}</button>
                     <button type="button" className={btnCls} onClick={previewReply}>{tr("معاينة")}</button>
                 </div>
                 {sharePack ? <p className="text-sm text-[var(--text)] break-all">{sharePack.qr_payload}</p> : null}
                 <div className="flex gap-2">
-                    <input aria-label={tr("مجموعات مشتركة")} className={inputCls} value={entityName}
+                    <input aria-label={tr("اسم المعرض أو الوكالة")} placeholder={tr("اسم المعرض أو الوكالة")} className={inputCls} value={entityName}
                         onChange={(e) => setEntityName(e.target.value)} />
-                    <button type="button" className={btnCls} onClick={loadEntity}>{tr("معاينة")}</button>
+                    <button type="button" className={btnCls} onClick={loadEntity}>{tr("عرض")}</button>
                 </div>
                 {entity ? <p className="text-sm text-[var(--text)]">{entity.name}: {entity.capsule.listing_count}</p> : null}
                 {collections.map((c) => (

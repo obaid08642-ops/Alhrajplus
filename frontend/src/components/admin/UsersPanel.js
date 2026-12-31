@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { COUNTRIES } from "@/contexts/CountryContext";
 import { X, Download, Bookmark, CheckSquare } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 import { toast } from "sonner";
@@ -206,7 +207,7 @@ export default function UsersPanel({ country = "ALL" }) {
         <div className="space-y-3">
             <form onSubmit={submitSearch} className="bg-[var(--surface)] rounded-2xl p-3 border border-[var(--border)] grid grid-cols-2 sm:grid-cols-5 gap-2" data-testid="users-filters">
                 <input aria-label={tr("بحث (اسم / بريد / جوال)")} data-testid="users-q" placeholder={tr("بحث (اسم / بريد / جوال)")} value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value.slice(0, 100) })} maxLength={100} className="col-span-2 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 min-h-[48px] text-sm font-arabic-body" />
-                <input aria-label={tr("الدولة")} data-testid="users-cc" placeholder={tr("الدولة")} maxLength={2} value={filters.country_code} onChange={(e) => setFilters({ ...filters, country_code: e.target.value.slice(0, 2).toUpperCase() })} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 min-h-[48px] text-sm uppercase" />
+                <select aria-label={tr("الدولة")} data-testid="users-cc" value={COUNTRIES.some((c) => c.code === filters.country_code) ? filters.country_code : ""} onChange={(e) => setFilters({ ...filters, country_code: COUNTRIES.some((c) => c.code === e.target.value) ? e.target.value : "" })} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 min-h-[48px] text-sm"><option value="">{tr("كل الدول")}</option>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{tr(c.name_ar)}</option>)}</select>
                 <select aria-label={tr("الحالة")} data-testid="users-status" value={filters.banned} onChange={(e) => setFilters({ ...filters, banned: ["true", "false"].includes(e.target.value) ? e.target.value : "" })} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-[48px] text-sm">
                     <option value="">{tr("كل الحالات")}</option>
                     <option value="false">{tr("نشطون")}</option>

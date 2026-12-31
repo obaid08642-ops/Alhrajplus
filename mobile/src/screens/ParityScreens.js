@@ -17,6 +17,8 @@ import { setHiddenCached } from "../listingFlags";
 import ListingCompareMobile from "../components/ListingCompareMobile";
 import { loadCompareIds } from "../compareStore";
 import { useThemeMode } from "../ThemeContext";
+import CityPickerMobile from "../components/CityPickerMobile";
+import { Select } from "../components/ui/primitives";
 // FlatList perf defaults — defined once at module scope.
 const FLAT_PERF = {
   initialNumToRender: 8,
@@ -358,6 +360,57 @@ export function MarketReportScreen(props) { const { palette } = useThemeMode(); 
     const [brand, setBrand] = useState(textOf(field(params, "brand"), 100));
     const [model, setModel] = useState(textOf(field(params, "model"), 100));
     const [cityId, setCityId] = useState(textOf(field(params, "cityId"), 100));
+    const [cityName, setCityName] = useState("");
+    // Pickers from DB lists (categories + brand/model catalogs):
+    // the form used to demand hand-typed English slugs.
+    const [catOptions, setCatOptions] = useState([]);
+    const [brandOptions, setBrandOptions] = useState([]);
+    const [modelOptions, setModelOptions] = useState([]);
+    const [listState, setListState] = useState("loading");
+    const catalogName = category === "cars" ? "cars"
+        : category === "phones" ? "phones" : "";
+    const cleanOptions = (data) => {
+        const rows = Array.isArray(field(data, "items")) ? field(data, "items")
+            : Array.isArray(field(data, "entries")) ? field(data, "entries")
+            : Array.isArray(data) ? data : [];
+        const seen = new Set(); const out = [];
+        for (const r of rows.slice(0, 500)) {
+            const rec = recordOf(r);
+            const key = textOf(field(rec, "key"), 100).trim();
+            const label = textOf(field(rec, "name_ar"), 100).trim()
+                || textOf(field(rec, "label"), 100).trim()
+                || textOf(field(rec, "name"), 100).trim() || key;
+            if (!key || key === "all" || seen.has(key)) continue;
+            seen.add(key); out.push({ key, label });
+        }
+        return out;
+    };
+    useEffect(() => {
+        let cancelled = false;
+        api.get("/meta/categories", { params: { view: "summary" } })
+            .then(({ data }) => { if (!cancelled) { setCatOptions(cleanOptions(data)); setListState("ready"); } })
+            .catch(() => { if (!cancelled) setListState("error"); });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    useEffect(() => {
+        if (!catalogName) { setBrandOptions([]); return undefined; }
+        let cancelled = false;
+        api.get(`/meta/catalog/${catalogName}`)
+            .then(({ data }) => { if (!cancelled) setBrandOptions(cleanOptions(data)); })
+            .catch(() => { if (!cancelled) setBrandOptions([]); });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [catalogName]);
+    useEffect(() => {
+        if (!catalogName || !brand) { setModelOptions([]); return undefined; }
+        let cancelled = false;
+        api.get(`/meta/catalog/${catalogName}`, { params: { brand } })
+            .then(({ data }) => { if (!cancelled) setModelOptions(cleanOptions(data)); })
+            .catch(() => { if (!cancelled) setModelOptions([]); });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [catalogName, brand]);
     const [data, setData] = useState(null);
     const [state, setState] = useState("idle");
     // Deep-link parity with the three web MarketReportPage routes:
@@ -427,14 +480,39 @@ export function MarketReportScreen(props) { const { palette } = useThemeMode(); 
     return (
         <ScrollView style={s.wrap} contentContainerStyle={s.content} testID="market-report-screen">
             <Text style={s.title}>{t("تقرير أسعار السوق")}</Text>
-            <TextInput testID="market-report-category" accessibilityLabel={t("الفئة")} style={s.input} value={category} onChangeText={(v) => setCategory(textOf(v, 100))} placeholder={t("الفئة")} />
-            <TextInput testID="market-report-brand" accessibilityLabel={t("العلامة")} style={s.input} value={brand} onChangeText={(v) => setBrand(textOf(v, 100))} placeholder={t("العلامة")} />
-            <TextInput testID="market-report-model" accessibilityLabel={t("الموديل")} style={s.input} value={model} onChangeText={(v) => setModel(textOf(v, 100))} placeholder={t("الموديل")} />
-            <TextInput testID="market-report-city" accessibilityLabel={t("المدينة")} style={s.input} value={cityId} onChangeText={(v) => setCityId(textOf(v, 100))} placeholder={t("المدينة")} />
+            <Select testID="market-report-category" label={t("الفئة")}
+                placeholder={t("اختر الفئة")} options={catOptions}
+                selectedKey={category}
+                valueLabel={(catOptions.find((o) => o.key === category) || {}).label || category}
+                loading={listState === "loading"}
+                loadError={listState === "error"}
+                onChange={(o) => { setCategory(o.key); setBrand(""); setModel(""); }} />
+            {!!catalogName && (
+                <Select testID="market-report-brand" label={t("العلامة")}
+                    placeholder={t("العلامة")} options={brandOptions}
+                    selectedKey={brand}
+                    valueLabel={(brandOptions.find((o) => o.key === brand) || {}).label || brand}
+                    clearLabel={t("مسح")} onClear={() => { setBrand(""); setModel(""); }}
+                    onChange={(o) => { setBrand(o.key); setModel(""); }} />
+            )}
+            {!!catalogName && (
+                <Select testID="market-report-model" label={t("الموديل")}
+                    placeholder={t("الموديل")} options={modelOptions}
+                    selectedKey={model} disabled={!brand}
+                    valueLabel={(modelOptions.find((o) => o.key === model) || {}).label || model}
+                    clearLabel={t("مسح")} onClear={() => setModel("")}
+                    onChange={(o) => setModel(o.key)} />
+            )}
+            <CityPickerMobile country={reportCountry || "SA"} value={cityName}
+                testID="market-report-city" style={{ marginBottom: 10 }}
+                onChange={(name, node) => {
+                    setCityName(name);
+                    setCityId(node ? node.id : "");
+                }} />
             <TouchableOpacity testID="market-report-run" style={[s.btn, state === "loading" && s.disabled]} onPress={run} disabled={state === "loading"}
-                accessibilityRole="button" accessibilityLabel={t("معاينة")}
+                accessibilityRole="button" accessibilityLabel={t("عرض")}
                 accessibilityState={{ disabled: state === "loading", busy: state === "loading" }}>
-                <Text style={s.btnText}>{t("معاينة")}</Text>
+                <Text style={s.btnText}>{t("عرض")}</Text>
             </TouchableOpacity>
             {state === "loading" && <Text style={s.muted}>{t("جاري التحميل…")}</Text>}
             {(state === "empty" || state === "notfound") && <Text style={s.muted} testID="market-report-empty">{t("لا توجد بيانات كافية بعد لنشر هذا التقرير.")}</Text>}

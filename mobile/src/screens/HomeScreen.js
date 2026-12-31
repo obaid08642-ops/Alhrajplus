@@ -820,7 +820,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 14,
-    minHeight: 40,
+    minHeight: 48,
     justifyContent: "center",
     marginTop: 4,
   },

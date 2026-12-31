@@ -343,22 +343,13 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
             if (aliveRef.current) setSharePack(plainCopyOf(field(plainCopyOf(r), "data")));
         } catch (e) { fail(e); }
     };
-    const tradeIn = async () => {
-        setError("");
-        try {
-            const targetId = idOf(listingId);
-            if (!targetId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; }
-            await api.post(`/listings/${encodeURIComponent(targetId)}/trade-in`, { trade_in_value: 0, trade_in_title: t("طلبات الاستبدال"), country_code: country });
-            if (aliveRef.current) setNotice(t("طلبات الاستبدال"));
-        } catch (e) { fail(e); }
-    };
     const scheduleRenew = async () => {
         setError("");
         try {
             const targetId = idOf(listingId);
             if (!targetId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; }
             await api.post("/seller/scheduled-renew", { listing_id: targetId, run_at: new Date(Date.now() + 86400000).toISOString() });
-            if (aliveRef.current) setNotice(t("أدوات البائع والبحث"));
+            if (aliveRef.current) setNotice(t("جُدول التجديد"));
             load();
         } catch (e) { fail(e); }
     };
@@ -614,17 +605,16 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
 
             <View style={[s.section, shadowCard]} testID="multi-location">
                 <Text style={s.title}>{t("أدوات البائع والبحث")}</Text>
-                <TextInput accessibilityLabel={t("أدوات البائع والبحث")} style={s.input} value={places}
+                <TextInput accessibilityLabel={t("ابحث عن مدينة...")} style={s.input} value={places}
                     placeholder={t("ابحث عن مدينة...")} onChangeText={(v) => setPlaces(textOf(v, 500))} />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("searchPlaces", searchPlaces)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث")} style={s.btn} onPress={() => once("searchPlaces", searchPlaces)}><Text style={s.btnText}>{t("بحث")}</Text></TouchableOpacity>
                 {rowsOf(placeResults).map((i, iIndex) => <Text key={idOf(field(i, "id")) || `place-${iIndex}`} style={s.body}>{textOf(field(i, "title"), 300)}</Text>)}
                 <MyListingPickerMobile value={listingId} onChange={(v) => setListingId(idOf(v))} countryCode={country} />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="QR" style={s.btn} onPress={() => once("loadSharePack", loadSharePack)}><Text style={s.btnText}>QR</Text></TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("طلبات الاستبدال")} style={s.btn} onPress={() => once("tradeIn", tradeIn)}><Text style={s.btnText}>{t("طلبات الاستبدال")}</Text></TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("scheduleRenew", scheduleRenew)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("جدولة تجديد غدًا")} style={s.btn} onPress={() => once("scheduleRenew", scheduleRenew)}><Text style={s.btnText}>{t("جدولة تجديد غدًا")}</Text></TouchableOpacity>
                 {sharePack ? <Text style={s.body}>{textOf(field(plainCopyOf(sharePack), "qr_payload"), 2000)}</Text> : null}
-                <TextInput accessibilityLabel={t("مجموعات مشتركة")} style={s.input} value={entityName} onChangeText={(v) => setEntityName(textOf(v, 200))} />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("loadEntity", loadEntity)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                <TextInput accessibilityLabel={t("اسم المعرض أو الوكالة")} placeholder={t("اسم المعرض أو الوكالة")} style={s.input} value={entityName} onChangeText={(v) => setEntityName(textOf(v, 200))} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("عرض")} style={s.btn} onPress={() => once("loadEntity", loadEntity)}><Text style={s.btnText}>{t("عرض")}</Text></TouchableOpacity>
                 {entity ? <Text style={s.body}>{textOf(field(plainCopyOf(entity), "name"), 300)}: {numberTextOf(field(plainCopyOf(field(plainCopyOf(entity), "capsule")), "listing_count"))}</Text> : null}
                 {rowsOf(collections).map((c, cIndex) => (
                     <TouchableOpacity key={idOf(field(c, "id")) || `join-${cIndex}`} accessibilityRole="button" accessibilityLabel={textOf(field(c, "title"), 300)} accessibilityState={{ disabled: !idOf(field(c, "id")) }} disabled={!idOf(field(c, "id"))} style={s.btn} onPress={() => once(`join-${idOf(field(c, "id"))}`, () => joinCollection(field(c, "id")))}>

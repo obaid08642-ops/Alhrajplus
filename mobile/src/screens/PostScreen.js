@@ -32,6 +32,8 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import TaxonomyFieldsMobile, { missingRequiredField, missingRequiredFields } from "../components/TaxonomyFieldsMobile";
 import { POST_STEP_KEYS, stepPartForField } from "../pickerFields";
+import { categoriesFromPayload } from "../filterFields";
+import { LIQUID_MOTION, hexWithAlpha } from "../motionMath";
 import { DuplicateWarningPanelMobile, QualityScorePanelMobile } from "../components/SellerOpsBitsMobile";
 import {
   DisclosureFieldMobile, IdentifierFieldMobile, RiskPreviewMobile,
@@ -181,7 +183,7 @@ export default function PostScreen({
   route
 }) {
   const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
-  const palette = paletteOf(recOf(useThemeMode()).palette);
+  const themeCtx = recOf(useThemeMode()); const palette = paletteOf(themeCtx.palette);
 const s = makeStyles(palette);
   const reducedMotion = useReducedMotion();
   
@@ -190,6 +192,8 @@ const s = makeStyles(palette);
   const insets = insetsOf(useSafeAreaInsets());
   const editId = idOf(recOf(recOf(route).params).editId);
   const [categories, setCategories] = useState([]);
+  const [catsState, setCatsState] = useState("loading"); // loading|ready|error
+  const [catsRetry, setCatsRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   const [uploadingModel, setUploadingModel] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
@@ -528,12 +532,20 @@ const s = makeStyles(palette);
   }, [country?.code, editId]);
 
   useEffect(() => {
+    let alive = true;
+    setCatsState((prev) => (prev === "ready" ? prev : "loading"));
     api.get("/meta/categories", { params: { lang } })
-      .then(({ data }) => setCategories(preparePostingCategories(
-        rowsOf(Array.isArray(data) ? data : recOf(data).items, "key"),
-        { yesLabel: t("نعم"), noLabel: t("لا") })))
-      .catch(() => setCategories([]));
-  }, [lang, country?.code]);
+      .then(({ data }) => {
+        if (!alive) return;
+        const items = preparePostingCategories(
+          rowsOf(categoriesFromPayload(data), "key"),
+          { yesLabel: t("نعم"), noLabel: t("لا") });
+        setCategories(items);
+        setCatsState(items.length ? "ready" : "error");
+      })
+      .catch(() => { if (alive) setCatsState("error"); });
+    return () => { alive = false; };
+  }, [lang, country?.code, catsRetry]);
 
   // seller_type suggested from account type once per category, only when empty.
   useEffect(() => {
@@ -1502,7 +1514,7 @@ const s = makeStyles(palette);
                     style={{ flex: 1, minHeight: 44, justifyContent: "center" }}>
                     <View style={{ height: 5, borderRadius: 3,
                       backgroundColor: i <= wizardStep ? palette.primary : palette.border }} />
-                    <Text numberOfLines={1} style={{ fontSize: 11, marginTop: 4,
+                    <Text numberOfLines={1} style={{ fontSize: 12, marginTop: 4,
                       textAlign: "center", fontWeight: i === wizardStep ? "800" : "600",
                       color: i === wizardStep ? palette.text : palette.textMuted }}>
                       {`${i + 1}. ${stepLabels[i]}`}
@@ -1537,6 +1549,22 @@ const s = makeStyles(palette);
                     onAI={aiAutofill} onAIVideo={aiAutofillVideo} aiBusy={aiBusy}
                     onSkip={() => setWizardStep(1)}
                 />}
+                {wizardStep === 1 && catsState === "loading" && categories.length === 0 && (
+                    <View testID="post-categories-loading" style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingHorizontal: 4 }}>
+                        <ActivityIndicator color={palette.primary} />
+                        <Text style={{ fontSize: 16, color: palette.textMuted }}>{t("جاري التحميل...")}</Text>
+                    </View>
+                )}
+                {wizardStep === 1 && catsState === "error" && categories.length === 0 && (
+                    <View testID="post-categories-error" style={{ gap: 10, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: palette.danger, backgroundColor: palette.surface, marginBottom: 12 }}>
+                        <Text accessibilityRole="alert" style={{ fontSize: 16, color: palette.danger }}>{t("تعذر تحميل الفئات")}</Text>
+                        <TouchableOpacity testID="post-categories-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")}
+                            onPress={() => setCatsRetry(n => n + 1)}
+                            style={{ alignSelf: "flex-start", minHeight: 48, justifyContent: "center", paddingHorizontal: 18, borderRadius: 999, borderWidth: 2, borderColor: palette.borderStrong }}>
+                            <Text style={{ fontSize: 16, fontWeight: "800", color: palette.primary }}>{t("إعادة المحاولة")}</Text>
+                        </TouchableOpacity>
+                    </View>
+                )}
                 {wizardStep === 1 && <Step1
                     categories={categories}
                     errors={shownErrors} funnel={funnel}
@@ -1583,17 +1611,20 @@ const s = makeStyles(palette);
             </ScrollView>
 
             <View style={[s.bottomBar, {
-      paddingBottom: Math.max(insets.bottom, 12)
+      paddingBottom: Math.max(insets.bottom, 12),
+      backgroundColor: hexWithAlpha(palette.surface,
+        themeCtx.isDark ? LIQUID_MOTION.glassAlphaDark
+          : LIQUID_MOTION.glassAlphaLight)
     }]}>
                     <View style={s.readinessRow} testID="post-readiness">
                         <TouchableOpacity onPress={() => setReadinessOpen(v => !v)} testID="post-readiness-toggle"
                             accessibilityState={{ expanded: readinessOpen }}
                             style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 48 }} accessibilityRole="button">
-                            <ChevronDown size={18} color={palette.primary} />
+                            <ChevronDown size={20} color={palette.primary} />
                             <Text style={s.readinessText}>{`${t("جاهزية الإعلان")} — ${t("اكتمل")} ${readinessDone} ${t("من")} ${readinessTotal} ${t("عناصر مطلوبة")}`}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => setPreviewOpen(true)} style={s.previewBtn} testID="post-preview-btn" accessibilityRole="button">
-                            <Eye size={18} color={palette.primary} />
+                            <Eye size={20} color={palette.primary} />
                             <Text style={s.previewBtnText}>{t("معاينة")}</Text>
                         </TouchableOpacity>
                     </View>
@@ -2037,7 +2068,7 @@ function MediaSection({
                 </TouchableOpacity>
                 <TouchableOpacity onPress={onSkip} style={s.subChip} testID="post-media-skip" accessibilityRole="button">
                     <Text style={s.subChipText}>{t("تخطي")}</Text>
-                    <ChevronDown size={18} color={palette.primary} />
+                    <ChevronDown size={20} color={palette.primary} />
                 </TouchableOpacity>
             </View>
             <Text style={s.aiPrivacy} testID="post-ai-privacy-disclosure">
@@ -2083,7 +2114,7 @@ function MediaSection({
                     <Text style={s.foldToggleText}>{`${t("رابط ترجمة الفيديو")} (${t("اختياري")})`}</Text>
                     {(captionsOpen || hasCaptions)
                       ? <ChevronUp size={18} color={palette.primary} />
-                      : <ChevronDown size={18} color={palette.primary} />}
+                      : <ChevronDown size={20} color={palette.primary} />}
                 </TouchableOpacity>}
                 {(form.videos || []).map((url, i) => (
                     <View key={`${url}-${i}`}>
@@ -2551,7 +2582,7 @@ function Step2({
                 accessibilityState={{ expanded: priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount }}
                 onPress={() => setPriceMoreOpen(v => !v)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }} accessibilityRole="button">
-                <ChevronDown size={18} color={palette.primary} />
+                <ChevronDown size={20} color={palette.primary} />
                 <Text style={[s.readinessText, { color: palette.primary }]}>
                     {`${t("خيارات إضافية")} — ${t("مقايضة / إيجار / حد أدنى للعروض")}`}
                 </Text>
@@ -2707,7 +2738,7 @@ function Step2({
                 accessibilityState={{ expanded: readinessMoreOpen }}
                 onPress={() => setReadinessMoreOpen(v => !v)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }} accessibilityRole="button">
-                <ChevronDown size={18} color={palette.primary} />
+                <ChevronDown size={20} color={palette.primary} />
                 <Text style={[s.readinessText, { color: palette.primary }]}>
                     {t("خيارات إضافية")}
                 </Text>
@@ -3819,7 +3850,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
 
   draftStatusText: { fontSize: 12, color: palette.textMuted, marginTop: 1 },
-  stageQuestion: { fontSize: 22, fontWeight: "900", color: palette.text, marginTop: 18, marginBottom: 14 },
+  stageQuestion: { fontSize: 20, fontWeight: "900", color: palette.text, marginTop: 18, marginBottom: 14 },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: palette.text, marginTop: 20, marginBottom: 10 },
   draftBox: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 16, padding: 12, marginBottom: 14 },
   draftRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: palette.border },
@@ -3883,7 +3914,7 @@ const makeStyles = (palette) => StyleSheet.create({
   previewBtn: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 48 },
   previewBtnText: { fontSize: 14, fontWeight: "700", color: palette.primary },
   previewImage: { width: "100%", height: 210, borderRadius: 16, marginBottom: 12 },
-  previewTitle: { fontSize: 18, fontWeight: "900", color: palette.text },
+  previewTitle: { fontSize: 20, fontWeight: "900", color: palette.text },
   previewPrice: { fontSize: 16, fontWeight: "700", color: palette.primary, marginTop: 5 },
   previewMeta: { fontSize: 12.5, color: palette.textMuted, marginTop: 7, lineHeight: 17 },
   previewDesc: { fontSize: 14, color: palette.text, marginTop: 12, lineHeight: 20 },

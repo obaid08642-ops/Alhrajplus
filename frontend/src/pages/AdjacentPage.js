@@ -107,7 +107,7 @@ const TABS = [
 
 const btn = "rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-bold text-[var(--text)] min-h-11 disabled:opacity-60";
 const btnPrimary = "rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 text-sm font-bold min-h-11 disabled:opacity-60";
-const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]";
+const inputCls = "w-full min-h-12 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]";
 
 function Card({ title, status, children, actions }) {
     return (

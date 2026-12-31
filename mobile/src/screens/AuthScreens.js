@@ -19,6 +19,7 @@ import { referralOpenPayload } from "../earnedCoins";
 import { normalizeProviders, anySignInMethod, buildRegisterPayload, maskEmail, SUPPORTED_COUNTRIES, COUNTRY_NAMES_AR, normalizeCountryCode, normalizeLanguage } from "../accountJourney";
 import { useCountry } from "../CountryContext";
 import { OptionSheet } from "../components/ui/primitives";
+import CityPickerMobile from "../components/CityPickerMobile";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -968,8 +969,11 @@ export function RegisterScreen(props) {
                     </>}
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")} accessibilityState={{ expanded: optionalOpen }} onPress={() => setOptionalOpen(!optionalOpen)} style={styles.linkWrap} testID="register-optional-toggle"><Text style={styles.linkText}>{optionalOpen ? t("إخفاء التفاصيل الاختيارية") : t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</Text></TouchableOpacity>
                     {optionalOpen && <>
-                    <TextInput placeholder={t("المدينة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.city} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), city: textOf(v, 100) }))} autoComplete="address-level2" accessibilityLabel={t("المدينة (اختياري)")} style={styles.input} testID="register-city-input" />}
                     <TextInput placeholder={t("رقم الجوال (اختياري)") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={palette.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال (اختياري)")} style={styles.input} testID="register-phone-input" />
+                    <CityPickerMobile country={form.country_code} value={form.city} testID="register-city-input"
+                        label={t("المدينة (اختياري)")}
+                        onChange={(city) => setForm((prev) => ({ ...plainCopyOf(prev), city: textOf(city, 100) }))}
+                        style={{ marginBottom: 10 }} />
 
                     <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.referral_code} maxLength={64} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 64).trim() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" /></>}
 

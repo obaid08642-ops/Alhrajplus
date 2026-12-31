@@ -14,6 +14,7 @@ import MyListingPickerMobile from "./MyListingPickerMobile";
 import ReportDialogMobile from "./ReportDialogMobile";
 import { useNavigation } from "@react-navigation/native";
 import { useThemeMode } from "../ThemeContext";
+import { Select } from "./ui/primitives";
 
 // Local (not UTC) today as YYYY-MM-DD: toISOString() is UTC, so in
 // UTC+2/+3 markets an odometer entry added after local midnight was
@@ -165,6 +166,29 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
     const [holdRaw, setHoldRaw] = useState(0);
     const [otherIdRaw, setOtherIdRaw] = useState("");
     const [waitCatRaw, setWaitCatRaw] = useState("");
+    const [waitCatsRaw, setWaitCatsRaw] = useState([]);
+    useEffect(() => {
+        let cancelled = false;
+        reqOf("get", "/meta/categories", { params: { view: "summary" } })
+            .then((res) => {
+                if (cancelled) return;
+                const data = safeGet(res, "data");
+                const items = Array.isArray(safeGet(data, "items"))
+                    ? safeGet(data, "items") : Array.isArray(data) ? data : [];
+                const seen = new Set(); const out = [];
+                for (const c of items.slice(0, 60)) {
+                    const rec = recOf(c);
+                    const key = strOf(safeGet(rec, "key"), 64).trim();
+                    const label = strOf(safeGet(rec, "name_ar"), 100).trim()
+                        || strOf(safeGet(rec, "name"), 100).trim() || key;
+                    if (!key || key === "all" || seen.has(key)) continue;
+                    seen.add(key); out.push({ key, label });
+                }
+                safeSet(setWaitCatsRaw, out);
+            }).catch(() => { if (!cancelled) safeSet(setWaitCatsRaw, []); });
+        return () => { cancelled = true; };
+    }, []);
+    const waitCats = Array.isArray(waitCatsRaw) ? waitCatsRaw : [];
     const [waitPriceRaw, setWaitPriceRaw] = useState("");
     const [waitIdRaw, setWaitIdRaw] = useState("");
     const [deadlineRaw, setDeadlineRaw] = useState("");
@@ -455,10 +479,6 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
                     </TouchableOpacity>
                 ))}
                 <MyListingPickerMobile value={listingId} onChange={setListingId} />
-                <TextInput style={s.input} value={listingId}
-                    onChangeText={setListingId}
-                    accessibilityLabel={idLabel}
-                    placeholder={idLabel} />
                 <View style={s.actionsRow}>
                     {tools.map(([label, onPress, enabled]) => (
                         <TouchableOpacity key={label}
@@ -590,9 +610,10 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
             <View style={s.card}>
                 <Text style={s.cardTitle} accessibilityRole="header"
                     accessibilityLabel={waitTitle}>{waitTitle}</Text>
-                <TextInput style={s.input} value={waitCat}
-                    onChangeText={setWaitCat} placeholder={waitCatLabel}
-                    accessibilityLabel={waitCatLabel} />
+                <Select label={waitCatLabel} placeholder={t("اختر الفئة")}
+                    options={waitCats} selectedKey={waitCat}
+                    valueLabel={(waitCats.find((c) => c.key === waitCat) || {}).label || waitCat}
+                    onChange={(o) => setWaitCat(o.key)} />
                 <TextInput style={s.input} value={waitPrice}
                     onChangeText={setWaitPrice} keyboardType="numeric"
                     accessibilityLabel={waitPriceLabel}

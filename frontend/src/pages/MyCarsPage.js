@@ -84,7 +84,7 @@ function cleanCatalog(raw) {
     return out;
 }
 
-const inputCls = "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-arabic";
+const inputCls = "w-full min-h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-arabic";
 
 function useCatalog(params) {
     const [entries, setEntries] = useState([]);
@@ -107,8 +107,16 @@ function CarForm({ onSaved }) {
     const [form, setForm] = useState({ brand: "", model: "", trim: "", year: "", mileage_km: "", plate: "" });
     const brands = useCatalog({});
     const models = useCatalog(form.brand ? { brand: form.brand } : { brand: "__none__" });
+    const trims = useCatalog(form.brand && form.model
+        ? { brand: form.brand, model: form.model } : { brand: "__none__" });
+    const years = Array.from({ length: new Date().getFullYear() + 1 - 1980 + 1 },
+        (_, i) => String(new Date().getFullYear() + 1 - i));
     const set = (k) => (e) => { let v = ""; try { v = safeStr(e?.target?.value, 200); } catch (_) { v = ""; }
-        setForm((f) => ({ ...f, [k]: v })); };
+        // Cascade reset: a model/trim from the previous brand must
+        // never survive a brand change (stale cross-brand car file).
+        setForm((f) => k === "brand" ? { ...f, brand: v, model: "", trim: "" }
+            : k === "model" ? { ...f, model: v, trim: "" }
+            : { ...f, [k]: v }); };
     const busyRef = useRef(false);
     const submit = async () => {
         if (busyRef.current) return;
@@ -144,12 +152,18 @@ function CarForm({ onSaved }) {
                     <option value="">{tr("الموديل")}</option>
                     {models.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
                 </select>
-                <input aria-label={tr("الفئة (اختياري)")} className={inputCls} placeholder={tr("الفئة (اختياري)")} value={form.trim} onChange={set("trim")} />
-                <input aria-label={tr("سنة الصنع")} className={inputCls} placeholder={tr("سنة الصنع")} inputMode="numeric" value={form.year} onChange={set("year")} />
+                <select aria-label={tr("الفئة (اختياري)")} className={inputCls} value={form.trim} onChange={set("trim")} disabled={!form.model || trims.length === 0}>
+                    <option value="">{tr("الفئة (اختياري)")}</option>
+                    {trims.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                </select>
+                <select aria-label={tr("سنة الصنع")} className={inputCls} value={form.year} onChange={set("year")}>
+                    <option value="">{tr("سنة الصنع")}</option>
+                    {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>
                 <input aria-label={tr("الممشى الحالي (كم)")} className={inputCls} placeholder={tr("الممشى الحالي (كم)")} inputMode="numeric" value={form.mileage_km} onChange={set("mileage_km")} />
                 <input aria-label={tr("رقم اللوحة (خاص، لا يظهر أبدًا)")} className={inputCls} placeholder={tr("رقم اللوحة (خاص، لا يظهر أبدًا)")} value={form.plate} onChange={set("plate")} />
             </div>
-            <button type="button" onClick={submit} className="rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-4 py-2 text-sm">
+            <button type="button" onClick={submit} disabled={!form.brand || !form.model} className="min-h-12 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold px-4 py-2 text-sm disabled:opacity-50">
                 {tr("إنشاء الملف")}
             </button>
         </div>

@@ -1,28 +1,39 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/ui";
-import { applicableFields, fetchCatalog, isFieldVisible, storedCountry } from "@/components/TaxonomyFields";
+import {
+    SearchablePicker, fetchCatalog, normalizeTaxonomyOptions,
+    resolveCatalogOptions, storedCountry,
+} from "@/components/TaxonomyFields";
 import { advanceToTestId, localizedNodeLabel } from "@/lib/formUx";
+import {
+    allowsOther, cascadeParent, catalogNameFor, isOtherKey,
+    isYearField, pickerKind, withOtherOption, yearOptions,
+} from "@/lib/pickerFields";
+import {
+    filterDescendants, filterFieldsFor, pruneCfValue, splitFilterFields,
+} from "@/lib/filterFields";
 
 /**
- * Generated search filters (Phase 1 slice 1G).
+ * Generated search filters — same definition, same lists, same
+ * stored values as the posting form (search/post spec link).
  *
- * Renders one control per `filterable` taxonomy field of the selected
- * category, from the same /meta/categories definition the posting form
- * uses (design rule: filters = fields). Values are stable keys; the
- * backend accepts them as cf[field]=value / cf[field][min|max]=n and
- * dual-reads legacy Arabic stored values. Labels arrive localized +
- * dialect-scoped from the server payload, so no client string tables.
+ * Every classified field of the selected category is a searchable,
+ * scrollable picker fed by the same /meta/categories options_detail
+ * and /meta/catalog/{name} payloads posting uses; picking a model
+ * sends cf[model]=<the exact key posting stored>. Category alone
+ * (no subcategory) unions fields across subcategories, so
+ * brand/model/year appear immediately for phones/cars/etc.
+ * Brand -> model -> trim/color cascades mirror posting, "other"
+ * is the explicit last row (with its manual companion value), and
+ * primary filters stay visible while the rest collapse behind one
+ * toggle so no category renders a 40-control wall.
  *
  * value shape: { [fieldKey]: scalar | string[] | {min, max} }
  */
 
-
-// Malformed props/payloads must degrade, never crash the search page:
-// value/category/fields/options are server- or URL-shaped, so every
-// entry is re-validated, capped and de-duplicated before render/send.
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const MAX_FIELDS = 50;
-const MAX_OPTIONS = 500;
+const MAX_FIELDS = 80;
+const MAX_OPTIONS = 2000;
 const MAX_VALUE_CHARS = 200;
 const FIELD_KEY_RE = /^[a-z0-9_]{1,64}$/;
 const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -44,7 +55,7 @@ const safeValueList = (v) => {
         const s = safeScalar(item);
         if (!s || seen.has(s)) continue;
         seen.add(s); out.push(s);
-        if (out.length >= MAX_FIELDS) break;
+        if (out.length >= 50) break;
     }
     return out;
 };
@@ -54,33 +65,6 @@ const safeRange = (v) => {
     const min = safeScalar(v.min); const max = safeScalar(v.max);
     if (min !== "") out.min = min;
     if (max !== "") out.max = max;
-    return out;
-};
-const safeOptions = (v, lang = "ar") => {
-    if (!Array.isArray(v)) return [];
-    const out = []; const seen = new Set();
-    for (const row of v.slice(0, 2000)) {
-        if (!isRecord(row)) continue;
-        const key = safeScalar(row.key);
-        if (!key || seen.has(key)) continue;
-        seen.add(key);
-        out.push({ ...row, key,
-            label: localizedNodeLabel(row, lang) || key,
-            label_ar: safeText(row.label_ar) });
-        if (out.length >= MAX_OPTIONS) break;
-    }
-    return out;
-};
-const safeFields = (v) => {
-    if (!Array.isArray(v)) return [];
-    const out = []; const seen = new Set();
-    for (const row of v.slice(0, 500)) {
-        if (!isRecord(row)) continue;
-        const key = safeFieldKey(row.key);
-        if (!key || seen.has(key)) continue;
-        seen.add(key); out.push({ ...row, key });
-        if (out.length >= MAX_FIELDS) break;
-    }
     return out;
 };
 const safeTr = (tr) => (typeof tr === "function" ? tr : (s) => s);
@@ -138,71 +122,133 @@ export function cfFromSearchParams(searchParams) {
 export function activeFilterCount(value) {
     if (!isRecord(value)) return 0;
     return Object.entries(value).slice(0, MAX_FIELDS)
-        .filter(([key, v]) => safeFieldKey(key) && (
+        .filter(([key, v]) => safeFieldKey(key) && !key.endsWith("_other") && (
             Array.isArray(v) ? safeValueList(v).length > 0
                 : isRecord(v) ? Object.keys(safeRange(v)).length > 0
                 : safeScalar(v) !== "")).length;
 }
 
-const inputCls = "min-h-12 w-full bg-[var(--surface)] border-2 border-[var(--border-strong)] rounded-full px-4 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary-strong)] disabled:cursor-not-allowed";
+/** Prune cf to the fields applicable to category+subcategory. */
+export function pruneCfForCategory(category, subcategory, value) {
+    return pruneCfValue(filterFieldsFor(category, subcategory), value);
+}
+
+const inputCls = "min-h-12 w-full bg-[var(--surface)] border border-[var(--border-strong)] rounded-2xl px-3.5 py-2 text-sm text-[var(--text)] font-arabic-body outline-none transition-colors focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 disabled:cursor-not-allowed";
 
 export default function TaxonomyFilters({ category, subcategory, value, onChange, tr: trProp, lang: langProp, collapsed = false }) {
     const tr = safeTr(trProp);
     const lang = safeText(langProp, 16) || "ar";
     const values = isRecord(value) ? value : {};
     const safeCategory = isRecord(category) && safeFieldKey(category.key) ? category : null;
+    const catKey = safeCategory ? safeCategory.key : "";
     const fields = useMemo(
-        () => {
-            let rows = [];
-            try { rows = applicableFields(safeCategory, subcategory); } catch (_) { rows = []; }
-            return safeFields(rows)
-                .filter((f) => f.filterable)
-                .filter((f) => {
-                    try { return isFieldVisible(f, subcategory, values); }
-                    catch (_) { return false; }
-                });
-        },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [safeCategory, subcategory, JSON.stringify(values)]
+        () => filterFieldsFor(safeCategory, subcategory).slice(0, MAX_FIELDS),
+        [safeCategory, subcategory]
     );
     const [catalogs, setCatalogs] = useState({});
+    const [catalogState, setCatalogState] = useState({});
+    const [retryNonce, setRetryNonce] = useState(0);
+    const [moreOpen, setMoreOpen] = useState(false);
     const catalogNames = useMemo(
-        () => [...new Set(fields.map((f) => safeText(f.catalog, 64)).filter(Boolean))].slice(0, MAX_FIELDS),
-        [fields]
+        () => [...new Set(fields
+            .map((f) => safeText(catalogNameFor(f, catKey), 64))
+            .filter(Boolean))].slice(0, MAX_FIELDS),
+        [fields, catKey]
     );
     useEffect(() => {
         let cancelled = false;
-        let cc = "";
-        try { cc = safeText(storedCountry(), 8); } catch (_) { cc = ""; }
+        const cc = safeText(storedCountry(), 8);
         catalogNames.forEach((name) => {
             const cacheKey = `${name}|${lang}|${cc}`;
             if (catalogs[cacheKey]) return;
-            let pending;
-            try { pending = fetchCatalog(name, lang); } catch (_) { return; }
-            Promise.resolve(pending).then((data) => {
-                if (!cancelled && isRecord(data)) setCatalogs((c) => ({ ...c, [cacheKey]: data }));
-            }).catch(() => {});
+            setCatalogState((st) => (st[name] === "ready" ? st
+                : { ...st, [name]: "loading" }));
+            fetchCatalog(name, lang).then((data) => {
+                if (cancelled) return;
+                if (isRecord(data)) {
+                    setCatalogs((c) => ({ ...c, [cacheKey]: data }));
+                    setCatalogState((st) => ({ ...st, [name]: "ready" }));
+                } else {
+                    setCatalogState((st) => ({ ...st, [name]: "error" }));
+                }
+            }).catch(() => {
+                if (!cancelled) {
+                    setCatalogState((st) => ({ ...st, [name]: "error" }));
+                }
+            });
         });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [catalogNames.join(","), lang]);
+    }, [catalogNames.join(","), lang, retryNonce]);
 
-    // Cars/phones model cascade follows the selected brand filter.
-    const cascadeCatalog = safeCategory?.key === "cars" ? "cars"
-        : safeCategory?.key === "phones" ? "phones" : null;
+    // Cascade children keyed by parent filter values, exactly like
+    // posting: brand -> models, compatible_brand -> models,
+    // model -> trims (cars) / colors (phones).
     const brandValue = safeScalar(values.brand);
-    const [models, setModels] = useState([]);
-    useEffect(() => {
-        if (!cascadeCatalog || !brandValue) { setModels([]); return; }
+    const modelValue = safeScalar(values.model);
+    const compatBrandValue = safeScalar(values.compatible_brand);
+    const cascadeCatalog = ["cars", "auctions"].includes(catKey) ? "cars"
+        : catKey === "phones" ? "phones" : null;
+    const [cascade, setCascade] = useState({
+        models: [], compatModels: [], trims: [], colors: [],
+    });
+    const [cascadeState, setCascadeState] = useState({});
+    const loadCascade = (slot, catalog, params) => {
         let cancelled = false;
-        let pending;
-        try { pending = fetchCatalog(cascadeCatalog, lang, { brand: brandValue }); }
-        catch (_) { setModels([]); return undefined; }
-        Promise.resolve(pending).then((data) => {
-            if (!cancelled) setModels(safeOptions(isRecord(data) ? data.entries : null, lang));
-        }).catch(() => { if (!cancelled) setModels([]); });
+        setCascade((c) => ({ ...c, [slot]: [] }));
+        setCascadeState((st) => ({ ...st, [slot]: "loading" }));
+        fetchCatalog(catalog, lang, params).then((data) => {
+            if (cancelled) return;
+            if (!isRecord(data)) {
+                setCascadeState((st) => ({ ...st, [slot]: "error" }));
+                return;
+            }
+            const rows = slot === "colors"
+                ? normalizeTaxonomyOptions(
+                    (Array.isArray(data.color) ? data.color : [])
+                        .map((c) => ({ key: c, label: c })), MAX_OPTIONS, lang)
+                : normalizeTaxonomyOptions(data.entries, MAX_OPTIONS, lang);
+            setCascade((c) => ({ ...c, [slot]: rows }));
+            setCascadeState((st) => ({ ...st, [slot]: "ready" }));
+        }).catch(() => {
+            if (!cancelled) setCascadeState((st) => ({ ...st, [slot]: "error" }));
+        });
         return () => { cancelled = true; };
-    }, [cascadeCatalog, brandValue, lang]);
+    };
+    useEffect(() => {
+        if (!cascadeCatalog || !brandValue || isOtherKey(brandValue)) {
+            setCascade((c) => ({ ...c, models: [], trims: [], colors: [] }));
+            return undefined;
+        }
+        return loadCascade("models", cascadeCatalog, { brand: brandValue });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cascadeCatalog, brandValue, lang, retryNonce]);
+    useEffect(() => {
+        if (!compatBrandValue || isOtherKey(compatBrandValue)) {
+            setCascade((c) => ({ ...c, compatModels: [] }));
+            return undefined;
+        }
+        return loadCascade("compatModels", "cars", { brand: compatBrandValue });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [compatBrandValue, lang, retryNonce]);
+    useEffect(() => {
+        if (cascadeCatalog !== "cars" || !brandValue || !modelValue
+            || isOtherKey(brandValue) || isOtherKey(modelValue)) {
+            setCascade((c) => (c.trims.length ? { ...c, trims: [] } : c));
+            return undefined;
+        }
+        return loadCascade("trims", "cars", { brand: brandValue, model: modelValue });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cascadeCatalog, brandValue, modelValue, lang, retryNonce]);
+    useEffect(() => {
+        if (catKey !== "phones" || !brandValue || !modelValue
+            || isOtherKey(brandValue) || isOtherKey(modelValue)) {
+            setCascade((c) => (c.colors.length ? { ...c, colors: [] } : c));
+            return undefined;
+        }
+        return loadCascade("colors", "phones", { brand: brandValue, model: modelValue });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [catKey, brandValue, modelValue, lang, retryNonce]);
 
     if (!safeCategory || !fields.length) return null;
 
@@ -216,50 +262,162 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
         if (clean === undefined || clean === "" || (Array.isArray(clean) && !clean.length)
             || (isRecord(clean) && !Object.keys(clean).length)) {
             delete patch[field.key];
+            delete patch[`${field.key}_other`];
         } else {
             patch[field.key] = clean;
+            if (!isOtherKey(clean)
+                && !(Array.isArray(clean) && clean.some((v) => isOtherKey(v)))) {
+                delete patch[`${field.key}_other`];
+            }
         }
-        if (field.key === "brand" && cascadeCatalog) delete patch.model;
+        for (const child of filterDescendants(field.key)) {
+            delete patch[child];
+            delete patch[`${child}_other`];
+        }
         onChange(patch);
-        if (field.key === "brand" && cascadeCatalog && patch.brand) {
-            advanceToTestId("filter-model", { delay: 120 });
+        // A completed picker choice advances to the dependent
+        // picker; typing never reaches this handler.
+        if (clean && !isOtherKey(clean)) {
+            if (field.key === "brand" && fields.some((f) => f.key === "model")) {
+                advanceToTestId("filter-model", { delay: 120 });
+            } else if (field.key === "model" && fields.some((f) => f.key === "trim")) {
+                advanceToTestId("filter-trim", { delay: 120 });
+            } else if (field.key === "compatible_brand"
+                && fields.some((f) => f.key === "compatible_model")) {
+                advanceToTestId("filter-compatible_model", { delay: 120 });
+            }
         }
     };
+    const setOther = (field, next) => {
+        if (typeof onChange !== "function") return;
+        const patch = { ...values };
+        const clean = safeText(next, MAX_VALUE_CHARS);
+        if (clean) patch[`${field.key}_other`] = clean;
+        else delete patch[`${field.key}_other`];
+        onChange(patch);
+    };
 
-    const catalogOptions = (field) => {
-        if (!isRecord(field)) return [];
-        if (field.key === "model" && cascadeCatalog) return safeOptions(models, lang);
-        let cc = "";
-        try { cc = safeText(storedCountry(), 8); } catch (_) { cc = ""; }
-        const data = catalogs[`${safeText(field.catalog, 64)}|${lang}|${cc}`];
-        if (!isRecord(data)) return safeOptions(field.options_detail, lang);
-        if (isRecord(data.groups)) {
-            const group = typeof subcategory === "string" ? data.groups[subcategory] : null;
-            if (Array.isArray(group)) return safeOptions(group, lang);
-            return safeOptions(Object.values(data.groups).slice(0, MAX_FIELDS)
-                .flatMap((rows) => (Array.isArray(rows) ? rows.slice(0, MAX_OPTIONS) : [])), lang);
+    const fieldOptions = (field) => {
+        const parent = cascadeParent(field, catKey);
+        if (parent && parent.level === "models") {
+            const rows = field.key === "compatible_model"
+                ? cascade.compatModels : cascade.models;
+            if (rows.length) return rows;
         }
-        const entries = safeOptions(data.entries, lang);
-        return entries.length ? entries : safeOptions(field.options_detail, lang);
+        if (parent && parent.level === "trims" && cascade.trims.length) {
+            return cascade.trims;
+        }
+        if (parent && parent.level === "colors" && cascade.colors.length) {
+            return cascade.colors;
+        }
+        if (isYearField(field)) {
+            const dbYears = normalizeTaxonomyOptions(
+                field.options_detail, MAX_OPTIONS, lang);
+            return dbYears.length ? dbYears : yearOptions(field);
+        }
+        const name = catalogNameFor(field, catKey);
+        if (name && !parent) {
+            const cc = safeText(storedCountry(), 8);
+            const data = catalogs[`${safeText(name, 64)}|${lang}|${cc}`];
+            return resolveCatalogOptions(field, data, subcategory, lang);
+        }
+        const embedded = normalizeTaxonomyOptions(
+            field.options_detail, MAX_OPTIONS, lang);
+        if (parent && parent.level === "manual") {
+            const pv = safeScalar(values[parent.parentKey]);
+            const scoped = embedded.filter(
+                (o) => !o.parent_value || o.parent_value === pv);
+            return scoped.length ? scoped : embedded;
+        }
+        return embedded;
+    };
+    const pickerStateFor = (field, options) => {
+        if (options.length > 1) return {};
+        const parent = cascadeParent(field, catKey);
+        if (parent) {
+            const slot = field.key === "compatible_model" ? "compatModels"
+                : parent.level === "models" ? "models"
+                : parent.level === "trims" ? "trims"
+                : parent.level === "colors" ? "colors" : "";
+            const st = slot ? cascadeState[slot] : "";
+            if (st === "error") return { loadError: true };
+            if (st === "loading") return { loading: true };
+            return {};
+        }
+        const name = catalogNameFor(field, catKey);
+        if (name) {
+            const st = catalogState[name];
+            if (st === "error") return { loadError: true };
+            if (st === "loading" || !st) return { loading: true };
+        }
+        return {};
+    };
+    const retryPickers = () => {
+        setCatalogState({});
+        setCascadeState({});
+        setRetryNonce((n) => n + 1);
     };
 
     const chipLabel = (field) => {
         const v = values[field.key];
         const label = localizedNodeLabel(field, lang) || field.key;
-        const detail = field.field_type === "catalog" ? catalogOptions(field)
-            : safeOptions(field.options_detail, lang);
+        const detail = fieldOptions(field);
         const nameOf = (key) => {
             const scalar = safeScalar(key);
-            return detail.find((d) => d.key === scalar)?.label || scalar;
+            if (isOtherKey(scalar)) {
+                return safeText(values[`${field.key}_other`]) || tr("أخرى");
+            }
+            return detail.find((d) => String(d.key) === scalar)?.label || scalar;
         };
         if (Array.isArray(v)) return `${label}: ${safeValueList(v).map(nameOf).join(lang === "ar" ? "، " : ", ")}`; // i18n-data: list separator
         if (isRecord(v)) { const r = safeRange(v); return `${label}: ${r.min || "…"} - ${r.max || "…"}`; }
         return `${label}: ${nameOf(v)}`;
     };
     const active = fields.filter((f) => activeFilterCount({ [f.key]: values[f.key] }));
+    const { primary, more } = splitFilterFields(fields);
+    const moreActive = more.filter(
+        (f) => activeFilterCount({ [f.key]: values[f.key] })).length;
+    const showMore = moreOpen || moreActive > 0;
+
+    const renderCell = (field) => {
+        const parent = cascadeParent(field, catKey);
+        const parentValue = parent ? safeScalar(values[parent.parentKey]) : "";
+        const disabled = Boolean(parent) && !parentValue;
+        // Union with taxonomy-search-unify: a text-typed field that
+        // ships known options is a picker over those options, never
+        // free text (pickerKind covers classified keys; this covers
+        // any remaining text field with options_detail).
+        const textWithOptions = !pickerKind(field, catKey)
+            && Array.isArray(field.options_detail)
+            && field.options_detail.length > 0;
+        const options = pickerKind(field, catKey) || textWithOptions
+            ? fieldOptions(field) : null;
+        return (
+            <FilterCell
+                key={field.key}
+                field={field}
+                categoryKey={catKey}
+                value={values[field.key]}
+                otherValue={values[`${field.key}_other`]}
+                options={options}
+                pickerState={options ? pickerStateFor(field, options) : {}}
+                onRetry={retryPickers}
+                disabled={disabled}
+                disabledReason={disabled
+                    ? (parent.parentKey === "model"
+                        ? tr("اختر الموديل أولاً") : tr("اختر الماركة أولاً"))
+                    : ""}
+                lang={lang}
+                tr={tr}
+                onChange={(next) => setField(field, next)}
+                onOtherChange={(next) => setOther(field, next)}
+            />
+        );
+    };
 
     return (
-        <div data-testid={`taxonomy-filters-${safeCategory.key}`}>
+        <div data-testid={`taxonomy-filters-${safeCategory.key}`}
+            className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-sm">
             {active.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-3">
                     {active.map((f) => (
@@ -267,8 +425,8 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
                             key={f.key}
                             type="button"
                             data-testid={`filter-chip-${f.key}`}
+                            className="flex min-h-11 items-center gap-1 rounded-full px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)] hover:opacity-90"
                             onClick={() => setField(f, undefined)}
-                            className="flex min-h-12 items-center gap-1 rounded-full px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]"
                         >
                             {chipLabel(f)} <Icon name="close" className="w-3.5 h-3.5" />
                         </button>
@@ -276,45 +434,88 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
                     <button
                         type="button"
                         data-testid="filter-clear-all"
+                        className="min-h-11 rounded-full px-3 py-2 text-xs font-arabic font-bold border border-[var(--border-strong)] text-[var(--text)] hover:border-[var(--primary)]"
                         onClick={() => { if (typeof onChange === "function") onChange({}); }}
-                        className="min-h-12 rounded-full px-3 py-2 text-xs font-arabic font-bold border border-[var(--border)] text-[var(--danger)]"
                     >
                         {tr("مسح الكل")}
                     </button>
                 </div>
             )}
-            {!collapsed && <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                {fields.map((field) => (
-                    <FilterCell
-                        key={field.key}
-                        field={field}
-                        value={values[field.key]}
-                        options={field.field_type === "catalog" ? catalogOptions(field) : null}
-                        disabled={field.key === "model" && cascadeCatalog && !brandValue}
-                        disabledReason={field.key === "model" && cascadeCatalog && !brandValue
-                            ? tr("اختر الماركة أولاً") : ""}
-                        lang={lang}
-                        tr={tr}
-                        onChange={(next) => setField(field, next)}
-                    />
-                ))}
-            </div>}
+            {!collapsed && (
+                <>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                        {primary.map(renderCell)}
+                    </div>
+                    {more.length > 0 && (
+                        <>
+                            <button
+                                type="button"
+                                data-testid="taxonomy-more-filters"
+                                aria-expanded={showMore}
+                                className="mt-3 w-full min-h-12 flex items-center justify-between rounded-2xl border border-dashed border-[var(--primary)]/50 bg-[var(--primary-tint-bg)] px-3.5 py-2 text-sm font-arabic font-bold text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+                                onClick={() => setMoreOpen((v) => !v)}
+                            >
+                                <span className="inline-flex items-center gap-1.5">
+                                    <Icon name="filter" className="w-4 h-4 text-[var(--primary-text)]" />
+                                    {tr("مزيد من الفلاتر")} ({more.length})
+                                    {moreActive > 0 && (
+                                        <span className="rounded-full bg-[var(--primary)] text-[var(--on-primary)] px-1.5 py-0.5 text-[12px] leading-none">
+                                            {moreActive} {tr("مفعّلة")}
+                                        </span>
+                                    )}
+                                </span>
+                                {showMore
+                                    ? <Icon name="chevronUp" className="w-4 h-4" />
+                                    : <Icon name="chevronDown" className="w-4 h-4" />}
+                            </button>
+                            {showMore && (
+                                <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                                    {more.map(renderCell)}
+                                </div>
+                            )}
+                        </>
+                    )}
+                </>
+            )}
         </div>
     );
 }
 
-function FilterCell({ field: fieldProp, value, options, disabled, disabledReason, lang, tr: trProp, onChange }) {
+function OtherFilterInput({ testid, value, onChange, tr }) {
+    const [draft, setDraft] = useState(null);
+    const timer = useRef(null);
+    useEffect(() => () => clearTimeout(timer.current), []);
+    return (
+        <input
+            type="text"
+            aria-label={tr("حدد...")}
+            value={draft !== null ? draft : safeText(value)}
+            maxLength={MAX_VALUE_CHARS}
+            placeholder={tr("حدد...")}
+            data-testid={`${testid}-other`}
+            onChange={(e) => {
+                const next = e.target.value.slice(0, MAX_VALUE_CHARS);
+                setDraft(next);
+                clearTimeout(timer.current);
+                timer.current = setTimeout(() => {
+                    setDraft(null);
+                    onChange(next);
+                }, 500);
+            }}
+            className={`${inputCls} mt-1.5`}
+        />
+    );
+}
+
+function FilterCell({ field: fieldProp, categoryKey, value, otherValue, options, pickerState, onRetry, disabled, disabledReason, lang, tr: trProp, onChange, onOtherChange }) {
     const tr = safeTr(trProp);
     const field = isRecord(fieldProp) ? fieldProp : {};
     const label = localizedNodeLabel(field, lang) || safeFieldKey(field.key);
     const ftype = safeText(field.field_type || field.type, 32);
     const testid = `filter-${field.key}`;
     const labelEl = (
-        <span className="block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1">{label}</span>
+        <span className="block text-sm font-arabic font-bold text-[var(--text-muted)] mb-1.5">{label}</span>
     );
-
-    // Debounced commit for free-typing controls so each keystroke does
-    // not refetch the feed.
     const [draft, setDraft] = useState(null);
     const timer = useRef(null);
     const commitSoon = (next) => {
@@ -328,30 +529,121 @@ function FilterCell({ field: fieldProp, value, options, disabled, disabledReason
     useEffect(() => () => clearTimeout(timer.current), []);
 
     if (ftype === "multi") {
-        const selected = Array.isArray(value) ? safeValueList(value) : (safeScalar(value) ? [safeScalar(value)] : []);
+        const selected = Array.isArray(value) ? safeValueList(value)
+            : (safeScalar(value) ? [safeScalar(value)] : []);
+        const detail = withOtherOption(
+            normalizeTaxonomyOptions(field.options_detail, MAX_OPTIONS, lang),
+            tr("أخرى"),
+            allowsOther(field, categoryKey,
+                normalizeTaxonomyOptions(field.options_detail, MAX_OPTIONS, lang)));
+        const showOther = selected.some((v) => isOtherKey(v));
         return (
             <div className="col-span-2" data-testid={testid}>
                 {labelEl}
-                <div className="flex flex-wrap gap-1.5">
-                    {safeOptions(field.options_detail, lang).map((d) => {
-                        const isActive = selected.includes(d.key);
+                <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto overscroll-contain pe-1">
+                    {detail.map((d) => {
+                        const isActive = selected.includes(String(d.key));
                         return (
                             <button
-                                key={d.key}
+                                key={String(d.key)}
                                 type="button"
                                 aria-pressed={isActive}
+                                data-testid={`${testid}-option-${d.key}`}
                                 onClick={() => onChange(isActive
-                                    ? selected.filter((v) => String(v) !== String(d.key))
-                                    : [...selected, d.key])}
-                                className={`min-h-12 rounded-full px-3 py-2 text-xs font-arabic font-bold border ${isActive
+                                    ? selected.filter((v) => v !== String(d.key))
+                                    : [...selected, String(d.key)])}
+                                className={`inline-flex min-h-11 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-arabic font-bold border transition-colors ${isActive
                                     ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
-                                    : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
+                                    : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)] hover:border-[var(--primary)]/60"}`}
                             >
+                                {isActive && <Icon name="check" className="w-3.5 h-3.5" />}
                                 {d.label}
                             </button>
                         );
                     })}
+                    {!detail.length && (
+                        <span className="text-xs text-[var(--text-muted)] font-arabic-body">
+                            {tr("لا توجد خيارات متاحة حاليًا")}
+                        </span>
+                    )}
                 </div>
+                {showOther && (
+                    <OtherFilterInput testid={testid} value={otherValue}
+                        onChange={onOtherChange} tr={tr} />
+                )}
+            </div>
+        );
+    }
+
+    if (isYearField(field)) {
+        const years = Array.isArray(options) ? options : [];
+        const range = safeRange(value);
+        const boundPicker = (bound, boundLabel) => (
+            <SearchablePicker
+                testid={`${testid}-${bound}`}
+                label={`${label} ${boundLabel}`}
+                options={[{ key: "", label: tr("الكل"), label_ar: "" }, ...years]}
+                current={range[bound] || ""}
+                currentLabel={range[bound] || ""}
+                placeholder={boundLabel}
+                onPick={(key) => onChange({ ...range, [bound]: key })}
+                inputCls={inputCls}
+                tr={tr}
+            />
+        );
+        return (
+            <div data-testid={testid}>
+                {labelEl}
+                <div className="grid grid-cols-2 gap-1.5">
+                    {boundPicker("min", tr("من"))}
+                    {boundPicker("max", tr("إلى"))}
+                </div>
+            </div>
+        );
+    }
+
+    if (pickerKind(field, categoryKey) === "picker"
+        || (ftype === "text" && Array.isArray(options) && options.length)) {
+        let base = Array.isArray(options) ? options : [];
+        if (ftype === "boolean" && !base.length) {
+            base = [{ key: "true", label: tr("نعم"), label_ar: "" },
+                { key: "false", label: tr("لا"), label_ar: "" }];
+        }
+        const detail = withOtherOption(base, tr("أخرى"),
+            allowsOther(field, categoryKey, base));
+        const current = Array.isArray(value) ? (safeValueList(value)[0] || "")
+            : safeScalar(value);
+        const hit = detail.find((d) => String(d.key) === current);
+        const state = isRecord(pickerState) ? pickerState : {};
+        return (
+            <div className={`block ${disabled ? "opacity-60" : ""}`}>
+                {labelEl}
+                <SearchablePicker
+                    testid={testid}
+                    label={label}
+                    options={[{ key: "", label: tr("الكل"), label_ar: "" }, ...detail]}
+                    current={current}
+                    currentLabel={hit ? hit.label : current}
+                    placeholder={tr("الكل")}
+                    disabled={disabled}
+                    disabledReason={disabledReason}
+                    loading={state.loading === true && detail.length <= 1}
+                    loadError={state.loadError === true}
+                    onRetry={onRetry}
+                    onPick={(key) => onChange(key)}
+                    inputCls={inputCls}
+                    tr={tr}
+                />
+                {isOtherKey(current) && (
+                    <OtherFilterInput testid={testid} value={otherValue}
+                        onChange={onOtherChange} tr={tr} />
+                )}
+                {disabled && disabledReason ? (
+                    <span className="block text-xs text-[var(--text-muted)] font-arabic-body mt-1"
+                        data-testid={`${testid}-hint`}>
+                        {disabledReason}
+                    </span>
+                ) : null}
             </div>
         );
     }
@@ -362,7 +654,7 @@ function FilterCell({ field: fieldProp, value, options, disabled, disabledReason
         return (
             <div data-testid={testid}>
                 {labelEl}
-                <div className="flex items-center gap-1">
+                <div className="grid grid-cols-2 gap-1.5">
                     <input aria-label={tr("من")}
                         type={inputType}
                         inputMode={ftype === "number" ? "numeric" : undefined}
@@ -372,7 +664,6 @@ function FilterCell({ field: fieldProp, value, options, disabled, disabledReason
                         data-testid={`${testid}-min`}
                         className={`${inputCls} font-latin`}
                     />
-                    <span className="text-[var(--text-muted)] text-xs">-</span>
                     <input aria-label={tr("إلى")}
                         type={inputType}
                         inputMode={ftype === "number" ? "numeric" : undefined}
@@ -387,54 +678,18 @@ function FilterCell({ field: fieldProp, value, options, disabled, disabledReason
         );
     }
 
-    if (ftype === "text") {
-        return (
-            <label className="block">
-                {labelEl}
-                <input
-                    type="text"
-                    value={draft !== null ? safeScalar(draft) : safeScalar(value)}
-                    maxLength={MAX_VALUE_CHARS}
-                    onChange={(e) => commitSoon(e.target.value.slice(0, MAX_VALUE_CHARS))}
-                    data-testid={testid}
-                    className={inputCls}
-                />
-            </label>
-        );
-    }
-
-    // select / catalog / boolean: single-choice dropdown, "" = all.
-    const detail = ftype === "catalog" ? safeOptions(options, lang) : safeOptions(field.options_detail, lang);
-    const current = Array.isArray(value) ? (safeValueList(value)[0] || "") : safeScalar(value);
+    // Genuine free-text filter (taxonomy-marked): exact stored value.
     return (
-        <label className={`block ${disabled ? "opacity-60" : ""}`}>
+        <label className="block">
             {labelEl}
-            <select
-                disabled={disabled || !detail.length}
-                value={current}
-                onChange={(e) => { if (typeof onChange === "function") onChange(e.target.value); }}
+            <input
+                type="text"
+                value={draft !== null ? safeScalar(draft) : safeScalar(value)}
+                maxLength={MAX_VALUE_CHARS}
+                onChange={(e) => commitSoon(e.target.value.slice(0, MAX_VALUE_CHARS))}
                 data-testid={testid}
-                aria-label={label}
                 className={inputCls}
-            >
-                <option value="">{tr("الكل")}</option>
-                {current && !detail.some((d) => d.key === current) && (
-                    <option value={current}>{current}</option>
-                )}
-                {detail.map((d) => (
-                    <option key={d.key} value={String(d.key)}>
-                        {d.label}
-                    </option>
-                ))}
-            </select>
-            {(disabled && disabledReason) || !detail.length ? (
-                <span className="block text-xs text-[var(--text-muted)] font-arabic-body mt-1"
-                    data-testid={`${testid}-hint`}>
-                    {disabled && disabledReason
-                        ? disabledReason
-                        : tr("لا توجد خيارات متاحة حاليًا")}
-                </span>
-            ) : null}
+            />
         </label>
     );
 }

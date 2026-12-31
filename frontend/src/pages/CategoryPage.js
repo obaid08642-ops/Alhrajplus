@@ -11,7 +11,7 @@ import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { PageSEO } from "@/components/SEO";
 import { landingFromEndpoint as rawLandingFromEndpoint } from "@/lib/intentFacts";
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
-import TaxonomyFilters, { cfParams as rawCfParams, cfFromSearchParams as rawCfFromSearchParams } from "@/components/TaxonomyFilters";
+import TaxonomyFilters, { cfParams as rawCfParams, cfFromSearchParams as rawCfFromSearchParams, pruneCfForCategory } from "@/components/TaxonomyFilters";
 import LocationPicker from "@/components/LocationPicker";
 import FollowTargetButton from "@/components/FollowTargetButton";
 import {
@@ -46,9 +46,9 @@ function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try 
 function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; out.title = safeStr(raw.title, 500); out.description = safeStr(raw.description, 2000); out.city = safeStr(raw.city, 100); out.category = safeKey(raw.category); out.subcategory = safeKey(raw.subcategory); try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
 function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
 function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; return out; }
-function cleanCategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.subcategories = cleanList(raw.subcategories, cleanSubcategory, 100); } catch (_) { out.subcategories = []; } return out; }
-function safeCfObject(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean") out[key] = v; else if (Array.isArray(v)) { const arr = []; for (const it of v.slice(0, 20)) { if (typeof it === "string") { const s = safeStr(it, 200); if (s && !arr.includes(s)) arr.push(s); } else if (typeof it === "number" && Number.isFinite(it) && !arr.includes(it)) arr.push(it); } if (arr.length) out[key] = arr; } } catch (_) {} } } catch (_) {} return out; }
-function cfParams(v) { try { return safeCfObject(rawCfParams(safeCfObject(v))); } catch (_) { return {}; } }
+function cleanCategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.subcategories = cleanList(raw.subcategories, cleanSubcategory, 100); } catch (_) { out.subcategories = []; } try { out.fields = Array.isArray(raw.fields) ? raw.fields.slice(0, 120).map((f) => { if (!isObj(f)) return null; const fk = safeKey(f.key); if (!fk) return null; const fo = safeDeep(f) || {}; fo.key = fk; return fo; }).filter(Boolean) : []; } catch (_) { out.fields = []; } return out; }
+function safeCfObject(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 80)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean") out[key] = v; else if (Array.isArray(v)) { const arr = []; for (const it of v.slice(0, 20)) { if (typeof it === "string") { const s = safeStr(it, 200); if (s && !arr.includes(s)) arr.push(s); } else if (typeof it === "number" && Number.isFinite(it) && !arr.includes(it)) arr.push(it); } if (arr.length) out[key] = arr; } else if (isObj(v)) { const range = {}; for (const b of ["min", "max"]) { const bv = v[b]; if (typeof bv === "string" && safeStr(bv, 32)) range[b] = safeStr(bv, 32); else if (typeof bv === "number" && Number.isFinite(bv)) range[b] = String(bv); } if (Object.keys(range).length) out[key] = range; } } catch (_) {} } } catch (_) {} return out; }
+function cfParams(v) { try { const r = rawCfParams(safeCfObject(v)); const out = {}; if (isObj(r)) for (const k of Object.keys(r).slice(0, 80)) { if (!/^cf\[[a-z0-9_]{1,64}\](\[(min|max)\])?$/.test(k)) continue; const val = r[k]; if (typeof val === "string" && safeStr(val, 500)) out[k] = safeStr(val, 500); } return out; } catch (_) { return {}; } }
 function cfFromSearchParams(sp) { try { return safeCfObject(rawCfFromSearchParams(sp)); } catch (_) { return {}; } }
 function safeSelection(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 20)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (isObj(v)) { const node = safeDeep(v) || {}; const id = safeId(v.id); if (id) node.id = id; else delete node.id; if (Object.keys(node).length) out[key] = node; } else if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = v; } catch (_) {} } } catch (_) {} return out; }
 function selectionLeaf(sel) { try { const leaf = rawSelectionLeaf(safeSelection(sel)); if (!isObj(leaf)) return null; const id = safeId(leaf.id); return id ? { ...safePrimitives(leaf, 200), id } : null; } catch (_) { return null; } }
@@ -67,7 +67,7 @@ export default function CategoryPage() {
     const categoryKey = (() => { try { return safeKey(rawParams.categoryKey); } catch (_) { return ""; } })();
     const [rawSearchParams, rawSetSearchParams] = (() => { try { const r = rawUseSearchParams(); return Array.isArray(r) ? r : [null, null]; } catch (_) { return [null, null]; } })();
     const searchParams = rawSearchParams && typeof rawSearchParams.get === "function" ? rawSearchParams : new URLSearchParams();
-    const setSearchParams = (params) => { try { if (typeof rawSetSearchParams === "function") rawSetSearchParams(safeCfObject(params)); } catch (_) {} };
+    const setSearchParams = (params) => { try { if (typeof rawSetSearchParams !== "function" || !isObj(params)) return; const out = {}; for (const k of Object.keys(params).slice(0, 80)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) && !/^cf\[[a-z0-9_]{1,64}\](\[(min|max)\])?$/.test(k)) continue; const val = params[k]; if (typeof val === "string" && safeStr(val, 500)) out[k] = safeStr(val, 500); } rawSetSearchParams(out); } catch (_) {} };
     const param = (name) => { try { const v = searchParams.get(name); return typeof v === "string" ? safeStr(v, 500) : ""; } catch (_) { return ""; } };
     const user = (() => { try { const r = rawUseAuth(); return isObj(r) ? r.user ?? null : null; } catch (_) { return null; } })();
     const country = (() => { try { const r = rawUseCountry(); return isObj(r) ? safeCountry(r.country) : ""; } catch (_) { return ""; } })();
@@ -315,7 +315,11 @@ export default function CategoryPage() {
         else value = typeof v === "string" ? safeStr(v, 32) : strictPrice(v);
         const newF = { ...safeFilters, [k]: value };
         setFilters(newF);
-        syncUrl(newF, safeCfFilters, safeLocationFilter);
+        const nextCf = k === "subcategory"
+            ? safeCfObject(pruneCfForCategory(safeCategory, value, safeCfFilters))
+            : safeCfFilters;
+        if (k === "subcategory") setCfFilters(nextCf);
+        syncUrl(newF, nextCf, safeLocationFilter);
     };
 
     const updateCfFilters = (next) => {
