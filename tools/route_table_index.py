@@ -253,7 +253,10 @@ def census_routes(root: Path = ROOT) -> dict[str, dict]:
         m = METHOD_NEAR_RE.search(window)
         if not m:
             return set()
-        found = {g for g in m.groups() if g and len(g) <= 6}
+        # Group 2 is the raw methodNotAllowed([...]) list text; only
+        # its parsed members count (the raw "'GET'" string used to
+        # leak into the index as a bogus method).
+        found = {g for g in (m.group(1), m.group(3), m.group(4)) if g}
         if m.group(2):
             found |= set(re.findall(r"'([A-Z]+)'", m.group(2)))
         return found

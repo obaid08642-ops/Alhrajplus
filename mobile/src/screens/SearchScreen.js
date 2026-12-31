@@ -780,12 +780,10 @@ export default function SearchScreen({
     }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
       setRefreshing(true);
       runSearch();
-    }} tintColor={palette.primary} />} renderItem={({
-      item
-    }) => <View style={{
+    }} tintColor={palette.primary} />} renderItem={({ item, index }) => <View style={{
       width: viewMode === "list" ? SCREEN_W - 24 : CARD_W
     }}>
-                            <ListingCard listing={item} highlightQuery={q} layout={viewMode} />
+                            <ListingCard listing={item} highlightQuery={q} layout={viewMode} index={index} />
                         </View>} ListHeaderComponent={results.length > 0 ? <View style={s.resultsHeader}>
                             <Text testID="search-results-count" style={s.resultsCount}>{countOf(results.length)}{hasMore ? "+" : ""} {t("نتيجة")}</Text>
                             <View style={{ flexDirection: "row", gap: 6 }}>

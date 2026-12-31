@@ -130,7 +130,11 @@ function cookieSecurity(requestUrl, origin) {
  *  host-only cookie (refresh lives 30 days) rides next to the
  *  shared one, cookieValue() rejects the duplicate pair, and the
  *  session reads as logged-out right after a successful login and
- *  dies at the 1h access expiry (owner report 2026-12-31). */
+ *  dies at the 1h access expiry (owner report 2026-12-31). The same
+ *  clears, emitted by a response served from the cookie's own host
+ *  (the api.* OAuth callback), are also the only way to expire an
+ *  api.* host-only cookie a www.* response cannot reach -- one
+ *  mechanism for both call sites. */
 export function legacyHostOnlyClearCookies(requestUrl, origin) {
   if (!sessionCookieDomain(requestUrl)) return [];
   const { secure, sameSite } = cookieSecurity(requestUrl, origin);
@@ -168,6 +172,24 @@ export function sessionCookies(accessToken, refreshToken, requestUrl, origin) {
     out.push(...legacyHostOnlyClearCookies(requestUrl, origin));
   }
   return out;
+}
+
+/** True only when `token` is a JWT whose exp claim is already past.
+ *  Unverified by design: callers use it solely to CHOOSE which
+ *  credential to present for full verification downstream (an expired
+ *  in-memory Bearer from the social fragment must not shadow the
+ *  fresh HttpOnly access cookie after rotation). */
+export function jwtExpired(token, nowMs = Date.now()) {
+  if (typeof token !== 'string' || token.length > 8192) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    return typeof payload?.exp === 'number' && Number.isFinite(payload.exp)
+      && payload.exp * 1000 <= nowMs;
+  } catch { return false; }
 }
 
 export function clearSessionCookies(requestUrl, origin) {

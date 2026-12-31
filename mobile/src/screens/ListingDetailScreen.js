@@ -1159,7 +1159,7 @@ export default function ListingDetailScreen({
                         <Text style={styles.sectionTitle}>{t("إعلانات مشابهة")}</Text>
                         <Text style={styles.metaText}>{t("الأقرب إليك أولاً")}</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                            {rowsOf(similar).slice(0, 8).map(item => {
+                            {rowsOf(similar).slice(0, 8).map((item, itemIndex) => {
                                 const reason = firstReasonLabel(item, t, "similar_reasons");
                                 const km = typeof item.distance_km === "number" && item.distance_km >= 0
                                     ? ` · ${item.distance_km} ${t("كم")}` : "";
@@ -1167,7 +1167,7 @@ export default function ListingDetailScreen({
             width: 160,
             marginEnd: 8
           }}>
-                                    <ListingCard listing={item} />
+                                    <ListingCard listing={item} index={itemIndex} />
                                     {(reason || km) ? <Text testID="similar-reason" style={styles.metaText}>{reason}{km}</Text> : null}
                                 </View>;
                             })}
