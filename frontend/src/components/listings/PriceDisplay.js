@@ -127,16 +127,16 @@ export default function PriceDisplay({ listing, size = "card", className = "" })
     const formatOptions = { minimumFractionDigits: 0, maximumFractionDigits: maxFraction };
     const detail = size === "detail";
     const amountCls = detail
-        ? "font-heading font-bold text-[24px] text-[var(--text)]"
+        ? "font-heading font-bold text-[26px] text-[var(--text)]"
         : size === "wide"
-            ? "font-heading font-bold text-[19px] text-[var(--text)]"
-            : "font-heading font-bold text-[19px] text-[var(--text)]";
+            ? "font-heading font-bold text-[20px] text-[var(--text)]"
+            : "font-heading font-bold text-[20px] text-[var(--text)]";
     const mutedCls = detail
         ? "text-xl text-[var(--text-muted)] font-arabic"
         : "text-xs text-[var(--text-muted)] font-arabic";
     const subCls = detail
         ? "text-sm text-[var(--text-muted)] font-arabic-body"
-        : "text-[11px] text-[var(--text-muted)] font-arabic-body";
+        : "text-[12px] text-[var(--text-muted)] font-arabic-body";
 
     if (r.kind === "free") {
         return (

@@ -145,7 +145,7 @@ function PanelState({ loading, error, empty, emptyText, onRetry }) {
     if (err) return (
         <div role="alert" className="flex items-center gap-3">
             <p className="flex-1 text-xs font-arabic-body text-[var(--danger)]">{err}</p>
-            <button type="button" disabled={typeof onRetry !== "function"} onClick={typeof onRetry === "function" ? onRetry : undefined} className={ghost}><RefreshCw className="w-3.5 h-3.5 inline" /> {tr("إعادة المحاولة")}</button>
+            <button type="button" disabled={typeof onRetry !== "function"} onClick={typeof onRetry === "function" ? onRetry : undefined} className={ghost}><RefreshCw className="w-4 h-4 inline" /> {tr("إعادة المحاولة")}</button>
         </div>
     );
     if (empty === true) return <p className={muted}>{safeText(emptyText, 300)}</p>;
@@ -186,7 +186,7 @@ export function PriceAlertsPanel() {
                             <Link to={`/listing/${encodeURIComponent(a.listing_id)}`} className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary-text)] line-clamp-1">{a.title || tr("إعلان غير متاح")}</Link>
                             <p className={muted}>{tr("تنبيه عند")} {fmtNum(a.target_price)}{a.current_price != null ? ` · ${tr("السعر الحالي")} ${fmtNum(a.current_price)}` : ""}</p>
                         </div>
-                        <button type="button" disabled={busy === a.listing_id} onClick={() => remove(a.listing_id)} className={danger} data-testid={`price-alert-delete-${a.listing_id}`}><Trash2 className="w-3.5 h-3.5 inline" /> {tr("إلغاء التنبيه")}</button>
+                        <button type="button" disabled={busy === a.listing_id} onClick={() => remove(a.listing_id)} className={danger} data-testid={`price-alert-delete-${a.listing_id}`}><Trash2 className="w-4 h-4 inline" /> {tr("إلغاء التنبيه")}</button>
                     </div>
                 ))}
             </div>
@@ -526,7 +526,7 @@ export function AiAssistantHistoryPanel() {
     return (
         <section className={card} data-testid="ai-history-panel">
             <div className={head}><Bot className="w-5 h-5 text-[var(--primary-text)]" /><h3 className={title}>{tr("سجل المساعد الذكي")}</h3>
-                {(rows?.length > 0) && <button type="button" disabled={clearing} onClick={clear} className={`${danger} ms-auto`} data-testid="ai-history-clear"><Trash2 className="w-3.5 h-3.5 inline" /> {tr("مسح السجل")}</button>}</div>
+                {(rows?.length > 0) && <button type="button" disabled={clearing} onClick={clear} className={`${danger} ms-auto`} data-testid="ai-history-clear"><Trash2 className="w-4 h-4 inline" /> {tr("مسح السجل")}</button>}</div>
             <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا يوجد سجل للمساعد بعد")} onRetry={load} />
             <div className="space-y-2 max-h-80 overflow-y-auto">
                 {(rows || []).map((m, i) => (
@@ -669,7 +669,7 @@ export function SupportTicketThread({ ticketId, onReplied, admin = false }) {
                         onChange={(e) => setAttachFile(e.target.files?.[0] || null)} />
                 </label>
                 <button type="submit" disabled={busy || !reply.trim()} className={`${btn} shrink-0 inline-flex items-center gap-1`} data-testid={`support-reply-send-${tid}`}>
-                    <Send className="w-3.5 h-3.5" /> {tr("إرسال الرد")}
+                    <Send className="w-4 h-4" /> {tr("إرسال الرد")}
                 </button>
             </form>}
         </div>

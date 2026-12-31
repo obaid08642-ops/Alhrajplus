@@ -91,7 +91,7 @@ const strictTotal = (v, fallback) => {
         : typeof v === "string" && /^\d{1,15}$/.test(v.trim()) ? Number(v.trim()) : NaN;
     return Number.isFinite(n) && n >= 0 ? Math.min(1000000000, Math.floor(n)) : fallback;
 };
-const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-arabic font-bold";
+const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-arabic font-bold";
 
 export default function MyReportsPage() {
     const { user, loading } = useAuth();
@@ -197,7 +197,7 @@ export default function MyReportsPage() {
                                             {tr("الخطورة")}: {tr(severityKey)}
                                         </span>
                                     )}
-                                    <span className="text-[11px] text-[var(--text-muted)] font-arabic-body ms-auto">{fmt(r.created_at, true)}</span>
+                                    <span className="text-[12px] text-[var(--text-muted)] font-arabic-body ms-auto">{fmt(r.created_at, true)}</span>
                                 </div>
                                 {reasonKey && (
                                     <p className="text-sm font-arabic-body text-[var(--text)]">

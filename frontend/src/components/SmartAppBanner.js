@@ -114,14 +114,14 @@ export default function SmartAppBanner() {
                     <Icon name="smartphone" aria-hidden="true" className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                    <div className="font-arabic font-bold text-[13px] sm:text-sm truncate"><span className="inline-flex items-center gap-1.5"><Icon name="sparkles" aria-hidden="true" className="w-4 h-4 shrink-0" />{tr("تطبيق شاري — أسرع وأفضل")}</span></div>
-                    <div className="font-arabic-body text-[11px] sm:text-xs text-[var(--on-primary)] truncate">{tr("إشعارات فورية، بحث أسرع، وتجربة متكاملة على جوالك")}</div>
+                    <div className="font-arabic font-bold text-[14px] sm:text-sm truncate"><span className="inline-flex items-center gap-1.5"><Icon name="sparkles" aria-hidden="true" className="w-4 h-4 shrink-0" />{tr("تطبيق شاري — أسرع وأفضل")}</span></div>
+                    <div className="font-arabic-body text-[12px] sm:text-xs text-[var(--on-primary)] truncate">{tr("إشعارات فورية، بحث أسرع، وتجربة متكاملة على جوالك")}</div>
                 </div>
                 <Button variant="secondary" size="sm" onClick={openApp} data-testid="app-banner-open" style={{ flexShrink: 0, minHeight: 48 }}>
-                    <Icon name="download" aria-hidden="true" className="w-3.5 h-3.5" /> {ctaLabel}
+                    <Icon name="download" aria-hidden="true" className="w-4 h-4" /> {ctaLabel}
                 </Button>
                 {storeUrl && (
-                    <a href={storeUrl} target="_blank" rel="noopener noreferrer" data-testid="app-banner-store" onClick={dismiss} className="hidden sm:inline-flex min-h-12 items-center px-2 shrink-0 underline text-[var(--on-primary)] text-[11px]">
+                    <a href={storeUrl} target="_blank" rel="noopener noreferrer" data-testid="app-banner-store" onClick={dismiss} className="hidden sm:inline-flex min-h-12 items-center px-2 shrink-0 underline text-[var(--on-primary)] text-[12px]">
                         {tr("تثبيت")}
                     </a>
                 )}

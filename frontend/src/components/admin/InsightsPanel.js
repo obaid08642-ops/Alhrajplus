@@ -7,7 +7,7 @@ import AdminLoadError from "@/components/admin/AdminLoadError";
 function Metric({ label, value, suffix }) {
     return (
         <div className="p-3 rounded-2xl bg-[var(--surface)] border border-[var(--border)]">
-            <div className="text-[11px] text-[var(--text-muted)] font-arabic-body">{label}</div>
+            <div className="text-[12px] text-[var(--text-muted)] font-arabic-body">{label}</div>
             <div className="font-bold text-lg text-[var(--text)] font-latin">{value ?? "—"}{suffix ? <span className="text-xs text-[var(--text-muted)]"> {suffix}</span> : null}</div>
         </div>
     );

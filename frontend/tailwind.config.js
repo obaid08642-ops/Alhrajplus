@@ -14,25 +14,24 @@ module.exports = {
                 latin: ['-apple-system','BlinkMacSystemFont','system-ui','"Segoe UI"','Roboto','"Helvetica Neue"','Arial','"Noto Sans Arabic"','sans-serif'],
             },
             fontSize: {
-                // Identity scale rebound (2026-12-31): Tailwind's default
-                // xs/sm/base/lg/xl/2xl (12/14/16/18/20/24) now resolve to
-                // the brief scale 11/13/15/19/19/24, so the ~2.2k existing
-                // text-xs/sm/base call sites render on-token instead of
-                // 1px over it. 3xl+ stay display sizes (counted by the
-                // design ratchet as the remaining off-scale text).
-                xs: ['11px', { lineHeight: '1.4' }],
-                sm: ['13px', { lineHeight: '1.45' }],
-                base: ['15px', { lineHeight: '1.55' }],
-                lg: ['19px', { lineHeight: '1.35' }],
-                xl: ['19px', { lineHeight: '1.35' }],
-                '2xl': ['24px', { lineHeight: '1.3' }],
-                h1: ['24px', { lineHeight: '1.3', fontWeight: '700' }],
-                h2: ['19px', { lineHeight: '1.35', fontWeight: '700' }],
-                body: ['15px', { lineHeight: '1.55' }],
-                small: ['13px', { lineHeight: '1.45' }],
-                caption: ['13px', { lineHeight: '1.45' }],
-                label: ['11px', { lineHeight: '1.4', fontWeight: '700' }],
-                min: ['11px', { lineHeight: '1.4' }],
+                // Identity scale rebound (2026-12-31, raised 2027-01-01
+                // by owner directive: bigger type everywhere, balanced):
+                // xs/sm/base/lg/xl/2xl resolve to 12/14/16/20/20/26, so
+                // the ~2.2k existing text-xs/sm/base call sites render
+                // on-token at the new scale. 3xl+ stay display sizes.
+                xs: ['12px', { lineHeight: '1.45' }],
+                sm: ['14px', { lineHeight: '1.5' }],
+                base: ['16px', { lineHeight: '1.55' }],
+                lg: ['20px', { lineHeight: '1.35' }],
+                xl: ['20px', { lineHeight: '1.35' }],
+                '2xl': ['26px', { lineHeight: '1.3' }],
+                h1: ['26px', { lineHeight: '1.3', fontWeight: '700' }],
+                h2: ['20px', { lineHeight: '1.35', fontWeight: '700' }],
+                body: ['16px', { lineHeight: '1.55' }],
+                small: ['14px', { lineHeight: '1.5' }],
+                caption: ['14px', { lineHeight: '1.5' }],
+                label: ['12px', { lineHeight: '1.45', fontWeight: '700' }],
+                min: ['12px', { lineHeight: '1.45' }],
             },
             borderRadius: {
                 // Identity radius set {12,16,20,22,24,28,32,999} rebound

@@ -544,13 +544,14 @@ export function SearchPage() {
             <div data-testid="search-sticky-bar" className="bg-[var(--surface)] rounded-[20px] p-3.5 border border-[var(--border)] mb-4 shadow-sm">
                 <div className="flex items-center min-h-[52px] bg-[var(--surface)] rounded-full px-4 border-2 border-[var(--border-strong)] focus-within:border-[var(--primary-strong)] sticky z-30 shadow-sm" style={{ top: "calc(var(--safe-top) + 72px)" }}>
                     <SearchIcon className="w-4 h-4 text-[var(--text-muted)]" />
-                    <input aria-label={t("search_placeholder")} data-testid="search-page-input" value={safeQ} onChange={(e) => setQ(safeStr(e.target.value, 200))} onKeyDown={(e) => e.key === "Enter" && setRetryNonce((n) => n + 1)} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
+                    <input type="search" enterKeyHint="search" aria-label={t("search_placeholder")} data-testid="search-page-input" value={safeQ} onChange={(e) => setQ(safeStr(e.target.value, 200))} onKeyDown={(e) => e.key === "Enter" && setRetryNonce((n) => n + 1)} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
+                    {safeQ && <button type="button" data-testid="search-clear-btn" className="me-1 min-w-11 min-h-11 -my-1 rounded-full text-[var(--text-muted)] hover:bg-[var(--danger)]/10 hover:text-[var(--danger)] flex items-center justify-center" onClick={() => setQ("")} aria-label={tr("حذف البحث")}><X className="w-4 h-4" /></button>}
                     {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`me-2 p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary-text)] ${voiceActive ? "animate-pulse text-[var(--danger)]" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
                 </div>
                 {safeVoiceMessage && <p className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">{safeVoiceMessage}</p>}
                 {!safeQ && safeRecentSearches.length > 0 && (
                     <div data-testid="recent-searches" className="mt-3 flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("عمليات بحث أخيرة")}</span>
+                        <span className="text-[12px] font-arabic font-bold text-[var(--text-muted)]">{tr("عمليات بحث أخيرة")}</span>
                         {safeRecentSearches.map((term) => (
                             <button key={term} type="button" onClick={() => setQ(term)} className="min-h-11 px-3 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-arabic text-[var(--text)] hover:bg-[var(--primary)]/15">{term}</button>
                         ))}
@@ -558,12 +559,12 @@ export function SearchPage() {
                 )}
                 {/* Filter pills */}
                 <div className="mt-3 flex flex-wrap gap-2 items-center">
-                    <Link data-testid="search-map-link" to={`/map?${new URLSearchParams({ ...(safeQ ? { q: safeQ } : {}), ...(safeCategoryKey ? { category: safeCategoryKey } : {}), ...(safeSubcategoryKey ? { sub: safeSubcategoryKey } : {}) }).toString()}`} className="min-h-11 inline-flex items-center px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[13px] font-bold font-arabic text-[var(--text)]">{tr("عرض على الخريطة")}</Link>
-                    <button type="button" data-testid="toggle-filters-btn" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)} className="min-h-11 px-4 rounded-full bg-[var(--primary)] text-[var(--on-primary)] text-[13px] font-bold font-arabic inline-flex items-center gap-1.5"><SlidersHorizontal className="w-4 h-4" />{tr("الفلاتر")}</button>
-                    <button type="button" data-testid="save-search-btn" onClick={saveCurrentSearch} disabled={saveBusy} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[13px] font-bold font-arabic text-[var(--text)] disabled:opacity-50 inline-flex items-center gap-1.5">
-                        <BellPlus className="w-3.5 h-3.5" />{saveBusy ? tr("جاري التحميل...") : tr("حفظ البحث والتنبيه")}
+                    <Link data-testid="search-map-link" to={`/map?${new URLSearchParams({ ...(safeQ ? { q: safeQ } : {}), ...(safeCategoryKey ? { category: safeCategoryKey } : {}), ...(safeSubcategoryKey ? { sub: safeSubcategoryKey } : {}) }).toString()}`} className="min-h-11 inline-flex items-center px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[14px] font-bold font-arabic text-[var(--text)]">{tr("عرض على الخريطة")}</Link>
+                    <button type="button" data-testid="toggle-filters-btn" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)} className="min-h-11 px-4 rounded-full bg-[var(--primary)] text-[var(--on-primary)] text-[14px] font-bold font-arabic inline-flex items-center gap-1.5"><SlidersHorizontal className="w-4 h-4" />{tr("الفلاتر")}</button>
+                    <button type="button" data-testid="save-search-btn" onClick={saveCurrentSearch} disabled={saveBusy} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[14px] font-bold font-arabic text-[var(--text)] disabled:opacity-50 inline-flex items-center gap-1.5">
+                        <BellPlus className="w-4 h-4" />{saveBusy ? tr("جاري التحميل...") : tr("حفظ البحث والتنبيه")}
                     </button>
-                    <select aria-label={tr("ترتيب النتائج")} data-testid="search-sort" value={safeSortBy} onChange={(e) => setSortBy(safeSort(e.target.value))} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[13px] text-[var(--text)] font-arabic">
+                    <select aria-label={tr("ترتيب النتائج")} data-testid="search-sort" value={safeSortBy} onChange={(e) => setSortBy(safeSort(e.target.value))} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[14px] text-[var(--text)] font-arabic">
                         <option value="newest">{tr("الأحدث")}</option>
                         <option value="oldest">{tr("الأقدم")}</option>
                         <option value="price_asc">{tr("الأرخص")}</option>
@@ -573,7 +574,7 @@ export function SearchPage() {
                         <option value="farthest">{tr("الأبعد")}</option>
                         <option value="fastest_response">{tr("الأسرع ردًا")}</option>
                     </select>
-                    <select aria-label={tr("الفترة")} data-testid="search-days" value={safeDaysValue} onChange={(e) => setDays(safeDays(e.target.value))} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[13px] text-[var(--text)] font-arabic">
+                    <select aria-label={tr("الفترة")} data-testid="search-days" value={safeDaysValue} onChange={(e) => setDays(safeDays(e.target.value))} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[14px] text-[var(--text)] font-arabic">
                         <option value="">{tr("كل الوقت")}</option>
                         <option value="1">{tr("آخر يوم")}</option>
                         <option value="7">{tr("آخر أسبوع")}</option>
@@ -608,7 +609,7 @@ export function SearchPage() {
                 <div data-testid="search-facets" className="mb-4 space-y-2">
                     {facets.categories.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("الفئات")}</span>
+                            <span className="text-[12px] font-arabic font-bold text-[var(--text-muted)]">{tr("الفئات")}</span>
                             {facets.categories.slice(0, 8).map((facet) => {
                                 const selected = facet.slug === safeCategoryKey || facet.slug === safeSubcategoryKey;
                                 const name = (lang === "ar" ? facet.name_ar : facet.name_en || facet.name_ar) || facet.slug;
@@ -628,7 +629,7 @@ export function SearchPage() {
                     )}
                     {facets.cities.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("المدن")}</span>
+                            <span className="text-[12px] font-arabic font-bold text-[var(--text-muted)]">{tr("المدن")}</span>
                             {facets.cities.slice(0, 8).map((facet) => {
                                 const selected = selectionLeaf(safeLocationFilter)?.id === facet.id;
                                 const name = (lang === "ar" ? facet.name_ar : facet.name_en || facet.name_ar) || facet.slug;
@@ -649,7 +650,7 @@ export function SearchPage() {
                     )}
                     {facets.conditions.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("الحالة")}</span>
+                            <span className="text-[12px] font-arabic font-bold text-[var(--text-muted)]">{tr("الحالة")}</span>
                             {facets.conditions.map((facet) => {
                                 const selected = condition === facet.value;
                                 return (
@@ -661,7 +662,7 @@ export function SearchPage() {
                                 );
                             })}
                             {facets.price.min_minor !== null && facets.price.max_minor !== null && (
-                                <span data-testid="facet-price-range" className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+                                <span data-testid="facet-price-range" className="text-[12px] font-arabic-body text-[var(--text-muted)]">
                                     {tr("نطاق الأسعار")}: {Math.round(facets.price.min_minor / 100).toLocaleString(lang === "ar" ? "ar-EG" : "en-US")} - {Math.round(facets.price.max_minor / 100).toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}
                                 </span>
                             )}
@@ -672,15 +673,18 @@ export function SearchPage() {
             <BottomSheet open={showFilters} onClose={() => setShowFilters(false)} title={tr("الفلاتر")} snapPoints={[0.92]} initialSnap={0}>
                     <div data-testid="filter-panel" className="space-y-3">
                         <div className="grid grid-cols-2 gap-2">
-                            <input aria-label={tr("السعر من")} data-testid="filter-min" type="number" placeholder={tr("السعر من")} value={safeMinPrice} onChange={(e) => setMinPrice(strictPrice(e.target.value))} className="min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none focus:border-[var(--primary-strong)] font-arabic-body" />
-                            <input aria-label={tr("السعر إلى")} data-testid="filter-max" type="number" placeholder={tr("السعر إلى")} value={safeMaxPrice} onChange={(e) => setMaxPrice(strictPrice(e.target.value))} className="min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none focus:border-[var(--primary-strong)] font-arabic-body" />
+                            <input aria-label={tr("السعر من")} data-testid="filter-min" type="number" inputMode="numeric" min="0" placeholder={tr("السعر من")} value={safeMinPrice} onChange={(e) => setMinPrice(strictPrice(e.target.value))} className="min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none focus:border-[var(--primary-strong)] font-arabic-body" />
+                            <input aria-label={tr("السعر إلى")} data-testid="filter-max" type="number" inputMode="numeric" min="0" placeholder={tr("السعر إلى")} value={safeMaxPrice} onChange={(e) => setMaxPrice(strictPrice(e.target.value))} className="min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none focus:border-[var(--primary-strong)] font-arabic-body" />
                         </div>
+                        {safeMinPrice && safeMaxPrice && Number(safeMinPrice) > Number(safeMaxPrice) && (
+                            <p data-testid="filter-price-range-warning" role="alert" className="text-[12px] font-arabic-body font-bold text-[var(--danger)]">{tr("السعر من أكبر من السعر إلى — سنبدّلهما عند عرض النتائج")}</p>
+                        )}
                         {/* Slice C trust filters */}
                         <div data-testid="trust-filters" className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/60 p-3 space-y-2">
                             <div className="text-xs font-bold font-arabic text-[var(--text)]">{tr("فلاتر الثقة")}</div>
-                            <p data-testid="trust-filter-meaning" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr("الهاتف الموثّق يعني إثبات ملكية الرقم، والبائع الموثّق يعني ترخيصًا مُراجَعًا لا تحقق هوية، والصفقة المؤكدة أكّدها الطرفان على المنصة — سجل سابق لا ضمان لصفقتك.")}</p>
+                            <p data-testid="trust-filter-meaning" className="text-[12px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr("الهاتف الموثّق يعني إثبات ملكية الرقم، والبائع الموثّق يعني ترخيصًا مُراجَعًا لا تحقق هوية، والصفقة المؤكدة أكّدها الطرفان على المنصة — سجل سابق لا ضمان لصفقتك.")}</p>
                             <div className="grid grid-cols-2 gap-2">
-                                <label className="text-[11px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
+                                <label className="text-[12px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
                                     <span className="block">{tr("نوع البائع")}</span>
                                     <select data-testid="filter-seller-type" value={safeSellerType} onChange={(e) => setSellerType(["individual","trader"].includes(e.target.value) ? e.target.value : "")} className="w-full min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none font-arabic">
                                         <option value="">{tr("كل البائعين")}</option>
@@ -688,7 +692,7 @@ export function SearchPage() {
                                         <option value="trader">{tr("تاجر")}</option>
                                     </select>
                                 </label>
-                                <label className="text-[11px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
+                                <label className="text-[12px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
                                     <span className="block">{tr("الحد الأدنى لمستوى الثقة")}</span>
                                     <select data-testid="filter-min-trust" value={safeMinTrust} onChange={(e) => setMinTrust(["contact_verified","established","trusted"].includes(e.target.value) ? e.target.value : "")} className="w-full min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none font-arabic">
                                         <option value="">{tr("أي مستوى ثقة")}</option>
@@ -697,7 +701,7 @@ export function SearchPage() {
                                         <option value="trusted">{tr("بائع موثوق")}</option>
                                     </select>
                                 </label>
-                                <label className="text-[11px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
+                                <label className="text-[12px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
                                     <span className="block">{tr("الحد الأدنى لتقييم البائع")}</span>
                                     <select data-testid="filter-min-rating" value={safeMinRating} onChange={(e) => setMinRating(["3","3.5","4","4.5"].includes(e.target.value) ? e.target.value : "")} className="w-full min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none font-arabic">
                                         <option value="">{tr("أي تقييم")}</option>
@@ -717,7 +721,7 @@ export function SearchPage() {
                                     ["real-price", hasRealPrice === true, setHasRealPrice, tr("بأسعار حقيقية فقط")],
                                     ["has-video", hasVideo === true, setHasVideo, tr("إعلانات بفيديو فقط")],
                                 ].map(([key, value, setter, label]) => (
-                                    <button key={key} type="button" data-testid={`filter-${key}`} aria-pressed={value} onClick={() => setter(!value)} className={`min-h-11 px-4 rounded-full border text-[13px] font-bold font-arabic ${value ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
+                                    <button key={key} type="button" data-testid={`filter-${key}`} aria-pressed={value} onClick={() => setter(!value)} className={`min-h-11 px-4 rounded-full border text-[14px] font-bold font-arabic ${value ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
                                         {label}
                                     </button>
                                 ))}
@@ -758,22 +762,22 @@ export function SearchPage() {
                         <LocationPicker country={safeCountry(country) || "SA"} value={safeLocationFilter} onChange={(v) => setLocationFilter(cleanSelection(v))} />
                         {Object.keys(safeLocationFilter).length > 0 && (
                             <div className="flex items-center gap-2 flex-wrap">
-                                <span data-testid="location-filter-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[11px] font-arabic font-bold text-[var(--text)]">
+                                <span data-testid="location-filter-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[12px] font-arabic font-bold text-[var(--text)]">
                                     {selectionPathLabel(safeLocationFilter, lang)}
                                 </span>
-                                <button type="button" data-testid="clear-location-filter" onClick={() => setLocationFilter({})} className="text-[11px] font-arabic text-[var(--danger)] hover:underline">
+                                <button type="button" data-testid="clear-location-filter" onClick={() => setLocationFilter({})} className="text-[12px] font-arabic text-[var(--danger)] hover:underline">
                                     {tr("مسح فلتر الموقع")}
                                 </button>
                             </div>
                         )}
                         <div className="flex gap-2 pt-2 pb-2">
                             <button type="button" data-testid="filters-clear-btn" onClick={clearAllFilters} className="min-h-12 px-5 rounded-full border-2 border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm">{tr("مسح الكل")}</button>
-                            <button type="button" data-testid="filters-apply-btn" onClick={() => setShowFilters(false)} className="flex-1 min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold text-sm">{tr("عرض النتائج")}</button>
+                            <button type="button" data-testid="filters-apply-btn" onClick={() => { if (safeMinPrice && safeMaxPrice && Number(safeMinPrice) > Number(safeMaxPrice)) { setMinPrice(safeMaxPrice); setMaxPrice(safeMinPrice); } setShowFilters(false); }} className="flex-1 min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold text-sm">{tr("عرض النتائج")}</button>
                         </div>
                     </div>
             </BottomSheet>
 
-            <h2 data-testid="search-results-count" className="font-heading font-bold text-[19px] text-[var(--text)] mb-3">{safeQ ? `${tr("نتائج:")} "${safeQ}"` : tr("كل الإعلانات")} <span className="text-sm text-[var(--text-muted)]">({total != null ? total.toLocaleString(lang === "ar" ? "ar-EG" : "en-US") : `${safeResults.length.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}${safeHasMore ? "+" : ""}`} {tr("نتيجة")})</span></h2>
+            <h2 data-testid="search-results-count" className="font-heading font-bold text-[20px] text-[var(--text)] mb-3">{safeQ ? `${tr("نتائج:")} "${safeQ}"` : tr("كل الإعلانات")} <span className="text-sm text-[var(--text-muted)]">({total != null ? total.toLocaleString(lang === "ar" ? "ar-EG" : "en-US") : `${safeResults.length.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}${safeHasMore ? "+" : ""}`} {tr("نتيجة")})</span></h2>
 
             {safeFuzzy && safeQ && safeResults.length > 0 && (
                 <div data-testid="fuzzy-match-banner" className="mb-3 px-4 py-2.5 bg-[var(--accent)]/10 border border-[var(--accent)]/30 rounded-2xl text-sm text-[var(--text)] font-arabic-body flex flex-wrap items-center gap-2">
@@ -784,7 +788,7 @@ export function SearchPage() {
             {searchError && safeResults.length > 0 && (
                 <div data-testid="search-error" role="alert" className="mb-3 px-4 py-3 bg-[var(--danger)]/10 border border-[var(--danger)]/40 rounded-[20px] text-sm text-[var(--danger)] font-arabic-body flex flex-wrap items-center gap-3">
                     <span>{searchError}</span>
-                    <button type="button" data-testid="search-retry-btn" onClick={() => setRetryNonce((n) => n + 1)} className="min-h-11 px-4 rounded-full bg-[var(--danger)] text-[var(--on-danger)] text-[13px] font-bold font-arabic">{tr("إعادة المحاولة")}</button>
+                    <button type="button" data-testid="search-retry-btn" onClick={() => setRetryNonce((n) => n + 1)} className="min-h-11 px-4 rounded-full bg-[var(--danger)] text-[var(--on-danger)] text-[14px] font-bold font-arabic">{tr("إعادة المحاولة")}</button>
                 </div>
             )}
 
@@ -953,28 +957,28 @@ export function MapPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h1 className="font-arabic font-bold text-xl sm:text-2xl text-[var(--text)]">{tr("الإعلانات على الخريطة")} <span className="text-sm text-[var(--text-muted)]">({safeItems.length})</span></h1>
                 <div className="flex flex-wrap items-center gap-2">
-                    <input aria-label={tr("بحث في الخريطة...")} data-testid="map-search-input" value={safeQuery} onChange={(e) => setQuery(safeStr(e.target.value, 200))} placeholder={tr("بحث في الخريطة...")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[13px] font-arabic outline-none focus:border-[var(--primary-strong)]" />
-                    <select aria-label={tr("الفئة")} data-testid="map-category-filter" value={safeId(categoryId) || ""} onChange={(e) => setCategoryId(safeId(e.target.value) || "")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[13px] font-arabic">
+                    <input aria-label={tr("بحث في الخريطة...")} data-testid="map-search-input" value={safeQuery} onChange={(e) => setQuery(safeStr(e.target.value, 200))} placeholder={tr("بحث في الخريطة...")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none focus:border-[var(--primary-strong)]" />
+                    <select aria-label={tr("الفئة")} data-testid="map-category-filter" value={safeId(categoryId) || ""} onChange={(e) => setCategoryId(safeId(e.target.value) || "")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic">
                         <option value="">{tr("كل الفئات")}</option>
                         {safeMapCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
-                    <select aria-label={tr("المدينة")} data-testid="map-city-filter" value={safeId(cityId) || ""} onChange={(e) => setCityId(safeId(e.target.value) || "")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[13px] font-arabic">
+                    <select aria-label={tr("المدينة")} data-testid="map-city-filter" value={safeId(cityId) || ""} onChange={(e) => setCityId(safeId(e.target.value) || "")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic">
                         <option value="">{tr("كل المدن")}</option>
                         {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
-                    <input aria-label={tr("أدنى سعر")} data-testid="map-min-price" type="number" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value.slice(0, 12))} placeholder={tr("أدنى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[13px] font-arabic outline-none" />
-                    <input aria-label={tr("أعلى سعر")} data-testid="map-max-price" type="number" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.slice(0, 12))} placeholder={tr("أعلى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[13px] font-arabic outline-none" />
-                    <select aria-label={tr("نطاق المسافة")} data-testid="map-radius-filter" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value) || 0)} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[13px] font-arabic">
+                    <input aria-label={tr("أدنى سعر")} data-testid="map-min-price" type="number" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value.slice(0, 12))} placeholder={tr("أدنى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none" />
+                    <input aria-label={tr("أعلى سعر")} data-testid="map-max-price" type="number" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.slice(0, 12))} placeholder={tr("أعلى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none" />
+                    <select aria-label={tr("نطاق المسافة")} data-testid="map-radius-filter" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value) || 0)} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic">
                         <option value={0}>{tr("كل المسافات")}</option>
                         {[5, 10, 25, 50, 100].map((km) => <option key={km} value={km}>{km} {tr("كم")}</option>)}
                     </select>
-                    <button type="button" data-testid="map-locate-btn" onClick={locate} className="min-h-11 bg-[var(--primary)] text-[var(--on-primary)] rounded-full px-4 font-bold text-[13px] flex items-center gap-1.5 font-arabic">
+                    <button type="button" data-testid="map-locate-btn" onClick={locate} className="min-h-11 bg-[var(--primary)] text-[var(--on-primary)] rounded-full px-4 font-bold text-[14px] flex items-center gap-1.5 font-arabic">
                         {tr("موقعي الحالي")}
                     </button>
                 </div>
             </div>
             {coverage && (
-                <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mb-2" data-testid="map-coverage">
+                <p className="text-[12px] text-[var(--text-muted)] font-arabic-body mb-2" data-testid="map-coverage">
                     {tr("إعلانات بإحداثيات")}: {safeInt(coverage.with_coordinates)} / {safeInt(coverage.active_listings)}
                     {coverage.coverage_pct != null ? ` (${coverage.coverage_pct}%)` : ""}
                 </p>

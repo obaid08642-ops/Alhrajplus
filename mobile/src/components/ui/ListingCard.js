@@ -47,7 +47,7 @@ export function ListingCard({
                     }}>
                         <Text style={{
                             color: palette.onMedia, fontFamily: font.bodyBoldFamily,
-                            fontWeight: "700", fontSize: 11,
+                            fontWeight: "700", fontSize: 12,
                         }}>{featuredLabel}</Text>
                     </View>
                 ) : null}
@@ -61,7 +61,7 @@ export function ListingCard({
                                backgroundColor: palette.surface,
                                alignItems: "center", justifyContent: "center",
                            }}>
-                    <Icon name="heart" size={20} filled={isFav}
+                    <Icon name="heart" size={22} filled={isFav}
                           color={isFav ? palette.notify : palette.textMuted} />
                 </Pressable>
             </View>
@@ -70,12 +70,12 @@ export function ListingCard({
                 {priceLabel ? (
                     <Text style={{
                         color: palette.text, fontFamily: font.headingFamily,
-                        fontWeight: "700", fontSize: 19, marginBottom: 4,
+                        fontWeight: "700", fontSize: 20, marginBottom: 4,
                     }}>{priceLabel}</Text>
                 ) : null}
                 <Text numberOfLines={2} style={{
                     color: palette.text, fontFamily: font.bodyFamily,
-                    fontSize: 15, minHeight: 44,
+                    fontSize: 16, minHeight: 48,
                 }}>{title}</Text>
                 <View style={{
                     flexDirection: "row", gap: 12, marginTop: 8,
@@ -83,19 +83,19 @@ export function ListingCard({
                 }}>
                     {city ? (
                         <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
-                            <Icon name="pin" size={16} color="muted" />
+                            <Icon name="pin" size={18} color="muted" />
                             <Text style={{
                                 color: palette.textMuted,
-                                fontFamily: font.bodyFamily, fontSize: 13,
+                                fontFamily: font.bodyFamily, fontSize: 14,
                             }}>{city}</Text>
                         </View>
                     ) : null}
                     {timeLabel ? (
                         <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
-                            <Icon name="clock" size={16} color="muted" />
+                            <Icon name="clock" size={18} color="muted" />
                             <Text style={{
                                 color: palette.textMuted,
-                                fontFamily: font.bodyFamily, fontSize: 13,
+                                fontFamily: font.bodyFamily, fontSize: 14,
                             }}>{timeLabel}</Text>
                         </View>
                     ) : null}

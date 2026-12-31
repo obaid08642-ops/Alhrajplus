@@ -91,8 +91,8 @@ export default function StatsPanel() {
                         ))}
                     </div>
                     <div className="flex gap-4 text-xs mt-2 font-arabic-body text-[var(--text-muted)]">
-                        <span><span className="inline-block w-3 h-3 bg-[var(--primary)] rounded-sm me-1"></span>{tr("الإعلانات")}</span>
-                        <span><span className="inline-block w-3 h-3 bg-[var(--accent)] opacity-70 rounded-sm me-1"></span>{tr("المشاهدات")}</span>
+                        <span><span className="inline-block w-3.5 h-3.5 bg-[var(--primary)] rounded-sm me-1"></span>{tr("الإعلانات")}</span>
+                        <span><span className="inline-block w-3.5 h-3.5 bg-[var(--accent)] opacity-70 rounded-sm me-1"></span>{tr("المشاهدات")}</span>
                     </div>
                 </div>
             )}

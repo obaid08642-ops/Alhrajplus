@@ -48,7 +48,7 @@ function DockButton({ testId, label, onClick, active, danger, accept, disabled, 
             title={safeText(label)}
             className={`flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-full shadow-xl transition-all duration-200 hover:scale-105 active:scale-[0.97] disabled:opacity-40 ${tone}`}>
             {children}
-            <span className="max-w-[52px] truncate text-[11px] font-semibold leading-none">{safeText(label)}</span>
+            <span className="max-w-[52px] truncate text-[12px] font-semibold leading-none">{safeText(label)}</span>
         </button>
     );
 }
@@ -95,7 +95,7 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
                 aria-label={tr("تبديل الصورة المصغرة")}
                 className="absolute end-4 top-20 z-30 aspect-[3/4] w-28 rounded-2xl transition-transform duration-300 hover:scale-[1.03] sm:w-36">
                 {blurPreview && !swapped && (
-                    <span className="absolute inset-x-0 bottom-0 rounded-b-2xl bg-[var(--media-overlay)] px-1 py-0.5 text-[11px]">
+                    <span className="absolute inset-x-0 bottom-0 rounded-b-2xl bg-[var(--media-overlay)] px-1 py-0.5 text-[12px]">
                         {tr("تمويه المعاينة فقط")}
                     </span>
                 )}
@@ -113,13 +113,13 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
                         </p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-2.5 py-1 text-[11px] backdrop-blur">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-2.5 py-1 text-[12px] backdrop-blur">
                             <ShieldCheck className="h-3.5 w-3.5 text-[var(--primary-tint)]" aria-hidden="true" />
                             {tr("رقمك مخفي")}
                         </span>
                         {inCall && measuredQuality && (
                             <span data-testid="video-call-quality"
-                                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-2.5 py-1 text-[11px] backdrop-blur">
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-2.5 py-1 text-[12px] backdrop-blur">
                                 <Signal className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span className={`h-2 w-2 rounded-full ${qualityDot}`} />
                                 {qualityLabel}
@@ -135,7 +135,7 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
                 )}
                 {!turn.configured && (
                     <p data-testid="video-call-turn-note"
-                        className="mt-3 max-w-md rounded-xl bg-[var(--media-overlay)] px-3 py-2 text-[11px] text-[var(--warning)] backdrop-blur">
+                        className="mt-3 max-w-md rounded-xl bg-[var(--media-overlay)] px-3 py-2 text-[12px] text-[var(--warning)] backdrop-blur">
                         {tr("TURN غير مهيأ بعد: قد تفشل المكالمة على بعض الشبكات (STUN فقط)")}
                     </p>
                 )}

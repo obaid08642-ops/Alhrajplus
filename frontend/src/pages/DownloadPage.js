@@ -98,7 +98,7 @@ export default function DownloadPage() {
         <div className="min-h-screen bg-[var(--bg)] flex items-start justify-center px-4 py-10" data-testid="download-page">
             <PageSEO title={tr("حمّل التطبيق")} description={tr("حمّل تطبيق شاري: تجربة أسرع، إشعارات فورية، ودردشة لحظية على جوالك")} path="/download" />
             <div className="w-full max-w-4xl">
-                <Link to="/" data-testid="download-back-home" className="mb-4 inline-flex min-h-11 items-center gap-1 rounded-pill px-3 text-[13px] hover:bg-[var(--surface-elevated)] font-arabic font-bold text-[var(--primary-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"><ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />{tr("الرئيسية")}</Link>
+                <Link to="/" data-testid="download-back-home" className="mb-4 inline-flex min-h-11 items-center gap-1 rounded-pill px-3 text-[14px] hover:bg-[var(--surface-elevated)] font-arabic font-bold text-[var(--primary-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"><ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />{tr("الرئيسية")}</Link>
                 {redirectAttempted && (
                     <div data-testid="redirect-notice" className="bg-[var(--primary)]/10 border border-[var(--primary)]/30 text-[var(--primary-text)] rounded-2xl p-3 text-center font-arabic-body text-sm mb-4">
                         {tr("جاري تحويلك إلى المتجر...")} <a className="font-bold underline" href={resolveStoreUrl(platform)}>{tr("اضغط هنا إن لم يتم التحويل")}</a>
@@ -107,7 +107,7 @@ export default function DownloadPage() {
 
                 <div className="text-center mb-8">
                     <div className="inline-flex items-center gap-2 bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-full px-4 py-1.5 text-xs font-arabic font-bold mb-3">
-                        <DownloadIcon className="w-3.5 h-3.5" /> {tr("التطبيق الرسمي")}
+                        <DownloadIcon className="w-4 h-4" /> {tr("التطبيق الرسمي")}
                     </div>
                     <h1 className="font-arabic font-black text-3xl sm:text-5xl text-[var(--text)] mb-2">{tr("حمّل التطبيق")}</h1>
                     <p className="font-arabic-body text-[var(--text-muted)] text-sm sm:text-base max-w-xl mx-auto">
@@ -142,7 +142,7 @@ function StoreCard({ store }) {
             className={`relative bg-[var(--surface)] border ${available ? "border-[var(--border)]" : "border-dashed border-[var(--text-muted)]/40"} rounded-3xl p-5 flex flex-col items-center text-center ${!available ? "opacity-70" : ""}`}
         >
             {!available && (
-                <span data-testid={`badge-soon-${store.key}`} className="absolute top-3 start-3 bg-[var(--warning)]/15 text-[var(--warning)] text-[11px] font-bold rounded-full px-2 py-0.5 font-arabic-body">
+                <span data-testid={`badge-soon-${store.key}`} className="absolute top-3 start-3 bg-[var(--warning)]/15 text-[var(--warning)] text-[12px] font-bold rounded-full px-2 py-0.5 font-arabic-body">
                     {tr("قريباً")}
                 </span>
             )}

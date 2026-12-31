@@ -65,29 +65,31 @@ describe("shaary identity batch 4", () => {
         }
     });
 
-    test("web posting: one page, two progress segments, sticky bar", () => {
+    test("web posting: 8-step wizard, progress, sticky bar", () => {
         const src = read("frontend/src/pages/PostListing.js");
         expect(src).toContain('data-testid="post-progress"');
-        for (const key of ["basics", "publish"]) {
-            expect(src).toContain(`"${key}"`);
+        const picker = read("frontend/src/lib/pickerFields.js");
+        for (const key of ["photos", "category", "identity", "specs",
+            "price", "location", "description", "review"]) {
+            expect(picker).toContain(`"${key}"`);
         }
-        // No second screen: no continue/back step buttons remain.
-        expect(src).not.toContain('data-testid="continue-no-photos-btn"');
-        expect(src).not.toContain('data-testid="step-back-btn"');
+        expect(src).toContain('data-testid="post-back-btn"');
+        expect(src).toContain("POST_STEP_KEYS");
         expect(src).toContain('data-testid="post-sticky-bar"');
         expect(src).toContain('data-testid="post-next-btn"');
         expect(src).toContain("visualViewport");
         expect(src).toContain("--safe-bottom");
     });
 
-    test("mobile posting: one scroll, intent panel, publish, haptics, reduced motion", () => {
+    test("mobile posting: 8-step wizard, intent panel, publish, haptics, reduced motion", () => {
         const src = read("mobile/src/screens/PostScreen.js");
-        // One-scroll journey replaced the six-segment wizard: intent panel
-        // renders inline and publish is the single terminal action.
+        // 8-step wizard (owner directive 2027-01-01): intent panel
+        // in category step, publish only on review step.
         expect(src).toContain('testID="post-intent-panel"');
         expect(src).toContain('testID="post-publish-btn"');
-        expect(src).not.toContain('testID="post-progress"');
-        expect(src).not.toContain('testID="post-next-btn"');
+        expect(src).toContain('testID="post-progress"');
+        expect(src).toContain('testID="post-next-btn"');
+        expect(src).toContain('testID="post-back-btn"');
         expect(src).toContain("hapticSuccess");
         expect(src).toContain("hapticError");
         expect(src).toContain("useReducedMotion");

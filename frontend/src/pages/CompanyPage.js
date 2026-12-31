@@ -154,8 +154,8 @@ export default function CompanyPage() {
                             {company.employer_type && <span>{fieldLabel("employer_type", company.employer_type)}</span>}
                             {company.sector && <span>{sectorLabel(company.sector)}</span>}
                             {company.company_size && <span>{tr("حجم الشركة")}: {fieldLabel("company_size", company.company_size)}</span>}
-                            {company.city && <span className="inline-flex items-center gap-1"><Icon name="pin" className="w-3.5 h-3.5" />{company.city}</span>}
-                            <span className="inline-flex items-center gap-1"><Icon name="briefcase" className="w-3.5 h-3.5" />{company.active_jobs_count} {tr("وظيفة مفتوحة")}</span>
+                            {company.city && <span className="inline-flex items-center gap-1"><Icon name="pin" className="w-4 h-4" />{company.city}</span>}
+                            <span className="inline-flex items-center gap-1"><Icon name="briefcase" className="w-4 h-4" />{company.active_jobs_count} {tr("وظيفة مفتوحة")}</span>
                         </div>
                         {company.account_verified && (
                             <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary-text)]">

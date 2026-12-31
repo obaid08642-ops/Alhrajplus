@@ -95,7 +95,7 @@ export function ChatSafetyNoteMobile() { const { palette } = useThemeMode();
   const t = safeTOf(useI18nOf());
   return (
     <View testID="chat-payment-safety-note" style={{ marginHorizontal: 12, marginTop: 8, borderWidth: 1, borderColor: palette.warning, backgroundColor: palette.primaryTintBg, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}>
-      <Text style={{ color: palette.warning, fontSize: 11, lineHeight: 16, fontWeight: "700", textAlign: "right" }}>{t("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</Text>
+      <Text style={{ color: palette.warning, fontSize: 12, lineHeight: 16, fontWeight: "700", textAlign: "right" }}>{t("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</Text>
     </View>
   );
 }
@@ -128,7 +128,7 @@ export default function ChatSafetyBannerMobile(props) { const { palette } = useT
 
   return (
     <View style={styles.banner} testID="chat-safety-banner">
-      <ShieldAlert size={20} color={palette.warning} />
+      <ShieldAlert size={22} color={palette.warning} />
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>
           {t("تحذير سلامة: قد تكون هذه المحادثة محاولة احتيال")}
@@ -150,7 +150,7 @@ export default function ChatSafetyBannerMobile(props) { const { palette } = useT
             accessibilityRole="button" accessibilityLabel={t("إبلاغ عن الرسالة")}
             accessibilityState={{ disabled: reportedFor === flagged.latestId }}
             testID="chat-safety-report-btn">
-            <Flag size={14} color={palette.onMedia} />
+            <Flag size={16} color={palette.onMedia} />
             <Text style={styles.reportText}>{t("إبلاغ عن الرسالة")}</Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -173,7 +173,7 @@ export default function ChatSafetyBannerMobile(props) { const { palette } = useT
         accessibilityRole="button"
         accessibilityLabel={t("إخفاء التحذير")}
         testID="chat-safety-dismiss-btn" hitSlop={8}>
-        <X size={16} color={palette.textMuted} />
+        <X size={18} color={palette.textMuted} />
       </TouchableOpacity>
     </View>
   );
@@ -195,7 +195,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   body: { fontSize: 12, color: palette.textMuted, marginTop: 2, textAlign: "right" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   chip: {
-    fontSize: 11, fontWeight: "700", color: palette.warning,
+    fontSize: 12, fontWeight: "700", color: palette.warning,
     backgroundColor: palette.warningBg,
     borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2,
     overflow: "hidden",
@@ -258,7 +258,7 @@ export function ChatBlockedNoticeMobile(props) { const { palette } = useThemeMod
   return (
     <View style={[styles.banner, { borderColor: palette.dangerBg, backgroundColor: palette.dangerBg }]}
       testID="chat-blocked-notice">
-      <ShieldAlert size={20} color={palette.danger} />
+      <ShieldAlert size={22} color={palette.danger} />
       <View style={{ flex: 1 }}>
         <Text style={[styles.title, { color: palette.danger }]}>
           {t("لم تُرسل الرسالة: محتوى محظور في المحادثة")}
@@ -311,7 +311,7 @@ export function ChatBlockedNoticeMobile(props) { const { palette } = useThemeMod
         accessibilityRole="button"
         accessibilityLabel={t("إخفاء التحذير")}
         testID="chat-blocked-dismiss-btn" hitSlop={8}>
-        <X size={16} color={palette.textMuted} />
+        <X size={18} color={palette.textMuted} />
       </TouchableOpacity>
     </View>
   );

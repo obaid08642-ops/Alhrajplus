@@ -54,6 +54,7 @@ import {
   carReportView,
   carTrims,
   catalogPayload,
+  catalogPayloadFromRows,
   dailySeries,
   dialectSuggestions,
   firstResponseMinutes,
@@ -63,6 +64,7 @@ import {
   lifecycleBody,
   locationView,
   looksLikePii,
+  optionSetKeysForCatalog,
   parseBulkFeed,
   parseLocateParams,
   parseMultiLocations,
@@ -1871,6 +1873,43 @@ function metaParam(url: URL, name: string): string | null | 'invalid' {
   return value;
 }
 
+
+// Read picker options from D1 taxonomy_options for one country.
+// Universal rows ('*') plus that country's overrides only; any DB
+// failure (pre-0080 table missing, unseeded) returns null so the
+// caller serves the embedded fallback explicitly.
+async function catalogFromDb(
+  env: Env, country: string, name: string,
+  brand: string | null, model: string | null, lang: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const db = dbForCountry(env, country);
+    if (!db) return null;
+    const setKeys = optionSetKeysForCatalog(name, brand, model);
+    if (!setKeys.length) return null;
+    const placeholders = setKeys.map(() => '?').join(', ');
+    const { results } = await db.prepare(
+      'SELECT country_code, set_key, subcategory_key, parent_value, ' +
+      'value_key, label_ar, label_en, labels_json, sort_order, ' +
+      'is_active FROM taxonomy_options ' +
+      `WHERE country_code IN (?, '*') AND set_key IN (${placeholders}) ` +
+      'ORDER BY sort_order ASC, value_key ASC LIMIT 5000',
+    ).bind(country, ...setKeys).all<Record<string, unknown>>();
+    const rowsBySet: Record<string, Record<string, unknown>[]> = {};
+    for (const row of Array.isArray(results) ? results : []) {
+      const setKey = typeof row.set_key === 'string' ? row.set_key : '';
+      if (!setKeys.includes(setKey)) continue;
+      if (!rowsBySet[setKey]) rowsBySet[setKey] = [];
+      rowsBySet[setKey].push(row);
+    }
+    return catalogPayloadFromRows(name, rowsBySet, {
+      lang, brand, model, country,
+    });
+  } catch {
+    return null;
+  }
+}
+
 async function metaCatalog(
   request: Request, env: Env, url: URL, name: string,
 ): Promise<Response> {
@@ -1888,9 +1927,17 @@ async function metaCatalog(
   if (brand === 'invalid' || model === 'invalid') {
     return errorJson(400, 'param_too_long', 'param_too_long');
   }
-  const payload = catalogPayload(name, {
-    lang, brand, model, country: resolved.country,
-  });
+  // DB first (migration 0080 taxonomy_options, country-isolated);
+  // the embedded catalog is the explicit fallback on a pre-0080 D1
+  // or an unseeded set, and the payload says which source served it.
+  const dbPayload = await catalogFromDb(
+    env, resolved.country, name, brand, model, lang);
+  const payload = dbPayload ?? (() => {
+    const embedded = catalogPayload(name, {
+      lang, brand, model, country: resolved.country,
+    });
+    return embedded ? { ...embedded, source: 'fallback' } : null;
+  })();
   if (!payload) return errorJson(404, 'catalog_not_found', 'catalog_not_found');
   return json(
     { ...payload, country_code: resolved.country },
@@ -1901,9 +1948,9 @@ async function metaCatalog(
   );
 }
 
-function metaBrandModel(
+async function metaBrandModel(
   request: Request, env: Env, url: URL, kind: string,
-): Response {
+): Promise<Response> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const brand = metaParam(url, 'brand');
@@ -1912,23 +1959,53 @@ function metaBrandModel(
   const headers = resolved.explicit
     ? { 'cache-control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600', 'x-country-code': resolved.country }
     : { 'cache-control': 'private, max-age=300', 'x-country-code': resolved.country };
-  if (kind === 'car-models') {
-    return json({ brand, models: carModels(brand), country_code: resolved.country }, 200, headers);
-  }
-  if (kind === 'phone-models') {
-    return json({ brand, models: phoneModels(brand), country_code: resolved.country }, 200, headers);
+  const langRaw = url.searchParams.get('lang') ?? 'ar';
+  const lang = ['ar', 'en', 'ur', 'hi', 'bn', 'fr'].includes(langRaw)
+    ? langRaw : 'ar';
+  if (kind === 'car-models' || kind === 'phone-models') {
+    const name = kind === 'car-models' ? 'cars' : 'phones';
+    const dbPayload = await catalogFromDb(
+      env, resolved.country, name, brand, null, lang);
+    const entries = dbPayload && Array.isArray(dbPayload.entries)
+      ? dbPayload.entries as Array<Record<string, unknown>> : null;
+    const models = entries
+      ? entries.map((e) => String(e.key))
+      : (name === 'cars' ? carModels(brand) : phoneModels(brand));
+    return json({
+      brand, models, country_code: resolved.country,
+      source: entries ? 'db' : 'fallback',
+    }, 200, headers);
   }
   const model = metaParam(url, 'model');
   if (model === 'invalid') return errorJson(400, 'param_too_long', 'param_too_long');
   if (!model) return errorJson(400, 'model_required', 'model_required');
   if (kind === 'car-trims') {
+    const dbPayload = await catalogFromDb(
+      env, resolved.country, 'cars', brand, model, lang);
+    const entries = dbPayload && Array.isArray(dbPayload.entries)
+      ? dbPayload.entries as Array<Record<string, unknown>> : null;
     return json(
-      { brand, model, trims: carTrims(brand, model), country_code: resolved.country },
+      { brand, model,
+        trims: entries ? entries.map((e) => String(e.key))
+          : carTrims(brand, model),
+        country_code: resolved.country,
+        source: entries ? 'db' : 'fallback' },
+      200, headers,
+    );
+  }
+  const dbVariants = await catalogFromDb(
+    env, resolved.country, 'phones', brand, model, lang);
+  if (dbVariants) {
+    return json(
+      { brand, model, storage: dbVariants.storage,
+        color: dbVariants.color, country_code: resolved.country,
+        source: 'db' },
       200, headers,
     );
   }
   return json(
-    { brand, model, ...phoneVariants(brand, model), country_code: resolved.country },
+    { brand, model, ...phoneVariants(brand, model),
+      country_code: resolved.country, source: 'fallback' },
     200, headers,
   );
 }

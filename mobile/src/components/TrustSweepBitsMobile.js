@@ -120,7 +120,7 @@ export function PossessionBadgeMobile({ listing }) { const { palette } = useThem
     if (!possessionFresh(recOf(listing))) return null;
     return (
         <View style={s.badge}>
-            <BadgeCheck size={11} color={palette.primaryFg} />
+            <BadgeCheck size={16} color={palette.primaryFg} />
             <Text style={s.badgeText}>{t("صورة حيازة حديثة")}</Text>
         </View>
     );
@@ -142,7 +142,7 @@ export function TrustDetailBlocksMobile({ listing }) { const { palette } = useTh
             {possession && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <Camera size={16} color={palette.primary} />
+                        <Camera size={18} color={palette.primary} />
                         <Text style={s.title}>
                             {t("صورة حيازة حديثة بتحدي رمز")}</Text>
                     </View>
@@ -160,7 +160,7 @@ export function TrustDetailBlocksMobile({ listing }) { const { palette } = useTh
             {minOffer && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <Tag size={16} color={palette.primary} />
+                        <Tag size={18} color={palette.primary} />
                         <Text style={s.title}>
                             {t("الحد الأدنى للعروض")}</Text>
                     </View>
@@ -175,7 +175,7 @@ export function TrustDetailBlocksMobile({ listing }) { const { palette } = useTh
             {verification && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <ShieldCheck size={16} color={palette.primary} />
+                        <ShieldCheck size={18} color={palette.primary} />
                         <Text style={s.title}>
                             {t("مستويات توثيق البائع")}</Text>
                     </View>
@@ -214,7 +214,7 @@ function ActionModal({ visible, title, onClose, children, onSubmit,
                         <TouchableOpacity onPress={close}
                             style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
                             accessibilityLabel="إغلاق" accessibilityRole="button">
-                            <X size={20} color={palette.text} />
+                            <X size={22} color={palette.text} />
                         </TouchableOpacity>
                     </View>
                     <ScrollView>{children}</ScrollView>
@@ -281,7 +281,7 @@ export function PossessionActionMobile({ listing }) { const { palette } = useThe
         <>
             <TouchableOpacity style={s.smallBtn}
                 onPress={() => setOpen(true)} accessibilityRole="button">
-                <Camera size={13} color={palette.primary} />
+                <Camera size={16} color={palette.primary} />
                 <Text style={s.smallBtnText}>
                     {t("تحدي الحيازة بالصورة")}</Text>
             </TouchableOpacity>
@@ -347,7 +347,7 @@ export function OfferToInterestedActionMobile({ listing }) { const { palette } =
         <>
             <TouchableOpacity style={s.smallBtn}
                 onPress={() => setOpen(true)} accessibilityRole="button">
-                <Tag size={13} color={palette.primary} />
+                <Tag size={16} color={palette.primary} />
                 <Text style={s.smallBtnText}>
                     {t("عرض خاص للمهتمين")}</Text>
             </TouchableOpacity>
@@ -417,7 +417,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         paddingHorizontal: 8, paddingVertical: 3,
     },
     badgeText: {
-        color: palette.primaryFg, fontSize: 11, fontWeight: "700",
+        color: palette.primaryFg, fontSize: 12, fontWeight: "700",
     },
     card: {
         backgroundColor: palette.surface, borderWidth: 1,
@@ -425,10 +425,10 @@ const makeStyles_s = (palette) => StyleSheet.create({
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    title: { fontSize: 15, fontWeight: "700", color: palette.text },
-    body: { fontSize: 13, color: palette.textMuted, marginTop: 4 },
+    title: { fontSize: 16, fontWeight: "700", color: palette.text },
+    body: { fontSize: 14, color: palette.textMuted, marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "700", color: palette.text,
+        fontSize: 14, fontWeight: "700", color: palette.text,
         marginTop: 10, marginBottom: 4,
     },
     input: {
@@ -459,13 +459,13 @@ const makeStyles_s = (palette) => StyleSheet.create({
         minHeight: 48,
     },
     primaryBtnText: {
-        color: palette.primaryFg, fontSize: 15, fontWeight: "700",
+        color: palette.primaryFg, fontSize: 16, fontWeight: "700",
     },
     smallBtn: {
         flexDirection: "row", alignItems: "center", gap: 4,
         borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 12,
-        paddingVertical: 8, minHeight: 44,
+        paddingVertical: 8, minHeight: 48,
     },
     smallBtnText: {
         fontSize: 12, fontWeight: "700", color: palette.text,
@@ -477,12 +477,12 @@ const makeStyles_s = (palette) => StyleSheet.create({
     chip: {
         borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 12,
-        paddingVertical: 8, minHeight: 44, justifyContent: "center",
+        paddingVertical: 8, minHeight: 48, justifyContent: "center",
     },
     chipActive: {
         backgroundColor: palette.primary,
         borderColor: palette.primary,
     },
-    chipText: { fontSize: 13, fontWeight: "700", color: palette.text },
+    chipText: { fontSize: 14, fontWeight: "700", color: palette.text },
     chipTextActive: { color: palette.primaryFg },
 });

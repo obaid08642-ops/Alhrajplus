@@ -213,15 +213,15 @@ export function useToasts() {
 
 const skeletonBase = {
     background: "var(--skeleton)", borderRadius: 12,
-    animation: reducedMotion() ? "none" : "shaary-skel 1.4s ease-in-out infinite",
 };
 
 /** Content-shaped skeleton: variant mirrors the real layout
  *  (card = listing card, list = rows, text = paragraph lines). */
 export function Skeleton({ variant = "text", lines = 3, style }) {
-    const pulse = (
-        <style>{"@keyframes shaary-skel{0%,100%{opacity:1}50%{opacity:.5}}"}</style>
-    );
+    // Skeleton handoff: shimmer lives in index.css (.shaary-skeleton)
+    // instead of a <style> tag per instance; real content mounts with
+    // .shaary-content-handoff so the swap resolves in place.
+    const pulse = null;
     if (variant === "card") {
         return (
             <div aria-hidden="true" style={{
@@ -229,12 +229,12 @@ export function Skeleton({ variant = "text", lines = 3, style }) {
                 border: "1px solid var(--border)", overflow: "hidden", ...style,
             }}>
                 {pulse}
-                <div style={{ ...skeletonBase, borderRadius: 0, aspectRatio: "4 / 3" }} />
+                <div className="shaary-skeleton" style={{ ...skeletonBase, borderRadius: 0, aspectRatio: "4 / 3" }} />
                 <div style={{ padding: 14, display: "grid", gap: 8 }}>
-                    <div style={{ ...skeletonBase, height: 20, width: "45%" }} />
-                    <div style={{ ...skeletonBase, height: 14, width: "92%" }} />
-                    <div style={{ ...skeletonBase, height: 14, width: "70%" }} />
-                    <div style={{ ...skeletonBase, height: 12, width: "55%" }} />
+                    <div className="shaary-skeleton" style={{ ...skeletonBase, height: 20, width: "45%" }} />
+                    <div className="shaary-skeleton" style={{ ...skeletonBase, height: 14, width: "92%" }} />
+                    <div className="shaary-skeleton" style={{ ...skeletonBase, height: 14, width: "70%" }} />
+                    <div className="shaary-skeleton" style={{ ...skeletonBase, height: 12, width: "55%" }} />
                 </div>
             </div>
         );
@@ -245,10 +245,10 @@ export function Skeleton({ variant = "text", lines = 3, style }) {
                 {pulse}
                 {Array.from({ length: lines }).map((_, i) => (
                     <div key={i} style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                        <div style={{ ...skeletonBase, width: 56, height: 56, borderRadius: 16, flex: "0 0 auto" }} />
+                        <div className="shaary-skeleton" style={{ ...skeletonBase, width: 56, height: 56, borderRadius: 16, flex: "0 0 auto" }} />
                         <div style={{ flex: 1, display: "grid", gap: 7 }}>
-                            <div style={{ ...skeletonBase, height: 14, width: "80%" }} />
-                            <div style={{ ...skeletonBase, height: 12, width: "52%" }} />
+                            <div className="shaary-skeleton" style={{ ...skeletonBase, height: 14, width: "80%" }} />
+                            <div className="shaary-skeleton" style={{ ...skeletonBase, height: 12, width: "52%" }} />
                         </div>
                     </div>
                 ))}
@@ -259,7 +259,7 @@ export function Skeleton({ variant = "text", lines = 3, style }) {
         <div aria-hidden="true" style={{ display: "grid", gap: 8, ...style }}>
             {pulse}
             {Array.from({ length: lines }).map((_, i) => (
-                <div key={i} style={{
+                <div key={i} className="shaary-skeleton" style={{
                     ...skeletonBase, height: 14,
                     width: i === lines - 1 ? "58%" : "100%",
                 }} />

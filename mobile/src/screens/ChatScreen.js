@@ -50,7 +50,7 @@ import { createScreenQueue, queueStorageKey } from "../chatQueueWiring";
 import { guestGate, createPendingAction } from "../guestGate";
 import { resizeImageAsset } from "../mediaResize";
 import { uploadSignedUri } from "../signedUpload";
-import { Skeleton, ErrorState, useReducedMotion } from "../components/ui";
+import { ButtonProgressBar, Skeleton, ErrorState, useReducedMotion } from "../components/ui";
 import { hapticSelection, hapticError } from "../haptics";
 import { fetchConnectivity } from "../connectivity";
 import { enqueueSyncTask } from "../syncWiring";
@@ -554,8 +554,8 @@ const s = makeStyles(palette);
   if (!user) {
     return <View style={{ flex: 1, backgroundColor: palette.bg }}>
             {isStackChat ? <View style={[s.listHeader, { paddingTop: insets.top + 2 }]}>
-                <Pressable accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={goBackOrHome} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-list-back">
-                    {I18nManager.isRTL ? <ChevronRight size={24} color={palette.text} /> : <ChevronLeft size={24} color={palette.text} />}
+                <Pressable accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={goBackOrHome} style={{ minWidth: 44, minHeight: 48, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-list-back">
+                    {I18nManager.isRTL ? <ChevronRight size={26} color={palette.text} /> : <ChevronLeft size={26} color={palette.text} />}
                 </Pressable>
                 <Text style={s.listTitle}>{t("الرسائل")}</Text>
             </View> : null}
@@ -585,25 +585,25 @@ const s = makeStyles(palette);
             <View style={[s.listHeader, {
       paddingTop: insets.top + 2
     }]}>
-                {isStackChat ? <Pressable accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={goBackOrHome} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-list-back">
-                    {I18nManager.isRTL ? <ChevronRight size={24} color={palette.text} /> : <ChevronLeft size={24} color={palette.text} />}
+                {isStackChat ? <Pressable accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={goBackOrHome} style={{ minWidth: 44, minHeight: 48, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-list-back">
+                    {I18nManager.isRTL ? <ChevronRight size={26} color={palette.text} /> : <ChevronLeft size={26} color={palette.text} />}
                 </Pressable> : null}
                 <Text style={s.listTitle}>{t("الرسائل")}</Text>
-                <Pressable onPress={toggleStarred} style={{ padding: 8, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-starred-toggle" accessibilityLabel={t("الرسائل المميزة")} accessibilityRole="button">
-                    <Star size={20} color={starred !== null ? palette.primary : palette.textMuted} />
+                <Pressable onPress={toggleStarred} style={{ padding: 8, minWidth: 44, minHeight: 48, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-starred-toggle" accessibilityLabel={t("الرسائل المميزة")} accessibilityRole="button">
+                    <Star size={22} color={starred !== null ? palette.primary : palette.textMuted} />
                 </Pressable>
-                <TouchableOpacity onPress={() => setShowArchived(v => !v)} style={{ padding: 8, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-archived-toggle" accessibilityLabel={t("المؤرشفة")} accessibilityRole="button">
-                    <Archive size={20} color={showArchived ? palette.primary : palette.textMuted} />
+                <TouchableOpacity onPress={() => setShowArchived(v => !v)} style={{ padding: 8, minWidth: 44, minHeight: 48, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-archived-toggle" accessibilityLabel={t("المؤرشفة")} accessibilityRole="button">
+                    <Archive size={22} color={showArchived ? palette.primary : palette.textMuted} />
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => goNav(nav, "CallHistory")} style={{ padding: 8, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-call-history-btn" accessibilityLabel={t("سجل المكالمات الصوتية")} accessibilityRole="button">
-                    <Phone size={20} color={palette.primary} />
+                <TouchableOpacity onPress={() => goNav(nav, "CallHistory")} style={{ padding: 8, minWidth: 44, minHeight: 48, alignItems: "center", justifyContent: "center" }} hitSlop={8} testID="chat-call-history-btn" accessibilityLabel={t("سجل المكالمات الصوتية")} accessibilityRole="button">
+                    <Phone size={22} color={palette.primary} />
                 </TouchableOpacity>
                 <View style={s.searchPillBtn}>
-                    <Search size={15} color={palette.textMuted} />
+                    <Search size={18} color={palette.textMuted} />
                     <TextInput value={search} onChangeText={(v) => setSearch(textOf(v, 2000))} placeholder={t("ابحث عن محادثة...")} placeholderTextColor={palette.textMuted} style={s.searchInput} maxLength={2000} />
                 </View>
             </View>
-            {globalSearch && search.trim().length >= 2 ? <FlatList data={globalSearch.results} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-global-search-results" contentContainerStyle={{ paddingBottom: 130 }} ListHeaderComponent={<Text style={{ padding: 14, fontWeight: "700", color: palette.textMuted, fontSize: 12 }}>{t("نتائج البحث")}</Text>} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا نتائج")}</Text>} ListFooterComponent={globalSearch.nextCursor ? <TouchableOpacity testID="chat-global-search-more" onPress={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)} style={{ padding: 14, minHeight: 44, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: palette.primary, fontWeight: "700" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({ item: m }) => { const c = convos.find(x => x.id === (m.conversation_id || m.convo_id)); const otherId = c ? c.other_id : idOf(m.other_id); const otherName = c ? c.other_name : textOf(m.other_name, 120); return <TouchableOpacity disabled={!otherId} testID={`global-search-msg-${m.id}`} onPress={() => otherId && openThread({ id: otherId, name: otherName, avatar: c ? c.other_avatar : null, verified: c ? c.other_verified : false }, c ? c.id : (m.conversation_id || m.convo_id))} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: otherId ? 1 : 0.6 }} accessibilityRole="button"><Search size={16} color={palette.textMuted} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 11 }}>{otherName || ""}</Text></View></TouchableOpacity>; }} /> : starred !== null ? <FlatList data={starred} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified }, c.id)} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: c ? 1 : 0.6 }} accessibilityRole="button"><Star size={16} color={palette.warning} fill={palette.warning} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos && convos.length === 0 ? <View testID="chat-list-skeleton" style={{ padding: 14 }}><Skeleton variant="list" lines={6} /></View>
+            {globalSearch && search.trim().length >= 2 ? <FlatList data={globalSearch.results} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-global-search-results" contentContainerStyle={{ paddingBottom: 130 }} ListHeaderComponent={<Text style={{ padding: 14, fontWeight: "700", color: palette.textMuted, fontSize: 12 }}>{t("نتائج البحث")}</Text>} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا نتائج")}</Text>} ListFooterComponent={globalSearch.nextCursor ? <TouchableOpacity testID="chat-global-search-more" onPress={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)} style={{ padding: 14, minHeight: 48, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: palette.primary, fontWeight: "700" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({ item: m }) => { const c = convos.find(x => x.id === (m.conversation_id || m.convo_id)); const otherId = c ? c.other_id : idOf(m.other_id); const otherName = c ? c.other_name : textOf(m.other_name, 120); return <TouchableOpacity disabled={!otherId} testID={`global-search-msg-${m.id}`} onPress={() => otherId && openThread({ id: otherId, name: otherName, avatar: c ? c.other_avatar : null, verified: c ? c.other_verified : false }, c ? c.id : (m.conversation_id || m.convo_id))} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 48, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: otherId ? 1 : 0.6 }} accessibilityRole="button"><Search size={18} color={palette.textMuted} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 12 }}>{otherName || ""}</Text></View></TouchableOpacity>; }} /> : starred !== null ? <FlatList data={starred} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: palette.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified }, c.id)} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 48, borderBottomWidth: 1, borderBottomColor: palette.border, opacity: c ? 1 : 0.6 }} accessibilityRole="button"><Star size={18} color={palette.warning} fill={palette.warning} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: palette.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: palette.textMuted, fontSize: 12 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos && convos.length === 0 ? <View testID="chat-list-skeleton" style={{ padding: 14 }}><Skeleton variant="list" lines={6} /></View>
             : convosError && convos.length === 0 ? <View testID="chat-list-error" style={{ padding: 14 }}>
                 <ErrorState title={t("تعذر تحميل المحادثات")} retryLabel={t("إعادة المحاولة")}
                     onRetry={() => { setLoadingConvos(true); loadConvos(); }} />
@@ -654,8 +654,8 @@ function ConvoRow({
     }}>
                 <View style={s.convoTop}>
                     <Text style={s.convoName} numberOfLines={1}>{convo.other_name || t("مستخدم")}</Text>
-                    {convo.pinned ? <Pin size={13} color={palette.primaryText} accessibilityLabel={t("مثبتة")} /> : null}
-                    {convo.muted ? <BellOff size={13} color={palette.textMuted} accessibilityLabel={t("مكتومة")} /> : null}
+                    {convo.pinned ? <Pin size={16} color={palette.primaryText} accessibilityLabel={t("مثبتة")} /> : null}
+                    {convo.muted ? <BellOff size={16} color={palette.textMuted} accessibilityLabel={t("مكتومة")} /> : null}
                     <Text style={s.convoTime}>{fmtTime(convo.last_message_at || convo.last_ts)}</Text>
                 </View>
                 <View style={s.convoBottom}>
@@ -1869,7 +1869,7 @@ const s = makeStyles(palette);
     }]}>
                 <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primary }]} />
                 <Pressable accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={onBack} style={s.headBtn} hitSlop={8} testID="chat-thread-back">
-                    {I18nManager.isRTL ? <ChevronRight size={24} color={palette.onPrimary} /> : <ChevronLeft size={24} color={palette.onPrimary} />}
+                    {I18nManager.isRTL ? <ChevronRight size={26} color={palette.onPrimary} /> : <ChevronLeft size={26} color={palette.onPrimary} />}
                 </Pressable>
                 <View style={s.threadAvatar}>
                     {other.avatar ? <Image source={{
@@ -1904,7 +1904,7 @@ const s = makeStyles(palette);
                       setOutgoingCall({ call_id: realId });
                       setVoiceCallVisible(true);
                     } catch (err) { showFeedback(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
-                    <Phone size={20} color={palette.onPrimary} />
+                    <Phone size={22} color={palette.onPrimary} />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة فيديو")} onPress={async () => { setCallVideo(true); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]);
                     try {
@@ -1914,7 +1914,7 @@ const s = makeStyles(palette);
                       setOutgoingCall({ call_id: realId });
                       setVoiceCallVisible(true);
                     } catch (err) { showFeedback(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
-                    <Video size={20} color={palette.onPrimary} />
+                    <Video size={22} color={palette.onPrimary} />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("خيارات")} onPress={() => {
         showFeedback(t("خيارات"), `${other.name || t("المستخدم")}`, [{
@@ -1957,13 +1957,13 @@ const s = makeStyles(palette);
           style: "cancel"
         }]);
       }} style={s.headBtn} hitSlop={8} testID="chat-more-btn">
-                    <MoreVertical size={20} color={palette.onPrimary} />
+                    <MoreVertical size={22} color={palette.onPrimary} />
                 </TouchableOpacity>
             </View>
 
             {reconnecting ? <View testID="chat-reconnecting" accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 6, backgroundColor: palette.warningBg }}>
                 <ActivityIndicator size="small" color={palette.warning} />
-                <Text style={{ color: palette.warning, fontSize: 13, fontWeight: "700" }}>{t("جارٍ إعادة الاتصال")}</Text>
+                <Text style={{ color: palette.warning, fontSize: 14, fontWeight: "700" }}>{t("جارٍ إعادة الاتصال")}</Text>
             </View> : null}
 
             {/* Listing context pill */}
@@ -2035,7 +2035,7 @@ const s = makeStyles(palette);
                   <Text key={pat.code} style={{ color: palette.danger, marginTop: 4 }}>{t(pat.warning_ar)}</Text>
                 ))}
                 <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-                  <TouchableOpacity style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.danger }}
+                  <TouchableOpacity style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.danger }}
                     onPress={() => {
                       // Real user report; draft stays in the input.
                       setInput(guardian.text);
@@ -2044,7 +2044,7 @@ const s = makeStyles(palette);
                     <Text style={{ fontWeight: "800", color: palette.danger }}>{t("إبلاغ")}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity disabled={guardianLeft > 0}
-                    style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.danger, opacity: guardianLeft > 0 ? 0.5 : 1 }}
+                    style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.danger, opacity: guardianLeft > 0 ? 0.5 : 1 }}
                     onPress={async () => {
                       const held = guardian.text;
                       try { await api.post("/chat/guardian/check", { text: held, action: "i_understand_continue" }); } catch (_) {}
@@ -2064,7 +2064,7 @@ const s = makeStyles(palette);
                 {threadSearch.results ? <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 4 }} testID="chat-thread-search-results">{threadSearch.results.length}</Text> : null}
                 {threadSearch.results?.slice(0, 5).map(r => (
                   <TouchableOpacity key={r.id} testID={`search-hit-${r.id}`} accessibilityRole="button"
-                    style={{ minHeight: 44, justifyContent: "center" }}
+                    style={{ minHeight: 48, justifyContent: "center" }}
                     onPress={() => { const idx = messages.findIndex(m => m.id === r.id); setHighlightedMsgId(r.id); if (idx >= 0) listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 }); setTimeout(() => setHighlightedMsgId(null), 3000); }}>
                     <Text numberOfLines={1} style={{ fontSize: 12, color: palette.text }}>{r.text}</Text>
                   </TouchableOpacity>))}
@@ -2074,7 +2074,7 @@ const s = makeStyles(palette);
               <View testID="chat-pinned-messages" style={{ margin: 12, marginBottom: 0, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surfaceElevated }}>
                 <Text style={{ fontWeight: "700", color: palette.primaryText, fontSize: 12 }}>{t("رسائل مثبتة")} ({pinnedMsgs.length})</Text>
                 {pinnedMsgs.map(pm => (
-                  <TouchableOpacity key={pm.id} testID={`pinned-jump-${pm.id}`} style={{ minHeight: 44, justifyContent: "center" }}
+                  <TouchableOpacity key={pm.id} testID={`pinned-jump-${pm.id}`} style={{ minHeight: 48, justifyContent: "center" }}
                     onPress={() => { const idx = messages.findIndex(m => m.id === pm.id); if (idx >= 0) listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 }); }} accessibilityRole="button">
                     <Text numberOfLines={1} style={{ color: palette.text, fontSize: 14 }}>{pm.text || (pm.image ? t("صورة") : pm.voice ? t("رسالة صوتية") : pm.video ? t("فيديو") : pm.document ? t("مستند") : t("رسالة"))}</Text>
                   </TouchableOpacity>
@@ -2093,7 +2093,7 @@ const s = makeStyles(palette);
                   }} scrollEventThrottle={100} contentContainerStyle={{
                     padding: 12,
                     paddingBottom: 16
-                  }} ListHeaderComponent={hasMoreOlder ? <TouchableOpacity testID="chat-load-older" onPress={loadOlder} disabled={loadingOlder} style={{ padding: 12, minHeight: 44, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: palette.primary, fontWeight: "800" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({
+                  }} ListHeaderComponent={hasMoreOlder ? <TouchableOpacity testID="chat-load-older" onPress={loadOlder} disabled={loadingOlder} style={{ padding: 12, minHeight: 48, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: palette.primary, fontWeight: "800" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({
                     item,
                     index
                   }) => {
@@ -2121,31 +2121,31 @@ const s = makeStyles(palette);
                     <TouchableOpacity onPress={sendImage} style={s.actionBtn} accessibilityRole="button" testID="chat-image-btn" accessibilityLabel={t("صورة")}>
                         <View style={[s.actionIcon, {
           backgroundColor: palette.success
-        }]}><ImageIcon size={20} color={palette.onPrimary} /></View>
+        }]}><ImageIcon size={22} color={palette.onPrimary} /></View>
                         <Text style={s.actionLabel}>{t("صورة")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={sendCamera} style={s.actionBtn} accessibilityRole="button" testID="chat-camera-btn" accessibilityLabel={t("الكاميرا")}>
                         <View style={[s.actionIcon, {
           backgroundColor: palette.success
-        }]}><Camera size={20} color={palette.onPrimary} /></View>
+        }]}><Camera size={22} color={palette.onPrimary} /></View>
                         <Text style={s.actionLabel}>{t("الكاميرا")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={sendVideo} style={s.actionBtn} accessibilityRole="button" testID="chat-video-btn" accessibilityLabel={t("فيديو")}>
                         <View style={[s.actionIcon, {
           backgroundColor: palette.primary
-        }]}><Video size={20} color={palette.onPrimary} /></View>
+        }]}><Video size={22} color={palette.onPrimary} /></View>
                         <Text style={s.actionLabel}>{t("فيديو")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={sendDocument} style={s.actionBtn} accessibilityRole="button" testID="chat-document-btn" accessibilityLabel={t("مستند")}>
                         <View style={[s.actionIcon, {
           backgroundColor: palette.primary
-        }]}><FileText size={20} color={palette.onPrimary} /></View>
+        }]}><FileText size={22} color={palette.onPrimary} /></View>
                         <Text style={s.actionLabel}>{t("مستند")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={sendLocation} style={s.actionBtn} accessibilityRole="button">
                         <View style={[s.actionIcon, {
           backgroundColor: palette.danger
-        }]}><MapPin size={20} color={palette.onPrimary} /></View>
+        }]}><MapPin size={22} color={palette.onPrimary} /></View>
                         <Text style={s.actionLabel}>{t("الموقع")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => {
@@ -2153,7 +2153,7 @@ const s = makeStyles(palette);
       }} style={s.actionBtn} accessibilityRole="button">
                         <View style={[s.actionIcon, {
           backgroundColor: palette.textMuted
-        }]}><X size={20} color={palette.onPrimary} /></View>
+        }]}><X size={22} color={palette.onPrimary} /></View>
                         <Text style={s.actionLabel}>{t("إغلاق")}</Text>
                     </TouchableOpacity>
                 </View>}
@@ -2177,7 +2177,7 @@ const s = makeStyles(palette);
                             <Text style={s.replyBoxText} numberOfLines={1}>{(editing.text || "").slice(0, 80)}</Text>
                         </View>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء")} onPress={() => { setEditing(null); setInput(""); }} style={s.replyBoxClose} hitSlop={10}>
-                            <X size={14} color={palette.textMuted} />
+                            <X size={16} color={palette.textMuted} />
                         </TouchableOpacity>
                     </View>}
                 {replyTo && <View style={s.replyBox}>
@@ -2191,14 +2191,14 @@ const s = makeStyles(palette);
                             <Text style={s.replyBoxText} numberOfLines={1}>{(replyTo.text || "").slice(0, 80)}</Text>
                         </View>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء الرد")} onPress={() => setReplyTo(null)} style={s.replyBoxClose} hitSlop={10}>
-                            <X size={14} color={palette.textMuted} />
+                            <X size={16} color={palette.textMuted} />
                         </TouchableOpacity>
                     </View>}
                 {!editing && <View testID="chat-quick-replies" style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 8, alignItems: "center" }}>
                     {[t("هل ما زال هذا الإعلان متاحًا؟"), t("شكراً لك!")].map(q => (
                       <TouchableOpacity key={q} testID="chat-quick-reply" accessibilityRole="button" accessibilityLabel={q}
                         onPress={() => { setInput(q); persistDraft(q); }}
-                        style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 12, minHeight: 44, justifyContent: "center" }}>
+                        style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 12, minHeight: 48, justifyContent: "center" }}>
                         <Text style={{ color: palette.text, fontSize: 12, fontWeight: "700" }}>{q}</Text>
                       </TouchableOpacity>))}
                     {input.length > 3500 && <Text testID="chat-char-counter" accessibilityLiveRegion="polite" style={{ marginStart: "auto", color: palette.textMuted, fontSize: 12, fontWeight: "700" }}>{4000 - input.length} / 4000</Text>}
@@ -2207,7 +2207,7 @@ const s = makeStyles(palette);
         paddingBottom: 0
       }]}>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرفاق")} onPress={() => setShowActions(v => !v)} style={s.composerIconBtn} hitSlop={8} testID="chat-attach-btn">
-                    <Plus size={22} color={palette.textMuted} style={{
+                    <Plus size={24} color={palette.textMuted} style={{
             transform: [{
               rotate: showActions ? "45deg" : "0deg"
             }]
@@ -2215,11 +2215,11 @@ const s = makeStyles(palette);
                 </TouchableOpacity>
                 <TextInput value={input} onChangeText={handleInputChange} placeholder={t("رسالة...")} placeholderTextColor={palette.textMuted} style={s.composerInput} multiline maxLength={4000} onBlur={() => sendTyping(false)} />
                 {input.trim() ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={() => sendText()} style={s.sendBtn} testID="chat-send-btn">
-                        <Send size={18} color={palette.onPrimary} />
+                        <Send size={20} color={palette.onPrimary} />
                     </TouchableOpacity> : <TouchableOpacity accessibilityRole="button" accessibilityLabel={recording ? t("إيقاف التسجيل") : t("تسجيل صوتي")} onPress={toggleRecording} style={[s.sendBtn, recording && {
           backgroundColor: palette.danger
         }]}>
-                        {uploading ? <ActivityIndicator color={palette.onPrimary} size="small" /> : <Mic size={20} color={palette.onPrimary} />}
+                        {uploading ? <ActivityIndicator color={palette.onPrimary} size="small" /> : <Mic size={22} color={palette.onPrimary} />}
                     </TouchableOpacity>}
                 </View>
             </View>
@@ -2263,25 +2263,25 @@ const s = makeStyles(palette);
                             ))}
                         </View>
                         <TouchableOpacity onPress={() => { setReplyTo(longPressMsg); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-reply" accessibilityRole="button">
-                            <Reply size={18} color={palette.text} /><Text style={s.lpText}>{t("الرد")}</Text>
+                            <Reply size={20} color={palette.text} /><Text style={s.lpText}>{t("الرد")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => { setForwardSrc(longPressMsg); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-forward" accessibilityRole="button">
-                            <Forward size={18} color={palette.text} /><Text style={s.lpText}>{t("إعادة توجيه")}</Text>
+                            <Forward size={20} color={palette.text} /><Text style={s.lpText}>{t("إعادة توجيه")}</Text>
                         </TouchableOpacity>
                         {(longPressMsg.text) ? <TouchableOpacity onPress={async () => {
                             try { await Share.share({ message: longPressMsg.text }); }
                             catch { /* share sheet dismissed */ }
                             setLongPressMsg(null);
                         }} style={s.lpRow} testID="msg-action-copy" accessibilityRole="button">
-                            <Copy size={18} color={palette.text} /><Text style={s.lpText}>{t("نسخ النص")}</Text>
+                            <Copy size={20} color={palette.text} /><Text style={s.lpText}>{t("نسخ النص")}</Text>
                         </TouchableOpacity> : null}
-                        {longPressMsg.text ? <TouchableOpacity onPress={() => { const m = longPressMsg; setLongPressMsg(null); translateMsg(m); }} style={s.lpRow} testID="msg-action-translate" accessibilityRole="button"><Copy size={18} color={palette.text} /><Text style={s.lpText}>{t("ترجمة")}</Text></TouchableOpacity> : null}
-                        {longPressMsg.sender_id === user?.id && longPressMsg.text && Date.now() - new Date(longPressMsg.ts || longPressMsg.created_at).getTime() < 15 * 60 * 1000 ? <TouchableOpacity onPress={() => { setEditing(longPressMsg); setReplyTo(null); setInput(longPressMsg.text || ""); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-edit" accessibilityRole="button"><Pencil size={18} color={palette.text} /><Text style={s.lpText}>{t("تعديل")}</Text></TouchableOpacity> : null}
-                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { const { data } = await api.post(`/chat/messages/${encId(message.id)}/star`); setMessages(prev => prev.map(m => m.id === message.id ? { ...m, starred_by: data.starred ? [...new Set([...(m.starred_by || []), user.id])] : (m.starred_by || []).filter(id => id !== user.id) } : m)); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الإجراء")); } }} style={s.lpRow} testID="msg-action-star" accessibilityRole="button"><Star size={18} color={palette.text} /><Text style={s.lpText}>{(longPressMsg.starred_by || []).includes(user?.id) ? t("إلغاء التمييز") : t("تمييز بنجمة")}</Text></TouchableOpacity>
-                        {!String(longPressMsg.id).startsWith("tmp_") ? <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); togglePin(message); }} style={s.lpRow} testID="msg-action-pin" accessibilityRole="button"><Pin size={18} color={palette.text} /><Text style={s.lpText}>{pinnedMsgs.some(x => x.id === longPressMsg.id) ? t("إلغاء تثبيت الرسالة") : t("تثبيت الرسالة")}</Text></TouchableOpacity> : null}
-                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${encId(message.id)}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { showFeedback(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me" accessibilityRole="button"><Trash2 size={18} color={palette.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
-                        {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${encId(message.id)}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { showFeedback(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all" accessibilityRole="button"><Trash2 size={18} color={palette.danger} /><Text style={[s.lpText, { color: palette.danger }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
-                        <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); setReportDialog({ kind: "message", id: message.id, preview: message.text || "" }); }} style={s.lpRow} testID="msg-action-report" accessibilityRole="button"><Flag size={18} color={palette.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
+                        {longPressMsg.text ? <TouchableOpacity onPress={() => { const m = longPressMsg; setLongPressMsg(null); translateMsg(m); }} style={s.lpRow} testID="msg-action-translate" accessibilityRole="button"><Copy size={20} color={palette.text} /><Text style={s.lpText}>{t("ترجمة")}</Text></TouchableOpacity> : null}
+                        {longPressMsg.sender_id === user?.id && longPressMsg.text && Date.now() - new Date(longPressMsg.ts || longPressMsg.created_at).getTime() < 15 * 60 * 1000 ? <TouchableOpacity onPress={() => { setEditing(longPressMsg); setReplyTo(null); setInput(longPressMsg.text || ""); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-edit" accessibilityRole="button"><Pencil size={20} color={palette.text} /><Text style={s.lpText}>{t("تعديل")}</Text></TouchableOpacity> : null}
+                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { const { data } = await api.post(`/chat/messages/${encId(message.id)}/star`); setMessages(prev => prev.map(m => m.id === message.id ? { ...m, starred_by: data.starred ? [...new Set([...(m.starred_by || []), user.id])] : (m.starred_by || []).filter(id => id !== user.id) } : m)); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الإجراء")); } }} style={s.lpRow} testID="msg-action-star" accessibilityRole="button"><Star size={20} color={palette.text} /><Text style={s.lpText}>{(longPressMsg.starred_by || []).includes(user?.id) ? t("إلغاء التمييز") : t("تمييز بنجمة")}</Text></TouchableOpacity>
+                        {!String(longPressMsg.id).startsWith("tmp_") ? <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); togglePin(message); }} style={s.lpRow} testID="msg-action-pin" accessibilityRole="button"><Pin size={20} color={palette.text} /><Text style={s.lpText}>{pinnedMsgs.some(x => x.id === longPressMsg.id) ? t("إلغاء تثبيت الرسالة") : t("تثبيت الرسالة")}</Text></TouchableOpacity> : null}
+                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${encId(message.id)}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { showFeedback(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me" accessibilityRole="button"><Trash2 size={20} color={palette.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
+                        {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${encId(message.id)}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { showFeedback(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all" accessibilityRole="button"><Trash2 size={20} color={palette.danger} /><Text style={[s.lpText, { color: palette.danger }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
+                        <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); setReportDialog({ kind: "message", id: message.id, preview: message.text || "" }); }} style={s.lpRow} testID="msg-action-report" accessibilityRole="button"><Flag size={20} color={palette.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
                     </View>
                 </View>
             </Modal>}
@@ -2300,8 +2300,9 @@ const s = makeStyles(palette);
                             <Text style={{ color: palette.onPrimary, fontWeight: "800" }}>{t("إلغاء")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={confirmSendImage} disabled={uploading} testID="chat-image-preview-send" accessibilityRole="button" accessibilityLabel={t("إرسال")} accessibilityState={{ disabled: uploading, busy: uploading }}
-                            style={{ flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: palette.primary, alignItems: "center", justifyContent: "center", opacity: uploading ? 0.5 : 1 }}>
+                            style={{ flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: palette.primary, alignItems: "center", justifyContent: "center", overflow: "hidden", opacity: uploading ? 0.85 : 1 }}>
                             <Text style={{ color: palette.onPrimary, fontWeight: "900" }}>{t("إرسال")}</Text>
+                            {uploading ? <ButtonProgressBar color={palette.lime} testID="chat-send-progress" /> : null}
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -2514,9 +2515,9 @@ function MessageBubble({
     const warning = call.status === "missed" || call.status === "rejected";
     return <View style={{ alignItems: "center", marginVertical: 10 }} testID={`call-timeline-${call.id}`}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 16, backgroundColor: palette.surfaceElevated, borderWidth: 1, borderColor: palette.border }}>
-        <Phone size={15} color={warning ? palette.danger : palette.primaryText} />
+        <Phone size={18} color={warning ? palette.danger : palette.primaryText} />
         <Text style={{ color: palette.border, fontSize: 12, fontWeight: "700" }}>{statusLabel}{durationLabel ? ` · ${durationLabel}` : ""}</Text>
-        <Text style={{ color: palette.textMuted, fontSize: 11 }}>{fmtTime(m.ts || m.created_at)}</Text>
+        <Text style={{ color: palette.textMuted, fontSize: 12 }}>{fmtTime(m.ts || m.created_at)}</Text>
       </View>
     </View>;
   }
@@ -2529,7 +2530,7 @@ function MessageBubble({
     }]}>
                 {/* Forwarded badge (shown above the bubble content). */}
                 {m.forwarded_from ? <View style={s.fwdBadge}>
-                    <Forward size={12} color={palette.primaryDeep} /><Text style={s.fwdBadgeText}>{t("معاد توجيهها")}{m.forwarded_from.name ? ` · ${m.forwarded_from.name}` : ""}</Text>
+                    <Forward size={16} color={palette.primaryDeep} /><Text style={s.fwdBadgeText}>{t("معاد توجيهها")}{m.forwarded_from.name ? ` · ${m.forwarded_from.name}` : ""}</Text>
                 </View> : null}
                 {/* Quoted reply preview */}
                 {replyTo && <View style={[s.replyPreview, isMine && {
@@ -2558,14 +2559,14 @@ function MessageBubble({
           uri: thumbUrl(url, 660)
         }} style={s.bubbleImg} resizeMode="cover" />
                     </TouchableOpacity> : isVoice && url ? <VoicePlayer url={url} isMine={isMine} duration_ms={m.voice_duration_ms} /> : isVideo && url ? <ChatVideoPlayer url={url} testID={`video-${m.id}`} captionsUrl={m.media && m.media.captions_url} /> : isDocument && url ? <TouchableOpacity onPress={() => safeOpen(Linking, url).catch(() => {})} style={s.locationBubble} testID={`document-${m.id}`} accessibilityRole="button" accessibilityLabel={t("مستند")}>
-                        <FileText size={16} color={isMine ? palette.onBubbleOwn : palette.primaryText} />
+                        <FileText size={18} color={isMine ? palette.onBubbleOwn : palette.primaryText} />
                         <Text style={[s.bubbleText, isMine && { color: palette.onBubbleOwn }]}>{t("مستند")}{m.media?.size_bytes ? ` · ${(m.media.size_bytes / 1048576).toFixed(1)} MB` : ""}</Text>
                     </TouchableOpacity> : isLocation && url ? (() => {
                         const expiresAt = m.location?.expires_at ? new Date(m.location.expires_at) : null;
                         const expired = shareStopped || (expiresAt && !Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() <= Date.now());
                         return <View>
                         <TouchableOpacity onPress={() => safeOpen(Linking, url).catch(() => {})} style={s.locationBubble} testID={liveShareId ? `live-location-${liveShareId}` : undefined} accessibilityRole="button">
-                        <MapPin size={14} color={isMine ? palette.onBubbleOwn : palette.primaryText} />
+                        <MapPin size={16} color={isMine ? palette.onBubbleOwn : palette.primaryText} />
                         <Text style={[s.bubbleText, isMine && {
           color: palette.onBubbleOwn
         }]}>{liveShareId ? (expired ? t("انتهت مشاركة الموقع") : `${t("موقع حي حتى")} ${expiresAt ? expiresAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}`) : t("الموقع المشترك")}</Text>
@@ -2589,18 +2590,18 @@ function MessageBubble({
         paddingHorizontal: 8,
         paddingBottom: 4
       }]}>
-                    {isPinned ? <Pin size={11} color={palette.primary} /> : null}
-                    {(m.starred_by || []).includes(myId) ? <Star size={11} color={palette.warning} fill={palette.warning} /> : null}
+                    {isPinned ? <Pin size={16} color={palette.primary} /> : null}
+                    {(m.starred_by || []).includes(myId) ? <Star size={16} color={palette.warning} fill={palette.warning} /> : null}
                     {m.edited_at ? <Text style={[s.metaTime, isMine && { color: palette.onBubbleOwn }]}>{t("تم التعديل")}</Text> : null}
                     <Text style={[s.metaTime, isMine && {
           color: palette.onBubbleOwn
         }]}>{fmtTime(m.ts || m.created_at)}</Text>
                     {isMine && (
                       m.failed ? <Text style={{ color: palette.danger, fontSize: 12, fontWeight: "700" }}>!</Text>
-                      : m.pending ? <Check size={13} color={palette.onBubbleOwn} />
-                      : m.read ? <CheckCheck size={14} color={palette.onBubbleOwn} strokeWidth={3} />
-                      : m.delivered ? <CheckCheck size={14} color={palette.onBubbleOwn} strokeWidth={3} />
-                      : <Check size={14} color={palette.onBubbleOwn} strokeWidth={3} />
+                      : m.pending ? <Check size={16} color={palette.onBubbleOwn} />
+                      : m.read ? <CheckCheck size={16} color={palette.onBubbleOwn} strokeWidth={3} />
+                      : m.delivered ? <CheckCheck size={16} color={palette.onBubbleOwn} strokeWidth={3} />
+                      : <Check size={16} color={palette.onBubbleOwn} strokeWidth={3} />
                     )}
                 </View>
             </View>
@@ -2707,7 +2708,7 @@ function VoicePlayer({
   })();
   return <View style={s.voiceBubble}>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={playing ? t("إيقاف الرسالة الصوتية") : t("تشغيل الرسالة الصوتية")} onPress={toggle} style={[s.voicePlayBtn, isMine && { backgroundColor: palette.surface }]}>
-                {playing ? <Pause size={14} color={isMine ? palette.onBubbleOwn : palette.primaryText} fill={isMine ? palette.onBubbleOwn : palette.primaryText} /> : <Play size={14} color={isMine ? palette.onBubbleOwn : palette.primaryText} fill={isMine ? palette.onBubbleOwn : palette.primaryText} />}
+                {playing ? <Pause size={16} color={isMine ? palette.onBubbleOwn : palette.primaryText} fill={isMine ? palette.onBubbleOwn : palette.primaryText} /> : <Play size={16} color={isMine ? palette.onBubbleOwn : palette.primaryText} fill={isMine ? palette.onBubbleOwn : palette.primaryText} />}
             </TouchableOpacity>
             <View style={s.voiceWave}>
                 {BARS.map((h, i) => {
@@ -2799,7 +2800,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   guestSub: {
     color: palette.textMuted,
-    fontSize: 13,
+    fontSize: 14,
     textAlign: "center"
   },
   guestBtn: {
@@ -2839,7 +2840,7 @@ const makeStyles = (palette) => StyleSheet.create({
   searchInput: {
     flex: 1,
     color: palette.text,
-    fontSize: 13,
+    fontSize: 14,
     paddingVertical: 0
   },
   convoRow: {
@@ -2900,7 +2901,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginEnd: 6
   },
   convoTime: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted
   },
   convoBottom: {
@@ -2926,7 +2927,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   unreadText: {
     color: palette.onNotify,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800"
   },
   empty: {
@@ -2961,8 +2962,8 @@ const makeStyles = (palette) => StyleSheet.create({
     gap: 4
   },
   headBtn: {
-    minWidth: 44,
-    minHeight: 44,
+    minWidth: 48,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
     padding: 6
@@ -2978,7 +2979,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   threadName: {
     color: palette.onPrimary,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "800",
     flexShrink: 1
   },
@@ -2990,7 +2991,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   threadStatus: {
     color: palette.onMedia,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 1
   },
   // Listing context
@@ -3014,7 +3015,7 @@ const makeStyles = (palette) => StyleSheet.create({
     color: palette.text
   },
   listingPrice: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.primary,
     fontWeight: "700",
     marginTop: 1
@@ -3029,7 +3030,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginVertical: 10
   },
   dayChipText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: palette.text
   },
@@ -3093,7 +3094,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: 1
   },
   voiceTime: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700"
   },
   locationBubble: {
@@ -3110,7 +3111,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginTop: 4
   },
   metaTime: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     fontWeight: "600"
   },
@@ -3140,7 +3141,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontSize: 14,
     color: palette.text,
     maxHeight: 100,
-    minHeight: 44
+    minHeight: 48
   },
   sendBtn: {
     width: 44,
@@ -3171,7 +3172,7 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center"
   },
   actionLabel: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.text,
     fontWeight: "700"
   },
@@ -3206,13 +3207,13 @@ const makeStyles = (palette) => StyleSheet.create({
     marginVertical: 2
   },
   lpText: {
-    fontSize: 15,
+    fontSize: 16,
     color: palette.text,
     fontWeight: "800",
     textAlign: "right"
   },
   fwdTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "900",
     color: palette.text,
     textAlign: "right",
@@ -3255,7 +3256,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginBottom: 6
   },
   fwdBadgeText: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.primaryDeep,
     fontWeight: "900"
   },
@@ -3298,10 +3299,10 @@ const makeStyles = (palette) => StyleSheet.create({
     elevation: 2
   },
   reactionChipEmoji: {
-    fontSize: 11
+    fontSize: 12
   },
   reactionChipCount: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     fontWeight: "700"
   },
@@ -3338,13 +3339,13 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: 2
   },
   replyName: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: palette.primary,
     marginBottom: 1
   },
   replyText: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted
   },
   replyBox: {
@@ -3362,12 +3363,12 @@ const makeStyles = (palette) => StyleSheet.create({
     shadowOpacity: 0.04
   },
   replyBoxName: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: palette.primary
   },
   replyBoxText: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     color: palette.textMuted,
     marginTop: 1
   },

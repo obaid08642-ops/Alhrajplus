@@ -102,7 +102,7 @@ export function ExpectedDaysLine({ days, className = "" }) {
     return (
         <span data-testid="expected-days-to-sell"
             className={`inline-flex items-center gap-1.5 flex-wrap ${safeText(className, 200)}`}>
-            <Icon name="clock" className="w-3.5 h-3.5 text-[var(--primary-text)] shrink-0" />
+            <Icon name="clock" className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
             <span>
                 {tr("مدة البيع المتوقعة")}: {fmt(safeDays.median_days)} {tr("يوم")}
                 {safeDays.p25_days !== null && safeDays.p75_days !== null

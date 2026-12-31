@@ -113,7 +113,7 @@ export default function InterestsOnboarding() {
     >
       <View style={s.head}>
         <View style={[s.icon, { backgroundColor: palette.primary }]}>
-          <Icon name="sparkles" size={20} color={palette.onPrimary} />
+          <Icon name="sparkles" size={22} color={palette.onPrimary} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[s.title, { color: palette.text }]}>
@@ -130,7 +130,7 @@ export default function InterestsOnboarding() {
           onPress={skip}
           style={({ pressed }) => [s.closeBtn, pressed && { opacity: stateTokens.pressedOpacity }]}
         >
-          <Icon name="close" size={20} color={palette.textMuted} />
+          <Icon name="close" size={22} color={palette.textMuted} />
         </Pressable>
       </View>
       <View style={s.chips}>
@@ -202,19 +202,19 @@ const s = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22,
     alignItems: "center", justifyContent: "center",
   },
-  title: { fontSize: 19, fontWeight: "700", textAlign: "right" },
-  sub: { fontSize: 13, lineHeight: 19, textAlign: "right", marginTop: 2 },
+  title: { fontSize: 20, fontWeight: "700", textAlign: "right" },
+  sub: { fontSize: 14, lineHeight: 19, textAlign: "right", marginTop: 2 },
   closeBtn: {
-    minWidth: 44, minHeight: 44,
+    minWidth: 44, minHeight: 48,
     alignItems: "center", justifyContent: "center",
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 14 },
   chip: {
-    minHeight: 44, paddingHorizontal: 14, borderRadius: 999,
+    minHeight: 48, paddingHorizontal: 14, borderRadius: 999,
     borderWidth: 1, justifyContent: "center",
   },
-  chipText: { fontSize: 13, fontWeight: "700" },
-  error: { fontSize: 13, textAlign: "right", marginBottom: 10 },
+  chipText: { fontSize: 14, fontWeight: "700" },
+  error: { fontSize: 14, textAlign: "right", marginBottom: 10 },
   actions: { flexDirection: "row", gap: 8 },
   skipBtn: {
     minHeight: 48, paddingHorizontal: 20, borderRadius: 999,
@@ -224,5 +224,5 @@ const s = StyleSheet.create({
     flex: 1, minHeight: 48, borderRadius: 999,
     alignItems: "center", justifyContent: "center",
   },
-  btnText: { fontSize: 15, fontWeight: "700" },
+  btnText: { fontSize: 16, fontWeight: "700" },
 });

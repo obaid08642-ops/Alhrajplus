@@ -3,6 +3,7 @@ import { Bell, BellOff, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
 import { isWebPushSupported, getWebPushStatus, subscribeWebPush, unsubscribeWebPush, sendTestPush, getWebPushUnsupportedReason } from "@/lib/webPush";
 import api from "@/lib/api";
+import { ToggleSwitch } from "@/components/ui";
 
 const UNSUPPORTED_REASONS = {
     "insecure-context": "يتطلب اتصال HTTPS آمن",
@@ -283,7 +284,7 @@ export default function NotificationsPanel() {
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body flex items-center gap-1">
                             {!supported && (
                                 <>
-                                    <XCircle className="w-3.5 h-3.5 text-[var(--danger)]" />
+                                    <XCircle className="w-4 h-4 text-[var(--danger)]" />
                                     {(() => {
                                         let reason = "";
                                         try { reason = getWebPushUnsupportedReason(); } catch (_) { reason = ""; }
@@ -292,15 +293,15 @@ export default function NotificationsPanel() {
                                     })()}
                                 </>
                             )}
-                            {supported && status === "subscribed" && <><CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)]" /> {tr("مفعّل على هذا الجهاز")}</>}
-                            {supported && status === "denied" && <><XCircle className="w-3.5 h-3.5 text-[var(--danger)]" /> {tr("الإذن مرفوض — فعّلها من إعدادات المتصفح")}</>}
-                            {supported && (status === "default" || status === "granted-unsubscribed") && <><BellOff className="w-3.5 h-3.5 text-[var(--text-muted)]" /> {tr("غير مفعّل")}</>}
+                            {supported && status === "subscribed" && <><CheckCircle2 className="w-4 h-4 text-[var(--success)]" /> {tr("مفعّل على هذا الجهاز")}</>}
+                            {supported && status === "denied" && <><XCircle className="w-4 h-4 text-[var(--danger)]" /> {tr("الإذن مرفوض — فعّلها من إعدادات المتصفح")}</>}
+                            {supported && (status === "default" || status === "granted-unsubscribed") && <><BellOff className="w-4 h-4 text-[var(--text-muted)]" /> {tr("غير مفعّل")}</>}
                         </div>
                     </div>
                     {supported && status === "subscribed" ? (
                         <div className="flex gap-2">
                             <button type="button" data-testid="webpush-test" onClick={testIt} disabled={busy} className="min-h-12 px-4 py-2 rounded-full bg-[var(--surface)] border border-[var(--border)] text-xs font-bold text-[var(--text)] hover:border-[var(--primary)]">
-                                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : tr("اختبار")}
+                                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : tr("اختبار")}
                             </button>
                             <button type="button" data-testid="webpush-disable" onClick={disable} disabled={busy} className="min-h-12 px-4 py-2 rounded-full bg-[var(--danger)]/10 text-[var(--danger)] text-xs font-bold border border-[var(--danger)]/30">
                                 {tr("إيقاف")}
@@ -308,7 +309,7 @@ export default function NotificationsPanel() {
                         </div>
                     ) : supported && status !== "denied" ? (
                         <button type="button" data-testid="webpush-enable" onClick={enable} disabled={busy} className="min-h-12 px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-bold disabled:opacity-50">
-                            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : tr("تفعيل")}
+                            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : tr("تفعيل")}
                         </button>
                     ) : null}
                 </div>
@@ -331,30 +332,12 @@ export default function NotificationsPanel() {
                     {PREF_KEYS.map((p) => (
                         <div key={p.key} data-testid={`pref-${p.key}`} className="flex min-h-12 items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[var(--surface-elevated)] cursor-pointer">
                             <span className="font-arabic-body text-sm text-[var(--text)]">{tr(p.label)}</span>
-                            <button
-                                type="button"
-                                onClick={() => togglePref(p.key)}
-                                data-testid={`pref-toggle-${p.key}`}
-                                role="switch" aria-checked={!!prefs[p.key]} aria-label={tr(p.label)} className="relative flex h-12 w-14 shrink-0 items-center justify-center rounded-full"
-                            >
-                                <span className={`relative block h-6 w-11 rounded-full transition-all ${prefs[p.key] ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}>
-                                    <span className={`absolute top-0.5 ${prefs[p.key] ? "start-0.5" : "start-[22px]"} h-5 w-5 rounded-full bg-[var(--surface)] shadow transition-all`}></span>
-                                </span>
-                            </button>
+                            <ToggleSwitch checked={!!prefs[p.key]} onChange={() => togglePref(p.key)} label={tr(p.label)} testId={`pref-toggle-${p.key}`} />
                         </div>
                     ))}
                     <div data-testid="pref-email_notifications" className="flex min-h-12 items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[var(--surface-elevated)] cursor-pointer">
                         <span className="font-arabic-body text-sm text-[var(--text)]">{tr("إشعارات البريد الإلكتروني")}</span>
-                        <button
-                            type="button"
-                            onClick={toggleEmail}
-                            data-testid="pref-toggle-email_notifications"
-                            role="switch" aria-checked={emailOn} aria-label={tr("إشعارات البريد الإلكتروني")} className="relative flex h-12 w-14 shrink-0 items-center justify-center rounded-full"
-                        >
-                            <span className={`relative block h-6 w-11 rounded-full transition-all ${emailOn ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}>
-                                <span className={`absolute top-0.5 ${emailOn ? "start-0.5" : "start-[22px]"} h-5 w-5 rounded-full bg-[var(--surface)] shadow transition-all`}></span>
-                            </span>
-                        </button>
+                            <ToggleSwitch checked={emailOn} onChange={toggleEmail} label={tr("إشعارات البريد الإلكتروني")} testId="pref-toggle-email_notifications" />
                     </div>
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body px-2.5">{tr("تصل إلى بريدك الموثّق فقط، للعروض وحالة إعلاناتك والبحث المحفوظ.")}</div>
                     <div data-testid="pref-quiet-hours" className="flex min-h-12 flex-wrap items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[var(--surface-elevated)]">

@@ -153,7 +153,7 @@ function LangButton() {
                 onClick={() => setOpen(!safeOpen)}
                 className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text)] font-arabic-body hover:border-[var(--primary)]"
             >
-                <Globe className="w-3.5 h-3.5" />
+                <Globe className="w-4 h-4" />
                 <span>{safeIsAuto ? labels.auto : (hasOwn(labels, safeLang) ? labels[safeLang] : safeLang)}</span>
             </button>
             {safeOpen && (
@@ -481,8 +481,7 @@ export function LoginPage() {
     return (
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
             <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
-                <div className="flex items-center justify-between mb-3">
-                    <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4" />{tr(" الرئيسية")}</Link>
+                <div className="flex items-center justify-end mb-3">
                     <LangButton />
                 </div>
                 <div className="flex items-baseline gap-1.5 justify-center mb-2 select-none">
@@ -565,7 +564,13 @@ export function RegisterPage() {
     // Journey-remaining: phone/city/referral are optional — folded
     // behind one toggle (auto-open when an invite link carried a
     // referral code, so the code stays visible and editable).
-    const [optionalOpen, setOptionalOpen] = useState(false);
+    // Auto-open once when an invite link carried a referral code,
+    // but stay a real toggle afterwards (the old derived
+    // derived open state made "hide" a dead button).
+    const [optionalOpen, setOptionalOpen] = useState(() => {
+        const raw = searchParams.get("ref");
+        return typeof raw === "string" && /^[A-Za-z0-9_-]{6,32}$/.test(raw.trim());
+    });
     const [referralInput, setReferralInput] = useState("");
     const [consent, setConsent] = useState(false);
     const [countries, setCountries] = useState([]);
@@ -670,8 +675,7 @@ export function RegisterPage() {
     return (
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
             <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
-                <div className="flex items-center justify-between mb-3">
-                    <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4" />{tr(" الرئيسية")}</Link>
+                <div className="flex items-center justify-end mb-3">
                     <LangButton />
                 </div>
                 <div className="flex items-baseline gap-1.5 justify-center mb-2 select-none">
@@ -707,8 +711,8 @@ export function RegisterPage() {
                         </select>
                     </div>
 
-                    <button type="button" data-testid="reg-optional-toggle" aria-expanded={optionalOpen || !!refParam} onClick={() => setOptionalOpen(!(optionalOpen || !!refParam))} className="w-full text-xs text-[var(--primary-text)] font-bold font-arabic-body py-1">{(optionalOpen || !!refParam) ? tr("إخفاء التفاصيل الاختيارية") : tr("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</button>
-                    {(optionalOpen || !!refParam) && <>
+                    <button type="button" data-testid="reg-optional-toggle" aria-expanded={optionalOpen} onClick={() => setOptionalOpen(!optionalOpen)} className="w-full text-xs text-[var(--primary-text)] font-bold font-arabic-body py-1">{optionalOpen ? tr("إخفاء التفاصيل الاختيارية") : tr("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</button>
+                    {optionalOpen && <>
                     <div>
                         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                             <Phone className="w-4 h-4 text-[var(--text-muted)]" />
@@ -716,7 +720,7 @@ export function RegisterPage() {
                             <input aria-label={tr("رقم الجوال")} data-testid="reg-phone" name="phone" autoComplete="tel-national" type="tel" inputMode="tel" value={safeForm.phone} onChange={(e) => updForm({ phone: normalizePhoneInput(eventValue(e), cur.phone_code, cur.phone_length) })} placeholder={tr("رقم الجوال")} maxLength={clampPhoneLen(cur.phone_length) + 8}
                                 className="flex-1 bg-transparent outline-none px-2 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         </div>
-                        <p className="text-[11px] text-[var(--text-muted)] mt-1 font-arabic-body">{phoneHint} · {tr("اختياري؛ يمكنك إضافته وتوثيقه لاحقاً من حسابك.")}</p>
+                        <p className="text-[12px] text-[var(--text-muted)] mt-1 font-arabic-body">{phoneHint} · {tr("اختياري؛ يمكنك إضافته وتوثيقه لاحقاً من حسابك.")}</p>
                     </div>
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
@@ -846,7 +850,7 @@ function PasswordFieldWithStrength(props) {
                     <div className="flex-1 h-1 bg-[var(--surface-elevated)] rounded-full overflow-hidden">
                         <div className={`${s.color} ${s.width} h-full transition-all`}></div>
                     </div>
-                    <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{tr(s.label)}</span>
+                    <span className="text-[12px] font-arabic-body text-[var(--text-muted)]">{tr(s.label)}</span>
                 </div>
             )}
         </div>

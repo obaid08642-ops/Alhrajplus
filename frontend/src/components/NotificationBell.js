@@ -305,7 +305,7 @@ export default function NotificationBell() {
             </button>
 
             {open && (
-                <div data-testid="notif-dropdown" className="absolute top-12 start-1/2 -translate-x-1/2 w-[min(22rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] max-h-[70vh] overflow-hidden bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] z-50 flex flex-col" dir={direction}>
+                <div data-testid="notif-dropdown" className="shaary-origin-menu absolute top-12 start-1/2 -translate-x-1/2 w-[min(22rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] max-h-[70vh] overflow-hidden bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] z-50 flex flex-col" dir={direction}>
                     <div className="flex items-center justify-between gap-2 p-3 border-b border-[var(--border)] min-w-0">
                         <h3 className="font-arabic font-bold text-sm text-[var(--text)] flex-1">{tr("الإشعارات")}</h3>
                         {unread > 0 && (

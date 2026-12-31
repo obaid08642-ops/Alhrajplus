@@ -13,6 +13,7 @@ import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { CACHE_TIERS } from './public-cache.mjs';
 import { authenticateRequest } from './auth-routes.ts';
+import { optionRowsToEntries } from './groupc.mjs';
 import {
   authRequiredBody,
   clampLimit,
@@ -6181,9 +6182,91 @@ async function metaCountries(env: Env): Promise<Response> {
 // key (=slug), name/name_ar/name_en, fields[] from attrs_schema_json and
 // subcategories[] with their own key/fields. Flat id/parent_id/slug are
 // kept on every node for existing flat consumers. One contract only.
+// DB-stored picker options (migration 0080): options_detail for
+// select/multi/year/manual fields is served from taxonomy_options
+// for the resolved country (universal '*' rows + that country's
+// overrides only). Pre-0080 or unseeded: the attrs_schema_json
+// options remain, so the form never loses its lists.
+type DbOptionMap = Map<string, Array<Record<string, unknown>>>;
+
+async function loadDbOptionMap(
+  db: ReturnType<typeof dbForCountry>, country: string, lang: string,
+): Promise<DbOptionMap> {
+  const map: DbOptionMap = new Map();
+  if (!db) return map;
+  try {
+    const { results } = await db.prepare(
+      'SELECT country_code, set_key, subcategory_key, parent_value, ' +
+      'value_key, label_ar, label_en, labels_json, sort_order, ' +
+      'is_active FROM taxonomy_options ' +
+      "WHERE country_code IN (?, '*') " +
+      "AND kind IN ('select', 'multi', 'year', 'manual') " +
+      'ORDER BY sort_order ASC, value_key ASC LIMIT 8000',
+    ).bind(country).all<Record<string, unknown>>();
+    const bySet = new Map<string, Record<string, unknown>[]>();
+    for (const row of Array.isArray(results) ? results : []) {
+      const setKey = typeof row.set_key === 'string' ? row.set_key : '';
+      if (!setKey) continue;
+      if (!bySet.has(setKey)) bySet.set(setKey, []);
+      bySet.get(setKey)!.push(row);
+    }
+    for (const [setKey, rows] of bySet) {
+      const entries = optionRowsToEntries(rows, country, lang)
+        .map((e) => ({
+          key: e.key, label: e.label, label_ar: e.label,
+          subcategory_key: e.subcategory_key,
+          parent_value: e.parent_value,
+        }));
+      if (entries.length) map.set(setKey, entries);
+    }
+  } catch {
+    return new Map();
+  }
+  return map;
+}
+
+function enrichFieldOptions(
+  field: Record<string, unknown>, categorySlug: string,
+  nodeSlug: string, optionMap: DbOptionMap,
+): Record<string, unknown> {
+  const key = typeof field.key === 'string' ? field.key : '';
+  if (!key || !optionMap.size) return field;
+  const entries = optionMap.get(`${categorySlug}.${key}`);
+  if (!entries || !entries.length) return field;
+  const scopes = Array.isArray(field.subcategories)
+    ? field.subcategories.filter((x) => typeof x === 'string')
+    : [];
+  const scoped = entries.filter((e) => {
+    const scope = typeof e.subcategory_key === 'string'
+      ? e.subcategory_key : '';
+    if (!scope) return true;
+    if (scopes.length) return scopes.includes(scope);
+    return scope === nodeSlug;
+  });
+  if (!scoped.length) return field;
+  const optionsDetail = scoped.map((e) => ({
+    key: e.key, label: e.label, label_ar: e.label_ar,
+    parent_value: typeof e.parent_value === 'string'
+      ? e.parent_value : '',
+  }));
+  const out: Record<string, unknown> = {
+    ...field, options_detail: optionsDetail,
+    options: optionsDetail.map((e) => e.label),
+    options_ar: optionsDetail.map((e) => e.label_ar),
+    options_source: 'db',
+  };
+  if (Array.isArray(field.variants)) {
+    out.variants = field.variants.map((v) => isPlainObj(v)
+      ? enrichFieldOptions(v, categorySlug, nodeSlug, optionMap) : v);
+  }
+  return out;
+}
+
 function categoryNode(
   r: Record<string, unknown>,
   lang: string,
+  optionMap: DbOptionMap = new Map(),
+  parentSlug = '',
 ): Record<string, unknown> {
   let schema: Record<string, unknown> = {};
   if (typeof r.attrs_schema_json === 'string') {
@@ -6192,9 +6275,13 @@ function categoryNode(
       if (isPlainObj(parsed)) schema = parsed;
     } catch { schema = {}; }
   }
+  const slug = typeof r.slug === 'string' ? r.slug : '';
+  const categorySlug = parentSlug || slug;
   const fields = Array.isArray(schema.fields)
     ? schema.fields.filter((f) => isPlainObj(f) &&
         typeof f.key === 'string' && f.key.length <= 128).slice(0, 200)
+        .map((f) => enrichFieldOptions(
+          f as Record<string, unknown>, categorySlug, slug, optionMap))
     : [];
   const nameAr = typeof r.name_ar === 'string' ? r.name_ar : '';
   const nameEn = typeof r.name_en === 'string' ? r.name_en : null;
@@ -6248,8 +6335,19 @@ async function metaCategories(
       (r.icon === null || r.icon === undefined ||
         (typeof r.icon === 'string' && r.icon.length <= 128)) &&
       optFinite(r.sort_order));
+  const optionMap = await loadDbOptionMap(db, country, lang);
+  const slugById = new Map<string, string>();
+  for (const r of rows) {
+    if (r.parent_id == null && typeof r.slug === 'string') {
+      slugById.set(String(r.id), r.slug);
+    }
+  }
   const byId = new Map<string, Record<string, unknown>>();
-  for (const r of rows) byId.set(String(r.id), categoryNode(r, lang));
+  for (const r of rows) {
+    const parentSlug = r.parent_id != null
+      ? slugById.get(String(r.parent_id)) ?? '' : '';
+    byId.set(String(r.id), categoryNode(r, lang, optionMap, parentSlug));
+  }
   const roots: Record<string, unknown>[] = [];
   for (const r of rows) {
     const node = byId.get(String(r.id))!;
@@ -6272,7 +6370,8 @@ async function metaCategories(
     items = parent.subcategories as Record<string, unknown>[];
   }
   return json(
-    { items, country },
+    { items, country,
+      options_source: optionMap.size ? 'db' : 'fallback' },
     200,
     publicCacheHeaders(country, explicit, 'taxonomy'),
   );

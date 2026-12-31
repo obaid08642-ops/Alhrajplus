@@ -293,7 +293,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                         );
                     })}
                     <button type="button" onClick={() => { load(); loadOverview(); }} className={ghostCls} data-testid="locations-refresh">
-                        <Icon name="refresh" className="w-3.5 h-3.5 inline" /> {tr("تحديث")}
+                        <Icon name="refresh" className="w-4 h-4 inline" /> {tr("تحديث")}
                     </button>
                 </div>
                 {overviewError && <div className="mt-3"><AdminLoadError message={overviewError} onRetry={loadOverview} testId="locations-overview-error" /></div>}
@@ -325,7 +325,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                             placeholder={tr("ابحث في كل مستويات الدولة...")}
                             className="flex-1 bg-transparent outline-none text-sm font-arabic-body text-[var(--text)]"
                         />
-                        {q && <button type="button" onClick={() => setQ("")} aria-label={tr("مسح")} className="p-0.5 min-h-[48px] min-w-[48px] inline-flex items-center justify-center"><Icon name="close" className="w-3.5 h-3.5" /></button>}
+                        {q && <button type="button" onClick={() => setQ("")} aria-label={tr("مسح")} className="p-0.5 min-h-[48px] min-w-[48px] inline-flex items-center justify-center"><Icon name="close" className="w-4 h-4" /></button>}
                     </div>
                     <select aria-label={tr("المستوى")} data-testid="locations-level" value={level} onChange={(e) => setLevel(LEVELS.includes(e.target.value) ? e.target.value : "")} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] font-arabic">
                         <option value="">{tr("كل المستويات")}</option>
@@ -349,7 +349,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                         <button type="button" onClick={() => setStack([])} className="text-[var(--primary-text)] hover:underline min-h-[48px] px-2 inline-flex items-center">{country}</button>
                         {stack.map((node, i) => (
                             <span key={node.id} className="flex items-center gap-1">
-                                <Icon name="chevronLeft" className="w-3.5 h-3.5 text-[var(--text-muted)] rotate-180" />
+                                <Icon name="chevronLeft" className="w-4 h-4 text-[var(--text-muted)] rotate-180" />
                                 <button type="button" onClick={() => setStack(stack.slice(0, i + 1))} className="text-[var(--primary-text)] hover:underline min-h-[48px] px-2 inline-flex items-center">
                                     {nodeName(node)}
                                 </button>

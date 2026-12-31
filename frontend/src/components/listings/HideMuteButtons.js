@@ -102,7 +102,7 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
         <button type="button" onClick={toggle} disabled={busy}
             data-testid={`hide-listing-btn-${variant === "card" ? "card" : "detail"}`}
             aria-pressed={hidden} className={detailBtnCls(hidden)}>
-            {hidden ? <Icon name="eye" aria-hidden="true" className="w-3.5 h-3.5" /> : <Icon name="eyeOff" aria-hidden="true" className="w-3.5 h-3.5" />}
+            {hidden ? <Icon name="eye" aria-hidden="true" className="w-4 h-4" /> : <Icon name="eyeOff" aria-hidden="true" className="w-4 h-4" />}
             {hidden ? tr("إظهار الإعلان") : tr("غير مهتم")}
         </button>
     );
@@ -163,7 +163,7 @@ export function MuteButton({ scope: rawScope, targetId: rawTargetId, label, unla
                 data-testid={`mute-${scope}-${targetId}`}
                 aria-pressed={muted} aria-label={muted ? safeUnlabel : safeLabel}
                 className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${muted ? "bg-[var(--warning)]/10 text-[var(--warning)] " : "bg-[var(--primary)]/10 text-[var(--primary-text)]"}`}>
-                <Icon name="bellOff" aria-hidden="true" className="w-3.5 h-3.5" />{muted ? safeUnlabel : safeLabel}
+                <Icon name="bellOff" aria-hidden="true" className="w-4 h-4" />{muted ? safeUnlabel : safeLabel}
             </button>
         );
     }
@@ -171,7 +171,7 @@ export function MuteButton({ scope: rawScope, targetId: rawTargetId, label, unla
         <button type="button" onClick={toggle} disabled={busy}
             data-testid={`mute-${scope}-btn-${variant === "inline" ? "inline" : "detail"}`}
             aria-pressed={muted} aria-label={muted ? safeUnlabel : safeLabel} className={detailBtnCls(muted)}>
-            <Icon name="bellOff" aria-hidden="true" className="w-3.5 h-3.5" /> {muted ? safeUnlabel : safeLabel}
+            <Icon name="bellOff" aria-hidden="true" className="w-4 h-4" /> {muted ? safeUnlabel : safeLabel}
         </button>
     );
 }

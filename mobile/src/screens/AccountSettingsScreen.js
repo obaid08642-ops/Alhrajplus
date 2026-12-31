@@ -26,6 +26,7 @@ import {
     normalizeDeletionStatus, maskEmail,
 } from "../accountJourney";
 import { useThemeMode } from "../ThemeContext";
+import { HoldToConfirmButton } from "../components/ui/primitives";
 import { validateNewPassword, PASSWORD_MAX } from "../passwordPolicy";
 
 const PROVIDER_LABELS = {
@@ -706,7 +707,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             testID={`account-unlink-${identity.provider}`}
                             accessibilityRole="button"
                             accessibilityLabel={t("فك الارتباط")}
-                            style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
+                            style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 8 }}
                         >
                             <Text style={[styles.dangerText, (identities || []).length <= 1 && styles.disabledText]}>
                                 {t("فك الارتباط")}
@@ -937,9 +938,11 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                                 <Text style={styles.ghostText}>{t("إرسال رمز إعادة التأكيد")}</Text>
                             </TouchableOpacity>
                         ) : null}
-                        <TouchableOpacity style={styles.dangerBtn} onPress={requestDeletion} disabled={!!busy} testID="account-delete" accessibilityRole="button">
-                            <Text style={styles.btnText}>{t("طلب حذف الحساب")}</Text>
-                        </TouchableOpacity>
+                        <HoldToConfirmButton onConfirm={requestDeletion} disabled={!!busy}
+                            testID="account-delete" hint={t("اضغط مطولاً للتأكيد")}
+                            accessibilityLabel={t("طلب حذف الحساب")}>
+                            {t("طلب حذف الحساب")}
+                        </HoldToConfirmButton>
                     </>
                 )}
             </Section>
@@ -956,8 +959,8 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         backgroundColor: palette.surface, borderRadius: theme.radius.xl,
         borderWidth: 1, borderColor: palette.border, padding: 16, marginBottom: 14,
     },
-    sectionTitle: { fontSize: 15, fontWeight: "700", color: palette.text, marginBottom: 10 },
-    body: { fontSize: 13, color: palette.textMuted, marginBottom: 10, lineHeight: 20 },
+    sectionTitle: { fontSize: 16, fontWeight: "700", color: palette.text, marginBottom: 10 },
+    body: { fontSize: 14, color: palette.textMuted, marginBottom: 10, lineHeight: 20 },
     notice: {
         backgroundColor: palette.successBg, color: palette.success, padding: 10,
         borderRadius: theme.radius.md, marginBottom: 10, textAlign: "right",
@@ -969,7 +972,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     input: {
         backgroundColor: palette.surfaceElevated, borderRadius: theme.radius.md,
         borderWidth: 1, borderColor: palette.border, paddingHorizontal: 14,
-        minHeight: 52, fontSize: 15, color: palette.text,
+        minHeight: 52, fontSize: 16, color: palette.text,
         marginBottom: 10, textAlign: "right",
     },
     btn: {
@@ -986,7 +989,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         backgroundColor: palette.danger, paddingVertical: 13,
         borderRadius: theme.radius.md, alignItems: "center",
     },
-    dangerText: { color: palette.danger, fontWeight: "700", fontSize: 13 },
+    dangerText: { color: palette.danger, fontWeight: "700", fontSize: 14 },
     disabledText: { opacity: 0.4 },
     row: {
         flexDirection: "row", justifyContent: "space-between",
@@ -998,6 +1001,6 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         paddingHorizontal: 12, paddingVertical: 7,
     },
     chipActive: { backgroundColor: palette.primaryTintBg, borderColor: palette.primary },
-    chipText: { fontSize: 13, fontWeight: "700", color: palette.text },
+    chipText: { fontSize: 14, fontWeight: "700", color: palette.text },
     avatar: { width: 72, height: 72, borderRadius: 36, marginBottom: 10 },
 });

@@ -106,7 +106,7 @@ export function BottomSheet({ open, onClose, title, children, closeLabel,
                                 <Text accessibilityRole="header" style={{
                                     flex: 1, color: palette.text,
                                     fontFamily: font.headingFamily,
-                                    fontWeight: "700", fontSize: 19,
+                                    fontWeight: "700", fontSize: 20,
                                 }}>{title}</Text>
                             ) : <View style={{ flex: 1 }} />}
                             <Pressable accessibilityRole="button"
@@ -118,7 +118,7 @@ export function BottomSheet({ open, onClose, title, children, closeLabel,
                                            backgroundColor: palette.surfaceSunken,
                                            opacity: pressed ? stateTokens.pressedOpacity : 1,
                                        })}>
-                                <Icon name="close" size={18} color={palette.text} />
+                                <Icon name="close" size={20} color={palette.text} />
                             </Pressable>
                         </View>
                     </View>
@@ -160,13 +160,13 @@ export function Dialog({ open, onClose, title, children, actions, testID, closeL
                     {title ? (
                         <Text style={{
                             color: palette.text, fontFamily: font.headingFamily,
-                            fontWeight: "700", fontSize: 19, marginBottom: 10,
+                            fontWeight: "700", fontSize: 20, marginBottom: 10,
                         }}>{title}</Text>
                     ) : null}
                     {typeof children === "string" ? (
                         <Text style={{
                             color: palette.text, fontFamily: font.bodyFamily,
-                            fontSize: 15,
+                            fontSize: 16,
                         }}>{children}</Text>
                     ) : children}
                     {actions ? (
@@ -199,32 +199,32 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
             paddingHorizontal: 16, paddingVertical: 8, maxWidth: 520,
             ...shadow.cardLarge,
         }}>
-            <Icon name={icon} size={18} color={iconColor} />
+            <Icon name={icon} size={20} color={iconColor} />
             <Text style={{
                 color: palette.onMedia, fontFamily: font.bodyBoldFamily,
-                fontWeight: "700", fontSize: 13, flexShrink: 1,
+                fontWeight: "700", fontSize: 14, flexShrink: 1,
             }}>{message}</Text>
             {actionLabel ? (
                 <Pressable accessibilityRole="button"
                            onPress={() => { hapticSuccess(); onAction?.(); onDismiss?.(); }}
                            style={({ pressed }) => ({
-                               minHeight: 44, justifyContent: "center", paddingHorizontal: 6,
+                               minHeight: 48, justifyContent: "center", paddingHorizontal: 6,
                                opacity: pressed ? stateTokens.pressedOpacity : 1,
                            })}>
                     <Text style={{
                         color: palette.lime, fontFamily: font.bodyBoldFamily,
-                        fontWeight: "700", fontSize: 13,
+                        fontWeight: "700", fontSize: 14,
                     }}>{actionLabel}</Text>
                 </Pressable>
             ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="إغلاق"
                        onPress={onDismiss}
                        style={({ pressed }) => ({
-                           minWidth: 44, minHeight: 44, alignItems: "center",
+                           minWidth: 44, minHeight: 48, alignItems: "center",
                            justifyContent: "center",
                            opacity: pressed ? stateTokens.pressedOpacity : 1,
                        })}>
-                <Icon name="close" size={16} color={palette.onMedia} />
+                <Icon name="close" size={18} color={palette.onMedia} />
             </Pressable>
         </View>
     );
@@ -340,14 +340,14 @@ function StateShell({ icon, iconColor, title, message, action }) {
             {title ? (
                 <Text style={{
                     color: palette.text, fontFamily: font.headingFamily,
-                    fontWeight: "700", fontSize: 19, marginBottom: 6,
+                    fontWeight: "700", fontSize: 20, marginBottom: 6,
                     textAlign: "center",
                 }}>{title}</Text>
             ) : null}
             {message ? (
                 <Text style={{
                     color: palette.textMuted, fontFamily: font.bodyFamily,
-                    fontSize: 15, textAlign: "center", marginBottom: 18,
+                    fontSize: 16, textAlign: "center", marginBottom: 18,
                     maxWidth: 340,
                 }}>{message}</Text>
             ) : null}

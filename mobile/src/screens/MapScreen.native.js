@@ -248,7 +248,7 @@ export default function MapScreen() {
         </Text>
       ) : null}
       <View style={styles.searchRow}>
-        <SearchIcon size={16} color={palette.primary} />
+        <SearchIcon size={18} color={palette.primary} />
         <TextInput value={query} onChangeText={(v) => setQuery(typeof v === "string" ? v.slice(0, 120) : "")} placeholder={t("ابحث في الخريطة...")} placeholderTextColor={palette.textMuted} style={styles.searchInput} testID="map-search-input" returnKeyType="search" maxLength={120} accessibilityLabel={t("ابحث في الخريطة...")} />
       </View>
       {chipRow(categories, categoryId, setCategoryId, t("كل الفئات"), "map-category")}
@@ -320,21 +320,21 @@ const makeStyles = (palette) => StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: palette.bg },
   loadingText: { marginTop: 10, color: palette.textMuted },
   header: { paddingHorizontal: 14, paddingVertical: 12, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border },
-  title: { fontSize: 19, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text, textAlign: "right" },
-  sub: { fontSize: 11, color: palette.textMuted, textAlign: "right", marginTop: 2 },
+  title: { fontSize: 20, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text, textAlign: "right" },
+  sub: { fontSize: 12, color: palette.textMuted, textAlign: "right", marginTop: 2 },
   searchRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999, paddingHorizontal: 16, minHeight: 52, marginTop: 8 },
-  searchInput: { flex: 1, fontSize: 13, color: palette.text, textAlign: "right", paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: 14, color: palette.text, textAlign: "right", paddingVertical: 0 },
   chipsRow: { flexDirection: "row", gap: 6, paddingVertical: 6, paddingEnd: 12 },
-  chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: palette.surfaceElevated, borderWidth: 1, borderColor: palette.border },
+  chip: { minHeight: 48, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: palette.surfaceElevated, borderWidth: 1, borderColor: palette.border },
   chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
-  chipText: { fontSize: 13, color: palette.textMuted, fontWeight: "700" },
+  chipText: { fontSize: 14, color: palette.textMuted, fontWeight: "700" },
   chipTextActive: { color: palette.primaryFg },
   filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 4 },
-  priceInput: { minWidth: 84, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 14, minHeight: 44, fontSize: 13, color: palette.text, textAlign: "right" },
+  priceInput: { minWidth: 84, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 14, minHeight: 48, fontSize: 14, color: palette.text, textAlign: "right" },
   mapWrap: { flex: 1, overflow: "hidden" },
   map: { flex: 1 },
   error: { position: "absolute", top: 12, alignSelf: "center", maxWidth: "92%", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: palette.danger, flexDirection: "row", alignItems: "center", gap: 10 },
   empty: { position: "absolute", top: 12, alignSelf: "center", maxWidth: "92%", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
-  emptyText: { color: palette.text, fontSize: 13, fontWeight: "700", textAlign: "center" },
-  errorText: { color: palette.onDanger, fontSize: 13, fontWeight: "700" },
+  emptyText: { color: palette.text, fontSize: 14, fontWeight: "700", textAlign: "center" },
+  errorText: { color: palette.onDanger, fontSize: 14, fontWeight: "700" },
 });

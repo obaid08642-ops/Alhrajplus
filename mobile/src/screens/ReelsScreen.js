@@ -327,7 +327,7 @@ export default function ReelsScreen() { const { palette } = useThemeMode(); cons
               accessibilityRole="button"
               accessibilityLabel={t("خروج")}
             >
-              <X size={22} color={palette.onMedia} strokeWidth={3} />
+              <X size={24} color={palette.onMedia} strokeWidth={3} />
             </TouchableOpacity>
             <View style={styles.filtersOverlay}>{filters}</View>
             <FlatList
@@ -534,7 +534,7 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
                     the top bar so it never overlaps the safe-area notch
                     or the brand text. */}
                 {videoUrl && <TouchableOpacity accessibilityRole="button" accessibilityLabel={muted ? t("إلغاء الكتم") : t("كتم الصوت")} onPress={() => { try { if (typeof onToggleMute === "function") onToggleMute(); } catch (_) {} }} accessibilityState={{ selected: muted }} hitSlop={12} style={styles.muteBtn} testID={`reel-mute-${itemId}`}>
-                    {muted ? <VolumeX size={18} color={palette.onMedia} /> : <Volume2 size={18} color={palette.onMedia} />}
+                    {muted ? <VolumeX size={20} color={palette.onMedia} /> : <Volume2 size={20} color={palette.onMedia} />}
                 </TouchableOpacity>}
 
                 {videoUrl && (!active || userPaused) && <View style={styles.playOverlay} pointerEvents="none">
@@ -548,19 +548,19 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
                         <Text style={styles.sideTxt}>{likes}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={onShare} disabled={shareBusy || !itemId} accessibilityRole="button" accessibilityLabel={t("شارك")} accessibilityState={{ disabled: shareBusy || !itemId, busy: shareBusy }} style={styles.sideBtn} testID={`reel-share-${itemId}`}>
-                        <Share2 size={24} color={palette.onMedia} strokeWidth={2.4} />
+                        <Share2 size={26} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{t("شارك")}</Text>
                     </TouchableOpacity>
                     <View style={styles.sideBtn} testID={`reel-views-${itemId}`}>
-                        <Eye size={22} color={palette.onMedia} strokeWidth={2.4} />
+                        <Eye size={24} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{viewCount}</Text>
                     </View>
                     <TouchableOpacity onPress={() => user ? setReportOpen((v) => !v) : navigateOf(nav, "Login", { returnTo: "Main", returnParams: { screen: "ReelsTab" } })} accessibilityRole="button" accessibilityLabel={t("إبلاغ")} style={styles.sideBtn} testID={`reel-report-${itemId}`}>
-                        <Flag size={22} color={palette.onMedia} strokeWidth={2.4} />
+                        <Flag size={24} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{t("إبلاغ")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={onBlockSeller} accessibilityRole="button" accessibilityLabel={t("حظر")} style={styles.sideBtn} testID={`reel-block-${itemId}`}>
-                        <Ban size={22} color={palette.onMedia} strokeWidth={2.4} />
+                        <Ban size={24} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{t("حظر")}</Text>
                     </TouchableOpacity>
                     {reportOpen && (
@@ -585,7 +585,7 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
                         <Text style={styles.sideTxt}>{currency || t("ر.س")}</Text>
                     </View> : null}
                     {city ? <View style={styles.sideBtn}>
-                        <MapPin size={22} color={palette.onMedia} strokeWidth={2.4} />
+                        <MapPin size={24} color={palette.onMedia} strokeWidth={2.4} />
                         <Text style={styles.sideTxtSmall} numberOfLines={1}>{city}</Text>
                     </View> : null}
                 </View>
@@ -593,7 +593,7 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
                 <View style={styles.bottomBar}>
                     <Text style={styles.title} numberOfLines={2}>{title}</Text>
                     <PriceDisplay listing={item} color={palette.onMedia} />
-                    {city ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><MapPin size={13} color={palette.onMedia} /><Text style={styles.meta}>{city}</Text></View> : null}
+                    {city ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><MapPin size={16} color={palette.onMedia} /><Text style={styles.meta}>{city}</Text></View> : null}
                     {/* Twin CTA row — Open Ad + Contact Seller — fills the bottom whitespace
                         the owner highlighted in their screenshot. */}
                     <View style={styles.ctaRow}>
@@ -636,7 +636,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   chipRowContent: { gap: 6, paddingEnd: 12 },
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: palette.mediaOverlay, borderWidth: 1, borderColor: palette.onMediaSoft },
   chipActive: { backgroundColor: primaryColor, borderColor: primaryColor },
-  chipText: { color: palette.onMedia, fontSize: 11, fontWeight: "700" },
+  chipText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
   chipTextActive: { color: palette.onMedia },
   poster: { position: "absolute", top: 0, left: 0 },
   reportMenu: { position: "absolute", end: 56, bottom: 0, width: 180, borderRadius: 16, backgroundColor: palette.mediaOverlay, padding: 6, gap: 2 },
@@ -691,7 +691,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   postCtaText: {
     color: palette.onMedia,
     fontWeight: "900",
-    fontSize: 13
+    fontSize: 14
   },
   reel: {
     width: "100%",
@@ -762,7 +762,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   sideTxt: {
     color: palette.onMedia,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     textShadowColor: palette.mediaOverlay,
     textShadowRadius: 4,
@@ -770,7 +770,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   sideTxtSmall: {
     color: palette.onMedia,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     maxWidth: 56,
     textAlign: "center"
@@ -791,7 +791,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   title: {
     color: palette.onMedia,
     fontWeight: "900",
-    fontSize: 17,
+    fontSize: 18,
     lineHeight: 23,
     textAlign: "right",
     textShadowColor: palette.mediaOverlay,

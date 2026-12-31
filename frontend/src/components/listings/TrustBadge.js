@@ -66,7 +66,7 @@ export default function TrustBadge({ trust, className = "" }) {
             title={tr("مستوى مبني على التوثيق والصفقات والتقييمات — التوثيق لا يعني ضمانًا")}
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold font-arabic ${TIER_STYLE[trust.tier]} ${safeClassName(className)}`}
         >
-            <Icon aria-hidden="true" className="w-3 h-3" />
+            <Icon aria-hidden="true" className="w-3.5 h-3.5" />
             {tr(TRUST_TIER_LABELS[trust.tier])}
         </span>
     );
@@ -80,7 +80,7 @@ export function TrustEarnedChips({ trust }) {
             <div className="flex flex-wrap gap-1.5" data-testid="trust-earned-chips">
                 {earned.map((key) => (
                     <span key={key} className="inline-flex items-center gap-1 rounded-full bg-[var(--success)]/10 border border-[var(--success)]/30 text-[var(--success)] px-2 py-0.5 text-xs font-arabic font-bold">
-                        <BadgeCheck aria-hidden="true" className="w-3 h-3" />
+                        <BadgeCheck aria-hidden="true" className="w-3.5 h-3.5" />
                         {tr(TRUST_CRITERION_LABELS[key])}
                     </span>
                 ))}
@@ -101,7 +101,7 @@ export function TrustMeaning({ trust, compact = false }) {
         <ul data-testid="trust-meaning" className={compact ? "mt-0.5" : "mt-1.5 space-y-0.5"}>
             {shown.map((line) => (
                 <li key={line.id} data-testid={`trust-meaning-${line.id}`}
-                    className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">
+                    className="text-[12px] leading-5 font-arabic-body text-[var(--text-muted)]">
                     {tr(line.key).replace("{n}", String(line.n ?? 0))}
                 </li>
             ))}

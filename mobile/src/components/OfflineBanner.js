@@ -59,7 +59,7 @@ export default function OfflineBanner() { const { palette } = useThemeMode(); co
     <View testID="offline-banner" accessibilityRole="alert" accessibilityLabel={label}
       accessibilityLiveRegion="polite" style={styles.bar}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Icon size={16} color={palette.onWarning} />
+        <Icon size={18} color={palette.onWarning} />
       </View>
       <Text style={styles.text}>{label}</Text>
       {(snap.state === "pending" || snap.state === "weak") && (
@@ -113,9 +113,9 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   text: { flex: 1, color: palette.onWarning, fontSize: 12, fontWeight: "700" },
   row: { flexDirection: "row", gap: 6 },
   btn: {
-    minHeight: 44, justifyContent: "center", paddingHorizontal: 10,
+    minHeight: 48, justifyContent: "center", paddingHorizontal: 10,
     borderRadius: 6, backgroundColor: palette.onMediaSoft,
   },
   btnText: { color: palette.onWarning, fontSize: 12, fontWeight: "700" },
-  deadText: { flex: 1, color: palette.onWarning, fontSize: 13, fontWeight: "600" },
+  deadText: { flex: 1, color: palette.onWarning, fontSize: 14, fontWeight: "600" },
 });

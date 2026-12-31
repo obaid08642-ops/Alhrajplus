@@ -166,7 +166,7 @@ export default function KycPanel() {
                 </h3>
                 {status.badge_active && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success)]/15 text-[var(--success)]  px-2.5 py-1 text-xs font-arabic font-bold">
-                        <Icon name="badgeCheck" className="w-3.5 h-3.5" />
+                        <Icon name="badgeCheck" className="w-4 h-4" />
                         {tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}
                     </span>
                 )}

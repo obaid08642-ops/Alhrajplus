@@ -292,13 +292,13 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
         borderColor: safeGet(colors, "border"), borderRadius: 20, padding: 16, gap: 8,
     },
-    title: { color: safeGet(colors, "text"), fontSize: 15, fontWeight: "700" },
-    line: { color: safeGet(colors, "text"), fontSize: 13 },
-    muted: { color: safeGet(colors, "textMuted"), fontSize: 13 },
+    title: { color: safeGet(colors, "text"), fontSize: 16, fontWeight: "700" },
+    line: { color: safeGet(colors, "text"), fontSize: 14 },
+    muted: { color: safeGet(colors, "textMuted"), fontSize: 14 },
     row: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
     stopBtn: {
         borderWidth: 1, borderColor: palette.dangerBg, borderRadius: 12,
-        paddingHorizontal: 12, minHeight: 44, justifyContent: "center",
+        paddingHorizontal: 12, minHeight: 48, justifyContent: "center",
     },
     stopText: { color: palette.danger, fontWeight: "700", fontSize: 12 },
 });

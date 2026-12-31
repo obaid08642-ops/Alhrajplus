@@ -152,12 +152,12 @@ function AppealRow({ appeal, onDone }) {
                         <button type="button" data-testid={`appeal-approve-${a.id}`}
                             disabled={!!busy} onClick={() => decide("approve")}
                             className="rounded-full bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
-                            <Icon name="check" className="w-3 h-3" />{tr("قبول وإعادة المراجعة")}
+                            <Icon name="check" className="w-3.5 h-3.5" />{tr("قبول وإعادة المراجعة")}
                         </button>
                         <button type="button" data-testid={`appeal-deny-${a.id}`}
                             disabled={!!busy || !denyCode} onClick={() => decide("reject")}
                             className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
-                            <Icon name="close" className="w-3 h-3" />{tr("رفض الاستئناف")}
+                            <Icon name="close" className="w-3.5 h-3.5" />{tr("رفض الاستئناف")}
                         </button>
                     </div>
                     <p className="text-xs font-arabic-body text-[var(--text-muted)]">
@@ -256,12 +256,12 @@ function ChatAppealRow({ appeal, onDone }) {
                         <button type="button" data-testid={`chat-appeal-approve-${a.id}`}
                             disabled={!!busy} onClick={() => resolve("approve")}
                             className="rounded-full bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
-                            <Icon name="check" className="w-3 h-3" />{tr("قبول الاستئناف")}
+                            <Icon name="check" className="w-3.5 h-3.5" />{tr("قبول الاستئناف")}
                         </button>
                         <button type="button" data-testid={`chat-appeal-reject-${a.id}`}
                             disabled={!!busy} onClick={() => resolve("reject")}
                             className="rounded-full bg-[var(--danger)] text-[var(--on-danger)] px-3 py-1.5 min-h-12 text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50">
-                            <Icon name="close" className="w-3 h-3" />{tr("رفض الاستئناف")}
+                            <Icon name="close" className="w-3.5 h-3.5" />{tr("رفض الاستئناف")}
                         </button>
                     </div>
                     {error && <p className="text-xs font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}

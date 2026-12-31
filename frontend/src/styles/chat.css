@@ -80,7 +80,7 @@
     border-radius: 999px;
     background: var(--surface-elevated);
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     backdrop-filter: blur(2px);
 }
@@ -108,7 +108,7 @@
 }
 .hp-chat-listing-card-body { flex: 1; min-width: 0; }
 .hp-chat-listing-card-label {
-    font-size: 11px; font-weight: 700; color: var(--primary-text);
+    font-size: 12px; font-weight: 700; color: var(--primary-text);
     text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px;
 }
 .hp-chat-listing-card-title {
@@ -116,7 +116,7 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .hp-chat-listing-card-price {
-    font-size: 12px; font-weight: 700; color: var(--text); font-family: var(--font-heading); margin-top: 2px;
+    font-size: 13px; font-weight: 700; color: var(--text); font-family: var(--font-heading); margin-top: 2px;
 }
 .hp-chat-listing-card-arrow {
     color: var(--text-muted); flex-shrink: 0;
@@ -172,7 +172,7 @@
 
 .hp-bubble .meta {
     display: inline-flex; align-items: center; gap: 3px;
-    font-size: 11px; color: inherit; opacity: 0.72;
+    font-size: 12px; color: inherit; opacity: 0.72;
     margin-inline-start: 8px; float: inline-end;
     margin-top: 2px; user-select: none;
 }
@@ -183,7 +183,7 @@
     border-inline-start: 3px solid var(--primary);
     background: var(--surface-elevated);
     padding: 4px 8px; border-radius: 6px;
-    font-size: 12px; margin-bottom: 4px;
+    font-size: 13px; margin-bottom: 4px;
     color: var(--text-muted);
 }
 
@@ -217,7 +217,7 @@
     border-inline-start: 3px solid var(--primary);
     padding: 6px 10px;
     display: flex; align-items: center; gap: 8px;
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .hp-typing { display: inline-flex; gap: 3px; padding: 6px 10px; }
@@ -258,7 +258,7 @@
     width: 56px; height: 56px; border-radius: 14px;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 2px; background: var(--surface-elevated);
-    font-size: 11px; color: var(--text);
+    font-size: 12px; color: var(--text);
 }
 .hp-attach-menu button:hover { background: var(--primary-tint-bg); }
 

@@ -147,7 +147,7 @@ function FlagWarnings({ numbers, compact = false }) {
             <span data-testid="decision-flags-compact"
                 title={keys.map((k) => tr(k)).join(" — ")}
                 className="inline-flex items-center text-[var(--warning)] shrink-0">
-                <AlertTriangle className="w-3 h-3" />
+                <AlertTriangle className="w-3.5 h-3.5" />
             </span>
         );
     }
@@ -156,7 +156,7 @@ function FlagWarnings({ numbers, compact = false }) {
             className="mt-3 rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2.5 space-y-1">
             {keys.map((key) => (
                 <p key={key} className="flex items-start gap-1.5 text-xs font-arabic-body text-[var(--text)] leading-relaxed">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px text-[var(--warning)]" />
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-px text-[var(--warning)]" />
                     {tr(key)}
                 </p>
             ))}
@@ -196,7 +196,7 @@ export function DecisionNumbersLine({ numbers, currency, countryCode }) {
     return (
         <div data-testid="decision-numbers-line"
             className="flex items-center gap-1 text-xs font-arabic-body font-bold text-[var(--primary-text)] truncate mb-1">
-            <Calculator className="w-3 h-3 shrink-0" />
+            <Calculator className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{parts.join(" · ")}{currency ? ` ${currency}` : ""}</span>
             <FlagWarnings numbers={numbers} compact />
         </div>

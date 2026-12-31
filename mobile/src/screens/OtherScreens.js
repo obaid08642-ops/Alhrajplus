@@ -100,7 +100,7 @@ export function FavoritesScreen({ navigation }) {
     item
   }) => <ListingCard listing={item} />, []);
   if (!user) return (<View testID="favorites-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
-    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="favorites-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "Favorites")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
       <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
@@ -145,14 +145,14 @@ export function WatchlistScreen({ navigation }) {
     finally { busyRef.current = ""; setBusy(""); }
   };
   if (!user) return (<View testID="watchlist-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
-    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="watchlist-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "Watchlist")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
       <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
   return <SafeAreaView testID="watchlist-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingTop: 8 }}><Bell size={21} color={palette.primary} /><Text style={[styles.title, { color: palette.text, paddingHorizontal: 0 }]}>{t("قائمة المتابعة")}</Text></View>
-    {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={({ item }) => {  const listing = item.listing && typeof item.listing === "object" && !Array.isArray(item.listing) ? item.listing : item; const id = safeIdOf(item.listing_id ?? listing?.id) || ""; return <View style={{ flex: 1, margin: 4 }}><ListingCard listing={listing} /><TouchableOpacity testID={`watch-remove-${id}`} accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} accessibilityState={{ disabled: busy === id, busy: busy === id }} disabled={busy === id} onPress={() => remove(id)} style={{ marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: palette.dangerBg, flexDirection: "row", justifyContent: "center", gap: 5, alignItems: "center" }}><Trash2 size={14} color={palette.danger} /><Text style={{ color: palette.danger, fontWeight: "700", fontSize: 11 }}>{t("إلغاء المتابعة")}</Text></TouchableOpacity></View>; }} contentContainerStyle={{ padding: 8, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(false); }} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في قائمة المتابعة")} />} {...FLAT_PERF} />}
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingTop: 8 }}><Bell size={23} color={palette.primary} /><Text style={[styles.title, { color: palette.text, paddingHorizontal: 0 }]}>{t("قائمة المتابعة")}</Text></View>
+    {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={({ item }) => {  const listing = item.listing && typeof item.listing === "object" && !Array.isArray(item.listing) ? item.listing : item; const id = safeIdOf(item.listing_id ?? listing?.id) || ""; return <View style={{ flex: 1, margin: 4 }}><ListingCard listing={listing} /><TouchableOpacity testID={`watch-remove-${id}`} accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} accessibilityState={{ disabled: busy === id, busy: busy === id }} disabled={busy === id} onPress={() => remove(id)} style={{ marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: palette.dangerBg, flexDirection: "row", justifyContent: "center", gap: 5, alignItems: "center" }}><Trash2 size={16} color={palette.danger} /><Text style={{ color: palette.danger, fontWeight: "700", fontSize: 12 }}>{t("إلغاء المتابعة")}</Text></TouchableOpacity></View>; }} contentContainerStyle={{ padding: 8, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(false); }} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في قائمة المتابعة")} />} {...FLAT_PERF} />}
   </SafeAreaView>;
 }
 
@@ -219,15 +219,15 @@ export function MyListingsScreen({
   }}>
             <ListingCard listing={item} />
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, paddingHorizontal: 5, marginTop: 3 }} testID={`my-listing-meta-${item.id}`}>
-              <Text numberOfLines={1} style={{ flex: 1, color: palette.textMuted, fontSize: 11, fontWeight: "600" }}>{safeTextOf(item.subcategory_label) || safeTextOf(item.category_label) || t("إعلان")}</Text>
-              <Text style={{ color: listingStatusTone(item.status) === "positive" ? colors.success : listingStatusTone(item.status) === "negative" ? colors.danger : listingStatusTone(item.status) === "info" ? colors.primaryText : colors.warning, backgroundColor: listingStatusTone(item.status) === "positive" ? colors.successBg : listingStatusTone(item.status) === "negative" ? colors.dangerBg : listingStatusTone(item.status) === "info" ? colors.primaryTintBg : colors.warningBg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 99, fontSize: 11, fontWeight: "700" }}>{t(listingStatusLabelAr(item.status, safeTextOf(item.status_label)))}</Text>
+              <Text numberOfLines={1} style={{ flex: 1, color: palette.textMuted, fontSize: 12, fontWeight: "600" }}>{safeTextOf(item.subcategory_label) || safeTextOf(item.category_label) || t("إعلان")}</Text>
+              <Text style={{ color: listingStatusTone(item.status) === "positive" ? colors.success : listingStatusTone(item.status) === "negative" ? colors.danger : listingStatusTone(item.status) === "info" ? colors.primaryText : colors.warning, backgroundColor: listingStatusTone(item.status) === "positive" ? colors.successBg : listingStatusTone(item.status) === "negative" ? colors.dangerBg : listingStatusTone(item.status) === "info" ? colors.primaryTintBg : colors.warningBg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 99, fontSize: 12, fontWeight: "700" }}>{t(listingStatusLabelAr(item.status, safeTextOf(item.status_label)))}</Text>
             </View>
             {["active", "expired"].includes(item.status) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6, paddingHorizontal: 2, alignItems: "center" }}>
               {item.status === "active" && !reconfirmDue[item.id] && <TouchableOpacity testID={`avail-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تأكيد التوفر")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "confirm-availability")} style={styles.actionBtn}><Text style={styles.actionText}>{t("تأكيد التوفر")}</Text></TouchableOpacity>}
               {item.status === "active" && <TouchableOpacity testID={`upgrade-${item.id}`} accessibilityRole="button" accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")} onPress={() => setUpgradeItem(item)} style={[styles.actionBtn, { backgroundColor: colors.warningBg }]}><Text style={[styles.actionText, { color: colors.warning }]}>{featuredState(item).featured ? t("إعلان مميز بالعملات المكتسبة") : t("ترقية الإعلان بالعملات المكتسبة")}</Text></TouchableOpacity>}
               <TouchableOpacity testID={`renew-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تجديد الإعلان")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "renew")} style={styles.actionBtn}><Text style={styles.actionText}>{t("تجديد الإعلان")}</Text></TouchableOpacity>
-              {Number.isFinite(item.days_left) && item.status === "active" && <Text testID={`expiry-${item.id}`} style={{ fontSize: 11, color: item.days_left <= 3 ? colors.warning : palette.textMuted, fontWeight: item.days_left <= 3 ? "800" : "400" }}>{t("ينتهي خلال")} {item.days_left} {t("يوم")}</Text>}
-              {item.status === "expired" && <Text style={{ fontSize: 11, color: colors.danger, fontWeight: "700" }}>{t("انتهى — جدّده ليظهر مجددًا")}</Text>}
+              {Number.isFinite(item.days_left) && item.status === "active" && <Text testID={`expiry-${item.id}`} style={{ fontSize: 12, color: item.days_left <= 3 ? colors.warning : palette.textMuted, fontWeight: item.days_left <= 3 ? "800" : "400" }}>{t("ينتهي خلال")} {item.days_left} {t("يوم")}</Text>}
+              {item.status === "expired" && <Text style={{ fontSize: 12, color: colors.danger, fontWeight: "700" }}>{t("انتهى — جدّده ليظهر مجددًا")}</Text>}
             </View>}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6, paddingHorizontal: 2, alignItems: "center" }}>
               {mineView === "archived" || item.status === "archived"
@@ -236,7 +236,7 @@ export function MyListingsScreen({
                   ? <TouchableOpacity testID={`restore-${item.id}`} accessibilityRole="button" accessibilityLabel={t("استعادة الإعلان")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "restore")} style={styles.actionBtn}><Text style={styles.actionText}>{t("استعادة الإعلان")}</Text></TouchableOpacity>
                   : <TouchableOpacity testID={`archive-${item.id}`} accessibilityRole="button" accessibilityLabel={t("أرشفة")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "archive")} style={styles.actionBtn}><Text style={styles.actionText}>{t("أرشفة")}</Text></TouchableOpacity>}
               {mineView !== "deleted" && <TouchableOpacity testID={`copy-${item.id}`} accessibilityRole="button" accessibilityLabel={t("نسخ الإعلان")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "copy")} style={styles.actionBtn}><Text style={styles.actionText}>{t("نسخ الإعلان")}</Text></TouchableOpacity>}
-              {mineView === "deleted" && typeof item.restore_until === "number" && <Text style={{ fontSize: 11, color: palette.textMuted }}>{t("قابل للاستعادة حتى")} {new Date(item.restore_until).toLocaleDateString()}</Text>}
+              {mineView === "deleted" && typeof item.restore_until === "number" && <Text style={{ fontSize: 12, color: palette.textMuted }}>{t("قابل للاستعادة حتى")} {new Date(item.restore_until).toLocaleDateString()}</Text>}
             </View>
             {(item.quality_score != null || item.moderation === "rejected" || item.status === "rejected" || reconfirmDue[item.id]) && <View style={{ gap: 6, marginTop: 6, paddingHorizontal: 2 }}>
               <QualitySummaryMobile score={item.quality_score} grade={item.quality_grade} tips={item.quality_tips} />
@@ -245,7 +245,7 @@ export function MyListingsScreen({
             </View>}
         </View>, [reconfirmDue, load, listingAction, busyId, palette, t, mineView]);
   if (!user) return (<View testID="my-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
-    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="my-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "MyListings")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
       <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
@@ -266,7 +266,7 @@ export function MyListingsScreen({
                     </TouchableOpacity>
                 ))}
             </View>
-            {mineView === "deleted" && <Text style={{ paddingHorizontal: 14, paddingBottom: 8, fontSize: 11, color: palette.textMuted }}>{t("الإعلانات المحذوفة قابلة للاستعادة خلال 30 يوماً من الحذف، ثم تُحذف نهائياً مع وسائطها.")}</Text>}
+            {mineView === "deleted" && <Text style={{ paddingHorizontal: 14, paddingBottom: 8, fontSize: 12, color: palette.textMuted }}>{t("الإعلانات المحذوفة قابلة للاستعادة خلال 30 يوماً من الحذف، ثم تُحذف نهائياً مع وسائطها.")}</Text>}
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
       padding: 8,
       paddingBottom: 130
@@ -374,7 +374,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   emptyText: {
     color: palette.textMuted,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700"
   },
   hero: {
@@ -396,7 +396,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     textAlign: "right"
   },
   heroSub: {
-    fontSize: 11,
+    fontSize: 12,
     color: palette.textMuted,
     textAlign: "right"
   },
@@ -411,7 +411,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   dealBadgeText: {
     color: palette.onMedia,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "900"
   },
   actionBtn: {
@@ -429,6 +429,6 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   actionText: {
     color: palette.primary,
     fontWeight: "900",
-    fontSize: 11
+    fontSize: 12
   }
 });

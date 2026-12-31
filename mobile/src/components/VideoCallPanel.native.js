@@ -189,12 +189,12 @@ export default function VideoCallPanel(props) { const { palette } = useThemeMode
                 </View>
                 <View style={styles.badges}>
                     <View style={styles.badge}>
-                        <ShieldCheck size={13} color={palette.primaryTint} />
+                        <ShieldCheck size={16} color={palette.primaryTint} />
                         <Text style={styles.badgeText}>{t("رقمك مخفي")}</Text>
                     </View>
                     {inCall ? (
                         <View testID="video-call-quality" style={styles.badge}>
-                            <Signal size={13} color={palette.onMedia} />
+                            <Signal size={16} color={palette.onMedia} />
                             <View style={[styles.dot, { backgroundColor: qualityColor }]} />
                             <Text style={styles.badgeText}>{qualityLabel}</Text>
                         </View>
@@ -216,11 +216,11 @@ export default function VideoCallPanel(props) { const { palette } = useThemeMode
                     <View style={styles.incomingRow}>
                         <DockButton testID="video-call-reject" label={t("رفض")} danger
                             onPress={onReject}>
-                            <PhoneOff size={24} color={palette.onMedia} />
+                            <PhoneOff size={26} color={palette.onMedia} />
                         </DockButton>
                         <DockButton testID="video-call-accept" label={t("قبول")} accept
                             onPress={onAccept}>
-                            <Phone size={24} color={palette.onMedia} />
+                            <Phone size={26} color={palette.onMedia} />
                         </DockButton>
                     </View>
                 ) : (
@@ -229,46 +229,46 @@ export default function VideoCallPanel(props) { const { palette } = useThemeMode
                             <DockButton testID="video-call-mute" active={muted}
                                 label={muted ? t("إلغاء الكتم") : t("كتم")}
                                 onPress={onToggleMute} disabled={!inCall}>
-                                {muted ? <MicOff size={24} color={iconColor(muted)} />
-                                    : <Mic size={24} color={palette.onMedia} />}
+                                {muted ? <MicOff size={26} color={iconColor(muted)} />
+                                    : <Mic size={26} color={palette.onMedia} />}
                             </DockButton>
                             <DockButton testID="video-call-camera" active={!cameraOn}
                                 label={cameraOn ? t("إيقاف الكاميرا") : t("تشغيل الكاميرا")}
                                 onPress={onToggleCamera} disabled={!inCall}>
-                                {cameraOn ? <Video size={24} color={palette.onMedia} />
-                                    : <VideoOff size={24} color={palette.brandBlack} />}
+                                {cameraOn ? <Video size={26} color={palette.onMedia} />
+                                    : <VideoOff size={26} color={palette.brandBlack} />}
                             </DockButton>
                             <DockButton testID="video-call-switch" label={t("تبديل الكاميرا")}
                                 onPress={onSwitchCamera} disabled={!inCall || !cameraOn}>
-                                <SwitchCamera size={24} color={palette.onMedia} />
+                                <SwitchCamera size={26} color={palette.onMedia} />
                             </DockButton>
                             {typeof onToggleSpeaker === "function" ? (
                                 <DockButton testID="video-call-speaker" active={speakerEnabled}
                                     label={t("مكبر الصوت")} onPress={onToggleSpeaker}
                                     disabled={!inCall}>
                                     {speakerEnabled
-                                        ? <Volume2 size={24} color={palette.brandBlack} />
-                                        : <VolumeX size={24} color={palette.onMedia} />}
+                                        ? <Volume2 size={26} color={palette.brandBlack} />
+                                        : <VolumeX size={26} color={palette.onMedia} />}
                                 </DockButton>
                             ) : null}
                             <DockButton testID="video-call-share" label={t("مشاركة الشاشة")}
                                 disabled>
-                                <MonitorUp size={24} color={palette.onMedia} />
+                                <MonitorUp size={26} color={palette.onMedia} />
                             </DockButton>
                             <DockButton testID="video-call-blur" label={t("تمويه الخلفية")}
                                 disabled>
-                                <Sparkles size={24} color={palette.onMedia} />
+                                <Sparkles size={26} color={palette.onMedia} />
                             </DockButton>
                             {typeof onMinimize === "function" ? (
                                 <DockButton testID="video-call-minimize" label={t("تصغير")}
                                     onPress={onMinimize} disabled={!inCall}>
-                                    <Minimize2 size={24} color={palette.onMedia} />
+                                    <Minimize2 size={26} color={palette.onMedia} />
                                 </DockButton>
                             ) : null}
                             <DockButton testID="video-call-hangup" label={t("إنهاء")} danger
                                 onPress={onHangup}
                                 disabled={!(inCall || status === "outgoing")}>
-                                <PhoneOff size={24} color={palette.onMedia} />
+                                <PhoneOff size={26} color={palette.onMedia} />
                             </DockButton>
                         </View>
                         <Text testID="video-call-effects-note" style={styles.effectsNote}>
@@ -308,7 +308,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     },
     identity: { flex: 1, minWidth: 0 },
     name: { color: palette.onMedia, fontSize: 20, fontWeight: "700" },
-    status: { color: palette.borderStrong, fontSize: 13, marginTop: 2 },
+    status: { color: palette.borderStrong, fontSize: 14, marginTop: 2 },
     badges: { alignItems: "flex-end", gap: 6 },
     badge: {
         flexDirection: "row", alignItems: "center", gap: 5,
@@ -316,7 +316,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         backgroundColor: palette.mediaOverlay, borderRadius: 999,
         paddingHorizontal: 9, paddingVertical: 4,
     },
-    badgeText: { color: palette.onMedia, fontSize: 11 },
+    badgeText: { color: palette.onMedia, fontSize: 12 },
     dot: { width: 8, height: 8, borderRadius: 4 },
     reconnect: {
         position: "absolute", top: 150, alignSelf: "center", zIndex: 10,
@@ -327,7 +327,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     turnNote: {
         position: "absolute", top: 186, left: 20, right: 140, zIndex: 10,
         backgroundColor: palette.mediaOverlay, color: palette.warningBg,
-        borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, fontSize: 11,
+        borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12,
     },
     dockWrap: {
         position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 10,
@@ -351,9 +351,9 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     dockActive: { backgroundColor: palette.primaryTint },
     dockDisabled: { opacity: 0.38 },
     dockPressed: { transform: [{ scale: 0.94 }] },
-    dockLabel: { color: palette.onMedia, fontSize: 11, fontWeight: "700", maxWidth: 54 },
+    dockLabel: { color: palette.onMedia, fontSize: 12, fontWeight: "700", maxWidth: 54 },
     dockLabelActive: { color: palette.brandBlack },
     effectsNote: {
-        color: palette.textMuted, fontSize: 11, textAlign: "center", marginTop: 9,
+        color: palette.textMuted, fontSize: 12, textAlign: "center", marginTop: 9,
     },
 });

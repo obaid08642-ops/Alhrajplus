@@ -258,7 +258,7 @@ export default function TeamPanel({ country = "ALL" }) {
                         </tr>
                     ))}</tbody>
                 </table>
-                <p className="px-4 py-3 text-[11px] font-arabic-body text-[var(--text-muted)]">{tr("المشرف يرى أقسام الإشراف فقط (الإعلانات والأسئلة والبلاغات والاستئنافات) في دولته، ولا يرى أقسام الأدمن. الخادم يفرض النطاق نفسه على كل طلب.")}</p>
+                <p className="px-4 py-3 text-[12px] font-arabic-body text-[var(--text-muted)]">{tr("المشرف يرى أقسام الإشراف فقط (الإعلانات والأسئلة والبلاغات والاستئنافات) في دولته، ولا يرى أقسام الأدمن. الخادم يفرض النطاق نفسه على كل طلب.")}</p>
             </div>
 
             <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4">

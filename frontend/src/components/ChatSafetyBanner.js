@@ -80,7 +80,7 @@ export function safetyWarningCodes(message) {
 // start before any flag). Same copy as the phone-reveal warning.
 export function ChatSafetyNote() {
     return (
-        <p data-testid="chat-payment-safety-note" role="note" className="mx-3 mt-2 rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-[11px] leading-5 font-bold font-arabic text-[var(--warning)]">{tr("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</p>
+        <p data-testid="chat-payment-safety-note" role="note" className="mx-3 mt-2 rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-[12px] leading-5 font-bold font-arabic text-[var(--warning)]">{tr("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</p>
     );
 }
 
@@ -157,7 +157,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                             <span
                                 key={code}
                                 data-testid={`chat-safety-flag-${code}`}
-                                className="text-[13px] font-arabic font-bold rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5"
+                                className="text-[14px] font-arabic font-bold rounded-full bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5"
                             >
                                 {WARNING_LABELS[code]()}
                             </span>
@@ -171,7 +171,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                             data-testid="chat-safety-report-btn"
                             className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-[var(--danger)] text-[var(--on-danger)] text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
                         >
-                            <Icon name="flag" className="w-3.5 h-3.5" />
+                            <Icon name="flag" className="w-4 h-4" />
                             {tr("إبلاغ عن الرسالة")}
                         </button>
                         <Link
@@ -288,7 +288,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                             <span
                                 key={code}
                                 data-testid={`chat-blocked-code-${code}`}
-                                className="text-[13px] font-arabic font-bold rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5"
+                                className="text-[14px] font-arabic font-bold rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5"
                             >
                                 {BLOCK_LABELS[code]()}
                             </span>

@@ -90,7 +90,7 @@ export function QualitySummary({ score: rawScore, grade, tips }) {
     return (
         <div data-testid="quality-summary">
             <span className={`${chip} ${tone}`}>
-                <Gauge className="w-3 h-3" />
+                <Gauge className="w-3.5 h-3.5" />
                 {tr("جودة الإعلان")}: <span className="font-latin">{score}/100</span>
                 {gradeKey ? ` — ${tr(gradeKey)}` : ""}
             </span>
@@ -110,7 +110,7 @@ export function ConfirmedAvailableBadge({ at, className = "" }) {
     return (
         <span data-testid="confirmed-available-badge"
             className={`${chip} bg-[var(--success)]/15 text-[var(--success)] ${safeText(className, 200)}`}>
-            <CheckCircle2 className="w-3 h-3 shrink-0" />
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             {tr("أكّد البائع التوفر")} · {fmt(at)}
         </span>
     );
@@ -161,7 +161,7 @@ export function AppealBlock({ listing, onDone, autoOpen = false }) {
             className="rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger)]/5 p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
                 <span className={`${chip} bg-[var(--danger)]/15 text-[var(--danger)]`}>
-                    <TriangleAlert className="w-3 h-3" />{removed ? tr("أُزيل الإعلان") : tr("مرفوض")}
+                    <TriangleAlert className="w-3.5 h-3.5" />{removed ? tr("أُزيل الإعلان") : tr("مرفوض")}
                 </span>
                 {reasonKey && <span className="text-xs font-arabic font-bold text-[var(--text)]">{tr("سبب الرفض")}: {tr(reasonKey)}</span>}
                 {rejectedAt && <span className="text-xs text-[var(--text-muted)] font-arabic-body">{rejectedAt}</span>}
@@ -257,7 +257,7 @@ export function ReconfirmPrompt({ item, onDone }) {
         <div data-testid={`reconfirm-prompt-${itemId}`}
             className="rounded-2xl border border-[var(--warning)]/50 bg-[var(--warning)]/5 p-3 space-y-2">
             <p className="text-xs font-arabic font-bold text-[var(--text)] flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-[var(--warning)] shrink-0" />
+                <Clock className="w-4 h-4 text-[var(--warning)] shrink-0" />
                 {tr("هل ما زال هذا الإعلان متاحًا؟")}
                 {reasonKey ? <span className="font-arabic-body font-normal text-[var(--text-muted)]">({tr(reasonKey)})</span> : null}
             </p>
@@ -311,7 +311,7 @@ export function ReportTimeline({ report }) {
             )}
             {sla && (targetHours != null || dueAt) && (
                 <p className="text-xs font-arabic-body text-[var(--text-muted)] flex flex-wrap items-center gap-1.5">
-                    <Clock className="w-3 h-3 shrink-0" />
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
                     {targetHours != null ? `${tr("الهدف الزمني للمراجعة")}: ${targetHours} ${tr("ساعة")}` : ""}
                     {dueAt ? ` · ${tr("الموعد المستهدف")}: ${fmt(dueAt, true)}` : ""}
                     {sla.overdue === true && (

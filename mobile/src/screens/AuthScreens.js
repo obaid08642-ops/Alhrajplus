@@ -240,11 +240,11 @@ function AuthHeader(props) {
   return (
     <View style={styles.authHeader} testID="auth-header">
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الرئيسية")} onPress={go} style={styles.headerHomeBtn} testID="auth-header-home-btn" hitSlop={6}>
-        <ChevronLeft size={18} color={palette.primary} strokeWidth={2.6} />
+        <ChevronLeft size={20} color={palette.primary} strokeWidth={2.6} />
         <Text style={styles.headerHomeText}>{t("الرئيسية")}</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("اختر اللغة")} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.headerLangPill} testID="auth-header-lang-btn" hitSlop={6}>
-        <Globe size={14} color={palette.primaryDeep} strokeWidth={2.4} />
+        <Globe size={16} color={palette.primaryDeep} strokeWidth={2.4} />
         <Text style={styles.headerLangText}>{LANG_LABELS[lang] || lang}</Text>
       </TouchableOpacity>
       <OptionSheet open={open} onClose={() => setOpen(false)}
@@ -666,7 +666,7 @@ export function LoginScreen(props) {
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")} accessibilityState={{ disabled: busy, busy }} onPress={submitOtp} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-otp-submit"><Text style={styles.btnText}>{busy ? "..." : otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")}</Text></TouchableOpacity>
                     {otpSent && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="mobile-otp-resend"><Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text></TouchableOpacity>}</> : null}
                     {passwordAvailable && emailOtpAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")} onPress={() => { setOtpMode(!otpMode); setOtpSent(false); setOtpCode(""); setErr(""); }} style={styles.linkWrap} testID="mobile-otp-toggle"><Text style={styles.linkText}>{otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")}</Text></TouchableOpacity>}
-                    {passwordAvailable && bioEnabled && bioAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={palette.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
+                    {passwordAvailable && bioEnabled && bioAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={22} color={palette.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
 
                     {askEnable && <View style={styles.enableBioBox}>
                             <Text style={styles.enableBioText}>{t("تفعيل الدخول بـ")}{bioLabel}{t("في المرات القادمة؟")}</Text>
@@ -714,7 +714,9 @@ export function RegisterScreen(props) {
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
-  const [optionalOpen, setOptionalOpen] = useState(false);
+  // Auto-open once for an invite link, then a real toggle (the old
+  // derived open state made "hide" dead).
+  const [optionalOpen, setOptionalOpen] = useState(() => /^[A-Za-z0-9_-]{6,32}$/.test(textOf(field(routeParams, "ref"), 64).trim()));
   const [countryOpen, setCountryOpen] = useState(false);
   useEffect(() => {
     if (otpCooldown <= 0) return undefined;
@@ -941,7 +943,7 @@ export function RegisterScreen(props) {
                     {!countryOpen ? (
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }} testID="register-country-summary">
                             <Text style={styles.langRowText}>{t(COUNTRY_NAMES_AR[form.country_code] || form.country_code)}</Text>
-                            <Pressable accessibilityRole="button" accessibilityLabel={t("تغيير")} accessibilityState={{ expanded: false }} onPress={() => setCountryOpen(true)} testID="register-country-change" style={({ pressed }) => [{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                            <Pressable accessibilityRole="button" accessibilityLabel={t("تغيير")} accessibilityState={{ expanded: false }} onPress={() => setCountryOpen(true)} testID="register-country-change" style={({ pressed }) => [{ minHeight: 48, justifyContent: "center", paddingHorizontal: 8 }, pressed && { opacity: stateTokens.pressedOpacity }]}>
                                 <Text style={[styles.linkText, { color: palette.primaryText }]}>{t("تغيير")}</Text>
                             </Pressable>
                         </View>
@@ -964,8 +966,8 @@ export function RegisterScreen(props) {
                             <Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text>
                         </TouchableOpacity>
                     </>}
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")} accessibilityState={{ expanded: optionalOpen || !!initialRef }} onPress={() => setOptionalOpen(!(optionalOpen || !!initialRef))} style={styles.linkWrap} testID="register-optional-toggle"><Text style={styles.linkText}>{(optionalOpen || !!initialRef) ? t("إخفاء التفاصيل الاختيارية") : t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</Text></TouchableOpacity>
-                    {(optionalOpen || !!initialRef) && <>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")} accessibilityState={{ expanded: optionalOpen }} onPress={() => setOptionalOpen(!optionalOpen)} style={styles.linkWrap} testID="register-optional-toggle"><Text style={styles.linkText}>{optionalOpen ? t("إخفاء التفاصيل الاختيارية") : t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</Text></TouchableOpacity>
+                    {optionalOpen && <>
                     <TextInput placeholder={t("المدينة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.city} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), city: textOf(v, 100) }))} autoComplete="address-level2" accessibilityLabel={t("المدينة (اختياري)")} style={styles.input} testID="register-city-input" />}
                     <TextInput placeholder={t("رقم الجوال (اختياري)") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={palette.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال (اختياري)")} style={styles.input} testID="register-phone-input" />
 
@@ -1009,7 +1011,7 @@ const makeStyles = (palette) => StyleSheet.create({
     alignItems: "center",
     gap: 4,
     paddingHorizontal: 10,
-    minHeight: 44
+    minHeight: 48
   },
   headerHomeText: {
     color: palette.primaryText,
@@ -1023,7 +1025,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.surfaceCard,
     borderRadius: 999,
     paddingHorizontal: 12,
-    minHeight: 44,
+    minHeight: 48,
     shadowColor: palette.brandBlack,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.10,
@@ -1071,7 +1073,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.primaryTintBg
   },
   langRowText: {
-    fontSize: 15,
+    fontSize: 16,
     color: palette.text,
     textAlign: "auto",
     fontWeight: "700"
@@ -1117,7 +1119,7 @@ const makeStyles = (palette) => StyleSheet.create({
   errorText: {
     color: palette.danger,
     textAlign: "auto",
-    fontSize: 13
+    fontSize: 14
   },
   input: {
     backgroundColor: palette.surfaceElevated,
@@ -1146,7 +1148,7 @@ const makeStyles = (palette) => StyleSheet.create({
   btnText: {
     color: palette.primaryFg,
     fontWeight: "900",
-    fontSize: 15
+    fontSize: 16
   },
   bioBtn: {
     flexDirection: "row",
@@ -1178,7 +1180,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   enableBioText: {
     color: palette.text,
-    fontSize: 13,
+    fontSize: 14,
     textAlign: "center",
     marginBottom: 10,
     fontWeight: "700"
@@ -1197,7 +1199,7 @@ const makeStyles = (palette) => StyleSheet.create({
   enableBioYesText: {
     color: palette.primaryFg,
     fontWeight: "900",
-    fontSize: 13
+    fontSize: 14
   },
   enableBioNo: {
     flex: 1,
@@ -1211,17 +1213,17 @@ const makeStyles = (palette) => StyleSheet.create({
   enableBioNoText: {
     color: palette.textMuted,
     fontWeight: "700",
-    fontSize: 13
+    fontSize: 14
   },
   linkWrap: {
     marginTop: 6,
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: "center",
     alignItems: "center"
   },
   linkText: {
     color: palette.textMuted,
-    fontSize: 13
+    fontSize: 14
   },
   linkStrong: {
     color: palette.primaryText,
@@ -1240,7 +1242,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   dividerText: {
     color: palette.textMuted,
-    fontSize: 11
+    fontSize: 12
   },
   googleBtn: {
     flexDirection: "row",

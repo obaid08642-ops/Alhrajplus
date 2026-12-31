@@ -710,13 +710,13 @@ export default function NativeVoiceCall({
 
   return <Modal visible={visible} animationType="slide" onRequestClose={() => closeLocal(true)} statusBarTranslucent>
     <View style={styles.page}>
-      <View style={styles.securePill}><ShieldCheck size={16} color={palette.primaryTint} /><Text style={styles.secureText}>{t("مكالمة صوتية آمنة")}</Text></View>
+      <View style={styles.securePill}><ShieldCheck size={18} color={palette.primaryTint} /><Text style={styles.secureText}>{t("مكالمة صوتية آمنة")}</Text></View>
       <View style={[styles.avatarHalo, (state === "ringing" || isIncomingPending) && styles.ringing]}>
         <View style={styles.avatar}><Text style={styles.avatarText}>{(name || "?").trim().slice(0, 1).toUpperCase()}</Text></View>
       </View>
       <Text style={styles.name} numberOfLines={2}>{name || t("مكالمة صوتية")}</Text>
       <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text>
-      {peerMuted && (state === "connected" || state === "reconnecting") && <View style={styles.badge} testID="peer-muted"><MicOff size={13} color={palette.primaryTintBg} /><Text style={styles.badgeText}>{t("كتم الميكروفون")}</Text></View>}
+      {peerMuted && (state === "connected" || state === "reconnecting") && <View style={styles.badge} testID="peer-muted"><MicOff size={16} color={palette.primaryTintBg} /><Text style={styles.badgeText}>{t("كتم الميكروفون")}</Text></View>}
       {!isIncomingPending && (state === "connected" || state === "reconnecting") && <View style={styles.badge}><View style={[styles.dot, { backgroundColor: quality === "poor" ? palette.danger : quality === "fair" ? palette.warning : palette.success }]} /><Text style={styles.badgeText}>{t("اتصال محمي")} · {quality === "poor" ? t("جودة الاتصال ضعيفة") : quality === "fair" ? t("جودة الاتصال متوسطة") : t("جودة الاتصال جيدة")}</Text></View>}
       {isIncomingPending ? <View style={styles.incomingControls}>
         <TouchableOpacity onPress={acceptOnce} style={[styles.incomingControl, styles.acceptControl]} accessibilityRole="button" accessibilityLabel={t("قبول")}>
@@ -729,15 +729,15 @@ export default function NativeVoiceCall({
         {relayConfigured === false && <Text style={styles.warning}>{t("قد تمنع بعض الشبكات الاتصال المباشر. يلزم TURN لاتصال موثوق على جميع الشبكات.")}</Text>}
         <View style={styles.controls}>
           <TouchableOpacity onPress={toggleMute} disabled={state === "failed" || state === "ended"} style={[styles.control, muted && styles.controlActive, (state === "failed" || state === "ended") && styles.controlDisabled]} accessibilityRole="button" accessibilityLabel={muted ? t("تشغيل الميكروفون") : t("كتم الميكروفون")}>
-            {muted ? <MicOff size={24} color={palette.brandBlack} /> : <Mic size={24} color={palette.onMedia} />}
+            {muted ? <MicOff size={26} color={palette.brandBlack} /> : <Mic size={26} color={palette.onMedia} />}
             <Text style={[styles.controlText, muted && styles.controlTextActive]}>{muted ? t("تشغيل") : t("كتم")}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={toggleSpeaker} disabled={state === "failed" || state === "ended"} style={[styles.control, speakerEnabled && styles.controlActive, (state === "failed" || state === "ended") && styles.controlDisabled]} accessibilityRole="button" accessibilityLabel={t("مكبر الصوت")}>
-            <Volume2 size={24} color={speakerEnabled ? palette.brandBlack : palette.surface} />
+            <Volume2 size={26} color={speakerEnabled ? palette.brandBlack : palette.surface} />
             <Text style={[styles.controlText, speakerEnabled && styles.controlTextActive]}>{t("مكبر الصوت")}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => closeLocal(true)} style={[styles.control, styles.endControl]} accessibilityRole="button" accessibilityLabel={t("إنهاء المكالمة")}>
-            <PhoneOff size={24} color={palette.onMedia} /><Text style={styles.controlText}>{t("إنهاء")}</Text>
+            <PhoneOff size={26} color={palette.onMedia} /><Text style={styles.controlText}>{t("إنهاء")}</Text>
           </TouchableOpacity>
         </View>
       </>}
@@ -750,7 +750,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   peerBadge: { position: "absolute", top: 64, alignSelf: "center", zIndex: 30, flexDirection: "row", gap: 10, borderRadius: 99, backgroundColor: palette.mediaOverlay, paddingHorizontal: 14, paddingVertical: 7 },
   peerBadgeText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
   minimizedBar: { position: "absolute", left: 16, right: 16, bottom: 110, zIndex: 30, borderRadius: 16, backgroundColor: palette.primaryTintBg, borderWidth: 1, borderColor: palette.onMediaSoft, paddingHorizontal: 14, paddingVertical: 10 },
-  minimizedText: { color: palette.onMedia, fontSize: 13, fontWeight: "700" },
+  minimizedText: { color: palette.onMedia, fontSize: 14, fontWeight: "700" },
   page: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, backgroundColor: palette.brandBlack },
   securePill: { position: "absolute", top: 68, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 15, paddingVertical: 9, borderRadius: 99, borderWidth: 1, borderColor: palette.onMediaSoft, backgroundColor: palette.onMediaSoft },
   secureText: { color: palette.primaryTintBg, fontSize: 12, fontWeight: "700" },
@@ -759,7 +759,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   avatar: { width: 110, height: 110, borderRadius: 55, alignItems: "center", justifyContent: "center", backgroundColor: palette.primaryText },
   avatarText: { color: palette.onMedia, fontSize: 42, fontWeight: "800" },
   name: { color: palette.bg, fontSize: 27, fontWeight: "800", textAlign: "center" },
-  status: { color: palette.border, fontSize: 15, marginTop: 10 },
+  status: { color: palette.border, fontSize: 16, marginTop: 10 },
   badge: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 17, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 99, backgroundColor: palette.onMediaSoft },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.primaryTint },
   badgeText: { color: palette.primaryTintBg, fontSize: 12 },
@@ -772,7 +772,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   controlActive: { backgroundColor: palette.primaryTint },
   controlDisabled: { opacity: 0.4 },
   endControl: { backgroundColor: palette.notify },
-  controlText: { color: palette.onMedia, fontSize: 11, fontWeight: "600" },
+  controlText: { color: palette.onMedia, fontSize: 12, fontWeight: "600" },
   controlTextActive: { color: palette.brandBlack },
   loader: { position: "absolute", bottom: 36 },
 });

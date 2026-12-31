@@ -5,6 +5,7 @@ import { Animated, View, StyleSheet, useWindowDimensions, Easing } from "react-n
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { colors, radius } from "../theme";
 import { useThemeMode } from "../ThemeContext";
+import { useReducedMotion } from "./ui/motion";
 
 const surfaceElevated = typeof colors?.surfaceElevated === "string"
   && colors.surfaceElevated ? colors.surfaceElevated : colors.surfaceSunken;
@@ -65,7 +66,12 @@ function useSkeletonCardWidth() {
 
 function usePulse() {
     const val = useRef(new Animated.Value(0.4)).current;
+    const reduced = useReducedMotion();
     useEffect(() => {
+        // Skeleton handoff: reduced-motion users get a static
+        // placeholder; real cards mount with StaggerView fade so
+        // the swap resolves in place instead of cutting.
+        if (reduced) { val.setValue(0.75); return undefined; }
         const loop = Animated.loop(
             Animated.sequence([
                 Animated.timing(val, { toValue: 1, duration: 700, easing: Easing.out(Easing.ease), useNativeDriver: true }),
@@ -77,7 +83,7 @@ function usePulse() {
             try { loop.stop(); } catch (_) {}
             try { val.stopAnimation?.(); } catch (_) {}
         };
-    }, [val]);
+    }, [val, reduced]);
     return val;
 }
 

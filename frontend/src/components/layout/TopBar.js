@@ -237,12 +237,12 @@ export default function TopBar() {
             <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-[14px] py-2 sm:px-6" ref={ref} dir={rtl ? "rtl" : "ltr"}>
                 <Link to="/" className="flex min-h-[48px] shrink-0 select-none items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" data-testid="logo-link" aria-label={tr("شاري")}>
                     <ShaaryMark size={36} />
-                    <span className="font-arabic text-[19px] font-bold leading-none text-[var(--text)]">{tr("شاري")}</span>
+                    <span className="font-arabic text-[20px] font-bold leading-none text-[var(--text)]">{tr("شاري")}</span>
                 </Link>
 
                 {/* Search with suggestions: full width below the brand
                     row on mobile, inline and flexible on desktop. */}
-                <div className="relative order-3 w-full min-w-0 lg:order-none lg:w-auto lg:max-w-[620px] lg:flex-1" ref={searchRef}>
+                <div className="shaary-search-expand relative order-3 w-full min-w-0 lg:order-none lg:w-auto lg:max-w-[620px] lg:flex-1" ref={searchRef} data-search-expanded={searchFocused || undefined}>
                     <div className="flex min-h-[48px] items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 shadow-sm transition-shadow focus-within:border-[var(--primary-strong)] focus-within:shadow-md">
                         <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                         <input
@@ -254,7 +254,7 @@ export default function TopBar() {
                             onBlur={() => setSearchFocused(false)}
                             placeholder={showHint ? safeText(searchHints[hintIndex % searchHints.length], 120) : safeText(t("search_placeholder"), 120)} aria-label={tr("بحث")}
                             onKeyDown={handleSearchKey}
-                            className="mx-2 min-w-0 flex-1 bg-transparent font-arabic-body text-[15px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
+                            className="mx-2 min-w-0 flex-1 bg-transparent font-arabic-body text-[16px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
                         />
                         {typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" data-testid="voice-search-btn" onClick={startVoice} title={tr("بحث صوتي")} aria-label={tr("بحث صوتي")} className="-my-1 hidden min-h-[48px] min-w-[48px] shrink-0 items-center justify-center text-[var(--text-muted)] transition-colors hover:text-[var(--primary-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] min-[400px]:flex">
                             <Mic className="h-4 w-4" aria-hidden="true" />
@@ -264,7 +264,7 @@ export default function TopBar() {
 
                     {/* Suggestions dropdown */}
                     {showSugg && (
-                        <div data-testid="search-suggestions" className="absolute inset-x-0 top-full z-50 mt-2 max-h-[70vh] overflow-y-auto rounded-[20px] border border-[var(--border)] bg-[var(--surface)] py-2 font-arabic-body shadow-2xl">
+                        <div data-testid="search-suggestions" data-origin="top-start" className="shaary-origin-menu absolute inset-x-0 top-full z-50 mt-2 max-h-[70vh] overflow-y-auto rounded-[20px] border border-[var(--border)] bg-[var(--surface)] py-2 font-arabic-body shadow-2xl">
                             {autoSugg.length > 0 && (
                                 <div>
                                     <div className="flex items-center gap-1.5 px-4 py-2 text-xs text-[var(--text-muted)]">

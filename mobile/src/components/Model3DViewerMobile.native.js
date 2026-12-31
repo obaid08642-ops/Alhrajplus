@@ -90,12 +90,12 @@ export default function Model3DViewerMobile(props) {
   return <View style={[styles.root, { backgroundColor: modelBgOf(palette) }]}>
     {supported ? <FilamentScene fallback={<View style={styles.center} accessibilityRole="progressbar"><ActivityIndicator size="large" color={palette.onMedia} /></View>}><NativeModelScene url={cleanUrl} rotation={rotation} cameraDistance={cameraDistance} /></FilamentScene> : <View style={styles.center}><Text style={styles.unsupportedTitle}>{tr("صيغة نموذج ثلاثي الأبعاد غير مدعومة")}</Text><Text style={styles.unsupportedText}>{tr("العارض الأصلي يدعم ملفات GLB فقط. أعد رفع النموذج بصيغة GLB.")}</Text></View>}
     {supported && <View style={styles.controls}>
-      <TouchableOpacity onPress={() => rotateBy(-Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليسار")}><RotateCcw size={18} color={palette.onMedia} /></TouchableOpacity>
-      <TouchableOpacity onPress={() => rotateBy(Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليمين")}><RotateCw size={18} color={palette.onMedia} /></TouchableOpacity>
-      <TouchableOpacity onPress={() => zoomBy(-0.5)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تكبير النموذج")} disabled={cameraDistance <= 1.5} accessibilityState={{ disabled: cameraDistance <= 1.5 }}><ZoomIn size={18} color={palette.onMedia} /></TouchableOpacity>
-      <TouchableOpacity onPress={() => zoomBy(0.5)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تصغير النموذج")} disabled={cameraDistance >= 10} accessibilityState={{ disabled: cameraDistance >= 10 }}><ZoomOut size={18} color={palette.onMedia} /></TouchableOpacity>
+      <TouchableOpacity onPress={() => rotateBy(-Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليسار")}><RotateCcw size={20} color={palette.onMedia} /></TouchableOpacity>
+      <TouchableOpacity onPress={() => rotateBy(Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليمين")}><RotateCw size={20} color={palette.onMedia} /></TouchableOpacity>
+      <TouchableOpacity onPress={() => zoomBy(-0.5)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تكبير النموذج")} disabled={cameraDistance <= 1.5} accessibilityState={{ disabled: cameraDistance <= 1.5 }}><ZoomIn size={20} color={palette.onMedia} /></TouchableOpacity>
+      <TouchableOpacity onPress={() => zoomBy(0.5)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تصغير النموذج")} disabled={cameraDistance >= 10} accessibilityState={{ disabled: cameraDistance >= 10 }}><ZoomOut size={20} color={palette.onMedia} /></TouchableOpacity>
     </View>}
-    <TouchableOpacity onPress={safeClose} style={styles.close} accessibilityRole="button" accessibilityLabel={tr("إغلاق")} disabled={closing} accessibilityState={{ disabled: closing, busy: closing }}> <X size={20} color={palette.onMedia} /> </TouchableOpacity>
+    <TouchableOpacity onPress={safeClose} style={styles.close} accessibilityRole="button" accessibilityLabel={tr("إغلاق")} disabled={closing} accessibilityState={{ disabled: closing, busy: closing }}> <X size={22} color={palette.onMedia} /> </TouchableOpacity>
     <View style={styles.hint}><Text style={styles.hintText}>{supported ? tr("استخدم أزرار التدوير والتكبير للتحكم بالنموذج") : tr("استخدم ملف GLB للعرض الأصلي")}</Text></View>
   </View>;
 }

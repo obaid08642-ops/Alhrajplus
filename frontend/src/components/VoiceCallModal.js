@@ -930,7 +930,7 @@ export default function VoiceCallModal(props) {
                     onMinimize={() => setMinimized(true)}
                 />
                 {(peerMuted || !peerCameraOn) && <div className="absolute top-4 inset-x-0 z-10 flex items-center justify-center gap-2 pointer-events-none">
-                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full bg-[var(--media-overlay)] px-3 py-1.5 text-xs text-[var(--on-media)]"><MicOff className="w-3.5 h-3.5" />{tr("كتم الميكروفون")}</span>}
+                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full bg-[var(--media-overlay)] px-3 py-1.5 text-xs text-[var(--on-media)]"><MicOff className="w-4 h-4" />{tr("كتم الميكروفون")}</span>}
                     {!peerCameraOn && <span data-testid="peer-camera-off" className="inline-flex items-center gap-2 rounded-full bg-[var(--media-overlay)] px-3 py-1.5 text-xs text-[var(--on-media)]">{tr("إيقاف الكاميرا")}</span>}
                 </div>}
                 {error && <p className="text-xs text-[var(--on-media)] mt-4">{error}</p>}
@@ -968,7 +968,7 @@ export default function VoiceCallModal(props) {
                 <p className="text-sm text-[var(--text-muted)] mt-2">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</p>
                 {(status === "connected" || status === "reconnecting") && <div className="mt-4 flex items-center justify-center gap-2">
                     <span className="inline-flex items-center gap-2 rounded-full border border-[var(--success)]/35 bg-[var(--success)]/10 px-3 py-1.5 text-xs text-[var(--lime)]"><span className="h-2 w-2 rounded-full bg-[var(--success)]" />{tr("اتصال محمي")}</span>
-                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-3 py-1.5 text-xs text-[var(--on-media)]"><MicOff className="w-3.5 h-3.5" />{tr("كتم الميكروفون")}</span>}
+                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-3 py-1.5 text-xs text-[var(--on-media)]"><MicOff className="w-4 h-4" />{tr("كتم الميكروفون")}</span>}
                     {quality && <span data-testid="call-quality" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${quality === "poor" ? "border-[var(--danger)]/40 bg-[var(--danger)]/10 text-[var(--on-danger)]" : quality === "fair" ? "border-[var(--warning)]/40 bg-[var(--warning)]/10 text-[var(--warning)]" : "border-[var(--border-strong)] bg-[var(--media-overlay)] text-[var(--on-danger)]"}`}>
                         <span className={`h-2 w-2 rounded-full ${quality === "poor" ? "bg-[var(--danger)]" : quality === "fair" ? "bg-[var(--warning)]" : "bg-[var(--success)]"}`} />
                         {quality === "poor" ? tr("جودة الاتصال ضعيفة") : quality === "fair" ? tr("جودة الاتصال متوسطة") : tr("جودة الاتصال جيدة")}

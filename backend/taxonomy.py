@@ -2539,6 +2539,40 @@ CATALOGS["services_tree"] = {
     ],
 }
 
+# Brand-list completion (2027-01-01): electronics/appliance/equipment/
+# fashion/beauty brands from backend/catalog_expansion.py, merged
+# before the explicit 'other' row, de-duplicated.
+try:
+    from catalog_expansion import TAXONOMY_BRAND_ADDITIONS as _BRAND_ADD
+except ImportError:
+    try:
+        from backend.catalog_expansion import TAXONOMY_BRAND_ADDITIONS as _BRAND_ADD
+    except ImportError:
+        _BRAND_ADD = {}
+for (_cat_name, _group), _brands in _BRAND_ADD.items():
+    _cat = CATALOGS.get(_cat_name)
+    if not isinstance(_cat, dict) or not _brands:
+        continue
+    if _cat.get("groups") is not None:
+        _entries = _cat["groups"].setdefault(_group, [])
+    else:
+        _entries = _cat.setdefault("entries", [])
+    _seen = {e.get("key") for e in _entries if isinstance(e, dict)}
+    _other = [e for e in _entries if isinstance(e, dict) and e.get("key") == "other"]
+    _entries[:] = [e for e in _entries
+                   if not (isinstance(e, dict) and e.get("key") == "other")]
+    for _brand in _brands:
+        if _brand not in _seen:
+            _entries.append({"key": _brand, "labels": {
+                "ar": _brand, "en": _brand, "ur": _brand,
+                "hi": _brand, "bn": _brand, "fr": _brand}})
+            _seen.add(_brand)
+    _entries.extend(_other or [{"key": "other", "labels": {
+        "ar": "آخر", "en": "Other", "ur": "دیگر",
+        "hi": "अन्य", "bn": "অন্যান্য", "fr": "Autre"}}])
+del _BRAND_ADD
+
+
 # ============================================================================
 # Country-scoped fields (dialect spec §2, 2026-12-10). `countries` on a field
 # = visible/validated only there; absence = all countries. Labels ar are the

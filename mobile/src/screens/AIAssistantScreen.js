@@ -189,7 +189,7 @@ export default function AIAssistantScreen(props) {
             <View style={styles.header}>
                 <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primary }]} />
                 <View style={styles.headerInner}>
-                    <View style={styles.botIcon}><Bot size={20} color={palette.primary} /></View>
+                    <View style={styles.botIcon}><Bot size={22} color={palette.primary} /></View>
                     <View style={{
           flex: 1
         }}>
@@ -200,10 +200,10 @@ export default function AIAssistantScreen(props) {
                             <Text style={styles.supportBtnText}>{t("الدعم البشري")}</Text>
                         </Pressable>
                     <TouchableOpacity accessibilityRole="button" onPress={openHistory} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={historyTitleText}>
-                            <History size={14} color={palette.onMedia} />
+                            <History size={16} color={palette.onMedia} />
                         </TouchableOpacity>
                     {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("محادثة جديدة")} onPress={reset} style={styles.resetBtn} testID="ai-reset-btn">
-                            <RotateCcw size={14} color={palette.onMedia} />
+                            <RotateCcw size={16} color={palette.onMedia} />
                         </TouchableOpacity>}
                 </View>
             </View>
@@ -256,15 +256,15 @@ export default function AIAssistantScreen(props) {
                         <View style={styles.historyHead}>
                             <Text accessibilityRole="header" style={[styles.historyTitle, { color: safeGet(palette,"text") }]}>{t("سجل محادثات المساعد")}</Text>
                             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={closeHistory} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} testID="ai-history-close">
-                                <X size={18} color={safeGet(palette,"textMuted")} />
+                                <X size={20} color={safeGet(palette,"textMuted")} />
                             </TouchableOpacity>
                         </View>
                         {historyLoading ? <ActivityIndicator color={palette.primary} style={{ padding: 24 }} testID="ai-history-loading" />
                           : historyError ? <View style={{ padding: 16, gap: 10 }}>
-                              <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: 13 }}>{historyError}</Text>
+                              <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: 14 }}>{historyError}</Text>
                               <TouchableOpacity accessibilityRole="button" accessibilityLabel={retryText} onPress={loadServerHistory} testID="ai-history-retry"><Text style={{ color: palette.primary, fontWeight: "900" }}>{retryText}</Text></TouchableOpacity>
                             </View>
-                          : messages.length === 0 ? <Text style={{ color: safeGet(palette,"textMuted"), fontSize: 13, padding: 16 }} testID="ai-history-empty">{t("لا توجد محادثات سابقة مع المساعد")}</Text>
+                          : messages.length === 0 ? <Text style={{ color: safeGet(palette,"textMuted"), fontSize: 14, padding: 16 }} testID="ai-history-empty">{t("لا توجد محادثات سابقة مع المساعد")}</Text>
                           : <ScrollView style={{ maxHeight: 380 }}>
                               {messages.map((m, i) => (
                                 <View key={i} style={styles.historyRow} testID={`ai-history-row-${i}`}>
@@ -274,7 +274,7 @@ export default function AIAssistantScreen(props) {
                               ))}
                             </ScrollView>}
                         {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={deleteTitleText} onPress={deleteHistory} style={styles.historyDelete} testID="ai-history-delete">
-                            <Trash2 size={15} color={palette.danger} />
+                            <Trash2 size={18} color={palette.danger} />
                             <Text style={styles.historyDeleteText}>{t("حذف سجل المحادثة")}</Text>
                         </TouchableOpacity>}
                     </View>
@@ -287,7 +287,7 @@ export default function AIAssistantScreen(props) {
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={sendText} accessibilityState={{disabled:busy||!input.trim(),busy}} onPress={() => send()} testID="ai-send-btn" disabled={busy || !input.trim()} style={[styles.sendBtn, (busy || !input.trim()) && {
         opacity: 0.5
       }]}>
-                    {busy ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Send size={16} color={palette.onMedia} />}
+                    {busy ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Send size={18} color={palette.onMedia} />}
                 </TouchableOpacity>
             </View>
         </KeyboardAvoidingView>;
@@ -313,16 +313,16 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   headerTitle: {
     color: palette.onMedia,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "900"
   },
   headerSub: {
     color: palette.onMedia,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 1
   },
   supportBtn: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: "center",
     paddingHorizontal: 10,
     borderRadius: 999,
@@ -331,7 +331,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   supportBtnText: {
     color: palette.onMedia,
     fontWeight: "700",
-    fontSize: 13
+    fontSize: 14
   },
   resetBtn: {
     width: 44,
@@ -362,7 +362,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   suggText: {
     color: palette.text,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600"
   },
   bubbleWrap: {
@@ -383,7 +383,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: palette.border
   },
   bubbleText: {
-    fontSize: 13.5,
+    fontSize: 14.5,
     color: palette.text,
     lineHeight: 20
   },
@@ -402,7 +402,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 13,
+    fontSize: 14,
     color: palette.text,
     maxHeight: 100
   },
@@ -413,13 +413,13 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   historyTitle: { fontSize: 16, fontWeight: "900" },
   historyRow: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: palette.border },
-  historyRole: { fontSize: 11, fontWeight: "700", marginBottom: 2 },
-  historyText: { fontSize: 13, lineHeight: 19 },
+  historyRole: { fontSize: 12, fontWeight: "700", marginBottom: 2 },
+  historyText: { fontSize: 14, lineHeight: 19 },
   historyDelete: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7,
     borderWidth: 1, borderColor: palette.danger, borderRadius: 14, paddingVertical: 12, marginTop: 14
   },
-  historyDeleteText: { color: palette.danger, fontWeight: "700", fontSize: 13 },
+  historyDeleteText: { color: palette.danger, fontWeight: "700", fontSize: 14 },
   sendBtn: {
     width: 44,
     height: 44,

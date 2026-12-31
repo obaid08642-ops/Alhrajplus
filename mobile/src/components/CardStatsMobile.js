@@ -23,7 +23,7 @@ export function CardStatsLineMobile({ listing }) {
     if (!parts.length) return null;
     return (
         <Text testID="card-stats"
-            style={{ fontSize: 11, color: colors.textMuted, marginBottom: 2 }}>
+            style={{ fontSize: 12, color: colors.textMuted, marginBottom: 2 }}>
             {parts.join(" · ")}
         </Text>
     );
@@ -39,7 +39,7 @@ export function GiveawayBadgeMobile({ listing }) {
             borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2,
             marginBottom: 3, minHeight: 22, justifyContent: "center",
         }}>
-            <Text style={{ color: colors.onSuccess, fontSize: 11, fontWeight: "700" }}>
+            <Text style={{ color: colors.onSuccess, fontSize: 12, fontWeight: "700" }}>
                 {t(GIVEAWAY_KIND_LABELS[block.kind])}
                 {block.claimed ? ` · ${t("تم الاستلام")}` : ""}
                 {block.pickupOnly && !block.claimed ? ` · ${t("استلام شخصي")}` : ""}

@@ -301,7 +301,7 @@ export default function ReportsPanel({ country = "ALL" }) {
                                 {r.target_type === "listing" && r.target_id && (
                                     <Link to={`/listing/${encodeURIComponent(r.target_id)}`} target="_blank" rel="noopener noreferrer"
                                         className="inline-flex items-center min-h-[48px] bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold">
-                                        <Link2 className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("فتح الإعلان")}
+                                        <Link2 className="w-4 h-4 inline-block align-[-2px]" /> {tr("فتح الإعلان")}
                                     </Link>
                                 )}
                                 {!terminal && <TransitionForm report={r} onDone={reload} />}

@@ -270,7 +270,7 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
                             onClick={() => setField(f, undefined)}
                             className="flex min-h-12 items-center gap-1 rounded-full px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]"
                         >
-                            {chipLabel(f)} <Icon name="close" className="w-3 h-3" />
+                            {chipLabel(f)} <Icon name="close" className="w-3.5 h-3.5" />
                         </button>
                     ))}
                     <button

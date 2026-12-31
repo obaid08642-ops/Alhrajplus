@@ -13,7 +13,7 @@ import { formatAuthError } from "@/lib/authErrors";
 import { cleanCapabilities } from "@/lib/authCapabilities";
 import { validateNewPassword, PASSWORD_MAX } from "@/lib/passwordPolicy";
 import { uploadSignedFile } from "@/lib/signedUpload";
-import { Skeleton } from "@/components/ui";
+import { Skeleton, HoldToConfirmButton } from "@/components/ui";
 
 // S10 (U-120): unified account settings. Each identity control lives
 // exactly once, here: name, avatar, email, password, linked login
@@ -1024,11 +1024,12 @@ export function DeleteAccountPanel({ onDeleted }) {
                         className="mt-0.5" />
                     <span>{tr("أفهم أن حسابي سيُعطَّل فوراً وأن الحذف نهائي بعد 48 ساعة ما لم ألغه.")}</span>
                 </label>
-                <button type="button" data-testid="delete-account-btn" disabled={busy}
-                    onClick={submit}
-                    className="w-full bg-[var(--danger)]/10  text-[var(--danger)] rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50">
+                <HoldToConfirmButton data-testid="delete-account-btn" disabled={busy}
+                    onConfirm={submit}
+                    hint={tr("اضغط مطولاً للتأكيد")}
+                    className="w-full bg-[var(--danger)]/10 text-[var(--danger)] rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50">
                     <Trash2 className="w-4 h-4" />{busy ? tr("جاري التحميل...") : tr("طلب حذف الحساب")}
-                </button>
+                </HoldToConfirmButton>
             </div>
             <Notice text={notice} testid="delete-notice" />
         </section>

@@ -70,11 +70,12 @@ describe("catalog options fallback (no dead dropdowns)", () => {
     test("empty/missing catalog payload falls back to embedded options", () => {
         expect(resolveCatalogOptions(brand, null, "")).toHaveLength(1);
         expect(resolveCatalogOptions(brand, { entries: [] }, ""))
-            .toEqual([{ key: "Toyota", label: "Toyota", label_ar: "" }]);
+            .toEqual([{ key: "Toyota", label: "Toyota", label_ar: "",
+                parent_value: "" }]);
         expect(resolveCatalogOptions(brand, { groups: {} }, "x")).toHaveLength(1);
         expect(resolveCatalogOptions(brand,
             { entries: [{ key: "Kia", label: "Kia" }] }, ""))
-            .toEqual([{ key: "Kia", label: "Kia", label_ar: "" }]);
+            .toEqual([{ key: "Kia", label: "Kia", label_ar: "", parent_value: "" }]);
     });
 
     test("optional field without prominence collapses, required stays", () => {
@@ -111,13 +112,20 @@ describe("TaxonomyFields render (owner screenshot regressions)", () => {
         TaxonomyFields, { category, subcategory: "cars_used", value,
             onChange: () => {}, tr: (v) => v, lang: "ar" }));
 
-    test("brand/condition options render; model is free text, not dead", () => {
+    test("brand/model/condition are pickers, never free text", () => {
         const html = render({ brand: "Toyota" });
         expect(html).toContain("Toyota");
-        expect(html).toContain("مستعمل");
-        // model: no catalog options yet -> text input with same testid
-        expect(html).toMatch(/<input[^>]*data-testid="field-model"/);
-        expect(html).not.toMatch(/<select[^>]*disabled[^>]*data-testid="field-model"/);
+        // Classified fields render as picker buttons (scroll list on
+        // open), even before catalog options arrive: no text input
+        // and no dead disabled select for brand/model/condition.
+        for (const key of ["brand", "model", "condition"]) {
+            expect(html).toMatch(new RegExp(
+                `<button[^>]*data-testid="field-${key}"`));
+            expect(html).not.toMatch(new RegExp(
+                `<input[^>]*data-testid="field-${key}"`));
+            expect(html).not.toMatch(new RegExp(
+                `<select[^>]*data-testid="field-${key}"`));
+        }
     });
 
     test("filled suggested optional does not expand optional fields", () => {

@@ -175,7 +175,7 @@ function SectionShell(props) {
   return (
     <View style={s.section} testID={testID}>
       <View style={s.head}>
-        <IconComp size={17} color={discoveryColorOf(iconColor)} />
+        <IconComp size={20} color={discoveryColorOf(iconColor)} />
         <Text style={[s.title, { color: discoveryColorOf(safeGet(palette, "text")) }]}
           accessibilityRole="text" accessibilityLabel={titleText}>{titleText}</Text>
       </View>
@@ -300,7 +300,7 @@ export default function HomeDiscovery() {
                     <Image source={{ uri: coverUri }} style={s.storyImg} accessibilityRole="image" accessibilityLabel={storyLabel} />
                   ) : (
                     <View style={[s.storyImg, s.storyPlaceholder, { backgroundColor: discoveryColorOf(safeGet(palette, "categoryBg")) }]}>
-                      <Film size={22} color={discoveryColorOf(safeGet(palette, "primaryStrong"))} />
+                      <Film size={24} color={discoveryColorOf(safeGet(palette, "primaryStrong"))} />
                     </View>
                   )}
                 </View>
@@ -378,15 +378,15 @@ export default function HomeDiscovery() {
 
 const s = StyleSheet.create({
   section: { marginTop: 18 },
-  reasonText: { fontSize: 11, opacity: 0.65, marginTop: 4 },
+  reasonText: { fontSize: 12, opacity: 0.65, marginTop: 4 },
   head: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, marginBottom: 9 },
-  title: { fontSize: 19, fontWeight: "700" },
+  title: { fontSize: 20, fontWeight: "700" },
   rail: { paddingHorizontal: 14, gap: 10, paddingBottom: 4 },
   railCard: { width: 164 },
   stateRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 14 },
-  stateText: { fontSize: 13 },
+  stateText: { fontSize: 14 },
   statePad: { paddingHorizontal: 14, paddingVertical: 14 },
-  retryText: { color: discoveryColorOf(safeGet(colors, "primaryText")), fontWeight: "700", fontSize: 13 },
+  retryText: { color: discoveryColorOf(safeGet(colors, "primaryText")), fontWeight: "700", fontSize: 14 },
   storyItem: { width: 74, alignItems: "center", gap: 5 },
   storyRing: {
     width: 66, height: 66, borderRadius: 999, borderWidth: 2.5,
@@ -394,5 +394,5 @@ const s = StyleSheet.create({
   },
   storyImg: { flex: 1, borderRadius: 999 },
   storyPlaceholder: { alignItems: "center", justifyContent: "center" },
-  storyLabel: { fontSize: 11, fontWeight: "700", textAlign: "center" },
+  storyLabel: { fontSize: 12, fontWeight: "700", textAlign: "center" },
 });

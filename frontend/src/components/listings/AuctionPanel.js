@@ -259,8 +259,8 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                     <Gavel className="w-5 h-5 text-[var(--accent-text)]" /> {tr("المزاد")}
                 </h2>
                 {!ended && (
-                    <span data-testid="auction-live-status" className={`inline-flex items-center gap-1 text-[11px] font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-[var(--success)]/15 text-[var(--success)] " : "bg-[var(--warning)]/15 text-[var(--warning)] "}`}>
-                        {live.connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                    <span data-testid="auction-live-status" className={`inline-flex items-center gap-1 text-[12px] font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-[var(--success)]/15 text-[var(--success)] " : "bg-[var(--warning)]/15 text-[var(--warning)] "}`}>
+                        {live.connected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
                         {live.connected ? tr("مباشر") : tr("جاري الاتصال")}
                     </span>
                 )}
@@ -268,7 +268,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
 
             <div className="bg-[var(--surface-elevated)] rounded-2xl p-4 flex flex-wrap items-end justify-between gap-3 mb-3">
                 <div>
-                    <div className="text-[11px] text-[var(--text-muted)] font-arabic-body">
+                    <div className="text-[12px] text-[var(--text-muted)] font-arabic-body">
                         {ended ? tr("السعر النهائي") : topAmount ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}
                     </div>
                     <div data-testid="auction-current-bid" className="font-latin font-black text-3xl text-[var(--accent-text)]">
@@ -277,7 +277,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                         <span className="text-xs font-arabic">{currency}</span>
                     </div>
                     {starting > 0 && topAmount > 0 && (
-                        <div className="text-[11px] text-[var(--text-muted)] font-arabic-body">{tr("بدأ من")} {fmt(starting)} {currency}</div>
+                        <div className="text-[12px] text-[var(--text-muted)] font-arabic-body">{tr("بدأ من")} {fmt(starting)} {currency}</div>
                     )}
                 </div>
                 <div className="text-end space-y-1">
@@ -342,14 +342,14 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
             {!isOwner && (
                 <div className="mt-3">
                     <button type="button" data-testid="auction-report-toggle" onClick={() => (user ? setShowReport((v) => !v) : onLogin?.("", "report"))} className="text-xs font-arabic font-bold text-[var(--text-muted)] inline-flex items-center gap-1">
-                        <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
+                        <Flag className="w-4 h-4" /> {tr("الإبلاغ عن الإعلان")}
                     </button>
                     {showReport && (
                         <div className="mt-2 space-y-2 rounded-2xl bg-[var(--surface-elevated)] p-3" data-testid="auction-report-dialog">
                             <div data-testid="report-context-snapshot" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
                                 <p className="text-xs font-arabic font-bold text-[var(--text)]">{tr("لقطة السياق التي ستُرفق بالبلاغ")}</p>
                                 {listing.title ? <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1">{String(listing.title).slice(0, 500)}</p> : null}
-                                <p className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-1">{tr("سيحفظ النظام نسخة من المحتوى المُبلَّغ عنه وقت الإرسال ليراها المراجع، حتى لو حُذف أو عُدّل لاحقًا.")}</p>
+                                <p className="text-[12px] font-arabic-body text-[var(--text-muted)] mt-1">{tr("سيحفظ النظام نسخة من المحتوى المُبلَّغ عنه وقت الإرسال ليراها المراجع، حتى لو حُذف أو عُدّل لاحقًا.")}</p>
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                                 {REPORT_REASONS.map((key) => { const label = tr(REPORT_REASON_LABELS[key]); return (
@@ -386,11 +386,11 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                         {bids.map((b, i) => (
                             <div key={b.id || i} className={`flex items-center justify-between rounded-lg px-3 py-2 ${i === 0 ? "bg-[var(--primary)]/10 border border-[var(--primary)]/30" : "bg-[var(--surface-elevated)]"}`}>
                                 <div className="font-arabic-body text-xs text-[var(--text)]">
-                                    {b.bidder_name || tr("مستخدم")} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary-text)]" />}
+                                    {b.bidder_name || tr("مستخدم")} {b.verified && <BadgeCheck className="w-4 h-4 inline-block align-[-2px] text-[var(--primary-text)]" />}
                                     {i === 0 && <span className="text-[var(--primary-text)] font-bold"> {tr("(الأعلى)")}</span>}
-                                    {b.kind === "buy_now" && <span className="text-[var(--accent-text)] font-bold"> <Zap className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("شراء فوري")}</span>}
+                                    {b.kind === "buy_now" && <span className="text-[var(--accent-text)] font-bold"> <Zap className="w-4 h-4 inline-block align-[-2px]" /> {tr("شراء فوري")}</span>}
                                 </div>
-                                <div className="font-latin font-bold text-sm text-[var(--text)]">{fmt(b.amount)} <span className="text-[11px] font-arabic">{currency}</span></div>
+                                <div className="font-latin font-bold text-sm text-[var(--text)]">{fmt(b.amount)} <span className="text-[12px] font-arabic">{currency}</span></div>
                             </div>
                         ))}
                     </div>
@@ -418,7 +418,7 @@ function AuctionCountdown({ iso, ended }) {
     const seconds = totalSeconds % 60;
     return (
         <div data-testid="auction-countdown" className={`flex items-center gap-1 text-xs font-arabic-body justify-end ${remaining && remaining < 3600e3 ? "text-[var(--danger)] font-bold" : "text-[var(--text-muted)]"}`}>
-            <Clock className="w-3.5 h-3.5" />
+            <Clock className="w-4 h-4" />
             {remaining ? `${tr("متبقي")} ${days} ${tr("ي")} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}` : tr("انتهى المزاد")}
         </div>
     );

@@ -51,7 +51,7 @@ assert(taxonomy.includes("DateTimePicker"), "native date picker");
 assert(!taxonomy.includes('placeholder={type === "date" ? "YYYY-MM-DD"'),
   "no YYYY-MM-DD typing test");
 assert(taxonomy.includes("اختر الماركة أولًا"), "disabled reason shown");
-assert(/chip: \{[^}]*minHeight: 44/.test(taxonomy), "multi chips >=44");
+assert(/chip: \{[^}]*minHeight: 48/.test(taxonomy), "multi chips >=48");
 assert(filters.includes("ChevronDown"), "filter picker has a chevron");
 assert(filters.includes("filter-picker-retry"), "filter picker retry state");
 

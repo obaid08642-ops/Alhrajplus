@@ -144,16 +144,15 @@ export const space = (n) => {
 };
 
 export const PAGE_MARGIN = 14;
-export const TOUCH_MIN = 44;
+export const TOUCH_MIN = 48;
 
-// Type/icon/state scales (proactive design audit 2026-12-31).
-// Screens hand-roll fontSize (12 x202, 14 x115, 16 x49 off the
-// 11/13/15/19/24 brief scale) and icon sizes (23 distinct values);
-// these named steps are the migration target and the guard in
-// tools/check_design_consistency.py ratchets the off-scale counts
-// so they can only shrink. Values mirror web index.css tokens.
-export const typeScale = { label: 11, small: 13, body: 15, h2: 19, h1: 24 };
-export const iconSize = { sm: 16, md: 20, lg: 24, xl: 28 };
+// Type/icon/state scales (proactive design audit 2026-12-31;
+// raised 2027-01-01 by owner directive: bigger type/icons/touch
+// everywhere, balanced premium, no crowding). Scale is now
+// 12/14/16/20/26 type, 18/22/26/30 icons, 48pt touch floor.
+// Values mirror web index.css tokens.
+export const typeScale = { label: 12, small: 14, body: 16, h2: 20, h1: 26 };
+export const iconSize = { sm: 18, md: 22, lg: 26, xl: 30 };
 export const ICON_STROKE = 1.8;
 export const state = {
     disabledOpacity: 0.55,
@@ -175,13 +174,13 @@ export const font = {
     scriptFontFamily: { ur: undefined, hi: undefined, bn: undefined },
     arabic: { fontWeight: "700" },
     arabicBlack: { fontWeight: "700" },
-    body: { fontWeight: "400", fontSize: 15 },
-    bodyBold: { fontWeight: "700", fontSize: 15 },
-    h1: { fontWeight: "700", fontSize: 24 },
-    h2: { fontWeight: "700", fontSize: 19 },
-    caption: { fontWeight: "400", fontSize: 13 },
-    label: { fontWeight: "700", fontSize: 11 },
-    title: { fontWeight: "700", fontSize: 19 },
+    body: { fontWeight: "400", fontSize: 16 },
+    bodyBold: { fontWeight: "700", fontSize: 16 },
+    h1: { fontWeight: "700", fontSize: 26 },
+    h2: { fontWeight: "700", fontSize: 20 },
+    caption: { fontWeight: "400", fontSize: 14 },
+    label: { fontWeight: "700", fontSize: 12 },
+    title: { fontWeight: "700", fontSize: 20 },
 };
 
 // Motion tokens (owner-approved 2026-12-31; numeric source of

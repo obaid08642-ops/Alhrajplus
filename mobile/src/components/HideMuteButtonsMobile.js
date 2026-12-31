@@ -166,7 +166,7 @@ export function HideListingButtonMobile(props = {}) { const { palette } = useThe
         accessibilityRole="button"
         accessibilityState={{ disabled: busy }}
         accessibilityLabel={t("غير مهتم")}>
-        <EyeOff size={16} color={palette.onMedia} strokeWidth={2.5} />
+        <EyeOff size={18} color={palette.onMedia} strokeWidth={2.5} />
       </TouchableOpacity>
     );
   }
@@ -178,8 +178,8 @@ export function HideListingButtonMobile(props = {}) { const { palette } = useThe
       accessibilityLabel={hidden ? t("إظهار الإعلان") : t("غير مهتم")}
       testID="mobile-hide-listing-btn">
       {hidden
-        ? <Eye size={14} color={palette.primary} />
-        : <EyeOff size={14} color={palette.primary} />}
+        ? <Eye size={16} color={palette.primary} />
+        : <EyeOff size={16} color={palette.primary} />}
       <Text style={styles.chipText}>
         {hidden ? t("إظهار الإعلان") : t("غير مهتم")}
       </Text>
@@ -240,7 +240,7 @@ export function MuteButtonMobile(props = {}) { const { palette } = useThemeMode(
       accessibilityState={{ disabled: busy, selected: muted }}
       accessibilityLabel={muted ? unlabel : label}
       testID={`mobile-mute-${scope}-btn`}>
-      <BellOff size={14} color={palette.primary} />
+      <BellOff size={16} color={palette.primary} />
       <Text style={styles.chipText}>{muted ? unlabel : label}</Text>
     </TouchableOpacity>
   );

@@ -28,7 +28,7 @@ export default function CompareBar() {
             </span>
             {ready ? (
                 <Link to={`/compare?ids=${ids.join(",")}`}
-                    className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 text-xs font-arabic font-bold">
+                    className="min-h-11 inline-flex items-center rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 text-xs font-arabic font-bold">
                     {tr("قارن الآن")}
                 </Link>
             ) : (

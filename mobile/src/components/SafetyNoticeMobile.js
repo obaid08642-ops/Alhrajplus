@@ -58,7 +58,7 @@ export default function SafetyNoticeMobile(props) { const { palette } = useTheme
   };
   return (
     <View style={styles.box} testID={testID}>
-      <ShieldAlert size={16} color={palette.warning} />
+      <ShieldAlert size={18} color={palette.warning} />
       <View style={{ flex: 1 }}>
         <Text style={styles.text}>{t(SAFETY_NOTICE_AR)}</Text>
         <TouchableOpacity
@@ -83,6 +83,6 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: palette.primaryTintBg,
     backgroundColor: palette.warningBg,
   },
-  text: { fontSize: 11, color: palette.textMuted, lineHeight: 16, textAlign: "right" },
-  link: { color: palette.warning, fontSize: 11, fontWeight: "700", textDecorationLine: "underline", marginTop: 4, textAlign: "right" },
+  text: { fontSize: 12, color: palette.textMuted, lineHeight: 16, textAlign: "right" },
+  link: { color: palette.warning, fontSize: 12, fontWeight: "700", textDecorationLine: "underline", marginTop: 4, textAlign: "right" },
 });

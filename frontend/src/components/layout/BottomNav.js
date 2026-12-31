@@ -1,16 +1,19 @@
 import { Link, useLocation } from "react-router-dom";
 import { Home, Film, MessageCircle, User, Plus } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
 
 /**
  * BottomNav — Shaary identity batch 2 (brief + owner-approved values
- * 2026-12-30): floating bar, 12px side margin, 68px tall, radius 30,
- * surface at 82% with blur 16 (solid surface fallback where
- * backdrop-filter is unsupported), safe-area aware. Center add button
- * is the approved vertical lime capsule 52x76 protruding 24px above
+ * 2026-12-30): floating bar, 12px side margin, 72px tall, radius 30,
+ * surface at 82% with blur 16 + saturation (liquid glass; solid
+ * surface fallback where backdrop-filter is unsupported or the OS
+ * asks for reduced transparency / more contrast), safe-area aware.
+ * The active tab is one measured pill that glides between slots
+ * (tab pill glide) instead of each item repainting its own halo. Center add button
+ * is the approved vertical lime capsule 56x80 protruding 24px above
  * the bar with a 7px page-background ring. Active icon uses the
  * darker orange token (--nav-active #C24E00 in light), the unread
  * count is notify coral with BLACK text (--on-notify). Hidden inside
@@ -25,6 +28,9 @@ export default function BottomNav() {
     const [aiOpen, setAiOpen] = useState(false);
     const [chatActive, setChatActive] = useState(false);
     const [keyboardOpen, setKeyboardOpen] = useState(false);
+    const barRef = useRef(null);
+    const itemRefs = useRef({});
+    const [pill, setPill] = useState(null);
 
     useEffect(() => {
         const update = () => {
@@ -83,6 +89,24 @@ export default function BottomNav() {
         return () => clearInterval(id);
     }, [user]);
 
+    const activeKey = pathname === "/" ? "home"
+        : pathname.startsWith("/reels") ? "reels"
+        : pathname.startsWith("/chat") ? "messages"
+        : pathname.startsWith("/profile") ? "more" : null;
+    useLayoutEffect(() => {
+        const measure = () => {
+            const bar = barRef.current;
+            const el = activeKey ? itemRefs.current[activeKey] : null;
+            if (!bar || !el) { setPill(null); return; }
+            // offsetLeft is physical, so RTL needs no sign juggling.
+            setPill({ x: el.offsetLeft + 4, w: Math.max(0, el.offsetWidth - 8) });
+        };
+        measure();
+        if (typeof window === "undefined") return undefined;
+        window.addEventListener("resize", measure);
+        return () => window.removeEventListener("resize", measure);
+    }, [activeKey, pathname, keyboardOpen, aiOpen, chatActive]);
+
     const onReels = pathname.startsWith("/reels");
     // Chat list keeps the bar (it is a top-level tab); only an open
     // thread (body.chat-active) hides it for the composer.
@@ -97,29 +121,30 @@ export default function BottomNav() {
         return (
             <Link
                 to={to}
+                ref={(el) => { itemRefs.current[key] = el; }}
                 data-testid={`nav-${key}`}
                 aria-label={label}
                 aria-current={active ? "page" : undefined}
-                className="relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 transition-transform [transition-duration:120ms] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-3xl"
+                className="min-h-11 relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 transition-transform [transition-duration:120ms] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-3xl"
             >
                 <div
                     data-testid={`nav-icon-${key}`}
-                    className="relative flex h-7 min-w-7 items-center justify-center rounded-2xl px-2 transition-colors duration-200"
-                    style={{ backgroundColor: active ? "var(--nav-active-bg)" : "transparent" }}
+                    className="relative flex h-8 min-w-8 items-center justify-center rounded-2xl px-2 transition-colors duration-200"
+                    style={{ backgroundColor: active && !pill ? "var(--nav-active-bg)" : "transparent" }}
                 >
                     <Icon
-                        className="h-5 w-5"
+                        className="h-[22px] w-[22px]"
                         style={{ color: active ? "var(--nav-active)" : "var(--nav-inactive-fg)" }}
                         strokeWidth={active ? 2.6 : 2}
                         fill="none"
                     />
                     {badge > 0 && (
-                        <span data-testid={`nav-badge-${key}`} className="absolute -end-2 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none ring-2 ring-[var(--surface)]" style={{ backgroundColor: "var(--notify)", color: "var(--on-notify)" }}>
+                        <span data-testid={`nav-badge-${key}`} className="absolute -end-2 -top-1.5 flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1 text-[12px] font-bold leading-none ring-2 ring-[var(--surface)]" style={{ backgroundColor: "var(--notify)", color: "var(--on-notify)" }}>
                             {badge > 99 ? "99+" : badge}
                         </span>
                     )}
                 </div>
-                <span className="font-arabic text-[11px] font-bold leading-tight" style={{ color: active ? "var(--nav-active)" : "var(--nav-inactive-fg)" }}>
+                <span className="font-arabic text-[12px] font-bold leading-tight" style={{ color: active ? "var(--nav-active)" : "var(--nav-inactive-fg)" }}>
                     {label}
                 </span>
             </Link>
@@ -131,24 +156,30 @@ export default function BottomNav() {
             style={{ bottom: "calc(12px + env(safe-area-inset-bottom, 0px))" }}>
             <div className="relative">
                 <div
+                    ref={barRef}
                     data-testid="bottom-nav-surface"
-                    className="shaary-bottom-bar flex h-[68px] items-center justify-around px-2"
+                    className="shaary-bottom-bar relative flex h-[72px] items-center justify-around px-2"
                 >
+                    {pill ? (
+                        <span aria-hidden="true" data-testid="bottom-nav-pill"
+                              className="shaary-tab-pill"
+                              style={{ "--pill-x": `${pill.x}px`, "--pill-w": `${pill.w}px` }} />
+                    ) : null}
                     <SideItem to="/" icon={Home} label={tr("الرئيسية")} navKey="home" />
                     <SideItem to="/reels" icon={Film} label={tr("قصص")} navKey="reels" />
-                    <div className="relative z-0 w-[60px] shrink-0" aria-hidden="true" />
+                    <div className="relative z-0 w-[64px] shrink-0" aria-hidden="true" />
                     <SideItem to="/chat" icon={MessageCircle} label={tr("رسائلي")} navKey="messages" badge={unread} />
                     <SideItem to="/profile" icon={User} label={tr("حسابي")} navKey="more" />
                 </div>
 
-                {/* Approved add capsule: 52x76, protrudes 24px above the
-                    68px bar (bottom offset 68-76+24 = 16), 7px ring in
+                {/* Add capsule: 56x80, protrudes 24px above the
+                    72px bar (bottom offset 72-80+24 = 16), 7px ring in
                     the page background color. */}
                 <Link
                     to="/post"
                     data-testid="nav-post-fab"
                     aria-label={tr("أضف إعلان")}
-                    className="absolute left-1/2 z-20 flex h-[76px] w-[52px] -translate-x-1/2 flex-col items-center justify-center rounded-full transition-transform [transition-duration:120ms] hover:scale-105 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                    className="absolute left-1/2 z-20 flex h-[80px] w-[56px] -translate-x-1/2 flex-col items-center justify-center rounded-full transition-transform [transition-duration:120ms] hover:scale-105 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     style={{
                         bottom: 16,
                         backgroundColor: "var(--lime)",
@@ -156,8 +187,8 @@ export default function BottomNav() {
                         boxShadow: "0 0 0 7px var(--bg), 0 10px 22px -8px var(--media-overlay)",
                     }}
                 >
-                    <Plus className="h-6 w-6" strokeWidth={3} aria-hidden="true" />
-                    <span className="mt-0.5 flex flex-col items-center font-arabic text-[11px] font-bold leading-[1.15]">
+                    <Plus className="h-7 w-7" strokeWidth={3} aria-hidden="true" />
+                    <span className="mt-0.5 flex flex-col items-center font-arabic text-[12px] font-bold leading-[1.15]">
                         <span>{tr("أضف")}</span>
                         <span>{tr("إعلان")}</span>
                     </span>

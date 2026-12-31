@@ -229,7 +229,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                         }}
                         className="min-w-[48px] min-h-[48px] flex items-center justify-center p-1.5 me-1 rounded-md text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--surface)]"
                     >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-4 h-4" />
                     </button>
                 )}
             </div>
@@ -250,14 +250,14 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                         />
                         {q && (
                             <button type="button" aria-label={tr("مسح")} onClick={() => setQ("")} className="min-w-[48px] min-h-[48px] flex items-center justify-center p-1 rounded hover:bg-[var(--surface-elevated)]">
-                                <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                                <X className="w-4 h-4 text-[var(--text-muted)]" />
                             </button>
                         )}
                     </div>
                     <div className="overflow-y-auto flex-1">
                         {loading ? (
                             <div className="px-3 py-6 text-center text-xs text-[var(--text-muted)] font-arabic-body flex items-center justify-center gap-2">
-                                <span className="inline-block w-3 h-3 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin"></span>
+                                <span className="inline-block w-3.5 h-3.5 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin"></span>
                                 {tr("جاري التحميل...")}
                             </div>
                         ) : fetchError ? (

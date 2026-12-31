@@ -129,7 +129,7 @@ export default function CoinsScreen({ navigation }) {
 
       <View style={[styles.balanceCard, { borderColor: palette.warningBg }]} testID="coins-balance-card">
         <View style={styles.row}>
-          <CoinsIcon size={20} color={palette.warning} />
+          <CoinsIcon size={22} color={palette.warning} />
           <Text style={{ color: palette.text }}>{t("رصيد العملات المكتسبة")}</Text>
         </View>
         {loading || coins?.balance == null ? (
@@ -143,18 +143,18 @@ export default function CoinsScreen({ navigation }) {
           accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}
           onPress={() => { try { navigation?.navigate?.("MyListings"); } catch (_) {} }}
           style={styles.upgradeBtn}>
-          <Sparkles size={16} color={palette.onMedia} />
+          <Sparkles size={18} color={palette.onMedia} />
           <Text style={styles.primaryBtnText}>{t("ترقية الإعلان بالعملات المكتسبة")}</Text>
         </TouchableOpacity>
       </View>
 
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]} testID="referral-card">
         <View style={styles.row}>
-          <Gift size={20} color={palette.primary} />
+          <Gift size={22} color={palette.primary} />
           <Text style={[styles.h2, { color: palette.text }]}>{t("رابط الدعوة")}</Text>
         </View>
         <View style={[styles.row, { marginTop: 10 }]}>
-          <Users size={16} color={palette.primary} />
+          <Users size={18} color={palette.primary} />
           <Text style={{ color: palette.text, flex: 1 }} testID="referral-reward">
             {coins?.rewardCoins != null
               ? fill(t("مكافأة الدعوة المؤهلة: {n} عملة لك"), { n: num(coins.rewardCoins) })
@@ -188,7 +188,7 @@ export default function CoinsScreen({ navigation }) {
           onPress={shareLink}
           style={[styles.primaryBtn, { backgroundColor: palette.primary, marginTop: 10 },
             !link && { opacity: 0.5 }]}>
-          <Share2 size={16} color={palette.onMedia} />
+          <Share2 size={18} color={palette.onMedia} />
           <Text style={styles.primaryBtnText}>{t("مشاركة رابط الدعوة")}</Text>
         </TouchableOpacity>
       </View>
@@ -212,7 +212,7 @@ export default function CoinsScreen({ navigation }) {
               <Text style={{ color: palette.text, fontWeight: "700" }} numberOfLines={1}>
                 {t(purposeLabelKey(tx))}
               </Text>
-              <Text style={{ color: palette.textMuted, fontSize: 11 }}>{dateTime(tx.createdAt)}</Text>
+              <Text style={{ color: palette.textMuted, fontSize: 12 }}>{dateTime(tx.createdAt)}</Text>
             </View>
             <Text style={{ fontWeight: "900", fontSize: 16,
               color: tx.amount > 0 ? colors.success : colors.danger }}>
@@ -228,7 +228,7 @@ export default function CoinsScreen({ navigation }) {
 const makeStyles_styles = (palette) => StyleSheet.create({
   content: { padding: 16, paddingBottom: 120 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 },
-  guestText: { fontSize: 15, fontWeight: "700", textAlign: "center" },
+  guestText: { fontSize: 16, fontWeight: "700", textAlign: "center" },
   h1: { fontSize: 20, fontWeight: "900", marginBottom: 4 },
   h2: { fontSize: 16, fontWeight: "900" },
   sub: { fontSize: 12, lineHeight: 18, marginBottom: 16 },
@@ -241,16 +241,16 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   balance: { fontSize: 42, fontWeight: "900", color: palette.warning, marginVertical: 6 },
   upgradeBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 6, alignSelf: "flex-start", minHeight: 44,
+    gap: 6, alignSelf: "flex-start", minHeight: 48,
     backgroundColor: palette.warning, borderRadius: 999, paddingHorizontal: 16,
     paddingVertical: 10, marginTop: 8,
   },
   primaryBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 6, alignSelf: "flex-start", minHeight: 44,
+    gap: 6, alignSelf: "flex-start", minHeight: 48,
     borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10,
   },
-  primaryBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 13 },
+  primaryBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
   linkBox: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginTop: 12 },
   empty: { textAlign: "center", fontSize: 12, padding: 24 },
   txRow: {

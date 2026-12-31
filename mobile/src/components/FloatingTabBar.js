@@ -3,11 +3,14 @@
 // screens (Map). StandaloneFloatingTabBar.js is a re-export shim.
 //
 // Identity values (brief + owner-approved 2026-12-30): floating bar
-// with 12 side margin, 68 tall, radius 30, surface at 82% with blur
-// 16 where the platform provides it and a SOLID surface fallback
-// otherwise (expo-blur is not a dependency yet, so native currently
-// takes the solid fallback — recorded in the batch-2 report).
-// Center add capsule is the approved vertical lime 52x76 protruding
+// with 12 side margin, 72 tall, radius 30. Liquid glass (owner
+// 2027-01-01): surface at 82% (light) / 86% (dark) alpha with a
+// bright top edge so content shows through softly; expo-blur is
+// still not a dependency, so there is no true backdrop blur on
+// native — alpha is kept high enough that labels stay readable
+// over busy listing photos (honest limit, recorded in the report).
+// The active tab is one measured pill that glides between slots.
+// Center add capsule is the vertical lime 56x80 protruding
 // 24 above the bar with a 7 page-background ring. Active icon is the
 // darker orange token (palette.navActive, #C24E00 in light); the
 // unread count is notify coral with BLACK text (palette.onNotify).
@@ -28,12 +31,14 @@ import { useThemeMode } from "../ThemeContext";
 import { useAuth } from "../AuthContext";
 import api from "../api";
 import { colors as tokenColors } from "../theme";
+import { LIQUID_MOTION, hexWithAlpha } from "../motionMath";
+import { useReducedMotion } from "./ui/motion";
 
-export const BAR_HEIGHT = 68;
+export const BAR_HEIGHT = 72;
 export const BAR_MARGIN = 12;
 export const BAR_RADIUS = 30;
-export const FAB_W = 52;
-export const FAB_H = 76;
+export const FAB_W = 56;
+export const FAB_H = 80;
 export const FAB_PROTRUDE = 24;
 export const FAB_RING = 7;
 
@@ -175,6 +180,11 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
   const keyboardOpen = useKeyboardOpen();
   const unread = useChatUnread();
   const fabPress = useRef(new Animated.Value(1)).current;
+  const reducedMotion = useReducedMotion();
+  const tabLayouts = useRef({});
+  const pillX = useRef(new Animated.Value(0)).current;
+  const pillW = useRef(new Animated.Value(0)).current;
+  const pillReady = useRef(false);
   const postAtRef = useRef(0);
   const tabNavRef = useRef({ name: null, at: 0 });
   const fabAnimRef = useRef(null);
@@ -187,6 +197,28 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
   const focusedName = mode === "tabs"
     ? (view.index >= 0 ? state.routes[view.index]?.name : null)
     : standaloneTabKeyOf(activeKey);
+  useEffect(() => {
+    const layout = focusedName ? tabLayouts.current[focusedName] : null;
+    if (!layout) return;
+    const targetX = layout.x + 4;
+    const targetW = Math.max(0, layout.width - 8);
+    if (!pillReady.current || reducedMotion) {
+      pillX.setValue(targetX); pillW.setValue(targetW);
+      pillReady.current = true;
+      return;
+    }
+    Animated.parallel([
+      Animated.spring(pillX, { toValue: targetX, useNativeDriver: false,
+        damping: LIQUID_MOTION.pillSpring.damping,
+        stiffness: LIQUID_MOTION.pillSpring.stiffness,
+        mass: LIQUID_MOTION.pillSpring.mass }),
+      Animated.spring(pillW, { toValue: targetW, useNativeDriver: false,
+        damping: LIQUID_MOTION.pillSpring.damping,
+        stiffness: LIQUID_MOTION.pillSpring.stiffness,
+        mass: LIQUID_MOTION.pillSpring.mass }),
+    ]).start();
+  }, [focusedName, reducedMotion, pillX, pillW]);
+
   if (keyboardOpen || (view && view.hidden)) return null;
 
   const geometry = tabBarGeometryOf(0, insets?.bottom);
@@ -260,12 +292,20 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
         style={[styles.bar, {
           marginHorizontal: BAR_MARGIN,
           marginBottom: geometry.barBottom,
-          backgroundColor: colors.surface,
+          backgroundColor: hexWithAlpha(colors.surface,
+            colors.isDark ? LIQUID_MOTION.glassAlphaDark
+                : LIQUID_MOTION.glassAlphaLight),
           borderColor: colors.border,
         }]}
         testID={mode === "tabs" ? "tab-bar-surface" : "standalone-tab-bar-surface"}
       >
         <View style={styles.tabsRow}>
+          <Animated.View pointerEvents="none" testID="tab-bar-pill"
+            style={[styles.tabPill, {
+              backgroundColor: colors.activeBg,
+              transform: [{ translateX: pillX }],
+              width: pillW,
+            }]} />
           {TABS.map((tab) => { const palette = theme?.palette || {};
             if (tab.name === "_SPACER") return <View key="spacer" style={styles.spacer} />;
             const focused = focusedName === tab.name;
@@ -273,6 +313,14 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
             return (
               <TouchableOpacity
                 key={tab.name}
+                onLayout={(e) => {
+                  tabLayouts.current[tab.name] = e.nativeEvent.layout;
+                  if (focusedName === tab.name && !pillReady.current) {
+                    pillX.setValue(e.nativeEvent.layout.x + 4);
+                    pillW.setValue(Math.max(0, e.nativeEvent.layout.width - 8));
+                    pillReady.current = true;
+                  }
+                }}
                 onPress={() => pressTab(tab.name)}
                 activeOpacity={0.7}
                 style={styles.tabBtn}
@@ -283,10 +331,10 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
               >
                 <View
                   testID={`${testPrefix}-icon-${tab.name}`}
-                  style={[styles.iconHalo, focused && { backgroundColor: colors.activeBg }]}
+                  style={styles.iconHalo}
                 >
                   <Icon
-                    size={20}
+                    size={22}
                     color={focused ? colors.activeColor : colors.inactiveColor}
                     strokeWidth={focused ? 2.6 : 2}
                   />
@@ -329,7 +377,7 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
             accessibilityRole="button"
             accessibilityLabel={t("أضف إعلان")}
           >
-            <Plus size={24} color={colors.onLime} strokeWidth={3} />
+            <Plus size={26} color={colors.onLime} strokeWidth={3} />
             <Text style={[styles.fabLabel, { color: colors.onLime }]} numberOfLines={2}>
               {t("أضف")}{"\n"}{t("إعلان")}
             </Text>
@@ -366,6 +414,7 @@ const styles = StyleSheet.create({
     height: BAR_HEIGHT,
     borderRadius: BAR_RADIUS,
     borderWidth: 1,
+    borderTopWidth: 1.5,
     shadowColor: tokenColors.brandBlack,
     shadowOpacity: 0.18,
     shadowRadius: 16,
@@ -378,9 +427,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 6,
   },
+  tabPill: {
+    position: "absolute",
+    left: 0,
+    top: 8,
+    height: 56,
+    borderRadius: 999,
+  },
   tabBtn: {
     flex: 1,
-    minHeight: 56,
+    minHeight: 60,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
@@ -389,15 +445,15 @@ const styles = StyleSheet.create({
     width: FAB_W + FAB_RING * 2,
   },
   iconHalo: {
-    minWidth: 32,
-    height: 28,
+    minWidth: 36,
+    height: 32,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 6,
   },
   tabLabel: {
-    fontSize: 11,
+    fontSize: 12,
     textAlign: "center",
     includeFontPadding: false,
   },
@@ -405,15 +461,15 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -6,
     end: -8,
-    minWidth: 20,
-    height: 20,
+    minWidth: 22,
+    height: 22,
     borderRadius: 999,
     paddingHorizontal: 5,
     alignItems: "center",
     justifyContent: "center",
   },
   badgeText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     includeFontPadding: false,
   },
@@ -439,7 +495,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   fabLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     lineHeight: 13,
     marginTop: 1,

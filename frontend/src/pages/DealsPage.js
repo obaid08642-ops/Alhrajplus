@@ -115,16 +115,16 @@ export default function DealsPage() {
                         <Flame className="w-7 h-7 sm:w-8 sm:h-8 text-[var(--lime)]" />
                     </div>
                     <div>
-                        <h1 className="font-heading font-bold text-[24px] text-[var(--on-primary)]">{tr("صفقات اليوم")}</h1>
-                        <p className="text-[13px] text-[var(--on-primary)] font-arabic-body">
+                        <h1 className="font-heading font-bold text-[26px] text-[var(--on-primary)]">{tr("صفقات اليوم")}</h1>
+                        <p className="text-[14px] text-[var(--on-primary)] font-arabic-body">
                             {tr("أفضل الأسعار تحت متوسط السوق — مختارة بذكاء اصطناعي")}
                         </p>
                     </div>
                 </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 mb-4">
-                <span data-testid="deals-count" className="text-[13px] font-arabic font-bold text-[var(--text-muted)]">{deals.length.toLocaleString()} {tr("نتيجة")}</span>
-                <select aria-label={tr("ترتيب النتائج")} data-testid="deals-sort" value={sortBy} onChange={(e) => setSortBy(["discount", "savings", "price_asc"].includes(e.target.value) ? e.target.value : "discount")} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[13px] text-[var(--text)] font-arabic">
+                <span data-testid="deals-count" className="text-[14px] font-arabic font-bold text-[var(--text-muted)]">{deals.length.toLocaleString()} {tr("نتيجة")}</span>
+                <select aria-label={tr("ترتيب النتائج")} data-testid="deals-sort" value={sortBy} onChange={(e) => setSortBy(["discount", "savings", "price_asc"].includes(e.target.value) ? e.target.value : "discount")} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[14px] text-[var(--text)] font-arabic">
                     <option value="discount">{tr("الأعلى خصمًا")}</option>
                     <option value="savings">{tr("الأكبر توفيرًا")}</option>
                     <option value="price_asc">{tr("الأرخص")}</option>
@@ -167,12 +167,12 @@ function DealCard({ deal, layout = "grid" }) {
     return (
         <Link to={href} data-testid={`deal-card-${deal.id}`} className={`shaary-card-enter group bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl transition-all flex relative ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}>
             {deal.discount_pct != null && deal.discount_pct > 0 && (
-            <div className="absolute top-2 start-2 z-10 bg-[var(--danger)] text-[var(--on-danger)] rounded-full px-2.5 py-1 text-[11px] font-bold font-arabic flex items-center gap-1 shadow-lg">
-                <TrendingDown className="w-3 h-3" /> -{deal.discount_pct}%
+            <div className="absolute top-2 start-2 z-10 bg-[var(--danger)] text-[var(--on-danger)] rounded-full px-2.5 py-1 text-[12px] font-bold font-arabic flex items-center gap-1 shadow-lg">
+                <TrendingDown className="w-3.5 h-3.5" /> -{deal.discount_pct}%
             </div>
             )}
-            <div className="absolute top-2 end-2 z-10 bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-2 py-0.5 text-[11px] font-bold font-arabic flex items-center gap-1">
-                <Flame className="w-3 h-3" /> {tr("صفقة")}
+            <div className="absolute top-2 end-2 z-10 bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-2 py-0.5 text-[12px] font-bold font-arabic flex items-center gap-1">
+                <Flame className="w-3.5 h-3.5" /> {tr("صفقة")}
             </div>
             <div className={`${isList ? "w-32 sm:w-44 shrink-0" : ""} aspect-[4/3] overflow-hidden bg-[var(--surface-sunken)]`}>
                 {(Array.isArray(deal.images) && deal.images[0]) ? (
@@ -185,14 +185,14 @@ function DealCard({ deal, layout = "grid" }) {
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-[2.5em] mb-2 ">{deal.title}</h3>
                 <div className="mt-auto">
                     <div className="flex items-baseline gap-1.5">
-                        <span className="font-heading font-bold text-[19px] text-[var(--text)]">{deal.price != null ? <AnimatedNumber value={deal.price} /> : "—"}</span>
-                        <span className="text-[11px] text-[var(--text-muted)] font-arabic-body">{currencyLabelFor(deal)}</span>
+                        <span className="font-heading font-bold text-[20px] text-[var(--text)]">{deal.price != null ? <AnimatedNumber value={deal.price} /> : "—"}</span>
+                        <span className="text-[12px] text-[var(--text-muted)] font-arabic-body">{currencyLabelFor(deal)}</span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] font-arabic-body mt-0.5">
+                    <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] font-arabic-body mt-0.5">
                         <span className="line-through">{safeMoney(deal.market_median)}</span>
                         <span className="text-[var(--success)] font-bold">{tr("وفّر")} {safeMoney(deal.savings)}</span>
                     </div>
-                    <div className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1 truncate">{deal.city}</div>
+                    <div className="text-[12px] text-[var(--text-muted)] font-arabic-body mt-1 truncate">{deal.city}</div>
                 </div>
             </div>
         </Link>

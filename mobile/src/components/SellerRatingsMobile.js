@@ -221,7 +221,7 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
                                 accessibilityLabel={t("حذف")}
                                 style={[styles.deleteBtn, busy && { opacity: 0.5 }]}
                                 testID="mobile-seller-rating-delete">
-                                <Trash2 size={14} color={palette.danger} />
+                                <Trash2 size={16} color={palette.danger} />
                                 <Text style={styles.deleteText}>{t("حذف")}</Text>
                             </TouchableOpacity>
                         )}
@@ -261,7 +261,7 @@ export default function SellerRatingsMobile(props) { const { palette } = useThem
                                 <Text style={styles.author}>
                                     {r.buyer.display_name || t("مستخدم")}
                                 </Text>
-                                <View style={{ flexDirection: "row", gap: 1 }} accessibilityRole="image" accessibilityLabel={`${r.stars}/5`}>{Array.from({ length: Math.max(0, Math.min(5, r.stars || 0)) }).map((_, i) => <Star key={i} size={13} color={palette.warning} fill={palette.warning} />)}</View>
+                                <View style={{ flexDirection: "row", gap: 1 }} accessibilityRole="image" accessibilityLabel={`${r.stars}/5`}>{Array.from({ length: Math.max(0, Math.min(5, r.stars || 0)) }).map((_, i) => <Star key={i} size={16} color={palette.warning} fill={palette.warning} />)}</View>
                                 {r.created_at ? (
                                     <Text style={styles.date}>
                                         {new Date(r.created_at).toLocaleDateString()}
@@ -305,7 +305,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     formTitle: { color: palette.text, fontWeight: "700", fontSize: 14 },
     starsRow: { flexDirection: "row", gap: 4 },
     starBtn: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
-    input: { minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
+    input: { minHeight: 48, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
     formActions: { flexDirection: "row", gap: 8 },
     submit: { minHeight: 48, borderRadius: 14, paddingHorizontal: 20, alignItems: "center", justifyContent: "center", backgroundColor: palette.primary },
     submitText: { color: palette.primaryFg, fontWeight: "900" },
@@ -316,13 +316,13 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     errorRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
     errorText: { flex: 1, color: palette.danger, fontSize: 12 },
     retry: { color: palette.primary, fontWeight: "800", padding: 12 },
-    empty: { color: palette.textMuted, fontSize: 13 },
+    empty: { color: palette.textMuted, fontSize: 14 },
     card: { borderRadius: 16, padding: 12, marginBottom: 8, backgroundColor: palette.surfaceElevated },
     meta: { flexDirection: "row", alignItems: "center", gap: 8 },
     author: { color: palette.text, fontWeight: "700", fontSize: 12 },
     starsText: { color: palette.warning, fontSize: 12 },
-    body: { marginTop: 4, color: palette.text, fontSize: 13 },
-    date: { color: palette.textMuted, fontSize: 11 },
+    body: { marginTop: 4, color: palette.text, fontSize: 14 },
+    date: { color: palette.textMuted, fontSize: 12 },
     more: { minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: palette.surfaceElevated },
     moreText: { color: palette.primary, fontWeight: "800" },
 });

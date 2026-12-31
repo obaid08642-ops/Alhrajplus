@@ -263,7 +263,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                                 onClick={() => act(row, "approve")}
                                 className="bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
                             >
-                                <Icon name="check" className="w-3 h-3" />{isAnswer ? tr("اعتماد الإجابة") : tr("اعتماد السؤال")}
+                                <Icon name="check" className="w-3.5 h-3.5" />{isAnswer ? tr("اعتماد الإجابة") : tr("اعتماد السؤال")}
                             </button>
                             <button type="button"
                                 data-testid={`question-reject-${row.id}`}
@@ -271,7 +271,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                                 onClick={() => act(row, "reject")}
                                 className="bg-[var(--warning)] text-[var(--on-warning)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
                             >
-                                <Icon name="close" className="w-3 h-3" />{isAnswer ? tr("رفض الإجابة") : tr("رفض السؤال")}
+                                <Icon name="close" className="w-3.5 h-3.5" />{isAnswer ? tr("رفض الإجابة") : tr("رفض السؤال")}
                             </button>
                         </div>
                     </article>

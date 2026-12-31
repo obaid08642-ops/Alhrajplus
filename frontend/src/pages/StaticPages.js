@@ -218,7 +218,7 @@ function MfaSecurityPanel() {
                             data-testid="mfa-disable"
                             className="text-[var(--danger)] border border-[var(--danger)]/40 px-3 rounded-xl text-xs font-bold min-h-12">{tr("تعطيل")}</button>
                     </div>
-                    <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-2" data-testid="mfa-recovery-remaining">
+                    <p className="text-[12px] text-[var(--text-muted)] font-arabic-body mt-2" data-testid="mfa-recovery-remaining">
                         {tr("رموز الاسترداد المتبقية")}: {safeStatus.recovery_codes_remaining ?? "—"}
                     </p>
                 </>
@@ -323,7 +323,7 @@ export function SettingsPage() {
 
             <nav data-testid="settings-anchors" className="flex gap-2 flex-wrap mb-4" aria-label={tr("أقسام الإعدادات")}>
                 {[["appearance", "المظهر واللغة"], ...(user ? [["account", "الحساب"], ["security", "الأمان"], ["sessions", "الجلسات"], ["notifications", "الإشعارات"]] : []), ["legal", "المساعدة والقانون"]].map(([id, label]) => (
-                    <a key={id} href={`#${id}`} data-testid={`settings-anchor-${id}`} className="rounded-full px-3.5 py-1.5 text-xs font-arabic font-bold border bg-[var(--surface)] border-[var(--border)] text-[var(--text)]">{tr(label)}</a>
+                    <a key={id} href={`#${id}`} data-testid={`settings-anchor-${id}`} className="min-h-11 inline-flex items-center rounded-full px-3.5 py-1.5 text-xs font-arabic font-bold border bg-[var(--surface)] border-[var(--border)] text-[var(--text)]">{tr(label)}</a>
                 ))}
             </nav>
 

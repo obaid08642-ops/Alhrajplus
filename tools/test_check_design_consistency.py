@@ -12,7 +12,7 @@ def _tree(tmp_path):
     (tmp_path / "frontend/src/index.css").write_text(
         ":root { --state-disabled-opacity: .55; --shadow-card: x; "
         "--shadow-dialog: x; --state-pressed-opacity: .88; "
-        "--shadow-sheet: x; --icon-md: 20px; }\n"
+        "--shadow-sheet: x; --icon-md: 22px; }\n"
         ".dark { --state-disabled-opacity: .55; --shadow-card: x; "
         "--shadow-dialog: x; }\n"
         "@media (hover: hover) and (pointer: fine) {}\n"
@@ -33,8 +33,8 @@ def _tree(tmp_path):
         "pressed pressed pressed pressed pressed "
         "stateTokens.disabledOpacity")
     (tmp_path / "frontend/tailwind.config.js").write_text(
-        "xs: ['11px'] sm: ['13px'] base: ['15px'] lg: ['19px'] "
-        "'2xl': ['24px'] DEFAULT: '12px' '2xl': '20px' "
+        "xs: ['12px'] sm: ['14px'] base: ['16px'] lg: ['20px'] "
+        "'2xl': ['26px'] DEFAULT: '12px' '2xl': '20px' "
         "'3xl': '28px' full: '999px'")
     (tmp_path / "mobile/App.js").write_text(
         "palette.navActive palette.surface")

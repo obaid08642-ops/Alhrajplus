@@ -251,9 +251,9 @@ export default function PriceDisplay(props = {}) {
 }
 
 const makeStyles = (palette) => StyleSheet.create({
-  card: { fontSize: 19, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
-  detail: { fontSize: 24, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
+  card: { fontSize: 20, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
+  detail: { fontSize: 26, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text },
   muted: { fontWeight: "700", color: palette.textMuted },
-  mutedCard: { fontSize: 13 },
+  mutedCard: { fontSize: 14 },
   free: { color: palette.success },
 });

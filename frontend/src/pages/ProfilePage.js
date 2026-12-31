@@ -132,7 +132,7 @@ function CountryCard() {
                             className={`rounded-xl py-2 px-2 flex flex-col items-center gap-1 border-2 transition-all ${safeCountryCode === c.code ? "border-[var(--success)]/60 bg-[var(--success)]/10 " : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--success)]/40"}`}
                         >
                             <span className="text-2xl">{c.flag}</span>
-                            <span className="text-[11px] font-arabic font-bold text-[var(--text)]">{c.name_ar}</span>
+                            <span className="text-[12px] font-arabic font-bold text-[var(--text)]">{c.name_ar}</span>
                         </button>
                     ))}
                 </div>
@@ -365,12 +365,12 @@ export default function ProfilePage() {
                         <p className="text-sm text-[var(--text-muted)] font-arabic-body">{user.email}</p>
                         <PhoneEditor user={user} onUpdated={updateUser} />
                         {safeStats && (
-                            <div className="flex flex-wrap gap-3 mt-2 text-[11px] font-latin" data-testid="profile-stats">
-                                <span className="text-[var(--text-muted)] inline-flex items-center gap-1"><Package className="w-3.5 h-3.5" /> {safeStats.total_listings} {tr("إعلان")}</span>
-                                <span className="text-[var(--text-muted)] inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> {safeStats.active_listings} {tr("نشط")}</span>
-                                <span className="text-[var(--text-muted)] inline-flex items-center gap-1"><Heart className="w-3.5 h-3.5" /> {safeStats.favorites_count}</span>
+                            <div className="flex flex-wrap gap-3 mt-2 text-[12px] font-latin" data-testid="profile-stats">
+                                <span className="text-[var(--text-muted)] inline-flex items-center gap-1"><Package className="w-4 h-4" /> {safeStats.total_listings} {tr("إعلان")}</span>
+                                <span className="text-[var(--text-muted)] inline-flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> {safeStats.active_listings} {tr("نشط")}</span>
+                                <span className="text-[var(--text-muted)] inline-flex items-center gap-1"><Heart className="w-4 h-4" /> {safeStats.favorites_count}</span>
                                 {safeStats.joined_at && (
-                                    <span className="text-[var(--text-muted)] inline-flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" /> {tr("انضم في")} {new Date(safeStats.joined_at).toLocaleDateString()}</span>
+                                    <span className="text-[var(--text-muted)] inline-flex items-center gap-1"><CalendarDays className="w-4 h-4" /> {tr("انضم في")} {new Date(safeStats.joined_at).toLocaleDateString()}</span>
                                 )}
                             </div>
                         )}
@@ -508,15 +508,15 @@ export default function ProfilePage() {
                         {safeMyListings.map((l) => (
                             <div key={l.id} className="relative group">
                                 <ListingCard listing={l} compact />
-                                <div className="mt-1 px-1 flex items-center justify-between gap-2 text-[11px] font-arabic-body text-[var(--text-muted)]" data-testid={`my-listing-meta-${l.id}`}>
+                                <div className="mt-1 px-1 flex items-center justify-between gap-2 text-[12px] font-arabic-body text-[var(--text-muted)]" data-testid={`my-listing-meta-${l.id}`}>
                                     <span className="truncate">{l.subcategory_label || l.category_label || tr("إعلان")}</span>
                                     <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${listingStatusTone(l.status) === "positive" ? "bg-[var(--success)]/10 text-[var(--success)] " : listingStatusTone(l.status) === "negative" ? "bg-[var(--danger)]/10 text-[var(--danger)] " : listingStatusTone(l.status) === "info" ? "bg-[var(--primary)]/10 text-[var(--primary-text)] " : "bg-[var(--warning)]/10 text-[var(--warning)] "}`}>{tr(listingStatusLabelAr(l.status, l.status_label))}</span>
                                 </div>
                                 {l.status === "active" && <div className="absolute inset-x-2 bottom-6 z-10 flex gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                                    <button type="button" data-testid={`upgrade-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setUpgradeListing(l); }} className="flex-1 bg-[var(--warning)] text-[var(--on-warning)] px-2 py-1.5 rounded-full min-h-11 text-[11px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{featuredState(l).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}</button>
+                                    <button type="button" data-testid={`upgrade-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setUpgradeListing(l); }} className="flex-1 bg-[var(--warning)] text-[var(--on-warning)] px-2 py-1.5 rounded-full min-h-11 text-[12px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Sparkles className="w-3.5 h-3.5" />{featuredState(l).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}</button>
                                 </div>}
                                 <button type="button" data-testid={`del-listing-${l.id}`} aria-label={tr("حذف الإعلان")} onClick={() => removeListing(l.id)} className="absolute top-2 start-2 z-20 w-11 h-11 bg-[var(--danger)] text-[var(--on-danger)] rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <Trash2 className="w-4 h-4" />
                                 </button>
                             </div>
                         ))}
@@ -547,26 +547,26 @@ export default function ProfilePage() {
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{(offer.listing && offer.listing.title) || tr("إعلان غير متاح")}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{offer.is_seller ? tr("عرض وارد") : tr("عرضي")} · {offer.amount.toLocaleString()} {offer.currency || ""}</div>
-                                    {offer.expires_at && ["pending", "countered"].includes(offer.status) && <div className="text-[11px] text-[var(--warning)] font-arabic-body">{tr("ينتهي")}: {new Date(offer.expires_at).toLocaleString()}</div>}
+                                    {offer.expires_at && ["pending", "countered"].includes(offer.status) && <div className="text-[12px] text-[var(--warning)] font-arabic-body">{tr("ينتهي")}: {new Date(offer.expires_at).toLocaleString()}</div>}
                                 </div>
                                 <div className="relative z-[2] flex flex-col items-end gap-1.5">
-                                    <span className={`text-[11px] font-arabic font-bold rounded-full px-2 py-1 ${offer.status === "accepted" ? "bg-[var(--success)]/10 text-[var(--success)]" : offer.status === "rejected" || offer.status === "expired" ? "bg-[var(--danger)]/10 text-[var(--danger)]" : "bg-[var(--warning)]/10 text-[var(--warning)]"}`}>{offer.status === "accepted" ? tr("مقبول") : offer.status === "rejected" ? tr("مرفوض") : offer.status === "expired" ? tr("منتهي") : offer.status === "countered" ? tr("عرض مضاد") : offer.status === "withdrawn" ? tr("مسحوب") : offer.status === "superseded" ? tr("أُغلق لقبول عرض آخر") : tr("قيد المراجعة")}</span>
+                                    <span className={`text-[12px] font-arabic font-bold rounded-full px-2 py-1 ${offer.status === "accepted" ? "bg-[var(--success)]/10 text-[var(--success)]" : offer.status === "rejected" || offer.status === "expired" ? "bg-[var(--danger)]/10 text-[var(--danger)]" : "bg-[var(--warning)]/10 text-[var(--warning)]"}`}>{offer.status === "accepted" ? tr("مقبول") : offer.status === "rejected" ? tr("مرفوض") : offer.status === "expired" ? tr("منتهي") : offer.status === "countered" ? tr("عرض مضاد") : offer.status === "withdrawn" ? tr("مسحوب") : offer.status === "superseded" ? tr("أُغلق لقبول عرض آخر") : tr("قيد المراجعة")}</span>
                                     {offer.is_seller && offer.status === "pending" && (
                                         <div className="flex gap-1">
-                                            <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={() => decideOffer(offer, "accept")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>
-                                            <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={() => decideOffer(offer, "counter")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>
-                                            <button type="button" data-testid={`reject-offer-${offer.id}`} onClick={() => decideOffer(offer, "reject")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("رفض")}</button>
+                                            <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={() => decideOffer(offer, "accept")} disabled={offerBusy === offer.id} className="text-[12px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>
+                                            <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={() => decideOffer(offer, "counter")} disabled={offerBusy === offer.id} className="text-[12px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>
+                                            <button type="button" data-testid={`reject-offer-${offer.id}`} onClick={() => decideOffer(offer, "reject")} disabled={offerBusy === offer.id} className="text-[12px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("رفض")}</button>
                                         </div>
                                     )}
                                     {!offer.is_seller && ["pending", "countered"].includes(offer.status) && (
                                         <div className="flex gap-1">
-                                            {offer.status === "countered" && <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={() => decideOffer(offer, "accept")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>}
-                                            {offer.status === "countered" && <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={() => decideOffer(offer, "counter")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>}
-                                            <button type="button" data-testid={`withdraw-offer-${offer.id}`} onClick={() => decideOffer(offer, "withdraw")} disabled={offerBusy === offer.id} className="text-[11px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("سحب العرض")}</button>
+                                            {offer.status === "countered" && <button type="button" data-testid={`accept-offer-${offer.id}`} onClick={() => decideOffer(offer, "accept")} disabled={offerBusy === offer.id} className="text-[12px] bg-[var(--success)] text-[var(--on-success)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("قبول")}</button>}
+                                            {offer.status === "countered" && <button type="button" data-testid={`counter-offer-${offer.id}`} onClick={() => decideOffer(offer, "counter")} disabled={offerBusy === offer.id} className="text-[12px] bg-[var(--warning)]/10 text-[var(--warning)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("عرض مضاد")}</button>}
+                                            <button type="button" data-testid={`withdraw-offer-${offer.id}`} onClick={() => decideOffer(offer, "withdraw")} disabled={offerBusy === offer.id} className="text-[12px] bg-[var(--danger)]/10 text-[var(--danger)] rounded-full min-h-11 px-3 py-1 font-arabic font-bold disabled:opacity-50">{tr("سحب العرض")}</button>
                                         </div>
                                     )}
                                     {offer.status === "accepted" && offer.conversation_id && (
-                                        <Link to={`/chat?convo=${encodeURIComponent(offer.conversation_id)}`} className="text-[11px] bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-full min-h-11 px-3 py-1 inline-flex items-center font-arabic font-bold">{tr("فتح المحادثة")}</Link>
+                                        <Link to={`/chat?convo=${encodeURIComponent(offer.conversation_id)}`} className="text-[12px] bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-full min-h-11 px-3 py-1 inline-flex items-center font-arabic font-bold">{tr("فتح المحادثة")}</Link>
                                     )}
                                 </div>
                             </article>
@@ -649,8 +649,8 @@ function PhoneEditor(props) {
 
     if (editing === true) return (
         <div className="mt-2 max-w-sm space-y-2">
-            <p data-testid="phone-proof-note" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_PROOF_KEY)} {tr(PHONE_TELEGRAM_UNAVAILABLE_KEY)} {tr(PHONE_MEANING_KEY)}</p>
-            <p data-testid="profile-phone-channel" className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+            <p data-testid="phone-proof-note" className="text-[12px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_PROOF_KEY)} {tr(PHONE_TELEGRAM_UNAVAILABLE_KEY)} {tr(PHONE_MEANING_KEY)}</p>
+            <p data-testid="profile-phone-channel" className="text-[12px] font-arabic-body text-[var(--text-muted)]">
                 {safeStage === "confirm" && channelInfo
                     ? `${tr("أُرسل الرمز عبر")} ${channelInfo.channel === "telegram_contact" || channelInfo.channel === "telegram" ? "Telegram" : "SMS"}${channelInfo.masked ? ` · ${channelInfo.masked}` : ""}`
                     : expectedChannel}
@@ -658,18 +658,18 @@ function PhoneEditor(props) {
             <div className="flex items-center gap-2">
                 <span className="text-sm font-bold font-latin shrink-0 text-[var(--text-muted)]">{user.country_code === "EG" ? "+20" : user.country_code === "AE" ? "+971" : user.country_code === "KW" ? "+965" : user.country_code === "QA" ? "+974" : user.country_code === "BH" ? "+973" : user.country_code === "OM" ? "+968" : user.country_code === "SA" ? "+966" : ""}</span>
                 <input aria-label={tr("رقم الجوال")} data-testid="profile-phone-input" type="tel" autoComplete="tel-national" inputMode="numeric" value={safePhoneValue} onChange={(e) => setPhone(safeStr(e.target.value, 20).replace(/[^\d+]/g, ""))} placeholder="5xxxxxxxx" disabled={safeStage === "confirm" || safeBusy} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider disabled:opacity-60" ref={phoneRef} />
-                {safeStage === "entry" && <button type="button" data-testid="profile-phone-start" onClick={start} disabled={safeBusy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("إرسال الرمز")}</button>}
+                {safeStage === "entry" && <button type="button" data-testid="profile-phone-start" onClick={start} disabled={safeBusy} className="min-h-11 bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("إرسال الرمز")}</button>}
             </div>
-            {safeStage === "confirm" && channel === "telegram_contact" && <p data-testid="phone-telegram-pending" className="text-[11px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_TELEGRAM_PENDING_KEY)}</p>}
-            {safeStage === "confirm" && <div className="flex items-center gap-2">{channel !== "telegram_contact" && <input aria-label={tr("رمز التحقق")} data-testid="profile-phone-code" type="text" inputMode="numeric" value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 10).replace(/\D/g, ""))} placeholder={tr("رمز التحقق")} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider" />}<button type="button" data-testid="profile-phone-confirm" onClick={confirm} disabled={safeBusy} className="bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("تأكيد")}</button></div>}
-            {safeError && <p className="text-[11px] font-arabic-body text-[var(--danger)]">{safeError}</p>}
+            {safeStage === "confirm" && channel === "telegram_contact" && <p data-testid="phone-telegram-pending" className="text-[12px] leading-5 font-arabic-body text-[var(--text-muted)]">{tr(PHONE_TELEGRAM_PENDING_KEY)}</p>}
+            {safeStage === "confirm" && <div className="flex items-center gap-2">{channel !== "telegram_contact" && <input aria-label={tr("رمز التحقق")} data-testid="profile-phone-code" type="text" inputMode="numeric" value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 10).replace(/\D/g, ""))} placeholder={tr("رمز التحقق")} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider" />}<button type="button" data-testid="profile-phone-confirm" onClick={confirm} disabled={safeBusy} className="min-h-11 bg-[var(--success)] text-[var(--on-success)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{safeBusy ? "..." : tr("تأكيد")}</button></div>}
+            {safeError && <p className="text-[12px] font-arabic-body text-[var(--danger)]">{safeError}</p>}
             {safeStage === "confirm" && <button type="button" data-testid="profile-phone-resend" onClick={start} disabled={safeBusy || cooldown > 0} className="text-[var(--primary-text)] text-xs font-arabic font-bold disabled:opacity-50">{cooldown > 0 ? `${tr("إعادة إرسال الرمز")} (${cooldown})` : tr("إعادة إرسال الرمز")}</button>}
             <button type="button" onClick={() => { setEditing(false); setPhone(user.phone || ""); setStage("entry"); setCode(""); setError(""); setChannelInfo(null); }} className="text-[var(--text-muted)] text-xs font-arabic">{tr("إلغاء")}</button>
         </div>
     );
     return <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1 flex items-center gap-2 flex-wrap">
-        {display ? <><span className="font-latin tracking-wider">{display}</span><span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${verified ? "bg-[var(--success)]/10 text-[var(--success)]" : "bg-[var(--warning)]/10 text-[var(--warning)]"}`}>{verified ? tr("موثّق") : tr("غير موثّق")}</span>{user.city && <span> • {safeStr(user.city, 100)}</span>}</> : <span className="text-[var(--warning)] ">{tr("لم يتم إضافة رقم جوال")}</span>}
-        <button type="button" data-testid="profile-phone-edit" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 text-[var(--primary-text)] hover:underline text-[11px] font-arabic font-bold"><Edit3 className="w-3 h-3" /> {verified ? tr("تعديل الرقم") : tr("إضافة وتوثيق الجوال")}</button>
+        {display ? <><span className="font-latin tracking-wider">{display}</span><span className={`rounded-full px-1.5 py-0.5 text-[12px] font-bold ${verified ? "bg-[var(--success)]/10 text-[var(--success)]" : "bg-[var(--warning)]/10 text-[var(--warning)]"}`}>{verified ? tr("موثّق") : tr("غير موثّق")}</span>{user.city && <span> • {safeStr(user.city, 100)}</span>}</> : <span className="text-[var(--warning)] ">{tr("لم يتم إضافة رقم جوال")}</span>}
+        <button type="button" data-testid="profile-phone-edit" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 text-[var(--primary-text)] hover:underline text-[12px] font-arabic font-bold"><Edit3 className="w-3.5 h-3.5" /> {verified ? tr("تعديل الرقم") : tr("إضافة وتوثيق الجوال")}</button>
     </p>;
 }
 
@@ -704,7 +704,7 @@ function PwaInstallButton() {
     if (!pwaInstallEnabled || standalone === true) return null;
     if (validPrompt(installPrompt)) return <button type="button" data-testid="pwa-install-button" onClick={install} className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl border border-[var(--primary)] text-[var(--primary-text)] bg-[var(--primary)]/5 font-arabic font-bold text-sm mb-3 hover:bg-[var(--primary)]/10"><DownloadIcon className="w-4 h-4" />{tr("تثبيت نسخة الويب على جهازك")}</button>;
     const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(safeStr(navigator.userAgent, 500));
-    return isIOS ? <p className="mb-3 text-[11px] text-[var(--text-muted)] font-arabic-body">{tr("للتثبيت على iPhone أو iPad، افتح زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية». ")}</p> : null;
+    return isIOS ? <p className="mb-3 text-[12px] text-[var(--text-muted)] font-arabic-body">{tr("للتثبيت على iPhone أو iPad، افتح زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية». ")}</p> : null;
 }
 
 /**
@@ -764,8 +764,8 @@ function DownloadAppCard() {
                         className={`flex flex-col items-center gap-1 px-3 py-3 rounded-2xl border transition-all ${s.url ? "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--primary)] hover:bg-[var(--primary)]/5" : "border-[var(--border)] bg-[var(--surface-elevated)] opacity-60 cursor-not-allowed"}`}
                     >
                         <s.Icon className="w-5 h-5 text-[var(--text)]" />
-                        <span className="text-[11px] font-arabic font-bold text-[var(--text)]">{s.label}</span>
-                        <span className="text-[11px] text-[var(--text-muted)]">{s.url ? s.sub : tr("قريباً")}</span>
+                        <span className="text-[12px] font-arabic font-bold text-[var(--text)]">{s.label}</span>
+                        <span className="text-[12px] text-[var(--text-muted)]">{s.url ? s.sub : tr("قريباً")}</span>
                     </button>
                 ))}
             </div>

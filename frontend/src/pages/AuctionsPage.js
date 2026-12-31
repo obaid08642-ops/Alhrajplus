@@ -122,10 +122,10 @@ export default function AuctionsPage() {
                 </div>
                 <div className="relative mt-4 flex flex-wrap gap-2">
                     <span className="inline-flex items-center gap-1.5 bg-[var(--surface)] rounded-full px-3 py-1.5 border border-[var(--accent)]/40 text-xs font-arabic font-bold text-[var(--text)]">
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" /> {tr("مزايدة فورية")}
+                        <Sparkles className="w-4 h-4 text-[var(--accent-text)]" /> {tr("مزايدة فورية")}
                     </span>
                     <span className="inline-flex items-center gap-1.5 bg-[var(--surface)] rounded-full px-3 py-1.5 border border-[var(--primary)]/40 text-xs font-arabic font-bold text-[var(--text)]">
-                        <Users className="w-3.5 h-3.5 text-[var(--primary-text)]" /> {tr("مشاركة من الدولة المختارة")}
+                        <Users className="w-4 h-4 text-[var(--primary-text)]" /> {tr("مشاركة من الدولة المختارة")}
                     </span>
                 </div>
             </div>
@@ -136,7 +136,7 @@ export default function AuctionsPage() {
                     <h2 className="font-arabic font-bold text-base text-[var(--text)]">{tr("المزادات النشطة ")}<span className="text-[var(--text-muted)] text-xs">({items.length})</span></h2>
                 </div>
                 <Link to="/post" data-testid="auction-create-btn" className="inline-flex min-h-[44px] items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-fg)] hover:bg-[var(--primary-hover)] rounded-full px-5 text-xs font-bold font-arabic">
-                    <Plus className="w-3.5 h-3.5" /> {tr("أنشئ مزاد")}
+                    <Plus className="w-4 h-4" /> {tr("أنشئ مزاد")}
                 </Link>
             </div>
 
@@ -184,7 +184,7 @@ function AuctionCard({ listing: rawListing, onBid }) {
                     <span className="w-1.5 h-1.5 bg-[var(--surface)] rounded-full animate-pulse"></span> {tr("مباشر")}
                 </span>
                 <span className="absolute top-2 end-2 bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] text-xs font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
-                    <Clock className="w-3 h-3" /> {listing.bid_count} {tr("مزايدة")}
+                    <Clock className="w-3.5 h-3.5" /> {listing.bid_count} {tr("مزايدة")}
                 </span>
             </Link>
             <div className="p-3 flex-1 flex flex-col">
@@ -197,7 +197,7 @@ function AuctionCard({ listing: rawListing, onBid }) {
                         <div className="font-latin font-bold text-lg text-[var(--accent-text)] truncate"><AnimatedNumber value={currentPrice} eager /> <span className="text-xs text-[var(--text-muted)]">{safeCurrencyLabel(listing)}</span></div>
                     </div>
                     <button type="button" data-testid={`bid-btn-${listing.id}`} onClick={onBid} className="shrink-0 min-h-[44px] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-5 text-xs font-bold font-arabic flex items-center gap-1.5">
-                        <Gavel className="w-3 h-3" /> {tr("زايد الآن")}
+                        <Gavel className="w-3.5 h-3.5" /> {tr("زايد الآن")}
                     </button>
                 </div>
             </div>
@@ -333,7 +333,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
                     <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 min-w-0 truncate"><Gavel className="w-5 h-5 text-[var(--primary-text)]" /> {tr("المزايدة على")} {listing.title}</h3>
                     <div className="flex items-center gap-1.5">
                         <span data-testid="bid-live-status" title={liveConnected ? "Live updates ON" : "Reconnecting..."} className={`inline-flex items-center gap-1 text-xs font-arabic font-bold px-2 py-1 rounded-full ${liveConnected ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
-                            {liveConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                            {liveConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
                             {liveConnected ? tr("مباشر") : tr("جاري الاتصال")}
                         </span>
                         <button type="button" data-testid="bid-close-btn" onClick={onClose} className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
@@ -371,7 +371,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
                                 {bids.map((b, i) => (
                                     <div key={b.id} className={`flex items-center justify-between rounded-lg px-3 py-2 ${i === 0 ? "bg-[var(--primary)]/10 border border-[var(--primary)]/30" : "bg-[var(--surface-elevated)]"}`}>
                                         <div className="font-arabic-body text-xs text-[var(--text)]">
-                                            {b.bidder_name} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary-text)]" />} {i === 0 && <span className="text-[var(--primary-text)] font-bold">{tr("(الأعلى)")}</span>}
+                                            {b.bidder_name} {b.verified && <BadgeCheck className="w-4 h-4 inline-block align-[-2px] text-[var(--primary-text)]" />} {i === 0 && <span className="text-[var(--primary-text)] font-bold">{tr("(الأعلى)")}</span>}
                                         </div>
                                         <div className="font-latin font-bold text-sm text-[var(--text)]">{safeNum(b.amount).toLocaleString()}</div>
                                     </div>

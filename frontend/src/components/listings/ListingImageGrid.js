@@ -38,7 +38,7 @@ export default function ListingImageGrid(props) {
                 </div>
             )}
             {images.length > 1 && (
-                <p className="text-[11px] leading-5 text-[var(--text-muted)] font-arabic-body">
+                <p className="text-[12px] leading-5 text-[var(--text-muted)] font-arabic-body">
                     {tr("الصورة الأولى هي الرئيسية — اسحب من المقبض للترتيب، أو استخدم الأسهم والنجمة")}
                 </p>
             )}

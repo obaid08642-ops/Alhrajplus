@@ -3,6 +3,7 @@ export { Icon, ICON_NAMES } from "./Icon";
 export { CategoryIcon, CATEGORY_ICON_KEYS, registerCategoryIcons, categoryShapeFor } from "./CategoryIcon";
 export {
     Button, Input, Select, Chip, Tabs, Header, ShaaryMark, NotifyBadge,
+    ToggleSwitch, HoldToConfirmButton,
     useOptimisticToggle, reducedMotion,
 } from "./primitives";
 export {

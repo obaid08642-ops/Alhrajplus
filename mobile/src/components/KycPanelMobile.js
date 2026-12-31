@@ -263,10 +263,10 @@ export default function KycPanelMobile() {
   return (
     <View style={[s.card, safeGet(shadow, "card"), { backgroundColor: kycColorOf(safeGet(palette, "surface")) }]} testID="kyc-panel">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <ShieldCheck size={22} color={palette.success} />
+        <ShieldCheck size={24} color={palette.success} />
         <Text style={[s.title, { color: kycColorOf(safeGet(palette, "text")) }]}
           accessibilityRole="text" accessibilityLabel={titleText}>{titleText}</Text>
-        {badgeActive ? <BadgeCheck size={18} color={palette.success} testID="kyc-badge-active" /> : null}
+        {badgeActive ? <BadgeCheck size={20} color={palette.success} testID="kyc-badge-active" /> : null}
       </View>
       <Text style={[s.body, { color: kycColorOf(safeGet(palette, "textMuted")) }]}
         accessibilityRole="text" accessibilityLabel={bodyText}>
@@ -327,8 +327,8 @@ export default function KycPanelMobile() {
           <TouchableOpacity onPress={() => safeSet(setConsent, (prev) => prev !== true)} disabled={!!busy} testID="kyc-consent"
             accessibilityRole="checkbox" accessibilityLabel={consentText}
             accessibilityState={{ checked: consent === true, disabled: !!busy }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
-              {consent ? <SquareCheck size={20} color={palette.primaryText} /> : <Square size={20} color={palette.textMuted} />}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 }}>
+              {consent ? <SquareCheck size={22} color={palette.primaryText} /> : <Square size={22} color={palette.textMuted} />}
               <Text style={[s.body, { flex: 1, color: kycColorOf(safeGet(palette, "textMuted")) }]}>{consentText}</Text>
             </View>
           </TouchableOpacity>
@@ -354,13 +354,13 @@ export default function KycPanelMobile() {
 
 const makeStyles_s = (palette) => StyleSheet.create({
   card: { borderRadius: (Number.isFinite(safeGet(radius, "lg")) && safeGet(radius, "lg") > 0 ? safeGet(radius, "lg") : 20), padding: 16, marginHorizontal: 16, marginBottom: 14 },
-  title: { fontSize: 15, fontWeight: "700" },
+  title: { fontSize: 16, fontWeight: "700" },
   body: { fontSize: 12, lineHeight: 20, marginTop: 8 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
   chip: { borderWidth: 1, borderColor: kycColorOf(safeGet(colors, "border")), borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   chipActive: { backgroundColor: palette.success, borderColor: palette.success },
   chipText: { fontSize: 12, fontWeight: "700", color: kycColorOf(safeGet(colors, "text")) },
   btn: { borderRadius: 12, paddingVertical: 12, alignItems: "center" },
-  btnText: { fontSize: 13, fontWeight: "700" },
+  btnText: { fontSize: 14, fontWeight: "700" },
   lockedBox: { borderWidth: 1, borderColor: palette.warningBg, backgroundColor: palette.warningBg, borderRadius: 14, padding: 10, marginTop: 10 },
 });

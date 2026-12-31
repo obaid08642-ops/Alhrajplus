@@ -32,12 +32,12 @@ describe("shaary identity batch 2", () => {
         }
     });
 
-    test("web bottom bar: floating 68/30/12, 82% blur + solid fallback", () => {
+    test("web bottom bar: floating 72/30/12, 82% blur + solid fallback", () => {
         const nav = read("frontend/src/components/layout/BottomNav.js");
-        expect(nav).toContain("h-[68px]");
+        expect(nav).toContain("h-[72px]");
         expect(nav).toContain("inset-x-3");
         expect(nav).toContain("safe-area-inset-bottom");
-        expect(nav).toContain("h-[76px] w-[52px]");
+        expect(nav).toContain("h-[80px] w-[56px]");
         expect(nav).toContain("bottom: 16"); // protrudes 24 above 68 bar
         expect(nav).toContain("var(--lime)");
         expect(nav).toContain("var(--nav-active)");
@@ -89,9 +89,9 @@ describe("shaary identity batch 2", () => {
         const shim = read("mobile/src/components/StandaloneFloatingTabBar.js");
         expect(bar).toContain("function ShaaryTabBar");
         expect(bar).toContain("export function StandaloneFloatingTabBar");
-        expect(bar).toContain("BAR_HEIGHT = 68");
-        expect(bar).toContain("FAB_W = 52");
-        expect(bar).toContain("FAB_H = 76");
+        expect(bar).toContain("BAR_HEIGHT = 72");
+        expect(bar).toContain("FAB_W = 56");
+        expect(bar).toContain("FAB_H = 80");
         expect(bar).toContain("FAB_PROTRUDE = 24");
         expect(bar).toContain("BAR_MARGIN = 12");
         expect(bar).toContain("BAR_RADIUS = 30");

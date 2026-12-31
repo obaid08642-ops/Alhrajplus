@@ -31,13 +31,13 @@ function Stat({ icon: Icon, label, value, numericValue, sub, to }) {
     const body = (
         <>
             <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="text-[11px] font-arabic-body truncate">{label}</span>
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="text-[12px] font-arabic-body truncate">{label}</span>
             </div>
             <div className="font-latin font-black text-xl text-[var(--text)] mt-1">{Number.isFinite(numericValue)
                 ? <AnimatedNumber value={numericValue} eager animateFrom={0} />
                 : value}</div>
-            {sub ? <div className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-0.5">{sub}</div> : null}
+            {sub ? <div className="text-[12px] font-arabic-body text-[var(--text-muted)] mt-0.5">{sub}</div> : null}
         </>
     );
     const cls = "shaary-card-enter rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 block min-h-[44px]";
@@ -326,7 +326,7 @@ export default function SellerDashboardPage() {
                             <ul className="space-y-2">
                                 {lists.awaiting_reply.map((item) => (
                                     <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center gap-2 text-sm">
-                                        <span className="text-[11px] font-arabic font-bold px-2 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary-text)] shrink-0">
+                                        <span className="text-[12px] font-arabic font-bold px-2 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary-text)] shrink-0">
                                             {item.kind === "question" ? tr("أسئلة بلا رد") : tr("تعليقات بلا رد")}
                                         </span>
                                         <span className="font-arabic-body text-[var(--text)] truncate flex-1 min-w-0">

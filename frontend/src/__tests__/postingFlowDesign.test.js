@@ -43,7 +43,10 @@ describe("posting flow design contract", () => {
     });
 
     test("no dead spec dropdown; variant options survive cleaning", () => {
-        expect(taxonomy).toContain("if (!detail.length && !disabled)"); // free-text, never dead
+        // Classified fields are searchable pickers with loading/
+        // error+retry, never free-text fallback (owner 2027-01-01).
+        expect(taxonomy).toContain("SearchablePicker");
+        expect(taxonomy).toContain("pickerStateFor");
         expect(taxonomy).toContain("resolveCatalogOptions");
         expect(post).toContain("vo.options_detail = cleanOptionsDetail");
         expect(post).toContain("fo.options_detail = cleanOptionsDetail");
@@ -51,7 +54,7 @@ describe("posting flow design contract", () => {
 
     test("optional specs stay folded; choice auto-advances", () => {
         expect(taxonomy).not.toContain("moreHasValues");
-        expect(post).toContain('advanceToTestId("post-section-details")');
+        expect(post).toContain("setWizardStep(2)");
         expect(post).toContain("nextEmptyRequiredFieldKey");
         expect(post).toContain('data-testid="media-skip"');
     });

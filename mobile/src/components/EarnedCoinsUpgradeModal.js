@@ -122,10 +122,10 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
         <Animated.View style={[styles.sheet, { backgroundColor: palette.surface }, sheetStyle]} testID="earned-coins-upgrade-modal">
           <ScrollView>
             <View style={styles.headerRow}>
-              <Sparkles size={20} color={palette.warning} />
+              <Sparkles size={22} color={palette.warning} />
               <Text style={[styles.title, { color: palette.text }]}>{t("ترقية الإعلان بالعملات المكتسبة")}</Text>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={styles.iconBtn}>
-                <X size={18} color={palette.textMuted} />
+                <X size={20} color={palette.textMuted} />
               </TouchableOpacity>
             </View>
             <Text style={[styles.sub, { color: palette.textMuted }]}>
@@ -274,15 +274,15 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     backgroundColor: palette.warningBg, padding: 12, marginBottom: 12,
   },
   noticeText: { fontSize: 12, lineHeight: 18 },
-  sectionLabel: { fontSize: 13, fontWeight: "700", marginBottom: 8 },
+  sectionLabel: { fontSize: 14, fontWeight: "700", marginBottom: 8 },
   packageRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 },
   packageBtn: {
     flexGrow: 1, flexBasis: "30%", borderWidth: 2, borderRadius: 16,
     paddingHorizontal: 8, paddingVertical: 12, alignItems: "center",
   },
   packageName: { fontSize: 14, fontWeight: "700" },
-  packageCost: { fontSize: 11, marginTop: 2, textAlign: "center" },
-  doneTitle: { color: palette.success, fontWeight: "700", fontSize: 15 },
+  packageCost: { fontSize: 12, marginTop: 2, textAlign: "center" },
+  doneTitle: { color: palette.success, fontWeight: "700", fontSize: 16 },
   error: { color: palette.danger, fontSize: 12, marginTop: 10 },
   actions: { flexDirection: "row", gap: 8, marginTop: 18 },
   cancelBtn: {

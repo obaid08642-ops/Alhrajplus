@@ -293,7 +293,7 @@ export default function ConditionBlockMobile(props) { const { palette } = useThe
             </View>
             <View testID="condition-disclaimer" style={s.disclaimerRow}
                 accessible accessibilityRole="text" accessibilityLabel={disclaimer}>
-                <Info size={14} color={palette.textMuted} />
+                <Info size={16} color={palette.textMuted} />
                 <Text style={s.disclaimer}>{disclaimer}</Text>
             </View>
         </View>
@@ -313,11 +313,11 @@ const makeStyles_s = (palette) => StyleSheet.create({
     },
     chipSmall: { paddingHorizontal: 6, paddingVertical: 1 },
     chipText: { fontSize: 12, fontWeight: "700" },
-    chipTextSmall: { fontSize: 11 },
+    chipTextSmall: { fontSize: 12 },
     badgeChip: { backgroundColor: palette.primaryTintBg, borderColor: palette.primaryTintBg },
     badgeChipText: { color: palette.primaryHover, fontWeight: "800" },
     cardRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 4 },
-    qualifier: { fontSize: 11, color: palette.textMuted },
+    qualifier: { fontSize: 12, color: palette.textMuted },
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     cell: {
         width: "48.5%", flexDirection: "row", alignItems: "center", gap: 6,
@@ -326,8 +326,8 @@ const makeStyles_s = (palette) => StyleSheet.create({
         paddingHorizontal: 10, paddingVertical: 8,
     },
     dot: { width: 8, height: 8, borderRadius: 999 },
-    cellLabel: { fontSize: 11, color: palette.textMuted, flexShrink: 1 },
-    cellValue: { fontSize: 13, fontWeight: "700", color: palette.text, marginStart: "auto", textAlign: "right" },
+    cellLabel: { fontSize: 12, color: palette.textMuted, flexShrink: 1 },
+    cellValue: { fontSize: 14, fontWeight: "700", color: palette.text, marginStart: "auto", textAlign: "right" },
     disclaimerRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 10 },
-    disclaimer: { flex: 1, fontSize: 11, color: palette.textMuted, lineHeight: 16 },
+    disclaimer: { flex: 1, fontSize: 12, color: palette.textMuted, lineHeight: 16 },
 });

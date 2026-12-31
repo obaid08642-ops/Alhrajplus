@@ -112,7 +112,7 @@ export function FeatureFlagsPanel() {
             <div className="flex items-center gap-2 mb-1">
                 <Flag className="w-5 h-5 text-[var(--primary-text)]" />
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("أعلام تشغيل الميزات")}</h2>
-                <button type="button" onClick={load} className={`${ghost} ms-auto`}><RefreshCw className="w-3.5 h-3.5" /> {tr("تحديث")}</button>
+                <button type="button" onClick={load} className={`${ghost} ms-auto`}><RefreshCw className="w-4 h-4" /> {tr("تحديث")}</button>
             </div>
             {updatedAt && <p className={`${muted} mb-3`}>{tr("آخر تحديث")}: {new Date(updatedAt).toLocaleString()}</p>}
             {liveInfraError && <p className="text-xs font-arabic-body text-[var(--danger)] mb-3" role="alert" data-testid="live-infra-error">{liveInfraError}</p>}
@@ -245,7 +245,7 @@ export function MediaCleanupPanel() {
                             </div>
                             <button type="button" disabled={busy === "delete" || chosen.length === 0} onClick={deleteChosen}
                                 className="mt-3 bg-[var(--danger)] text-[var(--on-danger)] rounded-full px-4 py-2 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50 inline-flex items-center gap-1.5" data-testid="media-cleanup-delete">
-                                <Trash2 className="w-3.5 h-3.5" /> {tr("حذف المحدد")} ({chosen.length})
+                                <Trash2 className="w-4 h-4" /> {tr("حذف المحدد")} ({chosen.length})
                             </button>
                         </>
                     )}
@@ -302,12 +302,12 @@ export function AdminToolsPanel() {
             </div>
             <div className="flex flex-wrap gap-2 mt-4">
                 <button type="button" disabled={busy === "digest"} onClick={testDigest} className={ghost} data-testid="admin-digest-test">
-                    <Mail className="w-3.5 h-3.5" /> {busy === "digest" ? tr("جاري التحميل...") : tr("إرسال ملخص يومي تجريبي")}
+                    <Mail className="w-4 h-4" /> {busy === "digest" ? tr("جاري التحميل...") : tr("إرسال ملخص يومي تجريبي")}
                 </button>
                 <button type="button" disabled={busy === "demo"} onClick={deleteDemo}
                     className="rounded-full px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold border border-[var(--danger)]/40 text-[var(--danger)] disabled:opacity-50 inline-flex items-center gap-1"
                     data-testid="admin-demo-listings-delete">
-                    <Trash2 className="w-3.5 h-3.5" /> {busy === "demo" ? tr("جاري التحميل...") : tr("حذف الإعلانات التجريبية")}
+                    <Trash2 className="w-4 h-4" /> {busy === "demo" ? tr("جاري التحميل...") : tr("حذف الإعلانات التجريبية")}
                 </button>
             </div>
         </div>

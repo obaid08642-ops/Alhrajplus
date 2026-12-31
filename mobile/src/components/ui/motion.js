@@ -12,14 +12,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
     Easing, FadeIn, useAnimatedStyle, useSharedValue,
-    withSpring, withTiming,
+    withRepeat, withSequence, withSpring, withTiming,
 } from "react-native-reanimated";
 import {
-    MOTION, digitColumnsOf, formatAnimatedValue,
-    shouldStagger, staggerDelayMs,
+    LIQUID_MOTION, MOTION, digitColumnsOf, formatAnimatedValue,
+    liquidHeartShouldPop, shouldStagger, staggerDelayMs,
 } from "../../motionMath";
 
-export { MOTION };
+export { MOTION, LIQUID_MOTION };
 
 const SHEET_EASING = Easing.bezier(...MOTION.sheetBezier);
 export const sheetTiming = (reduced) => ({
@@ -129,13 +129,18 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
  *  cannot merge a pressed-state function); a function style falls
  *  back to a plain Pressable so nothing breaks. */
 export function PressableScale({
-    style, disabled, onPressIn, onPressOut, children,
+    style, disabled, onPressIn, onPressOut, children, squash = false,
     accessibilityLabel, accessibilityRole = "button", ...rest
 }) {
     const reduced = useReducedMotion();
     const scale = useSharedValue(1);
     const animatedStyle = useAnimatedStyle(() => ({
-        transform: [{ scale: scale.value }],
+        // Toggle squash: anisotropic press (wider-than-tall settle)
+        // for chips/toggles; plain scale for everything else.
+        transform: squash
+            ? [{ scaleX: 1 - (1 - scale.value) * 2 },
+               { scaleY: 1 + (1 - scale.value) * 2 }]
+            : [{ scale: scale.value }],
     }));
     if (typeof style === "function") {
         return (
@@ -200,7 +205,97 @@ export function useSheetEntrance(open) {
     }, [open, reduced, progress]);
     const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
     const sheetStyle = useAnimatedStyle(() => ({
-        transform: [{ translateY: (1 - progress.value) * 560 }],
+        // Origin-aware: sheet grows from the bottom edge it is
+        // anchored to (slight scale), not just sliding in.
+        transform: [
+            { translateY: (1 - progress.value) * 560 },
+            { scale: 0.98 + progress.value * 0.02 },
+        ],
     }));
     return { backdropStyle, sheetStyle, reduced };
+}
+
+/** Liquid heart: squash-stretch pop when favouriting turns on.
+ *  Mounting already-favourited and unfavouriting stay quiet. */
+export function LiquidHeart({ active, children, testID }) {
+    const reduced = useReducedMotion();
+    const scaleX = useSharedValue(1);
+    const scaleY = useSharedValue(1);
+    const previous = useRef(active === true);
+    useEffect(() => {
+        const next = active === true;
+        const pop = liquidHeartShouldPop(previous.current, next);
+        previous.current = next;
+        if (!pop || reduced) return;
+        scaleX.value = withSequence(
+            withTiming(0.55, { duration: 90 }),
+            withTiming(1.28, { duration: 150 }),
+            withSpring(1, { damping: 12, stiffness: 260, mass: 0.7 }));
+        scaleY.value = withSequence(
+            withTiming(1.25, { duration: 90 }),
+            withTiming(0.82, { duration: 150 }),
+            withSpring(1, { damping: 12, stiffness: 260, mass: 0.7 }));
+    }, [active, reduced, scaleX, scaleY]);
+    const animatedStyle = useAnimatedStyle(() => ({
+        transform: [{ scaleX: scaleX.value }, { scaleY: scaleY.value }],
+    }));
+    return (
+        <Animated.View testID={testID} style={animatedStyle}>
+            {children}
+        </Animated.View>
+    );
+}
+
+/** Origin-aware menu surface: scales/translates out of its trigger
+ *  edge (top by default) instead of fading in place, so cause and
+ *  effect stay linked. Reduced motion: appears instantly. */
+export function OriginMenuView({ style, children, testID }) {
+    const reduced = useReducedMotion();
+    const progress = useSharedValue(reduced ? 1 : 0);
+    useEffect(() => {
+        progress.value = reduced ? 1 : withTiming(1, {
+            duration: LIQUID_MOTION.menuMs, easing: SHEET_EASING,
+        });
+    }, [progress, reduced]);
+    const animatedStyle = useAnimatedStyle(() => ({
+        opacity: progress.value,
+        transform: [
+            { translateY: (1 - progress.value) * -6 },
+            { scale: 0.96 + progress.value * 0.04 },
+        ],
+    }));
+    return (
+        <Animated.View testID={testID} style={[style, animatedStyle]}>
+            {children}
+        </Animated.View>
+    );
+}
+
+/** Button-to-progress bar: indeterminate lime segment pinned to a
+ *  button's bottom edge while publishing/sending. Reduced motion:
+ *  a static full-width segment (still signals busy, no travel). */
+export function ButtonProgressBar({ color, testID }) {
+    const reduced = useReducedMotion();
+    const x = useSharedValue(-1);
+    useEffect(() => {
+        if (reduced) { x.value = 0; return; }
+        x.value = -1;
+        x.value = withRepeat(
+            withTiming(1, { duration: 1150, easing: Easing.inOut(Easing.quad) }),
+            -1, false);
+    }, [reduced, x]);
+    const animatedStyle = useAnimatedStyle(() => ({
+        transform: [{ translateX: x.value * 90 }, { scaleX: reduced ? 1 : 0.45 }],
+    }));
+    return (
+        <View testID={testID} pointerEvents="none" style={{
+            position: "absolute", start: 12, end: 12, bottom: 5,
+            height: 3, borderRadius: 999, overflow: "hidden",
+        }}>
+            <Animated.View style={[{
+                flex: 1, borderRadius: 999,
+                backgroundColor: color,
+            }, animatedStyle]} />
+        </View>
+    );
 }

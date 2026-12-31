@@ -340,7 +340,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderRadius: safeRadius.lg, padding: 10, gap: 6,
         backgroundColor: palette.surfaceElevated,
     },
-    title: { fontSize: 13, fontWeight: "700", color: palette.text },
+    title: { fontSize: 14, fontWeight: "700", color: palette.text },
     hint: { fontSize: 12, color: palette.textMuted, lineHeight: 17 },
     body: { fontSize: 12, color: palette.text, lineHeight: 17 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 6,

@@ -28,7 +28,7 @@ export default function ListingSpecs({ category, subcategory, customFields, lang
     const safeTitle = safeDisplay(title, 200);
     return (
         <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]" data-testid="listing-specs">
-            {safeTitle ? <h2 className="font-heading font-bold text-[19px] text-[var(--text)] mb-3 break-words">{safeTitle}</h2> : null}
+            {safeTitle ? <h2 className="font-heading font-bold text-[20px] text-[var(--text)] mb-3 break-words">{safeTitle}</h2> : null}
             {sections.map((section) => (
                 <div key={section.key} data-testid={`spec-section-${section.key}`} className="mb-4 last:mb-0">
                     {sections.length > 1 && (

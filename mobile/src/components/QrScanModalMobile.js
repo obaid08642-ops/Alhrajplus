@@ -224,7 +224,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     fill: { flex: 1 },
     center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12, backgroundColor: colorOf("bg", palette.surface) },
     body: { fontSize: 14, color: colorOf("text", palette.brandBlack), textAlign: "center" },
-    btn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: colorOf("border", palette.border), backgroundColor: colorOf("surface", palette.surface) },
-    btnText: { fontSize: 13, fontWeight: "700", color: colorOf("text", palette.brandBlack) },
+    btn: { minHeight: 48, justifyContent: "center", paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: colorOf("border", palette.border), backgroundColor: colorOf("surface", palette.surface) },
+    btnText: { fontSize: 14, fontWeight: "700", color: colorOf("text", palette.brandBlack) },
     close: { position: "absolute", bottom: 32, alignSelf: "center" },
 });

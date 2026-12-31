@@ -11,28 +11,28 @@ export function CardStatsLine({ listing }) {
     const parts = [];
     if (stats.views != null) parts.push(
         <span key="v" className="inline-flex items-center gap-0.5">
-            <Eye className="w-3 h-3" />{stats.views} {tr("مشاهدة")}
+            <Eye className="w-3.5 h-3.5" />{stats.views} {tr("مشاهدة")}
         </span>);
     if (stats.favorites != null) parts.push(
         <span key="f" className="inline-flex items-center gap-0.5">
-            <Heart className="w-3 h-3" />{stats.favorites} {tr("مفضلة")}
+            <Heart className="w-3.5 h-3.5" />{stats.favorites} {tr("مفضلة")}
         </span>);
     if (stats.ageDays != null) parts.push(
         <span key="a" className="inline-flex items-center gap-0.5">
-            <Clock className="w-3 h-3" />
+            <Clock className="w-3.5 h-3.5" />
             {stats.ageDays === 0 ? tr("نُشر اليوم")
                 : fill(tr("عمر الإعلان {days} يوم"), { days: stats.ageDays })}
         </span>);
     if (stats.responseBucket) parts.push(
         <span key="r" className="inline-flex items-center gap-0.5">
-            <MessageCircleReply className="w-3 h-3" />
+            <MessageCircleReply className="w-3.5 h-3.5" />
             {tr(RESPONSE_BUCKET_LABELS[stats.responseBucket])}
             {` (${fill(tr("من {n} محادثة"), { n: stats.responseSamples })})`}
         </span>);
     if (!parts.length) return null;
     return (
         <div data-testid="card-stats"
-            className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-[var(--text-muted)] font-arabic-body mb-0.5">
+            className="flex flex-wrap gap-x-2 gap-y-0.5 text-[12px] text-[var(--text-muted)] font-arabic-body mb-0.5">
             {parts}
         </div>
     );
@@ -44,7 +44,7 @@ export function GiveawayBadge({ listing }) {
     if (!block) return null;
     return (
         <span data-testid="giveaway-badge"
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--success)] text-[var(--on-success)] px-2 py-0.5 text-[11px] font-arabic font-bold mb-0.5">
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--success)] text-[var(--on-success)] px-2 py-0.5 text-[12px] font-arabic font-bold mb-0.5">
             {tr(GIVEAWAY_KIND_LABELS[block.kind])}
             {block.claimed ? ` · ${tr("تم الاستلام")}` : ""}
             {block.pickupOnly && !block.claimed ? ` · ${tr("استلام شخصي")}` : ""}

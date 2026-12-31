@@ -1026,6 +1026,26 @@ def _merge_catalog_additions(catalog, brand_additions, model_additions):
 
 _merge_catalog_additions(CAR_CATALOG, _CAR_BRAND_ADDITIONS, _CAR_MODEL_ADDITIONS)
 _merge_catalog_additions(PHONE_CATALOG, _PHONE_BRAND_ADDITIONS, _PHONE_MODEL_ADDITIONS)
+# Complete-lineage expansion (2027-01-01): every iPhone generation,
+# Toyota lineage, Samsung/Huawei/Xiaomi/... families, major car
+# brands. Data + sources: backend/catalog_expansion.py.
+try:
+    from catalog_expansion import (
+        CAR_BRAND_ADDITIONS as _EXP_CAR_BRANDS,
+        CAR_MODEL_ADDITIONS as _EXP_CAR_MODELS,
+        PHONE_BRAND_ADDITIONS as _EXP_PHONE_BRANDS,
+        PHONE_MODEL_ADDITIONS as _EXP_PHONE_MODELS,
+    )
+except ImportError:  # package import path
+    from backend.catalog_expansion import (
+        CAR_BRAND_ADDITIONS as _EXP_CAR_BRANDS,
+        CAR_MODEL_ADDITIONS as _EXP_CAR_MODELS,
+        PHONE_BRAND_ADDITIONS as _EXP_PHONE_BRANDS,
+        PHONE_MODEL_ADDITIONS as _EXP_PHONE_MODELS,
+    )
+_merge_catalog_additions(CAR_CATALOG, _EXP_CAR_BRANDS, _EXP_CAR_MODELS)
+_merge_catalog_additions(PHONE_CATALOG, _EXP_PHONE_BRANDS, _EXP_PHONE_MODELS)
+del _EXP_CAR_BRANDS, _EXP_CAR_MODELS, _EXP_PHONE_BRANDS, _EXP_PHONE_MODELS
 del _CAR_BRAND_ADDITIONS, _CAR_MODEL_ADDITIONS
 del _PHONE_BRAND_ADDITIONS, _PHONE_MODEL_ADDITIONS
 

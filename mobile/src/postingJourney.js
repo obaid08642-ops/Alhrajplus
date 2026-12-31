@@ -397,6 +397,9 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
         custom_phone_country: ownDial(f.custom_phone_country)
           || ownDial(countryCode) || null,
         format: ["story", "auction"].includes(f.format) ? f.format : null,
+        wizard_step: Number.isInteger(ex.wizardStep)
+          && ex.wizardStep >= 0 && ex.wizardStep <= 7
+          ? ex.wizardStep : null,
       },
     },
   };

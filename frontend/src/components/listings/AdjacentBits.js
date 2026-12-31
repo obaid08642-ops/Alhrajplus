@@ -166,12 +166,12 @@ export function AdjacentDetailBlocks({ listing }) {
                                 {" "}{fmtMoney(deposit)}</li>
                         )}
                         <li className="flex items-center gap-1">
-                            <Camera className="w-3.5 h-3.5" />
+                            <Camera className="w-4 h-4" />
                             {tr("توثيق بالصور عند التسليم والإرجاع يؤكده الطرفان")}
                         </li>
                         {terms.id_check_at_handover_declared === true && (
                             <li className="flex items-center gap-1">
-                                <ShieldCheck className="w-3.5 h-3.5" />
+                                <ShieldCheck className="w-4 h-4" />
                                 {tr("المالك يتحقق من الهوية شخصيًا عند التسليم")}
                             </li>
                         )}
@@ -646,12 +646,12 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                     {live ? tr("مباشر الآن") : tr("لا جلسة مباشرة")}
                 </span>
                 <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]">
-                    <Users className="w-3.5 h-3.5" />
+                    <Users className="w-4 h-4" />
                     {room.presence_count || 0} {tr("حاضر")}
                 </span>
                 {room.slow_mode_seconds > 0 && (
                     <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]">
-                        <Timer className="w-3.5 h-3.5" />
+                        <Timer className="w-4 h-4" />
                         {tr("الوضع البطيء")}: {room.slow_mode_seconds} {tr("ثانية")}
                     </span>
                 )}
@@ -662,7 +662,7 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
             )}
             {room.pinned_message && (
                 <p className="flex items-start gap-1.5 rounded-xl bg-[var(--surface-elevated)] px-3 py-2 text-sm text-[var(--text)] mb-2">
-                    <Pin className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                    <Pin className="w-4 h-4 mt-0.5 shrink-0" />
                     {room.pinned_message}
                 </p>
             )}

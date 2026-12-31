@@ -242,7 +242,7 @@ export function PossessionAction({ listing }) {
         <>
             <button type="button" onClick={() => setOpen(true)}
                 className="bg-[var(--success)]/10 hover:bg-[var(--success)]/20 text-[var(--success)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
-                <Camera className="w-3 h-3" />
+                <Camera className="w-3.5 h-3.5" />
                 {tr("تحدي الحيازة بالصورة")}
             </button>
             {possessionFresh(safeListing) && (
@@ -359,7 +359,7 @@ export function OfferToInterestedAction({ listing }) {
         <>
             <button type="button" onClick={() => setOpen(true)}
                 className="bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 text-[var(--primary-text)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
-                <Handshake className="w-3 h-3" />
+                <Handshake className="w-3.5 h-3.5" />
                 {tr("عرض خاص للمهتمين")}
             </button>
             {open && (
