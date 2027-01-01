@@ -1041,17 +1041,17 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     body: { fontSize: 14, color: palette.textMuted, marginBottom: 10, lineHeight: 20 },
     notice: {
         backgroundColor: palette.successBg, color: palette.success, padding: 10,
-        borderRadius: theme.radius.md, marginBottom: 10, textAlign: "right",
+        borderRadius: theme.radius.md, marginBottom: 10, textAlign: "auto",
     },
     error: {
         backgroundColor: palette.dangerBg, color: palette.danger, padding: 10,
-        borderRadius: theme.radius.md, marginBottom: 10, textAlign: "right",
+        borderRadius: theme.radius.md, marginBottom: 10, textAlign: "auto",
     },
     input: {
         backgroundColor: palette.surfaceElevated, borderRadius: theme.radius.md,
         borderWidth: 1, borderColor: palette.border, paddingHorizontal: 14,
         minHeight: 52, fontSize: 16, color: palette.text,
-        marginBottom: 10, textAlign: "right",
+        marginBottom: 10, textAlign: "auto",
     },
     btn: {
         backgroundColor: palette.primary, minHeight: 52, justifyContent: "center",
@@ -1062,7 +1062,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         borderWidth: 1, borderColor: palette.border, minHeight: 52, justifyContent: "center",
         borderRadius: theme.radius.md, alignItems: "center", marginBottom: 8,
     },
-    ghostText: { color: palette.primary, fontWeight: "700", fontSize: 14 },
+    ghostText: { color: palette.primaryText, fontWeight: "700", fontSize: 14 },
     dangerBtn: {
         backgroundColor: palette.danger, paddingVertical: 13,
         borderRadius: theme.radius.md, alignItems: "center",

@@ -637,13 +637,13 @@ export default function SearchScreen({
             </View>
 
             {!!searchError && <View accessibilityLiveRegion="polite" testID="search-error" style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.danger, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Text style={{ flex: 1, color: palette.danger, fontSize: 14, textAlign: "right" }}>{searchError}</Text>
+                    <Text style={{ flex: 1, color: palette.danger, fontSize: 14, textAlign: "auto" }}>{searchError}</Text>
                     <TouchableOpacity testID="search-retry-btn" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => runSearch()} style={{ backgroundColor: palette.danger, borderRadius: 999, paddingHorizontal: 16, minHeight: 48, justifyContent: "center" }}>
                         <Text style={{ color: palette.onDanger, fontWeight: "700", fontSize: 14 }}>{t("إعادة المحاولة")}</Text>
                     </TouchableOpacity>
                 </View>}
             {!!didYouMean && results.length > 0 && <TouchableOpacity testID="did-you-mean-btn" accessibilityRole="button" onPress={() => { setQ(didYouMean); runSearch(didYouMean); }} style={{ marginHorizontal: 12, marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: palette.primaryTintBg, borderWidth: 1, borderColor: palette.primaryTint }}>
-                    <Text style={{ color: palette.text, fontSize: 14, textAlign: "right" }}>{t("هل تقصد؟")} <Text style={{ fontWeight: "700", textDecorationLine: "underline" }}>{didYouMean}</Text></Text>
+                    <Text style={{ color: palette.text, fontSize: 14, textAlign: "auto" }}>{t("هل تقصد؟")} <Text style={{ fontWeight: "700", textDecorationLine: "underline" }}>{didYouMean}</Text></Text>
                 </TouchableOpacity>}
 
             {/* Active filter chips */}
@@ -959,12 +959,12 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                             onPress={() => setTrustOpen(v => !v)}
                             style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 52 }}>
                             <Text style={[s.sectionLabel, { marginTop: 0 }]}>{t("فلاتر الثقة")}</Text>
-                            <Text style={{ color: palette.primary, fontWeight: "800", fontSize: 14 }}>
+                            <Text style={{ color: palette.primaryText, fontWeight: "800", fontSize: 14 }}>
                                 {(trustOpen || trustActive) ? t("إخفاء") : t("إظهار")}
                             </Text>
                         </TouchableOpacity>
                         {(trustOpen || trustActive) && <>
-                        <Text testID="trust-filter-meaning" style={{ fontSize: 12, lineHeight: 16, color: palette.textMuted, textAlign: "right" }}>{t("الهاتف الموثّق يعني إثبات ملكية الرقم، والبائع الموثّق يعني ترخيصًا مُراجَعًا لا تحقق هوية، والصفقة المؤكدة أكّدها الطرفان على المنصة — سجل سابق لا ضمان لصفقتك.")}</Text>
+                        <Text testID="trust-filter-meaning" style={{ fontSize: 12, lineHeight: 16, color: palette.textMuted, textAlign: "auto" }}>{t("الهاتف الموثّق يعني إثبات ملكية الرقم، والبائع الموثّق يعني ترخيصًا مُراجَعًا لا تحقق هوية، والصفقة المؤكدة أكّدها الطرفان على المنصة — سجل سابق لا ضمان لصفقتك.")}</Text>
                         <Text style={s.sectionLabel}>{t("نوع البائع")}</Text>
                         <View style={s.tagsRow}>
                             {[{ key: "", label: t("كل البائعين") }, { key: "individual", label: t("فرد") }, { key: "trader", label: t("تاجر") }].map(opt => <TouchableOpacity key={opt.key || "all"} testID={`filter-seller-type-${opt.key || "all"}`} onPress={() => setLocal({ ...local, sellerType: opt.key })} style={[s.tag, (local.sellerType || "") === opt.key && s.tagActive]}>
@@ -1034,7 +1034,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                           <View testID="filter-categories-error" style={{ gap: 8, paddingVertical: 8 }}>
                             <Text accessibilityRole="alert" style={{ fontSize: 16, color: palette.danger }}>{t("تعذر تحميل الفئات")}</Text>
                             <TouchableOpacity testID="filter-categories-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={onRetryCategories} style={[s.tag, { alignSelf: "flex-start" }]}>
-                              <Text style={[s.tagText, { color: palette.primary }]}>{t("إعادة المحاولة")}</Text>
+                              <Text style={[s.tagText, { color: palette.primaryText }]}>{t("إعادة المحاولة")}</Text>
                             </TouchableOpacity>
                           </View>
                         ) : null}
@@ -1167,8 +1167,7 @@ const makeStyles = (palette) => StyleSheet.create({
     color: palette.text,
     fontSize: 16,
     paddingVertical: 0,
-    textAlign: "right",
-    writingDirection: "rtl"
+    textAlign: "auto"
   },
   filterBtn: {
     width: 52,
@@ -1401,7 +1400,7 @@ const makeStyles = (palette) => StyleSheet.create({
     minHeight: 52,
     fontSize: 16,
     color: palette.text,
-    textAlign: "right"
+    textAlign: "auto"
   },
   priceDash: {
     alignSelf: "center",

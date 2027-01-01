@@ -345,7 +345,7 @@ export function NotificationsScreen({
   const markAll = () => onceAsync("notif-mark-all", async () => { try { await api.post("/notifications/read-all"); setItems(xs => rowsOf(xs).map(n => ({ ...n, read: true }))); } catch (e) { setError(t("تعذر تحديث الإشعارات")); } });
   if (loading) return <View style={s.center} testID="notifications-screen"><ActivityIndicator color={palette.primary} /></View>;
   return <View testID="notifications-screen" style={{ flex: 1, backgroundColor: palette.bg }}>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 }}><Text style={s.pageTitle}>{t("الإشعارات")}</Text>{items.some(n => !recOf(n).read) && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تعليم الكل كمقروء")} onPress={markAll} style={{ flexDirection: "row", gap: 5, alignItems: "center", padding: 8 }}><CheckCheck size={20} color={palette.primary} /><Text style={{ color: palette.primary, fontWeight: "700" }}>{t("تعليم الكل كمقروء")}</Text></TouchableOpacity>}</View>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 }}><Text style={s.pageTitle}>{t("الإشعارات")}</Text>{items.some(n => !recOf(n).read) && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تعليم الكل كمقروء")} onPress={markAll} style={{ flexDirection: "row", gap: 5, alignItems: "center", padding: 8 }}><CheckCheck size={20} color={palette.primary} /><Text style={{ color: palette.primaryText, fontWeight: "700" }}>{t("تعليم الكل كمقروء")}</Text></TouchableOpacity>}</View>
             {error ? <View accessibilityLiveRegion="polite" style={{ marginHorizontal: 12, marginBottom: 10, padding: 10, borderRadius: 10, backgroundColor: palette.dangerBg, flexDirection: "row", justifyContent: "space-between", gap: 10 }}><Text style={{ color: palette.danger, flex: 1 }}>{error}</Text><TouchableOpacity onPress={load}><Text style={{ color: palette.danger, fontWeight: "700" }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}
             <FlatList
               data={items}
@@ -586,20 +586,20 @@ export function MfaSecurityScreen({ navigation }) {
       <Text style={s.pageTitle}>{t("التحقق بخطوتين")}</Text>
       <Text style={s.staticBody}>{status?.enabled ? t("الحماية مفعّلة لحسابك.") : t("أضف تطبيق مصادقة لحماية تسجيل الدخول.")}</Text>
       {status?.enabled ? <Text style={s.staticBody} testID="mobile-mfa-recovery-remaining">{t("رموز الاسترداد المتبقية")}: {countOf(status.recovery_codes_remaining)}</Text> : null}
-      {statusError ? <View><Text style={s.errorText}>{statusError}</Text><TouchableOpacity onPress={load} testID="mobile-mfa-retry"><Text style={[s.staticBody, { color: palette.primary, fontWeight: "900" }]}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}
+      {statusError ? <View><Text style={s.errorText}>{statusError}</Text><TouchableOpacity onPress={load} testID="mobile-mfa-retry"><Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={s.errorText}>{textOf(notice, 300)}</Text> : null}
       {shownCodes ? (
         <View style={s.enableBioBox} testID="mobile-mfa-recovery-codes">
           <Text style={s.enableBioText}>{t("احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.")}</Text>
           <Text selectable style={s.staticBody}>{shownCodes.join("\n")}</Text>
-          <TouchableOpacity onPress={shareRecoveryCodes} testID="mobile-mfa-recovery-share" accessibilityRole="button"><Text style={[s.staticBody, { color: palette.primary, fontWeight: "900" }]}>{t("نسخ أو تنزيل رموز الاسترداد")}</Text></TouchableOpacity>
+          <TouchableOpacity onPress={shareRecoveryCodes} testID="mobile-mfa-recovery-share" accessibilityRole="button"><Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("نسخ أو تنزيل رموز الاسترداد")}</Text></TouchableOpacity>
         </View>
       ) : null}
       {setup && !setup.recovery_codes ? (
         <View style={s.enableBioBox}>
           <Text style={s.enableBioText}>{t("أضف المفتاح التالي في تطبيق المصادقة ثم أدخل الرمز:")}</Text>
           <Text selectable style={s.staticBody}>{textOf(setup.secret, 128)}</Text>
-          {textOf(setup.otpauth_url || setup.otpauth_uri, 2048).startsWith("otpauth://") ? <TouchableOpacity onPress={openOtpauth} testID="mobile-mfa-otpauth-open" accessibilityRole="button"><Text style={[s.staticBody, { color: palette.primary, fontWeight: "900" }]}>{t("فتح في تطبيق المصادقة")}</Text></TouchableOpacity> : null}
+          {textOf(setup.otpauth_url || setup.otpauth_uri, 2048).startsWith("otpauth://") ? <TouchableOpacity onPress={openOtpauth} testID="mobile-mfa-otpauth-open" accessibilityRole="button"><Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("فتح في تطبيق المصادقة")}</Text></TouchableOpacity> : null}
           <TextInput placeholderTextColor={palette.textMuted} placeholder={t("رمز من 6 أرقام")} value={code} onChangeText={(v) => setCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} style={s.input} testID="mobile-mfa-enroll-code" />
           <TouchableOpacity onPress={verify} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll-verify"><Text style={s.btnText}>{t("تأكيد وتفعيل")}</Text></TouchableOpacity>
         </View>
@@ -741,7 +741,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     fontSize: 16,
     fontWeight: "900",
     color: palette.text,
-    textAlign: "right",
+    textAlign: "auto",
     marginBottom: 12
   },
   sheetRow: {
@@ -756,7 +756,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
   sheetRowText: {
     fontSize: 16,
     color: palette.text,
-    textAlign: "right",
+    textAlign: "auto",
     fontWeight: "700"
   },
   center: {
@@ -775,7 +775,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     fontWeight: "900",
     color: palette.text,
     padding: 16,
-    textAlign: "right"
+    textAlign: "auto"
   },
   catCard: {
     flex: 1,
@@ -835,21 +835,21 @@ const makeStyles_s = (palette) => StyleSheet.create({
   notifTitle: {
     fontWeight: "900",
     color: palette.text,
-    textAlign: "right",
+    textAlign: "auto",
     fontSize: 14
   },
   notifBody: {
     color: palette.textMuted,
     fontSize: 12,
     marginTop: 2,
-    textAlign: "right",
+    textAlign: "auto",
     lineHeight: 17
   },
   notifTime: {
     color: palette.textSubtle,
     fontSize: 12,
     fontWeight: "700",
-    textAlign: "right",
+    textAlign: "auto",
     marginTop: 4
   },
   notifDot: {
@@ -880,13 +880,13 @@ const makeStyles_s = (palette) => StyleSheet.create({
   menuLabel: {
     color: palette.text,
     fontWeight: "700",
-    textAlign: "right"
+    textAlign: "auto"
   },
   staticBody: {
     color: palette.text,
     fontSize: 14,
     lineHeight: 22,
-    textAlign: "right"
+    textAlign: "auto"
   },
   switchRow: {
     flexDirection: "row",
@@ -900,7 +900,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     color: palette.text,
     fontWeight: "700",
     fontSize: 14,
-    textAlign: "right"
+    textAlign: "auto"
   },
   // MFA security screen (previously referenced but never defined)
   enableBioBox: {
@@ -923,7 +923,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     paddingVertical: 13, alignItems: "center"
   },
   btnDisabled: { opacity: 0.55 },
-  btnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
+  btnText: { color: palette.onPrimary, fontWeight: "700", fontSize: 14 },
   errorText: { color: palette.danger, fontSize: 14, fontWeight: "700", marginTop: 10, lineHeight: 19 }
 });
 
@@ -984,14 +984,14 @@ export function SavedSearchesScreen({
       fontSize: 18,
       fontWeight: "900",
       color: palette.text,
-      textAlign: "right"
+      textAlign: "auto"
     }}>{t("الأبحاث المحفوظة")}</Text>
             <FlatList data={items} keyExtractor={it => idOf(recOf(it).id)} renderItem={({
       item
     }) => <View style={s.menuItem}>
                         <Pressable onPress={async () => { try { if (!idOf(item.id)) return; const res = await api.get(`/search/saved/${encId(item.id)}/run`); const data = recOf(recOf(res).data); goNav(navigation, "SavedSearchResults", { title: textOf(item.q, 200), items: rowsOf(data.items), total: countOf(data.total) }); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); } }} style={({ pressed }) => [{ flex: 1 }, pressed && { opacity: stateTokens.pressedOpacity }]}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Search size={20} color={safeColors.primary} /><Text style={s.menuLabel}>{textOf(item.q, 200) || t("بحث بالفلاتر")}</Text></View>
-                            <Text style={{ fontSize: 12, color: safeColors.textMuted, textAlign: "right" }}>{(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("التنبيهات متوقفة") : t("تنبيهات مفعلة")}</Text>
+                            <Text style={{ fontSize: 12, color: safeColors.textMuted, textAlign: "auto" }}>{(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("التنبيهات متوقفة") : t("تنبيهات مفعلة")}</Text>
                             {[item.category, item.subcategory, item.city,
                               item.min_price != null || item.max_price != null
                                 ? `${item.min_price != null ? countOf(item.min_price) : 0}–${item.max_price != null ? countOf(item.max_price) : "∞"}` : "",
@@ -999,7 +999,7 @@ export function SavedSearchesScreen({
                             ].filter(Boolean).join(" · ") ? <Text style={{
           color: safeColors.textMuted,
           fontSize: 12,
-          textAlign: "right"
+          textAlign: "auto"
         }}>{[item.category, item.subcategory, item.city,
                               item.min_price != null || item.max_price != null
                                 ? `${item.min_price != null ? countOf(item.min_price) : 0}–${item.max_price != null ? countOf(item.max_price) : "∞"}` : "",
@@ -1024,7 +1024,7 @@ export function SavedSearchResultsScreen({ route }) {
   const t = tOf(recOf(useI18n()).t);
   const palette = paletteOf(recOf(useThemeMode()).palette);
   const routeParams = recOf(recOf(route).params); const items = rowsOf(routeParams.items);
-  return <View style={{ flex: 1, backgroundColor: palette.bg }}><Text style={{ padding: 16, fontSize: 18, fontWeight: "900", color: palette.text, textAlign: "right" }}>{textOf(routeParams.title, 200) || t("نتائج البحث")}</Text><Text style={{ paddingHorizontal: 16, paddingBottom: 8, color: palette.textMuted, textAlign: "right", fontSize: 12 }}>{countOf(routeParams.total) || items.length} {t("نتيجة")}</Text><FlatList data={items} keyExtractor={item => idOf(recOf(item).id)} renderItem={({ item }) => <ListingCard listing={item} />} numColumns={2} contentContainerStyle={{ padding: 8, paddingBottom: 100 }} ListEmptyComponent={<View style={{ padding: 48, alignItems: "center" }}><Text style={{ color: palette.textMuted }}>{t("لا توجد نتائج مطابقة")}</Text></View>} {...FLAT_PERF} /></View>;
+  return <View style={{ flex: 1, backgroundColor: palette.bg }}><Text style={{ padding: 16, fontSize: 18, fontWeight: "900", color: palette.text, textAlign: "auto" }}>{textOf(routeParams.title, 200) || t("نتائج البحث")}</Text><Text style={{ paddingHorizontal: 16, paddingBottom: 8, color: palette.textMuted, textAlign: "auto", fontSize: 12 }}>{countOf(routeParams.total) || items.length} {t("نتيجة")}</Text><FlatList data={items} keyExtractor={item => idOf(recOf(item).id)} renderItem={({ item }) => <ListingCard listing={item} />} numColumns={2} contentContainerStyle={{ padding: 8, paddingBottom: 100 }} ListEmptyComponent={<View style={{ padding: 48, alignItems: "center" }}><Text style={{ color: palette.textMuted }}>{t("لا توجد نتائج مطابقة")}</Text></View>} {...FLAT_PERF} /></View>;
 }
 
 export function FollowingScreen({
@@ -1102,14 +1102,14 @@ export function FollowingScreen({
       fontSize: 18,
       fontWeight: "900",
       color: palette.text,
-      textAlign: "right"
+      textAlign: "auto"
     }}>{t("متابعاتي")}</Text>
             <Text style={{
       paddingHorizontal: 16,
       fontSize: 14,
       fontWeight: "800",
       color: palette.textMuted,
-      textAlign: "right"
+      textAlign: "auto"
     }}>{t("التصنيفات")}</Text>
             <View testID="category-follow-picker" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 16, paddingVertical: 8 }}>
               {allCats.map(c => {
@@ -1122,7 +1122,7 @@ export function FollowingScreen({
             {data.categories.length === 0 ? <Text style={{
       padding: 16,
       color: palette.textMuted,
-      textAlign: "right"
+      textAlign: "auto"
     }}>{t("لا يوجد")}</Text> : data.categories.map(c => <View key={c.category} style={s.menuItem}>
                         <TouchableOpacity onPress={() => goNav(navigation, "CategoryListings", {
         categoryKey: c.category,
@@ -1150,12 +1150,12 @@ export function FollowingScreen({
       fontSize: 14,
       fontWeight: "800",
       color: palette.textMuted,
-      textAlign: "right"
+      textAlign: "auto"
     }}>{t("البائعون")}</Text>
             {data.sellers.length === 0 ? <Text style={{
       padding: 16,
       color: palette.textMuted,
-      textAlign: "right"
+      textAlign: "auto"
     }}>{t("لا يوجد")}</Text> : data.sellers.map(s2 => {
       const info = sellerMap[s2.seller_id];
       const displayName = textOf(recOf(info).name, 120) || t("بائع");
@@ -1171,7 +1171,7 @@ export function FollowingScreen({
       fontSize: 14,
       fontWeight: "800",
       color: palette.textMuted,
-      textAlign: "right"
+      textAlign: "auto"
     }}>{t("المدن والمناطق")}</Text>
             <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
                 <LocationPicker country={followCountry} value={locSel} onChange={setLocSel} />
@@ -1192,7 +1192,7 @@ export function FollowingScreen({
             {(data.locations || []).length === 0 ? <Text style={{
       padding: 16,
       color: palette.textMuted,
-      textAlign: "right"
+      textAlign: "auto"
     }}>{t("لا يوجد")}</Text> : data.locations.map(loc => <View key={loc.location_id} style={s.menuItem}>
                         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
                             <Text style={s.menuLabel}>{textOf(loc.name_ar || loc.name || loc.location_name, 120) || loc.location_id}</Text>
@@ -1336,7 +1336,7 @@ export function NotifSettingsScreen({ navigation }) {
     alignItems: "center",
     backgroundColor: palette.bg
   }} testID="notif-settings-error"><TouchableOpacity onPress={load} testID="notif-settings-retry"><Text style={{
-      color: palette.primary,
+      color: palette.primaryText,
       fontWeight: "900",
       padding: 16
     }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
@@ -1349,7 +1349,7 @@ export function NotifSettingsScreen({ navigation }) {
       fontSize: 18,
       fontWeight: "900",
       color: palette.text,
-      textAlign: "right"
+      textAlign: "auto"
     }}>{t("إعدادات الإشعارات")}</Text>
             <View style={{
       marginHorizontal: 16,
@@ -1372,6 +1372,6 @@ export function NotifSettingsScreen({ navigation }) {
             {pushHardDenied && <Pressable testID="notif-open-device-settings" accessibilityRole="button" accessibilityLabel={t("الإعدادات")} onPress={() => { Linking.openSettings().catch(() => {}); }} style={({ pressed }) => [{ marginHorizontal: 16, marginTop: 12, padding: 14, borderRadius: 12, backgroundColor: palette.primary, alignItems: "center" }, pressed && { opacity: stateTokens.pressedOpacity }]}>
                 <Text style={{ color: palette.onPrimary, fontWeight: "700" }}>{t("الإشعارات مرفوضة من إعدادات الجهاز")} — {t("الإعدادات")}</Text>
             </Pressable>}
-            <Text style={{ padding: 16, fontSize: 12, color: palette.textMuted || palette.text, textAlign: "right" }}>{t("تتأجل إشعارات الجهاز في هذه الساعات وتصل بعدها. المكالمات الواردة لا تتأجل.")}</Text>
+            <Text style={{ padding: 16, fontSize: 12, color: palette.textMuted || palette.text, textAlign: "auto" }}>{t("تتأجل إشعارات الجهاز في هذه الساعات وتصل بعدها. المكالمات الواردة لا تتأجل.")}</Text>
         </ScrollView>;
 }

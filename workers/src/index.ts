@@ -968,6 +968,18 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const gated = economyGate(pathname);
   if (gated) return gated;
 
+  // Abuse-prone surfaces: per-isolate burst caps (see rate-limit.ts
+  // for the honest scope). Durable caps in D1 remain the real quota.
+  // Applied here, before EVERY dispatcher: the table used to run
+  // after the early OTP/Telegram/session dispatches below, so any
+  // cap naming those credential surfaces could never bind.
+  const abuseCap = abuseRateLimitFor(method, pathname, env);
+  if (abuseCap) {
+    const limited = safeRateLimit(
+      request, abuseCap.scope, abuseCap.limit, abuseCap.windowMs);
+    if (limited) return limited;
+  }
+
   // Backend root parity (GET/HEAD / and GET /api/): honest service
   // identity only, no-store so a pinned contract version never misleads.
   if (pathname === '/' || pathname === '/api/') {
@@ -1204,15 +1216,6 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
       expires_at: auth.claims.exp !== null
         ? new Date(auth.claims.exp * 1000).toISOString() : null,
     });
-  }
-
-  // Abuse-prone surfaces: per-isolate burst caps (see rate-limit.ts for
-  // the honest scope). Durable caps in D1 remain the real quota.
-  const abuseCap = abuseRateLimitFor(method, pathname, env);
-  if (abuseCap) {
-    const limited = safeRateLimit(
-      request, abuseCap.scope, abuseCap.limit, abuseCap.windowMs);
-    if (limited) return limited;
   }
 
   const phase1 = await dispatch(() => handlePhase1Request(request, env));
