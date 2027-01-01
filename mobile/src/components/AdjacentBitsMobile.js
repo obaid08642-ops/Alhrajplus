@@ -26,6 +26,7 @@ import {
     labelOf, modeOf, rentalDays,
 } from "../adjacent";
 import { useThemeMode } from "../ThemeContext";
+import { toLatinDigits } from "../latinDigits";
 
 
 // Malformed props/contexts/rows (throwing getters, null, huge or
@@ -39,7 +40,7 @@ const strOf = (v, max = 500) => (typeof v === "string" ? v.slice(0, max)
 const idOf = (v) => strOf(v, 128) || "0";
 const numOf = (v) => {
     const n = typeof v === "number" ? v
-        : (typeof v === "string" && v.trim() ? Number(v) : NaN);
+        : (typeof v === "string" && v.trim() ? Number(toLatinDigits(v)) : NaN);
     return Number.isFinite(n) ? n : null;
 };
 const clampOf = (v, lo, hi, fallback = null) => {

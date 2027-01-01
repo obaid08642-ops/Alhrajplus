@@ -4,6 +4,7 @@ import { Icon } from "../components/ui";
 import { tr } from "@/contexts/I18nContext";
 import { compareIds, onCompareChange, setCompareIds, syncCompareFromAccount } from "@/lib/compareStore";
 import { useAuth } from "@/contexts/AuthContext";
+import { barePathOf } from "@/lib/barePath";
 
 // S15 compare tray: appears once 1+ listings are picked, links to
 // the table at 2-4, clears in one tap. Hidden on /compare itself.
@@ -19,11 +20,12 @@ export default function CompareBar() {
     }, [userId]);
     // Hide where a sticky CTA/composer owns the bottom edge (listing,
     // chat thread, posting, reels) — the tray covered those actions.
-    if (!ids.length || location.pathname.startsWith("/compare")
-        || /^\/(?:[a-z]{2}\/)?listing\//.test(location.pathname)
-        || location.pathname.startsWith("/chat")
-        || location.pathname.startsWith("/post")
-        || location.pathname.startsWith("/reels")) return null;
+    const bare = barePathOf(location.pathname);
+    if (!ids.length || bare.startsWith("/compare")
+        || bare.startsWith("/listing/")
+        || bare.startsWith("/chat")
+        || bare.startsWith("/post")
+        || bare.startsWith("/reels")) return null;
     const ready = ids.length >= 2;
     return (
         <div data-testid="compare-bar"

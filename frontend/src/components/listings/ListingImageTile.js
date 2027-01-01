@@ -50,7 +50,7 @@ export default function ListingImageTile({
             </button>
             {isMain && (
                 <span data-testid="img-main-label"
-                    className="absolute top-2 start-1/2 -translate-x-1/2 bg-[var(--lime)] text-[var(--on-lime)] text-[12px] font-arabic font-bold px-2.5 py-1 rounded-full">
+                    className="absolute top-2 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 bg-[var(--lime)] text-[var(--on-lime)] text-[12px] font-arabic font-bold px-2.5 py-1 rounded-full">
                     {tr("الرئيسية")}
                 </span>
             )}

@@ -59,6 +59,11 @@ const SCHEME_HOSTS = [
   "store", "free", "entities", "entity", "buying-agent", "ban-appeal",
   // QR deal-receipt links: shaary://deal-receipt/{id}?code=...
   "deal-receipt",
+  // Web redirect twins + emailed deletion links on the custom
+  // scheme (https stays unclaimed on both platforms until the
+  // AASA path list in workers claims them too, so the emailed
+  // https link keeps opening the working web page meanwhile).
+  "referral", "wallet", "cancel-deletion", "delete-account",
   // Country-prefixed custom-scheme links: shaary://{cc}/listing/...
   ...COUNTRIES,
 ];

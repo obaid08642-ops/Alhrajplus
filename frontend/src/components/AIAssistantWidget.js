@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Sparkles, Send, X, Loader2, Bot } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
+import { barePathOf } from "@/lib/barePath";
 import { useI18n, tr } from "@/contexts/I18nContext";
 
 const SESSION_KEY = "hp_ai_session_id";
@@ -132,7 +133,8 @@ export default function AIAssistantWidget() {
     })();
     const isProfilePage = (() => {
         const p = typeof location?.pathname === "string" ? location.pathname : "";
-        return p.startsWith("/profile") || p.startsWith("/settings") || p.startsWith("/account");
+        const bare = barePathOf(p);
+        return bare.startsWith("/profile") || bare.startsWith("/settings");
     })();
 
     // ----- Smooth dragging via refs + transform (no React state during drag) -----
@@ -371,7 +373,7 @@ export default function AIAssistantWidget() {
                             {messages.length > 0 && (
                                 <button type="button" data-testid="ai-reset-btn" onClick={reset} className="text-[14px] font-arabic-body text-[var(--text-muted)] hover:text-[var(--text)] min-h-[48px] px-3 py-1 rounded-md">{tr("جلسة جديدة")}</button>
                             )}
-                            <button type="button" data-testid="ai-close-btn" onClick={() => setOpen(false)} aria-label="Close assistant panel" className="w-12 h-12 shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
+                            <button type="button" data-testid="ai-close-btn" onClick={() => setOpen(false)} aria-label={tr("إغلاق")} className="w-12 h-12 shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
                         </div>
 
                         <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-3 min-h-[280px]">
@@ -405,7 +407,7 @@ export default function AIAssistantWidget() {
 
                         <form onSubmit={send} className="p-3 border-t border-[var(--border)] flex items-center gap-2">
                             <input aria-label={tr("اكتب رسالتك...")} data-testid="ai-input" value={input} maxLength={MAX_INPUT_CHARS} onChange={(e) => setInput(clipText(e.target.value, MAX_INPUT_CHARS))} placeholder={tr("اكتب رسالتك...")} className="flex-1 min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-4 py-2.5 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" disabled={busy} />
-                            <button data-testid="ai-send" type="submit" aria-label="Send message" aria-busy={busy} disabled={busy || !input.trim()} className="w-12 h-12 shrink-0 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] flex items-center justify-center disabled:opacity-50">
+                            <button data-testid="ai-send" type="submit" aria-label={tr("إرسال")} aria-busy={busy} disabled={busy || !input.trim()} className="w-12 h-12 shrink-0 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] flex items-center justify-center disabled:opacity-50">
                                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                             </button>
                         </form>

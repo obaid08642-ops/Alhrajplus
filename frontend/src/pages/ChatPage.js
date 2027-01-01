@@ -318,7 +318,7 @@ const Bubble = (props) => {
         >
             {/* Reactions picker strip — long-press / right-click to open */}
             {showReactStrip && (
-                <div className="absolute -top-10 start-1/2 -translate-x-1/2 z-10 flex gap-1 bg-[var(--surface)] rounded-full shadow-lg px-2 py-1 border border-[var(--border)]" data-testid={`react-strip-${m.id}`}>
+                <div className="absolute -top-10 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-10 flex gap-1 bg-[var(--surface)] rounded-full shadow-lg px-2 py-1 border border-[var(--border)]" data-testid={`react-strip-${m.id}`}>
                             {!m.deleted && (
                                 <button type="button"
                                     onClick={(e) => { e.stopPropagation(); onDeleteForMe?.(m); setShowReactStrip(false); }}

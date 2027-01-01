@@ -25,10 +25,10 @@ import { toast } from "sonner";
 export const APPLICATION_STATUS = {
     submitted: { label: "تم الإرسال", cls: "bg-[var(--primary-tint-bg)] text-[var(--primary-text)] bg-[var(--primary)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
     viewed: { label: "تم الاطّلاع", cls: "bg-[var(--primary-tint-bg)] text-[var(--primary-text)] bg-[var(--primary)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
-    shortlisted: { label: "القائمة المختصرة", cls: "bg-[var(--warning-bg)] text-[var(--warning)] bg-[var(--warning)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
-    rejected: { label: "غير مختار", cls: "bg-[var(--danger-bg)] text-[var(--danger)] bg-[var(--danger)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
+    shortlisted: { label: "القائمة المختصرة", cls: "bg-[var(--warning)]/15 text-[var(--warning)]" }, // i18n-data: source key rendered via tr()/t() or test fixture
+    rejected: { label: "غير مختار", cls: "bg-[var(--danger)]/15 text-[var(--danger)]" }, // i18n-data: source key rendered via tr()/t() or test fixture
     withdrawn: { label: "مسحوب", cls: "bg-[var(--surface-elevated)] text-[var(--text-muted)]" }, // i18n-data: source key rendered via tr()/t() or test fixture
-    hired: { label: "تم القبول", cls: "bg-[var(--success-bg)] text-[var(--success)] bg-[var(--success)]/30" }, // i18n-data: source key rendered via tr()/t() or test fixture
+    hired: { label: "تم القبول", cls: "bg-[var(--success)]/15 text-[var(--success)]" }, // i18n-data: source key rendered via tr()/t() or test fixture
 };
 
 // Malformed-payload guards: listing/category/API rows may be null,
@@ -246,7 +246,7 @@ export function JobDetailSections({ listing, category, onApply }) {
                     </span>
                     {sector && <span className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-1 text-xs font-arabic font-bold text-[var(--text)]">{sector}</span>}
                     {deadline && (
-                        <span data-testid="job-deadline" className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-arabic font-bold ${deadline.closed ? "bg-[var(--danger-bg)] text-[var(--danger)] bg-[var(--danger)]/30" : "bg-[var(--warning-bg)] text-[var(--warning)] bg-[var(--warning)]/30"}`}>
+                        <span data-testid="job-deadline" className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-arabic font-bold ${deadline.closed ? "bg-[var(--danger)]/15 text-[var(--danger)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
                             <CalendarClock className="w-4 h-4" /> {deadline.text}
                             {cf.application_deadline ? ` · ${new Date(cf.application_deadline).toLocaleDateString(lang === "ar" ? "ar" : "en")}` : ""}
                         </span>

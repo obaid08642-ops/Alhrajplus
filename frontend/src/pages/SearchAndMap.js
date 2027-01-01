@@ -1159,7 +1159,7 @@ export function MapPage() {
                                 )}
                                 <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 py-0.5">
                                     {it.is_demo ? (
-                                        <span className="w-fit rounded-full bg-[var(--warning)] px-2 py-0.5 text-[10px] font-black font-arabic text-[var(--on-warning)]">{tr("عيّنة للعرض — ليست للبيع")}</span>
+                                        <span className="w-fit rounded-full bg-[var(--warning)] px-2 py-0.5 text-[11px] font-black font-arabic text-[var(--on-warning)]">{tr("عيّنة للعرض — ليست للبيع")}</span>
                                     ) : null}
                                     <span className="truncate text-[14px] font-bold font-arabic text-[var(--text)]">{it.title}</span>
                                     <span className="text-[15px] font-black text-[var(--primary-text)]">

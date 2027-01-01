@@ -146,12 +146,12 @@ const makeStyles = (palette) => StyleSheet.create({
   body: { color: palette.textMuted, fontSize: 14, lineHeight: 19 },
   actions: { flexDirection: "row", gap: 8, marginTop: 8 },
   enableBtn: {
-    paddingHorizontal: 16, paddingVertical: 9, borderRadius: 10,
+    paddingHorizontal: 16, paddingVertical: 9, borderRadius: 10, minHeight: 44, justifyContent: "center",
     backgroundColor: palette.primary,
   },
   enableText: { color: palette.onPrimary, fontSize: 14, fontWeight: "700" },
   laterBtn: {
-    paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10,
+    paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, minHeight: 44, justifyContent: "center",
     borderWidth: 1, borderColor: palette.border,
   },
   laterText: { color: palette.text, fontSize: 14, fontWeight: "700" },

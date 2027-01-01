@@ -123,17 +123,17 @@ export default function CoinsPage() {
 
       <section className="bg-[var(--primary)]     rounded-3xl p-6 border border-[var(--warning)]/50 mb-5" data-testid="coins-balance-card">
         <div className="flex items-center gap-2 mb-2">
-          <CoinsIcon className="w-5 h-5 text-[var(--warning)]" />
+          <CoinsIcon className="w-5 h-5 text-[var(--primary-fg)]" aria-hidden="true" />
           <span className="font-arabic-body text-sm text-[var(--text)]">{tr("رصيد العملات المكتسبة")}</span>
         </div>
-        <div className="font-latin font-black text-4xl sm:text-5xl mb-1 tabular-nums text-[var(--warning)]" data-testid="coins-balance">
+        <div className="font-latin font-black text-4xl sm:text-5xl mb-1 tabular-nums text-[var(--primary-fg)]" data-testid="coins-balance">
           {loading ? "—" : coins?.balance != null ? (
             <AnimatedNumber value={coins.balance} eager animateFrom={0}
               locales={animatedNumberLocales(lang)} />
           ) : "—"}
         </div>
         {coins?.expiringSoonAmount > 0 && coins.expiringSoonAt && (
-          <p className="text-xs leading-5 font-arabic-body text-[var(--warning)]" data-testid="coins-expiring-soon">
+          <p className="text-xs leading-5 font-arabic-body text-[var(--primary-fg)]" data-testid="coins-expiring-soon">
             {fill(tr("ينتهي التمييز في {date}"), { date: dateTime(coins.expiringSoonAt) })}
           </p>
         )}

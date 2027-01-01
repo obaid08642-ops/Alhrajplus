@@ -149,7 +149,7 @@ export function ConfirmedAvailableBadgeMobile(props) { const { palette } = useTh
         <View testID="confirmed-available-badge"
             style={[s.chip, { backgroundColor: palette.successBg, alignSelf: "flex-start", marginTop: compact ? 3 : 6 }]}>
             <CheckCircle2 size={compact ? 10 : 12} color={palette.success} />
-            <Text style={[s.chipText, { color: palette.success, fontSize: compact ? 9 : 11 }]}>
+            <Text style={[s.chipText, { color: palette.success, fontSize: compact ? 11 : 12 }]}>
                 {t("أكّد البائع التوفر")}{compact ? "" : ` · ${fmt(stamp)}`}
             </Text>
         </View>

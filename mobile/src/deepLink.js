@@ -47,6 +47,13 @@ export const DEEP_LINK_SECTIONS = [
   "my-applications", "car-report", "market-report", "settings",
   "price-alerts", "saved-searches", "following", "phone-verification", "coins",
   "calls", "ai", "page", "deal-receipt",
+  // App.js linking screens that were missing here, so a
+  // country-prefixed form (shaary://eg/free, /eg/entities) failed
+  // stripCountryPrefix and opened nothing; plus the web redirect
+  // twins /referral + /wallet -> Coins and the emailed account
+  // deletion links (token consumed only on explicit press in-app).
+  "free", "entities", "entity", "buying-agent", "ban-appeal",
+  "referral", "wallet", "cancel-deletion", "delete-account",
 ];
 
 const REF_RE = /^[^\s/?#<>"'`:\\]{1,128}$/;
@@ -175,6 +182,23 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
       params: { tab: "dealtools", dealReceiptId: a, country,
         ...(refOk(code) ? { dealReceiptCode: code } : {}) } };
   }
+  if ((kind === "referral" || kind === "wallet") && segments.length === 1) {
+    // Web twins redirect both to /coins (earned-only coins; the
+    // wallet name is a legacy redirect, never a payment surface).
+    return { ok: true, screen: "Coins", params: { country }, country };
+  }
+  if ((kind === "cancel-deletion" || kind === "delete-account")
+      && segments.length === 1) {
+    const tokens = url.searchParams.getAll("token");
+    const token = tokens.length === 1 ? tokens[0].trim() : "";
+    if (token.length < 16 || token.length > 256
+        || /[\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(token)) {
+      return { ok: false, reason: "token_invalid" };
+    }
+    return { ok: true, screen: "AccountSettings", country,
+      params: { deletionMode: kind === "cancel-deletion" ? "cancel" : "confirm-delete",
+        deletionToken: token, country } };
+  }
   if (kind === "listing" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "ListingDetail", params: { id: a, country }, country };
   }
@@ -255,7 +279,8 @@ export const PUBLIC_LINK_SECTIONS = [
   "store", "company", "deals", "login", "register", "search", "map",
   "auctions", "reels", "categories", "guides", "compare", "trust",
   "trust-transparency", "terms", "privacy", "about", "contact",
-  "safety", "adjacent", "page",
+  "safety", "adjacent", "page", "refunds", "free", "entities",
+  "entity", "buying-agent",
 ];
 export function isPublicLinkSection(section) {
   return typeof section === "string"
