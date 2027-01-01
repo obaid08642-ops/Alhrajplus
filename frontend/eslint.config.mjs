@@ -12,6 +12,7 @@
 // revealed by a user action use useFocusOnMount instead.
 import reactHooks from "eslint-plugin-react-hooks";
 import jsxA11y from "eslint-plugin-jsx-a11y";
+import globals from "globals";
 
 export default [
     {
@@ -20,9 +21,17 @@ export default [
             ecmaVersion: 2022,
             sourceType: "module",
             parserOptions: { ecmaFeatures: { jsx: true } },
+            globals: {
+                ...globals.browser, ...globals.node,
+                ...globals.jest, ...globals.serviceworker,
+            },
         },
         plugins: { "react-hooks": reactHooks, "jsx-a11y": jsxA11y },
         rules: {
+            // no-undef was missing: MapPage and the licence panel
+            // shipped referencing state declared in sibling
+            // components and crashed at render (post-738 audit).
+            "no-undef": "error",
             "react-hooks/rules-of-hooks": "error",
             "react-hooks/exhaustive-deps": "warn",
             ...jsxA11y.configs.recommended.rules,

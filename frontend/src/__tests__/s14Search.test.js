@@ -62,8 +62,9 @@ describe("S14 web search page", () => {
     expect(webSearch).toContain("{ replace: true }");
   });
   test("browse prices are minor units", () => {
-    expect(webSearch).toContain("Math.round(Number(safeMinPrice) * 100)");
-    expect(webSearch).toContain("Math.round(Number(safeMaxPrice) * 100)");
+    // Country-aware exponent: KWD/BHD/OMR minor is x1000, not x100.
+    expect(webSearch).toContain("rawMajorToMinor(loMajor, safeCountry(country))");
+    expect(webSearch).toContain("rawMajorToMinor(hiMajor, safeCountry(country))");
   });
   test("price alert never claims success when not stored", () => {
     expect(priceAlert).toContain("data.stored !== true");

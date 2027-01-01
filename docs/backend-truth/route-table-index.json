@@ -2,7 +2,7 @@
  "generated_by": "tools/route_table_index.py (S24/U-101)",
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
-  "routes": 630,
+  "routes": 631,
   "tables": 180,
   "orphans": 0
  },
@@ -6340,6 +6340,18 @@
    "owner": "realtime",
    "sources": [
     "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/ws/ticket",
+   "methods": [
+    "POST"
+   ],
+   "item": "U-024",
+   "owner": "realtime",
+   "sources": [
+    "chat-routes.ts",
+    "rate-limit.ts"
    ]
   },
   {

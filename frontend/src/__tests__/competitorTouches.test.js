@@ -72,8 +72,8 @@ describe("static search placeholder (owner flicker report 2027-01-01)", () => {
     });
 
     test("header search hides on pages that own a search field", () => {
-        expect(top).toContain('location.pathname === "/search"');
-        expect(top).toContain('location.pathname === "/map"');
+        expect(top).toContain('barePath === "/search"');
+        expect(top).toContain('barePath === "/map"');
         expect(top).toContain("{!ownSearchPage && (");
     });
 });
