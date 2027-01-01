@@ -3398,4 +3398,9 @@ module.exports = {
     "السعر والموقع": "Price & location",
     "العنوان والوصف": "Title & description",
     "التواصل والنشر": "Contact & publish",
+  "إلغاء طلب حذف الحساب": "Cancel account deletion request",
+  "تأكيد حذف الحساب": "Confirm account deletion",
+  "اضغط الزر لإلغاء طلب الحذف واستعادة حسابك.": "Press the button to cancel the deletion request and restore your account.",
+  "اضغط الزر لتأكيد حذف حسابك. يمكنك الإلغاء خلال 48 ساعة.": "Press the button to confirm deleting your account. You can cancel within 48 hours.",
+  "تم استلام طلب حذف الحساب. يمكنك إلغاؤه خلال 48 ساعة.": "Your account deletion request was received. You can cancel it within 48 hours.",
 };
