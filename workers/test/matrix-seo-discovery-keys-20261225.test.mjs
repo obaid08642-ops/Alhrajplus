@@ -125,7 +125,7 @@ test('indexnow key/resubmit + admin/seo parity keys', async () => {
     .run('EG', JSON.stringify({ site_title: 'Custom', evil: 'x' }), 'admin-EG', Date.now());
   const seo = await (await call(env, '/api/admin/seo', { headers: head })).json();
   assert.equal(seo.site_title, 'Custom');
-  assert.equal(seo.og_image, '/og-image.png');
+  assert.match(seo.og_image, /^\/og-image\.png\?v=[0-9a-f]{12}$/); // stamped (post-753)
   db.prepare('DELETE FROM seo_settings WHERE country_code = ?').run('EG');
   const seoDefault = await (await call(env, '/api/admin/seo', { headers: head })).json();
   assert.ok(seoDefault.site_title.startsWith('شاري'));

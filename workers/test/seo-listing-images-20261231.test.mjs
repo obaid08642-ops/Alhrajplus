@@ -77,7 +77,7 @@ test('listing HTML carries real photos, og product price, image sitemap', async 
 test('no configured media base: generic share image, no fabricated photo', async () => {
   const { env } = makeEnv();
   const body = await (await call(env, '/eg/listing/car-eg')).text();
-  assert.match(body, /og:image" content="https:\/\/example\.test\/og-image\.png"/);
+  assert.match(body, /og:image" content="https:\/\/example\.test\/og-image\.png\?v=[0-9a-f]{12}"/); // stamped (post-753)
   assert.doesNotMatch(body, /<img /);
   const sm = await (await call(env, '/eg/sitemaps/listings/1.xml')).text();
   assert.doesNotMatch(sm, /image:image/);
