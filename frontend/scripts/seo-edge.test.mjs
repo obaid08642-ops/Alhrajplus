@@ -14,7 +14,7 @@ const shellPath = existsSync(join(here, "..", "build", "index.html"))
 const shell = readFileSync(shellPath, "utf8");
 assert.ok(shell.includes('id="root"'), "shell fixture has #root");
 
-const { onRequest, proxyPath, seoMetaFor } = await import(
+const { onRequest, proxyPath, seoMetaFor, shellCsp } = await import(
   "../functions/_middleware.js"
 );
 
@@ -106,6 +106,27 @@ test("static indexable pages get own head", async () => {
   assert.equal(title(terms.body), "الشروط والأحكام | شاري");
 });
 
+test("country legal pages: 200 indexable, self canonical, hreflang", async () => {
+  for (const p of ["/eg/privacy", "/sa/terms", "/kw/refunds",
+                   "/qa/safety", "/bh/about", "/om/contact",
+                   "/ae/privacy"]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(canonical(body), `https://www.shaary.net${p}`, p);
+    assert.match(meta(body, "robots"), /^index/, p);
+    assert.equal((body.match(/hreflang=/g) || []).length, 8, p);
+  }
+  const eg = await get("/eg/privacy");
+  assert.equal(title(eg.body), "سياسة الخصوصية | شاري");
+  assert.equal(meta(eg.body, "og:locale"), "ar_EG");
+  // Country delete/cancel links: real page, noindex, unprefixed canon.
+  for (const p of ["/eg/delete-account", "/sa/cancel-deletion"]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(meta(body, "robots"), "noindex, follow", p);
+  }
+});
+
 test("auth/private/search routes are noindex first byte, self canonical", async () => {
   for (const p of ["/login", "/register", "/post", "/search", "/admin",
                    "/auth/callback", "/auth/google/callback", "/profile",
@@ -121,6 +142,15 @@ test("auth/private/search routes are noindex first byte, self canonical", async 
   const egLogin = await get("/eg/login");
   assert.equal(meta(egLogin.body, "robots"), "noindex, follow");
   assert.equal(canonical(egLogin.body), "https://www.shaary.net/login");
+  // Discover audit 2027-01-01: country-prefixed search/map/favorites
+  // were true-404 while /{cc}/compare worked.
+  for (const [p, bare] of [["/sa/search", "/search"], ["/eg/map", "/map"],
+                           ["/kw/favorites", "/favorites"]]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(meta(body, "robots"), "noindex, follow", p);
+    assert.equal(canonical(body), `https://www.shaary.net${bare}`, p);
+  }
 });
 
 test("unknown paths are true 404 + noindex + no canonical, shell still served", async () => {
@@ -456,8 +486,12 @@ test("post-739: SEO snapshot merges into SPA shell (human direct load works)", a
       assert.ok(body.includes('"@type":"ItemList"'), `${p} JSON-LD kept`);
       assert.ok(body.includes('hreflang="ar-SA"'), `${p} hreflang kept`);
       // App CSP wins; snapshot sandbox CSP must not block the bundle.
-      assert.equal(res.headers.get("content-security-policy"),
-        "default-src 'self'", p);
+      // The function now mints the real shell CSP itself (Pages
+      // _headers never reaches Function responses).
+      const mergedCsp = res.headers.get("content-security-policy") || "";
+      assert.ok(mergedCsp.startsWith("default-src 'self'; script-src 'self'"),
+        `${p} app CSP: ${mergedCsp}`);
+      assert.ok(!mergedCsp.includes("sandbox"), p);
       assert.equal(res.headers.get("cache-control"),
         "private, max-age=60", p);
       assert.equal(res.headers.get("x-country-code"), "SA", p);
@@ -473,4 +507,86 @@ test("post-739: SEO snapshot merges into SPA shell (human direct load works)", a
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("discovery 2027-01-01: shells carry CSP + security headers (Function responses get no _headers)", async () => {
+  const { createHash } = await import("node:crypto");
+  for (const p of ["/", "/sa", "/login", "/admin", "/no-such-page", "/terms"]) {
+    const { res } = await get(p);
+    const csp = res.headers.get("content-security-policy") || "";
+    assert.ok(csp.startsWith("default-src 'self'"), `${p} CSP present`);
+    const scriptSrc = /script-src ([^;]+)/.exec(csp)?.[1] ?? "";
+    assert.ok(!scriptSrc.includes("'unsafe-inline'"),
+      `${p} script-src has no unsafe-inline: ${scriptSrc}`);
+    assert.ok(csp.includes("frame-ancestors 'self'"), p);
+    assert.ok(csp.includes("object-src 'none'"), p);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff", p);
+    assert.equal(res.headers.get("x-frame-options"), "SAMEORIGIN", p);
+    assert.ok((res.headers.get("permissions-policy") || "")
+      .includes("payment=()"), p);
+    assert.ok((res.headers.get("strict-transport-security") || "")
+      .includes("max-age=31536000"), p);
+  }
+  // Every inline executable script in the shell is hash-pinned.
+  const { res } = await get("/");
+  const csp = res.headers.get("content-security-policy") || "";
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  let m; let pinned = 0;
+  while ((m = re.exec(shell)) !== null) {
+    if (/\bsrc\s*=/.test(m[1] || "")) continue;
+    if (/ld\+json/.test(m[1] || "")) continue;
+    if (!m[2].trim()) continue;
+    const digest = createHash("sha256").update(m[2], "utf8").digest("base64");
+    assert.ok(csp.includes(`'sha256-${digest}'`), "inline script pinned");
+    pinned += 1;
+  }
+  assert.ok(pinned >= 1, "shell has inline scripts to pin");
+  // Redirects carry the set too.
+  const redir = await get("/sa/");
+  assert.equal(redir.res.status, 301);
+  assert.ok((redir.res.headers.get("content-security-policy") || "")
+    .startsWith("default-src 'self'"));
+});
+
+test("discovery 2027-01-01: admin SEO settings apply to country home, fail-open", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      proxiedTo = String(url);
+      if (String(url).includes("/api/seo/public-settings")) {
+        return Response.json({ settings: {
+          site_title: "عنوان مخصص | شاري",
+          site_description: "وصف مخصص للسعودية",
+          meta_keywords: "كلمات, مخصصة",
+          og_image: "/og-custom.png",
+        } });
+      }
+      return new Response("upstream", { status: 200 });
+    };
+    const home = await get("/sa");
+    assert.equal(title(home.body), "عنوان مخصص | شاري");
+    assert.equal(meta(home.body, "description"), "وصف مخصص للسعودية");
+    assert.equal(meta(home.body, "keywords"), "كلمات, مخصصة");
+    assert.equal(meta(home.body, "og:image"),
+      "https://www.shaary.net/og-custom.png");
+    // Deals keeps its own title; keywords/og still apply.
+    const deals = await get("/sa/deals");
+    assert.ok(title(deals.body).includes("صفقات اليوم"));
+    assert.equal(meta(deals.body, "keywords"), "كلمات, مخصصة");
+    // Settings outage: shell still serves with built-in head.
+    globalThis.fetch = async () => { throw new Error("down"); };
+    const fallback = await get("/sa");
+    assert.equal(fallback.res.status, 200);
+    assert.ok(title(fallback.body).includes("إعلانات مبوبة في السعودية"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("middleware CSP stays in parity with public/_headers", async () => {
+  const headers = readFileSync(
+    join(here, "..", "public", "_headers"), "utf8");
+  const fileCsp = /Content-Security-Policy:\s*(.+)/.exec(headers)?.[1] ?? "";
+  const norm = (c) => c.replace(/script-src [^;]+/, "script-src X");
+  assert.equal(norm(await shellCsp(shell)), norm(fileCsp));
 });

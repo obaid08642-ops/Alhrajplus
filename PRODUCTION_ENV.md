@@ -60,9 +60,9 @@ Open **Render Dashboard → Service → Environment → Add Environment Variable
 ### Snapchat OAuth (optional)
 | Key | Where |
 |---|---|
-| `SNAPCHAT_CLIENT_ID` | kit.snapchat.com/portal |
-| `SNAPCHAT_CONFIDENTIAL_CLIENT_ID` | (usually same as above) |
-| `SNAPCHAT_CLIENT_SECRET` | same (regenerate if leaked) |
+| `SNAPCHAT_CLIENT_ID` | kit.snapchat.com/portal — Confidential client id (see docs/SNAPCHAT-LOGIN-KIT-AR.md) |
+| `SNAPCHAT_CLIENT_SECRET` | same confidential client (regenerate if leaked) |
+| `SNAPCHAT_REDIRECT_URI` | fixed in workers/wrangler.toml: https://api.shaary.net/api/auth/snapchat/callback |
 
 ### Cron / Keep-Alive
 | Key | Value |
@@ -110,8 +110,10 @@ Open **Vercel Dashboard → Project → Settings → Environment Variables**:
 3. **Website URL**: `https://shaary.net`
 
 ### Snapchat — Snap Kit Portal
-1. https://kit.snapchat.com/portal → Your App → Settings
-2. **Redirect URIs**: `https://api.shaary.net/api/auth/snapchat/callback`
+Full Arabic owner steps: `docs/SNAPCHAT-LOGIN-KIT-AR.md`.
+1. https://kit.snapchat.com/portal → Your App → Login Kit settings
+2. **App display name**: `Shaary` (Arabic: `شاري`); **Website**: `https://shaary.net`
+3. **Redirect URIs** (one value, web + mobile): `https://api.shaary.net/api/auth/snapchat/callback`
 
 ### MongoDB Atlas
 1. Database Access → user with `readWrite` on `haraj_plus_db`

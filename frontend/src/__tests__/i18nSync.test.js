@@ -86,7 +86,7 @@ describe("formerly hardcoded labels go through tr()", () => {
   });
   test("seller dashboard guest login keeps returnTo", () => {
     const src = read("pages/SellerDashboardPage.js");
-    expect(src).toContain('nav(`/login?returnTo=${encodeURIComponent("/seller-dashboard")}`)');
+    expect(src).toContain('nav(`/login?returnTo=${encodeURIComponent("/seller-dashboard")}`, { replace: true })');
     expect(src).not.toContain('nav("/login")');
   });
 });

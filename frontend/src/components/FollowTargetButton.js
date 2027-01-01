@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { toast } from "sonner";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
 
 // S15 follow a category or a location (city/region): new listings
 // alert the follower once. Guests go to login and return here.
@@ -33,7 +34,7 @@ export default function FollowTargetButton({ kind, target, label }) {
     const toggle = async () => {
         if (busy) return;
         if (!user) {
-            window.location.href = `/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+            window.location.href = loginUrlFor(window.location.pathname + window.location.search);
             return;
         }
         setBusy(true);
@@ -49,7 +50,7 @@ export default function FollowTargetButton({ kind, target, label }) {
         <button type="button" onClick={toggle} disabled={busy}
             data-testid={`follow-${kind}-${target}`}
             aria-pressed={following}
-            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border transition-all font-arabic disabled:opacity-50 ${following
+            className={`flex min-h-11 shrink-0 whitespace-nowrap items-center gap-1.5 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border transition-all font-arabic disabled:opacity-50 ${following
                 ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
                 : "bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] border-[var(--border)]"}`}>
             {following ? <BellOff className="w-4 h-4" /> : <BellRing className="w-4 h-4" />}

@@ -24,6 +24,21 @@ describe("planRetry policy table", () => {
         expect(plan(err(status), { method: "get", __retryStartedAt: NOW })).toBe(150);
     });
 
+    test("polling/suggest/semi-static GETs never retry into 429/503", () => {
+        for (const url of ["/search/suggest", "/meta/categories",
+            "/locations/children", "/site/banner",
+            "/voice/calls/abc/signals", "/notifications",
+            "/chat/conversations", "/auctions/x/bids"]) {
+            expect(plan(err(429), { method: "get", url, __retryStartedAt: NOW })).toBeNull();
+            expect(plan(err(503), { method: "get", url, __retryStartedAt: NOW })).toBeNull();
+            // Network blips still retry; 502 still retries.
+            expect(plan(err(null), { method: "get", url, __retryStartedAt: NOW })).toBe(150);
+            expect(plan(err(502), { method: "get", url, __retryStartedAt: NOW })).toBe(150);
+        }
+        // Ordinary reads keep the 429/503 retry budget.
+        expect(plan(err(503), { method: "get", url: "/listings", __retryStartedAt: NOW })).toBe(150);
+    });
+
     test("second retry backs off further (300 -> cap 600, half = 300)", () => {
         expect(plan(err(503), { method: "get", __retryCount: 1, __retryStartedAt: NOW })).toBe(300);
     });

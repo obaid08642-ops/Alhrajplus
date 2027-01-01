@@ -44,10 +44,24 @@ export default function SellerS20Panels() {
     const [memberId, setMemberId] = useState("");
     const [role, setRole] = useState("responder");
     const [days, setDays] = useState(30);
+    const [leadKind, setLeadKind] = useState("");
+    const [leadStatus, setLeadStatus] = useState("");
+    const [leadsBusy, setLeadsBusy] = useState(false);
+    const [qualityShown, setQualityShown] = useState(10);
+    const [loadFailed, setLoadFailed] = useState(false);
 
+    const leadParams = (offset) => ({
+        limit: 20, offset,
+        ...(leadKind ? { kind: leadKind } : {}),
+        ...(leadStatus ? { status: leadStatus } : {}),
+    });
     const load = useCallback(async () => {
         const [l, c, q, t, s] = await Promise.all([
-            api.get("/seller/leads", { params: { limit: 20 } }).catch(() => null),
+            api.get("/seller/leads", { params: {
+                limit: 20, offset: 0,
+                ...(leadKind ? { kind: leadKind } : {}),
+                ...(leadStatus ? { status: leadStatus } : {}),
+            } }).catch(() => null),
             api.get("/seller/conversion", { params: { days } }).catch(() => null),
             api.get("/seller/quality").catch(() => null),
             api.get("/seller/team").catch(() => null),
@@ -58,7 +72,24 @@ export default function SellerS20Panels() {
         setQuality(q?.data || null);
         setTeam(t?.data || null);
         setShare(s?.data || null);
-    }, [days]);
+        setLoadFailed(!l && !c && !q && !t && !s);
+    }, [days, leadKind, leadStatus]);
+    const loadMoreLeads = async () => {
+        const items = arr(leads?.items);
+        if (leadsBusy || items.length >= num(leads?.total)) return;
+        setLeadsBusy(true);
+        try {
+            const { data } = await api.get("/seller/leads",
+                { params: leadParams(items.length) });
+            const rows = arr(data?.items);
+            setLeads((prev) => prev ? {
+                ...prev, total: rows.length ? data.total : items.length,
+                items: [...items, ...rows.filter((r) => !items
+                    .some((x) => x.lead_key === r.lead_key))],
+            } : prev);
+        } catch (_) { setMsg(tr("تعذر تنفيذ الإجراء")); }
+        finally { setLeadsBusy(false); }
+    };
     useEffect(() => { load(); }, [load]);
 
     const triage = async (lead, status) => {
@@ -109,8 +140,38 @@ export default function SellerS20Panels() {
     return (
         <div className="space-y-4" data-testid="seller-s20-panels">
             {msg && <p role="status" className="text-sm font-arabic-body text-[var(--text-muted)]">{msg}</p>}
+            {loadFailed && (
+                <div role="alert" data-testid="seller-panels-error"
+                    className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger)]/5 p-3 text-sm font-arabic-body text-[var(--danger)]">
+                    <span className="flex-1">{tr("تعذر تحميل البيانات")}</span>
+                    <button type="button" onClick={load}
+                        className="min-h-[44px] px-4 rounded-xl border border-[var(--danger)]/50 font-arabic font-bold">
+                        {tr("إعادة المحاولة")}
+                    </button>
+                </div>
+            )}
 
             <Section title={tr("العملاء المحتملون لكل إعلان")} testId="seller-leads">
+                <div className="flex flex-wrap gap-2">
+                    <select value={leadKind} aria-label={tr("كل الأنواع")}
+                        data-testid="leads-kind-filter"
+                        onChange={(e) => setLeadKind(e.target.value)}
+                        className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 text-sm font-arabic-body text-[var(--text)]">
+                        <option value="">{tr("كل الأنواع")}</option>
+                        {Object.entries(KIND_AR).map(([k, label]) => (
+                            <option key={k} value={k}>{tr(label)}</option>
+                        ))}
+                    </select>
+                    <select value={leadStatus} aria-label={tr("حالة العميل")}
+                        data-testid="leads-status-filter"
+                        onChange={(e) => setLeadStatus(e.target.value)}
+                        className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 text-sm font-arabic-body text-[var(--text)]">
+                        <option value="">{tr("كل الحالات")}</option>
+                        {Object.entries(STATUS_AR).map(([k, label]) => (
+                            <option key={k} value={k}>{tr(label)}</option>
+                        ))}
+                    </select>
+                </div>
                 {!leads ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد بيانات بعد")}</p> : (
                     <>
                         <p className="text-xs text-[var(--text-muted)] font-arabic-body">{str(leads.note_ar, 300)}</p>
@@ -132,6 +193,14 @@ export default function SellerS20Panels() {
                                 </div>
                             ))}
                     </>
+                )}
+                {leads && arr(leads.items).length < num(leads.total) && (
+                    <button type="button" data-testid="leads-more"
+                        onClick={loadMoreLeads} disabled={leadsBusy}
+                        className="min-h-[44px] px-5 rounded-xl border border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)] disabled:opacity-50">
+                        {leadsBusy ? tr("جاري التحميل...") : tr("عرض المزيد")}
+                        {" "}({arr(leads.items).length} / {num(leads.total)})
+                    </button>
                 )}
             </Section>
 
@@ -177,7 +246,7 @@ export default function SellerS20Panels() {
             <Section title={tr("جودة الإعلانات ونصائح التحسين")} testId="seller-quality">
                 {!quality || arr(quality.items).length === 0
                     ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد بيانات بعد")}</p>
-                    : arr(quality.items).slice(0, 10).map((item) => (
+                    : arr(quality.items).slice(0, qualityShown).map((item) => (
                         <div key={item.id} className="border-b border-[var(--border)] pb-2">
                             <p className="text-sm font-arabic-body text-[var(--text)]">
                                 {str(item.title, 120)} — <b>{num(item.quality_score)}/100</b>
@@ -187,6 +256,13 @@ export default function SellerS20Panels() {
                             ))}
                         </div>
                     ))}
+                {quality && arr(quality.items).length > qualityShown && (
+                    <button type="button" data-testid="quality-more"
+                        onClick={() => setQualityShown((n) => n + 20)}
+                        className="min-h-[44px] px-5 rounded-xl border border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">
+                        {tr("عرض المزيد")} ({qualityShown} / {arr(quality.items).length})
+                    </button>
+                )}
                 <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => bulkRenew(false)} data-testid="bulk-renew-now"
                         className="min-h-[44px] px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
@@ -206,7 +282,7 @@ export default function SellerS20Panels() {
                 {arr(team?.my_memberships).filter((m) => m.status === "invited").map((m) => (
                     <div key={m.owner_id} className="flex items-center gap-2">
                         <span className="text-sm font-arabic-body text-[var(--text)]">
-                            {tr("دعوة من")} {str(m.owner_name, 80)} ({str(m.role, 40)})
+                            {tr("دعوة من")} {str(m.owner_name, 80)} ({tr({ manager: "مدير", editor: "محرر", responder: "ردود" }[m.role] || m.role)})
                         </span>
                         <button type="button" onClick={() => accept(m.owner_id)}
                             className="min-h-[44px] px-3 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
@@ -217,7 +293,7 @@ export default function SellerS20Panels() {
                 {arr(team?.members).map((m) => (
                     <div key={m.id} className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-2">
                         <span className="text-sm font-arabic-body text-[var(--text)]">{str(m.display_name, 80) || str(m.member_id, 80)}</span>
-                        <span className="text-xs text-[var(--text-muted)] font-arabic-body">{str(m.role, 40)} — {str(m.status, 40)}</span>
+                        <span className="text-xs text-[var(--text-muted)] font-arabic-body">{tr({ manager: "مدير", editor: "محرر", responder: "ردود" }[m.role] || m.role)} — {tr({ active: "نشط", invited: "مدعو", revoked: "ملغي" }[m.status] || m.status)}</span>
                         {m.status !== "revoked" && (
                             <button type="button" onClick={() => revoke(m.member_id)}
                                 className="ms-auto min-h-[44px] px-3 rounded-xl border border-[var(--danger)] text-[var(--danger)] font-arabic font-bold text-sm">
@@ -236,7 +312,7 @@ export default function SellerS20Panels() {
                         <option value="editor">{tr("محرر")}</option>
                         <option value="responder">{tr("ردود")}</option>
                     </select>
-                    <button type="button" onClick={invite}
+                    <button type="button" onClick={invite} disabled={!memberId.trim()}
                         className="min-h-[44px] px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                         {tr("دعوة مجانية")}
                     </button>

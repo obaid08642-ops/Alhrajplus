@@ -35,7 +35,9 @@ describe("shaary identity batch 2", () => {
     test("web bottom bar: floating 72/30/12, 78% blur24 gloss + solid fallback", () => {
         const nav = read("frontend/src/components/layout/BottomNav.js");
         expect(nav).toContain("h-[72px]");
-        expect(nav).toContain("inset-x-3");
+        // 12px side margin + landscape safe-area insets (browserfix).
+        expect(nav).toContain("calc(12px + env(safe-area-inset-left, 0px))");
+        expect(nav).toContain("calc(12px + env(safe-area-inset-right, 0px))");
         expect(nav).toContain("safe-area-inset-bottom");
         expect(nav).toContain("h-[80px] w-[56px]");
         expect(nav).toContain("bottom: 16"); // protrudes 24 above 68 bar

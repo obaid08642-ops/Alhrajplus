@@ -19,7 +19,9 @@ describe("single search field per screen", () => {
     });
     test("page field carries suggestions (header parity)", () => {
         expect(search).toContain('data-testid="search-page-suggestions"');
-        expect(search).toContain('api.get("/search/suggest"');
+        // Suggest rides fetchSuggestions (abort + prefix cache +
+        // retry:false); the helper owns the /search/suggest call.
+        expect(search).toContain("fetchSuggestions(api");
         expect(search).toContain("search-page-suggest-");
     });
 });
@@ -77,7 +79,7 @@ describe("bottom bar / AI FAB overlap", () => {
     });
     test("FAB clamp and default share the bar reserve; hidden on reels", () => {
         expect(fab).toContain("fabBottomReserve");
-        expect(fab).toContain("h - SIZE - fabBottomReserve()");
+        expect(fab).toContain("h - FAB_SIZE - fabBottomReserve()");
         expect(fab).not.toContain("h - SIZE - 90");
         expect(fab).toContain("if (onReels && !open) return null;");
     });

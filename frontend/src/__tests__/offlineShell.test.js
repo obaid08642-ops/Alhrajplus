@@ -31,7 +31,7 @@ function loadWorker(fetchImpl) {
         async put(key, res) { store.set(typeof key === "string" ? key : key.url, res); },
     };
     const sandbox = {
-        console, URL, Promise, Response,
+        console, URL, Promise, Response, Headers,
         fetch: fetchImpl,
         caches: {
             async open() { return cache; },
@@ -53,9 +53,16 @@ function loadWorker(fetchImpl) {
 
 async function dispatchFetch(handlers, request) {
     let responded = null;
-    const event = { request, respondWith(p) { responded = Promise.resolve(p); } };
+    const waits = [];
+    const event = {
+        request,
+        respondWith(p) { responded = Promise.resolve(p); },
+        waitUntil(p) { waits.push(Promise.resolve(p).catch(() => {})); },
+    };
     for (const fn of handlers.fetch || []) fn(event);
-    return responded ? await responded : null;
+    const res = responded ? await responded : null;
+    await Promise.all(waits); // background revalidation settles
+    return res;
 }
 const nav = (url) => ({ url, method: "GET", mode: "navigate" });
 const get = (url) => ({ url, method: "GET", mode: "cors" });
@@ -183,4 +190,64 @@ test("S21 SW declares capped public read + image caches and purge", () => {
     expect(SW).toContain("x-shaary-cached-at");
     expect(SW).toContain("shaary:purge-private");
     expect(SW).toContain("authorization");
+});
+
+test("semi-static API GET is stale-while-revalidate inside READ_TTL_MS", async () => {
+    let calls = 0;
+    const { handlers } = loadWorker(async () => {
+        calls++;
+        return new Response(JSON.stringify({ items: [calls] }), {
+            status: 200,
+            headers: {
+                "content-type": "application/json",
+                "cache-control": "public, max-age=60",
+            },
+        });
+    });
+    const req = {
+        url: "https://api.shaary.net/api/meta/categories?country_code=SA&lang=ar&view=summary",
+        method: "GET", mode: "cors",
+        headers: { get: () => null },
+    };
+    const first = await dispatchFetch(handlers, req);
+    expect(await first.text()).toContain("[1]");
+    // Inside the TTL the cached copy answers; one background
+    // revalidation refreshes it for the next reader.
+    const second = await dispatchFetch(handlers, req);
+    expect(await second.text()).toContain("[1]");
+    const third = await dispatchFetch(handlers, req);
+    expect(await third.text()).toContain("[2]");
+    expect(calls).toBe(3);
+    // Authorization-bearing and private variants never enter it.
+    const authed = {
+        ...req,
+        headers: { get: (n) => (n === "authorization" ? "Bearer x" : null) },
+    };
+    expect(await dispatchFetch(handlers, authed)).toBeNull();
+    expect(await dispatchFetch(handlers, {
+        ...req, url: "https://api.shaary.net/api/users/me",
+    })).toBeNull();
+});
+
+test("semi-static answer without public Cache-Control is never stored", async () => {
+    let calls = 0;
+    const { handlers, store } = loadWorker(async () => {
+        calls++;
+        return new Response("{}", {
+            status: 200,
+            headers: {
+                "content-type": "application/json",
+                "cache-control": "private, no-store",
+            },
+        });
+    });
+    const req = {
+        url: "https://www.shaary.net/api/site/banner?country_code=SA&lang=ar",
+        method: "GET", mode: "cors",
+        headers: { get: () => null },
+    };
+    await dispatchFetch(handlers, req);
+    await dispatchFetch(handlers, req);
+    expect(calls).toBe(2);
+    expect([...store.keys()].some((k) => String(k).includes("banner"))).toBe(false);
 });
