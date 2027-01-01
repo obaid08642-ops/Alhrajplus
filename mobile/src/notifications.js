@@ -11,6 +11,7 @@ import {
 } from "./calls/nativeCallSystem";
 import { OWN_HOSTS } from "./siteConfig";
 import { pushRegisterRetryDelayMs } from "./pushPriming";
+import { isPublicLinkSection } from "./deepLink";
 
 const PUSH_TOKEN_KEY = "hp_expo_push_token";
 
@@ -64,6 +65,15 @@ try {
  */
 let _navigationRef = null;
 let _pendingNotificationUrl = null;
+let _browseCountrySwitcher = null;
+// App registers its browse-country setter here (same pattern as the
+// navigation ref): a push naming a public surface in another
+// country (/eg/listing/…) must switch browsing before navigating,
+// or the screen fetches under the stored market and 404s. Account
+// surfaces never move browsing (account country scopes them).
+export function setNotificationCountrySwitcher(fn) {
+    _browseCountrySwitcher = typeof fn === "function" ? fn : null;
+}
 function navNavigate() {
     try {
         return typeof _navigationRef?.navigate === "function"
@@ -179,14 +189,43 @@ export function routeFromUrl(rawUrl) {
     if (!url.startsWith("/")) url = `/${url}`;
     url = url.replace(/^\/+/, "/");
     // Canonical country-prefixed form (/sa/listing/…, /eg/chat?…):
-    // strip the supported {cc} segment or every matcher below misses
-    // and the tap falls through to a dead shaary://{cc}/… link.
-    url = url.replace(/^\/(?:sa|ae|kw|qa|bh|om|eg)(?=\/[a-z])/i, "");
+    // capture the supported {cc} segment (never silently discard
+    // it) and strip it so the matchers below see the bare section.
+    let linkCountry = null;
+    const ccPrefix = url.match(/^\/(sa|ae|kw|qa|bh|om|eg)(?=\/[a-z])/i);
+    if (ccPrefix) {
+        linkCountry = ccPrefix[1].toUpperCase();
+        url = url.slice(ccPrefix[0].length);
+    }
+    // A ?country_code= naming a different country than the prefix
+    // is a conflict: reject rather than open under either guess
+    // (same rule as parseDeepLink).
+    try {
+        const query = new URLSearchParams(url.split("?")[1]?.split("#")[0] || "");
+        const named = ["country", "country_code", "cc"]
+            .flatMap((n) => query.getAll(n)).map((v) => v.toUpperCase());
+        if (new Set(named).size > 1) return false;
+        if (named.length) {
+            if (!/^(SA|AE|KW|QA|BH|OM|EG)$/.test(named[0])) return false;
+            if (linkCountry && linkCountry !== named[0]) return false;
+            linkCountry = named[0];
+        }
+    } catch (_) { return false; }
+    if (linkCountry && _browseCountrySwitcher) {
+        const section = url.split(/[/?#]/).filter(Boolean)[0] || "";
+        if (isPublicLinkSection(section)) {
+            try { _browseCountrySwitcher(linkCountry, { source: "link" }); }
+            catch (_) {}
+        }
+    }
     if (!/#(comments|questions)\b/i.test(url)) url = url.split("#")[0];
     // A terminated-app notification may be processed before onReady. Keep the
     // route instead of falling back to Linking.openURL and losing navigation.
     if (!navNavigate()) {
-        _pendingNotificationUrl = url;
+        // Replay the RAW url: the stripped form has already lost
+        // its country prefix, and the switcher may not have been
+        // registered yet on a cold start.
+        _pendingNotificationUrl = rawUrl;
         return false;
     }
     // Listing detail, including comment deep-links.

@@ -19,6 +19,7 @@ import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleto
 import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList, Mail } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived, getPushPermissionState } from "../notifications";
 import { resolveIntentKeys, intentHeading } from "../intentResolve";
+import { toLatinDigits } from "../latinDigits";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -579,7 +580,7 @@ export function MfaSecurityScreen({ navigation }) {
           <View style={s.enableBioBox}>
             <Text style={s.enableBioText}>{t("رموز الاسترداد")}</Text>
             <Text style={s.staticBody}>{t("أدخل رمز تطبيق المصادقة لإنشاء رموز جديدة؛ ستُلغى الرموز القديمة فورًا.")}</Text>
-            <TextInput placeholderTextColor={palette.textMuted} placeholder={t("رمز من 6 أرقام")} value={recoveryCode} onChangeText={(v) => setRecoveryCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} keyboardType="numeric" style={s.input} testID="mobile-mfa-recovery-code" />
+            <TextInput placeholderTextColor={palette.textMuted} placeholder={t("رمز من 6 أرقام")} value={recoveryCode} onChangeText={(v) => setRecoveryCode(toLatinDigits(textOf(v, 12)).replace(/\D/g, ""))} maxLength={12} accessibilityLabel={t("رمز التحقق")} keyboardType="numeric" style={s.input} testID="mobile-mfa-recovery-code" />
             <TouchableOpacity onPress={regenerateRecoveryCodes} disabled={busy || !recoveryCode.trim()} style={[s.btn, (busy || !recoveryCode.trim()) && s.btnDisabled]} testID="mobile-mfa-recovery-regenerate">
               <Text style={s.btnText}>{t("إنشاء رموز استرداد جديدة")}</Text>
             </TouchableOpacity>

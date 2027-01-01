@@ -131,7 +131,7 @@ const makeStyles = (palette) => StyleSheet.create({
   item: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, borderRadius: 22, padding: 10 },
   itemImage: { width: 64, height: 64, borderRadius: 16 },
   itemBody: { flex: 1, gap: 3 },
-  demoBadge: { alignSelf: "flex-start", overflow: "hidden", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, fontSize: 10, fontWeight: "900", backgroundColor: palette.warningBg, color: palette.warning },
+  demoBadge: { alignSelf: "flex-start", overflow: "hidden", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, fontSize: 11, fontWeight: "900", backgroundColor: palette.warningBg, color: palette.warning },
   itemTitle: { color: palette.text, textAlign: "right", fontWeight: "800", fontSize: 14 },
   itemPrice: { color: palette.primaryText, textAlign: "right", fontWeight: "900", fontSize: 15 },
   itemMeta: { color: palette.textMuted, textAlign: "right", fontSize: 12 },

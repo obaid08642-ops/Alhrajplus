@@ -23,6 +23,8 @@ import {
   tileStyleUrl, MAP_BOTTOM_RESERVE, MAP_STYLE_DEFAULT_URL,
 } from "../reelsMap";
 import { majorToMinor } from "../currency";
+import { toLatinDigits } from "../latinDigits";
+import { showFeedback } from "../feedbackStore";
 
 // Discovery map, Uber/Careem shape (parity with web MapPage):
 // the map owns the screen between the safe-area top and a hard
@@ -153,10 +155,19 @@ export default function MapScreen() {
   }, [categoryId, cityId, query, bounds, radiusKm, minPrice, maxPrice,
     myPos, country, reloadTick]);
 
-  const locate = useCallback(async () => {
+  const locate = useCallback(async (explicit = false) => {
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (!permission?.granted) return;
+      // Opening the map must not cold-fire the OS location prompt:
+      // auto-locate only when permission is already granted; the
+      // locate button tap is the explicit request moment, and a
+      // denial there explains itself instead of failing silently.
+      const permission = explicit
+        ? await Location.requestForegroundPermissionsAsync()
+        : await Location.getForegroundPermissionsAsync();
+      if (!permission?.granted) {
+        if (explicit) showFeedback(t("إذن"), t("نحتاج صلاحية الموقع"));
+        return;
+      }
       const position = await Location.getCurrentPositionAsync({});
       const lat = coordOf(position?.coords?.latitude, -90, 90);
       const lng = coordOf(position?.coords?.longitude, -180, 180);
@@ -170,9 +181,9 @@ export default function MapScreen() {
         } catch (_) {}
       }
     } catch (_) {}
-  }, [radiusKm]);
+  }, [radiusKm, t]);
 
-  useEffect(() => { locate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { locate(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const styleUrl = tileStyleUrl(tiles) || null;
   const myLocationData = useMemo(() => (myPos ? {
@@ -371,11 +382,11 @@ export default function MapScreen() {
             </ScrollView>
             <View style={styles.priceRow}>
               <TextInput placeholderTextColor={palette.textMuted} value={minPrice}
-                onChangeText={(v) => setMinPrice(String(v).replace(/[^0-9.]/g, "").slice(0, 12))}
+                onChangeText={(v) => setMinPrice(toLatinDigits(String(v)).replace(/[^0-9.]/g, "").slice(0, 12))}
                 placeholder={t("أدنى سعر")} keyboardType="numeric" testID="map-min-price"
                 accessibilityLabel={t("أدنى سعر")} style={styles.priceInput} />
               <TextInput placeholderTextColor={palette.textMuted} value={maxPrice}
-                onChangeText={(v) => setMaxPrice(String(v).replace(/[^0-9.]/g, "").slice(0, 12))}
+                onChangeText={(v) => setMaxPrice(toLatinDigits(String(v)).replace(/[^0-9.]/g, "").slice(0, 12))}
                 placeholder={t("أعلى سعر")} keyboardType="numeric" testID="map-max-price"
                 accessibilityLabel={t("أعلى سعر")} style={styles.priceInput} />
             </View>
@@ -393,7 +404,7 @@ export default function MapScreen() {
           </View>
         ) : null}
 
-        <TouchableOpacity testID="map-locate-btn" onPress={locate}
+        <TouchableOpacity testID="map-locate-btn" onPress={() => locate(true)}
           accessibilityRole="button" accessibilityLabel={t("موقعي الحالي")}
           style={styles.locateBtn}>
           <LocateFixed size={24} color={palette.primaryText} />
@@ -499,7 +510,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   searchInput: { flex: 1, fontSize: 15, color: palette.text, textAlign: "right", paddingVertical: 0 },
   clearBtn: {
-    width: 36, height: 36, borderRadius: 999, alignItems: "center",
+    width: 44, height: 44, borderRadius: 999, alignItems: "center",
     justifyContent: "center", backgroundColor: palette.surfaceElevated,
   },
   roundBtn: {
@@ -536,7 +547,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   filtersHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   filtersTitle: { fontSize: 15, fontWeight: "900", color: palette.text },
-  clearFiltersBtn: { minHeight: 36, justifyContent: "center", paddingHorizontal: 8 },
+  clearFiltersBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   clearFiltersText: { fontSize: 13, fontWeight: "700", color: palette.primaryText },
   priceRow: { flexDirection: "row", gap: 8 },
   priceInput: {
@@ -605,7 +616,7 @@ const makeStyles = (palette) => StyleSheet.create({
   cardBody: { flex: 1, gap: 3 },
   demoBadge: {
     alignSelf: "flex-start", overflow: "hidden", borderRadius: 999,
-    paddingHorizontal: 8, paddingVertical: 2, fontSize: 10, fontWeight: "900",
+    paddingHorizontal: 8, paddingVertical: 2, fontSize: 11, fontWeight: "900",
     backgroundColor: palette.warningBg, color: palette.warning,
   },
   cardTitle: { fontSize: 14, fontWeight: "700", color: palette.text, textAlign: "right" },
