@@ -40,7 +40,7 @@ export default function DesignPreviewPage() {
                     <Button variant="lime" icon="plus">أضف إعلان</Button>
                 </>
             )} />
-            <main style={{ padding: "8px var(--page-margin)", maxWidth: 1100, margin: "0 auto" }}>
+            <div style={{ padding: "8px var(--page-margin)", maxWidth: 1100, margin: "0 auto" }}>
                 <h1 style={{
                     fontFamily: "var(--font-heading)", fontWeight: 700,
                     fontSize: "var(--font-size-h1)", color: "var(--text)",
@@ -172,7 +172,7 @@ export default function DesignPreviewPage() {
                         <Skeleton variant="list" lines={3} />
                     </div>
                 </section>
-            </main>
+            </div>
 
             <BottomSheet open={sheet} onClose={() => setSheet(false)} title="الفلاتر">
                 <div style={{ display: "grid", gap: 14 }}>

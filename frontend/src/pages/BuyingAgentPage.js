@@ -135,7 +135,7 @@ export default function BuyingAgentPage() {
     const labelCls = "block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1";
 
     return (
-        <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6" data-testid="buying-agent-page">
+        <div className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6" data-testid="buying-agent-page">
             <h1 className="text-xl sm:text-2xl font-arabic font-bold text-[var(--text)]">
                 {tr("وكيل الشراء")}
             </h1>
@@ -356,6 +356,6 @@ export default function BuyingAgentPage() {
                     </button>
                 </section>
             )}
-        </main>
+        </div>
     );
 }

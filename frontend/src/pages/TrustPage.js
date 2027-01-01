@@ -326,7 +326,7 @@ export default function TrustPage({ initialTab } = {}) {
         "/users/me/licence-declaration"), "حُذف إعلان الترخيص"); // i18n-data: tr() key (act successKey)
 
     return (
-        <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6 font-arabic">
+        <div className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6 font-arabic">
             <h1 className="flex items-center gap-2 text-xl font-black text-[var(--text)] mb-1">
                 <Icon name="shield" className="w-6 h-6 text-[var(--primary-text)]" />
                 {tr("مركز الثقة")}
@@ -763,7 +763,7 @@ export default function TrustPage({ initialTab } = {}) {
                     </div>
                 </div>
             )}
-        </main>
+        </div>
     );
 }
 

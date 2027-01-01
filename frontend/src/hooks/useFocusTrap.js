@@ -94,12 +94,16 @@ export function focusableWithin(root) {
     return items;
 }
 
-export default function useFocusTrap(onClose) {
+// `active` arms the trap only while a conditionally-rendered dialog
+// is open (the component itself stays mounted): pass the open flag.
+// Mount-only dialogs keep the default.
+export default function useFocusTrap(onClose, active = true) {
     const ref = useRef(null);
     const closeRef = useRef(onClose);
     closeRef.current = onClose;
 
     useEffect(() => {
+        if (!active) return undefined;
         const root = ref.current;
         if (!root) return undefined;
         const entry = {};
@@ -190,7 +194,7 @@ export default function useFocusTrap(onClose) {
                 }
             } catch (_) { /* focus restore is best-effort */ }
         };
-    }, []);
+    }, [active]);
 
     return ref;
 }

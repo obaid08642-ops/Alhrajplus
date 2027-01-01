@@ -123,7 +123,7 @@ const FreeSectionPage = lazy(() => import("@/pages/FreeSectionPage"));
 const EntitiesPage = lazy(() => import("@/pages/EntitiesPage").then((m) => ({ default: m.EntitiesPage })));
 const EntityPage = lazy(() => import("@/pages/EntitiesPage").then((m) => ({ default: m.EntityPage })));
 const TrustPage = lazy(() => import("@/pages/TrustPage"));
-const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6"><m.PriceAlertsPanel /></main>) })));
+const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<div className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6"><m.PriceAlertsPanel /></div>) })));
 
 function PageFallback() {
     return (
@@ -215,6 +215,16 @@ function PublicWebMcpBridge() {
     return null;
 }
 
+// Routes outside Layout (auth, download, callbacks, admin, design
+// preview) still get exactly one <main> landmark + skip target.
+function BareMain({ children }) {
+    return (
+        <main id="main-content" tabIndex={-1} className="outline-none">
+            {children}
+        </main>
+    );
+}
+
 function AdminRoute({ children }) {
     const { user, loading } = useAuth();
     if (loading) return <PageFallback />;
@@ -243,7 +253,7 @@ function AuthRoute({ children }) {
     if (sessionState === "unknown" && !user) {
         return <Layout><SessionUnknownCard /></Layout>;
     }
-    return children;
+    return <BareMain>{children}</BareMain>;
 }
 
 // S21: global sync coordinator follows the signed-in account
@@ -353,9 +363,14 @@ function Layout({ children, hideNav = false }) {
             <Suspense fallback={null}><NameOnboardingGate /></Suspense>
             <Suspense fallback={null}><InterestsOnboarding /></Suspense>
             <Suspense fallback={null}><KeyboardShortcuts /></Suspense>
-            <div id="main-content" tabIndex={-1} className="outline-none">
+            {/* Exactly one <main> landmark per route (post-746 audit):
+                Layout owns it; pages render plain containers, so
+                pages that had their own <main> no longer nest/duplicate
+                it and pages that had none are no longer landmark-less.
+                The skip link above targets this element. */}
+            <main id="main-content" tabIndex={-1} className="outline-none">
                 {children}
-            </div>
+            </main>
             <Suspense fallback={null}><CompareBar /></Suspense>
             {!hideNav && isDesktop && (
                 <Suspense fallback={null}><Footer /></Suspense>
@@ -381,7 +396,7 @@ function AppRouter() {
     // Egypt sitemap home / deals card looked broken. Sync once per
     // pathname so a manual country switch afterwards is not overridden.
     useEffect(() => {
-        const m = /^\/(sa|ae|kw|qa|bh|om|eg)(?:\/(deals|register|login|listing|category|city|model|jobs|market|answer|guides|compare|terms|privacy|refunds|safety|about|contact|search|map)(?:\/|$)|\/?$)/.exec(location.pathname || "");
+        const m = /^\/(sa|ae|kw|qa|bh|om|eg)(?:\/(deals|register|login|listing|category|city|model|jobs|market|answer|guides|compare|terms|privacy|refunds|safety|about|contact|search|map|seller|store|company|free|entities|entity|auctions|buying-agent|download|trust|trust-transparency|adjacent|reels)(?:\/|$)|\/?$)/.exec(location.pathname || "");
         // Public surfaces only, visit-only "link" source: a shared
         // foreign link must not permanently pin the browsing market,
         // and account routes (/{cc}/profile|settings|post) must
@@ -400,7 +415,7 @@ function AppRouter() {
     // This catch-all is critical: even if the URL is "/" or "/foo", if hash contains tokens,
     // we route to AuthCallback so they get captured before being lost.
     if (location.hash?.includes("access_token=") || location.hash?.includes("session_id=")) {
-        return <Suspense fallback={<PageFallback />}><NoIndexSEO /><AuthCallback /></Suspense>;
+        return <Suspense fallback={<PageFallback />}><NoIndexSEO /><BareMain><AuthCallback /></BareMain></Suspense>;
     }
     return (
         <Suspense fallback={<PageFallback />}>
@@ -409,20 +424,20 @@ function AppRouter() {
         )}
         <Routes>
             {DesignPreviewPage && (
-                <Route path="/__design-preview" element={<><NoIndexSEO /><BackBar /><DesignPreviewPage /></>} />
+                <Route path="/__design-preview" element={<><NoIndexSEO /><BackBar /><BareMain><DesignPreviewPage /></BareMain></>} />
             )}
             <Route path="/login" element={<><NoIndexSEO /><BackBar /><AuthRoute><LoginPage /></AuthRoute></>} />
             <Route path="/register" element={<><NoIndexSEO /><BackBar /><AuthRoute><RegisterPage /></AuthRoute></>} />
-            <Route path="/forgot-password" element={<><NoIndexSEO /><BackBar /><ForgotPasswordPage /></>} />
-            <Route path="/reset-password" element={<><NoIndexSEO /><BackBar /><ResetPasswordPage /></>} />
-            <Route path="/verify-email" element={<><NoIndexSEO /><BackBar /><VerifyEmailPage /></>} />
-            <Route path="/cancel-deletion" element={<><NoIndexSEO /><BackBar /><CancelDeletionPage mode="cancel" /></>} />
-            <Route path="/delete-account" element={<><NoIndexSEO /><BackBar /><CancelDeletionPage mode="confirm-delete" /></>} />
-            <Route path="/download" element={<><BackBar /><DownloadPage /></>} />
-            <Route path="/auth/callback" element={<><NoIndexSEO /><BackBar /><AuthCallback /></>} />
-            <Route path="/auth/google/callback" element={<><NoIndexSEO /><BackBar /><AuthCallback /></>} />
-            <Route path="/auth/x/callback" element={<><NoIndexSEO /><BackBar /><XAuthCallback /></>} />
-            <Route path="/auth/snapchat/callback" element={<><NoIndexSEO /><BackBar /><SnapAuthCallback /></>} />
+            <Route path="/forgot-password" element={<><NoIndexSEO /><BackBar /><BareMain><ForgotPasswordPage /></BareMain></>} />
+            <Route path="/reset-password" element={<><NoIndexSEO /><BackBar /><BareMain><ResetPasswordPage /></BareMain></>} />
+            <Route path="/verify-email" element={<><NoIndexSEO /><BackBar /><BareMain><VerifyEmailPage /></BareMain></>} />
+            <Route path="/cancel-deletion" element={<><NoIndexSEO /><BackBar /><BareMain><CancelDeletionPage mode="cancel" /></BareMain></>} />
+            <Route path="/delete-account" element={<><NoIndexSEO /><BackBar /><BareMain><CancelDeletionPage mode="confirm-delete" /></BareMain></>} />
+            <Route path="/download" element={<><BackBar /><BareMain><DownloadPage /></BareMain></>} />
+            <Route path="/auth/callback" element={<><NoIndexSEO /><BackBar /><BareMain><AuthCallback /></BareMain></>} />
+            <Route path="/auth/google/callback" element={<><NoIndexSEO /><BackBar /><BareMain><AuthCallback /></BareMain></>} />
+            <Route path="/auth/x/callback" element={<><NoIndexSEO /><BackBar /><BareMain><XAuthCallback /></BareMain></>} />
+            <Route path="/auth/snapchat/callback" element={<><NoIndexSEO /><BackBar /><BareMain><SnapAuthCallback /></BareMain></>} />
             <Route path="/" element={<Layout><HomePage /></Layout>} />
             {COUNTRY_ROUTE_CODES.map((cc) => (
                 <Route key={`${cc}-home`} path={`/${cc}`} element={<Layout><HomePage /></Layout>} />
@@ -443,13 +458,13 @@ function AppRouter() {
                 <Route key={`${cc}-settings`} path={`/${cc}/settings`} element={<><NoIndexSEO /><Layout><SettingsPage /></Layout></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-forgot`} path={`/${cc}/forgot-password`} element={<><NoIndexSEO /><BackBar /><ForgotPasswordPage /></>} />
+                <Route key={`${cc}-forgot`} path={`/${cc}/forgot-password`} element={<><NoIndexSEO /><BackBar /><BareMain><ForgotPasswordPage /></BareMain></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-reset`} path={`/${cc}/reset-password`} element={<><NoIndexSEO /><BackBar /><ResetPasswordPage /></>} />
+                <Route key={`${cc}-reset`} path={`/${cc}/reset-password`} element={<><NoIndexSEO /><BackBar /><BareMain><ResetPasswordPage /></BareMain></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
-                <Route key={`${cc}-verify`} path={`/${cc}/verify-email`} element={<><NoIndexSEO /><BackBar /><VerifyEmailPage /></>} />
+                <Route key={`${cc}-verify`} path={`/${cc}/verify-email`} element={<><NoIndexSEO /><BackBar /><BareMain><VerifyEmailPage /></BareMain></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
                 <Route key={`${cc}-post`} path={`/${cc}/post`} element={<><NoIndexSEO /><Layout><PostListing /></Layout></>} />
@@ -559,7 +574,7 @@ function AppRouter() {
             {COUNTRY_ROUTE_CODES.map((cc) => (
                 <Route key={`${cc}-favorites`} path={`/${cc}/favorites`} element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             ))}
-            <Route path="/admin" element={<><NoIndexSEO /><BackBar /><AdminRoute><AdminPage /></AdminRoute></>} />
+            <Route path="/admin" element={<><NoIndexSEO /><BackBar /><BareMain><AdminRoute><AdminPage /></AdminRoute></BareMain></>} />
             {/* Appeal deep links land on the same console tab. */}
             <Route path="/admin/appeals" element={<Navigate to="/admin?tab=appeals" replace />} />
             <Route path="/reels" element={<><NoIndexSEO /><Layout hideNav><ReelsPage /></Layout></>} />
@@ -590,10 +605,58 @@ function AppRouter() {
                 <Route key={`${cc}-about`} path={`/${cc}/about`} element={<Layout><AboutPage /></Layout>} />,
                 <Route key={`${cc}-contact`} path={`/${cc}/contact`} element={<Layout><ContactPage /></Layout>} />,
                 <Route key={`${cc}-safety`} path={`/${cc}/safety`} element={<Layout><SafetyPage /></Layout>} />,
-                <Route key={`${cc}-delete-account`} path={`/${cc}/delete-account`} element={<><NoIndexSEO /><BackBar /><CancelDeletionPage mode="confirm-delete" /></>} />,
-                <Route key={`${cc}-cancel-deletion`} path={`/${cc}/cancel-deletion`} element={<><NoIndexSEO /><BackBar /><CancelDeletionPage mode="cancel" /></>} />,
+                <Route key={`${cc}-delete-account`} path={`/${cc}/delete-account`} element={<><NoIndexSEO /><BackBar /><BareMain><CancelDeletionPage mode="confirm-delete" /></BareMain></>} />,
+                <Route key={`${cc}-cancel-deletion`} path={`/${cc}/cancel-deletion`} element={<><NoIndexSEO /><BackBar /><BareMain><CancelDeletionPage mode="cancel" /></BareMain></>} />,
             ])}
-            <Route path="*" element={<><NoIndexSEO /><Layout><main className="mx-auto max-w-xl px-4 py-20 text-center" data-testid="not-found"><p className="text-5xl font-bold text-[var(--text)]">404</p><h1 className="mt-3 text-xl font-bold text-[var(--text)]">{tr("الصفحة غير موجودة")}</h1><Link to="/" className="mt-6 inline-block rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-bold text-[var(--primary-fg)]">{tr("العودة للرئيسية")}</Link></main></Layout></>} />
+            {/* Post-746 audit: every remaining bare SPA route also
+                answers under /{cc}/... (shared country links to
+                /eg/seller/..., /sa/auctions, /kw/coins, /eg/chat
+                previously hit the SPA 404 while the bare form
+                worked). Public sections sync browsing from the URL
+                (regex above); account sections render the same page
+                scoped by the ACCOUNT country and never move browsing.
+                Admin and OAuth callbacks stay unprefixed by design. */}
+            {COUNTRY_ROUTE_CODES.flatMap((cc) => [
+                <Route key={`${cc}-seller`} path={`/${cc}/seller/:sellerId`} element={<Layout><SellerStorefrontPage /></Layout>} />,
+                <Route key={`${cc}-company`} path={`/${cc}/company/:employerId`} element={<Layout><CompanyPage /></Layout>} />,
+                <Route key={`${cc}-free`} path={`/${cc}/free`} element={<Layout><FreeSectionPage /></Layout>} />,
+                <Route key={`${cc}-entities`} path={`/${cc}/entities`} element={<Layout><EntitiesPage /></Layout>} />,
+                <Route key={`${cc}-entity`} path={`/${cc}/entity/:entityId`} element={<Layout><EntityPage /></Layout>} />,
+                <Route key={`${cc}-auctions`} path={`/${cc}/auctions`} element={<Layout><AuctionsPage /></Layout>} />,
+                <Route key={`${cc}-buying-agent`} path={`/${cc}/buying-agent`} element={<><NoIndexSEO /><Layout><BuyingAgentPage /></Layout></>} />,
+                <Route key={`${cc}-download`} path={`/${cc}/download`} element={<><BackBar /><BareMain><DownloadPage /></BareMain></>} />,
+                <Route key={`${cc}-trust`} path={`/${cc}/trust`} element={<><NoIndexSEO /><Layout><TrustPage /></Layout></>} />,
+                <Route key={`${cc}-trust-transparency`} path={`/${cc}/trust-transparency`} element={<><NoIndexSEO /><Layout><TrustPage initialTab="transparency" /></Layout></>} />,
+                <Route key={`${cc}-adjacent`} path={`/${cc}/adjacent`} element={<><NoIndexSEO /><Layout><AdjacentPage /></Layout></>} />,
+                <Route key={`${cc}-reels`} path={`/${cc}/reels`} element={<><NoIndexSEO /><Layout hideNav><ReelsPage /></Layout></>} />,
+                <Route key={`${cc}-flights`} path={`/${cc}/flights`} element={<Navigate to={`/${cc}`} replace />} />,
+                <Route key={`${cc}-coins`} path={`/${cc}/coins`} element={<><NoIndexSEO /><Layout><CoinsPage /></Layout></>} />,
+                <Route key={`${cc}-referral`} path={`/${cc}/referral`} element={<Navigate to={`/${cc}/coins`} replace />} />,
+                <Route key={`${cc}-wallet`} path={`/${cc}/wallet`} element={<Navigate to={`/${cc}/coins`} replace />} />,
+                <Route key={`${cc}-chat`} path={`/${cc}/chat`} element={<><NoIndexSEO /><Layout><ChatPage /></Layout></>} />,
+                <Route key={`${cc}-notifications`} path={`/${cc}/notifications`} element={<><NoIndexSEO /><Layout><NotificationsPage /></Layout></>} />,
+                <Route key={`${cc}-watchlist`} path={`/${cc}/watchlist`} element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />,
+                <Route key={`${cc}-price-alerts`} path={`/${cc}/price-alerts`} element={<><NoIndexSEO /><Layout><PriceAlertsPage /></Layout></>} />,
+                <Route key={`${cc}-my-listings`} path={`/${cc}/my-listings`} element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />,
+                <Route key={`${cc}-seller-dashboard`} path={`/${cc}/seller-dashboard`} element={<><NoIndexSEO /><Layout><SellerDashboardPage /></Layout></>} />,
+                <Route key={`${cc}-seller-tools`} path={`/${cc}/seller-tools`} element={<Navigate to={`/${cc}/seller-dashboard#seller-tools`} replace />} />,
+                <Route key={`${cc}-my-reports`} path={`/${cc}/my-reports`} element={<><NoIndexSEO /><Layout><MyReportsPage /></Layout></>} />,
+                <Route key={`${cc}-viewings`} path={`/${cc}/viewings`} element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />,
+                <Route key={`${cc}-viewing`} path={`/${cc}/viewings/:id`} element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />,
+                <Route key={`${cc}-offers`} path={`/${cc}/offers`} element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />,
+                <Route key={`${cc}-following`} path={`/${cc}/following`} element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />,
+                <Route key={`${cc}-saved-searches`} path={`/${cc}/saved-searches`} element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />,
+                <Route key={`${cc}-hidden-listings`} path={`/${cc}/hidden-listings`} element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />,
+                <Route key={`${cc}-buy-requests`} path={`/${cc}/buy-requests`} element={<><NoIndexSEO /><Layout><WorkflowPage kind="buy" /></Layout></>} />,
+                <Route key={`${cc}-verify-seller`} path={`/${cc}/verify-seller`} element={<><NoIndexSEO /><Layout><VerifySellerPage /></Layout></>} />,
+                <Route key={`${cc}-support`} path={`/${cc}/support`} element={<><NoIndexSEO /><Layout><WorkflowPage kind="support" /></Layout></>} />,
+                <Route key={`${cc}-support-ticket`} path={`/${cc}/support/:ticketId`} element={<><NoIndexSEO /><Layout><WorkflowPage kind="support" /></Layout></>} />,
+                <Route key={`${cc}-ban-appeal`} path={`/${cc}/ban-appeal`} element={<><NoIndexSEO /><Layout><BanAppealPage /></Layout></>} />,
+                <Route key={`${cc}-my-applications`} path={`/${cc}/my-applications`} element={<><NoIndexSEO /><Layout><MyApplicationsPage /></Layout></>} />,
+                <Route key={`${cc}-my-cars`} path={`/${cc}/my-cars`} element={<><NoIndexSEO /><Layout><MyCarsPage /></Layout></>} />,
+                <Route key={`${cc}-car-report`} path={`/${cc}/car-report/:carId`} element={<><NoIndexSEO /><Layout><CarReportPage /></Layout></>} />,
+            ])}
+            <Route path="*" element={<><NoIndexSEO /><Layout><div className="mx-auto max-w-xl px-4 py-20 text-center" data-testid="not-found"><p className="text-5xl font-bold text-[var(--text)]">404</p><h1 className="mt-3 text-xl font-bold text-[var(--text)]">{tr("الصفحة غير موجودة")}</h1><Link to="/" className="mt-6 inline-block rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-bold text-[var(--primary-fg)]">{tr("العودة للرئيسية")}</Link></div></Layout></>} />
         </Routes>
         </Suspense>
     );

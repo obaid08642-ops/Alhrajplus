@@ -36,6 +36,7 @@ import "@/styles/chat.css";
 import { toast } from "sonner";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 import { nextVoiceRate } from "@/lib/callQuality";
+import useFocusTrap from "@/hooks/useFocusTrap";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
@@ -577,6 +578,7 @@ export default function ChatPage() {
     const globalSearchSeqRef = useRef(0);
     const deepConvoTriedRef = useRef(new Set());
     const [rawForwardSrc, setForwardSrc] = useState(null); // message being forwarded (mobile parity)
+    const forwardTrapRef = useFocusTrap(() => setForwardSrc(null), Boolean(rawForwardSrc));
     const forwardTo = async (other) => {
         const src = cleanMessage(rawForwardSrc);
         const target = cleanOther(other);
@@ -2134,7 +2136,7 @@ export default function ChatPage() {
                 }} />
             {forwardSrc && (
                 <div role="presentation" className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-[var(--media-overlay)]" data-testid="forward-picker" onClick={(e) => { if (e.target === e.currentTarget) setForwardSrc(null); }}>
-                    <div role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} className="shaary-sheet-enter w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[var(--surface)] p-4">
+                    <div ref={forwardTrapRef} role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} className="shaary-sheet-enter w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[var(--surface)] p-4">
                         <div className="flex items-center justify-between mb-2">
                             <h2 className="font-bold text-[var(--text)]">{tr("إعادة توجيه إلى")}</h2>
                             <button type="button" onClick={() => setForwardSrc(null)} aria-label={tr("إغلاق")} className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"><X className="w-5 h-5" /></button>

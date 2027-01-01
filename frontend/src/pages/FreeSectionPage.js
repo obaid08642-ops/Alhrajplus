@@ -106,7 +106,7 @@ export default function FreeSectionPage() {
     };
 
     return (
-        <main className="max-w-6xl mx-auto px-4 py-6" data-testid="free-section-page">
+        <div className="max-w-6xl mx-auto px-4 py-6" data-testid="free-section-page">
             <PageSEO path="/free"
                 title={tr("القسم المجاني — عطاء وإعادة استخدام")}
                 description={tr("أشياء مجانية للعطاء وإعادة الاستخدام في دولتك، بلا دفع ولا رسوم، والاستلام بالاتفاق المباشر في مكان عام.")} />
@@ -212,7 +212,7 @@ export default function FreeSectionPage() {
                 <PledgeDialog pledge={pledge} setPledge={setPledge} busy={busy}
                     onConfirm={claim} onClose={() => setPledgeFor(null)} />
             )}
-        </main>
+        </div>
     );
 }
 

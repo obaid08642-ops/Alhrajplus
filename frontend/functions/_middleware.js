@@ -248,6 +248,17 @@ function seoMetaFor(pathname) {
   // Earned-only coins live at /coins; legacy wallet links heal there.
   if (pathname === "/wallet" || pathname === "/referral") return { redirect: "/coins" };
   if (pathname === "/flights") return { redirect: "/" };
+  // Country-prefixed twins of the heals above (post-746 audit):
+  // /eg/wallet, /sa/flights, /kw/sell, /eg/chat/{convo} previously
+  // answered the true-404 branch while the bare forms redirected.
+  const ccHeal = /^\/(sa|ae|kw|qa|bh|om|eg)\/(wallet|referral|flights|sell)$/.exec(pathname);
+  if (ccHeal) {
+    return { redirect: ccHeal[2] === "flights" ? `/${ccHeal[1]}`
+      : ccHeal[2] === "sell" ? `/${ccHeal[1]}/post`
+      : `/${ccHeal[1]}/coins` };
+  }
+  const ccChat = /^\/(sa|ae|kw|qa|bh|om|eg)\/chat\/([^/]+)$/.exec(pathname);
+  if (ccChat) return { redirect: `/${ccChat[1]}/chat?convo=${ccChat[2]}` };
   // Share links built as /{cc}/listings/{slug} (plural) never matched
   // an SPA route or a Worker section: every shared listing link 404'd
   // for humans. Heal to the singular canonical form.
@@ -333,28 +344,41 @@ function seoMetaBare(pathname) {
       alternates: countryAlternates(`/${parts[1]}`),
     };
   }
-  // Country-prefixed auth/post (/{cc}/login, /{cc}/register,
-  // /{cc}/post): noindex, canonical is the unprefixed page (same
-  // screen, one URL). /{cc}/post previously fell through to the
-  // true-404 branch while /{cc}/login worked — a seller sharing a
-  // country-prefixed publish link hit a dead page.
-  if (parts.length === 2 && COUNTRIES.has(parts[0]) &&
-      ["login", "register", "post", "profile", "settings",
-       "forgot-password", "reset-password", "verify-email",
-       "delete-account", "cancel-deletion",
-       // Discover audit 2027-01-01: /{cc}/search|map|favorites
-       // answered the true-404 branch while /{cc}/compare worked.
-       "search", "map", "favorites"]
-        .includes(parts[1])) {
-    return {
-      status: 200,
-      title: `${NOINDEX_TITLES[`/${parts[1]}`]} | ${BRAND}`,
-      description: HOME_DESCRIPTION,
-      canonicalPath: `/${parts[1]}`,
-      robots: NOINDEX_ROBOTS,
-      locale: `ar_${parts[0].toUpperCase()}`,
-      alternates: [],
-    };
+  // Country-prefixed SPA sections (post-746 audit): EVERY bare SPA
+  // route now answers under /{cc}/... in App.js, so the edge must
+  // classify the prefixed form instead of true-404ing it (only
+  // login/register/post/profile/settings/auth/search/map/favorites
+  // were listed; /eg/auctions, /sa/coins, /kw/chat, /eg/free ...
+  // 404'd at the edge). Indexable sections keep a self canonical +
+  // ar-{CC} alternates (the legal/deals pattern above); noindex
+  // sections canonicalize to the bare page (same screen, one URL).
+  // Unknown sections still fall through to the true 404 below.
+  if (parts.length === 2 && COUNTRIES.has(parts[0])) {
+    const section = parts[1];
+    const page = STATIC_INDEXABLE[`/${section}`];
+    if (page && ["download", "auctions", "free", "entities"]
+        .includes(section)) {
+      return {
+        status: 200,
+        title: `${page.title} | ${BRAND}`,
+        description: page.description,
+        canonicalPath: pathname,
+        robots: INDEX_ROBOTS,
+        locale: `ar_${parts[0].toUpperCase()}`,
+        alternates: countryAlternates(`/${section}`),
+      };
+    }
+    if (Object.hasOwn(NOINDEX_TITLES, `/${section}`)) {
+      return {
+        status: 200,
+        title: `${NOINDEX_TITLES[`/${section}`]} | ${BRAND}`,
+        description: HOME_DESCRIPTION,
+        canonicalPath: `/${section}`,
+        robots: NOINDEX_ROBOTS,
+        locale: `ar_${parts[0].toUpperCase()}`,
+        alternates: [],
+      };
+    }
   }
 
   const staticPage = STATIC_INDEXABLE[pathname];
@@ -383,10 +407,10 @@ function seoMetaBare(pathname) {
   }
 
   // Private dynamic routes (NoIndexSEO in App.js).
-  if (/^\/(?:car-report|viewings)\/[^/]+$/.test(pathname)) {
+  if (/^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?(?:car-report|viewings)\/[^/]+$/.test(pathname)) {
     return {
       status: 200,
-      title: `${pathname.startsWith("/car-report/") ? "تقرير السيارة" : "المعاينة"} | ${BRAND}`,
+      title: `${pathname.includes("/car-report/") ? "تقرير السيارة" : "المعاينة"} | ${BRAND}`,
       description: HOME_DESCRIPTION,
       canonicalPath: pathname,
       robots: NOINDEX_ROBOTS,
@@ -414,7 +438,7 @@ function seoMetaBare(pathname) {
       alternates: [],
     };
   }
-  if (/^\/entity\/[^/]+$/.test(pathname)) {
+  if (/^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?entity\/[^/]+$/.test(pathname)) {
     return {
       status: 200,
       title: HOME_TITLE,
@@ -425,7 +449,7 @@ function seoMetaBare(pathname) {
       alternates: [],
     };
   }
-  if (/^\/support\/[^/]+$/.test(pathname)) {
+  if (/^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?support\/[^/]+$/.test(pathname)) {
     return {
       status: 200,
       title: `الدعم | ${BRAND}`,
@@ -436,7 +460,7 @@ function seoMetaBare(pathname) {
       alternates: [],
     };
   }
-  if (/^\/(?:seller|company)\/[^/]+$/.test(pathname)) {
+  if (/^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?(?:seller|company)\/[^/]+$/.test(pathname)) {
     return {
       status: 200,
       title: HOME_TITLE,
@@ -621,7 +645,7 @@ async function profileExists(pathname) {
   // this URL). Unprefixed /store/{slug} resolves against the
   // visitor's browsing country client-side, so the edge fails open.
   const store = /^\/(sa|ae|kw|qa|bh|om|eg)\/store\/([^/]+)$/.exec(pathname);
-  const m = /^\/(seller|company)\/([^/]+)$/.exec(pathname);
+  const m = /^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?(seller|company)\/([^/]+)$/.exec(pathname);
   if (!store && !m) return true;
   const apiPath = store
     ? `/api/stores/${store[2]}?country_code=${store[1].toUpperCase()}`
@@ -929,7 +953,7 @@ export async function onRequest(context) {
 
   let meta = seoMetaFor(url.pathname);
   if (meta.status === 200 &&
-      (/^\/(?:seller|company)\/[^/]+$/.test(url.pathname) ||
+      (/^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?(?:seller|company)\/[^/]+$/.test(url.pathname) ||
        /^\/(?:sa|ae|kw|qa|bh|om|eg)\/store\/[^/]+$/.test(url.pathname)) &&
       !(await profileExists(url.pathname))) {
     meta = {

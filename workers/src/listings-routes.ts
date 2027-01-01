@@ -810,6 +810,11 @@ const facetCache = new WeakMap<object,
   Map<string, { storedAt: number; facets: Record<string, unknown> }>>();
 const viewerExclusionCache = new WeakMap<object,
   Map<string, { storedAt: number; has: boolean }>>();
+// Cold-cache stampede guard (post-746 audit): concurrent misses for
+// the same facet key share ONE computation instead of each running
+// the aggregate scans.
+const facetInflight = new WeakMap<object,
+  Map<string, Promise<Record<string, unknown> | null>>>();
 async function viewerHasExclusions(
   db: D1Database, country: string, viewerId: string,
 ): Promise<boolean> {
@@ -2039,9 +2044,6 @@ async function browseListings(
       } else if (queries.every((query) => query.binds.length <= 96)) {
         // D1 caps bound parameters at 100; a filter flood that wide
         // keeps its browse page and honestly gets no facets.
-        const results = await Promise.all(queries.map((query) =>
-          db.prepare(query.sql).bind(...query.binds)
-            .all<Record<string, unknown>>()));
         const countOf = (v: unknown): number =>
           typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0;
         const nameOf = (v: unknown): string =>
@@ -2049,6 +2051,9 @@ async function browseListings(
         const slugOf = (v: unknown): string =>
           typeof v === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(v)
             ? v : '';
+        const minorOf = (v: unknown): number | null =>
+          typeof v === 'number' && Number.isSafeInteger(v) && v > 0
+            ? v : null;
         const named = (rows: unknown) =>
           safeRows<Record<string, unknown>>(
             (rows as { results?: unknown })?.results)
@@ -2062,26 +2067,147 @@ async function browseListings(
                 ? { parent_id: row.parent_id } : {}),
               count: countOf(row.n),
             }));
-        const priceRow = safeRows<Record<string, unknown>>(
-          (results[3] as { results?: unknown })?.results)[0] ?? {};
-        const minorOf = (v: unknown): number | null =>
-          typeof v === 'number' && Number.isSafeInteger(v) && v > 0
-            ? v : null;
-        facets = {
-          categories: named(results[0]),
-          cities: named(results[1]),
-          conditions: safeRows<Record<string, unknown>>(
-            (results[2] as { results?: unknown })?.results)
-            .filter((row) => ['new', 'used', 'refurbished']
-              .includes(row.value as string) && countOf(row.n) > 0)
-            .map((row) => ({ value: row.value, count: countOf(row.n) })),
-          price: {
-            total: countOf(priceRow.total),
-            priced: countOf(priceRow.priced),
-            min_minor: minorOf(priceRow.min_minor),
-            max_minor: minorOf(priceRow.max_minor),
-          },
+        const computeFacets = async (
+        ): Promise<Record<string, unknown> | null> => {
+          // Cold-cache scan cut (post-746 audit): when NO category /
+          // location / condition / price filter is active, all four
+          // facet predicates are identical, so ONE grouped scan
+          // (category x city x condition, LEFT JOINs so orphan
+          // category/city rows still count toward condition/price
+          // exactly as the four-query form did) rolls up to the same
+          // four facets in-isolate. Any dimension filter present ->
+          // the original four queries, each excluding its own
+          // dimension. Combo rows are capped; past the cap the
+          // four-query form runs instead of a truncated rollup.
+          const dimensionFiltered = facetParts.some((part) =>
+            ['category', 'location', 'condition', 'price']
+              .includes(part.name));
+          if (!dimensionFiltered) {
+            const partsSql = facetParts.map((part) => part.text).join('');
+            const combined = await db.prepare(
+              'SELECT l.category_id AS cat_id, c.slug AS cat_slug, ' +
+              'c.name_ar AS cat_name_ar, c.name_en AS cat_name_en, ' +
+              'c.parent_id AS cat_parent_id, l.city_id AS city_id, ' +
+              'loc.slug AS city_slug, loc.name_ar AS city_name_ar, ' +
+              'loc.name_en AS city_name_en, ' +
+              `(${CONDITION_BUCKET_EXPR}) AS cond, COUNT(*) AS n, ` +
+              'SUM(CASE WHEN l.price_minor > 0 THEN 1 ELSE 0 END) ' +
+              'AS priced, MIN(CASE WHEN l.price_minor > 0 ' +
+              'THEN l.price_minor END) AS min_minor, ' +
+              'MAX(CASE WHEN l.price_minor > 0 THEN l.price_minor END) ' +
+              `AS max_minor ${fromBase}` +
+              'LEFT JOIN categories c ON c.id = l.category_id ' +
+              'AND c.country_code = l.country_code ' +
+              'LEFT JOIN locations loc ON loc.id = l.city_id ' +
+              `AND loc.country_code = l.country_code WHERE ${whereBase}` +
+              partsSql +
+              ' GROUP BY l.category_id, l.city_id, cond LIMIT 5001',
+            ).bind(...baseBinds,
+              ...facetParts.flatMap((part) => part.binds))
+              .all<Record<string, unknown>>();
+            const rows = safeRows<Record<string, unknown>>(
+              (combined as { results?: unknown })?.results);
+            if (rows.length <= 5000) {
+              type NamedAcc = { id: unknown; slug: string;
+                name_ar: string; name_en: string;
+                parent_id?: unknown; count: number };
+              const cats = new Map<string, NamedAcc>();
+              const cities = new Map<string, NamedAcc>();
+              const conds = new Map<string, number>();
+              let total = 0; let priced = 0;
+              let minMinor: number | null = null;
+              let maxMinor: number | null = null;
+              const addNamed = (map: Map<string, NamedAcc>,
+                id: unknown, slug: unknown, nameAr: unknown,
+                nameEn: unknown, parentId: unknown, n: number) => {
+                if (cleanId(id) === null || slugOf(slug) === '') return;
+                const key = String(id);
+                const hit = map.get(key);
+                if (hit) { hit.count += n; return; }
+                map.set(key, { id, slug: slugOf(slug),
+                  name_ar: nameOf(nameAr), name_en: nameOf(nameEn),
+                  ...(cleanId(parentId) !== null
+                    ? { parent_id: parentId } : {}), count: n });
+              };
+              for (const row of rows) {
+                const n = countOf(row.n);
+                if (n === 0) continue;
+                total += n;
+                priced += countOf(row.priced);
+                const mn = minorOf(row.min_minor);
+                const mx = minorOf(row.max_minor);
+                if (mn !== null && (minMinor === null || mn < minMinor)) {
+                  minMinor = mn;
+                }
+                if (mx !== null && (maxMinor === null || mx > maxMinor)) {
+                  maxMinor = mx;
+                }
+                addNamed(cats, row.cat_id, row.cat_slug,
+                  row.cat_name_ar, row.cat_name_en, row.cat_parent_id, n);
+                addNamed(cities, row.city_id, row.city_slug,
+                  row.city_name_ar, row.city_name_en, null, n);
+                if (['new', 'used', 'refurbished']
+                    .includes(row.cond as string)) {
+                  conds.set(row.cond as string,
+                    (conds.get(row.cond as string) ?? 0) + n);
+                }
+              }
+              const topNamed = (map: Map<string, NamedAcc>) =>
+                [...map.values()]
+                  .sort((x, y) => y.count - x.count
+                    || x.slug.localeCompare(y.slug))
+                  .slice(0, 24);
+              return {
+                categories: topNamed(cats),
+                cities: topNamed(cities),
+                conditions: [...conds.entries()]
+                  .map(([value, count]) => ({ value, count }))
+                  .sort((x, y) => y.count - x.count
+                    || x.value.localeCompare(y.value))
+                  .slice(0, 3),
+                price: { total, priced,
+                  min_minor: minMinor, max_minor: maxMinor },
+              };
+            }
+          }
+          const results = await Promise.all(queries.map((query) =>
+            db.prepare(query.sql).bind(...query.binds)
+              .all<Record<string, unknown>>()));
+          const priceRow = safeRows<Record<string, unknown>>(
+            (results[3] as { results?: unknown })?.results)[0] ?? {};
+          return {
+            categories: named(results[0]),
+            cities: named(results[1]),
+            conditions: safeRows<Record<string, unknown>>(
+              (results[2] as { results?: unknown })?.results)
+              .filter((row) => ['new', 'used', 'refurbished']
+                .includes(row.value as string) && countOf(row.n) > 0)
+              .map((row) => ({ value: row.value, count: countOf(row.n) })),
+            price: {
+              total: countOf(priceRow.total),
+              priced: countOf(priceRow.priced),
+              min_minor: minorOf(priceRow.min_minor),
+              max_minor: minorOf(priceRow.max_minor),
+            },
+          };
         };
+        if (facetKey) {
+          let inflightPerDb = facetInflight.get(db);
+          if (!inflightPerDb) {
+            inflightPerDb = new Map();
+            facetInflight.set(db, inflightPerDb);
+          }
+          let pending = inflightPerDb.get(facetKey);
+          if (!pending) {
+            pending = computeFacets().finally(() => {
+              inflightPerDb.delete(facetKey as string);
+            });
+            inflightPerDb.set(facetKey, pending);
+          }
+          facets = await pending;
+        } else {
+          facets = await computeFacets();
+        }
         if (facetKey && facets) {
           if (facetPerDb.size >= FACET_CACHE_MAX) facetPerDb.clear();
           facetPerDb.set(facetKey,

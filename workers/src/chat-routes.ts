@@ -926,9 +926,9 @@ async function handleListConversations(
 // One authenticated request + ONE SQL statement (three scalar
 // subqueries over existing indexes) now carries both counts and any
 // currently-ringing incoming call, so a single shared client poller
-// replaces three independent pollers without slowing any badge: the
-// fastest previous cadence (15s web) is kept, the bell improves
-// 60s -> 15s. Semantics mirror the list endpoints exactly: chat
+// replaces three independent pollers: clients poll every 30s
+// (post-746 audit; push/WS instant, focus refresh immediate), the
+// bell improves 60s -> 30s. Semantics mirror the list endpoints exactly: chat
 // unread sums max(0, last_seq - last_read_seq) over non-archived,
 // not-left conversations in the ACCOUNT country; notifications count
 // read_at IS NULL in the account country. No caching: a revoked or

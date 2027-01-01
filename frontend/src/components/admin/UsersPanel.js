@@ -7,6 +7,7 @@ import { X, Download, Bookmark, CheckSquare } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 import { toast } from "sonner";
 import AdminLoadError from "@/components/admin/AdminLoadError";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import { USER_SEGMENTS, applyUserSegment, segmentCounts, sanitizeSavedViews, planBulkAction, toCsv, downloadCsv, userReviewFlags, safeCountryScope } from "@/lib/adminCrm";
 
 // safe-helpers-start
@@ -321,6 +322,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
     const [idMethod, setIdMethod] = useState("admin_review");
     const uid = safeId(userId);
     const busyRef = useRef(false);
+    const trapRef = useFocusTrap(onClose);
     useEffect(() => {
         let cancelled = false;
         if (!uid) { setData({ error: true }); return undefined; }
@@ -376,7 +378,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
 
     return (
         <div role="presentation" className="fixed inset-0 z-[200] flex justify-end bg-[var(--media-overlay)]" data-testid="user-details-drawer" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-            <div role="dialog" aria-modal="true" aria-label={tr("تفاصيل المستخدم")} className="w-full sm:w-[480px] max-w-full h-full bg-[var(--bg)] overflow-y-auto">
+            <div ref={trapRef} role="dialog" aria-modal="true" aria-label={tr("تفاصيل المستخدم")} className="w-full sm:w-[480px] max-w-full h-full bg-[var(--bg)] overflow-y-auto">
                 <div className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border)] flex items-center justify-between px-4 py-3">
                     <h3 className="font-arabic font-black text-lg text-[var(--text)]">{tr("تفاصيل المستخدم")}</h3>
                     <button type="button" data-testid="user-drawer-close" onClick={onClose} className="bg-[var(--surface-elevated)] rounded-full w-12 h-12 flex items-center justify-center" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>

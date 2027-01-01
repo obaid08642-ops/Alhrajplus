@@ -140,6 +140,23 @@ const SHAPES = {
         <path d="M26 15l11 15a3.4 3.4 0 1 1-5.4 4L21 19z" fill={T} />
         <rect x="7" y="38" width="24" height="4.6" rx="2.3" fill={B} />
     </>),
+    bag: (<>
+        <path d="M10 16h28l-2.4 24a3 3 0 0 1-3 2.6H15.4a3 3 0 0 1-3-2.6z" fill={P} />
+        <path d="M17 16v-3a7 7 0 0 1 14 0v3h-4.5v-3a2.5 2.5 0 0 0-5 0v3z" fill={T} />
+        <circle cx="18" cy="25" r="2" fill={T} /><circle cx="30" cy="25" r="2" fill={T} />
+    </>),
+    graduationCap: (<>
+        <path d="M24 10 45 20 24 30 3 20z" fill={P} />
+        <path d="M12 25.5V35c0 3.3 5.4 6 12 6s12-2.7 12-6v-9.5l-12 5.7z" fill={T} />
+        <path d="M42 21v11" stroke={B} strokeWidth="3" strokeLinecap="round" />
+        <circle cx="42" cy="35" r="2.6" fill={B} />
+    </>),
+    sprout: (<>
+        <path d="M24 42V26" stroke={P} strokeWidth="4.4" strokeLinecap="round" />
+        <path d="M24 26C24 17 17.5 11 8 11c0 10 5.5 15 16 15z" fill={T} />
+        <path d="M24 22c0-8.4 6-14 15-14 0 9.4-5 14-15 14z" fill={P} />
+        <path d="M12 43h24" stroke={B} strokeWidth="3.6" strokeLinecap="round" />
+    </>),
     all: (<>
         <rect x="8" y="8" width="14" height="14" rx="5" fill={P} />
         <rect x="26" y="8" width="14" height="14" rx="5" fill={T} />
@@ -152,10 +169,10 @@ export const CATEGORY_ICON_KEYS = Object.keys(SHAPES);
 // fall back to the "all" grid; never an emoji or a generic outline icon.
 const CATEGORY_SHAPES = {
     cars: "car", realestate: "home", phones: "phone", electronics: "laptop",
-    furniture: "sofa", personal: "shirt", jobs: "briefcase",
+    furniture: "sofa", personal: "bag", jobs: "briefcase",
     pets: "paw", livestock: "paw", services: "wrench", equipment: "forklift",
-    games: "gamepad", kids: "baby", books: "book", books_courses: "book",
-    sports: "dumbbell", garden: "leaf", food: "utensils",
+    games: "gamepad", kids: "baby", books: "book", books_courses: "graduationCap",
+    sports: "dumbbell", garden: "sprout", food: "utensils",
     beauty_health: "heartPulse", business: "building", tickets_events: "ticket",
     auctions: "gavel", all: "all",
 };

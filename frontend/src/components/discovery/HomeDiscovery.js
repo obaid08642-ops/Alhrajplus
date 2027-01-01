@@ -9,6 +9,7 @@ import { useCountry } from "@/contexts/CountryContext";
 import ListingCard from "@/components/listings/ListingCard";
 import { firstReasonLabel } from "@/lib/recommendationReasons";
 import { readGuestInterests } from "@/lib/interests";
+import useFocusTrap from "@/hooks/useFocusTrap";
 
 // Phase 4 slice 4W-web items 4+9: home discovery sections backed by
 // GET /listings/trending, /listings/recommended (logged-in),
@@ -222,6 +223,7 @@ export function StoryStrip() {
     const { country } = useCountry();
     const [rows, setRows] = useState(null);
     const [viewer, setViewer] = useState(null);
+    const trapRef = useFocusTrap(() => setViewer(null), Boolean(viewer));
     const openStory = (l) => {
         setViewer(l);
         api.post(`/listings/stories/${encodeURIComponent(l.id)}/view`).catch(() => {});
@@ -281,7 +283,7 @@ export function StoryStrip() {
             )}
             {viewer && (
                 <div role="presentation" className="fixed inset-0 z-[80] flex items-center justify-center bg-[var(--media-overlay)] p-4" data-testid="story-viewer" onClick={(e) => { if (e.target === e.currentTarget) setViewer(null); }}>
-                    <div role="dialog" aria-modal="true" aria-label={viewer.title} className="relative w-full max-w-sm overflow-hidden rounded-[24px] bg-[var(--surface)]">
+                    <div ref={trapRef} role="dialog" aria-modal="true" aria-label={viewer.title} className="relative w-full max-w-sm overflow-hidden rounded-[24px] bg-[var(--surface)]">
                         <img src={viewer.image} alt={viewer.title} className="aspect-[3/4] w-full object-cover" />
                         <div className="flex items-center gap-2 p-3">
                             <span className="flex-1 truncate font-arabic font-bold text-[var(--text)]">{viewer.title}</span>

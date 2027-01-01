@@ -73,8 +73,10 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
     // Swap by layout only: refs/streams stay bound to their elements.
     const mainCls = "absolute inset-0 h-full w-full object-cover";
     const pipCls = "absolute end-4 top-20 z-20 aspect-[3/4] w-28 overflow-hidden rounded-2xl shadow-2xl ring-1 ring-[var(--border)]/30 sm:w-36";
+    // Modal ownership + focus trap live on the VoiceCallModal
+    // container; a nested aria-modal here double-declared it.
     return (
-        <div data-testid="video-call-panel" role="dialog" aria-modal="true"
+        <div data-testid="video-call-panel" role="dialog"
             aria-label={tr("مكالمة فيديو")}
             className="relative h-full w-full overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]">
             {/* Live WebRTC stream: no caption track exists to attach. */}

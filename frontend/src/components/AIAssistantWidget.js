@@ -5,6 +5,7 @@ import api, { formatApiError } from "@/lib/api";
 import { barePathOf } from "@/lib/barePath";
 import { fabBottomReserveOf } from "@/lib/aiFab";
 import { useI18n, tr } from "@/contexts/I18nContext";
+import useFocusTrap from "@/hooks/useFocusTrap";
 
 const SESSION_KEY = "hp_ai_session_id";
 const HIST_KEY = "hp_ai_history";
@@ -139,6 +140,7 @@ export default function AIAssistantWidget() {
     const { isRTL } = useI18n();
     const location = useLocation();
     const [open, setOpen] = useState(false);
+    const trapRef = useFocusTrap(() => setOpen(false), open);
     const [messages, setMessages] = useState(() => {
         try {
             const parsed = JSON.parse(localStorage.getItem(HIST_KEY) || "[]");
@@ -471,7 +473,7 @@ export default function AIAssistantWidget() {
             {/* Panel */}
             {open && (
                 <div role="presentation" className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-2 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-                    <div data-testid="ai-assistant-panel" role="dialog" aria-modal="true" aria-labelledby="ai-assistant-title" className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md border border-[var(--border)] shadow-2xl flex flex-col max-h-[85dvh] overflow-hidden">
+                    <div ref={trapRef} data-testid="ai-assistant-panel" role="dialog" aria-modal="true" aria-labelledby="ai-assistant-title" className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md border border-[var(--border)] shadow-2xl flex flex-col max-h-[85dvh] overflow-hidden">
                         <div className="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center gap-x-3 gap-y-1 shrink-0">
                             <div className="w-9 h-9 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--on-primary)]">
                                 <Bot className="w-5 h-5" />

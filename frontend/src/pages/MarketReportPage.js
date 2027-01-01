@@ -222,7 +222,7 @@ export default function MarketReportPage({ kind }) {
                 noindex={!indexable}
                 alternates={alternates}
             />
-            <main className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
+            <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
                 data-testid={`market-report-${safeKind}`}>
                 <nav aria-label={tr("مسار التنقل")}
                     className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)] mb-3">
@@ -398,7 +398,7 @@ export default function MarketReportPage({ kind }) {
                         </div>
                     </nav>
                 ))}
-            </main>
+            </div>
         </>
     );
 }

@@ -51,7 +51,8 @@ assert.ok(ctx.includes("poll_token: pollToken"), "web presents poll_token on sta
 const app = read("frontend/src/App.js");
 assert.ok(app.includes("path={`/${cc}/post`}"), "web /{cc}/post route");
 const mw = read("frontend/functions/_middleware.js");
-assert.ok(mw.includes('"login", "register", "post"'), "edge /{cc}/post classification");
+assert.ok(mw.includes('Object.hasOwn(NOINDEX_TITLES, `/${section}`)'),
+  "edge /{cc}/post classification (post-746 generalized)");
 assert.ok(mw.includes("profileExists"), "edge seller/company existence check");
 
 // Static assets bypass the Pages Function so the CDN can cache-HIT them.

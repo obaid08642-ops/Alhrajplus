@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { needsDisplayName, validateDisplayName } from "@/lib/displayNameGate";
+import useFocusTrap from "@/hooks/useFocusTrap";
 
 // New-user name onboarding. Email-OTP and some social signups create
 // the account with an empty display_name and nothing ever asked for
@@ -29,12 +30,13 @@ export default function NameOnboardingGate() {
     if (open && inputRef.current) inputRef.current.focus();
   }, [open]);
 
-  if (!open) return null;
-
   const skip = () => {
     try { sessionStorage.setItem(SKIP_KEY, "1"); } catch (_) {}
     setSkipped(true);
   };
+  const trapRef = useFocusTrap(skip, open);
+
+  if (!open) return null;
 
   const save = async (e) => {
     e.preventDefault();
@@ -56,6 +58,7 @@ export default function NameOnboardingGate() {
   return (
     <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-[var(--media-overlay)] px-4 py-6">
       <form
+        ref={trapRef}
         onSubmit={save}
         role="dialog"
         aria-modal="true"

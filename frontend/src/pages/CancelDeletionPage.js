@@ -48,7 +48,7 @@ export default function CancelDeletionPage({ mode = "cancel" }) {
     };
 
     return (
-        <main className="max-w-md mx-auto px-4 py-16 text-center">
+        <div className="max-w-md mx-auto px-4 py-16 text-center">
             <div className="bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6">
                 {state === "ok"
                     ? <CheckCircle2 className="w-12 h-12 mx-auto text-[var(--success)]" />
@@ -90,6 +90,6 @@ export default function CancelDeletionPage({ mode = "cancel" }) {
                     </Link>
                 </p>
             </div>
-        </main>
+        </div>
     );
 }

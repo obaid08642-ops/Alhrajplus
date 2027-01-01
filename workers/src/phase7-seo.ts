@@ -2272,7 +2272,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     // (and Android's /city/ prefix always claimed them), so iOS
     // was the only platform bouncing them to the browser.
     // Account/auth pages stay unclaimed on both platforms.
-    return json({ applinks: { apps: [], details: ids.map((appID) => ({ appID, paths: ['/listing/*', '/*/listing/*', '/category/*', '/*/category/*', '/city/*', '/*/city/*', '/seller/*', '/*/seller/*', '/company/*', '/*/company/*', '/model/*', '/*/model/*', '/jobs/*', '/*/jobs/*', '/market/*', '/*/market/*', '/deals', '/*/deals', '/auctions', '/reels', '/guides', '/guides/*', '/search', '/map', '/compare', '/trust', '/trust-transparency', '/terms', '/privacy', '/refunds', '/about', '/contact', '/safety', '/verify-email'] })) },
+    return json({ applinks: { apps: [], details: ids.map((appID) => ({ appID, paths: ['/listing/*', '/*/listing/*', '/category/*', '/*/category/*', '/city/*', '/*/city/*', '/seller/*', '/*/seller/*', '/company/*', '/*/company/*', '/model/*', '/*/model/*', '/jobs/*', '/*/jobs/*', '/market/*', '/*/market/*', '/answer/*', '/*/answer/*', '/download', '/*/download', '/flights', '/*/flights', '/deals', '/*/deals', '/auctions', '/reels', '/guides', '/guides/*', '/search', '/map', '/compare', '/trust', '/trust-transparency', '/terms', '/privacy', '/refunds', '/about', '/contact', '/safety', '/verify-email'] })) },
       configured: ids.length > 0 }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/.well-known/assetlinks.json') {

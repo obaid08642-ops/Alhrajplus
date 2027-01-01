@@ -215,17 +215,17 @@ export default function MyApplicationsPage() {
     // Guest gate (defect-hunt 2026-12-31): mobile already gates this
     // screen; web fired /users/me/* as guest and showed a load error
     // plus "you have not applied yet" at the same time.
-    if (authLoading) return <main className="max-w-5xl mx-auto px-3 sm:px-6 py-6" role="status" aria-label={tr("جاري التحميل...")} data-testid="my-applications-skeleton"><Skeleton variant="list" lines={5} /></main>;
+    if (authLoading) return <div className="max-w-5xl mx-auto px-3 sm:px-6 py-6" role="status" aria-label={tr("جاري التحميل...")} data-testid="my-applications-skeleton"><Skeleton variant="list" lines={5} /></div>;
     if (!user) return (
-        <main className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="my-applications-guest">
+        <div className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="my-applications-guest">
             <Icon name="briefcase" className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
             <h1 className="font-arabic font-black text-xl text-[var(--text)] mb-2">{tr("تقديماتي")}</h1>
             <p className="text-sm text-[var(--text-muted)] mb-5">{tr("تابع حالة طلباتك خطوة بخطوة")}</p>
             <Link to={`/login?returnTo=${encodeURIComponent("/my-applications")}`} data-testid="my-applications-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
-        </main>
+        </div>
     );
     return (
-        <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-6">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-6">
             <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-3">
                     <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center">
@@ -363,6 +363,6 @@ export default function MyApplicationsPage() {
                     {loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}
                 </button>
             )}
-        </main>
+        </div>
     );
 }
