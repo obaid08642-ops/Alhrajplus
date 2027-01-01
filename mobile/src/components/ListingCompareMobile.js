@@ -14,6 +14,7 @@ import {
     loadCompareIds, setCompareIds, clearCompare, syncCompareFromAccount,
 } from "../compareStore";
 import { useThemeMode } from "../ThemeContext";
+import { showFeedback } from "../feedbackStore";
 
 export default function ListingCompareMobile({ navigation, routeIds, routeCountry }) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const { t } = useI18n();
@@ -64,7 +65,9 @@ export default function ListingCompareMobile({ navigation, routeIds, routeCountr
                 title: t("مقارنة إعلانات"),
                 message: `${SITE_URL}${sharePath}`,
             });
-        } catch (_) {}
+        } catch (_) {
+            showFeedback(t("خطأ"), t("تعذر المشاركة؛ انسخ الرابط يدوياً."));
+        }
     };
     const rows = [
         [t("السعر"), (i) => (i.price != null ? `${i.price} ${i.currency || ""}` : "—")],

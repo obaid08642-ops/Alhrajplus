@@ -1010,7 +1010,7 @@ export default function ListingDetail() {
                             )}
                             <div className="absolute top-3 start-3 flex items-center gap-2">
                                 <button type="button" data-testid="listing-back-btn" aria-label={tr("رجوع")}
-                                    onClick={(e) => { e.stopPropagation(); if (window.history.length > 1) nav(-1); else nav("/"); }}
+                                    onClick={(e) => { e.stopPropagation(); const idx = window.history?.state?.idx; if (typeof idx === "number" && idx > 0) nav(-1); else nav("/"); }}
                                     className="min-w-11 min-h-11 rounded-pill hover:opacity-90 bg-[var(--media-overlay)] text-[var(--on-media)] backdrop-blur inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                                     <ChevronRight className="w-5 h-5 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />
                                 </button>
